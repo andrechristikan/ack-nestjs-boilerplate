@@ -2,17 +2,14 @@ import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
-    EnumUserLoginWith,
     EnumUserSignUpWith,
     EnumVerificationType,
 } from '@generated/prisma-client/client';
 import type { IActivityLogInput } from '@modules/activity-log/interfaces/activity-log.interface';
 import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
-import {
-    EnumFeatureFlagKey,
-    EnumFeatureFlagMetadataKey,
-} from '@modules/feature-flag/enums/feature-flag.enum';
+import { UserSocialLoginContract } from '@modules/user/contracts/user.social-login.contract';
+import { EnumFeatureFlagMetadataKey } from '@modules/feature-flag/enums/feature-flag.enum';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import type {
     IUser,
@@ -22,6 +19,7 @@ import type {
     IUserRegistration,
     IUserRegistrationPrepared,
     IUserRegistrationResolved,
+    IUserSocialLoginProvider,
 } from '@modules/user/interfaces/user.interface';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserUtil } from '@modules/user/utils/user.util';
@@ -40,22 +38,13 @@ export class UserRegistrationService {
         private readonly helperDateService: HelperDateService
     ) {}
 
-    private resolveSocialFeatureFlagKey(
-        loginWith: EnumUserLoginWith
-    ): EnumFeatureFlagKey {
-        return loginWith === EnumUserLoginWith.socialGoogle
-            ? EnumFeatureFlagKey.loginWithGoogle
-            : EnumFeatureFlagKey.loginWithApple;
-    }
-
     /** False when the email already has a user row, or the provider flag is off or its signUpAllowed sub-key is not true. */
     async isSocialSignUpAllowed(
         existing: IUser | null,
-        loginWith: EnumUserLoginWith
+        loginWith: IUserSocialLoginProvider
     ): Promise<boolean> {
-        const featureFlagKey = this.resolveSocialFeatureFlagKey(loginWith);
         const signUpAllowed = await this.featureFlagService.isMetadataAllowed(
-            featureFlagKey,
+            UserSocialLoginContract[loginWith].featureFlagKey,
             EnumFeatureFlagMetadataKey.signUpAllowed
         );
 
@@ -123,7 +112,7 @@ export class UserRegistrationService {
 
     buildSocialCreate(
         email: string,
-        loginWith: EnumUserLoginWith,
+        loginWith: IUserSocialLoginProvider,
         {
             from,
             username,
@@ -152,10 +141,7 @@ export class UserRegistrationService {
             countryId,
             roleId,
             signUpFrom: from,
-            signUpWith:
-                loginWith === EnumUserLoginWith.socialApple
-                    ? EnumUserSignUpWith.socialApple
-                    : EnumUserSignUpWith.socialGoogle,
+            signUpWith: UserSocialLoginContract[loginWith].signUpWith,
             isVerified: true,
             verifiedAt: createdAt,
             acceptedTermPolicyTypes,

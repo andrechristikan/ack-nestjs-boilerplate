@@ -39,6 +39,7 @@ import type {
     IUser,
     IUserAuthOutcome,
     IUserLoginSocial,
+    IUserSocialLoginProvider,
 } from '@modules/user/interfaces/user.interface';
 import type { IUserAuthSignUp } from '@modules/user/interfaces/user.auth.interface';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
@@ -60,7 +61,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         IRequestContext,
         IApiKeyContext,
         IAuthSocialContext,
-        EnumUserLoginWith,
+        IUserSocialLoginProvider,
         UserCreateSocialRequestDto,
     ],
     IResponseReturn<IUserAuthOutcome>
@@ -107,7 +108,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         normalizedEmail: string,
-        loginWith: EnumUserLoginWith,
+        loginWith: IUserSocialLoginProvider,
         loginSocial: IUserLoginSocial,
         loginAt: Date,
         subject: string
@@ -408,7 +409,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthSocialContext,
-        loginWith: EnumUserLoginWith,
+        loginWith: IUserSocialLoginProvider,
         {
             from,
             device,

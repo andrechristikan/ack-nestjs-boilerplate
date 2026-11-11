@@ -10,6 +10,7 @@ import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
 import { Global, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { HttpClientModule } from '@nestjs/http-client';
 import { JwtModule } from '@nestjs/jwt';
 import type { JwtModuleOptions } from '@nestjs/jwt';
 
@@ -53,6 +54,16 @@ export class AuthModule {
                                 'auth.jwt.issuer'
                             ),
                         },
+                    }),
+                }),
+                HttpClientModule.registerAsync({
+                    inject: [ConfigService],
+                    useFactory: (configService: ConfigService) => ({
+                        redirect: 'error',
+                        retry: false,
+                        timeout: configService.get<number>(
+                            'auth.social.github.timeoutInMs'
+                        )!,
                     }),
                 }),
             ],

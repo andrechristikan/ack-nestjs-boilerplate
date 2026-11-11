@@ -19,6 +19,7 @@ import { AuthSocialNonceInvalidException } from '@modules/auth/exceptions/auth.s
 import { AuthSocialAppleInvalidException } from '@modules/auth/exceptions/auth.social-apple-invalid.exception';
 import { AuthSocialGoogleInvalidException } from '@modules/auth/exceptions/auth.social-google-invalid.exception';
 import { AuthSocialAppleNotConfiguredException } from '@modules/auth/exceptions/auth.social-apple-not-configured.exception';
+import { AuthSocialGithubNotConfiguredException } from '@modules/auth/exceptions/auth.social-github-not-configured.exception';
 import { AuthSocialGoogleNotConfiguredException } from '@modules/auth/exceptions/auth.social-google-not-configured.exception';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
 import { EnumSessionStatusCodeError } from '@modules/session/enums/session.status-code.enum';
@@ -469,6 +470,45 @@ describe('AuthService', () => {
                 statusCode: EnumAuthStatusCodeError.socialAppleInvalid,
                 rawError: cause,
             });
+        });
+    });
+
+    describe('validateOauthGithub', () => {
+        it('returns the verified email and the account subject as the social context', async () => {
+            authSocialService.verifyGithub.mockResolvedValue({
+                email: 'jane@example.com',
+                subject: '583231',
+            });
+
+            const result = await service.validateOauthGithub(
+                'github-code',
+                'https://app.example.com/callback',
+                'verifier'
+            );
+
+            expect(result).toEqual({
+                email: 'jane@example.com',
+                emailVerified: true,
+                subject: '583231',
+            });
+            expect(authSocialService.verifyGithub).toHaveBeenCalledWith(
+                'github-code',
+                'https://app.example.com/callback',
+                'verifier'
+            );
+        });
+
+        it('rethrows a verification failure unwrapped', async () => {
+            const failure = new AuthSocialGithubNotConfiguredException();
+            authSocialService.verifyGithub.mockRejectedValue(failure);
+
+            const rejection = service.validateOauthGithub(
+                'github-code',
+                'https://app.example.com/callback',
+                'verifier'
+            );
+
+            await expect(rejection).rejects.toBe(failure);
         });
     });
 

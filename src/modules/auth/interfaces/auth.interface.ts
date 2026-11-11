@@ -77,6 +77,33 @@ export interface IAuthSocialNonce {
     expiredAt: Date;
 }
 
+export type IAuthSocialGithubAccount = Pick<
+    IAuthSocialContext,
+    'email' | 'subject'
+>;
+
+export interface IAuthSocialGithubResponse {
+    status: number;
+    headers: Headers;
+    text: string;
+}
+
+export interface IAuthSocialGithubToken {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+}
+
+export interface IAuthSocialGithubUser {
+    id: number;
+}
+
+export interface IAuthSocialGithubEmail {
+    email: string;
+    primary: boolean;
+    verified: boolean;
+}
+
 export interface IAuthAccessTokenGenerate {
     tokens: IAuthToken;
     jti: string;

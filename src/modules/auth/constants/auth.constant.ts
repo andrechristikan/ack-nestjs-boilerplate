@@ -49,6 +49,26 @@ export const AuthGoogleCertificateErrorPrefix =
     'Failed to retrieve verification certificates';
 
 /** @public */
+export const AuthSocialGithubClientErrorCodes: ReadonlySet<string> = new Set([
+    'bad_verification_code',
+    'redirect_uri_mismatch',
+    'unverified_user_email',
+]);
+
+/** @public */
+export const AuthSocialGithubRetryAfterHeaderName = 'retry-after';
+
+/** @public */
+export const AuthSocialGithubRateLimitRemainingHeaderName =
+    'x-ratelimit-remaining';
+
+/** @public */
+export const AuthSocialGithubUserPath = '/user';
+
+/** @public */
+export const AuthSocialGithubEmailsPath = '/user/emails';
+
+/** @public */
 export const AuthHeaderName = 'Authorization';
 
 /** @public */
@@ -144,6 +164,33 @@ export const AuthSocialAppleProtectedDocErrors: IDocResponseEntry[] = [
         messagePath: 'auth.error.providerUnavailable',
     },
 ];
+
+/** @public */
+export const AuthSocialGithubProtectedDocErrors: IDocResponseEntry[] = [
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialGithubInvalid,
+        messagePath: 'auth.error.socialGithubInvalid',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialGithubRequired,
+        messagePath: 'auth.error.socialGithubRequired',
+    },
+    {
+        httpStatus: HttpStatus.NOT_IMPLEMENTED,
+        statusCode: EnumAuthStatusCodeError.socialGithubNotConfigured,
+        messagePath: 'auth.error.socialGithubNotConfigured',
+    },
+    {
+        httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+        statusCode: EnumAuthStatusCodeError.providerUnavailable,
+        messagePath: 'auth.error.providerUnavailable',
+    },
+];
+
+/** @public */
+export const AuthSocialGithubCodeVerifierRegex = /^[A-Za-z0-9\-._~]+$/;
 
 /** @public */
 export const AuthPasswordContextWordSeparatorRegex = /[^\p{L}\p{N}]+/u;

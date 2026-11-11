@@ -21,6 +21,7 @@ import {
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
+import type { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
 import type { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import type { IMfaReauthenticationInput } from '@modules/mfa/interfaces/mfa.interface';
 import type {
@@ -489,3 +490,18 @@ export interface IUserPurgeExpiredQueueResponse extends IQueueResponse {
     verifications: number;
     forgotPasswords: number;
 }
+
+export type IUserSocialLoginProvider = Exclude<
+    EnumUserLoginWith,
+    typeof EnumUserLoginWith.credential | typeof EnumUserLoginWith.passkey
+>;
+
+export interface IUserSocialLoginContract {
+    signUpWith: EnumUserSignUpWith;
+    featureFlagKey: EnumFeatureFlagKey;
+}
+
+export type IUserSocialLoginContracts = Record<
+    IUserSocialLoginProvider,
+    IUserSocialLoginContract
+>;

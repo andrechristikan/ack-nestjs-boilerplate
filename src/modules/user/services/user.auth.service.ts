@@ -85,6 +85,8 @@ export class UserAuthService {
                 return EnumActivityLogAction.userLoggedInWithApple;
             case EnumUserLoginWith.socialGoogle:
                 return EnumActivityLogAction.userLoggedInWithGoogle;
+            case EnumUserLoginWith.socialGithub:
+                return EnumActivityLogAction.userLoggedInWithGithub;
             case EnumUserLoginWith.passkey:
                 return EnumActivityLogAction.userLoggedInWithPasskey;
             case EnumUserLoginWith.credential:
