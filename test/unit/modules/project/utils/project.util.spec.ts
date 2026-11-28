@@ -1,8 +1,13 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import type { WorkspaceMember } from '@generated/prisma-client/client';
-import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
+import {
+    EnumProjectMemberRole,
+    EnumWorkspaceMemberRole,
+} from '@generated/prisma-client/client';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { ProjectUtil } from '@modules/project/utils/project.util';
+import type { IProjectMember } from '@modules/project/interfaces/project.interface';
 import { buildWorkspaceMember } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('ProjectUtil', () => {
@@ -15,7 +20,7 @@ describe('ProjectUtil', () => {
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
-            providers: [ProjectUtil],
+            providers: [ProjectUtil, HelperStringService],
         }).compile();
 
         util = module.get(ProjectUtil);
@@ -64,6 +69,40 @@ describe('ProjectUtil', () => {
             const result = util.mapMemberActor(member);
 
             expect(result).toEqual({ hasWorkspaceBypass: false });
+        });
+    });
+
+    describe('toCensoredMember', () => {
+        it('censors the member user email and preserves the remaining fields', () => {
+            const projectMember: IProjectMember = {
+                id: 'project-member-1',
+                projectId: 'project-1',
+                userId: 'user-1',
+                role: EnumProjectMemberRole.member,
+                joinedAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdBy: null,
+                updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+                updatedBy: null,
+                user: {
+                    id: 'user-1',
+                    email: 'jane@example.com',
+                    name: 'Jane Doe',
+                    username: 'jane',
+                    photo: null,
+                    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                    createdBy: null,
+                    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+                    updatedBy: null,
+                    deletedAt: null,
+                    deletedBy: null,
+                },
+            };
+
+            expect(util.toCensoredMember(projectMember)).toEqual({
+                ...projectMember,
+                user: { ...projectMember.user, email: '****@e**********' },
+            });
         });
     });
 });

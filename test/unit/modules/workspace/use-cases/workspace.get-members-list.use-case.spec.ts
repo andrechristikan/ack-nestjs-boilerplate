@@ -17,6 +17,7 @@ import type { WorkspaceMemberListRequestDto } from '@modules/workspace/dtos/requ
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import type { IWorkspaceMember } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceGetMembersListUseCase } from '@modules/workspace/use-cases/workspace.get-members-list.use-case';
+import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import {
     buildWorkspace,
     buildWorkspaceMember,
@@ -43,12 +44,29 @@ describe('WorkspaceGetMembersListUseCase', () => {
         buildWorkspace(),
         buildWorkspaceMember('user-1')
     );
+    const workspaceMemberRow: IWorkspaceMember = {
+        ...buildWorkspaceMember('user-2'),
+        user: {
+            id: 'user-2',
+            email: 'jane@example.com',
+            name: 'Jane Doe',
+            username: 'jane',
+            photo: null,
+            createdAt: new Date('2026-01-01T00:00:00.000Z'),
+            createdBy: null,
+            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+            updatedBy: null,
+            deletedAt: null,
+            deletedBy: null,
+        },
+    };
     let useCase: WorkspaceGetMembersListUseCase;
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 WorkspaceGetMembersListUseCase,
+                WorkspaceUtil,
                 {
                     provide: WorkspaceMemberService,
                     useValue: workspaceMemberService,
@@ -116,6 +134,31 @@ describe('WorkspaceGetMembersListUseCase', () => {
                     filters: {},
                 }
             );
+        });
+
+        it('censors member emails in the user-scoped response', async () => {
+            const page: IResponsePaginationReturn<IWorkspaceMember> = {
+                type: EnumPaginationType.cursor,
+                perPage: 20,
+                hasNext: false,
+                data: [workspaceMemberRow],
+            };
+            workspaceMemberService.getMembersList.mockResolvedValue(page);
+
+            const result = await useCase.execute(workspaceContext, {});
+
+            expect(result).toEqual({
+                ...page,
+                data: [
+                    {
+                        ...workspaceMemberRow,
+                        user: {
+                            ...workspaceMemberRow.user,
+                            email: '****@e**********',
+                        },
+                    },
+                ],
+            });
         });
     });
 });

@@ -81,6 +81,7 @@ describe('ProjectAssignMemberUseCase', () => {
         updatedBy: null,
         user: {
             id: '507f1f77bcf86cd799439022',
+            email: 'jane@example.com',
             name: 'Jane Smith',
             username: 'meadowlark',
             photo: null,
@@ -161,7 +162,15 @@ describe('ProjectAssignMemberUseCase', () => {
 
             const result = await useCase.execute(...args);
 
-            expect(result).toEqual({ data: created });
+            expect(result).toEqual({
+                data: {
+                    ...created,
+                    user: {
+                        ...created.user,
+                        email: '****@e**********',
+                    },
+                },
+            });
             expect(
                 workspaceMemberService.getOneByWorkspaceAndUser
             ).toHaveBeenCalledWith(project.workspaceId, body.userId);

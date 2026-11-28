@@ -69,6 +69,8 @@ export class ProjectAssignMemberUseCase implements IAppUseCase<
             )
         );
 
-        return { data: member };
+        const censoredMember = this.projectUtil.toCensoredMember(member);
+
+        return { data: censoredMember };
     }
 }
