@@ -22,15 +22,15 @@ This page explains the protections the request kit applies to every route and th
 
 - [Request Pipeline][ref-doc-request-pipeline]: where the middleware, guards, and interceptors below sit on a request
 - [Middleware Reference][ref-doc-reference-middleware]: the order and config key of each middleware
-- [Configuration Reference][ref-doc-reference-configuration-request]: the `request` keys and their environment variables
-- [Production][ref-doc-production]: the proxy, CORS, and TLS settings a deployment sets
-- [Dependencies][ref-doc-dependencies]: how the rate limiter answers when the cache Redis is down
-- [Error Handling][ref-doc-error-handling]: how a refused request is logged and answered
-- [Authentication][ref-doc-authentication]: tokens, sessions, passwords, and API keys
-- [Authorization][ref-doc-authorization]: roles, policies, and the guards that enforce them
-- [Logging][ref-doc-concept-logging]: redaction of sensitive fields in logs
-- [Sensitive Data Reference][ref-doc-reference-sensitive-data]: each sensitive datum by protection level
-- [Sentry][ref-doc-concept-sentry]: the scrub of Sentry payloads
+- [Configuration Reference][ref-doc-reference-configuration-request]: the `request` keys and environment variables this page names
+- [Production][ref-doc-production]: the trusted proxy list and CORS origins a production boot requires
+- [Dependencies][ref-doc-dependencies]: why the rate limiter answers 503 when the cache Redis is down
+- [Error Handling][ref-doc-error-handling]: the filter that renders a throttle or timeout refusal
+- [Authentication][ref-doc-authentication]: the flows that use the tokens, hashes, and codes under Cryptography used
+- [Authorization][ref-doc-authorization]: the route guards that run after the throttle guards
+- [Logging][ref-doc-concept-logging]: the redaction that keeps a sensitive field out of a log line
+- [Sensitive Data Reference][ref-doc-reference-sensitive-data]: the protection level, form at rest, and retention of each sensitive datum
+- [Sentry][ref-doc-concept-sentry]: the scrub that keeps a sensitive field out of a Sentry payload
 
 ## Overview
 

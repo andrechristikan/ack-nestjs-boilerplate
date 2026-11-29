@@ -19,19 +19,19 @@ This page lists the sensitive data of the application and the protection each le
 
 ## Related Documents
 
-- [Security][ref-doc-concept-security-cryptography]: the algorithms, the two encryption roots, and the purpose and context of a sealed value
-- [Logging Reference][ref-doc-reference-logging-redacted-keys]: the redacted keys and their limits
-- [Sentry][ref-doc-concept-sentry-scrubbing]: how events are scrubbed
+- [Security][ref-doc-concept-security-cryptography]: the algorithms, the two encryption roots, and the purpose and context of the sealed values named here
+- [Logging Reference][ref-doc-reference-logging-redacted-keys]: the redacted keys that keep a datum out of a log line
+- [Sentry][ref-doc-concept-sentry-scrubbing]: the event scrub that applies the same key list
 - [Configuration Reference][ref-doc-reference-configuration]: every retention and TTL key named below
 - [Queue][ref-doc-concept-queue-outbox]: the outbox row that holds a job payload
 - [Notification][ref-doc-concept-notification-payload-encryption]: how a notification payload is sealed
-- [Session][ref-doc-concept-session-lifecycle]: revocation and the retention purge
-- [MFA][ref-doc-concept-mfa]: TOTP secrets, backup codes, and challenges
-- [User][ref-doc-concept-user-deletion]: what self-deletion clears
+- [Session][ref-doc-concept-session-lifecycle]: the revocation and retention purge of session data
+- [MFA][ref-doc-concept-mfa]: the TOTP secrets, backup codes, and challenges listed here
+- [User][ref-doc-concept-user-deletion]: the fields self-deletion clears
 - [Activity Log][ref-doc-concept-activity-log]: the request log of an entry and its masking
-- [Database Reference][ref-doc-reference-database]: the models
-- [Field Access Reference][ref-doc-reference-field-access]: which audience reads which field of each resource
-- [Production][ref-doc-production-keys]: where the secrets live and TLS between hosts
+- [Database Reference][ref-doc-reference-database]: the models that hold these data
+- [Field Access Reference][ref-doc-reference-field-access]: which audience reads each field of the data listed here
+- [Production][ref-doc-production-keys]: where the secrets live and the TLS between hosts that Transit relies on
 
 ## Levels
 
@@ -86,7 +86,7 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
 - In responses:
     - A credential is returned only in the response that issues it, and no response returns a stored digest or hash.
     - `accessToken` and `refreshToken` (`AuthTokenResponseSchema`) are returned once, at sign-in and refresh.
-    - `challengeToken` is returned once, at the MFA login, passkey login, and reset-password challenge routes.
+    - `challengeToken` is returned once, at the MFA login, passkey login, reset-password challenge, passkey registration, and passkey reauthentication routes.
     - `nonce` (`AuthSocialNonceResponseSchema`) is returned once, when a social sign-in starts.
     - `secret` and `otpauthUrl` (`MfaTotpSetupResponseSchema`) are returned once, at TOTP setup.
     - `backupCodes` (`MfaBackupCodesResponseSchema`) are returned at regeneration always. TOTP enable and passkey registration (`MfaPasskeyRegisterResponseSchema`) return them only when the user holds no code, and `null` otherwise.
@@ -155,7 +155,7 @@ Data:
     - The request log of an activity entry is whole for the entry's actor and for an admin. The shared activity-log scope answers `null` for another actor's entry ([Activity log entry][ref-doc-reference-field-access-activity-log]).
     - A push token is in no response: `DeviceOwnershipResponseSchema` carries `notificationProvider` and no token, and the device carries no fingerprint.
 - Retention:
-    - Self-deletion rewrites `email` and `username` to `deleted.<id>`. It clears `name`, `gender`, `photo`, `lastIpAddress`, and the last-login fields. It soft-deletes the mobile numbers, rewriting each `number` to `deleted-{id}`, deletes the social links, and revokes every session and device ownership ([Self-deletion and purge][ref-doc-concept-user-deletion]).
+    - Self-deletion rewrites `email` and `username` to `deleted.<id>`. It clears `password` and the password fields, `name`, `gender`, `photo`, `lastIpAddress`, and the last-login fields, and deletes the user's `PasswordHistory` rows. It soft-deletes the mobile numbers, rewriting each `number` to `deleted-{id}`, deletes the social links, and revokes every session and device ownership ([Self-deletion and purge][ref-doc-concept-user-deletion]).
     - The `activityLog` queue's daily `purgeExpired` job (`activityLog.purgeExpiredCron`) deletes `ActivityLog` rows `activityLog.retentionInMs` after `createdAt`, and the request log goes with them ([activityLog][ref-doc-reference-configuration-activity-log]).
     - A push token is cleared (`notificationToken` and `notificationProvider` set to `null`) when its ownership is revoked by a device removal or self-deletion, by a failed send's token cleanup, and by the daily `cleanupStaleTokens` job (`notification.push.cleanupStaleTokensCron`) on an ownership idle longer than `notification.push.staleTokenThresholdInMs` ([notification][ref-doc-reference-configuration-notification]). The `DeviceOwnership` row has no purge.
     - The export CSV is deleted by the bucket lifecycle rule that the `awsS3Config` seed sets through `AwsS3Service.settingBucketExpiredObjectLifecycle`: it deletes every object under `aws.s3.temporaryPath` after `aws.s3.temporaryExpiresInDays`, and the export lives there ([aws][ref-doc-reference-configuration-aws]).

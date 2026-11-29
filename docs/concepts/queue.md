@@ -21,13 +21,13 @@ This page explains how the application runs background work through the outbox a
 
 ## Related Documents
 
-- [Queue Guide][ref-doc-guide-queue]: add a queue, a processor, and an outbox effect
-- [Queue Reference][ref-doc-reference-queue]: every queue, job, id pattern, and option
-- [Database][ref-doc-concept-database]: the transaction an outbox row joins
-- [Cache][ref-doc-concept-cache]: the `cache` queue and the invalidation effect
-- [Dependencies][ref-doc-dependencies-required]: how a queue Redis outage answers
-- [Architecture][ref-doc-architecture]: where a processor sits among the layers
-- [Configuration Reference][ref-doc-reference-configuration-queue]: the `queue` and `outbox` keys
+- [Queue Guide][ref-doc-guide-queue]: the steps that add a queue, a processor, and an outbox effect to the flow this page describes
+- [Queue Reference][ref-doc-reference-queue]: every queue, job, id pattern, and option behind the classes, ids, and dedupe described here
+- [Database][ref-doc-concept-database]: the transaction an outbox row joins and the `beforeCommit` and `afterCommit` callbacks it uses
+- [Cache][ref-doc-concept-cache]: the `cache` queue and the invalidation effect that deletes an entry after the commit
+- [Dependencies][ref-doc-dependencies-required]: how a queue Redis outage leaves an outbox row `pending` while the request answers normally
+- [Architecture][ref-doc-architecture]: the layer order from processor to use case to service that the processor section follows
+- [Configuration Reference][ref-doc-reference-configuration-queue]: the values of the `queue` and `outbox` keys named here
 
 ## Overview
 
@@ -134,7 +134,6 @@ The payload of an `Outbox` row of any queue can hold personal data: the sealed f
 
 <!-- REFERENCES -->
 
-[ref-doc-guide-queue]: ../guides/queue.md
 [ref-doc-reference-queue]: ../reference/queue.md
 [ref-doc-reference-queue-ids]: ../reference/queue.md#job-ids
 [ref-doc-concept-database]: database.md
@@ -145,3 +144,4 @@ The payload of an `Outbox` row of any queue can hold personal data: the sealed f
 [ref-doc-architecture]: architecture.md
 [ref-doc-installation]: ../getting-started/installation.md#7-check-it-works
 [ref-doc-reference-configuration-queue]: ../reference/configuration.md#queue
+[ref-doc-guide-queue]: ../guides/queue.md

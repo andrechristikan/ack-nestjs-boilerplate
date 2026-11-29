@@ -21,7 +21,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
 - [File Upload Reference][ref-doc-reference-file-upload]: the decorators, pipes, extensions, presign options, and errors
 - [Schema Guide][ref-doc-guide-schema]: the row schema of an import and the request schema of a presign
 - [Queue Guide][ref-doc-guide-queue]: the outbox effect that deletes a replaced object
-- [Module Guide][ref-doc-guide-module]: the module the route belongs to
+- [Module Guide][ref-doc-guide-module]: the feature module the Prerequisites require
 
 ## Prerequisites
 
@@ -61,7 +61,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
     ```
 
 3. Pass the `IFile` to the use case whole. Validate nothing else in the controller and never read `file.buffer` there.
-4. Store the file in a service. Build the key with `FileService.createRandomFilename({ path, extension, randomLength })`, where `extension` is the validated extension of `file.originalname` (`FileService.extractExtensionFromFilename`) and `randomLength` is optional and defaults to 10. Call `AwsS3Service.putItem({ key, size, file }, { access })`, where `file` is the buffer (`file.buffer`) and `size` is `file.size`, with an explicit `EnumAwsS3Accessibility`, and throw `AwsS3NotConfiguredException` when the call returns `null`. When `access` is in doubt, use `private`.
+4. Store the file in a service. Build the key with `FileService.createRandomFilename({ path, extension, randomLength })`, where `extension` is the validated extension of `file.originalname` (`FileService.extractExtensionFromFilename`) and `randomLength` is optional and defaults to 10. Call `AwsS3Service.putItem({ key, size, file }, { access })`, where `file` is the buffer (`file.buffer`) and `size` is `file.size`, with an explicit `EnumAwsS3Accessibility`. With `forceUpdate` unset or `false` in the options, the call refuses a key that already holds an object. Throw `AwsS3NotConfiguredException` when the call returns `null`. When `access` is in doubt, use `private`.
 5. When the upload replaces an object, add the delete row in the same transaction as the write that stores the new key ([Queue Guide][ref-doc-guide-queue]).
 
 ### Add a CSV import
@@ -96,7 +96,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
 1. Add a route that returns a presign. The service refuses a size above the module's limit, builds a random key under a path the user owns, and calls `AwsS3Service.presignPutItem({ key, size }, { forceUpdate, access })`. With `forceUpdate` unset or `false`, the call refuses a key that already holds an object, and `true` allows an overwrite. It throws `AwsS3NotConfiguredException` when the result is `null` (`UserProfileService.generatePhotoProfilePresign`).
 2. Return the `IAwsS3Presign` the call gives. The client PUTs to `presignUrl` with exactly the returned `mime` as its content type.
 3. Add a route that confirms the key. Both presign routes bind a request schema with `@Body({ schema })` and use no file decorator or pipe. The confirm body holds the key and no size. The service verifies, before any write:
-    1. The key sits under the owner's path (`UserProfileService.isPhotoProfileKeyOwned`), or it throws the module's own 400 (`UserPhotoKeyInvalidException`).
+    1. The key sits under the owner's path (a private check inside `UserProfileService.checkPhotoProfile`), or it throws the module's own 400 (`UserPhotoKeyInvalidException`).
     2. The object exists and its size is within the limit (`AwsS3Service.checkItem`). The size is the one S3 reports, never one the request states. A missing object answers the same 400 `UserPhotoKeyInvalidException`.
     3. The first bytes match the extension: read them with `AwsS3Service.getItemBytes(key, FileSniffSizeInBytes, { access })` and check them with `FileService.isContentOfExtension`, with the extension that `checkItem` returns from the key.
     4. Run the object and bytes reads together, as `UserProfileService.checkPhotoProfile` does, and return the size and content verdicts without writing.

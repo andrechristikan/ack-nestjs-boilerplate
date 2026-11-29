@@ -22,7 +22,6 @@ This page explains the `analytic` module, for a developer who adds a metric, cha
 - [Workspace][ref-doc-concept-workspace]: the workspace guard on the workspace routes
 - [Cache][ref-doc-concept-cache]: the read-through the metric results use
 - [Queue][ref-doc-concept-queue]: the scheduler behind the snapshot refresh
-- [Pagination][ref-doc-concept-pagination]: the offset page metadata of the list routes
 - [Database][ref-doc-concept-database]: the read-only repositories and the `AnalyticSnapshot` models
 - [Activity Log Reference][ref-doc-reference-activity-log]: the actions the metrics count
 - [Configuration Reference][ref-doc-reference-configuration-analytic]: the `analytic` keys
@@ -106,7 +105,6 @@ Several metrics count or list `ActivityLog` rows by action ([Activity Log][ref-d
 [ref-doc-concept-cache]: cache.md
 [ref-doc-concept-cache-readthrough]: cache.md#readthrough-and-ttls
 [ref-doc-concept-queue]: queue.md
-[ref-doc-concept-pagination]: pagination.md
 [ref-doc-concept-database]: database.md
 [ref-doc-reference-configuration-analytic]: ../reference/configuration.md#analytic
 [ref-doc-reference-status-codes-analytic]: ../reference/status-codes.md#analytic

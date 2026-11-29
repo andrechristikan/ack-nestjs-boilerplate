@@ -21,10 +21,10 @@ This page lists the facts of the log output, for a developer who reads a log rec
 
 ## Related Documents
 
-- [Logging][ref-doc-concept-logging]: how the logger takes over, what a request log carries, and how failures end the process
-- [Sentry][ref-doc-concept-sentry]: the scrub that reads the same key list
-- [Middleware][ref-doc-reference-middleware]: the request id and Pino HTTP entries
-- [Configuration Reference][ref-doc-reference-configuration-logger]: the `logger` keys and their environment variables
+- [Logging][ref-doc-concept-logging]: how the logger produces the records, request log, and redaction listed here
+- [Sentry][ref-doc-concept-sentry]: the event scrub that reads the same key list as Redacted keys
+- [Middleware][ref-doc-reference-middleware]: the request id and Pino HTTP middleware that fill `requestId` and the access-log line
+- [Configuration Reference][ref-doc-reference-configuration-logger]: the `logger` keys behind the switches and filters named here
 
 ## Levels
 
@@ -64,7 +64,7 @@ A record is one object with these fields, in this order:
 | `service` | object | `name` (`app.name`), `environment` (`app.env`), and `version` (`app.version`) |
 | `additionalData` | object | The extra data of the call, redacted by `LoggerUtil.redactValue`. Present only when the call passed some |
 | `debug` | object | Outside production: `memory.rss` and `memory.heapUsed` in MB, `uptime` in seconds, `pid`, and `hostname` |
-| `err` | object | A serialized error: `type`, `message`, `code` (the HTTP status of the error), `statusCode`, `stack`, and `cause`. The redacted keys do not apply to this object |
+| `err` | object | A serialized error: `type`, `message`, `code` (the HTTP status of the error), `statusCode`, `stack`, and `cause`. The redacted keys do not apply to this object, except to a `cause` that is not an `Error` |
 | `res` | object | The response, on the access-log line |
 | `req` | object | The request, on the access-log line |
 
@@ -153,6 +153,7 @@ The list follows the global prefix (`app.globalPrefix`, `/api`) and the Swagger 
 | Pattern | Matches |
 | --- | --- |
 | no `*` | the path equal to the pattern |
+| `*` alone | every path |
 | ends in `*` | the path equal to the text before the `*`, or that starts with that text followed by `/`; when the text ends in `/`, the path that starts with it |
 | an inner `*` | the path that starts with the text before the first `*`, ends with the text after the last `*`, and holds the text between them in order |
 

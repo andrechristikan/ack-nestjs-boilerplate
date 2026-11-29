@@ -25,7 +25,6 @@ This page lists the actions of `ActivityLogActionContract`, for a developer who 
 - [Session][ref-doc-concept-session]: the session actions
 - [User][ref-doc-concept-user]: the account actions
 - [Database Reference][ref-doc-reference-database]: the `ActivityLog` model
-- [Status Codes][ref-doc-reference-status-codes-activity-log]: `ActivityLogContractInvalidException`
 
 ## Actions
 
@@ -265,4 +264,3 @@ A schema is a strict zod object under `src/modules/activity-log/dtos/`. Metadata
 [ref-doc-concept-user]: ../concepts/user.md
 [ref-doc-guide-activity-log]: ../guides/activity-log.md
 [ref-doc-reference-database]: database.md
-[ref-doc-reference-status-codes-activity-log]: status-codes.md#activity-log

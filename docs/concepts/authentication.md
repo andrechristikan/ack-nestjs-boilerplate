@@ -26,7 +26,6 @@ This page explains how the application identifies a signed-in caller, for a deve
 - [Device][ref-doc-concept-device]: the device upsert that every login runs
 - [API Key][ref-doc-concept-api-key]: the key that identifies the calling application
 - [Authorization][ref-doc-concept-authorization]: what a signed-in caller may reach
-- [Route Protection Guide][ref-doc-guide-route-protection]: stack the guards on a route
 - [Social Sign-In Guide][ref-doc-guide-social-sign-in]: configure Google and Apple
 - [Passkeys Guide][ref-doc-guide-passkeys]: register and use a passkey
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the JWT guards and the contexts they write
@@ -198,7 +197,6 @@ The flow then joins the shared login path: an MFA challenge when the user has a 
 [ref-doc-concept-device-one-user]: device.md#one-signed-in-user-per-device
 [ref-doc-concept-api-key]: api-key.md
 [ref-doc-concept-authorization]: authorization.md
-[ref-doc-guide-route-protection]: ../guides/route-protection.md
 [ref-doc-guide-social-sign-in]: ../guides/social-sign-in.md
 [ref-doc-guide-passkeys]: ../guides/passkeys.md
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md

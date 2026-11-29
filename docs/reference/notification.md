@@ -20,11 +20,11 @@ This page lists the facts of the notification module, for a developer who looks 
 
 ## Related Documents
 
-- [Notification][ref-doc-concept-notification]: how a kind becomes a recipient, a row, and a send
-- [Notification Guide][ref-doc-guide-notification]: add a kind
-- [Email Template Guide][ref-doc-guide-email-template]: edit a template and sync it to SES
-- [Queue Reference][ref-doc-reference-queue]: the notification queues, jobs, job id patterns, and kind priorities
-- [Configuration Reference][ref-doc-reference-configuration-notification]: the `notification` and `email` keys
+- [Notification][ref-doc-concept-notification]: how a kind listed here becomes a recipient, a row, and a send
+- [Notification Guide][ref-doc-guide-notification]: the steps that add a row to Kinds
+- [Email Template Guide][ref-doc-guide-email-template]: the steps that edit a template listed under Email templates and sync it to SES
+- [Queue Reference][ref-doc-reference-queue]: the queues, jobs, job ids, and priorities that carry each kind
+- [Configuration Reference][ref-doc-reference-configuration-notification]: the `notification` and `email` keys behind the settings named here
 - [Status Codes][ref-doc-reference-status-codes-notification]: the code and message of each exception named here
 
 ## Types
@@ -138,6 +138,7 @@ A user holds one `NotificationUserSetting` row for every channel and type pair (
 - The settings list returns only the pairs the contract lists.
 - An update names a type and a channel and sets `isActive`. A type outside the contract answers `NotificationInvalidTypeException`, a channel outside its type `NotificationInvalidChannelException`, and a pair with no stored row `NotificationSettingInvalidException`.
 - Disabling `inApp` for a type gives later notifications of that type no `inApp` delivery row and hides the type's earlier notifications from the list.
+- A notification whose channels are all disabled, or only `silent` after the disabled ones are dropped, is not created: the job ends with the `notification.queue.error.noChannel` message.
 - A mandatory kind, and a kind whose type the contract does not list, ignore the settings. A pair the contract does not list is not switchable: every `sms` pair, `marketing` with `inApp`, every `securityAlert` and `transactional` pair, and `silent`.
 
 ## Job payloads

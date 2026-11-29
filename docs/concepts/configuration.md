@@ -21,9 +21,7 @@ This page explains how configuration works, for a developer who adds a setting o
 
 - [Configuration Reference][ref-doc-reference-configuration]: every key, default, and environment variable
 - [Dependencies][ref-doc-dependencies]: what an unset optional integration does
-- [Installation][ref-doc-installation]: creating `.env` for the local stack
 - [Production][ref-doc-production]: the values a deployed environment sets by hand
-- [Vault][ref-doc-vault]: filling and pulling an env file
 
 ## Overview
 
@@ -141,7 +139,5 @@ A config value ending in `Pattern` is a template with `{token}` placeholders: ca
 [ref-doc-reference-configuration-triggers]: ../reference/configuration.md#integration-triggers
 [ref-doc-dependencies]: dependencies.md
 [ref-doc-dependencies-optional-adapters]: dependencies.md#optional-adapters
-[ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-production]: ../production.md
 [ref-doc-production-variables]: ../production.md#variables-set-by-hand
-[ref-doc-vault]: vault.md

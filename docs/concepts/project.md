@@ -18,16 +18,16 @@ This page explains the `project` module, for a developer who changes project acc
 
 ## Related Documents
 
-- [Workspace][ref-doc-concept-workspace]: the workspace that scopes every project, its roles, and its guard
-- [Authorization][ref-doc-concept-authorization]: where the project guard sits in the guard pipeline
-- [Feature Flag][ref-doc-concept-feature-flag]: the `workspace` flag that gates the user routes
-- [Pagination][ref-doc-concept-pagination]: the cursor lists on the `/user` routes and the offset list on the admin route
-- [Database][ref-doc-concept-database]: the generated unique values behind the slug
-- [Route Protection Guide][ref-doc-guide-route-protection]: put the project guard on a route
-- [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the decorator order, the store keys, and the missing-entry exceptions
-- [Activity Log Reference][ref-doc-reference-activity-log]: the entries each action writes
-- [Database Reference][ref-doc-reference-database]: the project models
-- [Configuration Reference][ref-doc-reference-configuration-project]: the `project` keys
+- [Workspace][ref-doc-concept-workspace]: the workspace that scopes every project, the workspace roles the bypass reads, and the guard that runs first
+- [Authorization][ref-doc-concept-authorization]: the guard pipeline in which the project guard follows the workspace guard
+- [Feature Flag][ref-doc-concept-feature-flag]: the `workspace` flag that every user route here carries and the `/admin` routes omit
+- [Pagination][ref-doc-concept-pagination]: the cursor strategy of the `/user` project lists and the offset strategy of the admin list
+- [Database][ref-doc-concept-database]: the generated unique values that draw a project slug
+- [Route Protection Guide][ref-doc-guide-route-protection]: the steps that stack `@WorkspaceProtected` and `@ProjectProtected` on a route in the order Projects inside a workspace describes
+- [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the decorator order, the `ProjectContextStoreKey` store key, and the missing-entry exceptions of the project guard
+- [Activity Log Reference][ref-doc-reference-activity-log]: the entries each project action writes, such as `projectDeleted`
+- [Database Reference][ref-doc-reference-database]: the `Project` and `ProjectMember` models
+- [Configuration Reference][ref-doc-reference-configuration-project]: the values of the `project` keys named here
 - [Status Codes][ref-doc-reference-status-codes-project]: the code and message of each exception named here
 
 ## Overview
@@ -120,10 +120,10 @@ Member rows stay, and no route restores a project. A deleted project answers `Pr
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction
 [ref-doc-concept-database]: database.md
 [ref-doc-concept-database-generated]: database.md#generated-unique-values
-[ref-doc-guide-route-protection]: ../guides/route-protection.md
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md
 [ref-doc-reference-decorators-and-guards-project]: ../reference/decorators-and-guards.md#projectprotectedroles
 [ref-doc-reference-activity-log]: ../reference/activity-log.md
 [ref-doc-reference-database]: ../reference/database.md
 [ref-doc-reference-configuration-project]: ../reference/configuration.md#project
 [ref-doc-reference-status-codes-project]: ../reference/status-codes.md#project
+[ref-doc-guide-route-protection]: ../guides/route-protection.md

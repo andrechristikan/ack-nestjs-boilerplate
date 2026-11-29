@@ -18,13 +18,13 @@ This page lists the shapes and headers a client sees on every response, for a de
 
 ## Related Documents
 
-- [Response][ref-doc-response]: how a handler's return becomes the success envelope
-- [Error Handling][ref-doc-error-handling]: how a failure becomes the error envelope
-- [Request Validation][ref-doc-request-validation]: the `errors` entries of a validation failure
-- [I18n][ref-doc-i18n]: the language of `message` and `metadata.language`
-- [Pagination Reference][ref-doc-reference-pagination]: the pagination metadata fields
-- [Status Codes][ref-doc-reference-status-codes]: the `statusCode` of every exception
-- [Security][ref-doc-security]: the rate-limit headers and the security headers
+- [Response][ref-doc-response]: the interceptor that turns a handler's return into the success envelope listed here
+- [Error Handling][ref-doc-error-handling]: the filters that turn a failure into the error envelope listed here
+- [Request Validation][ref-doc-request-validation]: the source of the `errors` entries of a validation failure
+- [I18n][ref-doc-i18n]: the language rules that decide `message` and `metadata.language`
+- [Pagination Reference][ref-doc-reference-pagination]: the fields a paginated route adds to `metadata`
+- [Status Codes][ref-doc-reference-status-codes]: the `statusCode` values the error envelope carries
+- [Security][ref-doc-security]: the rate-limit and security headers listed under Response headers
 
 ## Success envelope
 

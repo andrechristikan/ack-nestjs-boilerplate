@@ -19,13 +19,13 @@ This page explains how a file reaches the application, for a developer who adds 
 
 ## Related Documents
 
-- [File Upload Guide][ref-doc-guide-file-upload]: add a multipart upload, a CSV import, or a presigned upload
-- [File Upload Reference][ref-doc-reference-file-upload]: the decorators, pipes, extensions, presign options, and errors
-- [Request Validation][ref-doc-concept-request-validation]: how a validation issue becomes a message, which an import reuses per row
-- [Response][ref-doc-concept-response]: the file response of an export
-- [Queue][ref-doc-concept-queue]: the outbox row that deletes a replaced object
-- [Dependencies][ref-doc-dependencies-optional]: how an unset S3 adapter answers
-- [Production][ref-doc-production-cloud]: the bucket, its policy, and the IAM setup
+- [File Upload Guide][ref-doc-guide-file-upload]: the steps that add the multipart upload, CSV import, and presigned flow this page describes
+- [File Upload Reference][ref-doc-reference-file-upload]: the decorators, pipes, extensions, and presign options the transport and presign sections name, with their errors
+- [Request Validation][ref-doc-concept-request-validation]: the issue-to-message mapping that a CSV import reuses for each row
+- [Response][ref-doc-concept-response]: the file response that carries an export's CSV
+- [Queue][ref-doc-concept-queue]: the outbox row that deletes a replaced object after the commit
+- [Dependencies][ref-doc-dependencies-optional]: the 501 an unset S3 adapter answers to a presign
+- [Production][ref-doc-production-cloud]: the bucket policy and the lifecycle rule that expires the temporary export path
 
 ## Overview
 
@@ -118,7 +118,6 @@ Deleting an S3 object is a side effect, so it is an outbox row of the module tha
 
 <!-- REFERENCES -->
 
-[ref-doc-guide-file-upload]: ../guides/file-upload.md
 [ref-doc-reference-file-upload]: ../reference/file-upload.md
 [ref-doc-concept-request-validation]: request-validation.md
 [ref-doc-concept-request-validation-mapping]: request-validation.md#issue-to-message-mapping
@@ -127,3 +126,4 @@ Deleting an S3 object is a side effect, so it is an outbox row of the module tha
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction
 [ref-doc-dependencies-optional]: dependencies.md#optional-adapters
 [ref-doc-production-cloud]: ../production.md#cloud-setup
+[ref-doc-guide-file-upload]: ../guides/file-upload.md

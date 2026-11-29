@@ -18,13 +18,13 @@ This page explains how the list routes page their results, for a developer who b
 
 ## Related Documents
 
-- [Pagination Guide][ref-doc-guide-pagination]: build an offset or cursor list route
-- [Pagination Reference][ref-doc-reference-pagination]: the query parameters, limits, metadata fields, and service methods
-- [Request Validation][ref-doc-request-validation]: the strict list query schemas
-- [Response][ref-doc-response]: the interceptor that builds the page metadata
-- [HTTP Contract][ref-doc-http-contract]: the envelope a page rides in
-- [Status Codes][ref-doc-reference-status-codes]: the pagination errors
-- [Database][ref-doc-concept-database]: the Prisma statements behind a repository
+- [Pagination Guide][ref-doc-guide-pagination]: the steps that build an offset or cursor list from the presets, utils, and store merge this page describes
+- [Pagination Reference][ref-doc-reference-pagination]: the query parameters, limits, metadata fields, and service methods this page's mechanisms use
+- [Request Validation][ref-doc-request-validation]: the strict schema that answers 422 for a key a list query does not name
+- [Response][ref-doc-response]: the `ResponsePaginationInterceptor` that merges the page and the request store into the metadata
+- [HTTP Contract][ref-doc-http-contract]: the envelope and metadata fields a page rides in
+- [Status Codes][ref-doc-reference-status-codes]: the code and message of each pagination exception named here
+- [Database][ref-doc-concept-database]: the `where` that `PaginationService` counts with, which every soft-deletable read filters itself
 
 ## Overview
 
@@ -156,10 +156,10 @@ this.requestStoreService.merge(PaginationStoreKey, {
 
 <!-- REFERENCES -->
 
-[ref-doc-guide-pagination]: ../guides/pagination.md
 [ref-doc-reference-pagination]: ../reference/pagination.md
 [ref-doc-request-validation]: request-validation.md
 [ref-doc-response]: response.md
 [ref-doc-http-contract]: ../reference/http-contract.md
 [ref-doc-reference-status-codes]: ../reference/status-codes.md
 [ref-doc-concept-database]: database.md
+[ref-doc-guide-pagination]: ../guides/pagination.md

@@ -20,9 +20,9 @@ This guide shows how to add a notification kind that a use case or service produ
 - [Notification][ref-doc-concept-notification]: the recipient, the steps, and the channels a kind goes through
 - [Queue][ref-doc-concept-queue]: the outbox row a producer adds
 - [Notification Reference][ref-doc-reference-notification]: the existing kinds, types, channels, and templates
-- [Queue Reference][ref-doc-reference-queue]: the job id pattern of each kind
-- [Email Template Guide][ref-doc-guide-email-template]: edit a template and sync it to SES
-- [I18n Guide][ref-doc-guide-i18n]: the message files
+- [Queue Reference][ref-doc-reference-queue]: the job id of each kind, which the `keyPattern` of step 3 sets
+- [Email Template Guide][ref-doc-guide-email-template]: the template edit and SES sync that step 7 ends with
+- [I18n Guide][ref-doc-guide-i18n]: the message files that step 4 adds to
 
 ## Prerequisites
 

@@ -18,9 +18,9 @@ This guide shows how to document a route and read the generated OpenAPI document
 ## Related Documents
 
 - [API Documentation][ref-doc-concept-api-documentation]: how the document is assembled and who documents what
-- [Schema Guide][ref-doc-guide-schema]: the schemas the document reads
+- [Schema Guide][ref-doc-guide-schema]: the zod schemas that the Prerequisites bind and the document reads
 - [Pagination Guide][ref-doc-guide-pagination]: the sort presets a list route names in its description
-- [Status Codes][ref-doc-reference-status-codes]: the code behind each documented error
+- [Status Codes][ref-doc-reference-status-codes]: the `statusCode` values that the error entries of step 6 name
 
 ## Prerequisites
 

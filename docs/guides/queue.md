@@ -20,7 +20,7 @@ This guide shows how to add background work to a feature module, for a developer
 - [Queue][ref-doc-concept-queue]: the outbox, the dispatch after the commit, and retries
 - [Queue Reference][ref-doc-reference-queue]: the existing queues, jobs, id patterns, and options
 - [Module Guide][ref-doc-guide-module]: the module the queue belongs to
-- [I18n Guide][ref-doc-guide-i18n]: the queue messages
+- [I18n Guide][ref-doc-guide-i18n]: the queue messages of step 10
 - [Configuration Reference][ref-doc-reference-configuration-queue]: the `queue` keys
 
 ## Prerequisites
@@ -86,6 +86,8 @@ This guide shows how to add background work to a feature module, for a developer
         switch (job.name) {
             case EnumWorkspaceProcess.expireStaleInvites:
                 return await this.workspaceProcessExpireStaleInvitesUseCase.execute();
+            case EnumWorkspaceProcess.expireStaleJoinRequests:
+                return await this.workspaceProcessExpireStaleJoinRequestsUseCase.execute();
             case EnumWorkspaceProcess.softDelete:
                 return await this.workspaceProcessSoftDeleteUseCase.execute(
                     data as IWorkspaceSoftDeletePayload

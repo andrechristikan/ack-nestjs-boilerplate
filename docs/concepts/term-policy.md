@@ -18,16 +18,14 @@ This page explains the term-policy module, for a developer who publishes a legal
 
 ## Related Documents
 
-- [Authorization][ref-doc-concept-authorization]: where the acceptance guard sits in the stack
+- [Authorization][ref-doc-concept-authorization]: where the acceptance guard sits in the guard stack
 - [User][ref-doc-concept-user]: the sign-up that records acceptances
-- [File Upload][ref-doc-concept-file-upload-presign]: the presigned upload the content uses
+- [File Upload][ref-doc-concept-file-upload-presign]: the presigned upload that carries the policy content to S3
 - [Queue][ref-doc-concept-queue]: the outbox, the job ids, and the retries behind the `termPolicy` queue
 - [Notification][ref-doc-notification]: the email channel that sends the publication email
-- [Analytic][ref-doc-analytic]: the acceptance-rate metrics
 - [Dependencies][ref-doc-concept-dependencies]: the 501 a route answers while S3 or SES is unset
-- [Seeded rows][ref-doc-reference-database-termpolicy]: the four policies a seed writes
-- [Route Protection Guide][ref-doc-guide-route-protection]: put the gate on a route
-- [Configuration Reference][ref-doc-reference-configuration-term-policy]: the `termPolicy` keys
+- [Route Protection Guide][ref-doc-guide-route-protection]: how to put the acceptance gate on a route
+- [Configuration Reference][ref-doc-reference-configuration-term-policy]: the `termPolicy` keys this page names
 - [Status Codes][ref-doc-reference-status-codes-term-policy]: the code and message of each exception named here
 
 ## Overview
@@ -129,8 +127,6 @@ Every signed-in route carries the acceptance guard except four, so a user with p
 [ref-doc-concept-dependencies]: dependencies.md#optional-adapters
 [ref-doc-notification]: notification.md
 [ref-doc-notification-publication]: notification.md#term-policy-publication
-[ref-doc-analytic]: analytic.md
-[ref-doc-reference-database-termpolicy]: ../reference/database.md#termpolicy
 [ref-doc-guide-route-protection]: ../guides/route-protection.md
 [ref-doc-reference-configuration-term-policy]: ../reference/configuration.md#termpolicy
 [ref-doc-reference-status-codes-term-policy]: ../reference/status-codes.md#term-policy

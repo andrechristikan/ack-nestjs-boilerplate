@@ -21,11 +21,10 @@ This page lists the facts of the queues, for a developer who looks up a job, its
 
 ## Related Documents
 
-- [Queue][ref-doc-concept-queue]: the outbox, the dispatch, and the retries
-- [Queue Guide][ref-doc-guide-queue]: add a queue, a processor, or a job
-- [Cache][ref-doc-concept-cache]: the `cache` queue
-- [Configuration Reference][ref-doc-reference-configuration-queue]: the `queue`, `outbox`, and cron keys
-- [Status Codes][ref-doc-reference-status-codes]: the exceptions a job can throw
+- [Queue][ref-doc-concept-queue]: the outbox, dispatch, and retries behind the outbox statuses and job options listed here
+- [Queue Guide][ref-doc-guide-queue]: the steps that add a row to Queues and Jobs
+- [Cache][ref-doc-concept-cache]: the owner of the `cache` queue and its `invalidate` job
+- [Configuration Reference][ref-doc-reference-configuration-queue]: the `queue`, `outbox`, and cron keys the tables name
 
 ## Queues
 
@@ -223,4 +222,3 @@ The `scrubExpired` job reads these keys:
 [ref-doc-guide-queue]: ../guides/queue.md
 [ref-doc-concept-cache]: ../concepts/cache.md
 [ref-doc-reference-configuration-queue]: configuration.md#queue
-[ref-doc-reference-status-codes]: status-codes.md

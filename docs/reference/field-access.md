@@ -36,14 +36,14 @@ This page lists, for each resource whose read or write differs by audience, the 
 - [Request Validation][ref-doc-concept-request-validation]: how a strict request schema rejects an undeclared field
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the guards behind each audience
 - [Activity Log][ref-doc-concept-activity-log]: masking in the shared lists
-- [User][ref-doc-concept-user]: the account flows
-- [Workspace][ref-doc-concept-workspace]: members, invites, and join requests
-- [Project][ref-doc-concept-project]: project members and roles
-- [Session][ref-doc-concept-session]: revocation by the account holder and by a platform admin
-- [Device][ref-doc-concept-device]: ownership and the push token
-- [Notification][ref-doc-concept-notification]: the censored secrets of a notification
-- [MFA][ref-doc-concept-mfa]: factors and re-authentication
-- [API Key][ref-doc-concept-api-key]: the secret returned once
+- [User][ref-doc-concept-user]: the sign-up, profile, and admin flows whose schemas the User section lists
+- [Workspace][ref-doc-concept-workspace]: the member, invite, and join request flows behind the Workspace sections
+- [Project][ref-doc-concept-project]: the project and project member flows behind the Project sections
+- [Session][ref-doc-concept-session]: the revocations the Session section limits by audience
+- [Device][ref-doc-concept-device]: the device ownership and the push token the Device ownership section censors
+- [Notification][ref-doc-concept-notification]: the secrets the Notification section censors
+- [MFA][ref-doc-concept-mfa]: the factors and the re-authentication proof the MFA section lists
+- [API Key][ref-doc-concept-api-key]: the secret the API key section returns once
 
 ## Entry shape
 

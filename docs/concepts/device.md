@@ -23,7 +23,7 @@ This page explains devices and device ownership, for a developer who changes a l
 - [User][ref-doc-concept-user]: the deletion job that revokes every ownership
 - [MFA][ref-doc-concept-mfa]: the re-authentication a device removal asks for
 - [Notification][ref-doc-notification]: how the push job reads and sends to the tokens
-- [Activity Log][ref-doc-activity-log]: the entries a removal and a device login write
+- [Activity Log Reference][ref-doc-activity-log]: the entries a removal and a device login write
 - [Status Codes][ref-doc-reference-status-codes-device]: `DeviceNotFoundException`
 
 ## Overview
@@ -55,7 +55,7 @@ sequenceDiagram
 - `fingerprint`, unique across the table. The client sends it on every login (32 to 128 characters of letters, digits, and `._:-`), and the login upserts the device on it. A token refresh and a device refresh identify the device from the `deviceOwnershipId` claim of the access token.
 - `name`, optional. A device refresh writes `name` and `platform` on this shared row, so every owner of the device sees the change.
 - `platform`: `ios`, `android`, or `web`.
-- `lastActiveAt`, stamped by a login and by a device refresh.
+- `lastActiveAt`, stamped by a login, a device refresh, and a token refresh.
 
 `DeviceOwnership` holds, one row per user and device pair:
 

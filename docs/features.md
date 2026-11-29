@@ -19,9 +19,7 @@ This page summarizes every feature and points to its pages, for a reader who dec
 
 ## Related Documents
 
-- [Documentation Index][ref-doc-readme]: every page, by folder
-- [Architecture][ref-doc-architecture]: how the layers, levels, and modules fit together
-- [Installation][ref-doc-installation]: running the application locally
+- [Architecture][ref-doc-architecture]: the Controller, Use case, Service, Repository shape and the module levels every feature on this page follows
 
 ## Overview
 
@@ -42,7 +40,6 @@ flowchart TB
 
 - The features sit in four domain groups: identity and auth, access control, workspace and project, and platform. Each group is built on the kit, which holds the shared infrastructure.
 - Every feature follows one shape: Controller or Processor, Use case, Service, and a Repository where it stores data.
-- Each entry below ends with the pages that cover the feature.
 
 ## Identity and auth
 
@@ -224,10 +221,8 @@ API docs:
 
 <!-- REFERENCES -->
 
-[ref-doc-readme]: readme.md
 [ref-doc-architecture]: concepts/architecture.md
 [ref-doc-architecture-modules]: concepts/architecture.md#modules-and-their-domains
-[ref-doc-installation]: getting-started/installation.md
 [ref-doc-concept-authentication]: concepts/authentication.md
 [ref-doc-concept-session]: concepts/session.md
 [ref-doc-concept-api-key]: concepts/api-key.md

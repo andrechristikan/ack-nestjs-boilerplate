@@ -21,20 +21,19 @@ This page explains the `workspace` module, for a developer who changes how a req
 
 ## Related Documents
 
-- [Project][ref-doc-concept-project]: the projects that live inside a workspace
+- [Project][ref-doc-concept-project]: the projects a workspace soft delete cascades to
 - [Authorization][ref-doc-concept-authorization]: where the workspace guard sits in the guard pipeline
 - [User][ref-doc-concept-user]: the sign-up that writes the personal workspace and redeems an invite token
-- [Feature Flag][ref-doc-concept-feature-flag]: the `workspace` flag and its sub-keys
-- [Queue][ref-doc-concept-queue]: the outbox rows and the `workspace` queue behind the effects and the sweeps below
+- [Feature Flag][ref-doc-concept-feature-flag]: the `workspace` flag and the sub-keys that gate the routes
+- [Queue][ref-doc-concept-queue]: the outbox rows and the `workspace` queue behind the effects and the sweeps
 - [Notification][ref-doc-concept-notification]: the invite, join request, and answer messages
-- [Analytic][ref-doc-concept-analytic]: the workspace metrics
-- [Database][ref-doc-concept-database]: the generated unique values behind the slug
-- [Route Protection Guide][ref-doc-guide-route-protection]: put the workspace guard on a route
+- [Database][ref-doc-concept-database]: the generated unique values behind the slug and the invite reference
+- [Route Protection Guide][ref-doc-guide-route-protection]: how to put the workspace guard on a route
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the decorator order, the store keys, and the missing-entry exceptions
 - [Activity Log Reference][ref-doc-reference-activity-log]: the entries each action writes
-- [Feature Flag Reference][ref-doc-reference-feature-flag]: the `workspace` flag sub-keys and their bounds
+- [Feature Flag Reference][ref-doc-reference-feature-flag]: the `workspace` sub-keys and their bounds
 - [Database Reference][ref-doc-reference-database]: the four workspace models
-- [Configuration Reference][ref-doc-reference-configuration-workspace]: the `workspace` keys
+- [Configuration Reference][ref-doc-reference-configuration-workspace]: the `workspace` keys this page names
 - [Status Codes][ref-doc-reference-status-codes-workspace]: the code and message of each exception named here
 
 ## Overview
@@ -175,7 +174,6 @@ Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to ev
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction
 [ref-doc-concept-notification]: notification.md
 [ref-doc-concept-notification-email]: notification.md#email-channel
-[ref-doc-concept-analytic]: analytic.md
 [ref-doc-concept-database]: database.md
 [ref-doc-concept-database-generated]: database.md#generated-unique-values
 [ref-doc-concept-dependencies]: dependencies.md#optional-adapters

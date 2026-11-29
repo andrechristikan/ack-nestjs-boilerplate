@@ -26,7 +26,6 @@ This page explains the `activity-log` module, for a developer who records an act
 - [Session][ref-doc-concept-session]: the revoke entries of a login on a shared device
 - [Workspace][ref-doc-concept-workspace]: the workspace actions that write entry pairs
 - [I18n][ref-doc-concept-i18n]: the `activityLog` message keys
-- [Pagination][ref-doc-concept-pagination]: the cursor and offset lists
 - [Activity Log Guide][ref-doc-guide-activity-log]: record a new action with its actor and target rows
 - [Activity Log Reference][ref-doc-reference-activity-log]: every action, its rows, and its metadata
 - [Status Codes][ref-doc-reference-status-codes-activity-log]: the code and message of `ActivityLogContractInvalidException`
@@ -126,7 +125,6 @@ An entry stores the actor's request log (IP address, user agent, location), pers
 [ref-doc-concept-api-key-delete]: api-key.md#soft-delete
 [ref-doc-concept-workspace]: workspace.md
 [ref-doc-concept-i18n]: i18n.md
-[ref-doc-concept-pagination]: pagination.md
 [ref-doc-guide-activity-log]: ../guides/activity-log.md
 [ref-doc-reference-configuration-activity-log]: ../reference/configuration.md#activitylog
 [ref-doc-reference-activity-log]: ../reference/activity-log.md

@@ -55,7 +55,6 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
 - [Installation][ref-doc-installation]: creating `.env` and `.env.docker` for the local stack
 - [Production][ref-doc-production]: the values a deployed environment sets by hand
 - [Dependencies][ref-doc-dependencies]: what each optional integration does while it is unset
-- [Vault][ref-doc-vault]: filling and pulling an env file
 
 ## Conventions
 
@@ -158,6 +157,7 @@ Config file: `src/configs/app.config.ts`, interface `IConfigApp`.
 | `app.name` | `string` |  | `APP_NAME` |
 | `app.env` | `EnumAppEnvironment` |  | `APP_ENV` |
 | `app.timezone` | `string` | `Asia/Jakarta` |  |
+| `app.version` | `string` | `version` in `package.json` |  |
 | `app.encryptionSecret` | `string` |  | `APP_ENCRYPTION_SECRET` |
 | `app.author.name` | `string` | `author.name` in `package.json` |  |
 | `app.author.emailAddress` | `string` | `author.email` in `package.json` |  |
@@ -758,6 +758,5 @@ What each one controls: [Model and effort][ref-doc-harness-model] and [Database 
 [ref-doc-production-cloud-setup]: ../production.md#cloud-setup
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-optional-adapters]: ../concepts/dependencies.md#optional-adapters
-[ref-doc-vault]: ../concepts/vault.md
 [ref-doc-harness-model]: ../concepts/ai-harness.md#model-and-effort
 [ref-doc-harness-reads]: ../concepts/ai-harness.md#database-and-redis-reads

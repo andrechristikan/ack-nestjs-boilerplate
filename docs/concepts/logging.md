@@ -18,12 +18,12 @@ This page explains how the application writes logs, for a developer who adds a l
 
 ## Related Documents
 
-- [Logging Reference][ref-doc-reference-logging]: the levels, the redacted fields, and the fields of a log record
-- [Sentry][ref-doc-concept-sentry]: what reaches Sentry and how events are scrubbed
-- [Middleware][ref-doc-reference-middleware]: the request id middleware and the Pino HTTP middleware
-- [Error Handling][ref-doc-concept-error-handling]: which failures the filters log
-- [Configuration Reference][ref-doc-reference-configuration-logger]: the `logger` keys
-- [Production][ref-doc-production-observability]: JSON logs and Sentry rates in production
+- [Logging Reference][ref-doc-reference-logging]: the fields of a log record and the redacted keys this page's redaction applies
+- [Sentry][ref-doc-concept-sentry]: the event scrub that shares the redaction constants, and the reports a boot failure sends
+- [Middleware][ref-doc-reference-middleware]: the request id middleware that sets the `requestId` and `correlationId` every line carries
+- [Error Handling][ref-doc-concept-error-handling]: the filters that write the `warn` and `error` lines of a failed request
+- [Configuration Reference][ref-doc-reference-configuration-logger]: the values of the `logger` keys named here
+- [Production][ref-doc-production-observability]: the JSON output and Sentry sampling the production container sets
 
 ## Overview
 
@@ -66,7 +66,7 @@ Every log line a request causes carries `requestId`, `correlationId`, and `userI
 The access log is one completion line per request, written only when `logger.accessLogEnabled` is on.
 
 - `logger.excludedRoutes` skips the liveness route, the health routes, `/metrics`, `/favicon.ico`, the Swagger prefix, and `/`. `LoggerUrlUtil.matchesPatterns` compares the path in lower case. A pattern matches exactly, as a prefix when it ends in `*`, or as a glob when it holds an inner `*`.
-- The request serializer logs the method, the user agent, the content type, the client IP, and the referer reduced to its origin with its dynamic path segments replaced by `[REDACTED]`. The route is the route template when the router matched one, and otherwise the URL with every dynamic path segment replaced by `[REDACTED]`.
+- The request serializer logs the method, the user agent, the content type, the client IP, and the referer as its origin and path, with its query dropped and its dynamic path segments replaced by `[REDACTED]`. The route is the route template when the router matched one, and otherwise the URL with every dynamic path segment replaced by `[REDACTED]`.
 - Query, headers, and the values of the route params are redacted. A request or response body is never logged.
 - The response serializer logs the status code, the content length, the response time, and redacted headers.
 

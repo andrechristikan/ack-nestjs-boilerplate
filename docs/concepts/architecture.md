@@ -15,16 +15,16 @@ This page explains how the application is organized, for a developer who reads t
 - [Layers](#layers)
 - [Levels](#levels)
 - [Modules and their domains](#modules-and-their-domains)
+- [Monolith and instances](#monolith-and-instances)
 - [Router surfaces](#router-surfaces)
 - [Entry points](#entry-points)
 - [Twelve-Factor](#twelve-factor)
 
 ## Related Documents
 
-- [Features][ref-doc-features]: what each feature does
+- [Features][ref-doc-features]: the feature summary behind the modules listed here
 - [Configuration][ref-doc-concept-configuration]: how `src/configs/` and `AppEnvSchema` work
 - [Dependencies][ref-doc-dependencies]: MongoDB, Redis, and the optional adapters
-- [Installation][ref-doc-installation]: running the application locally
 - [Production][ref-doc-production]: running several instances of the application
 - [AI Harness][ref-doc-ai-harness]: the rules that keep the layers and levels
 
@@ -152,6 +152,18 @@ The platform has four domain groups. A module belongs to one.
 
 `health` and `hello` have no repository.
 
+## Monolith and instances
+
+- The application is a modular monolith: one codebase, one build, and one image that holds every domain.
+- It scales by running several interchangeable instances of that image: [Production][ref-doc-production].
+- A team that wants microservices splits along the module boundaries: a module reaches another module's models only through that module's services, and a use case holds what two modules do together.
+- `analytic` is the one exception: its repositories read every feature's models.
+- A split cuts through what the modules share:
+    - the MongoDB database and the Prisma relations between their models
+    - the use-case transaction that spans modules, and the outbox row written in it
+    - both Redis instances
+    - the `@Global()` modules that guards and other modules' services inject
+
 ## Router surfaces
 
 `src/router/router.module.ts` mounts five scopes, each one module under `src/router/http/`:
@@ -190,7 +202,7 @@ The project follows the [Twelve-Factor App][ref-12factor] methodology.
 - Port binding: the Nest HTTP server binds `APP_HTTP_HOST` and `APP_HTTP_PORT`.
 - Concurrency: several `apis` instances share MongoDB and both Redis instances, and a recurring job is a BullMQ job scheduler, so one instance runs each tick.
 - Disposability: shutdown hooks are enabled, and a failed boot exits with code 1 so a supervisor restarts the process.
-- Dev and prod parity: the local and deployed Compose files run the same services in the same `deps` and `apis` profiles: MongoDB, two Redis instances, the JWKS server, BullBoard, and `apis`.
+- Dev and prod parity: the local and deployed Compose files run the same `deps` services (MongoDB, two Redis instances, the JWKS server, and BullBoard) and the `apis` service. The deployed file adds `migrate` to the `apis` profile and a `vault` profile.
 - Logs: Pino writes to standard output, and to files under `/logs` when `LOGGER_FILE_ENABLED` is `true`.
 - Admin processes: seeds and the schema push run as one-off commands.
 
@@ -200,7 +212,6 @@ The project follows the [Twelve-Factor App][ref-12factor] methodology.
 [ref-doc-features]: ../features.md
 [ref-doc-concept-configuration]: configuration.md
 [ref-doc-dependencies]: dependencies.md
-[ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-production]: ../production.md
 [ref-doc-ai-harness]: ai-harness.md
 [ref-doc-reference-commands]: ../reference/commands.md

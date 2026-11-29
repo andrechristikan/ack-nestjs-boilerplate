@@ -18,11 +18,11 @@ This page explains how the application reports errors and logs to Sentry, for a 
 ## Related Documents
 
 - [Logging][ref-doc-concept-logging]: the log pipeline Sentry Logs forward, and the redaction both share
-- [Logging Reference][ref-doc-reference-logging]: the list of redacted keys
+- [Logging Reference][ref-doc-reference-logging]: the redacted keys the scrubbers apply
 - [Error Handling][ref-doc-concept-error-handling]: the filters that report a 5xx
-- [Queue][ref-doc-concept-queue-retries]: when a failed job reports
+- [Queue][ref-doc-concept-queue-retries]: the last attempt on which a failed job reports
 - [Dependencies][ref-doc-dependencies-optional]: Sentry among the optional integrations
-- [Configuration Reference][ref-doc-reference-configuration-sentry]: the `sentry` keys
+- [Configuration Reference][ref-doc-reference-configuration-sentry]: the `sentry` keys this page names
 - [Production][ref-doc-production-observability]: the fixed production log levels and the sampling variables
 
 ## Overview
@@ -65,7 +65,7 @@ Sentry receives two kinds of data from the application:
 These are every caller. No file calls `SentryService.captureMessage` or `SentryService.log`:
 
 - `AppGeneralFilter` and `AppHttpFilter` report an exception whose HTTP status is 500 or higher. A 4xx answer is a refusal that leaves one `warn` log, and it is not reported.
-- `QueueProcessorBase.onFailed` reports a failed job once, on its last attempt, tagged with `job.name` and carrying the job id, name, and attempts as context. It skips a `QueueException` whose `isFatal` is `false`.
+- `QueueProcessorBase.onFailed` reports a failed job once, on its last attempt (an `UnrecoverableError` counts as one), tagged with `job.name` and carrying the job id, name, attempts made, and the attempt limit as context. It skips a `QueueException` whose `isFatal` is `false`. A failure that carries no job is reported with no tag or context.
 - `MfaTotpService.readSecret` reports a TOTP secret that fails to decrypt, an operator fault the client sees as a non-5xx answer.
 - `bootstrapFailed` calls `Sentry.captureException` and `Sentry.flush` itself, because it runs outside the Nest container ([Logging][ref-doc-concept-logging-boot]).
 

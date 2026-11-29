@@ -48,7 +48,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | --- | --- | --- |
 | `pnpm start:dev` | `nest start application --watch` beside `pnpm typecheck:watch` (`tsc --noEmit --watch --preserveWatchOutput -p tsconfig.build.json`) | Local development with reload and a live typecheck |
 | `pnpm start` | `nest start application` | A run without the watcher |
-| `pnpm build` | `nest build application`, then `pnpm typecheck`. its `pre` script runs `rimraf dist` first | Before a production start, and in CI |
+| `pnpm build` | `nest build application`, then `pnpm typecheck`. Its `pre` script runs `rimraf dist` first | Before a production start, and in CI |
 | `pnpm start:prod` | `node dist/main.js` | Runs the build output |
 
 ## Checks

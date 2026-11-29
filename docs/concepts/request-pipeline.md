@@ -21,14 +21,14 @@ This page explains the path every HTTP request takes and where each kit componen
 
 ## Related Documents
 
-- [Middleware Reference][ref-doc-reference-middleware]: each middleware and interceptor with its order, config key, and behavior
-- [Security][ref-doc-security]: headers, rate limiting, CORS, and the request timeout
-- [Request Validation][ref-doc-request-validation]: the global pipe and the schemas it checks
-- [Response][ref-doc-response]: how the interceptors build the envelope
-- [Error Handling][ref-doc-error-handling]: the filter chain that answers a failure
-- [HTTP Contract][ref-doc-http-contract]: the envelope, metadata, and headers every response carries
-- [Authorization][ref-doc-authorization]: the guards a route stacks
-- [Architecture][ref-doc-architecture]: the layers behind the handler
+- [Middleware Reference][ref-doc-reference-middleware]: the order, config key, and behavior of each middleware in the chain above
+- [Security][ref-doc-security]: the security headers and the rate limits the chain and the throttle guards apply
+- [Request Validation][ref-doc-request-validation]: the strict schemas the validation pipe checks
+- [Response][ref-doc-response]: how the response interceptors build the envelope
+- [Error Handling][ref-doc-error-handling]: the filters every stage hands a failure to
+- [HTTP Contract][ref-doc-http-contract]: the envelope, metadata, and headers the interceptors and filters write
+- [Authorization][ref-doc-authorization]: what each guard a route stacks checks
+- [Architecture][ref-doc-architecture]: the controller, use case, service, and repository layers behind the handler
 
 ## Overview
 
@@ -91,7 +91,7 @@ Two global guards run before any handler guard. Both come from `RequestMiddlewar
 - `RequestThrottleDefaultGuard` counts every request against the per-IP limit, with no opt-in.
 - `RequestThrottleRouteGuard` applies a route tier when the handler carries one.
 
-After them, the guards a route mounts through its `*Protected` decorators run: API key, JWT, user, role, policy, term-policy acceptance, workspace, and project. Each one loads what it checks into the request store, so a later guard and the handler read it from there and never load it a second time.
+After them, the guards a route mounts through its `*Protected` decorators run: API key, JWT, social sign-in, feature flag, user, role, policy, term-policy acceptance, workspace, and project. Each one that loads a row stores it in the request store, so a later guard and the handler read it from there and never load it a second time.
 
 - The user limiter is not global. `@RequestThrottleProtected({ user: true })` mounts `RequestThrottleUserGuard` on the handler, directly above the JWT decorator, so it runs right after the JWT guard. It reads the user id the JWT guard stored in the request store and counts by it.
 - A guard that depends on the store entry of an earlier guard throws a guard-only exception when the entry is empty: the exception its subject's module owns for a missing context, such as `WorkspaceGuardMissingException` (403) or `UserGuardMissingException` (401). The exception marks a route whose guard stack is incomplete or misordered, and it surfaces on the request, because nothing checks the stack when the route is decorated. The user limiter alone answers a missing user id with `RequestContextMissingException` (500).

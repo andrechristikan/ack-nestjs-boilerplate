@@ -9,18 +9,12 @@ This page indexes every documentation page, for a reader who looks for the page 
 
 ## Table of Contents
 
-- [Related Documents](#related-documents)
 - [Getting started](#getting-started)
 - [Concepts](#concepts)
 - [Guides](#guides)
 - [Reference](#reference)
 - [Production](#production)
 - [Contributors](#contributors)
-
-## Related Documents
-
-- [Contributing][ref-doc-contributing]: the workflow, coding standards, and commit rules
-- [README][ref-doc-root-readme]: the project landing page
 
 ## Getting started
 
@@ -117,8 +111,6 @@ This page indexes every documentation page, for a reader who looks for the page 
 
 <!-- REFERENCES -->
 
-[ref-doc-root-readme]: ../README.md
-[ref-doc-contributing]: ../CONTRIBUTING.md
 [ref-doc-features]: features.md
 [ref-doc-installation]: getting-started/installation.md
 [ref-doc-architecture]: concepts/architecture.md

@@ -17,10 +17,10 @@ This page explains how the bundled HashiCorp Vault setup works, for a developer 
 
 ## Related Documents
 
-- [Vault Guide][ref-doc-guide-vault]: starting Vault, pushing, pulling, and resetting
-- [Production][ref-doc-production-vault]: running Vault as a network service several hosts reach
-- [Configuration][ref-doc-concept-configuration]: how the application reads the pulled `.env`
-- [Configuration Reference][ref-doc-reference-configuration]: the keys an env file holds
+- [Vault Guide][ref-doc-guide-vault]: the steps that run the containers and helpers described here
+- [Production][ref-doc-production-vault]: what a deployment prepares to reach Vault from other hosts
+- [Configuration][ref-doc-concept-configuration]: how the application reads the env file that `pnpm vault:pull` writes
+- [Configuration Reference][ref-doc-reference-configuration]: the keys of the env file Vault stores
 
 ## Overview
 

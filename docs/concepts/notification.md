@@ -20,16 +20,16 @@ This page explains the `notification` module, including the email channel, for a
 
 ## Related Documents
 
-- [Queue][ref-doc-concept-queue]: the outbox row, the enqueue after the commit, the job ids, and the retries
-- [Device][ref-doc-concept-device]: the push tokens an ownership holds
-- [Term Policy][ref-doc-concept-term-policy]: the publish job that feeds the publication email
-- [Dependencies][ref-doc-concept-dependencies]: the SES and Firebase adapters and the answer while they are unset
-- [Security][ref-doc-concept-security]: the AES-256-GCM encryption the payloads use
-- [Notification Guide][ref-doc-guide-notification]: add a notification kind
-- [Email Template Guide][ref-doc-guide-email-template]: edit a template and sync it to SES
-- [Notification Reference][ref-doc-reference-notification]: the kinds, types, channels, templates, and settings
-- [Queue Reference][ref-doc-reference-queue]: the notification queues, jobs, job ids, and priorities
-- [Configuration Reference][ref-doc-reference-configuration-notification]: the `notification` and `email` keys
+- [Queue][ref-doc-concept-queue]: the outbox row, enqueue after the commit, job ids, and retries every notification job follows
+- [Device][ref-doc-concept-device]: the device ownership each push token belongs to
+- [Term Policy][ref-doc-concept-term-policy]: the `publish` job and recipient markers that feed the publication email
+- [Dependencies][ref-doc-concept-dependencies]: the SES and Firebase adapters and what each channel does while its adapter is unset
+- [Security][ref-doc-concept-security]: the AES-256-GCM encryption that seals the payload fields
+- [Notification Guide][ref-doc-guide-notification]: the steps that add a kind, its contract row, and its producer to the flow this page describes
+- [Email Template Guide][ref-doc-guide-email-template]: the template edit and SES sync of the per-kind templates the email channel sends
+- [Notification Reference][ref-doc-reference-notification]: the kinds, types, channels, and templates that `NotificationKindContract` holds
+- [Queue Reference][ref-doc-reference-queue]: the channel queues, job names, job ids, and priorities this page names
+- [Configuration Reference][ref-doc-reference-configuration-notification]: the values of the `notification` and `email` keys named here
 - [Status Codes][ref-doc-reference-status-codes-notification]: the code and message of each exception named here
 
 ## Overview
@@ -158,10 +158,10 @@ A publication is a broadcast, so it keeps its own pipeline. The `term-policy` mo
 [ref-doc-concept-security]: security.md
 [ref-doc-concept-security-cryptography]: security.md#cryptography-used
 [ref-doc-concept-workspace-delivery]: workspace.md#invites
-[ref-doc-guide-notification]: ../guides/notification.md
 [ref-doc-guide-email-template]: ../guides/email-template.md
 [ref-doc-reference-notification]: ../reference/notification.md
 [ref-doc-reference-queue]: ../reference/queue.md
 [ref-doc-reference-queue-priorities]: ../reference/queue.md#priorities
 [ref-doc-reference-configuration-notification]: ../reference/configuration.md#notification
 [ref-doc-reference-status-codes-notification]: ../reference/status-codes.md#notification
+[ref-doc-guide-notification]: ../guides/notification.md

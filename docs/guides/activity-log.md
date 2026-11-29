@@ -17,11 +17,11 @@ This guide shows how to record a new audited action, for a developer who adds an
 
 ## Related Documents
 
-- [Activity Log][ref-doc-concept-activity-log]: how an entry becomes a row and how actor and target rows pair
-- [Activity Log Reference][ref-doc-reference-activity-log]: the existing actions, their rows, and their metadata
-- [Queue][ref-doc-concept-queue]: the outbox row an entry is
-- [I18n Guide][ref-doc-guide-i18n]: the message files
-- [Schema Guide][ref-doc-guide-schema]: the zod schemas a metadata shape uses
+- [Activity Log][ref-doc-concept-activity-log]: how an entry becomes a row and how the actor and target rows of step 3 pair
+- [Activity Log Reference][ref-doc-reference-activity-log]: the existing actions, rows, and metadata to reuse in steps 2 and 3
+- [Queue][ref-doc-concept-queue]: the outbox row an entry is, added in step 6
+- [I18n Guide][ref-doc-guide-i18n]: the message files that step 4 adds to
+- [Schema Guide][ref-doc-guide-schema]: the zod schemas that the metadata schema of step 2 follows
 
 ## Prerequisites
 

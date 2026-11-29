@@ -32,12 +32,12 @@ This page shows how to deploy the application and lists the values a deployed en
 
 ## Related Documents
 
-- [Installation][ref-doc-installation]: the local stack this page deploys
-- [Configuration Reference][ref-doc-reference-configuration]: every key and every `DOCKER_*` variable
-- [Commands Reference][ref-doc-reference-commands]: every script and Compose command
-- [Dependencies][ref-doc-dependencies]: how the application answers when MongoDB or Redis is down
-- [Vault][ref-doc-vault]: the bundled Vault containers and helpers
-- [Architecture][ref-doc-architecture]: why every instance is interchangeable
+- [Installation][ref-doc-installation]: the same stack on one machine, with the Docker dependencies that Path 2 runs on a host
+- [Configuration Reference][ref-doc-reference-configuration]: the keys and `DOCKER_*` variables that Variables set by hand and Path 2 set
+- [Commands Reference][ref-doc-reference-commands]: the scripts and Compose commands the paths run
+- [Dependencies][ref-doc-dependencies]: how the application answers when MongoDB or Redis is down, which the deployment check reports as 503
+- [Vault][ref-doc-vault]: the bundled Vault containers and helpers that Vault as a network service replaces on an application host
+- [Architecture][ref-doc-architecture]: the rule that keeps every instance interchangeable, which Topology relies on
 
 ## Overview
 
@@ -153,7 +153,7 @@ docker build -f ci/dockerfile -t ack-nestjs-boilerplate-api .
 Facts about the image:
 
 - It starts as `ec2-user`, a non-root user, with `node dist/main.js`. No `pnpm` or init wrapper runs.
-- `/app` is root-owned, and what the application reads there (`dist/`, `prisma/`, `package.json`, `node_modules/`) is world-readable. `ci/docker-compose.yml` and `release.yml` start the container as the host owner of `.env`, which replaces the `ec2-user` default.
+- `/app` is root-owned, and what the application reads there (`dist/`, `package.json`, `node_modules/`) is world-readable. `ci/docker-compose.yml` and `release.yml` start the container as the host owner of `.env`, which replaces the `ec2-user` default.
 - Both `pnpm install` steps keep the pnpm store and cache in BuildKit cache mounts, out of the image.
 - The workflows run Node `lts/*`, the root `dockerfile` floats on `node:lts-alpine`, and `ci/dockerfile` names one exact Node alpine tag from the 26.13.x+ line, which Dependabot bumps within the major. CI follows the LTS line, so CI reaches the next LTS before the `ci/` image does.
 - It exposes port 3000, and its health check calls `http://127.0.0.1:3000/api/public/hello`.

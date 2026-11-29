@@ -19,9 +19,9 @@ This guide shows how to change the look or the subject of a transactional email 
 
 - [Notification][ref-doc-concept-notification-email]: how the email channel picks a template and sends it
 - [Notification Reference][ref-doc-reference-notification-templates]: every template file and the kind it serves
-- [Seed Guide][ref-doc-guide-seed]: how the seed commands run
+- [Seed Guide][ref-doc-guide-seed]: the seed command that step 4 runs to sync the templates
 - [Dependencies][ref-doc-concept-dependencies]: the SES adapter and the answer while it is unset
-- [Configuration Reference][ref-doc-reference-configuration-integrations]: the variables that turn SES on
+- [Configuration Reference][ref-doc-reference-configuration-integrations]: the SES variables the Prerequisites require
 
 ## Prerequisites
 

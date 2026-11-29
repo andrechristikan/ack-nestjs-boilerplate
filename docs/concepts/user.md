@@ -21,17 +21,17 @@ This page explains the account lifecycle of the `user` module, for a developer w
 
 ## Related Documents
 
-- [Authentication][ref-doc-concept-authentication]: the sign-in flows and the password checks
+- [Authentication][ref-doc-concept-authentication]: the sign-in flows and the password checks the account flows call
 - [Session][ref-doc-concept-session]: the sessions a password change, a status change, and a deletion revoke
-- [MFA][ref-doc-concept-mfa]: the factors, the MFA lock, and the re-authentication proof
-- [Device][ref-doc-concept-device]: the ownerships a deletion revokes
-- [Authorization][ref-doc-concept-authorization]: the role a user holds and the guard that checks the account
+- [MFA][ref-doc-concept-mfa]: the factors, the MFA lock, and the re-authentication proof the account actions require
+- [Device][ref-doc-concept-device]: the ownerships a self-deletion revokes
+- [Authorization][ref-doc-concept-authorization]: the role a new user receives and the guard that checks the account
 - [Term Policy][ref-doc-concept-term-policy]: the acceptances a sign-up records
 - [Workspace][ref-doc-workspace]: the personal workspace and the invites a sign-up uses
 - [File Upload][ref-doc-concept-file-upload]: the profile photo upload and the CSV import
-- [Notification][ref-doc-notification]: the emails these flows send
+- [Notification][ref-doc-notification]: the emails and notifications these flows send
 - [Activity Log][ref-doc-activity-log]: the entries these flows write
-- [Configuration Reference][ref-doc-reference-configuration-user]: the `user`, `verification`, and `forgotPassword` keys
+- [Configuration Reference][ref-doc-reference-configuration-user]: the `user`, `verification`, and `forgotPassword` keys this page names
 - [Status Codes][ref-doc-reference-status-codes-user]: the code and message of each exception named here
 
 ## Overview
@@ -91,7 +91,7 @@ Social sign-up writes the same rows without a password, a password history row, 
 
 ## Profile
 
-- Updating the profile is a full replace: the display name, which accepts `null`, and the gender.
+- Updating the profile is a full replace: the country, which must exist, the display name, which accepts `null`, and the gender.
 - A user claims a new username through its own route. The same checks as sign-up apply.
 - The profile photo uses the presigned upload: the client asks for a presign, puts the bytes in S3, and confirms the key. The service reads the object's size and first bytes from S3, deletes an object it refuses, and queues the delete of a replaced photo ([Presigned upload][ref-doc-concept-file-upload-presign]). A multipart route also exists.
 - Adding, changing, and deleting a mobile number are re-authenticated actions ([Reauthentication][ref-doc-concept-mfa-reauthentication]).
@@ -115,7 +115,7 @@ Forgot and reset are public:
 3. Reset takes the token and the new password, runs the password policy and the history check, and answers `51016` for an unknown token. An account with MFA on also proves one factor, so access to the inbox alone does not take over an account with MFA on. A passkey proof comes from a `resetPassword` challenge the client asks for first.
 4. One transaction marks the request used, writes the password and its history row, revokes every session, and adds the `userPasswordReset` entry and a notification. A used or expired token answers `51016`.
 
-An admin issues a password in two places. A created or imported user gets a random temporary password of `auth.password.temporaryLength` characters, which reaches only the account's inbox. An admin password update issues a new temporary password and revokes every session of the target. Admin create, import, admin password update, and export each need SES and answer `AwsSesNotConfiguredException` (501) before any read.
+An admin issues a password in two places. A created or imported user gets a random temporary password of `auth.password.temporaryLength` characters, which reaches only the account's inbox. An admin password update issues a new temporary password and revokes every session of the target. Admin create, import, admin password update, and export each need SES and answer `AwsSesNotConfiguredException` (501) before any read. Export also needs S3 and checks it first, answering `AwsS3NotConfiguredException` (501).
 
 ## Status and lockout
 

@@ -17,15 +17,14 @@ This page explains how a request is validated and how a validation failure becom
 
 ## Related Documents
 
-- [Schema Guide][ref-doc-guide-schema]: write the request and response schemas of a route
-- [Request Pipeline][ref-doc-request-pipeline]: where the pipe sits on a request
-- [Response][ref-doc-response]: the outbound mirror of the strict request schema
-- [Error Handling][ref-doc-error-handling]: the filter that answers a validation failure
-- [HTTP Contract][ref-doc-http-contract]: the error envelope and its `errors` array
-- [I18n][ref-doc-i18n]: the message files the mapping reads
+- [Schema Guide][ref-doc-guide-schema]: how to write the strict request schemas this page describes
+- [Request Pipeline][ref-doc-request-pipeline]: where the pipe sits among the other stages of a request
+- [Response][ref-doc-response]: the stripping response schema that mirrors the strict request schema
+- [Error Handling][ref-doc-error-handling]: the filter that answers the `RequestValidationException` with a 422
+- [HTTP Contract][ref-doc-http-contract]: the error envelope whose `errors` array the mapping fills
+- [I18n][ref-doc-i18n]: the message files and the language the mapping reads
 - [API Documentation][ref-doc-api-documentation]: the OpenAPI document built from the same schemas
-- [Pagination][ref-doc-pagination]: the list query schemas
-- [File Upload][ref-doc-concept-file-upload]: the pipes that validate an upload and a CSV import
+- [File Upload][ref-doc-concept-file-upload]: the CSV pipe chain whose row errors the import filter maps
 
 ## Overview
 
@@ -79,7 +78,7 @@ A request schema is the contract of its route, and the kit holds every schema to
 - `.optional()` marks an optional field. The request DTO is the one layer where `undefined` is legal.
 - An update body is a full replace. Every editable field is required, a nullable field takes `null` to clear it, and a field left out answers 422.
 - A check too detailed for a chained method is a zod schema constant in `src/common/request/validations/` or in the module's `validations/` folder. A validation file exports schema constants only, and custom logic sits inside the chain (`superRefine`, `transform`, `preprocess`, or a `pipe` callback).
-- The kit's validations cover MongoDB ids, required strings, email addresses, and the environment formats (booleans, encryption secrets, URLs, trusted proxies, SES identities, and optional values).
+- The kit's validations cover MongoDB ids, required strings, email addresses, message languages, and the environment formats (booleans, encryption secrets, URLs, trusted proxies, SES identities, and optional values).
 - `RequestEmailSchema` walks an address part by part and reports the i18n path of the first rule that fails under `request.error.email.*`, so a client learns which rule broke.
 
 The strict request schema and the stripping response schema close the same gap from both sides: no key enters a route through a bound schema unless the schema names it, and nothing leaves a route unless its response schema names it. A query bound to no schema is the one input the pipe leaves open.
@@ -134,6 +133,5 @@ A file import returns the same entries per row. `AppValidationImportFilter` catc
 [ref-doc-i18n]: i18n.md
 [ref-doc-i18n-resolution]: i18n.md#language-resolution
 [ref-doc-api-documentation]: api-documentation.md
-[ref-doc-pagination]: pagination.md
 [ref-doc-concept-file-upload]: file-upload.md
 [ref-doc-concept-file-upload-csv]: file-upload.md#csv-pipe-chain

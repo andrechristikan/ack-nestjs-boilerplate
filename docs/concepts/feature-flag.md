@@ -18,14 +18,14 @@ This page explains how the `feature-flag` module gates routes and code paths, fo
 
 ## Related Documents
 
-- [Authorization][ref-doc-concept-authorization]: where the flag guard sits in the guard pipeline
-- [Cache][ref-doc-concept-cache]: the read-through, the lease, and the invalidation the flag cache uses
-- [Queue][ref-doc-concept-queue]: the outbox row that invalidates a flag after an update
-- [MFA][ref-doc-concept-mfa]: the `mfa` flag, the one flag that switches a security control
-- [Workspace][ref-doc-concept-workspace]: the `workspace` flag and its sub-keys
-- [Feature Flag Guide][ref-doc-guide-feature-flag]: gate a route or a sub-feature
-- [Feature Flag Reference][ref-doc-reference-feature-flag]: every seeded flag, its sub-keys, and the update rules
-- [Configuration Reference][ref-doc-reference-configuration-feature-flag]: the `featureFlag` keys
+- [Authorization][ref-doc-concept-authorization]: the guard pipeline in which the flag guard reads the actor id the JWT guard wrote
+- [Cache][ref-doc-concept-cache]: the read-through, lease, and invalidation the flag cache relies on
+- [Queue][ref-doc-concept-queue]: the outbox row an update adds so the `cache` queue deletes the flag's entry after the commit
+- [MFA][ref-doc-concept-mfa]: the factors the `mfa` flag and its sub-keys switch off
+- [Workspace][ref-doc-concept-workspace]: the module that reads the `workspace` flag's sub-keys where its behavior runs
+- [Feature Flag Guide][ref-doc-guide-feature-flag]: the steps that mount `@FeatureFlagProtected` on a route and read a sub-key from a service, as Evaluation describes
+- [Feature Flag Reference][ref-doc-reference-feature-flag]: the seeded flags and sub-keys this page's evaluation reads, and the rules of an update
+- [Configuration Reference][ref-doc-reference-configuration-feature-flag]: the values of the `featureFlag` keys named here
 - [Status Codes][ref-doc-reference-status-codes-feature-flag]: the code and message of each exception named here
 
 ## Overview

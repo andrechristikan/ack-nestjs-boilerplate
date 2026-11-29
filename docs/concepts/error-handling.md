@@ -18,15 +18,15 @@ This page explains how the application turns a failure into a response or a proc
 
 ## Related Documents
 
-- [Status Code Guide][ref-doc-guide-status-code]: allocate a code, write the exception, and add its message
-- [Status Codes][ref-doc-reference-status-codes]: the code of every exception, by module
-- [HTTP Contract][ref-doc-http-contract]: the error envelope, its metadata, and its headers
-- [Request Validation][ref-doc-request-validation]: the validation errors
-- [I18n][ref-doc-i18n]: how an error's message path becomes a sentence
-- [Dependencies][ref-doc-dependencies]: the 503 and 501 answers of the kits and adapters
-- [Request Pipeline][ref-doc-request-pipeline]: where a filter sits on a request
-- [Logging][ref-doc-concept-logging]: error logging
-- [Sentry][ref-doc-concept-sentry]: which errors reach Sentry
+- [Status Code Guide][ref-doc-guide-status-code]: the steps that allocate a code from a module's block, write the typed exception this page describes, and add its message
+- [Status Codes][ref-doc-reference-status-codes]: the block of codes each module owns, which every exception's `statusCode` comes from
+- [HTTP Contract][ref-doc-http-contract]: the envelope fields, metadata, and headers every filter writes
+- [Request Validation][ref-doc-request-validation]: the issues `AppValidationFilter` maps to the `errors` array
+- [I18n][ref-doc-i18n]: how `MessageService` turns an exception's message path into a sentence in the request language
+- [Dependencies][ref-doc-dependencies]: the unreachable-dependency and unset-integration cases that answer 503 and 501
+- [Request Pipeline][ref-doc-request-pipeline]: the stages whose failures reach this filter chain
+- [Logging][ref-doc-concept-logging]: the `warn` and `error` lines the filters write
+- [Sentry][ref-doc-concept-sentry]: the reports that `AppGeneralFilter` and `AppHttpFilter` send for a 500 or above
 
 ## Overview
 
@@ -120,7 +120,11 @@ private assertJwtGuardError(err: Error | null, info: Error | null): void {
             'Validating the JWT session failed'
         );
     }
-    /* the provider-unavailable mapping follows */
+
+    const unavailable = this.toProviderUnavailableException(info);
+    if (unavailable instanceof AppBaseException) {
+        throw unavailable;
+    }
 }
 ```
 
@@ -138,7 +142,6 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 
 <!-- REFERENCES -->
 
-[ref-doc-guide-status-code]: ../guides/status-code.md
 [ref-doc-reference-status-codes]: ../reference/status-codes.md
 [ref-doc-http-contract]: ../reference/http-contract.md
 [ref-doc-request-validation]: request-validation.md
@@ -149,3 +152,4 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 [ref-doc-concept-logging]: logging.md
 [ref-doc-concept-sentry]: sentry.md
 [ref-doc-concept-queue-retries]: queue.md#retries-and-unrecoverable-failure
+[ref-doc-guide-status-code]: ../guides/status-code.md

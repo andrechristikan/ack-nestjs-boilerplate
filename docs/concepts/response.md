@@ -17,15 +17,13 @@ This page explains how a handler's return value becomes the response, for a deve
 
 ## Related Documents
 
-- [HTTP Contract][ref-doc-http-contract]: the success envelope, its metadata, and the headers
-- [Schema Guide][ref-doc-guide-schema]: write the response schema of a route and bind it
-- [Request Validation][ref-doc-request-validation]: the strict inbound mirror of the response schema
-- [Request Pipeline][ref-doc-request-pipeline]: where the interceptors sit on a request
-- [Error Handling][ref-doc-error-handling]: the error envelope a failed route answers
-- [I18n][ref-doc-i18n]: how the message path becomes a sentence
-- [Pagination][ref-doc-pagination]: the list state behind a paginated response
-- [API Documentation][ref-doc-api-documentation]: the OpenAPI response each decorator publishes
-- [File Upload][ref-doc-concept-file-upload]: the upload side of the file kit
+- [HTTP Contract][ref-doc-http-contract]: the envelope, metadata block, and headers the interceptors write
+- [Schema Guide][ref-doc-guide-schema]: how to write and bind the response schema the interceptor validates against
+- [Request Validation][ref-doc-request-validation]: the strict request schema that mirrors the stripping response schema
+- [Request Pipeline][ref-doc-request-pipeline]: where the interceptors sit among the other stages of a request
+- [Error Handling][ref-doc-error-handling]: the exception filters that share `ResponseMetadataService` with the interceptors
+- [I18n][ref-doc-i18n]: how the message path becomes a sentence in the request language
+- [Pagination][ref-doc-pagination]: the list state the paginated interceptor reads into the metadata
 
 ## Overview
 
@@ -132,5 +130,3 @@ return {
 [ref-doc-error-handling]: error-handling.md
 [ref-doc-i18n]: i18n.md
 [ref-doc-pagination]: pagination.md
-[ref-doc-api-documentation]: api-documentation.md
-[ref-doc-concept-file-upload]: file-upload.md

@@ -16,11 +16,11 @@ This page lists the `statusCode` of every typed exception with its HTTP status a
 
 ## Related Documents
 
-- [Status Code Guide][ref-doc-guide-status-code]: allocate a code, write the exception, and add its message
-- [Error Handling][ref-doc-error-handling]: how an exception becomes the error envelope
-- [HTTP Contract][ref-doc-http-contract]: the error envelope fields
-- [Dependencies][ref-doc-dependencies]: the 503 and 501 exceptions of the kits and adapters
-- [I18n][ref-doc-i18n]: how a message path becomes the message
+- [Status Code Guide][ref-doc-guide-status-code]: the steps that allocate the next code of a block listed in the Block map and add its message
+- [Error Handling][ref-doc-error-handling]: how an exception listed here becomes the error envelope
+- [HTTP Contract][ref-doc-http-contract]: the error envelope fields that carry `statusCode` and `module`
+- [Dependencies][ref-doc-dependencies]: the unavailable and not-configured conditions behind the 503 and 501 exceptions
+- [I18n][ref-doc-i18n]: how a message path listed here becomes the localized message
 
 ## Block map
 

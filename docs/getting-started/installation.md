@@ -11,24 +11,22 @@ This tutorial takes a newcomer from a fresh clone to a running API on a local ma
 
 - [Related Documents](#related-documents)
 - [Prerequisites](#prerequisites)
-- [1 Clone and install](#1-clone-and-install)
-- [2 Create .env.docker](#2-create-envdocker)
-- [3 Generate keys and .env](#3-generate-keys-and-env)
-- [4 Start the dependencies](#4-start-the-dependencies)
-- [5 Push the schema and seed](#5-push-the-schema-and-seed)
-- [6 Run the API](#6-run-the-api)
-- [7 Check it works](#7-check-it-works)
+- [1. Clone and install](#1-clone-and-install)
+- [2. Create .env.docker](#2-create-envdocker)
+- [3. Generate keys and .env](#3-generate-keys-and-env)
+- [4. Start the dependencies](#4-start-the-dependencies)
+- [5. Push the schema and seed](#5-push-the-schema-and-seed)
+- [6. Run the API](#6-run-the-api)
+- [7. Check it works](#7-check-it-works)
 - [What you have now](#what-you-have-now)
 - [Troubleshooting](#troubleshooting)
 - [Next](#next)
 
 ## Related Documents
 
-- [Commands Reference][ref-doc-reference-commands]: every `pnpm` script and Compose command
-- [Configuration Reference][ref-doc-reference-configuration]: every `.env` key and every `DOCKER_*` variable
-- [Hosted Dependencies Guide][ref-doc-guide-hosted-dependencies]: the same run against hosted MongoDB and Redis, without Docker
-- [Architecture][ref-doc-architecture]: how the source tree is organized
-- [Production][ref-doc-production]: running the application on a deployed host
+- [Commands Reference][ref-doc-reference-commands]: the `pnpm` scripts and Compose commands the steps run
+- [Configuration Reference][ref-doc-reference-configuration]: the `.env` keys and `DOCKER_*` variables the steps set
+- [Hosted Dependencies Guide][ref-doc-guide-hosted-dependencies]: the same steps against hosted MongoDB and Redis, without Docker
 
 ## Prerequisites
 
@@ -38,7 +36,7 @@ This tutorial takes a newcomer from a fresh clone to a running API on a local ma
 - [Docker][ref-docker] 28.5.x+ with Docker Compose 2.40.x+.
 - Free ports on the host: `27017` (MongoDB), `6379` and `6380` (the queue and cache Redis), `3010` (BullBoard), `3011` (the JWKS server), and `3000` (the API).
 
-## 1 Clone and install
+## 1. Clone and install
 
 Clone the repository, install the packages, and generate the Prisma client and the package fields:
 
@@ -51,7 +49,7 @@ pnpm generate
 
 Result: `pnpm generate` ends without an error and `src/generated/prisma-client` exists.
 
-## 2 Create .env.docker
+## 2. Create .env.docker
 
 Docker Compose reads its variables from `.env.docker`. Every variable is optional locally, so an empty file is enough:
 
@@ -64,7 +62,7 @@ touch .env.docker
 
 Result: the file exists in the repository root. Git ignores it.
 
-## 3 Generate keys and .env
+## 3. Generate keys and .env
 
 The script writes the JWT key pairs, the JWKS files, both encryption secrets, and the MongoDB keyfile under `keys/`. `--direct-insert` also creates `.env` from `.env.example`, leaves each optional integration blank, and writes the keys into it:
 
@@ -78,7 +76,7 @@ pnpm generate:secret --direct-insert
 
 Result: `keys/` holds the PEM files, `access-jwks.json`, `refresh-jwks.json`, `encryption-secret.env`, and `mongo-keyfile`, and `.env` exists with mode 600.
 
-## 4 Start the dependencies
+## 4. Start the dependencies
 
 The diagram shows the API on the host and the services of the `deps` profile it connects to.
 
@@ -113,7 +111,7 @@ docker compose --env-file .env.docker --profile deps ps
 
 Result: `mongo`, `redis-queue`, `redis-cache`, `bullboard`, and `jwks-server` report `healthy`.
 
-## 5 Push the schema and seed
+## 5. Push the schema and seed
 
 Apply the Prisma schema to MongoDB, build the seed commands, and seed the initial rows, including the API keys:
 
@@ -125,7 +123,7 @@ pnpm migration:seed
 
 Result: `pnpm db:migrate` reports the schema applied, and each seed logs its rows. A seed that throws exits with code 1 after one `FATAL [Bootstrap]` line.
 
-## 6 Run the API
+## 6. Run the API
 
 Start the API in watch mode:
 
@@ -137,7 +135,7 @@ The command stays in the foreground and prints the log, so leave it running and 
 
 Result: the log prints `App URL` with `http://localhost:3000/api`, and a type check runs beside the watcher.
 
-## 7 Check it works
+## 7. Check it works
 
 In a second terminal, call the liveness route, which needs no API key:
 

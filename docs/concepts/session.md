@@ -17,15 +17,15 @@ This page explains what a session is and how the application ends one, for a dev
 
 ## Related Documents
 
-- [Authentication][ref-doc-concept-authentication]: how a login creates a session and how a refresh rotates it
+- [Authentication][ref-doc-concept-authentication]: the login that creates a session and the refresh that rotates its digest
 - [Cache][ref-doc-concept-cache-session]: the read-through mechanism behind the login entry
-- [Queue][ref-doc-concept-queue]: the outbox row and the job that purges the entry
-- [Device][ref-doc-concept-device]: the ownership every session belongs to
-- [User][ref-doc-concept-user]: the account status the guard checks beside the session
+- [Queue][ref-doc-concept-queue]: the outbox row and the job that purges the login entry
+- [Device][ref-doc-concept-device]: the ownership each session belongs to
+- [User][ref-doc-concept-user]: the account status the user guard checks beside the session
 - [MFA][ref-doc-concept-mfa]: the factor changes that revoke sessions
 - [Activity Log][ref-doc-activity-log]: the entries a revoke writes
-- [Configuration Reference][ref-doc-reference-configuration-session]: the `session` keys
-- [Status Codes][ref-doc-reference-status-codes-session]: `SessionNotFoundException` and `SessionRevokedException`
+- [Configuration Reference][ref-doc-reference-configuration-session]: the `session` keys this page names
+- [Status Codes][ref-doc-reference-status-codes-session]: the codes of `SessionNotFoundException` and `SessionRevokedException`
 
 ## Overview
 

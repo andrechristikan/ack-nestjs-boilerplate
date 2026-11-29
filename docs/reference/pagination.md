@@ -20,9 +20,9 @@ This page lists the facts of the pagination kit in `src/common/pagination/`, for
 
 ## Related Documents
 
-- [Pagination][ref-doc-concept-pagination]: how offset, cursor, sealing, and presets work
-- [Pagination Guide][ref-doc-guide-pagination]: build an offset or cursor list route
-- [HTTP Contract][ref-doc-http-contract]: the envelope the metadata sits in
+- [Pagination][ref-doc-concept-pagination]: how the offset, cursor, sealing, and presets behind these parameters and limits work
+- [Pagination Guide][ref-doc-guide-pagination]: the steps that call the `PaginationService`, `PaginationQueryUtil`, and `PaginationFilterUtil` methods listed here
+- [HTTP Contract][ref-doc-http-contract]: the envelope the metadata fields sit in
 - [Status Codes][ref-doc-reference-status-codes]: the code of each error below
 - [Response][ref-doc-response]: the interceptor that builds the page metadata
 

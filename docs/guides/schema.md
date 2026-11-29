@@ -20,8 +20,8 @@ This guide shows how to write the request and response schemas of a route and bi
 - [Request Validation][ref-doc-concept-request-validation]: how the pipe checks a schema and maps its issues
 - [Response][ref-doc-concept-response]: how the interceptor validates and strips the payload
 - [HTTP Contract][ref-doc-reference-http-contract]: the envelope the route answers
-- [Pagination Guide][ref-doc-guide-pagination]: the list query schema
-- [I18n Guide][ref-doc-guide-i18n]: the message path a route declares
+- [Pagination Guide][ref-doc-guide-pagination]: the list query schema that step 9 points to
+- [I18n Guide][ref-doc-guide-i18n]: the message path of the Prerequisites
 
 ## Prerequisites
 

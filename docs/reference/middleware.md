@@ -28,9 +28,9 @@ This page lists every middleware and request or response interceptor of the HTTP
 
 ## Related Documents
 
-- [Request Pipeline][ref-doc-request-pipeline]: the order of the stages and why it holds
-- [Security][ref-doc-security]: the headers, the rate limits, CORS, and the timeout in depth
-- [Configuration Reference][ref-doc-reference-configuration-request]: every `request` key with its default
+- [Request Pipeline][ref-doc-request-pipeline]: the order of the stages that the middleware chain below is one part of
+- [Security][ref-doc-security]: the Helmet, CORS, rate-limit, and timeout behavior these entries configure
+- [Configuration Reference][ref-doc-reference-configuration-request]: the `request` keys each entry names, with their defaults
 - [HTTP Contract][ref-doc-http-contract]: the headers and metadata the entries below write
 - [I18n][ref-doc-i18n]: the language the custom language middleware resolves
 

@@ -25,7 +25,6 @@ A good fit when you are building:
     - [Table of Contents](#table-of-contents)
     - [Important](#important)
     - [TODO](#todo)
-        - [Next Features](#next-features)
     - [Prerequisites](#prerequisites)
     - [Build with](#build-with)
     - [Objective](#objective)
@@ -51,12 +50,8 @@ A good fit when you are building:
 - [ ] Move to PostgreSQL
 - [ ] Move to a monorepo (backend application and a separate documentation website)
 - [ ] Publish the documentation website with Fumadocs, API reference rendered from the OpenAPI document
-
-### Next Features
-
 - [ ] Login with Github SSO
 - [ ] Mobile number verification by WhatsApp and/or SMS
-- [ ] Versioning System (force the frontend to update, especially mobile)
 
 ## Prerequisites
 
@@ -93,6 +88,7 @@ See [package.json][ref-package-json] for the full list.
 ## Objective
 
 - Modular, component-based folder structure
+- Modular monolith: one deployable split by domain, running as several instances
 - Stateful authentication and authorization
 - Repository Design Pattern
 - Twelve-Factor App practices
@@ -101,10 +97,28 @@ See [package.json][ref-package-json] for the full list.
 
 ## Features
 
-- Identity and auth: JWT with JWKS, social sign-in, sessions, devices, MFA, and API keys
-- Access control: roles, CASL policies, term-policy gating, and feature flags
-- Workspace and project: mandatory multi-workspace, invites, join requests, and workspace-scoped projects
-- Platform: notifications, file upload and S3 presign, activity log, analytic, i18n, health, and country data
+- Identity and auth
+    - JWT access and refresh tokens with JWKS
+    - Google and Apple sign-in
+    - Sessions and devices
+    - MFA: TOTP, passkeys, and backup codes
+    - API keys
+- Access control
+    - Roles and CASL policies
+    - Term-policy gating
+    - Feature flags
+- Workspace and project
+    - Mandatory multi-workspace
+    - Invites and join requests
+    - Workspace-scoped projects
+- Platform
+    - Notifications: email, push, and in-app
+    - File upload and S3 presign
+    - Activity log
+    - Analytic
+    - I18n
+    - Health checks
+    - Country data
 
 Every feature with its pages: [Features][ref-doc-features].
 
@@ -146,7 +160,7 @@ Andre Christi Kan [andrechristikan@gmail.com][ref-author-email]
 
 ### Support This Project
 
-If this boilerplate helped you, buy me a coffee to keep this project alive.
+ACK NestJs Boilerplate is free and open source. If it saved you some setup time, a coffee is a nice way to say thanks, and a [star on GitHub][ref-ack-stars] helps too.
 
 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
   <a href='https://ko-fi.com/andrechristikan' target='_blank'>
@@ -154,7 +168,7 @@ If this boilerplate helped you, buy me a coffee to keep this project alive.
   </a>
 </div>
 
-Or via PayPal
+PayPal works as well:
 
 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
   <a href='https://www.paypal.me/andrechristikan' target='_blank'>

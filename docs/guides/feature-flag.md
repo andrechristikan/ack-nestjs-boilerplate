@@ -20,8 +20,8 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
 - [Feature Flag][ref-doc-concept-feature-flag]: how a flag is evaluated, targeted, rolled out, and cached
 - [Feature Flag Reference][ref-doc-reference-feature-flag]: every seeded flag, its sub-keys, and the update rules
 - [Route Protection Guide][ref-doc-guide-route-protection]: where the flag decorator sits in the stack
-- [Seed Guide][ref-doc-guide-seed]: run a seed command
-- [Status Code Guide][ref-doc-guide-status-code]: the exceptions a gated route answers
+- [Seed Guide][ref-doc-guide-seed]: the seed command that Add a flag runs
+- [Status Codes][ref-doc-reference-status-codes-feature-flag]: the codes of the exceptions this guide names, such as `FeatureFlagNotConfiguredException` and `FeatureFlagDisabledException`
 
 ## Prerequisites
 
@@ -62,7 +62,7 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
     ]);
     ```
 
-3. For a boolean answer without an exception, call `isMetadataAllowed`. For a number, call `getMetadataNumber`. The three methods are async and take `(key, metadataKey)`: `validateFeatureFlagMetadata` returns `Promise<void>`, `isMetadataAllowed` `Promise<boolean>`, and `getMetadataNumber` `Promise<number>`. None reads rollout or targeting. `validateFeatureFlagMetadata` and `isMetadataAllowed` need `isEnable` true and the sub-key `true`, and `getMetadataNumber` returns the stored value whatever `isEnable` says.
+3. For a boolean answer without an exception, call `isMetadataAllowed`. For a number, call `getMetadataNumber`. The three methods are async and take `(key, metadataKey)`: `validateFeatureFlagMetadata` returns `Promise<void>`, `isMetadataAllowed` `Promise<boolean>`, and `getMetadataNumber` `Promise<number>`. None reads rollout or targeting. `validateFeatureFlagMetadata` and `isMetadataAllowed` need `isEnable` true and the sub-key `true`, and `getMetadataNumber` returns the stored value whatever `isEnable` says. A missing row throws `FeatureFlagNotConfiguredException` (500) from `isMetadataAllowed` and `validateFeatureFlagMetadata`, and `getMetadataNumber` throws it too when the sub-key holds no number.
 4. Name the sub-key with an `EnumFeatureFlagMetadataKey` member, never with a string. Both enums are exported from `@modules/feature-flag/enums/feature-flag.enum`.
 
 ### Add a flag
@@ -111,4 +111,4 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
 [ref-doc-reference-decorators-and-guards-order]: ../reference/decorators-and-guards.md#decorator-order
 [ref-doc-guide-route-protection]: route-protection.md
 [ref-doc-guide-seed]: seed.md#run-one-seed
-[ref-doc-guide-status-code]: status-code.md
+[ref-doc-reference-status-codes-feature-flag]: ../reference/status-codes.md#feature-flag

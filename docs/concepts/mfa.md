@@ -21,13 +21,13 @@ This page explains multi-factor authentication, for a developer who changes a fa
 
 ## Related Documents
 
-- [Authentication][ref-doc-concept-authentication]: the first factor and the session a verified challenge creates
-- [Session][ref-doc-concept-session]: the sessions a factor change revokes
-- [User][ref-doc-concept-user]: the password lock and the flows that re-authenticate
-- [Passkeys Guide][ref-doc-guide-passkeys]: set up the relying party locally, register a passkey, and sign in with it
-- [Feature Flag][ref-doc-feature-flag]: the `mfa` and `loginWithPasskey` flags
-- [Configuration Reference][ref-doc-reference-configuration-mfa]: the `mfa` keys
-- [Production][ref-doc-production-variables]: the passkey client files a mobile client needs
+- [Authentication][ref-doc-concept-authentication]: the first factor that precedes a challenge and the session a verified challenge creates
+- [Session][ref-doc-concept-session]: the sessions that disabling a factor, deleting a passkey, and an admin reset revoke
+- [User][ref-doc-concept-user]: the password lock that runs beside the MFA budget and the flows that re-authenticate
+- [Passkeys Guide][ref-doc-guide-passkeys]: the local relying party setup behind the RP id and origins that passkey registration checks
+- [Feature Flag][ref-doc-feature-flag]: the `mfa` and `loginWithPasskey` flags and the metadata keys that switch factors and set the attempt budget
+- [Configuration Reference][ref-doc-reference-configuration-mfa]: the values of the `mfa` keys named here
+- [Production][ref-doc-production-variables]: the two files a mobile client needs from the RP id domain
 - [Status Codes][ref-doc-reference-status-codes-mfa]: the code and message of each exception named here
 
 ## Overview
@@ -106,7 +106,7 @@ A login whose first factor passes and whose user has an effective factor answers
 
 1. It reads the live challenge. A missing, expired, used, or wrong-purpose token answers `MfaChallengeInvalidException` (401, `52601`).
 2. It loads the user and the factor state at once. A missing user answers `UserNotFoundException`, an inactive one `UserInactiveForbiddenException` (403, `51007`), and an unverified one `UserEmailNotVerifiedException` (403, `51015`). No effective factor answers `MfaNotEnabledException` (400, `52602`).
-3. `MfaService.check` verifies the chosen method and writes nothing. A missing `method` answers `MfaMethodRequiredException` (400, `52604`). A method the flag switches off, the user has not enrolled, or a backup code with none left answers `MfaMethodUnavailableException` (400, `52605`). Neither counts an attempt.
+3. `MfaService.check` verifies the chosen method and writes nothing. The login request schema requires `method`; a flow whose schema makes it optional, such as a password reset or a re-authentication, answers `MfaMethodRequiredException` (400, `52604`) when it is missing. A method the flag switches off, the user has not enrolled, or a backup code with none left answers `MfaMethodUnavailableException` (400, `52605`). Neither counts an attempt.
 4. A mismatch is counted in a transaction of its own and answers `MfaInvalidException` (401, `52600`), `MfaPasskeyInvalidException`, and the failure that reaches `mfaMaxAttempts` answers `MfaAttemptMaxException` (403, `52603`).
 5. A match runs one transaction. It claims the challenge with a guarded update, resets the budget, stamps the TOTP step or the passkey counter, or removes the used backup code, adds the `userMfaVerified` entry, and creates the session as any login does.
 

@@ -22,7 +22,6 @@ This page explains how the application reads and writes MongoDB, for a developer
 
 - [Database Reference][ref-doc-reference-database]: the models, the composite types, and the seeded rows
 - [Seed Guide][ref-doc-guide-seed]: push the schema, run, add, and remove seeds
-- [Module Guide][ref-doc-guide-module]: add a model and its repository to a new module
 - [Architecture][ref-doc-architecture]: the layers a statement travels through
 - [Queue][ref-doc-concept-queue]: the outbox row that joins a transaction
 - [Dependencies][ref-doc-dependencies]: how a MongoDB outage answers
@@ -140,7 +139,6 @@ A repository whose write catches extends `DatabaseRepositoryBase` and declares a
 [ref-doc-reference-database]: ../reference/database.md
 [ref-doc-reference-database-relations]: ../reference/database.md#relations-and-referential-actions
 [ref-doc-guide-seed]: ../guides/seed.md
-[ref-doc-guide-module]: ../guides/module.md
 [ref-doc-architecture]: architecture.md
 [ref-doc-concept-queue]: queue.md
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction

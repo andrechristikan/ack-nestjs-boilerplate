@@ -24,7 +24,7 @@ This page explains how the Swagger and OpenAPI document is assembled, for a deve
 - [Response][ref-doc-response]: the response decorators that publish the success envelope
 - [Pagination][ref-doc-pagination]: the list query schemas and the pagination error kit
 - [Status Codes][ref-doc-reference-status-codes]: the code behind each documented error
-- [Authorization][ref-doc-authorization]: the `*Protected` decorators and their guards
+- [Decorators and Guards Reference][ref-doc-authorization]: the `*Protected` decorators and their guards
 - [File Upload Reference][ref-doc-reference-file-upload-decorators]: the multipart decorators
 
 ## Overview

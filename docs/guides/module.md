@@ -21,10 +21,10 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
 - [Database][ref-doc-concept-database]: the client, transactions, and audit stamping a repository uses
 - [Queue][ref-doc-concept-queue]: the queue class and the outbox a module with side effects adds
 - [Cache][ref-doc-concept-cache]: the cache class and the `readThrough` call a cached read uses
-- [Status Code Guide][ref-doc-guide-status-code]: claim the status-code block
-- [Schema Guide][ref-doc-guide-schema]: write the request and response schemas
-- [Pagination Guide][ref-doc-guide-pagination]: add a list route
-- [I18n Guide][ref-doc-guide-i18n]: add the message file
+- [Status Code Guide][ref-doc-guide-status-code]: the block claimed in step 1
+- [Schema Guide][ref-doc-guide-schema]: the request and response schemas of step 4
+- [Pagination Guide][ref-doc-guide-pagination]: the list route of step 4
+- [I18n Guide][ref-doc-guide-i18n]: the message file of step 7
 
 ## Prerequisites
 

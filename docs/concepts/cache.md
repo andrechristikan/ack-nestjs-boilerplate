@@ -40,7 +40,7 @@ flowchart TB
 ```
 
 - MongoDB is the source of truth and the cache is a side resource. Every entry has a TTL and is never the only copy of a value.
-- The cache Redis (`db:0` of `REDIS_CACHE_URL`) holds cache entries, their lease keys, and the rate-limit counters, and nothing else.
+- The cache Redis is the database `REDIS_CACHE_URL` names (`/0` in `.env.example`). It holds cache entries, their lease keys, and the rate-limit counters, and nothing else.
 - A short-lived value that gates a flow, such as a one-time code, a reset token, or a login challenge, is a database row and never a cache entry, because a cache entry is never an invariant and no value is written to both stores.
 - The cache Redis is required. A Redis error in `CacheService` or `RequestThrottleStorageService` throws `RedisUnavailableException` (HTTP 503): [Dependencies][ref-doc-dependencies-required].
 
