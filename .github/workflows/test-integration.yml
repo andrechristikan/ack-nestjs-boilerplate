@@ -41,7 +41,7 @@ jobs:
 
             - name: Install dependencies
               if: steps.suite.outputs.held == 'false'
-              run: pnpm install --frozen-lockfile
+              run: pnpm install --frozen-lockfile --ignore-scripts
 
             - name: Generate Client and Package Fields
               if: steps.suite.outputs.held == 'false'
