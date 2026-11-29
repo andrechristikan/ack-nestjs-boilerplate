@@ -52,7 +52,7 @@ This guide shows how to add a typed error to a module, for a developer whose flo
     ```
 
     - A block holds a hundred codes, so check that the next number stays inside it. When it does not, the block is full and takes no member: reuse a member that fits, or raise it with the maintainers, because an owner holds one block only.
-    - A module with no enum yet takes the lowest free hundred from `50000` up, one that no owner's range from the step 1 scan touches, and creates `src/modules/<module>/enums/<module>.status-code.enum.ts` with its first member at the base. Today that is `51800`.
+    - A module with no enum yet takes the lowest free hundred from `50000` up, one that no owner's range from the step 1 scan touches, and creates `src/modules/<module>/enums/<module>.status-code.enum.ts` with its first member at the base. The lowest free hundred is `51800`.
 
 4. Create `src/modules/<module>/exceptions/<module>.<descriptor>.exception.ts` with one class that extends `AppBaseException`. The `module` field is the module name in camelCase, so `api-key` is `apiKey`. The `statusCodeKey` is the reverse lookup of the same member (`src/modules/role/exceptions/role.has-policies.exception.ts`):
 

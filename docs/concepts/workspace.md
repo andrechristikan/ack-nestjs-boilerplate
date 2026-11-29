@@ -100,7 +100,7 @@ A sign-up, a social sign-up, a platform admin create, and a platform admin impor
 
 An invite is addressed to an email, so it works whether or not the address has an account. The routes are behind the `invitationAllowed` sub-key of the `workspace` flag: the invite list, create, resend, revoke, claim, and preview, and a sign-up that carries an invite token.
 
-**Create** (`WorkspaceCreateInviteUseCase`) needs SES and answers `AwsSesNotConfiguredException` (501) first when it is unset ([Dependencies][ref-doc-concept-dependencies]). The body carries the email, the workspace role (`admin` or `member`), an optional project and project role, and an optional `expiryDuration` of 3, 7, 14, or 30 days.
+Creating an invite (`WorkspaceCreateInviteUseCase`) needs SES and answers `AwsSesNotConfiguredException` (501) first when it is unset ([Dependencies][ref-doc-concept-dependencies]). The body carries the email, the workspace role (`admin` or `member`), an optional project and project role, and an optional `expiryDuration` of 3, 7, 14, or 30 days.
 
 - The lifetime defaults to the `inviteExpiresInDays` sub-key of the flag.
 - A project and a project role come together or not at all (`WorkspaceInviteRoleRequiredException`), and the project belongs to this workspace (`WorkspaceInviteProjectMismatchException`).
@@ -111,35 +111,35 @@ An invite is addressed to an email, so it works whether or not the address has a
 - The `nonce` keeps one pending invite per address in a workspace: a pending invite holds the SHA-256 hash of `{workspaceId}:{email}`, so a second one collides (`WorkspaceInviteDuplicateException`). An invite that leaves `pending` takes the hash of its own id, which frees the pair.
 - The response shows a censored email.
 
-**Delivery.** One token yields two links: the claim link from `workspace.invite.linkPattern` and the sign-up link from `workspace.invite.signUpLinkPattern`, both filled from `frontend.baseUrl`.
+Each invite delivers one token as two links: the claim link from `workspace.invite.linkPattern` and the sign-up link from `workspace.invite.signUpLinkPattern`, both filled from `frontend.baseUrl`.
 
 - An address whose account is active gets the `workspaceInvite` notification with the claim link, through `NotificationQueue.notify`.
 - An address with no active account (no account, or one that is not active) gets an email effect on the notification email queue with the sign-up link. The address and the link are encrypted with the invite reference as their context, and the effect writes no `Notification` row, since no user owns it ([Notification][ref-doc-concept-notification-email]).
 - Both are outbox rows in the create transaction, beside the activity entries, and both send the `workspaceInvite` template.
 
-**Resend** applies to a pending, unexpired invite. It rotates the token, the reference, and the expiry, and sends again. The lifetime comes from the body's `expiryDuration`, else from the flag. A resend whose invite is not pending answers `WorkspaceInviteAlreadyProcessedException`, an expired one `WorkspaceInviteInvalidException`, and an unknown id `WorkspaceInviteNotFoundException`. **Revoke** turns a pending invite into `revoked`.
+Resending applies to a pending, unexpired invite. It rotates the token, the reference, and the expiry, and sends again. The lifetime comes from the body's `expiryDuration`, else from the flag. A resend whose invite is not pending answers `WorkspaceInviteAlreadyProcessedException`, an expired one `WorkspaceInviteInvalidException`, and an unknown id `WorkspaceInviteNotFoundException`. Revoking turns a pending invite into `revoked`.
 
-**Pending guard.** Every write that ends the pending state matches `status: pending` in its statement. The single-invite writes (revoke, resend, claim, and the accept at sign-up) answer `WorkspaceInviteAlreadyProcessedException` when the statement matches nothing, because another request got there first. The bulk writes (a member removal, a join accept, a workspace delete, an account deletion, and the sweep) change only the rows still pending.
+Every write that ends the pending state matches `status: pending` in its statement. The single-invite writes (revoke, resend, claim, and the accept at sign-up) answer `WorkspaceInviteAlreadyProcessedException` when the statement matches nothing, because another request got there first. The bulk writes (a member removal, a join accept, a workspace delete, an account deletion, and the sweep) change only the rows still pending.
 
-**Claim** (`WorkspaceClaimInviteUseCase`) is for a signed-in user.
+Claiming an invite (`WorkspaceClaimInviteUseCase`) is for a signed-in user.
 
 - The token hashes to a pending, unexpired invite on a live workspace, and the invite email matches the caller's email case-insensitively. Any miss answers `WorkspaceInviteInvalidException`, so a caller learns nothing about the invite.
 - A caller who is already a member answers `WorkspaceMemberAlreadyExistsException`.
 - One transaction accepts the invite, creates the member with the invite's role, creates the project membership when the invite carries one, cancels the caller's pending join request to that workspace, writes `lastWorkspaceId` and `lastWorkspaceChangedAt` as a switch does, and adds the entries: `workspaceInviteAccepted` for the caller and, when the inviter is another user, `workspaceInviteAcceptedByInvitee` for the inviter.
 
-**Preview** is a public route that takes the token and shows the workspace name, the inviter name, the offered role, and the expiry. An unknown, expired, or non-pending token answers the same `WorkspaceInviteInvalidException`.
+Previewing an invite is a public route that takes the token and shows the workspace name, the inviter name, the offered role, and the expiry. An unknown, expired, or non-pending token answers the same `WorkspaceInviteInvalidException`.
 
-**Expiry sweep.** The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireStaleJoinRequests`, on the cron `workspace.invite.expirySweepCron`, which also run at boot. Each flips every `pending` row past its `expiredAt` to `expired`, in chunks of `workspace.invite.expireChunkSize` and `workspace.joinRequest.expireChunkSize` ([Queue Reference][ref-doc-reference-queue]).
+The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireStaleJoinRequests`, on the cron `workspace.invite.expirySweepCron`, which also run at boot. Each flips every `pending` row past its `expiredAt` to `expired`, in chunks of `workspace.invite.expireChunkSize` and `workspace.joinRequest.expireChunkSize` ([Queue Reference][ref-doc-reference-queue]).
 
 ## Join requests
 
 A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` decides. The routes are behind the `joinRequestAllowed` sub-key, and so is the public preview route, which shows a public workspace by its slug.
 
-- **Create** (`WorkspaceCreateJoinRequestUseCase`) takes the workspace id in the body. An unknown or deleted workspace answers `WorkspaceNotFoundException`. A private one answers `WorkspaceNotPublicException`. A caller who is a member answers `WorkspaceJoinRequestAlreadyMemberException`. A second pending request from the same user answers `WorkspaceJoinRequestDuplicateException`, through a nonce built like the invite's from `{workspaceId}:{userId}`.
+- Create (`WorkspaceCreateJoinRequestUseCase`) takes the workspace id in the body. An unknown or deleted workspace answers `WorkspaceNotFoundException`. A private one answers `WorkspaceNotPublicException`. A caller who is a member answers `WorkspaceJoinRequestAlreadyMemberException`. A second pending request from the same user answers `WorkspaceJoinRequestDuplicateException`, through a nonce built like the invite's from `{workspaceId}:{userId}`.
 - A request expires after the `joinRequestExpiresInDays` sub-key, and the sweep above flips it to `expired`.
 - The create transaction adds one `workspaceJoinRequest` notification per reviewer, each carrying the review link from `workspace.joinRequest.reviewLinkPattern`, and the `workspaceJoinRequested` entry. The reviewers are the `owner` and `admin` members of the workspace.
-- **Accept** always creates a `member`. One transaction marks the request `accepted` with the reviewer and the time, creates the member, revokes the pending invite addressed to the requester's email in that workspace, and adds the `workspaceJoinAccepted` notification and the entry pair. It does not move the requester's `lastWorkspaceId`: the requester switches by choice.
-- **Reject** needs a `rejectReasonCode` from `EnumWorkspaceJoinRejectReason`. It marks the request `rejected` and adds the `workspaceJoinRejected` notification, which carries the code and its localized label, and the entry pair.
+- Accept always creates a `member`. One transaction marks the request `accepted` with the reviewer and the time, creates the member, revokes the pending invite addressed to the requester's email in that workspace, and adds the `workspaceJoinAccepted` notification and the entry pair. It does not move the requester's `lastWorkspaceId`: the requester switches by choice.
+- Reject needs a `rejectReasonCode` from `EnumWorkspaceJoinRejectReason`. It marks the request `rejected` and adds the `workspaceJoinRejected` notification, which carries the code and its localized label, and the entry pair.
 - A request that is not pending answers `WorkspaceJoinRequestAlreadyProcessedException`. An id outside the workspace answers `WorkspaceJoinRequestNotFoundException`.
 - A pending request becomes `canceled` when the workspace is soft-deleted, when its requester claims an invite to that workspace, and when the requester's account is deleted. One already past `expiredAt` becomes `expired` on those paths.
 - A requester has no route to withdraw a request.

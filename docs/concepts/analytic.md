@@ -56,8 +56,8 @@ flowchart TB
 
 A result is either answered on request or generated in the background. Every result outside the eight generated signals is answered on request.
 
-- **On request.** The statement is bounded by an index to a short window or to rare events, or it counts or groups one collection an index serves. A summary, a count, and a group are read through the cache. The workspace activity volume list, a paged group over the client's date range, caches each page with the dashboard TTL. Every other paged list runs uncached.
-- **Generated.** A pipeline over a whole live population that joins, windows, or buckets per user, or that groups a whole collection with no bounding window, is too heavy for a request. The `analytic` queue's refresh job computes it into `AnalyticSnapshot` and `AnalyticSnapshotItem`.
+- On request: the statement is bounded by an index to a short window or to rare events, or it counts or groups one collection an index serves. A summary, a count, and a group are read through the cache. The workspace activity volume list, a paged group over the client's date range, caches each page with the dashboard TTL. Every other paged list runs uncached.
+- Generated: a pipeline over a whole live population that joins, windows, or buckets per user, or that groups a whole collection with no bounding window, is too heavy for a request. The `analytic` queue's refresh job computes it into `AnalyticSnapshot` and `AnalyticSnapshotItem`.
 
 The generated signals are `impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, and `mfaAdoption` (`EnumAnalyticSnapshotSignal`).
 

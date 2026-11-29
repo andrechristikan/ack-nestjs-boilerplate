@@ -58,7 +58,7 @@ The route scope decides the strategy: every `/admin` list pages by offset, and e
 - An offset list addresses a page by number, reports `count` and `totalPage`, and moves forward and back. An insert or a delete during paging can shift a row across pages, and a deep page makes the database skip rows.
 - A cursor list addresses a page by a sealed token, moves forward only, and reports no `count` and no `totalPage` unless the repository asks for a count. The keyset position holds under concurrent writes, and every page costs the same.
 
-- A client never chooses the strategy and never asks for a count. A count on a cursor page is a repository-side argument.
+- A client never asks for a count. A count on a cursor page is a repository-side argument.
 - Offset pages reach at most row 2000. The page number is capped at 20 and `perPage` at 100: a `page` of 21 answers 422 with `PaginationPageExceedsMaximumException` and is never clamped to 20. `totalPage` reports at most 20 while `count` stays the real count. An offset list narrows and browses, and it never scans a whole collection.
 - A route that returns a bounded whole set, such as the policies of one role, takes no pagination.
 - Both strategies append an `id` tiebreaker to the sort, so rows that share a sort value keep one order from page to page.

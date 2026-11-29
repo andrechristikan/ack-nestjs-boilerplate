@@ -58,7 +58,7 @@ The caller builds an effect through the queue class of the module that owns the 
 
 - An effect (`IOutboxEffect`) has a `queue`, a `name`, a `data` payload, a `priority`, and an `idempotencyKey` that is a string or `null`.
 - `OutboxService.addInTx(tx, effect)` and `addManyInTx(tx, effects)` buffer the rows per `tx` and return their ids. They open no transaction. A `DatabaseService.beforeCommit` callback writes the whole buffer with one `createMany` on that `tx` ([Transactions][ref-doc-concept-database-transactions]).
-- An action whose only write is a side effect still opens a transaction for the row. Every effect's row is written in the transaction of its causing write.
+- An action whose only write is a side effect still opens a transaction for the row.
 - A rolled-back transaction discards the buffer and runs no dispatch, because the hooks run only after a commit.
 - A flow adds its effects side by side in one call, and no send queues another send.
 - A sensitive payload field, such as a password, a link, a one-time code, or a recipient address, is encrypted by whoever builds the payload, because `Outbox.data` is readable in the database.

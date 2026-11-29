@@ -72,7 +72,7 @@ The guard reads and validates the header on every request, and the service uses 
 
 A service reads a number before its use case opens the transaction.
 
-**The `mfa` flag.** It is the one flag that also switches a security control. With it off, or with a method's sub-key off, a stored factor is neither offered nor accepted, and a user with no factor left that applies signs in with no MFA challenge, as an account with MFA off. The flag switches enrolled factors off so that turning MFA off stops challenging users who already enrolled ([MFA][ref-doc-concept-mfa]).
+**The `mfa` flag.** It is the one flag that also switches a security control. With it off, or with a method's sub-key off, a stored factor is neither offered nor accepted, and a user with no factor left that applies signs in with no MFA challenge, as an account with MFA off, so turning MFA off stops challenging users who already enrolled ([MFA][ref-doc-concept-mfa]).
 
 ## Targeting
 

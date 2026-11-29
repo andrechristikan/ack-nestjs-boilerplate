@@ -76,7 +76,7 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
     pnpm migration featureFlag --type seed
     ```
 
-    A re-run creates the missing flags and leaves every stored row as it is, operator changes included, because the upsert's update branch writes `updatedBy` only. The run ends by flushing the cache.
+    A re-run creates the missing flags and leaves every stored value as it is, operator changes included, because the upsert's update branch writes `updatedBy` only. The run ends by flushing the cache.
 
 ### Add a sub-key
 

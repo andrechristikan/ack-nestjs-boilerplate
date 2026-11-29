@@ -71,7 +71,7 @@ The body parser also reports a malformed body as a `RequestValidationException` 
 
 A request schema is the contract of its route, and the kit holds every schema to the same shape.
 
-- A request schema is `z.strictObject` at the root, so an unknown key is a validation error, and a caller learns that a field was not accepted and never assumes it was saved. No request schema declares a nested object today; one that does is a `z.strictObject` too. The only keys dropped without an error are the three prototype keys the pipe strips. A response schema is `z.object`, the lenient mirror that strips a key it does not declare, so a column added to a model never leaks ([Response][ref-doc-response]).
+- A request schema is `z.strictObject` at the root, so an unknown key is a validation error, and a caller learns that a field was not accepted and never assumes it was saved. No request schema declares a nested object; one that does is a `z.strictObject` too. The only keys dropped without an error are the three prototype keys the pipe strips. A response schema is `z.object`, the lenient mirror that strips a key it does not declare, so a column added to a model never leaks ([Response][ref-doc-response]).
 - A field carries its constraints: `.min()`, `.max()`, `.regex()`, or `z.enum()`. A bare `z.string()` is unvalidated wire input, and every string and array has an upper bound.
 - Free text a person types, such as a name, a description, or a message, is trimmed and lower-cased at the boundary with `.trim().toLowerCase()`, so a workspace typed `Acme Team` is stored as `acme team`. A value the application compares or matches without regard to case, such as a username, an email address, or a role name, takes the same two calls. A device name is client-reported and is only trimmed, so a device model keeps its case. A secret, a token, and a regex-bounded value are taken as sent.
 - Every field carries `.meta({ description, example })`, which is the source of the OpenAPI description.
@@ -80,8 +80,6 @@ A request schema is the contract of its route, and the kit holds every schema to
 - A check too detailed for a chained method is a zod schema constant in `src/common/request/validations/` or in the module's `validations/` folder. A validation file exports schema constants only, and custom logic sits inside the chain (`superRefine`, `transform`, `preprocess`, or a `pipe` callback).
 - The kit's validations cover MongoDB ids, required strings, email addresses, message languages, and the environment formats (booleans, encryption secrets, URLs, trusted proxies, SES identities, and optional values).
 - `RequestEmailSchema` walks an address part by part and reports the i18n path of the first rule that fails under `request.error.email.*`, so a client learns which rule broke.
-
-The strict request schema and the stripping response schema close the same gap from both sides: no key enters a route through a bound schema unless the schema names it, and nothing leaves a route unless its response schema names it. A query bound to no schema is the one input the pipe leaves open.
 
 ## Issue to message mapping
 

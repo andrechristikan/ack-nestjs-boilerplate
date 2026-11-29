@@ -67,7 +67,7 @@ The guard stores the project and the member under `ProjectContextStoreKey`, and 
 Access by operation:
 
 - The project list is open to any workspace member and returns live projects only. A workspace `owner` or `admin` sees every project, and anyone else sees only the projects they belong to.
-- Create and delete are workspace-level operations: they need the workspace role `owner` or `admin` (an `owner` passes every workspace role list), and both pass the project guard on delete through the bypass. A create writes the project and its entry and no member row. The creator, a workspace `owner` or `admin`, reaches the project through the bypass.
+- Create and delete are workspace-level operations: they need the workspace role `owner` or `admin` (an `owner` passes every workspace role list), and delete passes the project guard through the bypass. A create writes the project and its entry and no member row. The creator, a workspace `owner` or `admin`, reaches the project through the bypass.
 - Reading a project and its members is open to the three project roles. Updating the project, its slug, and its members needs the project role `admin` or the bypass.
 - Leaving needs a real member row. Leave lists no roles, so the guard answers `ProjectMemberForbiddenException` (403) to a caller with no member row, a bypassing workspace admin included.
 - A project update is a full replace: the body carries the `name` and a `description` that is `null` to clear it.

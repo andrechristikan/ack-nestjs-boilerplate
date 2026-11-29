@@ -44,7 +44,7 @@ flowchart TB
     DOC --> FILE["generated/swagger.json"]
 ```
 
-- The document is not written by hand. It is built from metadata that the runtime decorators of a route already carry and from the zod schemas that validate and serialize the route.
+- The document is built from metadata that the runtime decorators of a route already carry and from the zod schemas that validate and serialize the route.
 - A route that works documents itself: a decorator that mounts a guard, an interceptor, or a pipe also publishes the errors that component can raise.
 - The document is the endpoint list of the API. No page of these docs repeats it.
 - The document is built only when `app.env` is not `production`. In production the `/docs` UI, the JSON route, and `generated/swagger.json` do not exist.

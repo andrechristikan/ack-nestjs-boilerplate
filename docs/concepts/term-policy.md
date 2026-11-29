@@ -94,7 +94,7 @@ The `publish` job (`TermPolicyProcessPublishUseCase`) fans out the email:
 
 How the email job claims, sends, and retries, and how the payload is encrypted: [Notification][ref-doc-notification-publication].
 
-Resend recovers a publication email. An admin can resend a published policy. Its only work is the email, so it asserts SES first and answers `AwsSesNotConfiguredException` (501), then `51505` for any other status. Publish's email is a notice beside the status change, and without SES its sends do nothing ([Dependencies][ref-doc-concept-dependencies]). One transaction adds a `publish` job whose id holds a fresh `resendNonce`, so it differs from `publish-{termPolicyId}`, and the `adminTermPolicyEmailResent` entry. The job carries the policy's stored `publishedAt` as the cutoff, creates rows for the active users that have none, and re-queues the rows still unsent and unclaimed. A row already sent or claimed stays.
+An admin can resend the publication email of a published policy. Its only work is the email, so it asserts SES first and answers `AwsSesNotConfiguredException` (501), then `51505` for any other status. Publish's email is a notice beside the status change, and without SES its sends do nothing ([Dependencies][ref-doc-concept-dependencies]). One transaction adds a `publish` job whose id holds a fresh `resendNonce`, so it differs from `publish-{termPolicyId}`, and the `adminTermPolicyEmailResent` entry. The job carries the policy's stored `publishedAt` as the cutoff, creates rows for the active users that have none, and re-queues the rows still unsent and unclaimed. A row already sent or claimed stays.
 
 ## Acceptance at sign-up and per request
 

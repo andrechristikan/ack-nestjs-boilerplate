@@ -138,7 +138,7 @@ Those lines come from `src/configs/request.config.ts`. `{name}` is `default`, `u
 `@RequestEnvProtected(...environments)` limits a route to the listed `EnumAppEnvironment` values. `RequestEnvGuard` compares them with `app.env`, and a request in any other environment throws `RequestEnvNotAllowedException`. It answers 404 with the generic not-found message, the same as an unknown route, so a client in another environment cannot tell the route exists.
 
 - The decorator throws `RequestEnvProtectedEmptyException` when it is called with no environment, so the boot fails.
-- The decorator is available to any route. No route uses it today.
+- The decorator is available to any route. No route uses it.
 
 ## Request timeout
 

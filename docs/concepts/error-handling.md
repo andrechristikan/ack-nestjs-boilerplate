@@ -98,7 +98,7 @@ export class RoleNotFoundException extends AppBaseException {
 
 ## Wrapping a cause
 
-A caught error leaves its `catch` as a typed exception, and the original error rides along as the cause. Two cases are the exception to that rule and are listed last.
+A caught error leaves its `catch` as a typed exception, and the original error rides along as the cause. The probe and the best-effort side effect, the last two bullets, are the exceptions.
 
 - A caught error is wrapped with `throw new AppUnknownException(error)`, or rethrown as it is when an `instanceof` check names a class of ours.
 - The cause travels in `rawError`. `AppBaseException` also assigns a non-null `rawError` to the standard `cause` of the `Error`, so a logger and Sentry follow the chain. The cause is reported for 5xx errors and never serialized into the response body.

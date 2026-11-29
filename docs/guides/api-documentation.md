@@ -60,7 +60,7 @@ This guide shows how to document a route and read the generated OpenAPI document
     @Get('/list')
     ```
 
-    The decorators between the response decorator and the HTTP method run from the term policy at the top to the API key at the bottom. A `@Post` that returns 200 adds `@HttpCode(HttpStatus.OK)` above the method decorator, and an upload route adds its `FileUpload*` decorator and `@RequestTimeout` there too. The order of the guards and what each one checks: [Authorization][ref-doc-authorization].
+    The decorators between the response decorator and the HTTP method sit from the term policy at the top to the API key at the bottom, and run in the opposite order. A `@Post` that returns 200 adds `@HttpCode(HttpStatus.OK)` above the method decorator, and an upload route adds its `FileUpload*` decorator and `@RequestTimeout` there too. The order of the guards and what each one checks: [Authorization][ref-doc-authorization].
 
 3. On a list route, add a `description` that names the sort presets, their order, and the default one, as the excerpt above does.
 4. Add each guard or credential as its own `*Protected` decorator. Each one publishes the errors of its guard, so the controller passes no error list.
@@ -87,7 +87,7 @@ This guide shows how to document a route and read the generated OpenAPI document
     ];
     ```
 
-7. Publish an error that only one flow raises with the `errors` option of `@Doc`, which takes the same `IDocResponseEntry` entries as the constant above: `@Doc({ summary: '...', errors: [entry] })`. Use it only for an error the document must show and no decorator publishes. No route of the checkout uses the option today.
+7. Publish an error that only one flow raises with the `errors` option of `@Doc`, which takes the same `IDocResponseEntry` entries as the constant above: `@Doc({ summary: '...', errors: [entry] })`. Use it only for an error the document must show and no decorator publishes. No route of the checkout uses the option.
 8. Describe each field of a schema with `.meta({ description, example })`. The document builds from the schemas, so a field with no `.meta` shows no description.
 9. Write no `@ApiOperation`, `@ApiResponse`, or separate documentation file. A controller never calls `DocErrors` itself.
 

@@ -40,7 +40,7 @@ This page lists, for each resource whose read or write differs by audience, the 
 - [Workspace][ref-doc-concept-workspace]: the member, invite, and join request flows behind the Workspace sections
 - [Project][ref-doc-concept-project]: the project and project member flows behind the Project sections
 - [Session][ref-doc-concept-session]: the revocations the Session section limits by audience
-- [Device][ref-doc-concept-device]: the device ownership and the push token the Device ownership section censors
+- [Device][ref-doc-concept-device]: the device ownership and the push token the Device ownership section leaves out of every response
 - [Notification][ref-doc-concept-notification]: the secrets the Notification section censors
 - [MFA][ref-doc-concept-mfa]: the factors and the re-authentication proof the MFA section lists
 - [API Key][ref-doc-concept-api-key]: the secret the API key section returns once

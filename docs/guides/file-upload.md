@@ -37,7 +37,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
 
     - `FileUploadSingle` reads the field `file`, and `FileUploadMultiple` reads `files` with up to 3 files unless you pass `maxFiles`.
     - `FileUploadMultipleFields` takes a list of `{ field, maxFiles }` entries and has no default field names.
-    - A route with several files binds them with `@UploadedFiles(...)`, and `@UploadedFile(...)` binds one file: an array for `FileUploadMultiple`, and an object keyed by field name for `FileUploadMultipleFields`.
+    - A route with several files binds them with `@UploadedFiles(...)`, which gives an array for `FileUploadMultiple` and an object keyed by field name for `FileUploadMultipleFields`. `@UploadedFile(...)` binds one file.
 
 2. Bind the file with the validation pipes in order: required, then extension. This is `uploadPhotoProfile` in `src/modules/user/controllers/user.shared.controller.ts`:
 
@@ -61,7 +61,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
     ```
 
 3. Pass the `IFile` to the use case whole. Validate nothing else in the controller and never read `file.buffer` there.
-4. Store the file in a service. Build the key with `FileService.createRandomFilename({ path, extension, randomLength })`, where `extension` is the validated extension of `file.originalname` (`FileService.extractExtensionFromFilename`) and `randomLength` is optional and defaults to 10. Call `AwsS3Service.putItem({ key, size, file }, { access })`, where `file` is the buffer (`file.buffer`) and `size` is `file.size`, with an explicit `EnumAwsS3Accessibility`. With `forceUpdate` unset or `false` in the options, the call refuses a key that already holds an object. Throw `AwsS3NotConfiguredException` when the call returns `null`. When `access` is in doubt, use `private`.
+4. Store the file in a service. Build the key with `FileService.createRandomFilename({ path, extension, randomLength })`, where `extension` is the validated extension of `file.originalname` (`FileService.extractExtensionFromFilename`) and `randomLength` is optional and defaults to 10. Call `AwsS3Service.putItem({ key, size, file }, { access })`, where `file` is the buffer (`file.buffer`) and `size` is `file.size`, and pass an explicit `EnumAwsS3Accessibility` as `access`. With `forceUpdate` unset or `false` in the options, the call refuses a key that already holds an object. Throw `AwsS3NotConfiguredException` when the call returns `null`. When `access` is in doubt, use `private`.
 5. When the upload replaces an object, add the delete row in the same transaction as the write that stores the new key ([Queue Guide][ref-doc-guide-queue]).
 
 ### Add a CSV import

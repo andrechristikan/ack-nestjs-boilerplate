@@ -18,7 +18,7 @@ This guide shows how to run the application locally without Docker, against host
 ## Related Documents
 
 - [Installation][ref-doc-installation]: the Docker path, the alternative to this guide
-- [Dependencies][ref-doc-dependencies]: what the application needs from MongoDB and Redis, which the prerequisites provide
+- [Dependencies][ref-doc-dependencies]: what the application needs from MongoDB and Redis, which the Prerequisites list
 - [Configuration Reference][ref-doc-reference-configuration]: every variable `.env` takes, the connection values of step 4 among them
 - [Production][ref-doc-production]: hosted dependencies on a deployed host
 

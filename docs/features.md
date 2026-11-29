@@ -38,7 +38,7 @@ flowchart TB
     PLATFORM --> KIT
 ```
 
-- The features sit in four domain groups: identity and auth, access control, workspace and project, and platform. Each group is built on the kit, which holds the shared infrastructure.
+- The features sit in four domain groups: identity and auth, access control, workspace and project, and platform. The kit under them holds the shared infrastructure.
 - Every feature follows one shape: Controller or Processor, Use case, Service, and a Repository where it stores data.
 
 ## Identity and auth
@@ -145,7 +145,7 @@ Activity log:
 
 Analytic:
 
-- Admins read dashboard metrics, anomaly summaries, and fraud reports, and workspace admins read the metrics of their workspace. The routes only report and change nothing.
+- Admins read dashboard metrics, anomaly summaries, and fraud reports, and workspace admins read the metrics of their workspace. The routes are read-only.
 - Needed when admins need dashboards or anomaly and fraud signals.
 - Pages: [Analytic][ref-doc-concept-analytic].
 

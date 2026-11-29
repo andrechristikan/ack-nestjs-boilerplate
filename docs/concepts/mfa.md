@@ -128,7 +128,7 @@ Each flow runs the checks in its use case before its work. The password check an
 ## Backup codes
 
 - A user gets `mfa.backupCodes.count` codes of `mfa.backupCodes.length` uppercase alphanumeric characters. They are shown once.
-- Only Argon2id hashes are stored, in `Mfa.backupCodes`. Enrolling a factor while the user holds no codes (the first factor, or after every code is spent) writes a fresh set and answers it once. Enrolling while codes remain keeps them. The last factor's removal empties them.
+- Only Argon2id hashes are stored, in `Mfa.backupCodes`. The enrollment rule under [TOTP](#totp) decides when a set is written, and the last factor's removal empties it.
 - A code is consumed by its matched hash with a guarded write against the codes the transaction read, so one code cannot be spent twice.
 - A re-authenticated user regenerates the whole set. Regenerating needs MFA on (`MfaNotEnabledException` otherwise, before any proof) and replaces the whole set, whether codes remain or not.
 - The status read answers how many codes remain, never the codes.
@@ -143,7 +143,7 @@ One budget covers every MFA method in every flow (login, password reset, re-auth
 4. While the lock runs, every MFA check answers `MfaAttemptMaxException` (403, `52603`).
 5. A match, which a running lock never reaches, resets the counter and clears an ended lock.
 
-A lock touches no status, session, or device, and it ends with the clock. A status change to `active` clears it; a locked user stays `active`, so that reaches only an `inactive` user. An active user's lock ends with the clock or an admin MFA reset. The password lock is a separate budget on the user row: [Status and lockout][ref-doc-concept-user-lockout].
+A lock touches no status, session, or device. A status change to `active` clears it; a locked user stays `active`, so that reaches only an `inactive` user. An active user's lock ends with the clock or an admin MFA reset. The password lock is a separate budget on the user row: [Status and lockout][ref-doc-concept-user-lockout].
 
 ## Admin reset
 
