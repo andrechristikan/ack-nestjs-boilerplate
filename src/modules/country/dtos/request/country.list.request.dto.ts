@@ -1,34 +1,22 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import { PaginationCursorQuerySchema } from '@common/pagination/dtos/pagination.cursor-query.dto';
-import {
-    CountryDefaultAvailableOrderBy,
-    CountryDefaultAvailableSearch,
-} from '@modules/country/constants/country.list.constant';
+import { CountryDefaultAvailableSearch } from '@modules/country/constants/country.list.constant';
+import { EnumCountryOrderBy } from '@modules/country/enums/country.enum';
 
-/**
- * Country List Request schema for paginated list query.
- * @public
- */
+/** @public */
 export const CountryListRequestSchema = PaginationCursorQuerySchema.extend({
-    search: z
-        .string()
-        .optional()
-        .meta({
-            description: `Search query, available fields: ${CountryDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
-            example: '',
-        }),
+    search: PaginationCursorQuerySchema.shape.search.meta({
+        description: `Search query, available fields: ${CountryDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
+        example: '',
+    }),
     orderBy: z
-        .union([z.string(), z.array(z.string())])
+        .union([z.enum(EnumCountryOrderBy), z.literal('')])
         .optional()
         .meta({
-            description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${CountryDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-            example: `${CountryDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
+            description: `Sort preset name. Available presets: ${Object.values(EnumCountryOrderBy).join(', ')}. An empty or absent value uses \`${EnumCountryOrderBy.latest}\`.`,
+            example: EnumCountryOrderBy.latest,
         }),
 });
 
-/**
- * Inferred DTO for CountryListRequestSchema.
- * @public
- */
+/** @public */
 export type CountryListRequestDto = z.infer<typeof CountryListRequestSchema>;

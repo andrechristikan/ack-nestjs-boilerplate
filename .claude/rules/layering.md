@@ -1,80 +1,38 @@
 # Layering
 
-Five roles on the request path, one reason to change each:
-`Controller → HTTP Service → Domain → Repository → DatabaseService`, with
-`Processor → Processor Service` joining at the domain. Two supporting classes: a util, which shapes data,
-and a queue class, the one place a job is enqueued. Procedure for a new module: the `ack-add-module` skill.
+`Controller → Use case → Service → Repository → DatabaseService`, with `Processor → Use case` on the queue side. New module: `.claude/skills/ack-build/references/add-module.md`. Module files and `@Global()`: `module-files.md`. `src/migration/` sits outside this layering (`seeding.md`).
 
 ## Roles
 
-- Repository (`repositories/<module>[.<concern>].repository.ts`): data access only. Injects `DatabaseService`
-  as a class; every statement runs on `this.databaseService.client` or on the `tx` of an `*InTx` method. Owns
-  one Prisma model plus satellite models with no repository of their own, and `null → {}` filter
-  normalization. Returns Prisma models, `I<Module>*` shapes, or primitives; never a response DTO, never
-  `unknown`. Takes a request DTO only when no layer above derived from it. Implements
-  `I<Module>[<Concern>]Repository` from `interfaces/`. Reads `ConfigService` for write mechanics only; a
-  business value arrives as a parameter. Does not inject another repository.
-- Domain (`domains/<module>[.<concern>].domain.ts`): business rules, typed exceptions, orchestration across
-  its own repositories and other domains. No `IRequestApp`, no `Job`, no response envelope, no response
-  DTO in a signature. Injects `DatabaseService` only to call `withTransaction`; a model query on `client`
-  here is the defect. The only layer another feature consumes.
-- HTTP service (`services/<module>[.<concern>].http.service.ts`): the controller's only collaborator.
-  Translates a request DTO into the domain call and the result into a response DTO or pagination
-  envelope. No business rule, no repository.
-- Processor service (`services/<module>[.<concern>].processor.service.ts`): the same shape on the queue
-  side; translates a job payload and returns `IQueueResponse` (`queue.md`).
-- Controller: one endpoint, one HTTP service method. Decorators and param extraction only.
-- Util (`utils/<module>[.<concern>].util.ts`): pure shaping, arguments in and a value out. Injects
-  `ConfigService` and the in-memory kit only (`Helper*`, `MessageService`, `DatabaseUtil`); no cache,
-  repository, `Queue`, `RequestStoreService`, `FileService`, or another module's util. Maps an error to
-  an exception and returns it; the caller throws. An empty util is deleted with its provider entries.
-- Queue class (`queues/<module>[.<concern>].queue.ts`): holds the `@InjectQueue`, builds the payload,
-  encrypts sensitive fields, calls `add` / `upsertJobScheduler`. Injected by a domain or processor
-  service, never by a controller or HTTP service.
+- Repository (`repositories/<module>[.<concern>].repository.ts`): data access on one Prisma model and its satellites (`cross-module.md`), plus `null → {}` filter normalization. A statement runs on `this.databaseService.client` or an `*InTx` method's `tx` (`transaction.md`). Returns Prisma models, `I<Module>*` shapes, `IResponsePaginationReturn<T>` or its cursor half `IPaginationCursorReturn<T>` for an internal cursor read, or primitives. Takes a request DTO only when no layer above derives from it. Implements `I<Module>[<Concern>]Repository`, alone in its file; a class gets no other project-declared header interface but `IAppUseCase` on a use case (`use-case.md`) and `IMigrationSeed` on a seed (`seeding.md`); a repository whose write catches extends the base class `DatabaseRepositoryBase` (`repository.md`, Writes); callers inject by class, a DI token only for a real seam. Reads `ConfigService` for write mechanics only. Injects no repository. A database failure throws its own module's exception or the kit's, never another feature module's.
+- Analytic repository (`repositories/analytic.<area>.repository.ts`): read-only statements over any module's model, the builder or one `aggregateRaw` pipeline (`analytic.md`). Implements `IAnalytic<Area>Repository`. Injects `DatabaseService`, `AnalyticPipelineUtil`, `PaginationOffsetUtil` where a pipeline list pages, `PaginationService` where a builder list pages, and the in-memory kit (`Helper*`); never `ConfigService`. Injected only by its area's `analytic.<area>.service.ts`. `AnalyticSnapshotRepository` alone writes, extending `DatabaseRepositoryBase` as a repository does.
+- Service (`services/<module>[.<concern>].service.ts`): its module's application logic: its operations and the invariants it keeps (`service.md`). Injects its own module's repositories, services, utils, caches, factories, and indicators; the services of a lower level (Levels); the queue class of any module (`effects.md`); `ConfigService`; and the kit's services and utils. Never another module's repository or cache.
+- Use case (`use-cases/<module>[.<concern>].<action>.use-case.ts`): the business logic of one user- or job-facing action: which application operations run, in which order, across which modules, inside the transaction it alone opens (`transaction.md`), with which outbox effects; it assembles services and writes no module's operation; one public method, `execute` (`use-case.md`). Injects any module's services, utils, and queue classes, `ConfigService`, and the kit's services and utils.
+- Controller (`controllers/`): one endpoint returning one use case's `execute` (`http.md`). The use cases it injects are its own feature's.
+- Processor (`processors/`): one job case awaiting one use case's `execute` (`queue.md`, Processors); a kit processor awaits its kit service (`CacheProcessor`, `OutboxProcessor`). Injects use cases of its own feature only.
+- Util (`utils/<module>[.<concern>].util.ts`): pure shaping a module shares, arguments in and a value out: a public method with two or more callers (each a class, the util itself included) or one caller outside the module (a use case, a seed); a method only the util itself calls is private; any other pure method lives in its module's service (`service.md`, Methods). Another module's util logic a service needs is a method of that module's service when it sits on a lower level, and otherwise a value its use case passes in. A kit util (`src/common/`) is the kit's own split and exempt from the caller count, and no member carries `/** @public */`. Injects `ConfigService` and the in-memory kit only (`Helper*`, `MessageService`, `DatabaseUtil`, `LoggerUrlUtil`), never `DatabaseService`, `AwsS3Service`, `SentryService`, or `JwtService`; `PaginationQueryUtil` also injects its sibling pagination utils (`PaginationCursorUtil`, `PaginationOffsetUtil`). Every method is synchronous or awaits only a `Helper*` call and contains no `throw` (`PaginationQueryUtil` and `PaginationFilterUtil` excepted). Maps an error to an exception and returns it; the caller throws. A builder needing request state or running writes is a factory (`database.md`). An empty util is deleted with its provider entries.
+- Queue class (`queues/<module>[.<concern>].queue.ts`): the module's side-effect entry. It holds the `@InjectQueue`, builds the module's effects (`<action>Effect`, `effects.md`), enqueues its committed outbox rows (`outbox.md`, Dispatch), and declares its recurring jobs (`queue.md`, Enqueuing). Injects its own module's utils, `ConfigService`, and the kit's services and utils, never a feature module's service or another queue class. Provided and exported by its own module; a service or a use case of any module injects it.
 
-## Header interfaces
+Logic two use cases share over one module moves down into that module's service; a step that needs another module on its level is a use case's and moves up.
 
-A repository has one, alone in its file, and callers inject the class. Domain, HTTP service, processor
-service, util, cache, queue, factory, and every `src/common/` service get none. Data shapes (`IUser`,
-payloads, option bags) and framework contracts stay. Inject by class; a DI token is only for a real seam.
+## Levels
 
-## Tiers
+A level imports the levels below it and never a higher one, a queue class aside. Lowest first:
 
-| Tier | What | Who may inject it |
-|---|---|---|
-| 1 kit | the `src/common/` modules `common.module.ts` composes | anyone; a util takes the in-memory part only |
-| 2 global feature | a `src/modules/<x>` domain module carrying `@Global()` | anyone, same carve-out |
-| 3 feature | the rest of `src/modules/` | its own layers; from another module only what its domain module exports, injected by a domain, HTTP service, or processor service |
+1. the kit: `src/common/` and `src/app/`
+2. the `@Global()` feature modules (`module-files.md`, `@Global()`)
+3. every other feature module
+4. use cases, then controllers and processors
 
-Read tier 2 from `@Global()` in the code. `AwsModule` is imported where used. A util never injects another
-module's util in any tier. `src/common/` never imports a feature's runtime code; `common.module.ts` composition
-and compile-time enums are the only crossings. Promote only a module-agnostic concept with three or more callers.
+- A module is a domain: what two modules do together is a use case's sequence (`use-case.md`, Transactions).
+- A queue class is the one class a service injects from a module on its own level or above: a side effect belongs to the module that owns its job, whoever causes it (`effects.md`).
+- No import cycle at any level (`cross-module.md`, Composition).
+- `analytic` owns every analytic read: no other module has an analytic service or repository. Its services inject its own repositories, services, utils, and caches, and `FeatureFlagService`; never another module's repository or a queue class. Only its refresh job writes its snapshots (`analytic.md`).
+- The kit, every `src/common/` module (those `common.module.ts` composes, and `AwsModule` and `FirebaseModule`, imported where used), sits below every feature; anyone injects it.
+- Lint enforces the layer matrix and the service and util edges of `eslint.md`, Boundaries: a new edge adds an import, and `reviewer` checks the module files' imports against these levels.
 
-## Module files
-
-`<module>.repository.module.ts` (repositories, `imports: []`, imported only by its own domain module and
-`MigrationModule`); `<module>.domain.module.ts` (domains, utils, caches, queue classes, factories; registers
-its queues with `BullModule.registerQueueAsync` and exports `BullModule`); `<module>.http.module.ts` (HTTP
-services); `<module>.processor.module.ts` (processors and processor services). The last two are leaves
-imported only by `src/router/`. Only files with something to provide exist. `controllers: []` in all four:
-`src/router/http/router.http.<scope>.module.ts` registers controllers and
-`src/router/processor/router.processor.module.ts` aggregates processor modules. Composition roots:
-`src/app/app.module.ts`, `src/common/common.module.ts`, `src/router/router.module.ts`; `forRoot()` runs once,
-there. A feature module imports none of the composed kit and never `QueueModule`.
-
-## Boot-only defects
-
-`tsc` and Vitest pass with a broken `imports:` array. A cycle raises `ReferenceError` at bootstrap; a
-missing provider raises `UnknownDependenciesException`; a class injected through `import type` compiles and
-fails DI under `verbatimModuleSyntax`. Verify a wiring change by booting. `forwardRef` is not a fix (`cross-module.md`).
-
-## Kit breadth is not YAGNI
-
-An exported, complete member of a family with a used member is kit surface whatever its call-site count; a
-`pnpm deadcode` warning on it is not a finding. YAGNI rejects structure: a base, a token, a knob, a branch, a stub.
+Promote only a module-agnostic concept with three callers or more; a complete member of a used family is kit surface while unused, tagged only where `code-style.md`, Types and comments, place 2, tags an export. YAGNI rejects a base, token, knob, branch, or stub; the one stub is a provider adapter whose provider is not chosen, a no-op that logs and returns (`NotificationSmsDeliveryService`).
 
 ## The run surface is a call site
 
-A command, port, path, or script a change moves also moves in `package.json`, `scripts/`, `ci/`, `ci/docker-compose.yml`,
-`docker-compose.yml`, the root `dockerfile.local`, `.github/workflows/`, `.github/dependabot.yml`, `nest-cli.json`,
-`vitest.config.ts`, `knip.json`, `tsconfig*.json`, `eslint.config.mjs`, `.husky/`, and `.gitignore`.
+A command, port, path, or script a change moves also moves in `package.json`, `scripts/`, `ci/`, the root `dockerfile` and `docker-compose.yml`, `.dockerignore`, `.env.example`, `.github/workflows/`, `.github/dependabot.yml`, `nest-cli.json`, `.swcrc`, `vitest.config.ts`, `knip.json`, `cspell.json`, `tsconfig*.json`, `eslint.config.mjs`, `.husky/`, and `.gitignore`. The release workflow attaches `sbom.cdx.json`, built by `pnpm sbom` from the lockfile.

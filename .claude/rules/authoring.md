@@ -1,13 +1,14 @@
 ---
 paths:
-  - "docs/**"
-  - ".claude/**"
-  - ".github/**"
-  - "AGENTS.md"
-  - "README.md"
-  - "SECURITY.md"
-  - "CONTRIBUTING.md"
-  - "CODE_OF_CONDUCT.md"
+    - 'docs/**'
+    - '.claude/**'
+    - '.github/**'
+    - 'AGENTS.md'
+    - 'README.md'
+    - 'SECURITY.md'
+    - 'CONTRIBUTING.md'
+    - 'CODE_OF_CONDUCT.md'
+    - '.scratch/pr/**'
 ---
 
 # Authoring
@@ -15,7 +16,7 @@ paths:
 ## Where a sentence lives
 
 | It says | It goes to |
-|---|---|
+| --- | --- |
 | what code must or must not do | `.claude/rules/` |
 | an agent's role, scope, tools, limits, or working habits | `.claude/agents/` |
 | the ordered steps of one job | `.claude/skills/` |
@@ -23,58 +24,66 @@ paths:
 | Claude-only orientation: skills, agents, gotchas, etiquette | `.claude/CLAUDE.md` |
 | what Copilot needs beyond `AGENTS.md` | `.github/copilot-instructions.md` |
 | a deterministic block or check | a hook in `.claude/settings.json` |
-| how a feature works, for people | `docs/*.md` |
+| how a feature works, for people | `docs/**/*.md` |
+| how the AI harness works, for people | `docs/*/ai-harness.md` |
+| why a plausible alternative to a rule was rejected | `.claude/decisions/` |
 
-A sentence that seems to belong in two files is two sentences. A rule may carry the one clause of rationale
-needed to apply it; a document carries no obligation.
+A sentence that seems to belong in two files is two sentences. A rule may carry the one clause of rationale needed to apply it; a document carries no obligation.
 
 ## Final state only
 
-`docs/*.md`, the root people files, `.github/**`, `AGENTS.md`, and `.claude/**` describe how the project works
-now. Not in any of them: an issue, a bug, a fix, a change, a decision and its reasoning, a rejected
-alternative, a migration note, a date, a version, a changelog line, an owner quote or attribution. The test:
-would this sentence exist if the thing had always been this way? "previously", "no longer", "instead of", and
-"rather than" are banned where they contrast with an earlier state and fine where they contrast two options a
-reader is choosing between now. A negation that states a contract stays (`an admin route carries no workspace
-guard`); a negation that rebuts a former state goes (`the count is not stored on the model`). Rewrite it as
-what is (`activeSessionCount is computed per read`).
+`docs/**/*.md`, the root people files, `.github/**`, `AGENTS.md`, and `.claude/**` describe how the project works now. Not in any of them: an issue, a bug, a fix, a change, a decision and its reasoning, a rejected alternative, a migration note, a date, the version a change landed in, a changelog line, an owner quote or attribution. The list binds every tree but `.claude/decisions/`, which carries a rejected alternative and its reasoning, nothing else. Attribution has one home, `contributors.md`: each contributor with a link and the feature contributed; no other page thanks or credits a project contributor; a third-party license notice stays. The test: would this sentence exist if the thing had always been this way? "previously", "no longer", "instead of", and "rather than" are banned where they contrast with an earlier state and fine where they contrast two options a reader is choosing between now. A negation that states a contract stays (`an admin route carries no workspace guard`); a negation that rebuts a former state goes (`the count is not stored on the model`). Rewrite it as what is (`activeSessionCount is computed per read`).
 
 ## Documentation prose
 
-Binds `docs/*.md`, the root people files, and `.github/` markdown. In `.github/` YAML, `writer` repairs stale facts
-only; a workflow or `dependabot.yml` a change moves or a plan task lists is `coder`'s run surface (`rules/layering.md`).
+Binds `docs/**/*.md`, `.claude/decisions/*.md`, the root people files, `.github/` markdown, and PR and version text, all public paste-ready prose. A small correction keeps the page's existing section structure.
 
-- Indicative mood; an obligation is a fact: `all three paths produce the same idempotency key`, not `keys must match`.
-- No `.claude/`, no rule cited by path, no working artifact (`.superpowers/`, `generated/`, `graphify-out/`,
-  `.claude/worktrees/`), no local-only git ref, no absolute filesystem path, no branch-compare framing
-  (`main`, `development`, `origin/*`, "against base"). A version identity the release is about may appear.
-- No em-dash; use a period, comma, semicolon, colon, or parentheses. No filler, no rhetorical question, no
-  synonym stacking. Bullets first; keep the existing section structure on a small correction.
-- A flow, a stack, or a hand-off is a mermaid diagram (`flowchart`, `sequenceDiagram`, `stateDiagram-v2`).
-- A designed diagram exists only where the owner asked for one: HTML source and SVG export together under
-  `docs/assets/`, kebab-case names; the page embeds the SVG as a markdown image, alt text saying what it shows.
+- A paragraph, a list item, and a table row are each one line with no hard wrap.
+- A fact or an obligation is indicative (`the keys match`, not `keys must match`); a procedure step is imperative.
+- Bullets first; one paragraph, one idea. An entry stating several separate facts is a list, one fact per item, numbered when order matters.
+- No working artifact (`.scratch/`, `generated/report-src-sweep.md`, `.claude/worktrees/`), no local-only git ref, absolute path, or branch-compare framing (`main`, `development`, `origin/*`, "against base"). `docs/*/ai-harness.md` may name `.scratch/`. The released version, `generated/swagger.json`, and `generated/vault/` may appear. `CONTRIBUTING.md` names its branch flow (`development`, `main`) and the `upstream` remote.
+- A version is `major.minor.x+`, a pin included (Node `26.13.x+`, pnpm `12.5.x+`, Redis `6.2.x+`); the patch number is never written. The `SECURITY.md` supported-version line alone is `<major>.<minor>.x`, from `package.json` `version`.
+- No em-dash (write a period, comma, colon, or parentheses), filler, rhetorical question, synonym stacking.
+- A colon joins a label to its description, never `-` or a semicolon; a link list item is `[Title][ref]: description`.
+- `docs/` explains using the project; `production.md` holds production (hosting, release, CI/CD, cloud setup, several instances) and links TLS (`guides/tls.md`) and networked Vault (`guides/vault.md`).
+- No page lists endpoints: Swagger is the list.
+- A topic has one home page, its `concepts/` page unless the `/ack-doc` scope names another; another page links its section in one sentence.
+- A concept page carries one high-level mermaid diagram, in Overview: its boxes are modules or components, never methods. Another page carries one only where its `/ack-doc` scope names it.
+- A code block follows a sentence saying what it shows, and is a real command or a real excerpt from the checkout; an excerpt names its path.
+- A designed diagram exists only where the owner asked for one: HTML source and SVG export together under `docs/assets/`, kebab-case names; the page embeds the SVG as a markdown image, alt text saying what it shows.
 
-A PR description fills `.github/pull_request_template.md`; a version description is lean release notes. Both
-are public paste-ready prose under the same bans.
+## Page types
 
-## Harness files
+Every page under `docs/` and root people file holds one [Diátaxis](https://diataxis.fr) type. A page sits in its type's folder, the four root pages below aside; a root people file takes no frame.
 
-`.claude/**`, `AGENTS.md`, and `copilot-instructions.md` are written for the model: imperative, present tense,
-short sentences, bullets for parallel items, tables only for real lookups, no ALL-CAPS emphasis. A `file:line`
-pointer instead of a pasted snippet unless the snippet is the convention. No census counts, version numbers,
-or port lists that live in a file; point at the file. Anything ESLint, Prettier, `tsc`, commitlint, `engines`,
-or a hook enforces is not a rule; a lint-enforceable line the linter does not yet cover is one line plus an
-entry under a "Move to ESLint" heading in `rules/code-style.md`, created with its first entry. Verify every
-path, command, and flag against the checkout before writing it. `copilot-instructions.md` states nothing the rules do not.
+| Type | Folder | Body | Holds no |
+| --- | --- | --- | --- |
+| tutorial | `getting-started/` | one guided path for a newcomer: Prerequisites, numbered steps each ending in a visible result, What you have now, Next | a choice between options, a lookup table, background |
+| how-to | `guides/` | one task for a reader who knows the subject: Prerequisites, numbered steps, Check the result, Related tasks | teaching, background, the full option list |
+| reference | `reference/` | the facts a reader looks up (config keys, status codes, commands): one entry shape repeated, a table or one `###` per entry | steps, background |
+| explanation | `concepts/` | how a part works and why its pieces fit together: Overview with the page's diagram, then one section per mechanism | steps, a lookup table |
 
-Budgets: `.claude/CLAUDE.md` ≤ 120 lines; `AGENTS.md` ≤ 80; `copilot-instructions.md` ≤ 60; a rule ≤ 80; an
-agent body ≤ 60 after frontmatter; a workflow `SKILL.md` ≤ 150 (long material in `references/`); a knowledge one ≤ 120.
+- The root of `docs/` holds `readme.md` (reference: the index by folder), `features.md` (explanation: the entry point, and the one home of a feature summary), `contributors.md` (reference), and `production.md` (the one page holding a how-to with its reference tables); `reference/configuration.md` holds every config key with its env var.
+- A file name is a noun, never a verb phrase; one subject keeps one name in every type folder (`concepts/queue.md`, `guides/queue.md`, `reference/queue.md`).
 
-A rule file opens with `paths:` as a YAML list unless it is one of the four unscoped ones. A skill's `SKILL.md`
-and an agent's `.md` open with YAML frontmatter whose `description` is a folded block scalar (`description: >-`);
-a plain scalar containing `: ` does not parse, and `.claude/hooks/roster.sh` reads the folded form.
+## Frame
+
+Every page under `docs/` opens, in order:
+
+1. Frontmatter: `title` (the `#` text) and `description`.
+2. The `#` heading, then one sentence: what the page covers and who reads it.
+3. `## Table of Contents`.
+4. `## Related Documents`, where content connects to another page's: each entry says what connects them, none is navigation alone.
+5. The body its type gives.
+
+## Decisions
+
+- A decision is a rule sentence first: the chosen option, and each rejected option as a prohibition, in the rule that owns the concept.
+- Entries on one choice or one topic merge; none is dropped while its rule stands.
+- A rule and an entry never state the same thing: the entry names the choice in its title, points at the rule, and gives reasons only.
+- One file per scope, a scope as wide as `auth` or `deployment`, ten files at most, entries under `##` sub-scope headings. An entry joins the file whose scope it shares; a scope no file covers is a new file. No number, index, status, or date. `README.md` beside them lists each file and its scope.
+- `/ack-harness` writes an entry, on the owner's word; `writer` does not. Shape: `.claude/skills/ack-harness/references/decision-record.md`.
 
 ## Language
 
-Every artifact is English: code, comments, commit messages, `docs/*.md`, `.claude/**`, `.superpowers/**`, PR
-and version text, trigger phrases and examples inside `.claude/**`. Reply language is `.claude/CLAUDE.md`.
+Every artifact is English, spelled American: code, comments, commit messages, `docs/**/*.md`, `.claude/**`, `.scratch/**`, PR and version text.

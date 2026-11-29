@@ -1,128 +1,86 @@
 ---
 name: ack-doc
 description: >-
-  Checks docs/*.md, README.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, and
-  .github/** except copilot-instructions.md against the checkout through writer and
-  repairs what is stale, final state only. Draws a designed diagram under docs/assets/ when
-  the owner asks for one, and reader-tests every page created or section added with a fresh
-  agent that sees that file alone. Use when the owner asks to update, verify, or extend the
-  docs, or for an architecture diagram. Not for a PR description (ack-pr), src/ (ack-plan,
-  ack-build), or .claude/** (ack-harness).
+    Checks docs/**/*.md, README.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, and .github/** except copilot-instructions.md against the checkout through writer and repairs what is stale; the code on disk wins. Use when the owner asks to update, verify, or extend the docs, or for an architecture diagram. Not for a PR description (ack-pr), src/ (ack-design), or .claude/**, decision entries, and docs/*/ai-harness.md (ack-harness).
+blurb: 'docs, root people files, .github against the code; the code wins'
 disable-model-invocation: true
-context: fork
-argument-hint: "<named doc files, or 'all'> [what changed recently] [diagram: <name and subject>]"
+argument-hint: "<named doc files, a .scratch/ plan or requirement path, or 'all'> [what changed recently] [diagram: <name and subject>]"
 ---
 
-!`git status --short`
+!`git status --short` !`git diff --name-only HEAD`
 
 # ack-doc
 
-One dispatch to `writer`, the agent that owns reader-facing prose, then a reader test of
-what it added. You do not edit those trees yourself. Every file produced here is final
-state only: how the thing works now, with no history, decision log, "changed on", "applies
-from", "previously", or rationale for a change (`.claude/rules/authoring.md`, Final state
-only).
+Input: $ARGUMENTS
+
+The session assigns one `writer` dispatch, then a reader test of what it added. The owner settles a scope question and each CONFLICT. The session edits no doc itself. The code on disk wins over a doc. Final state only: `.claude/rules/authoring.md`.
 
 ## 1. Scope
 
-The checkout as it sits on disk, unstaged and untracked files included. The argument names
-the files, or `all` for every `docs/*.md`. Every run also includes the root people files
-and `.github/**` except `copilot-instructions.md`; name them in the dispatch either way.
+- The argument names the files, a `.scratch/<feature>/plan.md` whose build's changed modules are the scope, a `.scratch/requirements/doc-<slug>.md` naming its own scope, or `all` for every `docs/**/*.md`.
+- A `.scratch/requirements/doc-restructure-p<N>.md` scope file also names the pages to create, split, and delete; deleting a replaced page and repointing every link into it are in scope.
+- Every run also covers the root people files and `.github/**` except `copilot-instructions.md`.
+- `docs/*/ai-harness.md` belongs to `/ack-harness`; a run repoints a link there into a page it deletes, path only.
+- Each `docs/**/*.md` page and root people file in scope takes a type (`.claude/rules/authoring.md`, Page types): an existing page the type it holds or Page types gives it, a page being created the type its folder or scope file names. A page with neither, or one holding two types, `production.md` aside, is a question to the owner with `AskUserQuestion` before the dispatch.
+- A missing or ambiguous file list, or a diagram without a clear subject, is a question to the owner with `AskUserQuestion` before the dispatch.
 
 | File | Checkable claims |
-|---|---|
+| --- | --- |
 | `README.md` | version table, prerequisites, Quick Start commands |
 | `SECURITY.md` | supported version line against `package.json` `version`, advisory URL, maintainer contact |
 | `CONTRIBUTING.md` | `engines` and `packageManager`, setup scripts against `package.json` `scripts`, CoC link |
-| `CODE_OF_CONDUCT.md` | maintainer contact aligned with `SECURITY.md`, covenant attribution |
+| `CODE_OF_CONDUCT.md` | maintainer contact aligned with `SECURITY.md`, covenant license attribution |
 | `.github/workflows/*.yml` | `pnpm` scripts, `engines`, `packageManager` against `package.json` |
 | `.github/pull_request_template.md` | `src/modules/*` names, commit types against `.commitlintrc` |
 | `.github/ISSUE_TEMPLATE/*` | advisory URL, contributing path, docs path |
 | `.github/dependabot.yml` | lockfile ecosystem against `package.json` |
 
-`docs/status-codes.md` is the human catalog; it is updated from the numbers an `/ack-build`
-run handed back, not re-derived here.
-
-The `Diagram:` slot carries the diagram and its subject when the owner asked for a designed
-one (an architecture overview, say), and `none` otherwise.
-
 ## 2. Dispatch `writer`
 
 ```
 Agent: writer
-Scope: <the files from step 1>
+Scope: <the files from step 1, each page to create, split, or delete, and each page linking into a deleted one>
+Type: <file>: <tutorial | how-to | reference | explanation>, one line per page step 1 typed
 Context: <what changed recently, when the owner said>
 Diagram: <name and subject, when the owner asked for one | none>
-Acceptance: every claim classified ACCURATE, STALE, MISSING, PHANTOM, CONTRADICTS, or
-  CONFLICT; the first five repaired in place against the code on disk; CONFLICT left
-  unresolved and reported with the evidence for both sides. Final state only. Indicative
-  mood, no em-dash, mermaid for a flow, a stack, or a hand-off, a designed diagram only
-  for the Diagram line; keep the page's section structure. Run humanizer in file mode on
-  every markdown file touched; YAML is repaired for stale facts only.
-Rules to read: .claude/rules/authoring.md
-Report: findings by class, files changed, every CONFLICT with its evidence, the
-  humanizer spans touched, the reader questions predicted per page created or section
-  added, and for a diagram the HTML and SVG paths under docs/assets/ and the drawing plan.
+Acceptance: every claim classified and handled as .claude/agents/writer.md gives. Final state only.
+Report: as .claude/agents/writer.md, Finish and hand back, gives
+  (shape: .claude/skills/ack-doc/references/example-writer-report.md).
 ```
-
-Add the working-tree line and the no-questions line from
-`../ack-build/references/dispatch.md`. Git stays read-only.
 
 ## 3. Reader test
 
-When `writer`'s report lists a page created or a section added, dispatch one fresh agent
-per such file, in parallel. When it lists none, skip this step and say so in the hand-back.
+When the report lists a page created or a section added, dispatch one fresh agent per such file, all in one message. When it lists none, skip this step and say so in the hand-back.
 
 ```
 Agent: general-purpose
 Read: <the one markdown file> and nothing else: no code, no other doc, no search
-Questions: <the reader questions writer predicted for that file>
+Questions: <first, the check for the page's type from .claude/skills/documentation/SKILL.md, Step 4;
+  then the reader questions writer predicted for that file>
 Task: answer each question from the file alone, citing the line that answers it.
 Report: per question, the answer with its line, or "not answered"; every assumption you
   had to make; every passage that reads as ambiguous or contradictory, with its line.
 ```
 
-## 4. Review, through `reviewer`
+- Open the doc and the code behind each unanswered question, assumption, and ambiguity. Confirm it or reject it with a reason.
+- Confirmed findings go back to `writer` in one repair dispatch.
 
-Dispatch `reviewer` at `Depth: docs` (template `../ack-build/references/dispatch.md`,
-Reviewer). Scope: the markdown files `writer` changed, plus the HTML and SVG under
-`docs/assets/` of a diagram it drew. Requirement: every claim matches the code on disk under
-`.claude/rules/authoring.md` Documentation prose; for a diagram, every node, label, and
-connection exists in the code as drawn, the SVG carries the HTML's labels and connections,
-and the embedding page's alt text says what the diagram shows.
+## 4. Settle each CONFLICT and outside-scope finding
 
-Every finding, the reviewer's and the reader test's, passes
-`superpowers:receiving-code-review` here: open the code and the doc, confirm or reject with
-a reason. Confirmed findings go back to `writer` in one repair dispatch, then one scoped
-re-review. A CONFLICT is not repaired and joins the owner's list. Rejected findings and
-what stays open are lines in the hand-back.
-
-## 5. Read what comes back
-
-Every CONFLICT goes to the owner as a list with the evidence for both sides. When the
-evidence says the code is wrong (a guard removed by a commit that does not mention it, a
-doc newer than the change, a disagreement about authorization, credentials, or session
-invalidation), that is a suspected defect for `/ack-plan`, not a doc edit.
-
-## 6. Verify
-
-Invoke `superpowers:verification-before-completion`. The hand-back reports each dispatch
-with what it produced, and each CONFLICT with its evidence, not a claim.
-
-## Boundaries
-
-No `src/`, `test/`, `.claude/`, `prisma/`, or `.github/copilot-instructions.md`. No DB or
-seed command. Commits go through `ask`; propose the subject only.
+- Put each CONFLICT to the owner with `AskUserQuestion`, the evidence for both sides as the context.
+- The doc is wrong: one repair dispatch to `writer`.
+- The code is wrong: name the bug and its fix to the owner. The doc keeps that claim as it is in this run; the owner runs `/ack-quick`, then `/ack-doc` on the page again, before the next phase.
+- Put each thing noticed outside the scope to the owner with `AskUserQuestion` and a recommended fix. The answer routes to `/ack-quick` for code, `/ack-harness` for the harness, another `/ack-doc` scope for a page outside this one, and otherwise a sweep row (`.claude/skills/ack-spec/references/sweep-log.md`).
 
 ## Hand back
 
-Findings by class, files repaired, every CONFLICT unresolved with its evidence, the
-humanizer spans touched, the diagram paths when one was drawn, the reader-test result per
-file (unanswered questions, assumptions, ambiguities) or the line that the step was
-skipped, every reviewer and reader-test finding and its state (fixed, rejected with the
-reason, open), and one line per thing noticed outside the scope.
+- Findings by class and the files repaired.
+- Every CONFLICT with its evidence, the owner's answer, and its route.
+- The reader-test result per file, or the line that the step was skipped; each finding and its state (fixed, rejected with the reason, open).
+- The diagram paths, when one was drawn.
+- Each thing noticed outside the scope, with its recommended fix and the owner's answer.
+- The proposed commit subject (`.claude/CLAUDE.md`, Etiquette); omit it when Next is `/ack-quick`.
 
 ## Next
 
-`/ack-plan` for a CONFLICT resolved as the code being wrong. `/ack-pr` once the branch is
-settled.
+`/ack-quick` for a code bug the owner settled, from a CONFLICT or an outside-scope finding: finds the root cause, fixes it test-first, and reviews the fix. Otherwise the owner commits, then `/ack-pr`: writes the pull request text and opens it on the owner's word.

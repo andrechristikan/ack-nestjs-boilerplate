@@ -1,123 +1,81 @@
 ---
 name: ack-plan
 description: >-
-  Settles a src/ change in the session before anything is built: interrogates the owner
-  with the project checklist, locates code through explorer, designs through superpowers
-  brainstorming, writes the plan through superpowers writing-plans, has reviewer check the
-  plan, and ends with the plan path the owner approved for /ack-build. Use when the owner
-  wants application behaviour added or changed, a seed written, or a flow changed. Not for
-  building (ack-build), a symptom without a cause (ack-debug), judging only (ack-review),
-  specs over code that exists (ack-spec), docs (ack-doc), or the harness (ack-harness).
+    Breaks an approved spec into local tickets, lists the harness changes the build waits for, writes the plan index a person reads, has a fresh reader confirm the tickets are executable, and waits for the owner's approval. Use with a spec path under .scratch/. Not for settling what to build (ack-design) or building (ack-build).
+blurb: 'tickets, the plan index, cold read, approval'
 disable-model-invocation: true
-argument-hint: "<the request in one paragraph: the behaviour wanted, or a pinned cause that changes a flow>"
+argument-hint: '<a .scratch/ spec path>'
 ---
 
 !`git status --short`
-!`git diff --name-only HEAD`
 
 # ack-plan
 
-This skill runs in the session because every step needs the owner's answers. You write only
-under `.superpowers/`: no `src/`, `test/`, or `prisma/` edit, and git stays read-only. A
-change under `.claude/**` lands first through `/ack-harness`. If a `superpowers:*` skill is
-not installed, stop and say `claude plugin install superpowers@claude-plugins-official`.
+Input: $ARGUMENTS
 
-## 1. Classify
+The session writes the tickets and the plan index. One agent reads: `reader`, cold. One agent may edit them: `advisor`, as the last cold-read attempt. Write nothing under `src/`, `test/`, or `prisma/`.
 
-- A pin: the request names the files, the cause at `file:line`, and the change, and leaves
-  no product question open. It needs no plan: state the pin back and end with Next
-  `/ack-build pin: files <paths>; cause <file:line>; change <one sentence>`.
-- A symptom without a cause: end with Next `/ack-debug`.
-- Everything else continues to step 2.
+## Start
 
-## 2. Interrogate
+- No spec at the path: stop and name `/ack-design`.
+- A `plan.md` beside the spec whose first line is `**Approved:** yes`: say so and name `/ack-build`.
 
-- Ask with `AskUserQuestion`, at most five questions per round, drawn from
-  `references/interrogate.md`.
-- Do not ask what the owner already named.
-- A question the code can answer goes to `explorer` in step 3, not to the owner.
-- Integrate each answer and ask the next round until nothing material is open.
-- State the settled requirement back in one paragraph. It names what is out of scope and the
-  review depth (`rules and boot` or `end to end`).
+## 1. Tickets
 
-## 3. Explore, through `explorer`
+Follow `.claude/skills/to-tickets/SKILL.md`, with these departures:
 
-Dispatch `explorer` with the settled paragraph (template `../ack-build/references/dispatch.md`,
-Explorer). It returns the location table, the third-party contract when one is involved,
-approaches with trade-offs, and open questions. Its open questions go back to the owner
-through `AskUserQuestion`.
+- The tracker is local markdown (`.claude/CLAUDE.md`, Work artifacts): one file per ticket at `.scratch/<feature>/issues/<NN>-<slug>.md`.
+- Its step 4 quiz uses `AskUserQuestion`.
+- A wide refactor is one ticket that changes every call site. This repository takes no expand-contract sequence (`AGENTS.md`).
+- Each ticket also carries `**Seam:**`, from the spec's Testing Decisions, and `**First failing spec:**`, the behavior its first unit spec asserts.
+- A ticket that adds a module, a status code, a queue, a seed, a notification, or an upload carries `**Procedure:**` with its `.claude/skills/ack-build/references/add-<topic>.md`.
+- Every acceptance criterion states an observable result a unit spec, a gate command, or a request against the booted app proves.
+- Run `bash .claude/hooks/rules.sh` over the `src/` paths the tickets touch and read each rule it prints. A ticket step a rule forbids is rewritten, or the rule joins `## Harness changes`.
 
-Skip this step when the session already holds the location table and no contract is
-unknown.
+## 2. Plan index
 
-## 4. Design
+Write `.scratch/<feature>/plan.md`. It is an index a person reads to see the order and what is done. Ticket detail stays in the ticket files.
 
-Invoke `superpowers:brainstorming` with the settled paragraph and the location table. Its
-save step writes under `.superpowers/`; its commit step is not taken, and git stays
-read-only.
+- `**Approved:** no` as the first line.
+- `**Spec:**` the spec path.
+- `**Decisions to honor:**` the decision entries the spec names.
+- One table, a row per ticket: `#`, `Ticket`, `Blocked by`, `Seam`, `Status`, `Evidence`. `Status` starts as `ready`.
+- `## Harness changes`: the spec's lines and any step 1 added, each `- [ ] <rule change or decision entry>`, or `none`.
+- `## Cold read`: each round, and what it changed.
+- `## Owner commands`: empty until the build fills it.
 
-- A bounded change stops at a design the owner approved in chat.
-- An architectural change produces `.superpowers/<date>-<slug>-spec.md`, which the owner
-  approves.
+## 3. Cold read
 
-## 5. Plan
+**Three attempts are a ceiling, not a quota.** An attempt that leaves no question and no mismatch ends the cold read, the first included. Another runs only when the reader did not understand the spec and the tickets.
 
-Invoke `superpowers:writing-plans` on the approved design; the output is
-`.superpowers/<date>-<slug>-plan.md`. Its Execution Handoff is not taken: the plan ends
-here, and execution is `/ack-build` after step 7.
-
-The plan opens with a three-line header block:
+1. Dispatch `reader` with the spec path, the plan path, and the tickets folder. Paste nothing else from this session.
+2. Compare its one-line restatement of each ticket with what the ticket means. A mismatch is a ticket defect, on `READY` too.
+3. Fix the ticket files for every question and every mismatch. An answer only the owner has goes to the owner with `AskUserQuestion` and joins the spec's `## Owner decisions` verbatim.
+4. After a fix, dispatch a new `reader` on the fixed files. It has no memory of the round before.
+5. A second `reader` that still has a question or a mismatch: the third attempt is `advisor`, dispatched once. Write nothing until it hands back, then read again each file it edited.
 
 ```
-Requirement: <the settled paragraph>
-Review depth: rules and boot | end to end
-Spec: <.superpowers/<date>-<slug>-spec.md | none>
+Agent: advisor
+Spec: <the spec path>
+Plan: <the plan path>
+Tickets: <the tickets folder>
+Open: <each question and mismatch of both rounds, with the fix tried>
 ```
 
-Each task carries:
+6. Record under `## Cold read` what `advisor` edited and what it left open. No reader runs after it.
 
-- `Complexity: simple | complex`
-- `Files:` every path the task writes
-- `Rules to read:` from the path list in `../ack-build/references/dispatch.md`
-- `Procedure: ack-add-<topic>` when the task adds a module, status code, queue, seed, or
-  notification (`ack-add-module`, `ack-add-status-code`, `ack-add-queue`, `ack-add-seed`,
-  `ack-add-notification`)
-- its acceptance lines
+## 4. Approval
 
-## 6. Check the plan, through `reviewer`
-
-Dispatch `reviewer` at `Depth: plan` (template `../ack-build/references/dispatch.md`,
-Reviewer). The scope is the plan path; the requirement is the settled paragraph plus the
-spec path.
-
-Every finding passes `superpowers:receiving-code-review` here, in this session:
-
-- Open the file and confirm or reject the claim, with a reason.
-- Fix a confirmed finding in the plan file here, then dispatch one scoped re-check.
-- A rejected finding, and what stays open after the re-check, is a line in the hand-back.
-
-## 7. Approve
-
-Present the plan path and its header to the owner with `AskUserQuestion`. Approval means
-the plan is final. A change request revises the plan file here with the writing-plans text
-already in context, keeps the header, then repeats step 6 on the revised plan; the skill is
-not invoked again.
-
-Invoke `superpowers:verification-before-completion`: report every step above with what it
-produced, not a claim that it ran.
+- Present the plan path, what the cold read changed, what `advisor` left open, and each decision made beyond the spec, with `AskUserQuestion`.
+- On the yes, set the first line to `**Approved:** yes`.
+- A change request revises the tickets, then one `reader` reads them cold. Ask again with whatever it leaves open; `advisor` is not dispatched a second time.
 
 ## Hand back
 
-- The classification.
-- The settled paragraph.
-- Every question asked and its answer.
-- The location table's source: `explorer` or the session.
-- The spec path, or `none`.
-- The plan path with its header.
-- The plan review's findings and each one's state (fixed, rejected with the reason, open).
-- One line per thing noticed outside the scope.
+- The plan path and the ticket count.
+- The plan's `## Harness changes`.
+- What the cold read changed.
 
 ## Next
 
-`/ack-build <plan path>`. `/ack-debug` for a symptom that turned up without a cause.
-`/ack-harness` when a rule has to change before the build.
+`/ack-harness .scratch/<feature>/plan.md` when `## Harness changes` holds an item: writes the rule and decision changes. Otherwise `/ack-build .scratch/<feature>/plan.md`: builds every ticket test-first.

@@ -1,119 +1,94 @@
-import { AnalyticWorkspacesMembershipListRequestSchema } from '@modules/analytic/dtos/request/analytic-workspaces-membership-list.request.dto';
-import type { AnalyticWorkspacesMembershipListRequestDto } from '@modules/analytic/dtos/request/analytic-workspaces-membership-list.request.dto';
-import { AnalyticWorkspacesActivityVolumeListRequestSchema } from '@modules/analytic/dtos/request/analytic-workspaces-activity-volume-list.request.dto';
-import type { AnalyticWorkspacesActivityVolumeListRequestDto } from '@modules/analytic/dtos/request/analytic-workspaces-activity-volume-list.request.dto';
-import { AnalyticProjectsMembershipListRequestSchema } from '@modules/analytic/dtos/request/analytic-projects-membership-list.request.dto';
-import type { AnalyticProjectsMembershipListRequestDto } from '@modules/analytic/dtos/request/analytic-projects-membership-list.request.dto';
-import { AnalyticCredentialStuffingListRequestSchema } from '@modules/analytic/dtos/request/analytic-credential-stuffing-list.request.dto';
-import type { AnalyticCredentialStuffingListRequestDto } from '@modules/analytic/dtos/request/analytic-credential-stuffing-list.request.dto';
-import { AnalyticAccountTakeoverListRequestSchema } from '@modules/analytic/dtos/request/analytic-account-takeover-list.request.dto';
-import type { AnalyticAccountTakeoverListRequestDto } from '@modules/analytic/dtos/request/analytic-account-takeover-list.request.dto';
-import { AnalyticMassRegistrationListRequestSchema } from '@modules/analytic/dtos/request/analytic-mass-registration-list.request.dto';
-import type { AnalyticMassRegistrationListRequestDto } from '@modules/analytic/dtos/request/analytic-mass-registration-list.request.dto';
-import { AnalyticPasswordResetEnumerationListRequestSchema } from '@modules/analytic/dtos/request/analytic-password-reset-enumeration-list.request.dto';
-import type { AnalyticPasswordResetEnumerationListRequestDto } from '@modules/analytic/dtos/request/analytic-password-reset-enumeration-list.request.dto';
-import { AnalyticSharedFingerprintListRequestSchema } from '@modules/analytic/dtos/request/analytic-shared-fingerprint-list.request.dto';
-import type { AnalyticSharedFingerprintListRequestDto } from '@modules/analytic/dtos/request/analytic-shared-fingerprint-list.request.dto';
-import { AnalyticSessionAfterAdminListRequestSchema } from '@modules/analytic/dtos/request/analytic-session-after-admin-list.request.dto';
-import type { AnalyticSessionAfterAdminListRequestDto } from '@modules/analytic/dtos/request/analytic-session-after-admin-list.request.dto';
-import { AnalyticForgotPasswordAbuseListRequestSchema } from '@modules/analytic/dtos/request/analytic-forgot-password-abuse-list.request.dto';
-import type { AnalyticForgotPasswordAbuseListRequestDto } from '@modules/analytic/dtos/request/analytic-forgot-password-abuse-list.request.dto';
-import { AnalyticRefreshSpikeListRequestSchema } from '@modules/analytic/dtos/request/analytic-refresh-spike-list.request.dto';
-import type { AnalyticRefreshSpikeListRequestDto } from '@modules/analytic/dtos/request/analytic-refresh-spike-list.request.dto';
-import { AnalyticBackupCodeNewDeviceListRequestSchema } from '@modules/analytic/dtos/request/analytic-backup-code-new-device-list.request.dto';
-import type { AnalyticBackupCodeNewDeviceListRequestDto } from '@modules/analytic/dtos/request/analytic-backup-code-new-device-list.request.dto';
-import { AnalyticApiKeyBurstListRequestSchema } from '@modules/analytic/dtos/request/analytic-api-key-burst-list.request.dto';
-import type { AnalyticApiKeyBurstListRequestDto } from '@modules/analytic/dtos/request/analytic-api-key-burst-list.request.dto';
-import { AnalyticFraudRiskScoresListRequestSchema } from '@modules/analytic/dtos/request/analytic-fraud-risk-scores-list.request.dto';
-import type { AnalyticFraudRiskScoresListRequestDto } from '@modules/analytic/dtos/request/analytic-fraud-risk-scores-list.request.dto';
-import { AnalyticImpossibleTravelListRequestSchema } from '@modules/analytic/dtos/request/analytic-impossible-travel-list.request.dto';
-import type { AnalyticImpossibleTravelListRequestDto } from '@modules/analytic/dtos/request/analytic-impossible-travel-list.request.dto';
-import { AnalyticLoginSpikeIpListRequestSchema } from '@modules/analytic/dtos/request/analytic-login-spike-ip-list.request.dto';
-import type { AnalyticLoginSpikeIpListRequestDto } from '@modules/analytic/dtos/request/analytic-login-spike-ip-list.request.dto';
-import { AnalyticNearLockoutListRequestSchema } from '@modules/analytic/dtos/request/analytic-near-lockout-list.request.dto';
-import type { AnalyticNearLockoutListRequestDto } from '@modules/analytic/dtos/request/analytic-near-lockout-list.request.dto';
-import { AnalyticDeviceProliferationListRequestSchema } from '@modules/analytic/dtos/request/analytic-device-proliferation-list.request.dto';
-import type { AnalyticDeviceProliferationListRequestDto } from '@modules/analytic/dtos/request/analytic-device-proliferation-list.request.dto';
-import { AnalyticLoginTimeAnomalyListRequestSchema } from '@modules/analytic/dtos/request/analytic-login-time-anomaly-list.request.dto';
-import type { AnalyticLoginTimeAnomalyListRequestDto } from '@modules/analytic/dtos/request/analytic-login-time-anomaly-list.request.dto';
+import { AnalyticWorkspaceActivityVolumeListRequestSchema } from '@modules/analytic/dtos/request/analytic.workspace-activity-volume-list.request.dto';
+import type { AnalyticWorkspaceActivityVolumeListRequestDto } from '@modules/analytic/dtos/request/analytic.workspace-activity-volume-list.request.dto';
+import { AnalyticMassRegistrationListRequestSchema } from '@modules/analytic/dtos/request/analytic.mass-registration-list.request.dto';
+import type { AnalyticMassRegistrationListRequestDto } from '@modules/analytic/dtos/request/analytic.mass-registration-list.request.dto';
+import { AnalyticPasswordResetEnumerationListRequestSchema } from '@modules/analytic/dtos/request/analytic.password-reset-enumeration-list.request.dto';
+import type { AnalyticPasswordResetEnumerationListRequestDto } from '@modules/analytic/dtos/request/analytic.password-reset-enumeration-list.request.dto';
+import { AnalyticLoginSpikeIpListRequestSchema } from '@modules/analytic/dtos/request/analytic.login-spike-ip-list.request.dto';
+import type { AnalyticLoginSpikeIpListRequestDto } from '@modules/analytic/dtos/request/analytic.login-spike-ip-list.request.dto';
+import { AnalyticCredentialStuffingListRequestSchema } from '@modules/analytic/dtos/request/analytic.credential-stuffing-list.request.dto';
+import type { AnalyticCredentialStuffingListRequestDto } from '@modules/analytic/dtos/request/analytic.credential-stuffing-list.request.dto';
+import { AnalyticAccountTakeoverListRequestSchema } from '@modules/analytic/dtos/request/analytic.account-takeover-list.request.dto';
+import type { AnalyticAccountTakeoverListRequestDto } from '@modules/analytic/dtos/request/analytic.account-takeover-list.request.dto';
+import { AnalyticSessionAfterAdminListRequestSchema } from '@modules/analytic/dtos/request/analytic.session-after-admin-list.request.dto';
+import type { AnalyticSessionAfterAdminListRequestDto } from '@modules/analytic/dtos/request/analytic.session-after-admin-list.request.dto';
+import { AnalyticImpossibleTravelListRequestSchema } from '@modules/analytic/dtos/request/analytic.impossible-travel-list.request.dto';
+import type { AnalyticImpossibleTravelListRequestDto } from '@modules/analytic/dtos/request/analytic.impossible-travel-list.request.dto';
+import { AnalyticSnapshotListRequestSchema } from '@modules/analytic/dtos/request/analytic.snapshot-list.request.dto';
+import type { AnalyticSnapshotListRequestDto } from '@modules/analytic/dtos/request/analytic.snapshot-list.request.dto';
+import { AnalyticForgotPasswordAbuseListRequestSchema } from '@modules/analytic/dtos/request/analytic.forgot-password-abuse-list.request.dto';
+import type { AnalyticForgotPasswordAbuseListRequestDto } from '@modules/analytic/dtos/request/analytic.forgot-password-abuse-list.request.dto';
+import { AnalyticFraudRiskScoresListRequestSchema } from '@modules/analytic/dtos/request/analytic.fraud-risk-scores-list.request.dto';
+import type { AnalyticFraudRiskScoresListRequestDto } from '@modules/analytic/dtos/request/analytic.fraud-risk-scores-list.request.dto';
+import { AnalyticNearLockoutListRequestSchema } from '@modules/analytic/dtos/request/analytic.near-lockout-list.request.dto';
+import type { AnalyticNearLockoutListRequestDto } from '@modules/analytic/dtos/request/analytic.near-lockout-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import type {
     IAnalyticAccountTakeover,
-    IAnalyticAnomalySummary,
+    IAnalyticActiveUsers,
+    IAnalyticAnomalyDeviceProliferationSummary,
+    IAnalyticAnomalyFailedLoginSpikeSummary,
+    IAnalyticAnomalyImpossibleTravelSummary,
+    IAnalyticAnomalyLoginSpikeIpSummary,
     IAnalyticApiKeyActiveExpired,
-    IAnalyticApiKeyBurst,
-    IAnalyticApiKeyLifecycle,
-    IAnalyticBackupCodeNewDevice,
     IAnalyticBlockedUsers,
     IAnalyticBucketsResult,
     IAnalyticCredentialStuffing,
     IAnalyticDeviceProliferation,
     IAnalyticForgotPasswordAbuse,
     IAnalyticForgotPasswordConversion,
+    IAnalyticFraudCredentialStuffingSummary,
     IAnalyticFraudRiskScore,
+    IAnalyticFraudRiskScoreUser,
     IAnalyticFraudSummary,
     IAnalyticImpossibleTravel,
     IAnalyticLockoutMetrics,
     IAnalyticLoginSpikeIp,
-    IAnalyticLoginTimeAnomaly,
     IAnalyticMassRegistration,
     IAnalyticMetricCount,
     IAnalyticMetricRate,
-    IAnalyticMobileChurn,
+    IAnalyticMfaAdoption,
     IAnalyticNearLockout,
-    IAnalyticPasswordExpiry,
+    IAnalyticNotificationDeliveryResult,
     IAnalyticPasswordResetEnumeration,
-    IAnalyticProjectCount,
     IAnalyticProjectCreation,
-    IAnalyticRefreshSpike,
     IAnalyticSessionAfterAdmin,
-    IAnalyticSessionDeviceRatio,
     IAnalyticSharedFingerprint,
+    IAnalyticSnapshotBucketsResult,
     IAnalyticStatusCountList,
     IAnalyticTermPolicyAcceptanceRate,
-    IAnalyticTermPolicyTimeToAccept,
-    IAnalyticTwoFactorAdoption,
-    IAnalyticTwoFactorAttemptSnapshot,
     IAnalyticVerificationFunnels,
     IAnalyticWorkspaceCount,
 } from '@modules/analytic/interfaces/analytic.interface';
-
-import { RequestThrottle } from '@common/request/decorators/request.decorator';
+import { RequestThrottleProtected } from '@common/request/decorators/request.decorator';
 import type {
     IResponsePaginationReturn,
     IResponseReturn,
 } from '@common/response/interfaces/response.interface';
-
+import { AnalyticActiveUsersResponseSchema } from '@modules/analytic/dtos/response/analytic.active-users.response.dto';
 import { AnalyticApiKeyActiveExpiredResponseSchema } from '@modules/analytic/dtos/response/analytic.api-key-active-expired.response.dto';
-import { AnalyticApiKeyLifecycleResponseSchema } from '@modules/analytic/dtos/response/analytic.api-key-lifecycle.response.dto';
 import { AnalyticBlockedUsersResponseSchema } from '@modules/analytic/dtos/response/analytic.blocked-users.response.dto';
 import { AnalyticBucketsResponseSchema } from '@modules/analytic/dtos/response/analytic.buckets.response.dto';
+import { AnalyticSnapshotBucketsResponseSchema } from '@modules/analytic/dtos/response/analytic.snapshot-buckets.response.dto';
 import { AnalyticForgotPasswordConversionResponseSchema } from '@modules/analytic/dtos/response/analytic.forgot-password-conversion.response.dto';
 import { AnalyticLockoutResponseSchema } from '@modules/analytic/dtos/response/analytic.lockout.response.dto';
 import { AnalyticMetricCountResponseSchema } from '@modules/analytic/dtos/response/analytic.metric-count.response.dto';
 import { AnalyticMetricRateResponseSchema } from '@modules/analytic/dtos/response/analytic.metric-rate.response.dto';
-import { AnalyticMobileChurnResponseSchema } from '@modules/analytic/dtos/response/analytic.mobile-churn.response.dto';
-import { AnalyticPasswordExpiryResponseSchema } from '@modules/analytic/dtos/response/analytic.password-expiry.response.dto';
-import { AnalyticProjectCountResponseSchema } from '@modules/analytic/dtos/response/analytic.project-count.response.dto';
+import { AnalyticNotificationDeliveryResponseSchema } from '@modules/analytic/dtos/response/analytic.notification-delivery.response.dto';
 import { AnalyticProjectCreationResponseSchema } from '@modules/analytic/dtos/response/analytic.project-creation.response.dto';
-import { AnalyticSessionDeviceRatioResponseSchema } from '@modules/analytic/dtos/response/analytic.session-device-ratio.response.dto';
 import { AnalyticStatusCountResponseSchema } from '@modules/analytic/dtos/response/analytic.status-count.response.dto';
 import { AnalyticTermPolicyAcceptanceRateResponseSchema } from '@modules/analytic/dtos/response/analytic.term-policy-acceptance-rate.response.dto';
-import { AnalyticTermPolicyTimeToAcceptResponseSchema } from '@modules/analytic/dtos/response/analytic.term-policy-time-to-accept.response.dto';
-import { AnalyticTwoFactorAdoptionResponseSchema } from '@modules/analytic/dtos/response/analytic.two-factor-adoption.response.dto';
-import { AnalyticTwoFactorAttemptResponseSchema } from '@modules/analytic/dtos/response/analytic.two-factor-attempt.response.dto';
+import { AnalyticMfaAdoptionResponseSchema } from '@modules/analytic/dtos/response/analytic.mfa-adoption.response.dto';
 import { AnalyticVerificationFunnelResponseSchema } from '@modules/analytic/dtos/response/analytic.verification-funnel.response.dto';
 import { AnalyticWorkspaceCountResponseSchema } from '@modules/analytic/dtos/response/analytic.workspace-count.response.dto';
 import {
     Response,
     ResponsePagination,
 } from '@common/response/decorators/response.decorator';
-
 import { AnalyticDateRangeRequestSchema } from '@modules/analytic/dtos/request/analytic.date-range.request.dto';
 import type { AnalyticDateRangeRequestDto } from '@modules/analytic/dtos/request/analytic.date-range.request.dto';
 import { AnalyticOptionalDateRangeRequestSchema } from '@modules/analytic/dtos/request/analytic.optional-date-range.request.dto';
 import type { AnalyticOptionalDateRangeRequestDto } from '@modules/analytic/dtos/request/analytic.optional-date-range.request.dto';
-import { AnalyticDashboardHttpService } from '@modules/analytic/services/analytic.dashboard.http.service';
 import { ApiKeyProtected } from '@modules/api-key/decorators/api-key.decorator';
 import { AuthJwtAccessProtected } from '@modules/auth/decorators/auth.jwt.decorator';
 import { PolicyProtected } from '@modules/policy/decorators/policy.decorator';
@@ -127,29 +102,81 @@ import {
     EnumPolicySubject,
     EnumRoleType,
 } from '@generated/prisma-client/client';
-
 import { AnalyticFraudSummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.fraud-summary.response.dto';
+import { AnalyticFraudCredentialStuffingSummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.fraud-credential-stuffing-summary.response.dto';
+import { AnalyticAnomalyImpossibleTravelSummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.anomaly-impossible-travel-summary.response.dto';
+import { AnalyticAnomalyLoginSpikeIpSummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.anomaly-login-spike-ip-summary.response.dto';
+import { AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.anomaly-failed-login-spike-summary.response.dto';
+import { AnalyticAnomalyDeviceProliferationSummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.anomaly-device-proliferation-summary.response.dto';
 import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
-
-import { AnalyticWindowRequestSchema } from '@modules/analytic/dtos/request/analytic.window.request.dto';
-import type { AnalyticWindowRequestDto } from '@modules/analytic/dtos/request/analytic.window.request.dto';
 import { AnalyticFraudRiskScoreResponseSchema } from '@modules/analytic/dtos/response/analytic.fraud-risk-score.response.dto';
+import { AnalyticFraudRiskScoreUserResponseSchema } from '@modules/analytic/dtos/response/analytic.fraud-risk-score-user.response.dto';
 import { AnalyticAccountTakeoverResponseSchema } from '@modules/analytic/dtos/response/analytic.account-takeover.response.dto';
-import { AnalyticBackupCodeNewDeviceResponseSchema } from '@modules/analytic/dtos/response/analytic.backup-code-new-device.response.dto';
 import { AnalyticCredentialStuffingResponseSchema } from '@modules/analytic/dtos/response/analytic.credential-stuffing.response.dto';
 import { AnalyticForgotPasswordAbuseResponseSchema } from '@modules/analytic/dtos/response/analytic.forgot-password-abuse.response.dto';
 import { AnalyticKeyCountResponseSchema } from '@modules/analytic/dtos/response/analytic.key-count.response.dto';
 import { AnalyticSessionAfterAdminResponseSchema } from '@modules/analytic/dtos/response/analytic.session-after-admin.response.dto';
 import { AnalyticSharedFingerprintResponseSchema } from '@modules/analytic/dtos/response/analytic.shared-fingerprint.response.dto';
-import { AnalyticUserCountResponseSchema } from '@modules/analytic/dtos/response/analytic.user-count.response.dto';
-import { AnalyticFraudHttpService } from '@modules/analytic/services/analytic.fraud.http.service';
-import { AnalyticAnomalySummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.anomaly-summary.response.dto';
 import { AnalyticDeviceProliferationResponseSchema } from '@modules/analytic/dtos/response/analytic.device-proliferation.response.dto';
 import { AnalyticImpossibleTravelResponseSchema } from '@modules/analytic/dtos/response/analytic.impossible-travel.response.dto';
 import { AnalyticLoginSpikeIpResponseSchema } from '@modules/analytic/dtos/response/analytic.login-spike-ip.response.dto';
-import { AnalyticLoginTimeAnomalyResponseSchema } from '@modules/analytic/dtos/response/analytic.login-time-anomaly.response.dto';
 import { AnalyticNearLockoutResponseSchema } from '@modules/analytic/dtos/response/analytic.near-lockout.response.dto';
-import { AnalyticAnomalyHttpService } from '@modules/analytic/services/analytic.anomaly.http.service';
+import { AnalyticUserRegistrationsUseCase } from '@modules/analytic/use-cases/analytic.user-registrations.use-case';
+import { AnalyticUserChurnUseCase } from '@modules/analytic/use-cases/analytic.user-churn.use-case';
+import { AnalyticUserBlockedUseCase } from '@modules/analytic/use-cases/analytic.user-blocked.use-case';
+import { AnalyticUserSignUpWithUseCase } from '@modules/analytic/use-cases/analytic.user-sign-up-with.use-case';
+import { AnalyticUserEmailVerificationUseCase } from '@modules/analytic/use-cases/analytic.user-email-verification.use-case';
+import { AnalyticUserStatusDistributionUseCase } from '@modules/analytic/use-cases/analytic.user-status-distribution.use-case';
+import { AnalyticUserCountryDistributionUseCase } from '@modules/analytic/use-cases/analytic.user-country-distribution.use-case';
+import { AnalyticUserActiveUseCase } from '@modules/analytic/use-cases/analytic.user-active.use-case';
+import { AnalyticUserRoleDistributionUseCase } from '@modules/analytic/use-cases/analytic.user-role-distribution.use-case';
+import { AnalyticAuthLoginFrequencyUseCase } from '@modules/analytic/use-cases/analytic.auth-login-frequency.use-case';
+import { AnalyticAuthLoginMethodUseCase } from '@modules/analytic/use-cases/analytic.auth-login-method.use-case';
+import { AnalyticAuthLockoutUseCase } from '@modules/analytic/use-cases/analytic.auth-lockout.use-case';
+import { AnalyticAuthConcurrentSessionsUseCase } from '@modules/analytic/use-cases/analytic.auth-concurrent-sessions.use-case';
+import { AnalyticAuthSessionsGeoUseCase } from '@modules/analytic/use-cases/analytic.auth-sessions-geo.use-case';
+import { AnalyticAuthSessionsUserAgentUseCase } from '@modules/analytic/use-cases/analytic.auth-sessions-user-agent.use-case';
+import { AnalyticAuthVerificationFunnelUseCase } from '@modules/analytic/use-cases/analytic.auth-verification-funnel.use-case';
+import { AnalyticAuthPasswordChangeUseCase } from '@modules/analytic/use-cases/analytic.auth-password-change.use-case';
+import { AnalyticAuthForgotPasswordConversionUseCase } from '@modules/analytic/use-cases/analytic.auth-forgot-password-conversion.use-case';
+import { AnalyticAuthMfaAdoptionUseCase } from '@modules/analytic/use-cases/analytic.auth-mfa-adoption.use-case';
+import { AnalyticDevicePlatformUseCase } from '@modules/analytic/use-cases/analytic.device-platform.use-case';
+import { AnalyticDevicePushTokenUseCase } from '@modules/analytic/use-cases/analytic.device-push-token.use-case';
+import { AnalyticDevicePerUserUseCase } from '@modules/analytic/use-cases/analytic.device-per-user.use-case';
+import { AnalyticDeviceInactivityUseCase } from '@modules/analytic/use-cases/analytic.device-inactivity.use-case';
+import { AnalyticApiKeyActiveExpiredUseCase } from '@modules/analytic/use-cases/analytic.api-key-active-expired.use-case';
+import { AnalyticTermPolicyAcceptanceRateUseCase } from '@modules/analytic/use-cases/analytic.term-policy-acceptance-rate.use-case';
+import { AnalyticWorkspaceCreationUseCase } from '@modules/analytic/use-cases/analytic.workspace-creation.use-case';
+import { AnalyticWorkspaceInviteFunnelUseCase } from '@modules/analytic/use-cases/analytic.workspace-invite-funnel.use-case';
+import { AnalyticWorkspaceJoinOutcomesUseCase } from '@modules/analytic/use-cases/analytic.workspace-join-outcomes.use-case';
+import { AnalyticWorkspaceMembershipListUseCase } from '@modules/analytic/use-cases/analytic.workspace-membership-list.use-case';
+import { AnalyticWorkspaceActivityVolumeListUseCase } from '@modules/analytic/use-cases/analytic.workspace-activity-volume-list.use-case';
+import { AnalyticProjectCreationUseCase } from '@modules/analytic/use-cases/analytic.project-creation.use-case';
+import { AnalyticNotificationDeliveryUseCase } from '@modules/analytic/use-cases/analytic.notification-delivery.use-case';
+import { AnalyticFraudCredentialStuffingUseCase } from '@modules/analytic/use-cases/analytic.fraud-credential-stuffing.use-case';
+import { AnalyticFraudCredentialStuffingListUseCase } from '@modules/analytic/use-cases/analytic.fraud-credential-stuffing-list.use-case';
+import { AnalyticFraudAccountTakeoverUseCase } from '@modules/analytic/use-cases/analytic.fraud-account-takeover.use-case';
+import { AnalyticFraudAccountTakeoverListUseCase } from '@modules/analytic/use-cases/analytic.fraud-account-takeover-list.use-case';
+import { AnalyticFraudMassRegistrationUseCase } from '@modules/analytic/use-cases/analytic.fraud-mass-registration.use-case';
+import { AnalyticFraudMassRegistrationListUseCase } from '@modules/analytic/use-cases/analytic.fraud-mass-registration-list.use-case';
+import { AnalyticFraudPasswordResetEnumerationUseCase } from '@modules/analytic/use-cases/analytic.fraud-password-reset-enumeration.use-case';
+import { AnalyticFraudPasswordResetEnumerationListUseCase } from '@modules/analytic/use-cases/analytic.fraud-password-reset-enumeration-list.use-case';
+import { AnalyticFraudSharedFingerprintUseCase } from '@modules/analytic/use-cases/analytic.fraud-shared-fingerprint.use-case';
+import { AnalyticFraudSharedFingerprintListUseCase } from '@modules/analytic/use-cases/analytic.fraud-shared-fingerprint-list.use-case';
+import { AnalyticFraudSessionAfterAdminUseCase } from '@modules/analytic/use-cases/analytic.fraud-session-after-admin.use-case';
+import { AnalyticFraudSessionAfterAdminListUseCase } from '@modules/analytic/use-cases/analytic.fraud-session-after-admin-list.use-case';
+import { AnalyticFraudForgotPasswordTokenAbuseUseCase } from '@modules/analytic/use-cases/analytic.fraud-forgot-password-token-abuse.use-case';
+import { AnalyticFraudForgotPasswordTokenAbuseListUseCase } from '@modules/analytic/use-cases/analytic.fraud-forgot-password-token-abuse-list.use-case';
+import { AnalyticFraudRiskScoreUseCase } from '@modules/analytic/use-cases/analytic.fraud-risk-score.use-case';
+import { AnalyticFraudRiskScoreListUseCase } from '@modules/analytic/use-cases/analytic.fraud-risk-score-list.use-case';
+import { AnalyticAnomalyImpossibleTravelUseCase } from '@modules/analytic/use-cases/analytic.anomaly-impossible-travel.use-case';
+import { AnalyticAnomalyImpossibleTravelListUseCase } from '@modules/analytic/use-cases/analytic.anomaly-impossible-travel-list.use-case';
+import { AnalyticAnomalyLoginSpikeIpUseCase } from '@modules/analytic/use-cases/analytic.anomaly-login-spike-ip.use-case';
+import { AnalyticAnomalyLoginSpikeIpListUseCase } from '@modules/analytic/use-cases/analytic.anomaly-login-spike-ip-list.use-case';
+import { AnalyticAnomalyFailedLoginSpikeUseCase } from '@modules/analytic/use-cases/analytic.anomaly-failed-login-spike.use-case';
+import { AnalyticAnomalyFailedLoginSpikeListUseCase } from '@modules/analytic/use-cases/analytic.anomaly-failed-login-spike-list.use-case';
+import { AnalyticAnomalyDeviceProliferationUseCase } from '@modules/analytic/use-cases/analytic.anomaly-device-proliferation.use-case';
+import { AnalyticAnomalyDeviceProliferationListUseCase } from '@modules/analytic/use-cases/analytic.anomaly-device-proliferation-list.use-case';
 
 @ApiTags('modules.admin.analytic')
 @Controller({
@@ -158,13 +185,66 @@ import { AnalyticAnomalyHttpService } from '@modules/analytic/services/analytic.
 })
 export class AnalyticAdminController {
     constructor(
-        private readonly analyticDashboardHttpService: AnalyticDashboardHttpService,
-        private readonly analyticFraudHttpService: AnalyticFraudHttpService,
-        private readonly analyticAnomalyHttpService: AnalyticAnomalyHttpService
+        private readonly analyticUserRegistrationsUseCase: AnalyticUserRegistrationsUseCase,
+        private readonly analyticUserChurnUseCase: AnalyticUserChurnUseCase,
+        private readonly analyticUserBlockedUseCase: AnalyticUserBlockedUseCase,
+        private readonly analyticUserSignUpWithUseCase: AnalyticUserSignUpWithUseCase,
+        private readonly analyticUserEmailVerificationUseCase: AnalyticUserEmailVerificationUseCase,
+        private readonly analyticUserStatusDistributionUseCase: AnalyticUserStatusDistributionUseCase,
+        private readonly analyticUserCountryDistributionUseCase: AnalyticUserCountryDistributionUseCase,
+        private readonly analyticUserRoleDistributionUseCase: AnalyticUserRoleDistributionUseCase,
+        private readonly analyticUserActiveUseCase: AnalyticUserActiveUseCase,
+        private readonly analyticAuthLoginFrequencyUseCase: AnalyticAuthLoginFrequencyUseCase,
+        private readonly analyticAuthLoginMethodUseCase: AnalyticAuthLoginMethodUseCase,
+        private readonly analyticAuthLockoutUseCase: AnalyticAuthLockoutUseCase,
+        private readonly analyticAuthConcurrentSessionsUseCase: AnalyticAuthConcurrentSessionsUseCase,
+        private readonly analyticAuthSessionsGeoUseCase: AnalyticAuthSessionsGeoUseCase,
+        private readonly analyticAuthSessionsUserAgentUseCase: AnalyticAuthSessionsUserAgentUseCase,
+        private readonly analyticAuthVerificationFunnelUseCase: AnalyticAuthVerificationFunnelUseCase,
+        private readonly analyticAuthPasswordChangeUseCase: AnalyticAuthPasswordChangeUseCase,
+        private readonly analyticAuthForgotPasswordConversionUseCase: AnalyticAuthForgotPasswordConversionUseCase,
+        private readonly analyticAuthMfaAdoptionUseCase: AnalyticAuthMfaAdoptionUseCase,
+        private readonly analyticDevicePlatformUseCase: AnalyticDevicePlatformUseCase,
+        private readonly analyticDevicePushTokenUseCase: AnalyticDevicePushTokenUseCase,
+        private readonly analyticDevicePerUserUseCase: AnalyticDevicePerUserUseCase,
+        private readonly analyticDeviceInactivityUseCase: AnalyticDeviceInactivityUseCase,
+        private readonly analyticApiKeyActiveExpiredUseCase: AnalyticApiKeyActiveExpiredUseCase,
+        private readonly analyticTermPolicyAcceptanceRateUseCase: AnalyticTermPolicyAcceptanceRateUseCase,
+        private readonly analyticWorkspaceCreationUseCase: AnalyticWorkspaceCreationUseCase,
+        private readonly analyticWorkspaceInviteFunnelUseCase: AnalyticWorkspaceInviteFunnelUseCase,
+        private readonly analyticWorkspaceJoinOutcomesUseCase: AnalyticWorkspaceJoinOutcomesUseCase,
+        private readonly analyticWorkspaceMembershipListUseCase: AnalyticWorkspaceMembershipListUseCase,
+        private readonly analyticWorkspaceActivityVolumeListUseCase: AnalyticWorkspaceActivityVolumeListUseCase,
+        private readonly analyticProjectCreationUseCase: AnalyticProjectCreationUseCase,
+        private readonly analyticNotificationDeliveryUseCase: AnalyticNotificationDeliveryUseCase,
+        private readonly analyticFraudCredentialStuffingUseCase: AnalyticFraudCredentialStuffingUseCase,
+        private readonly analyticFraudCredentialStuffingListUseCase: AnalyticFraudCredentialStuffingListUseCase,
+        private readonly analyticFraudAccountTakeoverUseCase: AnalyticFraudAccountTakeoverUseCase,
+        private readonly analyticFraudAccountTakeoverListUseCase: AnalyticFraudAccountTakeoverListUseCase,
+        private readonly analyticFraudMassRegistrationUseCase: AnalyticFraudMassRegistrationUseCase,
+        private readonly analyticFraudMassRegistrationListUseCase: AnalyticFraudMassRegistrationListUseCase,
+        private readonly analyticFraudPasswordResetEnumerationUseCase: AnalyticFraudPasswordResetEnumerationUseCase,
+        private readonly analyticFraudPasswordResetEnumerationListUseCase: AnalyticFraudPasswordResetEnumerationListUseCase,
+        private readonly analyticFraudSharedFingerprintUseCase: AnalyticFraudSharedFingerprintUseCase,
+        private readonly analyticFraudSharedFingerprintListUseCase: AnalyticFraudSharedFingerprintListUseCase,
+        private readonly analyticFraudSessionAfterAdminUseCase: AnalyticFraudSessionAfterAdminUseCase,
+        private readonly analyticFraudSessionAfterAdminListUseCase: AnalyticFraudSessionAfterAdminListUseCase,
+        private readonly analyticFraudForgotPasswordTokenAbuseUseCase: AnalyticFraudForgotPasswordTokenAbuseUseCase,
+        private readonly analyticFraudForgotPasswordTokenAbuseListUseCase: AnalyticFraudForgotPasswordTokenAbuseListUseCase,
+        private readonly analyticFraudRiskScoreUseCase: AnalyticFraudRiskScoreUseCase,
+        private readonly analyticFraudRiskScoreListUseCase: AnalyticFraudRiskScoreListUseCase,
+        private readonly analyticAnomalyImpossibleTravelUseCase: AnalyticAnomalyImpossibleTravelUseCase,
+        private readonly analyticAnomalyImpossibleTravelListUseCase: AnalyticAnomalyImpossibleTravelListUseCase,
+        private readonly analyticAnomalyLoginSpikeIpUseCase: AnalyticAnomalyLoginSpikeIpUseCase,
+        private readonly analyticAnomalyLoginSpikeIpListUseCase: AnalyticAnomalyLoginSpikeIpListUseCase,
+        private readonly analyticAnomalyFailedLoginSpikeUseCase: AnalyticAnomalyFailedLoginSpikeUseCase,
+        private readonly analyticAnomalyFailedLoginSpikeListUseCase: AnalyticAnomalyFailedLoginSpikeListUseCase,
+        private readonly analyticAnomalyDeviceProliferationUseCase: AnalyticAnomalyDeviceProliferationUseCase,
+        private readonly analyticAnomalyDeviceProliferationListUseCase: AnalyticAnomalyDeviceProliferationListUseCase
     ) {}
 
     @Doc({ summary: 'admin get user registration count by date range' })
-    @Response('analytic.usersRegistrations', {
+    @Response('analytic.userRegistrations', {
         schema: AnalyticMetricCountResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -174,22 +254,19 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/registrations')
-    async usersRegistrations(
+    @Get('/user/registrations')
+    async userRegistrations(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.usersRegistrations(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticUserRegistrationsUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get user churn rate by date range' })
-    @Response('analytic.usersChurn', {
+    @Response('analytic.userChurn', {
         schema: AnalyticMetricRateResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -199,22 +276,19 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/churn')
-    async usersChurn(
+    @Get('/user/churn')
+    async userChurn(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticMetricRate>> {
-        return this.analyticDashboardHttpService.usersChurn(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticUserChurnUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get blocked user counts by date range' })
-    @Response('analytic.usersBlocked', {
+    @Response('analytic.userBlocked', {
         schema: AnalyticBlockedUsersResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -224,22 +298,19 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/blocked')
-    async usersBlocked(
+    @Get('/user/blocked')
+    async userBlocked(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticBlockedUsers>> {
-        return this.analyticDashboardHttpService.usersBlocked(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticUserBlockedUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get user sign up method distribution' })
-    @Response('analytic.usersSignUpWith', {
+    @Response('analytic.userSignUpWith', {
         schema: AnalyticBucketsResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -249,47 +320,19 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/sign-up-with')
-    async usersSignUpWith(
+    @Get('/user/sign-up-with')
+    async userSignUpWith(
         @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
         query: AnalyticOptionalDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticBucketsResult>> {
-        return this.analyticDashboardHttpService.usersSignUpWith(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get user sign up source distribution' })
-    @Response('analytic.usersSignUpFrom', {
-        schema: AnalyticBucketsResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/sign-up-from')
-    async usersSignUpFrom(
-        @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
-        query: AnalyticOptionalDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticBucketsResult>> {
-        return this.analyticDashboardHttpService.usersSignUpFrom(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticUserSignUpWithUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get user email verification rate' })
-    @Response('analytic.usersEmailVerification', {
+    @Response('analytic.userEmailVerification', {
         schema: AnalyticMetricRateResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -299,47 +342,19 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/email-verification')
-    async usersEmailVerification(
+    @Get('/user/email-verification')
+    async userEmailVerification(
         @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
         query: AnalyticOptionalDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticMetricRate>> {
-        return this.analyticDashboardHttpService.usersEmailVerification(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get user mobile verification rate' })
-    @Response('analytic.usersMobileVerification', {
-        schema: AnalyticMetricRateResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/mobile-verification')
-    async usersMobileVerification(
-        @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
-        query: AnalyticOptionalDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricRate>> {
-        return this.analyticDashboardHttpService.usersMobileVerification(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticUserEmailVerificationUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get user status distribution' })
-    @Response('analytic.usersStatusDistribution', {
+    @Response('analytic.userStatusDistribution', {
         schema: AnalyticBucketsResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -349,18 +364,18 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/status-distribution')
-    async usersStatusDistribution(): Promise<
+    @Get('/user/status-distribution')
+    async userStatusDistribution(): Promise<
         IResponseReturn<IAnalyticBucketsResult>
     > {
-        return this.analyticDashboardHttpService.usersStatusDistribution();
+        return this.analyticUserStatusDistributionUseCase.execute();
     }
 
     @Doc({ summary: 'admin get user country distribution' })
-    @Response('analytic.usersCountryDistribution', {
+    @Response('analytic.userCountryDistribution', {
         schema: AnalyticBucketsResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -370,18 +385,18 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/country-distribution')
-    async usersCountryDistribution(): Promise<
+    @Get('/user/country-distribution')
+    async userCountryDistribution(): Promise<
         IResponseReturn<IAnalyticBucketsResult>
     > {
-        return this.analyticDashboardHttpService.usersCountryDistribution();
+        return this.analyticUserCountryDistributionUseCase.execute();
     }
 
     @Doc({ summary: 'admin get user role distribution' })
-    @Response('analytic.usersRoleDistribution', {
+    @Response('analytic.userRoleDistribution', {
         schema: AnalyticBucketsResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -391,19 +406,23 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/role-distribution')
-    async usersRoleDistribution(): Promise<
+    @Get('/user/role-distribution')
+    async userRoleDistribution(): Promise<
         IResponseReturn<IAnalyticBucketsResult>
     > {
-        return this.analyticDashboardHttpService.usersRoleDistribution();
+        return this.analyticUserRoleDistributionUseCase.execute();
     }
 
-    @Doc({ summary: 'admin get user self delete count by date range' })
-    @Response('analytic.usersSelfDelete', {
-        schema: AnalyticMetricCountResponseSchema,
+    @Doc({
+        summary: 'admin get daily, weekly, and monthly active users',
+        description:
+            'Counts live users whose last sign-in or token refresh falls within the last day, 7 days, and 30 days.',
+    })
+    @Response('analytic.userActive', {
+        schema: AnalyticActiveUsersResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -412,68 +431,12 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/self-delete')
-    async usersSelfDelete(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.usersSelfDelete(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get username claim count by date range' })
-    @Response('analytic.usersClaimUsername', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/claim-username')
-    async usersClaimUsername(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.usersClaimUsername(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get user mobile number churn by date range' })
-    @Response('analytic.usersMobileChurn', {
-        schema: AnalyticMobileChurnResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/users/mobile-churn')
-    async usersMobileChurn(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMobileChurn>> {
-        return this.analyticDashboardHttpService.usersMobileChurn(
-            query.startDate,
-            query.endDate
-        );
+    @Get('/user/active')
+    async userActive(): Promise<IResponseReturn<IAnalyticActiveUsers>> {
+        return this.analyticUserActiveUseCase.execute();
     }
 
     @Doc({ summary: 'admin get login frequency by date range' })
@@ -487,18 +450,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/auth/login-frequency')
     async authLoginFrequency(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.authLoginFrequency(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticAuthLoginFrequencyUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get login method distribution' })
@@ -512,43 +472,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/auth/login-method')
     async authLoginMethod(
         @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
         query: AnalyticOptionalDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticBucketsResult>> {
-        return this.analyticDashboardHttpService.authLoginMethod(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get login source distribution' })
-    @Response('analytic.authLoginSource', {
-        schema: AnalyticBucketsResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/login-source')
-    async authLoginSource(
-        @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
-        query: AnalyticOptionalDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticBucketsResult>> {
-        return this.analyticDashboardHttpService.authLoginSource(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticAuthLoginMethodUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get account lockout metrics by date range' })
@@ -562,48 +494,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/auth/lockout')
     async authLockout(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticLockoutMetrics>> {
-        return this.analyticDashboardHttpService.authLockout(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get session revoke count by date range' })
-    @Response('analytic.authSessionRevoke', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/session-revoke')
-    async authSessionRevoke(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.authSessionRevoke(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticAuthLockoutUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get concurrent session distribution' })
     @Response('analytic.authConcurrentSessions', {
-        schema: AnalyticBucketsResponseSchema,
+        schema: AnalyticSnapshotBucketsResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -612,14 +516,14 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/auth/concurrent-sessions')
     async authConcurrentSessions(): Promise<
-        IResponseReturn<IAnalyticBucketsResult>
+        IResponseReturn<IAnalyticSnapshotBucketsResult>
     > {
-        return this.analyticDashboardHttpService.authConcurrentSessions();
+        return this.analyticAuthConcurrentSessionsUseCase.execute();
     }
 
     @Doc({ summary: 'admin get session country distribution' })
@@ -633,18 +537,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/auth/sessions-geo')
     async authSessionsGeo(
-        @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
-        query: AnalyticOptionalDateRangeRequestDto
+        @Query({ schema: AnalyticDateRangeRequestSchema })
+        query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticBucketsResult>> {
-        return this.analyticDashboardHttpService.authSessionsGeo(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticAuthSessionsGeoUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get session user agent distribution' })
@@ -658,68 +559,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/auth/sessions-user-agent')
     async authSessionsUserAgent(
-        @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
-        query: AnalyticOptionalDateRangeRequestDto
+        @Query({ schema: AnalyticDateRangeRequestSchema })
+        query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticBucketsResult>> {
-        return this.analyticDashboardHttpService.authSessionsUserAgent(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get refresh token volume by date range' })
-    @Response('analytic.authRefreshTokenVolume', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/refresh-token-volume')
-    async authRefreshTokenVolume(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.authRefreshTokenVolume(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get logout count by date range' })
-    @Response('analytic.authLogoutRate', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/logout-rate')
-    async authLogoutRate(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.authLogoutRate(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticAuthSessionsUserAgentUseCase.execute(query);
     }
 
     @Doc({
@@ -736,39 +584,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/auth/verification-funnel')
     async authVerificationFunnel(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticVerificationFunnels>> {
-        return this.analyticDashboardHttpService.authVerificationFunnel(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get password expiry snapshot' })
-    @Response('analytic.authPasswordExpiry', {
-        schema: AnalyticPasswordExpiryResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/password-expiry')
-    async authPasswordExpiry(): Promise<
-        IResponseReturn<IAnalyticPasswordExpiry>
-    > {
-        return this.analyticDashboardHttpService.authPasswordExpiry();
+        return this.analyticAuthVerificationFunnelUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get password change count by date range' })
@@ -782,18 +606,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/auth/password-change')
     async authPasswordChange(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.authPasswordChange(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticAuthPasswordChangeUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get forgot password conversion by date range' })
@@ -807,50 +628,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/auth/forgot-password-conversion')
     async authForgotPasswordConversion(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticForgotPasswordConversion>> {
-        return this.analyticDashboardHttpService.authForgotPasswordConversion(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({
-        summary: 'admin get admin forced password change count by date range',
-    })
-    @Response('analytic.authAdminForcePassword', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/admin-force-password')
-    async authAdminForcePassword(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.authAdminForcePassword(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticAuthForgotPasswordConversionUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get two factor adoption snapshot' })
-    @Response('analytic.authTwoFactorAdoption', {
-        schema: AnalyticTwoFactorAdoptionResponseSchema,
+    @Response('analytic.authMfaAdoption', {
+        schema: AnalyticMfaAdoptionResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -859,139 +650,16 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/two-factor-adoption')
-    async authTwoFactorAdoption(): Promise<
-        IResponseReturn<IAnalyticTwoFactorAdoption>
-    > {
-        return this.analyticDashboardHttpService.authTwoFactorAdoption();
-    }
-
-    @Doc({ summary: 'admin get admin two factor reset count by date range' })
-    @Response('analytic.authTwoFactorAdminReset', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/two-factor-admin-reset')
-    async authTwoFactorAdminReset(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.authTwoFactorAdminReset(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get two factor verify success count by date range' })
-    @Response('analytic.authTwoFactorVerifySuccess', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/two-factor-verify-success')
-    async authTwoFactorVerifySuccess(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.authTwoFactorVerifySuccess(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get backup code regeneration count by date range' })
-    @Response('analytic.authBackupCodeRegeneration', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/backup-code-regeneration')
-    async authBackupCodeRegeneration(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.authBackupCodeRegeneration(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get two factor attempt snapshot' })
-    @Response('analytic.authTwoFactorAttempt', {
-        schema: AnalyticTwoFactorAttemptResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/auth/two-factor-attempt')
-    async authTwoFactorAttempt(): Promise<
-        IResponseReturn<IAnalyticTwoFactorAttemptSnapshot>
-    > {
-        return this.analyticDashboardHttpService.authTwoFactorAttempt();
-    }
-
-    @Doc({ summary: 'admin get device registration count by date range' })
-    @Response('analytic.devicesRegistration', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/devices/registration')
-    async devicesRegistration(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.devicesRegistration(
-            query.startDate,
-            query.endDate
-        );
+    @Get('/auth/mfa-adoption')
+    async authMfaAdoption(): Promise<IResponseReturn<IAnalyticMfaAdoption>> {
+        return this.analyticAuthMfaAdoptionUseCase.execute();
     }
 
     @Doc({ summary: 'admin get device platform distribution' })
-    @Response('analytic.devicesPlatform', {
+    @Response('analytic.devicePlatform', {
         schema: AnalyticBucketsResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1001,16 +669,16 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/devices/platform')
-    async devicesPlatform(): Promise<IResponseReturn<IAnalyticBucketsResult>> {
-        return this.analyticDashboardHttpService.devicesPlatform();
+    @Get('/device/platform')
+    async devicePlatform(): Promise<IResponseReturn<IAnalyticBucketsResult>> {
+        return this.analyticDevicePlatformUseCase.execute();
     }
 
     @Doc({ summary: 'admin get device push token coverage rate' })
-    @Response('analytic.devicesPushToken', {
+    @Response('analytic.devicePushToken', {
         schema: AnalyticMetricRateResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1020,63 +688,17 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/devices/push-token')
-    async devicesPushToken(): Promise<IResponseReturn<IAnalyticMetricRate>> {
-        return this.analyticDashboardHttpService.devicesPushToken();
-    }
-
-    @Doc({ summary: 'admin get device info refresh count by date range' })
-    @Response('analytic.devicesInfoRefresh', {
-        schema: AnalyticMetricCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/devices/info-refresh')
-    async devicesInfoRefresh(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.devicesInfoRefresh(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get session to device ratio' })
-    @Response('analytic.devicesSessionRatio', {
-        schema: AnalyticSessionDeviceRatioResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/devices/session-ratio')
-    async devicesSessionRatio(): Promise<
-        IResponseReturn<IAnalyticSessionDeviceRatio>
-    > {
-        return this.analyticDashboardHttpService.devicesSessionRatio();
+    @Get('/device/push-token')
+    async devicePushToken(): Promise<IResponseReturn<IAnalyticMetricRate>> {
+        return this.analyticDevicePushTokenUseCase.execute();
     }
 
     @Doc({ summary: 'admin get device per user distribution' })
-    @Response('analytic.devicesPerUser', {
-        schema: AnalyticBucketsResponseSchema,
+    @Response('analytic.devicePerUser', {
+        schema: AnalyticSnapshotBucketsResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -1085,16 +707,18 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/devices/per-user')
-    async devicesPerUser(): Promise<IResponseReturn<IAnalyticBucketsResult>> {
-        return this.analyticDashboardHttpService.devicesPerUser();
+    @Get('/device/per-user')
+    async devicePerUser(): Promise<
+        IResponseReturn<IAnalyticSnapshotBucketsResult>
+    > {
+        return this.analyticDevicePerUserUseCase.execute();
     }
 
     @Doc({ summary: 'admin get inactive device count' })
-    @Response('analytic.devicesInactivity', {
+    @Response('analytic.deviceInactivity', {
         schema: AnalyticMetricCountResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1104,41 +728,16 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/devices/inactivity')
-    async devicesInactivity(): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.devicesInactivity();
-    }
-
-    @Doc({ summary: 'admin get api key lifecycle counts by date range' })
-    @Response('analytic.apiKeysLifecycle', {
-        schema: AnalyticApiKeyLifecycleResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/api-keys/lifecycle')
-    async apiKeysLifecycle(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticApiKeyLifecycle>> {
-        return this.analyticDashboardHttpService.apiKeysLifecycle(
-            query.startDate,
-            query.endDate
-        );
+    @Get('/device/inactivity')
+    async deviceInactivity(): Promise<IResponseReturn<IAnalyticMetricCount>> {
+        return this.analyticDeviceInactivityUseCase.execute();
     }
 
     @Doc({ summary: 'admin get active and expired api key counts' })
-    @Response('analytic.apiKeysActiveExpired', {
+    @Response('analytic.apiKeyActiveExpired', {
         schema: AnalyticApiKeyActiveExpiredResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1148,37 +747,18 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/api-keys/active-expired')
-    async apiKeysActiveExpired(): Promise<
+    @Get('/api-key/active-expired')
+    async apiKeyActiveExpired(): Promise<
         IResponseReturn<IAnalyticApiKeyActiveExpired>
     > {
-        return this.analyticDashboardHttpService.apiKeysActiveExpired();
-    }
-
-    @Doc({ summary: 'admin get api key type distribution' })
-    @Response('analytic.apiKeysTypeMix', {
-        schema: AnalyticBucketsResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/api-keys/type-mix')
-    async apiKeysTypeMix(): Promise<IResponseReturn<IAnalyticBucketsResult>> {
-        return this.analyticDashboardHttpService.apiKeysTypeMix();
+        return this.analyticApiKeyActiveExpiredUseCase.execute();
     }
 
     @Doc({ summary: 'admin get term policy acceptance rate' })
-    @Response('analytic.termPoliciesAcceptanceRate', {
+    @Response('analytic.termPolicyAcceptanceRate', {
         schema: AnalyticTermPolicyAcceptanceRateResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1188,47 +768,19 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/term-policies/acceptance-rate')
-    async termPoliciesAcceptanceRate(
+    @Get('/term-policy/acceptance-rate')
+    async termPolicyAcceptanceRate(
         @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
         query: AnalyticOptionalDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticTermPolicyAcceptanceRate>> {
-        return this.analyticDashboardHttpService.termPoliciesAcceptanceRate(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get term policy time to accept' })
-    @Response('analytic.termPoliciesTimeToAccept', {
-        schema: AnalyticTermPolicyTimeToAcceptResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/term-policies/time-to-accept')
-    async termPoliciesTimeToAccept(
-        @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
-        query: AnalyticOptionalDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticTermPolicyTimeToAccept>> {
-        return this.analyticDashboardHttpService.termPoliciesTimeToAccept(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticTermPolicyAcceptanceRateUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get workspace creation count by date range' })
-    @Response('analytic.workspacesCreation', {
+    @Response('analytic.workspaceCreation', {
         schema: AnalyticMetricCountResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1238,43 +790,19 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/workspaces/creation')
-    async workspacesCreation(
+    @Get('/workspace/creation')
+    async workspaceCreation(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticMetricCount>> {
-        return this.analyticDashboardHttpService.workspacesCreation(
-            query.startDate,
-            query.endDate
-        );
-    }
-
-    @Doc({ summary: 'admin get workspace visibility distribution' })
-    @Response('analytic.workspacesVisibility', {
-        schema: AnalyticBucketsResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/workspaces/visibility')
-    async workspacesVisibility(): Promise<
-        IResponseReturn<IAnalyticBucketsResult>
-    > {
-        return this.analyticDashboardHttpService.workspacesVisibility();
+        return this.analyticWorkspaceCreationUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get workspace invite funnel by date range' })
-    @Response('analytic.workspacesInviteFunnel', {
+    @Response('analytic.workspaceInviteFunnel', {
         schema: AnalyticStatusCountResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1284,22 +812,19 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/workspaces/invite-funnel')
-    async workspacesInviteFunnel(
+    @Get('/workspace/invite-funnel')
+    async workspaceInviteFunnel(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticStatusCountList>> {
-        return this.analyticDashboardHttpService.workspacesInviteFunnel(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticWorkspaceInviteFunnelUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get workspace join request outcomes by date range' })
-    @Response('analytic.workspacesJoinOutcomes', {
+    @Response('analytic.workspaceJoinOutcomes', {
         schema: AnalyticStatusCountResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1309,22 +834,23 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/workspaces/join-outcomes')
-    async workspacesJoinOutcomes(
+    @Get('/workspace/join-outcomes')
+    async workspaceJoinOutcomes(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticStatusCountList>> {
-        return this.analyticDashboardHttpService.workspacesJoinOutcomes(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticWorkspaceJoinOutcomesUseCase.execute(query);
     }
 
-    @Doc({ summary: 'admin get member counts per workspace' })
-    @ResponsePagination('analytic.workspacesMembership', {
+    @Doc({
+        summary: 'admin get member counts per workspace',
+        description:
+            'orderBy presets: highestValue (member count descending, default), key (workspace id ascending).',
+    })
+    @ResponsePagination('analytic.workspaceMembershipList', {
         schema: AnalyticWorkspaceCountResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1334,19 +860,22 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/workspaces/membership')
-    async workspacesMembership(
-        @Query({ schema: AnalyticWorkspacesMembershipListRequestSchema })
-        query: AnalyticWorkspacesMembershipListRequestDto
+    @Get('/workspace/membership/list')
+    async workspaceMembershipList(
+        @Query({ schema: AnalyticSnapshotListRequestSchema })
+        query: AnalyticSnapshotListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticWorkspaceCount>> {
-        return this.analyticDashboardHttpService.workspacesMembership(query);
+        return this.analyticWorkspaceMembershipListUseCase.execute(query);
     }
 
-    @Doc({ summary: 'admin get activity volume per workspace by date range' })
-    @ResponsePagination('analytic.workspacesActivityVolume', {
+    @Doc({
+        summary: 'admin get activity volume per workspace by date range',
+        description: 'orderBy presets: mostCount (count descending, default).',
+    })
+    @ResponsePagination('analytic.workspaceActivityVolumeList', {
         schema: AnalyticWorkspaceCountResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1356,21 +885,19 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/workspaces/activity-volume')
-    async workspacesActivityVolume(
-        @Query({ schema: AnalyticWorkspacesActivityVolumeListRequestSchema })
-        query: AnalyticWorkspacesActivityVolumeListRequestDto
+    @Get('/workspace/activity-volume/list')
+    async workspaceActivityVolumeList(
+        @Query({ schema: AnalyticWorkspaceActivityVolumeListRequestSchema })
+        query: AnalyticWorkspaceActivityVolumeListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticWorkspaceCount>> {
-        return this.analyticDashboardHttpService.workspacesActivityVolume(
-            query
-        );
+        return this.analyticWorkspaceActivityVolumeListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get project creation counts by date range' })
-    @Response('analytic.projectsCreation', {
+    @Response('analytic.projectCreation', {
         schema: AnalyticProjectCreationResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
@@ -1380,23 +907,24 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/projects/creation')
-    async projectsCreation(
+    @Get('/project/creation')
+    async projectCreation(
         @Query({ schema: AnalyticDateRangeRequestSchema })
         query: AnalyticDateRangeRequestDto
     ): Promise<IResponseReturn<IAnalyticProjectCreation>> {
-        return this.analyticDashboardHttpService.projectsCreation(
-            query.startDate,
-            query.endDate
-        );
+        return this.analyticProjectCreationUseCase.execute(query);
     }
 
-    @Doc({ summary: 'admin get member counts per project' })
-    @ResponsePagination('analytic.projectsMembership', {
-        schema: AnalyticProjectCountResponseSchema,
+    @Doc({
+        summary: 'admin get notification delivery counts per channel',
+        description:
+            'Counts delivery rows created in the date range per channel. Sent means sentAt is set; failed means processedAt is set and sentAt is null; pending means both are null. A delivery being sent or retried counts as failed until sentAt lands, because the email and sms flows stamp processedAt before the send.',
+    })
+    @Response('analytic.notificationDelivery', {
+        schema: AnalyticNotificationDeliveryResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -1405,20 +933,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/projects/membership')
-    async projectsMembership(
-        @Query({ schema: AnalyticProjectsMembershipListRequestSchema })
-        query: AnalyticProjectsMembershipListRequestDto
-    ): Promise<IResponsePaginationReturn<IAnalyticProjectCount>> {
-        return this.analyticDashboardHttpService.projectsMembership(query);
+    @Get('/notification/delivery')
+    async notificationDelivery(
+        @Query({ schema: AnalyticDateRangeRequestSchema })
+        query: AnalyticDateRangeRequestDto
+    ): Promise<IResponseReturn<IAnalyticNotificationDeliveryResult>> {
+        return this.analyticNotificationDeliveryUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get credential stuffing fraud summary' })
     @Response('analytic.fraudCredentialStuffing', {
-        schema: AnalyticFraudSummaryResponseSchema,
+        schema: AnalyticFraudCredentialStuffingSummaryResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -1427,20 +955,21 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/credential-stuffing')
-    async credentialStuffing(
-        @Query({ schema: AnalyticWindowRequestSchema })
-        query: AnalyticWindowRequestDto
-    ): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.credentialStuffingSummary(
-            query.windowMs
-        );
+    async fraudCredentialStuffing(): Promise<
+        IResponseReturn<IAnalyticFraudCredentialStuffingSummary>
+    > {
+        return this.analyticFraudCredentialStuffingUseCase.execute();
     }
 
-    @Doc({ summary: 'admin get all credential stuffing fraud detections' })
+    @Doc({
+        summary: 'admin get all credential stuffing fraud detections',
+        description:
+            'orderBy presets: mostUsers (uniqueUsers descending, default), mostFailures (failCount descending), ipAddress (ipAddress ascending).',
+    })
     @ResponsePagination('analytic.fraudCredentialStuffingList', {
         schema: AnalyticCredentialStuffingResponseSchema,
     })
@@ -1451,15 +980,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/credential-stuffing/list')
-    async credentialStuffingList(
+    async fraudCredentialStuffingList(
         @Query({ schema: AnalyticCredentialStuffingListRequestSchema })
         query: AnalyticCredentialStuffingListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticCredentialStuffing>> {
-        return this.analyticFraudHttpService.credentialStuffingList(query);
+        return this.analyticFraudCredentialStuffingListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get account takeover fraud summary' })
@@ -1473,21 +1002,21 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/account-takeover')
-    async accountTakeover(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.accountTakeoverSummary(
-            query.startDate,
-            query.endDate
-        );
+    async fraudAccountTakeover(): Promise<
+        IResponseReturn<IAnalyticFraudSummary>
+    > {
+        return this.analyticFraudAccountTakeoverUseCase.execute();
     }
 
-    @Doc({ summary: 'admin get all account takeover fraud detections' })
+    @Doc({
+        summary: 'admin get all account takeover fraud detections',
+        description:
+            'orderBy presets: latest (passwordChangedAt descending, default), userId (userId ascending).',
+    })
     @ResponsePagination('analytic.fraudAccountTakeoverList', {
         schema: AnalyticAccountTakeoverResponseSchema,
     })
@@ -1498,15 +1027,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/account-takeover/list')
-    async accountTakeoverList(
+    async fraudAccountTakeoverList(
         @Query({ schema: AnalyticAccountTakeoverListRequestSchema })
         query: AnalyticAccountTakeoverListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticAccountTakeover>> {
-        return this.analyticFraudHttpService.accountTakeoverList(query);
+        return this.analyticFraudAccountTakeoverListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get mass registration fraud summary' })
@@ -1520,20 +1049,21 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/mass-registration')
-    async massRegistration(
-        @Query({ schema: AnalyticWindowRequestSchema })
-        query: AnalyticWindowRequestDto
-    ): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.massRegistrationSummary(
-            query.windowMs
-        );
+    async fraudMassRegistration(): Promise<
+        IResponseReturn<IAnalyticFraudSummary>
+    > {
+        return this.analyticFraudMassRegistrationUseCase.execute();
     }
 
-    @Doc({ summary: 'admin get all mass registration fraud detections' })
+    @Doc({
+        summary: 'admin get all mass registration fraud detections',
+        description:
+            'orderBy presets: mostCount (count descending, default), key (key ascending).',
+    })
     @ResponsePagination('analytic.fraudMassRegistrationList', {
         schema: AnalyticKeyCountResponseSchema,
     })
@@ -1544,15 +1074,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/mass-registration/list')
-    async massRegistrationList(
+    async fraudMassRegistrationList(
         @Query({ schema: AnalyticMassRegistrationListRequestSchema })
         query: AnalyticMassRegistrationListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticMassRegistration>> {
-        return this.analyticFraudHttpService.massRegistrationList(query);
+        return this.analyticFraudMassRegistrationListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get password reset enumeration fraud summary' })
@@ -1566,21 +1096,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/password-reset-enumeration')
-    async passwordResetEnumeration(
-        @Query({ schema: AnalyticWindowRequestSchema })
-        query: AnalyticWindowRequestDto
-    ): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.passwordResetEnumerationSummary(
-            query.windowMs
-        );
+    async fraudPasswordResetEnumeration(): Promise<
+        IResponseReturn<IAnalyticFraudSummary>
+    > {
+        return this.analyticFraudPasswordResetEnumerationUseCase.execute();
     }
 
     @Doc({
         summary: 'admin get all password reset enumeration fraud detections',
+        description:
+            'orderBy presets: mostCount (count descending, default), key (key ascending).',
     })
     @ResponsePagination('analytic.fraudPasswordResetEnumerationList', {
         schema: AnalyticKeyCountResponseSchema,
@@ -1592,15 +1121,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/password-reset-enumeration/list')
-    async passwordResetEnumerationList(
+    async fraudPasswordResetEnumerationList(
         @Query({ schema: AnalyticPasswordResetEnumerationListRequestSchema })
         query: AnalyticPasswordResetEnumerationListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticPasswordResetEnumeration>> {
-        return this.analyticFraudHttpService.passwordResetEnumerationList(
+        return this.analyticFraudPasswordResetEnumerationListUseCase.execute(
             query
         );
     }
@@ -1616,16 +1145,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/shared-fingerprint')
-    async sharedFingerprint(): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.sharedFingerprintSummary();
+    async fraudSharedFingerprint(): Promise<
+        IResponseReturn<IAnalyticFraudSummary>
+    > {
+        return this.analyticFraudSharedFingerprintUseCase.execute();
     }
 
     @Doc({
         summary: 'admin get all shared device fingerprint fraud detections',
+        description:
+            'orderBy presets: highestValue (userCount descending, default), key (fingerprint ascending).',
     })
     @ResponsePagination('analytic.fraudSharedFingerprintList', {
         schema: AnalyticSharedFingerprintResponseSchema,
@@ -1637,15 +1170,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/shared-fingerprint/list')
-    async sharedFingerprintList(
-        @Query({ schema: AnalyticSharedFingerprintListRequestSchema })
-        query: AnalyticSharedFingerprintListRequestDto
+    async fraudSharedFingerprintList(
+        @Query({ schema: AnalyticSnapshotListRequestSchema })
+        query: AnalyticSnapshotListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticSharedFingerprint>> {
-        return this.analyticFraudHttpService.sharedFingerprintList(query);
+        return this.analyticFraudSharedFingerprintListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get session after admin action fraud summary' })
@@ -1659,22 +1192,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/session-after-admin')
-    async sessionAfterAdmin(
-        @Query({ schema: AnalyticDateRangeRequestSchema })
-        query: AnalyticDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.sessionAfterAdminSummary(
-            query.startDate,
-            query.endDate
-        );
+    async fraudSessionAfterAdmin(): Promise<
+        IResponseReturn<IAnalyticFraudSummary>
+    > {
+        return this.analyticFraudSessionAfterAdminUseCase.execute();
     }
 
     @Doc({
         summary: 'admin get all session after admin action fraud detections',
+        description:
+            'orderBy presets: latest (revokedAt descending, default), recentLogin (loginAt descending), userId (userId ascending).',
     })
     @ResponsePagination('analytic.fraudSessionAfterAdminList', {
         schema: AnalyticSessionAfterAdminResponseSchema,
@@ -1686,15 +1217,15 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/session-after-admin/list')
-    async sessionAfterAdminList(
+    async fraudSessionAfterAdminList(
         @Query({ schema: AnalyticSessionAfterAdminListRequestSchema })
         query: AnalyticSessionAfterAdminListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticSessionAfterAdmin>> {
-        return this.analyticFraudHttpService.sessionAfterAdminList(query);
+        return this.analyticFraudSessionAfterAdminListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get forgot password token abuse fraud summary' })
@@ -1708,21 +1239,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/forgot-password-token-abuse')
-    async forgotPasswordTokenAbuse(
-        @Query({ schema: AnalyticWindowRequestSchema })
-        query: AnalyticWindowRequestDto
-    ): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.forgotPasswordTokenAbuseSummary(
-            query.windowMs
-        );
+    async fraudForgotPasswordTokenAbuse(): Promise<
+        IResponseReturn<IAnalyticFraudSummary>
+    > {
+        return this.analyticFraudForgotPasswordTokenAbuseUseCase.execute();
     }
 
     @Doc({
         summary: 'admin get all forgot password token abuse fraud detections',
+        description:
+            'orderBy presets: mostTokens (tokenCount descending, default), userId (userId ascending).',
     })
     @ResponsePagination('analytic.fraudForgotPasswordTokenAbuseList', {
         schema: AnalyticForgotPasswordAbuseResponseSchema,
@@ -1734,116 +1264,26 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/fraud/forgot-password-token-abuse/list')
-    async forgotPasswordTokenAbuseList(
+    async fraudForgotPasswordTokenAbuseList(
         @Query({ schema: AnalyticForgotPasswordAbuseListRequestSchema })
         query: AnalyticForgotPasswordAbuseListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticForgotPasswordAbuse>> {
-        return this.analyticFraudHttpService.forgotPasswordTokenAbuseList(
+        return this.analyticFraudForgotPasswordTokenAbuseListUseCase.execute(
             query
         );
     }
 
-    @Doc({ summary: 'admin get refresh token spike fraud summary' })
-    @Response('analytic.fraudRefreshSpike', {
-        schema: AnalyticFraudSummaryResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/fraud/refresh-spike')
-    async refreshSpike(
-        @Query({ schema: AnalyticWindowRequestSchema })
-        query: AnalyticWindowRequestDto
-    ): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.refreshSpikeSummary(
-            query.windowMs
-        );
-    }
-
-    @Doc({ summary: 'admin get all refresh token spike fraud detections' })
-    @ResponsePagination('analytic.fraudRefreshSpikeList', {
-        schema: AnalyticUserCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/fraud/refresh-spike/list')
-    async refreshSpikeList(
-        @Query({ schema: AnalyticRefreshSpikeListRequestSchema })
-        query: AnalyticRefreshSpikeListRequestDto
-    ): Promise<IResponsePaginationReturn<IAnalyticRefreshSpike>> {
-        return this.analyticFraudHttpService.refreshSpikeList(query);
-    }
-
-    @Doc({ summary: 'admin get backup code on new device fraud summary' })
-    @Response('analytic.fraudBackupCodeNewDevice', {
-        schema: AnalyticFraudSummaryResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/fraud/backup-code-new-device')
-    async backupCodeNewDevice(
-        @Query({ schema: AnalyticWindowRequestSchema })
-        query: AnalyticWindowRequestDto
-    ): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.backupCodeNewDeviceSummary(
-            query.windowMs
-        );
-    }
-
     @Doc({
-        summary: 'admin get all backup code on new device fraud detections',
+        summary: 'admin get all user fraud risk scores',
+        description:
+            'orderBy presets: highestValue (score descending, default), key (userId ascending).',
     })
-    @ResponsePagination('analytic.fraudBackupCodeNewDeviceList', {
-        schema: AnalyticBackupCodeNewDeviceResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/fraud/backup-code-new-device/list')
-    async backupCodeNewDeviceList(
-        @Query({ schema: AnalyticBackupCodeNewDeviceListRequestSchema })
-        query: AnalyticBackupCodeNewDeviceListRequestDto
-    ): Promise<IResponsePaginationReturn<IAnalyticBackupCodeNewDevice>> {
-        return this.analyticFraudHttpService.backupCodeNewDeviceList(query);
-    }
-
-    @Doc({ summary: 'admin get api key burst fraud summary' })
-    @Response('analytic.fraudApiKeyBurst', {
-        schema: AnalyticFraudSummaryResponseSchema,
+    @ResponsePagination('analytic.fraudRiskScoreList', {
+        schema: AnalyticFraudRiskScoreResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -1852,42 +1292,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/fraud/api-key-burst')
-    async apiKeyBurst(
-        @Query({ schema: AnalyticWindowRequestSchema })
-        query: AnalyticWindowRequestDto
-    ): Promise<IResponseReturn<IAnalyticFraudSummary>> {
-        return this.analyticFraudHttpService.apiKeyBurstSummary(query.windowMs);
-    }
-
-    @Doc({ summary: 'admin get all api key burst fraud detections' })
-    @ResponsePagination('analytic.fraudApiKeyBurstList', {
-        schema: AnalyticUserCountResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/fraud/api-key-burst/list')
-    async apiKeyBurstList(
-        @Query({ schema: AnalyticApiKeyBurstListRequestSchema })
-        query: AnalyticApiKeyBurstListRequestDto
-    ): Promise<IResponsePaginationReturn<IAnalyticApiKeyBurst>> {
-        return this.analyticFraudHttpService.apiKeyBurstList(query);
+    @Get('/fraud/risk-score/list')
+    async fraudRiskScoreList(
+        @Query({ schema: AnalyticFraudRiskScoresListRequestSchema })
+        query: AnalyticFraudRiskScoresListRequestDto
+    ): Promise<IResponsePaginationReturn<IAnalyticFraudRiskScore>> {
+        return this.analyticFraudRiskScoreListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get fraud risk score of a user (report-only)' })
     @Response('analytic.fraudRiskScore', {
-        schema: AnalyticFraudRiskScoreResponseSchema,
+        schema: AnalyticFraudRiskScoreUserResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -1896,42 +1314,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/fraud/risk-score/:userId')
-    async riskScore(
+    @Get('/fraud/risk-score/user/:userId')
+    async fraudRiskScore(
         @Param('userId', { schema: RequestMongoIdSchema })
         userId: string
-    ): Promise<IResponseReturn<IAnalyticFraudRiskScore>> {
-        return this.analyticFraudHttpService.riskScore(userId);
-    }
-
-    @Doc({ summary: 'admin get all user fraud risk scores' })
-    @ResponsePagination('analytic.fraudRiskScores', {
-        schema: AnalyticFraudRiskScoreResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/fraud/risk-scores')
-    async riskScores(
-        @Query({ schema: AnalyticFraudRiskScoresListRequestSchema })
-        query: AnalyticFraudRiskScoresListRequestDto
-    ): Promise<IResponsePaginationReturn<IAnalyticFraudRiskScore>> {
-        return this.analyticFraudHttpService.riskScores(query);
+    ): Promise<IResponseReturn<IAnalyticFraudRiskScoreUser>> {
+        return this.analyticFraudRiskScoreUseCase.execute(userId);
     }
 
     @Doc({ summary: 'admin get impossible travel anomaly summary' })
     @Response('analytic.anomalyImpossibleTravel', {
-        schema: AnalyticAnomalySummaryResponseSchema,
+        schema: AnalyticAnomalyImpossibleTravelSummaryResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -1940,21 +1336,21 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/anomaly/impossible-travel')
-    async impossibleTravel(
-        @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
-        query: AnalyticOptionalDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticAnomalySummary>> {
-        return this.analyticAnomalyHttpService.impossibleTravelSummary(
-            query.startDate,
-            query.endDate
-        );
+    async anomalyImpossibleTravel(): Promise<
+        IResponseReturn<IAnalyticAnomalyImpossibleTravelSummary>
+    > {
+        return this.analyticAnomalyImpossibleTravelUseCase.execute();
     }
 
-    @Doc({ summary: 'admin get all impossible travel anomaly detections' })
+    @Doc({
+        summary: 'admin get all impossible travel anomaly detections',
+        description:
+            "orderBy presets: highestValue (distanceKm descending, default), recent (the later session's creation time, descending), key (userId ascending).",
+    })
     @ResponsePagination('analytic.anomalyImpossibleTravelList', {
         schema: AnalyticImpossibleTravelResponseSchema,
     })
@@ -1965,20 +1361,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/anomaly/impossible-travel/list')
-    async impossibleTravelList(
+    async anomalyImpossibleTravelList(
         @Query({ schema: AnalyticImpossibleTravelListRequestSchema })
         query: AnalyticImpossibleTravelListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticImpossibleTravel>> {
-        return this.analyticAnomalyHttpService.impossibleTravelList(query);
+        return this.analyticAnomalyImpossibleTravelListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get login spike by ip anomaly summary' })
     @Response('analytic.anomalyLoginSpikeIp', {
-        schema: AnalyticAnomalySummaryResponseSchema,
+        schema: AnalyticAnomalyLoginSpikeIpSummaryResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -1987,20 +1383,21 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/anomaly/login-spike-ip')
-    async loginSpikeIp(
-        @Query({ schema: AnalyticWindowRequestSchema })
-        query: AnalyticWindowRequestDto
-    ): Promise<IResponseReturn<IAnalyticAnomalySummary>> {
-        return this.analyticAnomalyHttpService.loginSpikeIpSummary(
-            query.windowMs
-        );
+    async anomalyLoginSpikeIp(): Promise<
+        IResponseReturn<IAnalyticAnomalyLoginSpikeIpSummary>
+    > {
+        return this.analyticAnomalyLoginSpikeIpUseCase.execute();
     }
 
-    @Doc({ summary: 'admin get all login spike by ip anomaly detections' })
+    @Doc({
+        summary: 'admin get all login spike by ip anomaly detections',
+        description:
+            'orderBy presets: mostUsers (uniqueUsers descending, default), mostAttempts (attempts descending), ipAddress (ipAddress ascending).',
+    })
     @ResponsePagination('analytic.anomalyLoginSpikeIpList', {
         schema: AnalyticLoginSpikeIpResponseSchema,
     })
@@ -2011,20 +1408,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/anomaly/login-spike-ip/list')
-    async loginSpikeIpList(
+    async anomalyLoginSpikeIpList(
         @Query({ schema: AnalyticLoginSpikeIpListRequestSchema })
         query: AnalyticLoginSpikeIpListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticLoginSpikeIp>> {
-        return this.analyticAnomalyHttpService.loginSpikeIpList(query);
+        return this.analyticAnomalyLoginSpikeIpListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get failed login spike anomaly summary' })
     @Response('analytic.anomalyFailedLoginSpike', {
-        schema: AnalyticAnomalySummaryResponseSchema,
+        schema: AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -2033,17 +1430,21 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/anomaly/failed-login-spike')
-    async failedLoginSpike(): Promise<
-        IResponseReturn<IAnalyticAnomalySummary>
+    async anomalyFailedLoginSpike(): Promise<
+        IResponseReturn<IAnalyticAnomalyFailedLoginSpikeSummary>
     > {
-        return this.analyticAnomalyHttpService.failedLoginSpikeSummary();
+        return this.analyticAnomalyFailedLoginSpikeUseCase.execute();
     }
 
-    @Doc({ summary: 'admin get all failed login spike anomaly detections' })
+    @Doc({
+        summary: 'admin get all failed login spike anomaly detections',
+        description:
+            'orderBy presets: latest (createdAt descending, default), id (id descending).',
+    })
     @ResponsePagination('analytic.anomalyFailedLoginSpikeList', {
         schema: AnalyticNearLockoutResponseSchema,
     })
@@ -2054,20 +1455,20 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/anomaly/failed-login-spike/list')
-    async failedLoginSpikeList(
+    async anomalyFailedLoginSpikeList(
         @Query({ schema: AnalyticNearLockoutListRequestSchema })
         query: AnalyticNearLockoutListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticNearLockout>> {
-        return this.analyticAnomalyHttpService.failedLoginSpikeList(query);
+        return this.analyticAnomalyFailedLoginSpikeListUseCase.execute(query);
     }
 
     @Doc({ summary: 'admin get device proliferation anomaly summary' })
     @Response('analytic.anomalyDeviceProliferation', {
-        schema: AnalyticAnomalySummaryResponseSchema,
+        schema: AnalyticAnomalyDeviceProliferationSummaryResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -2076,17 +1477,21 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/anomaly/device-proliferation')
-    async deviceProliferation(): Promise<
-        IResponseReturn<IAnalyticAnomalySummary>
+    async anomalyDeviceProliferation(): Promise<
+        IResponseReturn<IAnalyticAnomalyDeviceProliferationSummary>
     > {
-        return this.analyticAnomalyHttpService.deviceProliferationSummary();
+        return this.analyticAnomalyDeviceProliferationUseCase.execute();
     }
 
-    @Doc({ summary: 'admin get all device proliferation anomaly detections' })
+    @Doc({
+        summary: 'admin get all device proliferation anomaly detections',
+        description:
+            'orderBy presets: highestValue (deviceCount descending, default), key (userId ascending).',
+    })
     @ResponsePagination('analytic.anomalyDeviceProliferationList', {
         schema: AnalyticDeviceProliferationResponseSchema,
     })
@@ -2097,61 +1502,16 @@ export class AnalyticAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/anomaly/device-proliferation/list')
-    async deviceProliferationList(
-        @Query({ schema: AnalyticDeviceProliferationListRequestSchema })
-        query: AnalyticDeviceProliferationListRequestDto
+    async anomalyDeviceProliferationList(
+        @Query({ schema: AnalyticSnapshotListRequestSchema })
+        query: AnalyticSnapshotListRequestDto
     ): Promise<IResponsePaginationReturn<IAnalyticDeviceProliferation>> {
-        return this.analyticAnomalyHttpService.deviceProliferationList(query);
-    }
-
-    @Doc({ summary: 'admin get login time anomaly summary' })
-    @Response('analytic.anomalyLoginTime', {
-        schema: AnalyticAnomalySummaryResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/anomaly/login-time')
-    async loginTime(
-        @Query({ schema: AnalyticOptionalDateRangeRequestSchema })
-        query: AnalyticOptionalDateRangeRequestDto
-    ): Promise<IResponseReturn<IAnalyticAnomalySummary>> {
-        return this.analyticAnomalyHttpService.loginTimeSummary(
-            query.startDate,
-            query.endDate
+        return this.analyticAnomalyDeviceProliferationListUseCase.execute(
+            query
         );
-    }
-
-    @Doc({ summary: 'admin get all login time anomaly detections' })
-    @ResponsePagination('analytic.anomalyLoginTimeList', {
-        schema: AnalyticLoginTimeAnomalyResponseSchema,
-    })
-    @TermPolicyAcceptanceProtected()
-    @PolicyProtected({
-        subject: EnumPolicySubject.analytic,
-        action: [EnumPolicyAction.read],
-    })
-    @RoleProtected(EnumRoleType.admin)
-    @UserProtected()
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @RequestThrottle({ user: true })
-    @Get('/anomaly/login-time/list')
-    async loginTimeList(
-        @Query({ schema: AnalyticLoginTimeAnomalyListRequestSchema })
-        query: AnalyticLoginTimeAnomalyListRequestDto
-    ): Promise<IResponsePaginationReturn<IAnalyticLoginTimeAnomaly>> {
-        return this.analyticAnomalyHttpService.loginTimeList(query);
     }
 }

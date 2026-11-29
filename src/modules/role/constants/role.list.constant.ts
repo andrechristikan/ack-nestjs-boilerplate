@@ -1,25 +1,34 @@
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import type { IPaginationOrderByPresets } from '@common/pagination/interfaces/pagination.interface';
 import { EnumRoleType, Prisma } from '@generated/prisma-client/client';
+import { EnumRoleOrderBy } from '@modules/role/enums/role.enum';
 
-/**
- * Fields the role lists search.
- * @public
- */
+/** @public */
 export const RoleDefaultAvailableSearch = [
     Prisma.RoleScalarFieldEnum.name,
 ] as const satisfies ReadonlyArray<Prisma.RoleScalarFieldEnum>;
 
-/**
- * Sort fields the admin offset and system cursor role lists accept. `name` is set once at
- * creation and no update path writes it, so it is stable enough to order a cursor scroll by.
- * @public
- */
-export const RoleDefaultAvailableOrderBy = [
-    Prisma.RoleScalarFieldEnum.createdAt,
-    Prisma.RoleScalarFieldEnum.name,
-] as const satisfies ReadonlyArray<Prisma.RoleScalarFieldEnum>;
+/** @public */
+export const RoleOrderBy = {
+    [EnumRoleOrderBy.latest]: [
+        {
+            [Prisma.RoleScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumRoleOrderBy.name]: [
+        {
+            [Prisma.RoleScalarFieldEnum.name]:
+                EnumPaginationOrderDirectionType.asc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.RoleScalarFieldEnum,
+    EnumRoleOrderBy
+>;
 
-/**
- * Role types the role list filter accepts.
- * @public
- */
+/** @public */
 export const RoleDefaultType = Object.values(EnumRoleType);
+
+/** @public */
+export const RoleSystemListCursorScope = 'RoleSystemListCursorScope';

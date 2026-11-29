@@ -1,32 +1,32 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { ProjectMemberDatabaseErrorContract } from '@modules/project/contracts/project.member.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import { EnumProjectMemberRole, Prisma } from '@generated/prisma-client/client';
+import { EnumProjectMemberRole } from '@generated/prisma-client/client';
 import type { ProjectMember } from '@generated/prisma-client/client';
 import type { IProjectMember } from '@modules/project/interfaces/project.interface';
-import { UserRefSelect } from '@modules/user/constants/user.constant';
+import { ProjectMemberWithUserInclude } from '@modules/project/constants/project.constant';
 import type { IProjectMemberRepository } from '@modules/project/interfaces/project.member-repository.interface';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
-export class ProjectMemberRepository implements IProjectMemberRepository {
+export class ProjectMemberRepository
+    extends DatabaseRepositoryBase
+    implements IProjectMemberRepository
+{
+    protected override readonly errorContract =
+        ProjectMemberDatabaseErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
-        private readonly paginationService: PaginationService
-    ) {}
-
-    async findOneByProjectAndUser(
-        projectId: string,
-        userId: string
-    ): Promise<ProjectMember | null> {
-        return this.databaseService.client.projectMember.findFirst({
-            where: {
-                projectId,
-                userId,
-            },
-        });
+        private readonly paginationService: PaginationService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
     }
 
     async findByIdAndProject(
@@ -43,47 +43,19 @@ export class ProjectMemberRepository implements IProjectMemberRepository {
 
     async findWithPaginationCursor(
         projectId: string,
-        {
-            where,
-            ...others
-        }: IPaginationQueryCursorParams<Prisma.ProjectMemberWhereInput>
+        { where, ...others }: IPaginationQueryCursorParams
     ): Promise<IResponsePaginationReturn<IProjectMember>> {
-        return this.paginationService.cursor<
-            IProjectMember,
-            Prisma.ProjectMemberWhereInput
-        >(this.databaseService.client.projectMember, {
-            ...others,
-            where: {
-                ...where,
-                projectId,
-            },
-            include: {
-                user: {
-                    select: UserRefSelect,
+        return this.paginationService.cursor(
+            this.databaseService.client.projectMember,
+            {
+                ...others,
+                where: {
+                    ...where,
+                    projectId,
                 },
-            },
-        });
-    }
-
-    async create(
-        projectId: string,
-        userId: string,
-        role: EnumProjectMemberRole,
-        createdBy: string
-    ): Promise<IProjectMember> {
-        return this.databaseService.client.projectMember.create({
-            data: {
-                projectId,
-                userId,
-                role,
-                createdBy,
-            },
-            include: {
-                user: {
-                    select: UserRefSelect,
-                },
-            },
-        });
+                include: ProjectMemberWithUserInclude,
+            }
+        );
     }
 
     async createInTx(
@@ -92,37 +64,104 @@ export class ProjectMemberRepository implements IProjectMemberRepository {
         userId: string,
         role: EnumProjectMemberRole,
         createdBy: string
-    ): Promise<IProjectMember> {
-        return tx.projectMember.create({
-            data: {
-                projectId,
-                userId,
-                role,
-                createdBy,
-            },
-            include: {
-                user: {
-                    select: UserRefSelect,
-                },
-            },
-        });
-    }
-
-    async updateRole(
-        targetMemberId: string,
-        newRole: EnumProjectMemberRole
     ): Promise<void> {
-        await this.databaseService.client.projectMember.update({
-            where: { id: targetMemberId },
-            data: {
-                role: newRole,
-            },
+        try {
+            await tx.projectMember.create({
+                data: {
+                    projectId,
+                    userId,
+                    role,
+                    createdBy,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async createWithUserInTx(
+        tx: IDatabaseTransactionClient,
+        projectId: string,
+        userId: string,
+        role: EnumProjectMemberRole,
+        createdBy: string
+    ): Promise<IProjectMember> {
+        try {
+            return await tx.projectMember.create({
+                data: {
+                    projectId,
+                    userId,
+                    role,
+                    createdBy,
+                },
+                include: ProjectMemberWithUserInclude,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async updateRoleInTx(
+        tx: IDatabaseTransactionClient,
+        targetMemberId: string,
+        expectedRole: EnumProjectMemberRole,
+        newRole: EnumProjectMemberRole
+    ): Promise<ProjectMember> {
+        try {
+            return await tx.projectMember.update({
+                where: { id: targetMemberId, role: expectedRole },
+                data: {
+                    role: newRole,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async removeMemberInTx(
+        tx: IDatabaseTransactionClient,
+        targetMemberId: string,
+        expectedRole: EnumProjectMemberRole
+    ): Promise<ProjectMember> {
+        try {
+            return await tx.projectMember.delete({
+                where: { id: targetMemberId, role: expectedRole },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async removeByIdInTx(
+        tx: IDatabaseTransactionClient,
+        memberId: string
+    ): Promise<ProjectMember> {
+        return tx.projectMember.delete({
+            where: { id: memberId },
         });
     }
 
-    async removeMember(targetMemberId: string): Promise<void> {
-        await this.databaseService.client.projectMember.delete({
-            where: { id: targetMemberId },
+    async removeByWorkspaceAndUserInTx(
+        tx: IDatabaseTransactionClient,
+        workspaceId: string,
+        userId: string
+    ): Promise<number> {
+        const { count } = await tx.projectMember.deleteMany({
+            where: { userId, project: { workspaceId } },
         });
+
+        return count;
+    }
+
+    async removeByUserInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string
+    ): Promise<number> {
+        const { count } = await tx.projectMember.deleteMany({
+            where: { userId },
+        });
+
+        return count;
     }
 }

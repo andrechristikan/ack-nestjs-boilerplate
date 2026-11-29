@@ -1,32 +1,23 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import { PaginationOffsetQuerySchema } from '@common/pagination/dtos/pagination.offset-query.dto';
 import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
-import {
-    ProjectDefaultAvailableOrderBy,
-    ProjectDefaultAvailableSearch,
-} from '@modules/project/constants/project.list.constant';
+import { ProjectDefaultAvailableSearch } from '@modules/project/constants/project.list.constant';
 import { faker } from '@faker-js/faker';
+import { EnumProjectOrderBy } from '@modules/project/enums/project.enum';
 
-/**
- * Offset list query for admin project listing.
- * @public
- */
+/** @public */
 export const ProjectAdminListRequestSchema = PaginationOffsetQuerySchema.extend(
     {
-        search: z
-            .string()
-            .optional()
-            .meta({
-                description: `Search query, available fields: ${ProjectDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
-                example: '',
-            }),
+        search: PaginationOffsetQuerySchema.shape.search.meta({
+            description: `Search query, available fields: ${ProjectDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
+            example: '',
+        }),
         orderBy: z
-            .union([z.string(), z.array(z.string())])
+            .union([z.enum(EnumProjectOrderBy), z.literal('')])
             .optional()
             .meta({
-                description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${ProjectDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-                example: `${ProjectDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
+                description: `Sort preset name. Available presets: ${Object.values(EnumProjectOrderBy).join(', ')}. An empty or absent value uses \`${EnumProjectOrderBy.latest}\`.`,
+                example: EnumProjectOrderBy.latest,
             }),
         workspaceId: RequestMongoIdSchema.optional().meta({
             description: 'Filter by workspaceId',
@@ -35,10 +26,7 @@ export const ProjectAdminListRequestSchema = PaginationOffsetQuerySchema.extend(
     }
 );
 
-/**
- * Inferred DTO for ProjectAdminListRequestSchema.
- * @public
- */
+/** @public */
 export type ProjectAdminListRequestDto = z.infer<
     typeof ProjectAdminListRequestSchema
 >;

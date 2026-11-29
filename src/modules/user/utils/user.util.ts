@@ -1,74 +1,95 @@
+import { UserBadWordSeparatorRegex } from '@modules/user/constants/user.constant';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
-import type { IUserTwoFactorStatus } from '@modules/user/interfaces/user.interface';
+import type {
+    IUser,
+    IUserMobileNumber,
+    IUserName,
+    IUserProfile,
+} from '@modules/user/interfaces/user.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-    EnumActivityLogAction,
-    EnumUserLoginWith,
-} from '@generated/prisma-client/client';
-import type { TwoFactor, User } from '@generated/prisma-client/client';
+import type { User } from '@generated/prisma-client/client';
 import { Profanity } from '@2toad/profanity';
+import { Duration } from 'luxon';
 
-/** Username checks, two-factor mapping, and activity-log mapping. */
 @Injectable()
 export class UserUtil {
-    private readonly usernamePattern: RegExp;
-
     private readonly profanity: Profanity;
 
-    constructor(private readonly configService: ConfigService) {
-        this.usernamePattern = this.configService.get<RegExp>(
-            'user.usernamePattern'
-        )!;
-
+    constructor(
+        private readonly configService: ConfigService,
+        private readonly helperDateService: HelperDateService,
+        private readonly helperStringService: HelperStringService
+    ) {
         const availableLanguages = this.configService.get<string[]>(
-            'message.availableLanguage'
-        );
+            'message.availableLanguages'
+        )!;
         this.profanity = new Profanity({
             languages: availableLanguages,
-            wholeWord: false,
+            wholeWord: true,
             grawlix: '*****',
             grawlixChar: '*',
         });
     }
 
-    /** True when the username does NOT match the allowed pattern (i.e. should be rejected). */
-    checkUsernamePattern(username: string): boolean {
-        return !!username.search(this.usernamePattern);
+    normalizeEmail(email: string): string {
+        return email.trim().toLowerCase();
     }
 
-    async checkBadWord(str: string): Promise<boolean> {
-        return this.profanity.exists(str);
+    toCensoredMobileNumber(mobileNumber: IUserMobileNumber): IUserMobileNumber {
+        const number = this.helperStringService.censorMobileNumber(
+            mobileNumber.number
+        );
+
+        return { ...mobileNumber, number };
     }
 
-    /** Maps a two-factor record to status, deriving the pending-confirmation flag. */
-    mapTwoFactor(twoFactor: TwoFactor): IUserTwoFactorStatus {
-        return {
-            isEnabled: twoFactor.enabled,
-            isPendingConfirmation: !!twoFactor.pendingSecret,
-            backupCodesRemaining: twoFactor.backupCodes.length,
-            confirmedAt: twoFactor.confirmedAt,
-            lastUsedAt: twoFactor.lastUsedAt,
-        };
+    toCensoredProfile(profile: IUserProfile): IUserProfile {
+        const email = this.helperStringService.censorEmail(profile.email);
+        const mobileNumbers = profile.mobileNumbers.map(mobileNumber =>
+            this.toCensoredMobileNumber(mobileNumber)
+        );
+
+        return { ...profile, email, mobileNumbers };
     }
 
-    checkMobileNumber(phoneCodes: string[], phoneCode: string): boolean {
-        return phoneCodes.includes(phoneCode);
+    hasBadWord(str: string): boolean {
+        return this.profanity.exists(
+            str.replace(UserBadWordSeparatorRegex, ' ')
+        );
     }
 
-    /** Maps the login method onto the activity-log action that records it. */
-    resolveLoginActivityLogAction(
-        loginWith: EnumUserLoginWith
-    ): EnumActivityLogAction {
-        switch (loginWith) {
-            case EnumUserLoginWith.socialApple:
-                return EnumActivityLogAction.userLoginApple;
-            case EnumUserLoginWith.socialGoogle:
-                return EnumActivityLogAction.userLoginGoogle;
-            case EnumUserLoginWith.credential:
-            default:
-                return EnumActivityLogAction.userLoginCredential;
+    getDisplayName(user: IUserName): string {
+        return user.name ?? user.username;
+    }
+
+    isUnverified(user: IUser): boolean {
+        return !user.isVerified;
+    }
+
+    /** True when the expiry date has passed; false when no expiry is set. */
+    isPasswordExpired(passwordExpired: Date | null): boolean {
+        if (!passwordExpired) {
+            return false;
         }
+
+        const today: Date = this.helperDateService.now();
+        return today > passwordExpired;
+    }
+
+    isInsideResendWindow(
+        lastCreatedAt: Date,
+        resendInMinutes: number
+    ): boolean {
+        const now = this.helperDateService.now();
+        const canResendAt = this.helperDateService.forward(
+            lastCreatedAt,
+            Duration.fromObject({ minutes: resendInMinutes })
+        );
+
+        return now < canResendAt;
     }
 
     mapActivityLogActorMetadata(user: User): IActivityLogMetadata {

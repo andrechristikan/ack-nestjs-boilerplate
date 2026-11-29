@@ -10,21 +10,25 @@ export class NotificationQueueFactory implements RegisterQueueOptionsFactory {
     constructor(private readonly configService: ConfigService) {}
 
     createRegisterQueueOptions(): RegisterQueueOptions {
-        const attempts = this.configService.get<number>('queue.job.attempts');
-        const keepLogs = this.configService.get<number>('queue.job.keepLogs')!;
+        const maxAttempts = this.configService.get<number>(
+            'notification.queue.maxAttempts'
+        )!;
+        const keepLogs = this.configService.get<number>(
+            'notification.queue.keepLogs'
+        )!;
         const backoffDelayInMs = this.configService.get<number>(
-            'queue.job.notificationBackoffDelayInMs'
-        );
+            'notification.queue.backoffDelayInMs'
+        )!;
         const removeOnCompleteAgeInSeconds = this.configService.get<number>(
-            'queue.job.removeOnCompleteAgeInSeconds'
+            'notification.queue.removeOnCompleteAgeInSeconds'
         )!;
         const removeOnFailAgeInSeconds = this.configService.get<number>(
-            'queue.job.removeOnFailAgeInSeconds'
+            'notification.queue.removeOnFailAgeInSeconds'
         )!;
 
         return {
             defaultJobOptions: {
-                attempts,
+                attempts: maxAttempts,
                 keepLogs,
                 backoff: {
                     type: 'exponential',

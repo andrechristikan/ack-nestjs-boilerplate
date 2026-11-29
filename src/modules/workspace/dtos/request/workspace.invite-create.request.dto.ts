@@ -1,30 +1,21 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { validateEmail } from '@common/request/validations/request.custom-email.validation';
+import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { RequestEmailSchema } from '@common/request/validations/request.email.validation';
 import {
     EnumProjectMemberRole,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
 import { EnumWorkspaceInviteExpiry } from '@modules/workspace/enums/workspace.enum';
 
-/**
- * Validates the body for inviting an email to the workspace.
- * @public
- */
+/** @public */
 export const WorkspaceInviteCreateRequestSchema = z.strictObject({
     email: z
         .string()
         .trim()
         .toLowerCase()
-        .superRefine((value, ctx) => {
-            const validation = validateEmail(value);
-            if (!validation.validated) {
-                ctx.addIssue({
-                    code: 'custom',
-                    message: validation.messagePath,
-                });
-            }
-        })
+        .max(100)
+        .pipe(RequestEmailSchema)
         .meta({
             description: 'Email of the person being invited',
             example: faker.internet.email(),
@@ -37,15 +28,11 @@ export const WorkspaceInviteCreateRequestSchema = z.strictObject({
                 'Workspace role granted once the invite is accepted; owner can never be invited',
             example: EnumWorkspaceMemberRole.member,
         }),
-    projectId: z
-        .string()
-        .regex(/^[0-9a-fA-F]{24}$/)
-        .optional()
-        .meta({
-            description:
-                'Project to also join; must belong to the current workspace. Requires projectRole',
-            example: faker.database.mongodbObjectId(),
-        }),
+    projectId: RequestMongoIdSchema.optional().meta({
+        description:
+            'Project to also join; must belong to the current workspace. Requires projectRole',
+        example: faker.database.mongodbObjectId(),
+    }),
     projectRole: z.enum(EnumProjectMemberRole).optional().meta({
         description:
             'Project role granted on accept; required when projectId is set, otherwise omitted',
@@ -58,10 +45,7 @@ export const WorkspaceInviteCreateRequestSchema = z.strictObject({
     }),
 });
 
-/**
- * Body for inviting an email to the workspace.
- * @public
- */
+/** @public */
 export type WorkspaceInviteCreateRequestDto = z.infer<
     typeof WorkspaceInviteCreateRequestSchema
 >;

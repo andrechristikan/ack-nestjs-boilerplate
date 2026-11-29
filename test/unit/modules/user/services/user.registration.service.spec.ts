@@ -1,0 +1,461 @@
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
+import { DatabaseUtil } from '@common/database/utils/database.util';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
+import {
+    EnumActivityLogAction,
+    EnumDevicePlatform,
+    EnumPasswordHistoryType,
+    EnumTermPolicyType,
+    EnumUserLoginFrom,
+    EnumUserLoginWith,
+    EnumUserSignUpFrom,
+    EnumUserSignUpWith,
+    EnumVerificationType,
+} from '@generated/prisma-client/client';
+import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
+import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
+import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
+import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
+import {
+    EnumFeatureFlagKey,
+    EnumFeatureFlagMetadataKey,
+} from '@modules/feature-flag/enums/feature-flag.enum';
+import { FeatureFlagNotConfiguredException } from '@modules/feature-flag/exceptions/feature-flag.not-configured.exception';
+import { UserRegistrationService } from '@modules/user/services/user.registration.service';
+import type {
+    IUser,
+    IUserCreateLogin,
+    IUserCreateWithWorkspaceInput,
+    IUserLoginSocial,
+    IUserRegistrationResolved,
+    IUserCreateWorkspacePersonal,
+    IUserVerificationEmailCreate,
+} from '@modules/user/interfaces/user.interface';
+import { UserUtil } from '@modules/user/utils/user.util';
+import { UserCreateUtil } from '@modules/user/utils/user.create.util';
+import { UserVerificationUtil } from '@modules/user/utils/user.verification.util';
+import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import { HelperHashService } from '@common/helper/services/helper.hash.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
+
+describe('UserRegistrationService', () => {
+    const featureFlagService: MockProxy<FeatureFlagService> =
+        mock<FeatureFlagService>();
+    const authPasswordService: MockProxy<AuthPasswordService> =
+        mock<AuthPasswordService>();
+
+    let service: UserRegistrationService;
+    let databaseUtil: DatabaseUtil;
+    let helperStringService: HelperStringService;
+
+    const password: IAuthPassword = {
+        passwordHash: 'hashed-password',
+        passwordExpired: null,
+        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
+        passwordPeriodExpired: new Date('2026-04-01T00:00:00.000Z'),
+    };
+    const inputs: IUserCreateWithWorkspaceInput[] = [
+        {
+            userId: 'user-ochre',
+            email: 'user-ochre@example.com',
+            name: null,
+            username: 'user-ochre',
+            countryId: 'country-1',
+            roleId: 'role-1',
+            signUpFrom: EnumUserSignUpFrom.website,
+            signUpWith: EnumUserSignUpWith.credential,
+            isVerified: false,
+            verifiedAt: null,
+            acceptedTermPolicyTypes: [],
+            password,
+            passwordHistoryType: EnumPasswordHistoryType.signUp,
+            verification: null,
+            login: null,
+            workspaceContext: {
+                type: EnumUserCreateWorkspaceContextType.personal,
+                workspaceId: 'workspace-1',
+                slugCandidates: ['user-ochre'],
+                name: 'user-ochre',
+            },
+            createdAt: new Date('2026-03-02T00:00:00.000Z'),
+            createdBy: 'user-ochre',
+        },
+    ];
+    const createdUser: IUser = buildUser(
+        'user-ochre',
+        'user-ochre@example.com'
+    );
+
+    const workspaceContext: IUserCreateWorkspacePersonal = {
+        type: EnumUserCreateWorkspaceContextType.personal,
+        workspaceId: 'workspace-halcyon',
+        slugCandidates: ['w-halcyon'],
+        name: "halcyonVane's Workspace",
+    };
+    const resolved: IUserRegistrationResolved = {
+        roleId: 'role-halcyon',
+        workspaceContext,
+    };
+
+    beforeEach(async () => {
+        featureFlagService.isMetadataAllowed.mockResolvedValue(true);
+
+        const moduleRef: TestingModule = await Test.createTestingModule({
+            providers: [
+                UserRegistrationService,
+                { provide: FeatureFlagService, useValue: featureFlagService },
+                UserCreateUtil,
+                UserUtil,
+                { provide: AuthPasswordService, useValue: authPasswordService },
+                UserVerificationUtil,
+                DatabaseUtil,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitUserConfigValues),
+                },
+                HelperDateService,
+                HelperHashService,
+                HelperStringService,
+            ],
+        }).compile();
+
+        service = moduleRef.get(UserRegistrationService);
+        databaseUtil = moduleRef.get(DatabaseUtil);
+        helperStringService = moduleRef.get(HelperStringService);
+    });
+
+    describe('isSocialSignUpAllowed', () => {
+        it('returns true when no user holds the email and the flag allows sign-up', async () => {
+            const result = await service.isSocialSignUpAllowed(
+                null,
+                EnumUserLoginWith.socialGoogle
+            );
+
+            expect(result).toBe(true);
+            expect(featureFlagService.isMetadataAllowed).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.loginWithGoogle,
+                EnumFeatureFlagMetadataKey.signUpAllowed
+            );
+        });
+
+        it('returns false when a user holds the email', async () => {
+            const result = await service.isSocialSignUpAllowed(
+                createdUser,
+                EnumUserLoginWith.socialGoogle
+            );
+
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the flag answers false', async () => {
+            featureFlagService.isMetadataAllowed.mockResolvedValue(false);
+
+            const result = await service.isSocialSignUpAllowed(
+                null,
+                EnumUserLoginWith.socialApple
+            );
+
+            expect(result).toBe(false);
+            expect(featureFlagService.isMetadataAllowed).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.loginWithApple,
+                EnumFeatureFlagMetadataKey.signUpAllowed
+            );
+        });
+
+        it('rejects when the flag is not configured', async () => {
+            featureFlagService.isMetadataAllowed.mockRejectedValue(
+                new FeatureFlagNotConfiguredException(
+                    EnumFeatureFlagKey.loginWithGoogle
+                )
+            );
+
+            await expect(
+                service.isSocialSignUpAllowed(
+                    null,
+                    EnumUserLoginWith.socialGoogle
+                )
+            ).rejects.toBeInstanceOf(FeatureFlagNotConfiguredException);
+        });
+    });
+
+    describe('prepareSignUp', () => {
+        const signUpInput = {
+            countryId: 'country-halcyon',
+            email: 'halcyon@example.com',
+            username: 'halcyonVane',
+            password: 'plain-password',
+            name: 'Halcyon Vane',
+            inviteToken: null,
+            from: EnumUserSignUpFrom.website,
+            cookies: true,
+            marketing: true,
+        };
+        const signUpNow = new Date('2026-03-01T00:00:00.000Z');
+        const emailVerification: IUserVerificationEmailCreate = {
+            type: 'email',
+            expiredAt: new Date('2026-03-01T00:15:00.000Z'),
+            expiredInMinutes: 15,
+            resendInMinutes: 5,
+            reference: 'VRF-halcyon',
+            token: 'raw-token',
+            hashedToken:
+                '34d328009b123fbbb0dc93f18b3e6de1ecf7b1a5783c33dff7ffe1926f09e943',
+            link: 'https://example.com/verify-email?token=raw-token',
+        };
+        const acceptedTermPolicyTypes = [
+            EnumTermPolicyType.termsOfService,
+            EnumTermPolicyType.privacy,
+            EnumTermPolicyType.cookies,
+            EnumTermPolicyType.marketing,
+        ];
+
+        beforeAll(() => {
+            vi.useFakeTimers();
+        });
+
+        afterAll(() => {
+            vi.useRealTimers();
+        });
+
+        beforeEach(() => {
+            vi.setSystemTime(signUpNow);
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(
+                'user-id-halcyon'
+            );
+            vi.spyOn(helperStringService, 'random')
+                .mockReturnValueOnce('raw-token')
+                .mockReturnValueOnce('halcyon');
+            authPasswordService.create.mockResolvedValue(password);
+        });
+
+        it('prepares the sign-up input and the email verification', async () => {
+            const result = await service.prepareSignUp(signUpInput, resolved);
+
+            expect(authPasswordService.create).toHaveBeenCalledWith(
+                signUpInput.password
+            );
+            expect(result.emailVerification).toEqual(emailVerification);
+            expect(result.input).toMatchObject({
+                userId: 'user-id-halcyon',
+                email: signUpInput.email,
+                username: signUpInput.username,
+                roleId: 'role-halcyon',
+                signUpFrom: EnumUserSignUpFrom.website,
+                signUpWith: EnumUserSignUpWith.credential,
+                isVerified: false,
+                verifiedAt: null,
+                acceptedTermPolicyTypes,
+                createdAt: signUpNow,
+                createdBy: 'user-id-halcyon',
+                password,
+                verification: {
+                    reference: emailVerification.reference,
+                    token: emailVerification.hashedToken,
+                    type: EnumVerificationType.email,
+                    to: signUpInput.email,
+                    expiredAt: emailVerification.expiredAt,
+                    verifiedAt: null,
+                    isUsed: false,
+                },
+            });
+        });
+
+        it('defaults name to null and skips cookies and marketing when neither is accepted', async () => {
+            const result = await service.prepareSignUp(
+                {
+                    ...signUpInput,
+                    name: null,
+                    cookies: false,
+                    marketing: false,
+                },
+                resolved
+            );
+
+            expect(result.input.name).toBeNull();
+            expect(result.input.acceptedTermPolicyTypes).toEqual([
+                EnumTermPolicyType.termsOfService,
+                EnumTermPolicyType.privacy,
+            ]);
+            expect(result.input).not.toHaveProperty('termPolicy');
+        });
+    });
+
+    describe('buildCreateByAdminStages', () => {
+        it('leads with the adminUserCreated row naming the created user, then the admin contract rows', () => {
+            const input = { ...inputs[0]!, createdBy: 'admin-ochre' };
+            const result = service.buildCreateByAdminStages(input);
+
+            expect(result).toEqual([
+                {
+                    action: EnumActivityLogAction.adminUserCreated,
+                    metadata: {
+                        targetUserId: input.userId,
+                        targetUsername: input.username,
+                        timestamp: input.createdAt,
+                    },
+                },
+                {
+                    action: UserCreateContract.admin.createdAction,
+                    userId: input.userId,
+                    createdBy: 'admin-ochre',
+                    metadata: {
+                        actorUserId: 'admin-ochre',
+                        timestamp: input.createdAt,
+                    },
+                },
+                {
+                    action: EnumActivityLogAction.workspaceCreatedByAdmin,
+                    userId: input.userId,
+                    createdBy: 'admin-ochre',
+                    workspaceId: 'workspace-1',
+                    metadata: { actorUserId: 'admin-ochre' },
+                },
+            ]);
+        });
+    });
+
+    describe('buildSocialCreate', () => {
+        const socialInput: IUserLoginSocial = {
+            from: EnumUserSignUpFrom.mobile,
+            username: 'ochreFinch',
+            name: 'Ochre Quill',
+            inviteToken: null,
+            countryId: 'country-ochre',
+            cookies: true,
+            marketing: false,
+            device: {
+                fingerprint: 'device-ochre',
+                name: null,
+                platform: EnumDevicePlatform.web,
+                notificationToken: null,
+            },
+        };
+
+        const now = new Date('2026-03-01T00:00:00.000Z');
+        const login: IUserCreateLogin = {
+            loginAt: now,
+            ipAddress: '127.0.0.1',
+            loginFrom: EnumUserLoginFrom.mobile,
+            loginWith: EnumUserLoginWith.socialGoogle,
+        };
+
+        beforeAll(() => {
+            vi.useFakeTimers();
+        });
+
+        afterAll(() => {
+            vi.useRealTimers();
+        });
+
+        beforeEach(() => {
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue('user-id-ochre');
+            vi.setSystemTime(now);
+        });
+
+        it('stores the email trimmed and lowercased', () => {
+            const result = service.buildSocialCreate(
+                '  Ochre@Example.COM ',
+                EnumUserLoginWith.socialGoogle,
+                socialInput,
+                resolved,
+                login
+            );
+
+            expect(result.email).toBe('ochre@example.com');
+        });
+
+        it('builds a Google social create input from the resolved ids, verified at creation time', () => {
+            const result = service.buildSocialCreate(
+                'ochre@example.com',
+                EnumUserLoginWith.socialGoogle,
+                socialInput,
+                resolved,
+                login
+            );
+
+            expect(result).toMatchObject({
+                userId: 'user-id-ochre',
+                email: 'ochre@example.com',
+                username: 'ochreFinch',
+                roleId: resolved.roleId,
+                countryId: 'country-ochre',
+                signUpFrom: EnumUserSignUpFrom.mobile,
+                signUpWith: EnumUserSignUpWith.socialGoogle,
+                isVerified: true,
+                verifiedAt: now,
+                password: null,
+                passwordHistoryType:
+                    UserCreateContract.social.passwordHistoryType,
+                verification: null,
+                login,
+                workspaceContext,
+                createdAt: now,
+                createdBy: 'user-id-ochre',
+                acceptedTermPolicyTypes: expect.arrayContaining([
+                    EnumTermPolicyType.cookies,
+                ]),
+            });
+            expect(result).not.toHaveProperty('termPolicy');
+        });
+
+        it('builds an Apple social create input with no optional term policy accepted', () => {
+            const result = service.buildSocialCreate(
+                'ochre@example.com',
+                EnumUserLoginWith.socialApple,
+                { ...socialInput, cookies: false, marketing: false },
+                resolved,
+                login
+            );
+
+            expect(result).toMatchObject({
+                signUpWith: EnumUserSignUpWith.socialApple,
+                acceptedTermPolicyTypes: [
+                    EnumTermPolicyType.termsOfService,
+                    EnumTermPolicyType.privacy,
+                ],
+            });
+        });
+
+        it('keeps a null name and accepts marketing when no name is given', () => {
+            const result = service.buildSocialCreate(
+                'ochre@example.com',
+                EnumUserLoginWith.socialGoogle,
+                { ...socialInput, name: null, marketing: true },
+                resolved,
+                login
+            );
+
+            expect(result).toMatchObject({
+                name: null,
+                acceptedTermPolicyTypes: expect.arrayContaining([
+                    EnumTermPolicyType.marketing,
+                ]),
+            });
+        });
+    });
+
+    describe('resolveSocialFeatureFlagKey', () => {
+        it('returns the google flag key for a google sign-in', () => {
+            expect(
+                service['resolveSocialFeatureFlagKey'](
+                    EnumUserLoginWith.socialGoogle
+                )
+            ).toBe(EnumFeatureFlagKey.loginWithGoogle);
+        });
+
+        it('returns the apple flag key for an apple sign-in', () => {
+            expect(
+                service['resolveSocialFeatureFlagKey'](
+                    EnumUserLoginWith.socialApple
+                )
+            ).toBe(EnumFeatureFlagKey.loginWithApple);
+        });
+    });
+});

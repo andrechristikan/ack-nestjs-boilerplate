@@ -1,31 +1,23 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import { PaginationMaxFilterLength } from '@common/pagination/constants/pagination.constant';
 import { PaginationOffsetQuerySchema } from '@common/pagination/dtos/pagination.offset-query.dto';
 import { RequestBooleanStringSchema } from '@common/request/validations/request.boolean-string.validation';
-import {
-    ApiKeyDefaultAvailableOrderBy,
-    ApiKeyDefaultAvailableSearch,
-} from '@modules/api-key/constants/api-key.list.constant';
+import { ApiKeyDefaultAvailableSearch } from '@modules/api-key/constants/api-key.list.constant';
 import { EnumApiKeyType } from '@generated/prisma-client/client';
+import { EnumApiKeyOrderBy } from '@modules/api-key/enums/api-key.enum';
 
-/**
- * Offset list query for admin API key listing.
- * @public
- */
+/** @public */
 export const ApiKeyListRequestSchema = PaginationOffsetQuerySchema.extend({
-    search: z
-        .string()
-        .optional()
-        .meta({
-            description: `Search query, available fields: ${ApiKeyDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
-            example: '',
-        }),
+    search: PaginationOffsetQuerySchema.shape.search.meta({
+        description: `Search query, available fields: ${ApiKeyDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
+        example: '',
+    }),
     orderBy: z
-        .union([z.string(), z.array(z.string())])
+        .union([z.enum(EnumApiKeyOrderBy), z.literal('')])
         .optional()
         .meta({
-            description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${ApiKeyDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-            example: `${ApiKeyDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
+            description: `Sort preset name. Available presets: ${Object.values(EnumApiKeyOrderBy).join(', ')}. An empty or absent value uses \`${EnumApiKeyOrderBy.latest}\`.`,
+            example: EnumApiKeyOrderBy.latest,
         }),
     isActive: RequestBooleanStringSchema.optional().meta({
         description: "Filter by active: 'true' or 'false'",
@@ -33,15 +25,13 @@ export const ApiKeyListRequestSchema = PaginationOffsetQuerySchema.extend({
     }),
     type: z
         .string()
+        .max(PaginationMaxFilterLength)
         .optional()
         .meta({
-            description: "value with ',' delimiter",
+            description: `value with ',' delimiter, at most ${PaginationMaxFilterLength} characters`,
             example: Object.values(EnumApiKeyType).join(','),
         }),
 });
 
-/**
- * Inferred DTO for ApiKeyListRequestSchema.
- * @public
- */
+/** @public */
 export type ApiKeyListRequestDto = z.infer<typeof ApiKeyListRequestSchema>;

@@ -16,21 +16,23 @@ import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 @Injectable()
 export class MessageService {
     private readonly defaultLanguage: EnumMessageLanguage;
-    private readonly availableLanguage: EnumMessageLanguage[];
+    private readonly availableLanguages: ReadonlySet<string>;
 
     constructor(
         private readonly i18n: I18nService,
         private readonly configService: ConfigService
     ) {
-        this.defaultLanguage =
-            this.configService.get<EnumMessageLanguage>('message.language')!;
-        this.availableLanguage = this.configService.get<EnumMessageLanguage[]>(
-            'message.availableLanguage'
+        this.defaultLanguage = this.configService.get<EnumMessageLanguage>(
+            'message.defaultLanguage'
         )!;
+        const availableLanguages = this.configService.get<string[]>(
+            'message.availableLanguages'
+        )!;
+        this.availableLanguages = new Set(availableLanguages);
     }
 
     private resolveIssueKey(issue: StandardSchemaV1.Issue): string {
-        const code: unknown = 'code' in issue ? issue.code : undefined;
+        const code: unknown = 'code' in issue ? issue.code : null;
 
         if (typeof code !== 'string') {
             return MessageValidationIssueFallbackKey;
@@ -62,8 +64,9 @@ export class MessageService {
         const key = this.resolveIssueKey(issue);
         const property = this.resolveIssueProperty(issue);
         const lastProperty = property.slice(property.lastIndexOf('.') + 1);
+        const customLanguage = options?.customLanguage ?? null;
         const properties: IMessageSetOptions = {
-            customLanguage: options?.customLanguage,
+            ...(customLanguage !== null && { customLanguage }),
             properties: { property: lastProperty },
         };
 
@@ -83,7 +86,9 @@ export class MessageService {
     }
 
     filterLanguage(customLanguage: string): string {
-        return this.availableLanguage.find(e => e === customLanguage)!;
+        const isAvailable = this.availableLanguages.has(customLanguage);
+
+        return isAvailable ? customLanguage : this.defaultLanguage;
     }
 
     setMessage(path: string, options?: IMessageSetOptions): string {
@@ -94,9 +99,11 @@ export class MessageService {
             language = this.defaultLanguage;
         }
 
+        const args = options?.properties ?? null;
+
         return this.i18n.translate(path, {
             lang: language,
-            args: options?.properties,
+            ...(args !== null && { args }),
         }) as string;
     }
 

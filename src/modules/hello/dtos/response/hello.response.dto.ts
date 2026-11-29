@@ -2,10 +2,7 @@ import { z } from 'zod';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 
-/**
- * Response shape of the public hello endpoint.
- * @public
- */
+/** @public */
 export const HelloResponseSchema = z.object({
     date: z
         .object({
@@ -13,17 +10,11 @@ export const HelloResponseSchema = z.object({
                 description: 'Current server date as an ISO-8601 string',
                 example: '2022-08-10T07:22:17.231Z',
             }),
-            timestamp: z.number().meta({
-                description:
-                    'Current server date as a Unix timestamp in milliseconds',
-                example: 1660190937231,
-            }),
         })
         .meta({
             description: 'Current server date in several representations',
             example: {
                 iso: '2022-08-10T07:22:17.231Z',
-                timestamp: 1660190937231,
             },
         }),
     app: z
@@ -69,8 +60,5 @@ export const HelloResponseSchema = z.object({
         }),
 });
 
-/**
- * Public hello payload: app identity, language and server time.
- * @public
- */
+/** @public */
 export type HelloResponseDto = z.infer<typeof HelloResponseSchema>;

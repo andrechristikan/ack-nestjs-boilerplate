@@ -1,42 +1,57 @@
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type {
     IPaginationEqual,
     IPaginationIn,
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import type { ApiKeyCreateRequestDto } from '@modules/api-key/dtos/request/api-key.create.request.dto';
-import type { ApiKeyUpdateDateRequestDto } from '@modules/api-key/dtos/request/api-key.update-date.request.dto';
-import type { ApiKeyUpdateStatusRequestDto } from '@modules/api-key/dtos/request/api-key.update-status.request.dto';
-import { Prisma } from '@generated/prisma-client/client';
 import type { ApiKey } from '@generated/prisma-client/client';
-import type { IApiKey } from '@modules/api-key/interfaces/api-key.interface';
+import type {
+    IApiKey,
+    IApiKeyCreate,
+} from '@modules/api-key/interfaces/api-key.interface';
 
 export interface IApiKeyRepository {
     findWithPagination(
-        {
-            where,
-            ...params
-        }: IPaginationQueryOffsetParams<Prisma.ApiKeyWhereInput>,
-        isActive?: Record<string, IPaginationEqual>,
-        type?: Record<string, IPaginationIn>
+        { where, ...params }: IPaginationQueryOffsetParams,
+        isActive: Record<string, IPaginationEqual> | null,
+        type: Record<string, IPaginationIn> | null
     ): Promise<IResponsePaginationReturn<IApiKey>>;
-    create(
+    createInTx(
+        tx: IDatabaseTransactionClient,
         apiKeyId: string,
-        { name, type, startAt, endAt }: ApiKeyCreateRequestDto,
+        { name, type, startAt, endAt }: IApiKeyCreate,
         key: string,
         hash: string
     ): Promise<IApiKey>;
     findOneById(id: string): Promise<IApiKey | null>;
-    updateStatus(
+    updateStatusInTx(
+        tx: IDatabaseTransactionClient,
         id: string,
-        { isActive }: ApiKeyUpdateStatusRequestDto
+        expectedIsActive: boolean,
+        isActive: boolean
     ): Promise<IApiKey>;
-    updateName(id: string, name: string): Promise<IApiKey>;
-    updateDates(
+    updateNameInTx(
+        tx: IDatabaseTransactionClient,
         id: string,
-        { startAt, endAt }: ApiKeyUpdateDateRequestDto
+        name: string
     ): Promise<IApiKey>;
-    updateHash(id: string, hash: string): Promise<IApiKey>;
-    delete(id: string): Promise<IApiKey>;
+    updateDatesInTx(
+        tx: IDatabaseTransactionClient,
+        id: string,
+        startAt: Date | null,
+        endAt: Date | null
+    ): Promise<IApiKey>;
+    updateHashInTx(
+        tx: IDatabaseTransactionClient,
+        id: string,
+        hash: string
+    ): Promise<IApiKey>;
+    softDeleteInTx(
+        tx: IDatabaseTransactionClient,
+        id: string,
+        deletedAt: Date,
+        deletedBy: string
+    ): Promise<IApiKey>;
     findOneByKey(key: string): Promise<ApiKey | null>;
 }

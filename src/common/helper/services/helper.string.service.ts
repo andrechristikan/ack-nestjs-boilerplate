@@ -1,11 +1,6 @@
-import type {
-    IHelperEmailValidation,
-    IHelperPasswordOptions,
-} from '@common/helper/interfaces/helper.interface';
-import { validateEmail } from '@common/request/validations/request.custom-email.validation';
-import { RequestPasswordStrengthRegex } from '@common/request/constants/request.constant';
 import {
     HelperStringAlphanumericCharacters,
+    HelperStringLeadingSlashesRegex,
     HelperStringPatternTokenRegex,
     HelperStringUppercaseAlphanumericCharacters,
 } from '@common/helper/constants/helper.constant';
@@ -25,30 +20,12 @@ export class HelperStringService {
         return result;
     }
 
-    private matchesGlob(path: string, pattern: string): boolean {
-        const segments = pattern.split('*');
-        const head = segments[0];
-        const tail = segments[segments.length - 1];
-        if (
-            path.length < head.length + tail.length ||
-            !path.startsWith(head) ||
-            !path.endsWith(tail)
-        ) {
-            return false;
+    private keepEnds(text: string): string {
+        if (text.length <= 6) {
+            return '*'.repeat(text.length);
         }
 
-        const end = path.length - tail.length;
-        let position = head.length;
-        for (const segment of segments.slice(1, -1)) {
-            const index = path.indexOf(segment, position);
-            if (index === -1 || index + segment.length > end) {
-                return false;
-            }
-
-            position = index + segment.length;
-        }
-
-        return true;
+        return `${text.slice(0, 4)}${'*'.repeat(text.length - 6)}${text.slice(-2)}`;
     }
 
     random(length: number): string {
@@ -62,7 +39,6 @@ export class HelperStringService {
         );
     }
 
-    /** Fills every `{token}` of a pattern in ONE pass, so a substituted value is never read again as a token. */
     fillPattern(pattern: string, values: Record<string, string>): string {
         return pattern.replace(
             HelperStringPatternTokenRegex,
@@ -71,16 +47,30 @@ export class HelperStringService {
                     throw new HelperPatternTokenMissingException(token);
                 }
 
-                return values[token];
+                return values[token]!;
             }
         );
+    }
+
+    stripLeadingSlashes(path: string): string {
+        return path.replace(HelperStringLeadingSlashesRegex, '');
     }
 
     generateSlug(prefix: string, maxLength: number): string {
         const randomLength = maxLength - prefix.length;
         const randomSuffix = this.random(randomLength);
 
-        return `${prefix}${randomSuffix}`;
+        return `${prefix}${randomSuffix}`.toLowerCase();
+    }
+
+    generateSlugCandidates(
+        prefix: string,
+        maxLength: number,
+        count: number
+    ): string[] {
+        return Array.from({ length: count }, () =>
+            this.generateSlug(prefix, maxLength)
+        );
     }
 
     censor(text: string): string {
@@ -96,68 +86,17 @@ export class HelperStringService {
         return `${text.slice(0, 3)}${stringCensor}${text.slice(-4)}`;
     }
 
-    checkPasswordStrength(
-        password: string,
-        options?: IHelperPasswordOptions
-    ): boolean {
-        return (
-            password.length >= (options?.length ?? 8) &&
-            RequestPasswordStrengthRegex.test(password)
-        );
+    censorMobileNumber(mobileNumber: string): string {
+        return this.keepEnds(mobileNumber);
     }
 
-    checkEmail(value: string): IHelperEmailValidation {
-        return validateEmail(value);
-    }
+    censorEmail(email: string): string {
+        const at = email.lastIndexOf('@');
+        const local = email.slice(0, at);
+        const domain = email.slice(at + 1);
 
-    checkUrlMatchesPatterns(url: string, patterns: string[]): boolean {
-        if (!url || !patterns?.length) {
-            return false;
-        }
+        const maskedLocal = this.keepEnds(local);
 
-        let pathname: string;
-        try {
-            const urlObj = new URL(url);
-            pathname = urlObj.pathname;
-        } catch {
-            pathname = url.split('?')[0].split('#')[0];
-        }
-
-        const normalizedPath = pathname.toLowerCase();
-
-        return patterns.some(pattern => {
-            if (!pattern) {
-                return false;
-            }
-
-            const normalizedPattern = pattern.toLowerCase();
-
-            if (normalizedPath === normalizedPattern) {
-                return true;
-            }
-
-            if (!pattern.includes('*')) {
-                return false;
-            }
-
-            if (normalizedPattern === '*') {
-                return true;
-            }
-
-            if (normalizedPattern.endsWith('*')) {
-                const basePattern = normalizedPattern.slice(0, -1);
-
-                if (basePattern.endsWith('/')) {
-                    return normalizedPath.startsWith(basePattern);
-                }
-
-                return (
-                    normalizedPath === basePattern ||
-                    normalizedPath.startsWith(`${basePattern}/`)
-                );
-            }
-
-            return this.matchesGlob(normalizedPath, normalizedPattern);
-        });
+        return `${maskedLocal}@${domain.slice(0, 1)}${'*'.repeat(domain.length - 1)}`;
     }
 }

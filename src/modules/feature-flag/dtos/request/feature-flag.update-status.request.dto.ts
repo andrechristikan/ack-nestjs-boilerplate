@@ -1,10 +1,8 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
+import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
 
-/**
- * Validates the body for toggling a feature flag and its rollout.
- * @public
- */
+/** @public */
 export const FeatureFlagUpdateStatusRequestSchema = z.strictObject({
     isEnable: z.boolean().meta({
         description: 'Status of the feature flag',
@@ -15,19 +13,16 @@ export const FeatureFlagUpdateStatusRequestSchema = z.strictObject({
         example: 50,
     }),
     targetUserIds: z
-        .array(z.string().regex(/^[0-9a-fA-F]{24}$/))
-        .optional()
+        .array(RequestMongoIdSchema)
+        .max(1000)
         .meta({
             description:
-                'Target user ids allow-list; omit to keep, [] to clear',
+                'Target user ids allow-list, at most 1000; [] clears it',
             example: [faker.database.mongodbObjectId()],
         }),
 });
 
-/**
- * Body for toggling a feature flag and its rollout.
- * @public
- */
+/** @public */
 export type FeatureFlagUpdateStatusRequestDto = z.infer<
     typeof FeatureFlagUpdateStatusRequestSchema
 >;

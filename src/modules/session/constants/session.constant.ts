@@ -1,22 +1,7 @@
 import { Prisma } from '@generated/prisma-client/client';
 import { UserRefSelect } from '@modules/user/constants/user.constant';
 
-/**
- * Injection token of the cache manager the session cache stores logins in.
- * @public
- */
-export const SessionCacheProvider = 'SessionCacheProvider';
-
-/**
- * Keys a per-user session purge asks Redis to examine on each `SCAN` call.
- * @public
- */
-export const SessionCachePurgeScanCount = 1000;
-
-/**
- * Columns a session list read returns; the token identifier is never among them.
- * @public
- */
+/** @public */
 export const SessionListSelect = {
     id: true,
     userId: true,
@@ -38,4 +23,10 @@ export const SessionListSelect = {
     revokedBy: {
         select: UserRefSelect,
     },
+} satisfies Prisma.SessionSelect;
+
+/** @public */
+export const SessionRefSelect = {
+    id: true,
+    userId: true,
 } satisfies Prisma.SessionSelect;

@@ -1,107 +1,78 @@
 ---
 name: ack-review
 description: >-
-  Judges a named scope of the checkout read-only through reviewer at a chosen depth, runs
-  typecheck, lint, deadcode, and spell, filters the findings, and returns PASS or FAIL with
-  each confirmed finding shaped as a pin. Use when the owner wants work on the checkout
-  judged, a module or a diff checked before a commit, or a plan, docs, or the harness
-  checked against their sources. Not for fixing (ack-build), planning (ack-plan), a symptom
-  without a cause (ack-debug), or writing specs (ack-spec).
+    Settles a built feature's review once: from the review.md the build's reviewer wrote, the session settles each finding with the owner, coder applies the kept fixes as written, and one reviewer runs and reads the fixes again. Use with a plan path under .scratch/ whose tickets are all done. Not for a plan's cold read (ack-plan), a bug whose cause is unknown (ack-quick), or the harness files (ack-harness).
+blurb: 'review against spec, rules, and flow; findings settled and fixed'
 disable-model-invocation: true
-argument-hint: "<scope: module paths, files, a plan path, docs files, or .claude> [task|plan|docs|harness|rules and boot|end to end]"
+argument-hint: '<a .scratch/ plan path>'
 ---
 
 !`git status --short`
-!`git diff --name-only HEAD`
 
 # ack-review
 
-This skill runs in the session so the owner sees the verdict and answers a scope question.
-It changes nothing: git stays read-only, and no DB or seed command runs. If a
-`superpowers:*` skill is not installed, stop and say
-`claude plugin install superpowers@claude-plugins-official`.
+Input: $ARGUMENTS
 
-## 1. Scope and depth
+Every feature takes this review, once. `reviewer` judges and decides, the owner keeps or drops each finding, `coder` executes. The session assigns, asks, and reads hand-backs; it writes the owner's answers and `## Fixes` into `review.md` and nothing under `src/` or `test/`.
 
-- The argument names the scope. An empty scope is the changed files from
-  `git status --short`. When the scope is empty and nothing changed, say so and stop.
-- The argument may name the depth. Without one, the scope sets it:
+## Start
 
-| Scope | Depth |
-|---|---|
-| `src/` and `test/` paths | `rules and boot` |
-| a `.superpowers/*-plan.md` path | `plan` |
-| markdown under `docs/`, the root people files, or `.github/`; diagram files under `docs/assets/` | `docs` |
-| `.claude/**`, `AGENTS.md`, or `.github/copilot-instructions.md` | `harness` |
+- A ticket not `done`: stop and name `/ack-build`.
+- A `- [ ]` line under the plan's `## Harness changes`: stop and name `/ack-harness <the plan path>`.
+- Read `.scratch/<feature>/review.md`. A finding with an `**Owner:**` line: continue from its first finding without one, or its first fix not `done`.
 
-- The requirement is the plan header's `Requirement:` line when a plan exists for the
-  scope; otherwise the owner's sentence. When neither is present, ask for it with
-  `AskUserQuestion`.
+## 1. Review
 
-## 2. Review, through `reviewer`
+`review.md` absent (a feature built outside `/ack-build`): dispatch `reviewer` with the lines `.claude/skills/ack-build/SKILL.md`, Review, gives.
 
-Invoke `superpowers:requesting-code-review` for the dispatch shape only: what a reviewer is
-given (the requirement, the scope), findings ranked by severity, and only what affects
-correctness reported. Its commit range `BASE_SHA..HEAD_SHA`, its own `general-purpose`
-reviewer, and its fix step are not taken: the working tree is the source, `reviewer` is
-the only reviewer dispatched, and nothing is fixed here.
+Read `review.md` against `references/review-file.md`. A rule file `bash .claude/hooks/rules.sh <the changed paths>` prints with no coverage row, a changed endpoint or job with no flow row, or a finding that leaves `coder` a choice goes back in one dispatch naming what is missing.
 
-Dispatch `reviewer` with the template at `../ack-build/references/dispatch.md`, Reviewer,
-at the chosen depth, with the scope, the requirement, and the rule files whose `paths:`
-match the scope.
+A red result still open in `review.md` takes `.claude/skills/ack-build/SKILL.md`, Review, steps 1 and 2, before Settle.
 
-Boot runs only at `rules and boot`, or at `end to end` when the owner asked for it.
+## 2. Settle
 
-## 3. Checks
+A short form of `/ack-design` and `/ack-plan` over `review.md`.
 
-At `task`, `rules and boot`, and `end to end`, run and read each:
+1. Put each finding to the owner with `AskUserQuestion`, one finding per question, in number order: the point in plain words, the code now and the code after, then the options keep, drop, or change, each explained, the recommended one first.
+2. Write the answer into the finding in the shape `references/review-file.md`, What the session adds, gives. A changed finding is rewritten so its exact change matches the answer.
+3. Write `## Fixes` in `review.md`, one row per kept finding, in that shape.
 
-```bash
-pnpm typecheck
-pnpm lint
-pnpm deadcode
-pnpm spell
+| The finding | Route |
+| --- | --- |
+| the code departs from the spec or a rule, or a `src/` defect outside the feature that a pin fixes | `coder`, one dispatch with the finding as its pin |
+| the spec or the plan is wrong | stop; name `/ack-design` |
+| a rule is missing or wrong | a `- [ ]` line under the plan's `## Harness changes`; name `/ack-harness <the plan path>`, then this skill resumes |
+| a `src/` defect outside the feature that needs a design, an owner-only command, or held work, and that no plan or spec covers | one row in `generated/report-src-sweep.md` (`.claude/skills/ack-spec/references/sweep-log.md`) |
+
+4. Ask the owner to approve `## Fixes` with `AskUserQuestion`. No dispatch runs before the yes.
+
+## 3. Fix
+
+One `coder` row at a time, in number order:
+
+```
+Agent: coder
+Pin: <the finding's files, cause at file:line, and exact change, copied from review.md>
+First failing spec: <the finding's line>
+Decisions to honor: <the plan's line>
 ```
 
-How to read `deadcode` and `spell`: `.claude/CLAUDE.md` Gotchas. At `plan`, `docs`, and
-`harness`, run no command beyond what `reviewer` ran. Never run `pnpm test` or
-`pnpm test:cov`; those belong to `/ack-spec`.
+- `DONE` with the spec quoted failing, then passing: set the row's `Status` to `done`.
+- `BLOCKED`: the pin cannot be executed as written. Take it to the owner with the finding; the session does not redesign the fix.
 
-## 4. Filter
+## 4. Re-review
 
-Every finding passes `superpowers:receiving-code-review` here:
-
-- Open the file and confirm or reject the claim, with a reason.
-- A confirmed finding becomes a pin: `files`, `cause` at `file:line`, `change` in one
-  sentence.
-- A rejected finding stays a line in the hand-back with its reason.
-
-## 5. Verdict
-
-`PASS` when every check is green and no finding was confirmed; otherwise `FAIL`. Invoke
-`superpowers:verification-before-completion` before stating it: the verdict rests on
-quoted output, not on the word "verified".
-
-## Boundaries
-
-- No edit, no fix, no spec, no commit.
-- A confirmed finding is handed on, not repaired here.
+1. Dispatch one new `reviewer` with the lines `.claude/skills/ack-build/SKILL.md`, Review, gives and `Fixed: <the finding numbers>`. It appends a `## Re-review` section to `review.md`.
+2. A red result takes `.claude/skills/ack-build/SKILL.md`, Review, steps 1 and 2.
+3. A finding still open or a result still red goes to the owner with `AskUserQuestion`.
 
 ## Hand back
 
-- The scope, the depth, and the requirement used.
-- The verdict.
-- Each confirmed finding as a pin.
-- Each rejected finding with the reason.
-- Each command with its exit code and the line that matters.
-- The boot result, or NOT RUN and why.
-- The rule files `reviewer` read.
-- One line per thing noticed outside the scope.
+- The `review.md` path and its coverage table: rule files, decision entries, and flows read.
+- Each finding: the owner's answer, its route, its state.
+- Each owner answer that rejected a named alternative, as a decision candidate (the choice, the rejected option, the owner's reason): name `/ack-harness`.
+- The `## Re-review` results after the fixes.
 
 ## Next
 
-- `/ack-build pin: files <paths>; cause <file:line>; change <one sentence>` per confirmed
-  finding that is a fix with no flow change.
-- `/ack-plan` when a finding changes a flow or a decision.
-- `/ack-debug` when a finding is a symptom whose cause is not in hand.
-- `/ack-spec` for a coverage gap.
+`/ack-doc .scratch/<feature>/plan.md`: brings the docs in line with the code. Then the owner commits, then `/ack-pr`: writes the pull request text and opens it on the owner's word.

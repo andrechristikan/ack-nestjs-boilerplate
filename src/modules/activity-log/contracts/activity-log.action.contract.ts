@@ -5,9 +5,13 @@ import { ActivityLogDeviceActorMetadataSchema } from '@modules/activity-log/dtos
 import { ActivityLogDeviceMetadataSchema } from '@modules/activity-log/dtos/activity-log.device-metadata.dto';
 import { ActivityLogDeviceTargetMetadataSchema } from '@modules/activity-log/dtos/activity-log.device-target-metadata.dto';
 import { ActivityLogEmptyMetadataSchema } from '@modules/activity-log/dtos/activity-log.empty-metadata.dto';
+import { ActivityLogExportMetadataSchema } from '@modules/activity-log/dtos/activity-log.export-metadata.dto';
 import { ActivityLogImportMetadataSchema } from '@modules/activity-log/dtos/activity-log.import-metadata.dto';
 import { ActivityLogInviteMetadataSchema } from '@modules/activity-log/dtos/activity-log.invite-metadata.dto';
 import { ActivityLogNotificationSettingMetadataSchema } from '@modules/activity-log/dtos/activity-log.notification-setting-metadata.dto';
+import { ActivityLogOwnershipActorMetadataSchema } from '@modules/activity-log/dtos/activity-log.ownership-actor-metadata.dto';
+import { ActivityLogOwnershipTargetMetadataSchema } from '@modules/activity-log/dtos/activity-log.ownership-target-metadata.dto';
+import { ActivityLogPolicyMetadataSchema } from '@modules/activity-log/dtos/activity-log.policy-metadata.dto';
 import { ActivityLogRoleMetadataSchema } from '@modules/activity-log/dtos/activity-log.role-metadata.dto';
 import { ActivityLogSessionActorMetadataSchema } from '@modules/activity-log/dtos/activity-log.session-actor-metadata.dto';
 import { ActivityLogSessionAllActorMetadataSchema } from '@modules/activity-log/dtos/activity-log.session-all-actor-metadata.dto';
@@ -21,43 +25,36 @@ import {
     EnumActivityLogUser,
     EnumActivityLogWorkspace,
 } from '@modules/activity-log/enums/activity-log.enum';
-import type { IActivityLogActionContract } from '@modules/activity-log/interfaces/activity-log.interface';
+import type { IActivityLogActionContracts } from '@modules/activity-log/interfaces/activity-log.interface';
 
-/**
- * Per-action contract of an activity-log event: how its user and workspace resolve and the schema its metadata must match.
- * @public
- */
-export const ActivityLogActionContract: Record<
-    EnumActivityLogAction,
-    IActivityLogActionContract
-> = {
-    // Pre-auth / subject-id without JWT / dual-feed subject rows
+/** @public */
+export const ActivityLogActionContract: IActivityLogActionContracts = {
     [EnumActivityLogAction.userCreated]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userBlocked]: {
+    [EnumActivityLogAction.userBlockedByAdmin]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogUserTargetMetadataSchema,
     },
-    [EnumActivityLogAction.userUpdateStatus]: {
+    [EnumActivityLogAction.userStatusUpdatedByAdmin]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogUserTargetMetadataSchema,
     },
-    [EnumActivityLogAction.userUpdatePasswordByAdmin]: {
+    [EnumActivityLogAction.userPasswordUpdatedByAdmin]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogUserTargetMetadataSchema,
     },
-    [EnumActivityLogAction.userResetTwoFactorByAdmin]: {
+    [EnumActivityLogAction.userMfaResetByAdmin]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogUserTargetMetadataSchema,
     },
-    [EnumActivityLogAction.userLoginCredential]: {
+    [EnumActivityLogAction.userLoggedInWithCredential]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
@@ -67,12 +64,22 @@ export const ActivityLogActionContract: Record<
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userLoginGoogle]: {
+    [EnumActivityLogAction.userReauthenticationFailed]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userLoginApple]: {
+    [EnumActivityLogAction.userLoggedInWithGoogle]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userLoggedInWithApple]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userLoggedInWithPasskey]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
@@ -82,42 +89,67 @@ export const ActivityLogActionContract: Record<
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userForgotPassword]: {
+    [EnumActivityLogAction.userPasswordResetRequested]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userResetPassword]: {
+    [EnumActivityLogAction.userPasswordReset]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userVerifiedEmail]: {
+    [EnumActivityLogAction.userEmailVerified]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userSendVerificationEmail]: {
+    [EnumActivityLogAction.userVerificationEmailSent]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userReachMaxPasswordAttempt]: {
+    [EnumActivityLogAction.userMobileNumberVerified]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userVerificationMobileNumberSent]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userReauthenticationOtpSent]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userMaxPasswordAttemptReached]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userRevokeSessionByAdmin]: {
+    [EnumActivityLogAction.userMaxMfaAttemptReached]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userSessionRevokedByAdmin]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogSessionTargetMetadataSchema,
     },
-    [EnumActivityLogAction.userRevokeAllSessionsByAdmin]: {
+    [EnumActivityLogAction.userAllSessionsRevokedByAdmin]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogSessionAllTargetMetadataSchema,
     },
-    [EnumActivityLogAction.userRemoveDevice]: {
+    [EnumActivityLogAction.userSessionRevokedByDeviceLogin]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogSessionAllTargetMetadataSchema,
+    },
+    [EnumActivityLogAction.userDeviceRemoved]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogDeviceMetadataSchema,
@@ -127,121 +159,139 @@ export const ActivityLogActionContract: Record<
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogUserTargetMetadataSchema,
     },
-    [EnumActivityLogAction.userRemoveDeviceByAdmin]: {
+    [EnumActivityLogAction.userDeviceRemovedByAdmin]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogDeviceTargetMetadataSchema,
     },
 
-    // Authenticated self-service
-    [EnumActivityLogAction.userUpdateProfile]: {
+    [EnumActivityLogAction.userProfileUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userUpdateNotificationSetting]: {
+    [EnumActivityLogAction.userNotificationSettingUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogNotificationSettingMetadataSchema,
     },
-    [EnumActivityLogAction.userUpdatePhotoProfile]: {
+    [EnumActivityLogAction.userPhotoProfileUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userChangePassword]: {
+    [EnumActivityLogAction.userPasswordChanged]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userDeleteSelf]: {
+    [EnumActivityLogAction.userSelfDeleted]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userAddMobileNumber]: {
+    [EnumActivityLogAction.userMobileNumberAdded]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userUpdateMobileNumber]: {
+    [EnumActivityLogAction.userMobileNumberUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userDeleteMobileNumber]: {
+    [EnumActivityLogAction.userMobileNumberDeleted]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userClaimUsername]: {
+    [EnumActivityLogAction.userUsernameClaimed]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userRefreshToken]: {
+    [EnumActivityLogAction.userTokenRefreshed]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userRevokeSession]: {
+    [EnumActivityLogAction.userSessionRevoked]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userRevokeAllSessions]: {
+    [EnumActivityLogAction.userAllSessionsRevoked]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userAcceptTermPolicy]: {
+    [EnumActivityLogAction.userTermPolicyAccepted]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userSetupTwoFactor]: {
+    [EnumActivityLogAction.userMfaTotpSetUp]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userEnableTwoFactor]: {
-        user: EnumActivityLogUser.payload,
-        workspace: EnumActivityLogWorkspace.none,
-        metadata: ActivityLogEmptyMetadataSchema,
-    },
-    [EnumActivityLogAction.userDisableTwoFactor]: {
-        user: EnumActivityLogUser.payload,
-        workspace: EnumActivityLogWorkspace.none,
-        metadata: ActivityLogEmptyMetadataSchema,
-    },
-    [EnumActivityLogAction.userVerifyTwoFactor]: {
+    [EnumActivityLogAction.userMfaTotpEnabled]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userRegenerateTwoFactorBackupCodes]: {
+    [EnumActivityLogAction.userMfaTotpDisabled]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userDeviceRefresh]: {
+    [EnumActivityLogAction.userMfaVerified]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userMfaVerificationFailed]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userMfaBackupCodesRegenerated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userLogout]: {
+    [EnumActivityLogAction.userMfaPasskeyRegistered]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userMfaPasskeyUpdated]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userMfaPasskeyDeleted]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userDeviceRefreshed]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
+    [EnumActivityLogAction.userLoggedOut]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
 
-    // Admin platform + admin dual-feed payload rows
-    [EnumActivityLogAction.adminSessionRevoke]: {
+    [EnumActivityLogAction.adminSessionRevoked]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogSessionActorMetadataSchema,
     },
-    [EnumActivityLogAction.adminApiKeyCreate]: {
+    [EnumActivityLogAction.adminApiKeyCreated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogApiKeyMetadataSchema,
@@ -251,123 +301,137 @@ export const ActivityLogActionContract: Record<
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogApiKeyMetadataSchema,
     },
-    [EnumActivityLogAction.adminApiKeyUpdate]: {
+    [EnumActivityLogAction.adminApiKeyUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogApiKeyMetadataSchema,
     },
-    [EnumActivityLogAction.adminApiKeyUpdateDate]: {
+    [EnumActivityLogAction.adminApiKeyDatesUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogApiKeyMetadataSchema,
     },
-    [EnumActivityLogAction.adminApiKeyUpdateStatus]: {
+    [EnumActivityLogAction.adminApiKeyStatusUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogApiKeyMetadataSchema,
     },
-    [EnumActivityLogAction.adminApiKeyDelete]: {
+    [EnumActivityLogAction.adminApiKeyDeleted]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogApiKeyMetadataSchema,
     },
-    [EnumActivityLogAction.adminRoleCreate]: {
+    [EnumActivityLogAction.adminRoleCreated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogRoleMetadataSchema,
     },
-    [EnumActivityLogAction.adminRoleUpdate]: {
+    [EnumActivityLogAction.adminRoleUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogRoleMetadataSchema,
     },
-    [EnumActivityLogAction.adminRoleDelete]: {
+    [EnumActivityLogAction.adminRoleDeleted]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogRoleMetadataSchema,
     },
-    [EnumActivityLogAction.adminPolicyCreate]: {
+    [EnumActivityLogAction.adminPolicyCreated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
-        metadata: ActivityLogEmptyMetadataSchema,
+        metadata: ActivityLogPolicyMetadataSchema,
     },
-    [EnumActivityLogAction.adminPolicyUpdate]: {
+    [EnumActivityLogAction.adminPolicyUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
-        metadata: ActivityLogEmptyMetadataSchema,
+        metadata: ActivityLogPolicyMetadataSchema,
     },
-    [EnumActivityLogAction.adminPolicyDelete]: {
+    [EnumActivityLogAction.adminPolicyDeleted]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
-        metadata: ActivityLogEmptyMetadataSchema,
+        metadata: ActivityLogPolicyMetadataSchema,
     },
-    [EnumActivityLogAction.adminTermPolicyCreate]: {
-        user: EnumActivityLogUser.payload,
-        workspace: EnumActivityLogWorkspace.none,
-        metadata: ActivityLogTermPolicyMetadataSchema,
-    },
-    [EnumActivityLogAction.adminTermPolicyDelete]: {
+    [EnumActivityLogAction.adminTermPolicyCreated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogTermPolicyMetadataSchema,
     },
-    [EnumActivityLogAction.adminTermPolicyUpdateContent]: {
+    [EnumActivityLogAction.adminTermPolicyDeleted]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogTermPolicyMetadataSchema,
     },
-    [EnumActivityLogAction.adminTermPolicyAddContent]: {
+    [EnumActivityLogAction.adminTermPolicyContentUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogTermPolicyMetadataSchema,
     },
-    [EnumActivityLogAction.adminTermPolicyRemoveContent]: {
+    [EnumActivityLogAction.adminTermPolicyContentAdded]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogTermPolicyMetadataSchema,
     },
-    [EnumActivityLogAction.adminTermPolicyPublish]: {
+    [EnumActivityLogAction.adminTermPolicyContentRemoved]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogTermPolicyMetadataSchema,
     },
-    [EnumActivityLogAction.adminUserCreate]: {
+    [EnumActivityLogAction.adminTermPolicyPublished]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogTermPolicyMetadataSchema,
+    },
+    [EnumActivityLogAction.adminTermPolicyEmailResent]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogTermPolicyMetadataSchema,
+    },
+    [EnumActivityLogAction.adminUserCreated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogUserActorMetadataSchema,
     },
-    [EnumActivityLogAction.adminUserUpdateStatus]: {
+    [EnumActivityLogAction.adminUserStatusUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogUserActorMetadataSchema,
     },
-    [EnumActivityLogAction.adminUserUpdatePassword]: {
+    [EnumActivityLogAction.adminUserPasswordUpdated]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogUserActorMetadataSchema,
     },
-    [EnumActivityLogAction.adminUserResetTwoFactor]: {
+    [EnumActivityLogAction.adminUserMfaReset]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogUserActorMetadataSchema,
     },
-    [EnumActivityLogAction.adminUserImport]: {
+    [EnumActivityLogAction.adminUserImported]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogImportMetadataSchema,
     },
-    [EnumActivityLogAction.adminDeviceRemove]: {
+    [EnumActivityLogAction.adminUserExported]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogExportMetadataSchema,
+    },
+    [EnumActivityLogAction.adminDeviceRemoved]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogDeviceActorMetadataSchema,
     },
-    [EnumActivityLogAction.adminSessionRevokeAll]: {
+    [EnumActivityLogAction.adminAllSessionsRevoked]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogSessionAllActorMetadataSchema,
     },
+    [EnumActivityLogAction.adminWorkspaceOwnershipTransferred]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.target,
+        metadata: ActivityLogOwnershipActorMetadataSchema,
+    },
 
-    // Workspace / project — explicit workspaceId staged
     [EnumActivityLogAction.workspaceCreated]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.target,
@@ -418,6 +482,11 @@ export const ActivityLogActionContract: Record<
         workspace: EnumActivityLogWorkspace.target,
         metadata: ActivityLogInviteMetadataSchema,
     },
+    [EnumActivityLogAction.workspaceInviteResent]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.target,
+        metadata: ActivityLogInviteMetadataSchema,
+    },
     [EnumActivityLogAction.workspaceInviteAccepted]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.target,
@@ -463,7 +532,22 @@ export const ActivityLogActionContract: Record<
         workspace: EnumActivityLogWorkspace.target,
         metadata: ActivityLogTargetMetadataSchema,
     },
+    [EnumActivityLogAction.workspaceOwnershipTransferredByAdmin]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.target,
+        metadata: ActivityLogTargetMetadataSchema,
+    },
+    [EnumActivityLogAction.workspaceOwnershipRemovedByAdmin]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.target,
+        metadata: ActivityLogOwnershipTargetMetadataSchema,
+    },
     [EnumActivityLogAction.workspaceInviteCreatedByAdmin]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.target,
+        metadata: ActivityLogTargetMetadataSchema,
+    },
+    [EnumActivityLogAction.workspaceInviteResentByAdmin]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.target,
         metadata: ActivityLogTargetMetadataSchema,

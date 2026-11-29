@@ -1,40 +1,40 @@
+import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
+import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
+import type { Prisma, Session } from '@generated/prisma-client/client';
 import type {
-    GeoLocation,
-    Prisma,
-    Session,
-    UserAgent,
-} from '@generated/prisma-client/client';
-import type { SessionListSelect } from '@modules/session/constants/session.constant';
-import type { IUserRef } from '@modules/user/interfaces/user.interface';
-
-export interface ISession extends Session {
-    user: IUserRef;
-    revokedBy: IUserRef | null;
-}
+    SessionListSelect,
+    SessionRefSelect,
+} from '@modules/session/constants/session.constant';
+import type {
+    EnumSessionProcess,
+    EnumSessionQueue,
+} from '@modules/session/enums/session.enum';
 
 export type ISessionList = Prisma.SessionGetPayload<{
     select: typeof SessionListSelect;
 }>;
 
-export type ISessionRef = Pick<Session, 'id'>;
+export type ISessionRef = Prisma.SessionGetPayload<{
+    select: typeof SessionRefSelect;
+}>;
 
-export interface ISessionCache {
+export type ISessionLogin = Pick<Session, 'jtiDigest'>;
+
+export interface ISessionPurgeLoginsPayload {
     userId: string;
-    sessionId: string;
-    expiredAt: Date;
-    jti: string;
+    sessions: ISessionRef[];
 }
 
-export interface ISessionAnalyticSession {
-    id: string;
-    userId: string;
-    ipAddress: string | null;
-    createdAt: Date;
-    geoLocation: GeoLocation | null;
-    userAgent: UserAgent;
+export interface ISessionPurgeLoginsEffect extends IOutboxEffect {
+    queue: EnumSessionQueue.session;
+    name: EnumSessionProcess.purgeLogins;
+    data: ISessionPurgeLoginsPayload;
 }
 
-export interface ISessionAnalyticUserCount {
-    userId: string;
-    count: number;
+export interface ISessionPurgeExpiredQueueResponse extends IQueueResponse {
+    sessions: number;
+}
+
+export interface ISessionPurgeLoginsQueueResponse extends IQueueResponse {
+    countSessions: number;
 }

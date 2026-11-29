@@ -1,38 +1,31 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import { PaginationMaxFilterLength } from '@common/pagination/constants/pagination.constant';
 import { PaginationOffsetQuerySchema } from '@common/pagination/dtos/pagination.offset-query.dto';
 import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
-import {
-    UserDefaultAvailableOrderBy,
-    UserDefaultAvailableSearch,
-} from '@modules/user/constants/user.list.constant';
+import { UserDefaultAvailableSearch } from '@modules/user/constants/user.list.constant';
 import { faker } from '@faker-js/faker';
 import { EnumUserStatus } from '@generated/prisma-client/client';
+import { EnumUserOrderBy } from '@modules/user/enums/user.enum';
 
-/**
- * Offset list query for admin user listing.
- * @public
- */
+/** @public */
 export const UserListRequestSchema = PaginationOffsetQuerySchema.extend({
-    search: z
-        .string()
-        .optional()
-        .meta({
-            description: `Search query, available fields: ${UserDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
-            example: '',
-        }),
+    search: PaginationOffsetQuerySchema.shape.search.meta({
+        description: `Search query, available fields: ${UserDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
+        example: '',
+    }),
     orderBy: z
-        .union([z.string(), z.array(z.string())])
+        .union([z.enum(EnumUserOrderBy), z.literal('')])
         .optional()
         .meta({
-            description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${UserDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-            example: `${UserDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
+            description: `Sort preset name. Available presets: ${Object.values(EnumUserOrderBy).join(', ')}. An empty or absent value uses \`${EnumUserOrderBy.latest}\`.`,
+            example: EnumUserOrderBy.latest,
         }),
     status: z
         .string()
+        .max(PaginationMaxFilterLength)
         .optional()
         .meta({
-            description: "value with ',' delimiter",
+            description: `value with ',' delimiter, at most ${PaginationMaxFilterLength} characters`,
             example: Object.values(EnumUserStatus).join(','),
         }),
     roleId: RequestMongoIdSchema.optional().meta({
@@ -45,8 +38,5 @@ export const UserListRequestSchema = PaginationOffsetQuerySchema.extend({
     }),
 });
 
-/**
- * Inferred DTO for UserListRequestSchema.
- * @public
- */
+/** @public */
 export type UserListRequestDto = z.infer<typeof UserListRequestSchema>;

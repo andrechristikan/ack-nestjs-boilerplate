@@ -1,9 +1,13 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { UserDatabaseErrorContract } from '@modules/user/contracts/user.database-error.contract';
 import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import type {
+    IPaginationCursorReturn,
     IPaginationEqual,
     IPaginationIn,
     IPaginationQueryOffsetParams,
@@ -11,20 +15,28 @@ import type {
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { UserClaimUsernameRequestDto } from '@modules/user/dtos/request/user.claim-username.request.dto';
-import type { UserUpdateProfileRequestDto } from '@modules/user/dtos/request/user.update-profile.request.dto';
-import type { UserUpdateStatusRequestDto } from '@modules/user/dtos/request/user.update-status.request.dto';
-import { UserAdminListSelect } from '@modules/user/constants/user.constant';
+import {
+    UserActiveRecipientCursorScope,
+    UserAdminListSelect,
+    UserNotDeletedWhere,
+    UserProfileInclude,
+    UserRecipientSelect,
+    UserStateSelect,
+    UserWithRoleInclude,
+} from '@modules/user/constants/user.constant';
 import type {
     IUser,
-    IUserContact,
     IUserCreateWithWorkspaceInput,
+    IUserDeletedIdentity,
     IUserList,
     IUserProfile,
+    IUserRecipient,
+    IUserUpdateProfile,
+    IUserUpdateStatus,
 } from '@modules/user/interfaces/user.interface';
 import type { IUserRepository } from '@modules/user/interfaces/user.repository.interface';
 import { Injectable } from '@nestjs/common';
 import {
-    EnumTermPolicyType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
     EnumUserStatus,
@@ -32,21 +44,40 @@ import {
 } from '@generated/prisma-client/client';
 import type { User } from '@generated/prisma-client/client';
 import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
-import type { IWorkspaceInviteInviter } from '@modules/workspace/interfaces/workspace.interface';
 
 @Injectable()
-export class UserRepository implements IUserRepository {
+export class UserRepository
+    extends DatabaseRepositoryBase
+    implements IUserRepository
+{
+    protected override readonly errorContract = UserDatabaseErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
-        private readonly databaseUtil: DatabaseUtil,
+        protected override readonly databaseUtil: DatabaseUtil,
         private readonly paginationService: PaginationService,
         private readonly helperDateService: HelperDateService
-    ) {}
+    ) {
+        super();
+    }
+
+    private buildExportWhere(
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null
+    ): Prisma.UserWhereInput {
+        return {
+            status: { in: status },
+            ...(roleId !== null && { roleId }),
+            ...(countryId !== null && { countryId }),
+            deletedAt: null,
+        };
+    }
 
     private buildUserCreateData(
         input: IUserCreateWithWorkspaceInput
-    ): Prisma.UserUncheckedCreateInput {
-        const lastWorkspaceChangedAt = this.helperDateService.create();
+    ): Prisma.UserCreateManyInput {
+        const lastWorkspaceChangedAt = this.helperDateService.now();
 
         return {
             id: input.userId,
@@ -58,10 +89,15 @@ export class UserRepository implements IUserRepository {
             signUpWith: input.signUpWith,
             username: input.username,
             isVerified: input.isVerified,
+            verifiedAt: input.verifiedAt,
             status: EnumUserStatus.active,
             lastWorkspaceId: input.workspaceContext.workspaceId,
             lastWorkspaceChangedAt,
-            termPolicy: input.termPolicy,
+            lastLoginAt: input.login?.loginAt ?? null,
+            lastIpAddress: input.login?.ipAddress ?? null,
+            lastLoginFrom: input.login?.loginFrom ?? null,
+            lastLoginWith: input.login?.loginWith ?? null,
+            createdAt: input.createdAt,
             createdBy: input.createdBy,
             deletedAt: null,
             ...(input.password
@@ -76,41 +112,55 @@ export class UserRepository implements IUserRepository {
     }
 
     async findWithPaginationOffset(
-        {
-            where,
-            ...params
-        }: IPaginationQueryOffsetParams<Prisma.UserWhereInput>,
-        status?: Record<string, IPaginationIn>,
-        roleId?: Record<string, IPaginationEqual>,
-        countryId?: Record<string, IPaginationEqual>
+        { where, ...params }: IPaginationQueryOffsetParams,
+        status: Record<string, IPaginationIn> | null,
+        roleId: Record<string, IPaginationEqual> | null,
+        countryId: Record<string, IPaginationEqual> | null
     ): Promise<IResponsePaginationReturn<IUserList>> {
-        return this.paginationService.offset<IUserList, Prisma.UserWhereInput>(
-            this.databaseService.client.user,
-            {
-                ...params,
-                where: {
-                    ...where,
-                    ...status,
-                    ...countryId,
-                    ...roleId,
-                    deletedAt: null,
-                },
-                select: UserAdminListSelect,
-            }
-        );
-    }
-
-    async findActive(): Promise<IUserContact[]> {
-        return this.databaseService.client.user.findMany({
+        return this.paginationService.offset(this.databaseService.client.user, {
+            ...params,
             where: {
-                status: EnumUserStatus.active,
+                ...where,
+                ...status,
+                ...countryId,
+                ...roleId,
                 deletedAt: null,
             },
-            select: {
-                id: true,
-                username: true,
-                email: true,
+            select: UserAdminListSelect,
+        });
+    }
+
+    async findActiveRecipientsCursor(
+        cursor: string | null,
+        limit: number,
+        createdBefore: Date
+    ): Promise<IPaginationCursorReturn<IUserRecipient>> {
+        return this.paginationService.cursor(this.databaseService.client.user, {
+            where: {
+                ...UserNotDeletedWhere,
+                status: EnumUserStatus.active,
+                createdAt: { lte: createdBefore },
             },
+            orderBy: [{ id: EnumPaginationOrderDirectionType.asc }],
+            limit,
+            fingerprint: UserActiveRecipientCursorScope,
+            select: UserRecipientSelect,
+            ...(cursor !== null && { cursor }),
+        });
+    }
+
+    async findActiveRecipientsByIds(
+        ids: string[],
+        createdBefore: Date
+    ): Promise<IUserRecipient[]> {
+        return this.databaseService.client.user.findMany({
+            where: {
+                ...UserNotDeletedWhere,
+                status: EnumUserStatus.active,
+                id: { in: ids },
+                createdAt: { lte: createdBefore },
+            },
+            select: UserRecipientSelect,
         });
     }
 
@@ -132,109 +182,70 @@ export class UserRepository implements IUserRepository {
         });
     }
 
-    async findNameById(
-        userId: string
-    ): Promise<IWorkspaceInviteInviter | null> {
-        return this.databaseService.client.user.findUnique({
-            where: { id: userId },
-            select: { name: true, username: true },
-        });
-    }
-
     async findOneWithRoleByEmail(email: string): Promise<IUser | null> {
         return this.databaseService.client.user.findUnique({
             where: { email, deletedAt: null },
-            include: {
-                role: { include: { policies: true } },
-                twoFactor: true,
-            },
+            include: UserWithRoleInclude,
         });
     }
 
     async findOneProfileById(id: string): Promise<IUserProfile | null> {
         return this.databaseService.client.user.findUnique({
             where: { id, deletedAt: null },
-            include: {
-                role: { include: { policies: true } },
-                country: true,
-                twoFactor: true,
-                mobileNumbers: {
-                    include: {
-                        country: true,
-                    },
-                },
-            },
-        });
-    }
-
-    async findOneActiveProfileById(id: string): Promise<IUserProfile | null> {
-        return this.databaseService.client.user.findUnique({
-            where: { id, deletedAt: null, status: EnumUserStatus.active },
-            include: {
-                role: { include: { policies: true } },
-                country: true,
-                twoFactor: true,
-                mobileNumbers: {
-                    include: {
-                        country: true,
-                    },
-                },
-            },
+            include: UserProfileInclude,
         });
     }
 
     async findOneWithRoleById(id: string): Promise<IUser | null> {
         return this.databaseService.client.user.findUnique({
             where: { id, deletedAt: null },
-            include: {
-                role: { include: { policies: true } },
-                twoFactor: true,
-            },
+            include: UserWithRoleInclude,
         });
     }
 
-    async findByEmails(emails: string[]): Promise<IUser[]> {
+    async findByEmailsOrUsernames(
+        emails: string[],
+        usernames: string[]
+    ): Promise<IUserRecipient[]> {
         return this.databaseService.client.user.findMany({
             where: {
-                email: { in: emails },
+                OR: [
+                    { email: { in: emails } },
+                    { username: { in: usernames } },
+                ],
             },
-            include: {
-                role: { include: { policies: true } },
-                twoFactor: true,
-            },
-        });
-    }
-
-    async findByUsernames(usernames: string[]): Promise<IUser[]> {
-        return this.databaseService.client.user.findMany({
-            where: {
-                username: { in: usernames },
-            },
-            include: {
-                role: { include: { policies: true } },
-                twoFactor: true,
-            },
+            select: UserRecipientSelect,
         });
     }
 
     async findExport(
-        status: Record<string, IPaginationIn> | null,
-        roleId: Record<string, IPaginationEqual> | null,
-        countryId: Record<string, IPaginationEqual> | null,
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null,
         take: number
-    ): Promise<IUser[]> {
+    ): Promise<IUserList[]> {
+        const where = this.buildExportWhere(status, roleId, countryId);
+
         return this.databaseService.client.user.findMany({
-            where: {
-                ...status,
-                ...countryId,
-                ...roleId,
-                deletedAt: null,
-            },
-            include: {
-                role: { include: { policies: true } },
-                twoFactor: true,
-            },
+            where,
+            select: UserAdminListSelect,
             take,
+        });
+    }
+
+    async countExport(
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null
+    ): Promise<number> {
+        const where = this.buildExportWhere(status, roleId, countryId);
+
+        return this.databaseService.client.user.count({ where });
+    }
+
+    async countByIds(userIds: string[]): Promise<number> {
+        return this.databaseService.client.user.count({
+            where: { id: { in: userIds } },
         });
     }
 
@@ -259,53 +270,69 @@ export class UserRepository implements IUserRepository {
         input: IUserCreateWithWorkspaceInput
     ): Promise<IUser> {
         const createData = this.buildUserCreateData(input);
-        const user = await tx.user.create({
-            data: createData,
-            include: {
-                role: { include: { policies: true } },
-            },
-        });
 
-        return { ...user, twoFactor: null };
+        try {
+            return await tx.user.create({
+                data: createData,
+                include: UserWithRoleInclude,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async createManyInTx(
         tx: IDatabaseTransactionClient,
         inputs: IUserCreateWithWorkspaceInput[]
-    ): Promise<IUser[]> {
-        return Promise.all(inputs.map(input => this.createInTx(tx, input)));
+    ): Promise<void> {
+        const data = inputs.map(input => this.buildUserCreateData(input));
+
+        try {
+            await tx.user.createMany({ data });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async updateStatusByAdminInTx(
         tx: IDatabaseTransactionClient,
         id: string,
-        { status }: UserUpdateStatusRequestDto
+        currentStatus: EnumUserStatus,
+        { status, passwordAttempt, passwordLockedUntil }: IUserUpdateStatus
+    ): Promise<User> {
+        try {
+            return await tx.user.update({
+                where: { id, status: currentStatus, deletedAt: null },
+                data: {
+                    status,
+                    passwordAttempt,
+                    passwordLockedUntil,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async updateProfileInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        { countryId, gender, name }: IUserUpdateProfile
     ): Promise<User> {
         return tx.user.update({
-            where: { id, deletedAt: null },
-            data: {
-                status,
-            },
-        });
-    }
-
-    async updateProfile(
-        userId: string,
-        { countryId, ...data }: UserUpdateProfileRequestDto
-    ): Promise<User> {
-        return this.databaseService.client.user.update({
             where: { id: userId, deletedAt: null },
-            data: {
-                ...data,
-                countryId,
-            },
+            data: { name, gender, countryId },
         });
     }
 
-    async updatePhotoProfile(userId: string, photo: IAwsS3): Promise<User> {
+    async updatePhotoProfileInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        photo: IAwsS3
+    ): Promise<User> {
         const plainPhoto = this.databaseUtil.toPlainObject(photo);
 
-        return this.databaseService.client.user.update({
+        return tx.user.update({
             where: { id: userId, deletedAt: null },
             data: {
                 photo: plainPhoto,
@@ -316,33 +343,59 @@ export class UserRepository implements IUserRepository {
     async deleteSelfInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
+        { email, username }: IUserDeletedIdentity,
         deletedAt: Date
-    ): Promise<User> {
-        return tx.user.softDelete({
+    ): Promise<void> {
+        await tx.user.softDelete({
             where: { id: userId, deletedAt: null },
             data: {
-                deletedAt,
-                status: EnumUserStatus.inactive,
-            },
-        }) as Promise<User>;
-    }
-
-    async claimUsername(
-        userId: string,
-        { username }: UserClaimUsernameRequestDto
-    ): Promise<User> {
-        return this.databaseService.client.user.update({
-            where: { id: userId, deletedAt: null },
-            data: {
+                email,
                 username,
+                deletedAt,
+                deletedBy: userId,
+                updatedBy: userId,
+                status: EnumUserStatus.inactive,
+                password: null,
+                passwordCreated: null,
+                passwordExpired: null,
+                passwordAttempt: 0,
+                passwordLockedUntil: null,
+                name: null,
+                gender: null,
+                photo: null,
+                lastIpAddress: null,
+                lastLoginAt: null,
+                lastLoginFrom: null,
+                lastLoginWith: null,
             },
         });
     }
 
-    async setLastWorkspace(userId: string, workspaceId: string): Promise<void> {
-        const today = this.helperDateService.create();
+    async claimUsernameInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        { username }: UserClaimUsernameRequestDto
+    ): Promise<User> {
+        try {
+            return await tx.user.update({
+                where: { id: userId, deletedAt: null },
+                data: {
+                    username,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
 
-        await this.databaseService.client.user.update({
+    async setLastWorkspaceInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        workspaceId: string
+    ): Promise<void> {
+        const today = this.helperDateService.now();
+
+        await tx.user.update({
             where: { id: userId },
             data: {
                 lastWorkspaceId: workspaceId,
@@ -351,17 +404,17 @@ export class UserRepository implements IUserRepository {
         });
     }
 
-    async setLastWorkspaceInTx(
+    async clearLastWorkspaceInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         workspaceId: string
     ): Promise<void> {
-        const today = this.helperDateService.create();
+        const today = this.helperDateService.now();
 
-        await tx.user.update({
-            where: { id: userId },
+        await tx.user.updateMany({
+            where: { id: userId, lastWorkspaceId: workspaceId },
             data: {
-                lastWorkspaceId: workspaceId,
+                lastWorkspaceId: null,
                 lastWorkspaceChangedAt: today,
             },
         });
@@ -373,57 +426,74 @@ export class UserRepository implements IUserRepository {
         { passwordCreated, passwordExpired, passwordHash }: IAuthPassword,
         updatedBy: string
     ): Promise<User> {
-        return tx.user.update({
-            where: { id: userId, deletedAt: null },
-            data: {
-                password: passwordHash,
-                passwordCreated,
-                passwordExpired,
-                passwordAttempt: 0,
-                updatedBy,
-            },
-        });
-    }
-
-    async increasePasswordAttempt(userId: string): Promise<User> {
-        return this.databaseService.client.user.update({
-            where: { id: userId, deletedAt: null },
-            data: {
-                passwordAttempt: {
-                    increment: 1,
+        try {
+            return await tx.user.update({
+                where: { id: userId, deletedAt: null },
+                data: {
+                    password: passwordHash,
+                    passwordCreated,
+                    passwordExpired,
+                    passwordAttempt: 0,
+                    passwordLockedUntil: null,
+                    updatedBy,
                 },
-            },
-        });
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async resetPasswordAttempt(userId: string): Promise<User> {
-        return this.databaseService.client.user.update({
-            where: { id: userId, deletedAt: null },
-            data: {
-                passwordAttempt: 0,
-            },
-        });
-    }
-
-    async deactivateForMaxPasswordAttemptInTx(
+    async incrementPasswordAttemptInTx(
         tx: IDatabaseTransactionClient,
-        userId: string
-    ): Promise<void> {
+        userId: string,
+        maxAttempt: number,
+        lockedUntil: Date
+    ): Promise<boolean> {
+        const { passwordAttempt } = await tx.user.update({
+            where: { id: userId, deletedAt: null },
+            data: { passwordAttempt: { increment: 1 } },
+            select: UserStateSelect,
+        });
+        if (passwordAttempt < maxAttempt) {
+            return false;
+        }
+
         await tx.user.update({
             where: { id: userId, deletedAt: null },
-            data: {
-                status: EnumUserStatus.inactive,
-                updatedBy: userId,
-            },
+            data: { passwordAttempt: 0, passwordLockedUntil: lockedUntil },
         });
+
+        return true;
     }
 
-    async markVerified(userId: string, verifiedAt: Date): Promise<User> {
-        return this.databaseService.client.user.update({
+    async resetPasswordAttemptInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string
+    ): Promise<User> {
+        try {
+            return await tx.user.update({
+                where: { id: userId, deletedAt: null },
+                data: { passwordAttempt: 0, passwordLockedUntil: null },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async markVerifiedBySocialInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        verifiedAt: Date
+    ): Promise<User> {
+        return tx.user.update({
             where: { id: userId, deletedAt: null },
             data: {
                 isVerified: true,
                 verifiedAt,
+                password: null,
+                passwordCreated: null,
+                passwordExpired: null,
+                passwordAttempt: 0,
                 updatedBy: userId,
             },
         });
@@ -434,14 +504,18 @@ export class UserRepository implements IUserRepository {
         userId: string,
         verifiedAt: Date
     ): Promise<User> {
-        return tx.user.update({
-            where: { id: userId, deletedAt: null },
-            data: {
-                isVerified: true,
-                verifiedAt,
-                updatedBy: userId,
-            },
-        });
+        try {
+            return await tx.user.update({
+                where: { id: userId, deletedAt: null, isVerified: false },
+                data: {
+                    isVerified: true,
+                    verifiedAt,
+                    updatedBy: userId,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async updateLoginInTx(
@@ -450,64 +524,38 @@ export class UserRepository implements IUserRepository {
         loginFrom: EnumUserLoginFrom,
         loginWith: EnumUserLoginWith,
         ipAddress: string | null,
-        loginAt: Date
+        loginAt: Date,
+        isPasswordAttemptReset: boolean
     ): Promise<User> {
         return tx.user.update({
             where: { id: userId, deletedAt: null },
             data: {
                 lastLoginAt: loginAt,
-                lastIPAddress: ipAddress,
+                lastIpAddress: ipAddress,
                 lastLoginFrom: loginFrom,
                 lastLoginWith: loginWith,
                 updatedBy: userId,
-            },
-        });
-    }
-
-    async acceptTermPolicyInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string,
-        type: EnumTermPolicyType
-    ): Promise<void> {
-        await tx.user.update({
-            where: {
-                id: userId,
-                deletedAt: null,
-                status: EnumUserStatus.active,
-            },
-            data: {
-                termPolicy: {
-                    [type]: true,
-                },
-            },
-        });
-    }
-
-    async resetTermPolicyForActiveUsersInTx(
-        tx: IDatabaseTransactionClient,
-        type: EnumTermPolicyType
-    ): Promise<void> {
-        await tx.user.updateMany({
-            where: {
-                deletedAt: null,
-                status: EnumUserStatus.active,
-            },
-            data: {
-                termPolicy: {
-                    [type]: false,
-                },
+                ...(isPasswordAttemptReset && {
+                    passwordAttempt: 0,
+                    passwordLockedUntil: null,
+                }),
             },
         });
     }
 
     async touchUpdatedByInTx(
         tx: IDatabaseTransactionClient,
-        userId: string
+        userId: string,
+        isPasswordChecked: boolean
     ): Promise<void> {
         await tx.user.update({
             where: { id: userId, deletedAt: null },
             data: {
                 updatedBy: userId,
+                ...(isPasswordChecked && {
+                    passwordAttempt: 0,
+                    passwordLockedUntil: null,
+                }),
             },
         });
     }

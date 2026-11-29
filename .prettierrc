@@ -7,5 +7,14 @@
     "useTabs": false,
     "endOfLine": "lf",
     "bracketSpacing": true,
-    "arrowParens": "avoid"
+    "arrowParens": "avoid",
+    "proseWrap": "never",
+    "overrides": [
+        {
+            "files": "*.jsonc",
+            "options": {
+                "trailingComma": "none"
+            }
+        }
+    ]
 }

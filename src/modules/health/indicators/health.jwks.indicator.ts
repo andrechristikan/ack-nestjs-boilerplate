@@ -1,59 +1,63 @@
-import { Injectable } from '@nestjs/common';
+import { EnumHealthIndicatorKey } from '@modules/health/enums/health.enum';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { HttpClient } from '@nestjs/http-client';
 import { HealthIndicatorService } from '@nestjs/terminus';
 import type { HealthIndicatorResult } from '@nestjs/terminus';
 
-/**
- * Reports JWKS URI shape as a Terminus health indicator.
- */
 @Injectable()
 export class HealthJwksIndicator {
+    private readonly logger = new Logger(HealthJwksIndicator.name);
+    private readonly accessTokenJwksUri: string;
+    private readonly refreshTokenJwksUri: string;
+
     constructor(
         private readonly configService: ConfigService,
-        private readonly healthIndicatorService: HealthIndicatorService
-    ) {}
+        private readonly healthIndicatorService: HealthIndicatorService,
+        private readonly httpClient: HttpClient
+    ) {
+        this.accessTokenJwksUri = this.configService.get<string>(
+            'auth.jwt.accessToken.jwksUri'
+        )!;
+        this.refreshTokenJwksUri = this.configService.get<string>(
+            'auth.jwt.refreshToken.jwksUri'
+        )!;
+    }
 
-    /**
-     * Down when the URI is empty or not a valid URL. Does not fetch.
-     */
     private async checkUri(
-        key: string,
-        uri?: string
+        key: EnumHealthIndicatorKey,
+        uri: string
     ): Promise<HealthIndicatorResult> {
         const indicator = this.healthIndicatorService.check(key);
 
         try {
-            if (!uri) {
-                return indicator.down('JWKS URI is not configured');
+            const { data: body } = await this.httpClient.get(uri);
+            const hasKeys =
+                typeof body === 'object' &&
+                body !== null &&
+                'keys' in body &&
+                Array.isArray(body.keys);
+            if (!hasKeys) {
+                return indicator.down('JWKS endpoint is unreachable');
             }
 
-            new URL(uri);
-
             return indicator.up();
-        } catch {
-            return indicator.down('JWKS URI is not a valid URL');
+        } catch (err: unknown) {
+            this.logger.error(err, 'JWKS health check failed');
+
+            return indicator.down('JWKS endpoint is unreachable');
         }
     }
 
-    /**
-     * Down when the access-token JWKS URI is empty or not a valid URL.
-     */
-    async isHealthyAccessToken(key: string): Promise<HealthIndicatorResult> {
-        const jwksUri = this.configService.get<string>(
-            'auth.jwt.accessToken.jwksUri'
-        );
-
-        return this.checkUri(key, jwksUri);
+    async isHealthyAccessToken(
+        key: EnumHealthIndicatorKey
+    ): Promise<HealthIndicatorResult> {
+        return this.checkUri(key, this.accessTokenJwksUri);
     }
 
-    /**
-     * Down when the refresh-token JWKS URI is empty or not a valid URL.
-     */
-    async isHealthyRefreshToken(key: string): Promise<HealthIndicatorResult> {
-        const jwksUri = this.configService.get<string>(
-            'auth.jwt.refreshToken.jwksUri'
-        );
-
-        return this.checkUri(key, jwksUri);
+    async isHealthyRefreshToken(
+        key: EnumHealthIndicatorKey
+    ): Promise<HealthIndicatorResult> {
+        return this.checkUri(key, this.refreshTokenJwksUri);
     }
 }

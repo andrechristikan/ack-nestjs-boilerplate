@@ -4,15 +4,16 @@ import type { IUserRef } from '@modules/user/interfaces/user.interface';
 
 export interface IDeviceIdentity {
     fingerprint: string;
-    name?: string;
-    platform?: EnumDevicePlatform;
-    notificationToken?: string;
+    name: string | null;
+    platform: EnumDevicePlatform;
+    notificationToken: string | null;
 }
 
 export interface IDeviceLoginUpsert {
     device: Device;
     deviceOwnership: DeviceOwnership;
     isNewDevice: boolean;
+    otherOwnershipIds: string[];
 }
 
 export interface IDeviceOwnershipLoginUpsert {
@@ -29,10 +30,6 @@ export interface IDeviceOwnership extends DeviceOwnership {
     };
 }
 
-export interface IDeviceOwnershipWithDevice extends DeviceOwnership {
-    device: Device;
-}
-
 export interface IDeviceOwnershipSessionRef {
     id: string;
 }
@@ -47,26 +44,7 @@ export interface IDeviceOwnershipDetail extends IDeviceOwnership {
 }
 
 export interface IDeviceRefresh {
-    name?: string;
-    platform?: EnumDevicePlatform;
-    notificationToken?: string;
-}
-
-export interface IDeviceOwnershipAnalyticUserCount {
-    userId: string;
-    count: number;
-}
-
-export interface IDeviceOwnershipAnalyticInactive {
-    id: string;
-    userId: string;
-    lastActiveAt: Date;
-    deviceId: string;
-}
-
-export interface IDeviceOwnershipAnalyticCreated {
-    id: string;
-    userId: string;
-    deviceId: string;
-    createdAt: Date;
+    name: string | null;
+    platform: EnumDevicePlatform;
+    notificationToken: string | null;
 }

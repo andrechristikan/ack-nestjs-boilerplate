@@ -9,9 +9,13 @@
     "switch": "Active workspace switched successfully",
     "transferOwnership": "Workspace ownership transferred successfully",
     "leave": "You have left the workspace",
-    "softDelete": "Workspace deleted successfully",
+    "softDelete": "Workspace deletion queued successfully.",
+    "listByAdmin": "List of all workspaces",
+    "getByAdmin": "Workspace retrieved successfully",
+    "transferOwnershipByAdmin": "Workspace ownership transferred by admin",
     "member": {
         "list": "List of workspace members",
+        "listByAdmin": "List of workspace members",
         "updateRole": "Workspace member role updated successfully",
         "remove": "Workspace member removed successfully"
     },
@@ -29,11 +33,13 @@
         "accept": "Workspace join request accepted successfully",
         "reject": "Workspace join request rejected successfully"
     },
-    "admin": {
-        "list": "List of all workspaces",
-        "get": "Workspace retrieved successfully",
-        "member": {
-            "list": "List of workspace members"
+    "queue": {
+        "expireStaleInvites": "Processed stale workspace invite expiry sweep.",
+        "expireStaleJoinRequests": "Processed stale workspace join request expiry sweep.",
+        "softDelete": "Deleted the workspace and its projects.",
+        "error": {
+            "unknownProcess": "No {process} job handler exists.",
+            "softDelete": "The workspace deletion job failed."
         }
     },
     "error": {
@@ -50,13 +56,19 @@
         "inviteProjectMismatch": "This project does not belong to the current workspace.",
         "inviteRoleRequired": "projectMemberRole is required when projectId is set, and must be omitted otherwise.",
         "inviteNotFound": "Sorry, we couldn't find that workspace invite.",
-        "inviteAlreadyProcessed": "This workspace invite is no longer pending.",
+        "inviteAlreadyProcessed": "This workspace invite is not pending.",
         "notPublic": "This workspace is not accepting public join requests.",
         "joinRequestAlreadyMember": "You are already a member of this workspace.",
         "joinRequestDuplicate": "You already have a pending join request for this workspace.",
         "joinRequestNotFound": "Sorry, we couldn't find that workspace join request.",
-        "joinRequestAlreadyProcessed": "This workspace join request is no longer pending.",
+        "joinRequestAlreadyProcessed": "This workspace join request is not pending.",
         "selfTransfer": "You cannot transfer ownership to yourself.",
-        "slugInvalid": "This workspace slug is not allowed; use letters, digits and hyphens only, within the allowed length."
+        "slugInvalid": "This workspace slug is not allowed; use lower-case letters, digits and hyphens only, within the allowed length.",
+        "headerMissing": "The x-workspace-id header is required.",
+        "guardMissing": "The workspace could not be verified for this request.",
+        "memberAlreadyExists": "This user is already a member of this workspace.",
+        "ownerTransferRequired": "You own a workspace with other members; transfer ownership before deleting your account.",
+        "transferTargetInactive": "Ownership can only be transferred to a member whose account is active.",
+        "inviteReferenceExist": "This invite reference is already in use."
     }
 }

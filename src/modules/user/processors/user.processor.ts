@@ -1,0 +1,70 @@
+import { EnumUserProcess } from '@modules/user/enums/user.enum';
+import type {
+    IUserDeletePhotoPayload,
+    IUserDeleteSelfPayload,
+    IUserExportByAdminPayload,
+    IUserImportByAdminEncryptedPayload,
+} from '@modules/user/interfaces/user.interface';
+import { UserProcessDeletePhotoUseCase } from '@modules/user/use-cases/user.process-delete-photo.use-case';
+import { UserProcessDeleteSelfUseCase } from '@modules/user/use-cases/user.process-delete-self.use-case';
+import { UserProcessExportByAdminUseCase } from '@modules/user/use-cases/user.process-export-by-admin.use-case';
+import { UserProcessImportByAdminUseCase } from '@modules/user/use-cases/user.process-import-by-admin.use-case';
+import { Job } from 'bullmq';
+import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
+import { EnumUserQueue } from '@modules/user/enums/user.enum';
+import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
+
+@QueueProcessor(EnumUserQueue.user)
+export class UserProcessor extends QueueProcessorBase {
+    constructor(
+        private readonly userProcessDeletePhotoUseCase: UserProcessDeletePhotoUseCase,
+        private readonly userProcessImportByAdminUseCase: UserProcessImportByAdminUseCase,
+        private readonly userProcessExportByAdminUseCase: UserProcessExportByAdminUseCase,
+        private readonly userProcessDeleteSelfUseCase: UserProcessDeleteSelfUseCase
+    ) {
+        super();
+    }
+
+    protected async handle(
+        job: Job<unknown, IQueueResponse, EnumUserProcess>,
+        data: unknown,
+        outboxId: string | null
+    ): Promise<IQueueResponse> {
+        switch (job.name) {
+            case EnumUserProcess.deletePhoto:
+                return await this.userProcessDeletePhotoUseCase.execute(
+                    data as IUserDeletePhotoPayload
+                );
+            case EnumUserProcess.importByAdmin: {
+                if (outboxId === null) {
+                    this.throwUnrecoverable('user.queue.error.outboxIdMissing');
+                }
+
+                return await this.userProcessImportByAdminUseCase.execute(
+                    outboxId,
+                    data as IUserImportByAdminEncryptedPayload
+                );
+            }
+            case EnumUserProcess.exportByAdmin: {
+                if (outboxId === null) {
+                    this.throwUnrecoverable('user.queue.error.outboxIdMissing');
+                }
+
+                return await this.userProcessExportByAdminUseCase.execute(
+                    outboxId,
+                    data as IUserExportByAdminPayload
+                );
+            }
+            case EnumUserProcess.deleteSelf:
+                return await this.userProcessDeleteSelfUseCase.execute(
+                    data as IUserDeleteSelfPayload
+                );
+            default:
+                this.throwUnknownProcess(
+                    'user.queue.error.unknownProcess',
+                    job.name
+                );
+        }
+    }
+}

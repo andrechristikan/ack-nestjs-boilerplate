@@ -24,6 +24,7 @@ import {
     PutObjectCommand,
     PutPublicAccessBlockCommand,
     S3Client,
+    S3ServiceException,
     UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import type {
@@ -64,13 +65,19 @@ import type {
     PutObjectCommandOutput,
     PutPublicAccessBlockCommandInput,
     PutPublicAccessBlockCommandOutput,
+    S3ClientResolvedConfig,
+    ServiceInputTypes,
+    ServiceOutputTypes,
     UploadPartCommandInput,
     UploadPartCommandOutput,
     _Object,
 } from '@aws-sdk/client-s3';
+import type { Command } from '@smithy/types';
 import type {
     IAwsS3,
     IAwsS3ConfigBucket,
+    IAwsS3ConfigBucketSource,
+    IAwsS3ConfigBuckets,
     IAwsS3CopyItemOptions,
     IAwsS3CreateMultiplePart,
     IAwsS3DeleteDirOptions,
@@ -86,13 +93,13 @@ import type {
     IAwsS3PresignPutItemPartOptions,
     IAwsS3PutItem,
     IAwsS3PutItemOptions,
+    IAwsS3Urls,
 } from '@common/aws/interfaces/aws.interface';
-import {
-    AwsS3MaxFetchItems,
-    AwsS3MaxPartNumber,
-} from '@common/aws/constants/aws.constant';
+import { AwsS3MaxPartNumber } from '@common/aws/constants/aws.constant';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { EnumAwsS3Accessibility } from '@common/aws/enums/aws.enum';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import type { AwsS3PresignPartRequestDto } from '@common/aws/dtos/request/aws.s3-presign-part.request.dto';
 import type { AwsS3PresignRequestDto } from '@common/aws/dtos/request/aws.s3-presign.request.dto';
 import { FileService } from '@common/file/services/file.service';
@@ -102,6 +109,7 @@ import { AwsS3IterationLimitExceededException } from '@common/aws/exceptions/aws
 import { AwsS3KeyInvalidException } from '@common/aws/exceptions/aws.s3-key-invalid.exception';
 import { AwsS3MaxPartNumberExceededException } from '@common/aws/exceptions/aws.s3-max-part-number-exceeded.exception';
 import { AwsS3ObjectExistException } from '@common/aws/exceptions/aws.s3-object-exist.exception';
+import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
 
 @Injectable()
 export class AwsS3Service implements OnModuleInit {
@@ -110,21 +118,27 @@ export class AwsS3Service implements OnModuleInit {
     private readonly accessKeyId: string | null;
     private readonly secretAccessKey: string | null;
     private readonly region: string | null;
+    private readonly endpoint: string | null;
     private readonly maxAttempts: number;
     private readonly timeoutInMs: number;
+    private readonly deleteDirMaxIterations: number;
+    private readonly listMaxKeys: number;
 
-    private readonly presignExpiredInSeconds: number;
-    private readonly multipartExpiredInDays: number;
+    private readonly presignExpiresInSeconds: number;
+    private readonly multipartExpiresInDays: number;
+    private readonly temporaryPath: string;
+    private readonly temporaryExpiresInDays: number;
     private readonly corsMaxAgeLongInSeconds: number;
     private readonly corsMaxAgeShortInSeconds: number;
 
+    private readonly baseUrlPattern: string;
     private readonly objectUrlPattern: string;
     private readonly cdnUrlPattern: string;
 
-    private readonly iamArn: string | null;
-    private readonly corsAllowedOrigin: string[];
+    private readonly iamPrincipalArn: string | null;
+    private readonly allowedOrigins: string[];
 
-    private readonly config: Record<EnumAwsS3Accessibility, IAwsS3ConfigBucket>;
+    private readonly config: IAwsS3ConfigBuckets;
 
     private s3Client: S3Client;
 
@@ -133,41 +147,66 @@ export class AwsS3Service implements OnModuleInit {
         private readonly fileService: FileService,
         private readonly helperStringService: HelperStringService
     ) {
-        this.accessKeyId = this.configService.get<string | null>(
-            'aws.s3.iam.key'
-        )!;
-        this.secretAccessKey = this.configService.get<string | null>(
-            'aws.s3.iam.secret'
-        )!;
-        this.region = this.configService.get<string | null>('aws.s3.region')!;
+        const accessKeyId = this.configService.get<string | null>(
+            'aws.s3.accessKeyId'
+        );
+        this.accessKeyId = accessKeyId ?? null;
+        const secretAccessKey = this.configService.get<string | null>(
+            'aws.s3.secretAccessKey'
+        );
+        this.secretAccessKey = secretAccessKey ?? null;
+        const region = this.configService.get<string | null>('aws.s3.region');
+        this.region = region ?? null;
+        const endpoint = this.configService.get<string | null>(
+            'aws.s3.endpoint'
+        );
+        this.endpoint = endpoint ?? null;
         this.maxAttempts =
             this.configService.get<number>('aws.s3.maxAttempts')!;
         this.timeoutInMs =
             this.configService.get<number>('aws.s3.timeoutInMs')!;
+        this.deleteDirMaxIterations = this.configService.get<number>(
+            'aws.s3.deleteDirMaxIterations'
+        )!;
 
-        const publicBucketConfig = this.configService.get<IAwsS3ConfigBucket>(
-            'aws.s3.config.public'
+        this.listMaxKeys =
+            this.configService.get<number>('aws.s3.listMaxKeys')!;
+
+        this.baseUrlPattern = this.configService.get<string>(
+            'aws.s3.baseUrlPattern'
         )!;
-        const privateBucketConfig = this.configService.get<IAwsS3ConfigBucket>(
-            'aws.s3.config.private'
-        )!;
+
+        const s3Public =
+            this.configService.get<IAwsS3ConfigBucketSource>('aws.s3.public')!;
+        const s3Private =
+            this.configService.get<IAwsS3ConfigBucketSource>('aws.s3.private')!;
+        const publicBaseUrl = this.buildBaseUrl(s3Public.bucket);
+        const privateBaseUrl = this.buildBaseUrl(s3Private.bucket);
 
         this.config = {
             [EnumAwsS3Accessibility.public]: {
-                ...publicBucketConfig,
+                ...s3Public,
+                baseUrl: publicBaseUrl,
                 access: EnumAwsS3Accessibility.public,
             },
             [EnumAwsS3Accessibility.private]: {
-                ...privateBucketConfig,
+                ...s3Private,
+                baseUrl: privateBaseUrl,
                 access: EnumAwsS3Accessibility.private,
             },
         };
 
-        this.presignExpiredInSeconds = this.configService.get<number>(
-            'aws.s3.presignExpiredInSeconds'
+        this.presignExpiresInSeconds = this.configService.get<number>(
+            'aws.s3.presignExpiresInSeconds'
         )!;
-        this.multipartExpiredInDays = this.configService.get<number>(
-            'aws.s3.multipartExpiredInDays'
+        this.multipartExpiresInDays = this.configService.get<number>(
+            'aws.s3.multipartExpiresInDays'
+        )!;
+        this.temporaryPath = this.configService.get<string>(
+            'aws.s3.temporaryPath'
+        )!;
+        this.temporaryExpiresInDays = this.configService.get<number>(
+            'aws.s3.temporaryExpiresInDays'
         )!;
         this.corsMaxAgeLongInSeconds = this.configService.get<number>(
             'aws.s3.corsMaxAgeLongInSeconds'
@@ -183,9 +222,12 @@ export class AwsS3Service implements OnModuleInit {
             'aws.s3.cdnUrlPattern'
         )!;
 
-        this.iamArn = this.configService.get<string | null>('aws.s3.iam.arn')!;
-        this.corsAllowedOrigin = this.configService.get<string[]>(
-            'request.cors.allowedOrigin'
+        const iamPrincipalArn = this.configService.get<string | null>(
+            'aws.s3.iamPrincipalArn'
+        );
+        this.iamPrincipalArn = iamPrincipalArn ?? null;
+        this.allowedOrigins = this.configService.get<string[]>(
+            'request.cors.allowedOrigins'
         )!;
     }
 
@@ -205,15 +247,85 @@ export class AwsS3Service implements OnModuleInit {
         return { pathWithFilename, filename, extension, mime };
     }
 
+    private buildBaseUrl(bucket: string | null): string | null {
+        if (!bucket || (!this.endpoint && !this.region)) {
+            return null;
+        }
+
+        const baseUrl = this.helperStringService.fillPattern(
+            this.baseUrlPattern,
+            {
+                endpoint: this.endpoint ?? '',
+                bucket,
+                region: this.region ?? '',
+            }
+        );
+
+        return baseUrl;
+    }
+
     private getConfig(access: EnumAwsS3Accessibility): IAwsS3ConfigBucket {
         return this.config[access];
     }
 
-    private buildUrls(
-        config: IAwsS3ConfigBucket,
+    private toException(
+        error: unknown
+    ): S3ServiceException | AwsUnavailableException {
+        const isClientFault =
+            error instanceof S3ServiceException && error.$fault === 'client';
+
+        return isClientFault ? error : new AwsUnavailableException(error);
+    }
+
+    private async sendCommand<
+        TInput extends ServiceInputTypes,
+        TOutput extends ServiceOutputTypes,
+    >(
+        command: Command<
+            ServiceInputTypes,
+            TInput,
+            ServiceOutputTypes,
+            TOutput,
+            S3ClientResolvedConfig
+        >
+    ): Promise<TOutput> {
+        try {
+            return await this.s3Client.send<TInput, TOutput>(command);
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    private async assertObjectAbsent(
+        bucket: string,
         key: string
-    ): { completedUrl: string; cdnUrl: string | null } {
-        const { baseUrl, cdnUrl } = config;
+    ): Promise<void> {
+        const headCommand = new HeadObjectCommand({
+            Bucket: bucket,
+            Key: key,
+        });
+
+        try {
+            await this.sendCommand<
+                HeadObjectCommandInput,
+                HeadObjectCommandOutput
+            >(headCommand);
+
+            throw new AwsS3ObjectExistException();
+        } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
+            if (!(error instanceof NotFound)) {
+                throw new AppUnknownException(error);
+            }
+        }
+    }
+
+    private buildUrls(config: IAwsS3ConfigBucket, key: string): IAwsS3Urls {
+        const { cdnUrl } = config;
+        const baseUrl = config.baseUrl ?? '';
         const completedUrl = this.helperStringService.fillPattern(
             this.objectUrlPattern,
             { baseUrl, key }
@@ -251,18 +363,21 @@ export class AwsS3Service implements OnModuleInit {
         const configFrom = this.getConfig(options.accessFrom);
 
         const destinationKey = `${destination}/${source.key.split('/').pop()}`;
+        const encodedSourceKey = source.key
+            .split('/')
+            .map(segment => encodeURIComponent(segment))
+            .join('/');
         const copyCommand = new CopyObjectCommand({
             Bucket: configTo.bucket,
             Key: destinationKey,
-            CopySource: `${configFrom.bucket}/${source.key}`,
+            CopySource: `${configFrom.bucket}/${encodedSourceKey}`,
             MetadataDirective: 'COPY',
             ServerSideEncryption: 'AES256',
         });
 
-        await this.s3Client.send<
-            CopyObjectCommandInput,
-            CopyObjectCommandOutput
-        >(copyCommand);
+        await this.sendCommand<CopyObjectCommandInput, CopyObjectCommandOutput>(
+            copyCommand
+        );
 
         const { extension, mime } = this.getFileInfoFromKey(destinationKey);
         const { completedUrl, cdnUrl } = this.buildUrls(
@@ -298,9 +413,13 @@ export class AwsS3Service implements OnModuleInit {
             },
             region: this.region,
             maxAttempts: this.maxAttempts,
+            requestChecksumCalculation: 'WHEN_REQUIRED',
             requestHandler: {
                 requestTimeout: this.timeoutInMs,
             },
+            ...(this.endpoint
+                ? { endpoint: this.endpoint, forcePathStyle: true }
+                : {}),
         });
     }
 
@@ -319,7 +438,7 @@ export class AwsS3Service implements OnModuleInit {
         }
 
         try {
-            await this.s3Client.send(new ListBucketsCommand({}));
+            await this.sendCommand(new ListBucketsCommand({}));
             return true;
         } catch {
             return false;
@@ -342,10 +461,9 @@ export class AwsS3Service implements OnModuleInit {
             Bucket: config.bucket,
         });
 
-        await this.s3Client.send<
-            HeadBucketCommandInput,
-            HeadBucketCommandOutput
-        >(command);
+        await this.sendCommand<HeadBucketCommandInput, HeadBucketCommandOutput>(
+            command
+        );
         return true;
     }
 
@@ -373,7 +491,7 @@ export class AwsS3Service implements OnModuleInit {
             Bucket: config.bucket,
             Key: key,
         });
-        const item = await this.s3Client.send<
+        const item = await this.sendCommand<
             HeadObjectCommandInput,
             HeadObjectCommandOutput
         >(headCommand);
@@ -420,11 +538,13 @@ export class AwsS3Service implements OnModuleInit {
             const command: ListObjectsV2Command = new ListObjectsV2Command({
                 Bucket: config.bucket,
                 Prefix: path,
-                MaxKeys: AwsS3MaxFetchItems,
-                ContinuationToken: continuationToken ?? undefined,
+                MaxKeys: this.listMaxKeys,
+                ...(continuationToken !== null && {
+                    ContinuationToken: continuationToken,
+                }),
             });
 
-            const listItems: ListObjectsV2Output = await this.s3Client.send<
+            const listItems: ListObjectsV2Output = await this.sendCommand<
                 ListObjectsV2CommandInput,
                 ListObjectsV2CommandOutput
             >(command);
@@ -464,6 +584,41 @@ export class AwsS3Service implements OnModuleInit {
         return allItems;
     }
 
+    /** Reads the first `length` bytes of an object; `null` when S3 is not configured. */
+    async getItemBytes(
+        key: string,
+        length: number,
+        options: IAwsS3Options
+    ): Promise<Buffer | null> {
+        const isInitialized = this.isInitialized();
+        if (!isInitialized) {
+            this.logger.warn(
+                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
+            );
+
+            return null;
+        }
+
+        if (key.startsWith('/')) {
+            throw new AwsS3KeyInvalidException();
+        }
+
+        const config = this.getConfig(options.access);
+        const command: GetObjectCommand = new GetObjectCommand({
+            Bucket: config.bucket,
+            Key: key,
+            Range: `bytes=0-${length - 1}`,
+        });
+        const item: GetObjectCommandOutput = await this.sendCommand<
+            GetObjectCommandInput,
+            GetObjectCommandOutput
+        >(command);
+
+        return item.Body
+            ? Buffer.from(await item.Body.transformToByteArray())
+            : Buffer.alloc(0);
+    }
+
     async getItem(key: string, options: IAwsS3Options): Promise<IAwsS3 | null> {
         const isInitialized = this.isInitialized();
         if (!isInitialized) {
@@ -484,12 +639,13 @@ export class AwsS3Service implements OnModuleInit {
             Bucket: config.bucket,
             Key: key,
         });
-        const item: GetObjectOutput = await this.s3Client.send<
+        const item: GetObjectOutput = await this.sendCommand<
             GetObjectCommandInput,
             GetObjectCommandOutput
         >(command);
         const { extension, mime } = this.getFileInfoFromKey(key);
         const { completedUrl, cdnUrl } = this.buildUrls(config, key);
+        const body = item.Body ?? null;
 
         return {
             bucket: config.bucket,
@@ -497,7 +653,7 @@ export class AwsS3Service implements OnModuleInit {
             completedUrl,
             cdnUrl,
             extension,
-            data: item.Body,
+            ...(body !== null && { data: body }),
             size: item.ContentLength ?? 0,
             mime,
             access: accessibility,
@@ -532,24 +688,9 @@ export class AwsS3Service implements OnModuleInit {
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
+        // Sequential by design: a write after its checks
         if (!options.forceUpdate) {
-            const headCommand = new HeadObjectCommand({
-                Bucket: config.bucket,
-                Key: file.key,
-            });
-
-            try {
-                await this.s3Client.send<
-                    HeadObjectCommandInput,
-                    HeadObjectCommandOutput
-                >(headCommand);
-
-                throw new AwsS3ObjectExistException();
-            } catch (error: unknown) {
-                if (!(error instanceof NotFound)) {
-                    throw error;
-                }
-            }
+            await this.assertObjectAbsent(config.bucket, file.key);
         }
 
         const { extension, mime } = this.getFileInfoFromKey(file.key);
@@ -560,11 +701,12 @@ export class AwsS3Service implements OnModuleInit {
             Bucket: config.bucket,
             Key: file.key,
             Body: content,
+            ContentType: mime,
             ServerSideEncryption: 'AES256',
             ChecksumAlgorithm: 'SHA256',
         });
 
-        await this.s3Client.send<PutObjectCommandInput, PutObjectCommandOutput>(
+        await this.sendCommand<PutObjectCommandInput, PutObjectCommandOutput>(
             command
         );
 
@@ -600,7 +742,7 @@ export class AwsS3Service implements OnModuleInit {
             Key: key,
         });
 
-        await this.s3Client.send<
+        await this.sendCommand<
             DeleteObjectCommandInput,
             DeleteObjectCommandOutput
         >(command);
@@ -629,7 +771,7 @@ export class AwsS3Service implements OnModuleInit {
             Delete: { Objects: obj },
         });
 
-        await this.s3Client.send<
+        await this.sendCommand<
             DeleteObjectsCommandInput,
             DeleteObjectsCommandOutput
         >(command);
@@ -653,24 +795,26 @@ export class AwsS3Service implements OnModuleInit {
         }
 
         const config = this.getConfig(options.access);
+        const prefix = path.endsWith('/') ? path : `${path}/`;
         let continuationToken: string | null = null;
 
-        const maxIterations = 100;
         let iterations = 0;
 
         do {
-            if (iterations >= maxIterations) {
+            if (iterations >= this.deleteDirMaxIterations) {
                 throw new AwsS3IterationLimitExceededException();
             }
 
             const listCommand: ListObjectsV2Command = new ListObjectsV2Command({
                 Bucket: config.bucket,
-                Prefix: path,
-                MaxKeys: AwsS3MaxFetchItems,
-                ContinuationToken: continuationToken ?? undefined,
+                Prefix: prefix,
+                MaxKeys: this.listMaxKeys,
+                ...(continuationToken !== null && {
+                    ContinuationToken: continuationToken,
+                }),
             });
 
-            const listItems: ListObjectsV2Output = await this.s3Client.send<
+            const listItems: ListObjectsV2Output = await this.sendCommand<
                 ListObjectsV2CommandInput,
                 ListObjectsV2CommandOutput
             >(listCommand);
@@ -687,7 +831,7 @@ export class AwsS3Service implements OnModuleInit {
                         },
                     });
 
-                await this.s3Client.send<
+                await this.sendCommand<
                     DeleteObjectsCommandInput,
                     DeleteObjectsCommandOutput
                 >(deleteObjectsCommand);
@@ -721,24 +865,9 @@ export class AwsS3Service implements OnModuleInit {
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
+        // Sequential by design: a write after its checks
         if (!options.forceUpdate) {
-            const headCommand = new HeadObjectCommand({
-                Bucket: config.bucket,
-                Key: file.key,
-            });
-
-            try {
-                await this.s3Client.send<
-                    HeadObjectCommandInput,
-                    HeadObjectCommandOutput
-                >(headCommand);
-
-                throw new AwsS3ObjectExistException();
-            } catch (error: unknown) {
-                if (!(error instanceof NotFound)) {
-                    throw error;
-                }
-            }
+            await this.assertObjectAbsent(config.bucket, file.key);
         }
 
         const { extension, mime } = this.getFileInfoFromKey(file.key);
@@ -751,10 +880,9 @@ export class AwsS3Service implements OnModuleInit {
                 ContentType: mime,
                 ContentDisposition: 'inline',
                 ServerSideEncryption: 'AES256',
-                ChecksumAlgorithm: 'SHA256',
             });
 
-        const response = await this.s3Client.send<
+        const response = await this.sendCommand<
             CreateMultipartUploadCommandInput,
             CreateMultipartUploadCommandOutput
         >(multiPartCommand);
@@ -800,7 +928,7 @@ export class AwsS3Service implements OnModuleInit {
             UploadId: multipart.uploadId,
         });
 
-        const { ETag } = await this.s3Client.send<
+        const { ETag } = await this.sendCommand<
             UploadPartCommandInput,
             UploadPartCommandOutput
         >(uploadPartCommand);
@@ -849,7 +977,7 @@ export class AwsS3Service implements OnModuleInit {
                 },
             });
 
-        await this.s3Client.send<
+        await this.sendCommand<
             CompleteMultipartUploadCommandInput,
             CompleteMultipartUploadCommandOutput
         >(completeMultipartCommand);
@@ -880,7 +1008,7 @@ export class AwsS3Service implements OnModuleInit {
                 UploadId: uploadId,
             });
 
-        await this.s3Client.send<
+        await this.sendCommand<
             AbortMultipartUploadCommandInput,
             AbortMultipartUploadCommandOutput
         >(abortMultipartCommand);
@@ -907,29 +1035,13 @@ export class AwsS3Service implements OnModuleInit {
 
         const config = this.getConfig(options.access);
 
-        const headCommand = new HeadObjectCommand({
-            Bucket: config.bucket,
-            Key: key,
-        });
-
-        try {
-            await this.s3Client.send<
-                HeadObjectCommandInput,
-                HeadObjectCommandOutput
-            >(headCommand);
-        } catch (error: unknown) {
-            if (!(error instanceof NotFound)) {
-                throw error;
-            }
-        }
-
         const { extension, mime } = this.getFileInfoFromKey(key);
         const command: GetObjectCommand = new GetObjectCommand({
             Bucket: config.bucket,
             Key: key,
         });
         const expiresIn =
-            options.expiredInSeconds ?? this.presignExpiredInSeconds;
+            options.expiredInSeconds ?? this.presignExpiresInSeconds;
 
         const presignUrl = await getSignedUrl(this.s3Client, command, {
             expiresIn,
@@ -963,24 +1075,9 @@ export class AwsS3Service implements OnModuleInit {
 
         const config = this.getConfig(options.access);
 
+        // Sequential by design: a write after its checks
         if (!options.forceUpdate) {
-            const headCommand = new HeadObjectCommand({
-                Bucket: config.bucket,
-                Key: key,
-            });
-
-            try {
-                await this.s3Client.send<
-                    HeadObjectCommandInput,
-                    HeadObjectCommandOutput
-                >(headCommand);
-
-                throw new AwsS3ObjectExistException();
-            } catch (error: unknown) {
-                if (!(error instanceof NotFound)) {
-                    throw error;
-                }
-            }
+            await this.assertObjectAbsent(config.bucket, key);
         }
 
         const { extension, mime } = this.getFileInfoFromKey(key);
@@ -989,15 +1086,13 @@ export class AwsS3Service implements OnModuleInit {
             Key: key,
             ContentType: mime,
             ContentLength: size,
-            ServerSideEncryption: 'AES256',
-            ChecksumAlgorithm: 'SHA256',
-            ContentDisposition: 'inline',
         });
         const expiresIn =
-            options.expiredInSeconds ?? this.presignExpiredInSeconds;
+            options.expiredInSeconds ?? this.presignExpiresInSeconds;
 
         const presignUrl = await getSignedUrl(this.s3Client, command, {
             expiresIn,
+            signableHeaders: new Set(['content-type']),
         });
 
         return {
@@ -1037,7 +1132,7 @@ export class AwsS3Service implements OnModuleInit {
 
         const { extension, mime } = this.getFileInfoFromKey(key);
         const expiresIn =
-            options.expiredInSeconds ?? this.presignExpiredInSeconds;
+            options.expiredInSeconds ?? this.presignExpiresInSeconds;
         const presignUrl = await getSignedUrl(
             this.s3Client,
             uploadPartCommand,
@@ -1127,24 +1222,14 @@ export class AwsS3Service implements OnModuleInit {
             throw new AwsS3KeyInvalidException();
         }
 
-        const promises: Promise<IAwsS3>[] = [];
-
-        const accessibility = options.access;
-        for (const source of sources) {
-            const copiedItem = this.copyItemInitialized(source, destination, {
-                accessTo: accessibility,
-                accessFrom: source.access,
-            });
-            promises.push(copiedItem);
-        }
-
-        const copiedItems = await Promise.allSettled(promises);
-        return copiedItems
-            .filter(
-                (item): item is PromiseFulfilledResult<IAwsS3> =>
-                    item.status === 'fulfilled'
+        return Promise.all(
+            sources.map(source =>
+                this.copyItemInitialized(source, destination, {
+                    accessTo: options.access,
+                    accessFrom: source.access,
+                })
             )
-            .map(item => item.value);
+        );
     }
 
     async settingBucketExpiredObjectLifecycle(
@@ -1174,17 +1259,27 @@ export class AwsS3Service implements OnModuleInit {
                             },
                             AbortIncompleteMultipartUpload: {
                                 DaysAfterInitiation:
-                                    this.multipartExpiredInDays,
+                                    this.multipartExpiresInDays,
                             },
                             Expiration: {
                                 ExpiredObjectDeleteMarker: true,
+                            },
+                        },
+                        {
+                            ID: 'delete-temporary',
+                            Status: ExpirationStatus.Enabled,
+                            Filter: {
+                                Prefix: `${this.temporaryPath}/`,
+                            },
+                            Expiration: {
+                                Days: this.temporaryExpiresInDays,
                             },
                         },
                     ],
                 },
             });
 
-        await this.s3Client.send<
+        await this.sendCommand<
             PutBucketLifecycleConfigurationCommandInput,
             PutBucketLifecycleConfigurationCommandOutput
         >(command);
@@ -1221,7 +1316,7 @@ export class AwsS3Service implements OnModuleInit {
                         Sid: 'IAMUserFullAccess',
                         Effect: 'Allow',
                         Principal: {
-                            AWS: this.iamArn,
+                            AWS: this.iamPrincipalArn,
                         },
                         Action: 's3:*',
                         Resource: resources,
@@ -1235,7 +1330,7 @@ export class AwsS3Service implements OnModuleInit {
                 Policy: JSON.stringify(bucketPolicy),
             });
 
-            await this.s3Client.send<
+            await this.sendCommand<
                 PutBucketPolicyCommandInput,
                 PutBucketPolicyCommandOutput
             >(command);
@@ -1245,7 +1340,7 @@ export class AwsS3Service implements OnModuleInit {
                     Bucket: config.bucket,
                 });
 
-            await this.s3Client.send<
+            await this.sendCommand<
                 DeleteBucketPolicyCommandInput,
                 DeleteBucketPolicyCommandOutput
             >(command);
@@ -1283,14 +1378,10 @@ export class AwsS3Service implements OnModuleInit {
                             MaxAgeSeconds: this.corsMaxAgeLongInSeconds,
                         },
                         {
-                            AllowedOrigins: this.corsAllowedOrigin,
+                            AllowedOrigins: this.allowedOrigins,
                             AllowedMethods: ['PUT', 'POST', 'DELETE'],
                             AllowedHeaders: ['*'],
-                            ExposeHeaders: [
-                                'ETag',
-                                'Content-Length',
-                                'x-amz-version-id',
-                            ],
+                            ExposeHeaders: ['ETag', 'Content-Length'],
                             MaxAgeSeconds: this.corsMaxAgeShortInSeconds,
                         },
                     ],
@@ -1302,7 +1393,7 @@ export class AwsS3Service implements OnModuleInit {
                 CORSConfiguration: {
                     CORSRules: [
                         {
-                            AllowedOrigins: this.corsAllowedOrigin,
+                            AllowedOrigins: this.allowedOrigins,
                             AllowedMethods: [
                                 'GET',
                                 'HEAD',
@@ -1321,8 +1412,6 @@ export class AwsS3Service implements OnModuleInit {
                                 'x-amz-server-side-encryption',
                                 'x-amz-request-id',
                                 'x-amz-id-2',
-                                'x-amz-version-id',
-                                'x-amz-delete-marker',
                             ],
                             MaxAgeSeconds: this.corsMaxAgeShortInSeconds,
                         },
@@ -1331,7 +1420,7 @@ export class AwsS3Service implements OnModuleInit {
             });
         }
 
-        await this.s3Client.send<
+        await this.sendCommand<
             PutBucketCorsCommandInput,
             PutBucketCorsCommandOutput
         >(command);
@@ -1365,7 +1454,7 @@ export class AwsS3Service implements OnModuleInit {
                 },
             });
 
-        await this.s3Client.send<
+        await this.sendCommand<
             PutBucketOwnershipControlsCommandInput,
             PutBucketOwnershipControlsCommandOutput
         >(command);
@@ -1409,7 +1498,7 @@ export class AwsS3Service implements OnModuleInit {
             });
         }
 
-        await this.s3Client.send<
+        await this.sendCommand<
             PutPublicAccessBlockCommandInput,
             PutPublicAccessBlockCommandOutput
         >(command);

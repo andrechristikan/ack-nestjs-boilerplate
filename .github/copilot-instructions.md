@@ -1,60 +1,60 @@
 # GitHub Copilot instructions
 
-`AGENTS.md` at the repository root is the shared digest; this file adds what an inline
-suggestion needs beyond it. When this file and a rule in `.claude/rules/` disagree, the rule wins.
+Where this file and a `.claude/rules/` rule differ, the rule wins.
 
 ## Route decorator order
 
-NestJS evaluates stacked decorators bottom-up: the decorator nearest the method runs first.
-Keep this order and omit the lines a route does not need. Rule: `.claude/rules/http.md`.
+The decorator nearest the method runs first. Keep this order, skipping what a route lacks. Rule: `.claude/rules/guards.md`.
 
 ```typescript
-@Doc({ summary: '…' })                 // 1.  OpenAPI operation
+@Doc({ summary: '…' })                 // 1.  OpenAPI operation + error kit
 @Response('example.action')            // 2.  @Response / @ResponsePagination / @ResponseFile
-@TermPolicyAcceptanceProtected(...)    // 3.  Term policy
-@PolicyProtected({...})                // 4.  CASL policy
-@RoleProtected(...)                    // 5.  Role
-@ProjectMemberProtected()              // 6.  Project membership
-@ProjectProtected()                    // 7.  Project exists
-@WorkspaceMemberProtected(...)         // 8.  Workspace membership
-@WorkspaceProtected()                  // 9.  Workspace exists
-@UserProtected()                       // 10. User status
-@FeatureFlagProtected(...)             // 11. Feature flag
-@AuthJwtAccessProtected()              // 12. JWT (access or refresh)
-@ApiKeyProtected()                     // 13. API key
-@HttpCode(HttpStatus.OK)               // 14. HTTP status, only on @Post
-@Get('/endpoint')                      // 15. HTTP method, last
+@Header(name, value)                   // 3.  Static response header
+@TermPolicyAcceptanceProtected(...)    // 4.  Term policy
+@PolicyProtected({...})                // 5.  CASL policy, admin routes
+@RoleProtected(...)                    // 6.  Role, admin routes
+@ProjectProtected(...)                 // 7.  Project and the caller's member; pass roles to gate by role
+@WorkspaceProtected(...)               // 8.  Workspace and the caller's member; pass roles to gate by role
+@UserProtected()                       // 9.  User status
+@FeatureFlagProtected(...)             // 10. Feature flag; reads RequestActorStoreKey, so above JWT
+@RequestThrottleProtected({ user: true }) // 11. Per-user throttle; runs after JWT
+@AuthJwtAccessProtected()              // 12. JWT; a social login guard sits above 10
+@ApiKeyProtected()                     // 13. API key; @ApiKeySystemProtected() on every system route
+@FileUploadSingle() @RequestTimeout(RequestUploadTimeout) // 14. Upload routes: multipart interceptor, then timeout
+@HttpCode(HttpStatus.OK)               // 15. @Post only
+@Get('/endpoint')                      // 16. HTTP method, last
 ```
 
-`@RequestThrottle(...)` mounts an interceptor and sits outside this order. An admin-scope controller carries no `@Workspace*Protected` or `@Project*Protected` decorator.
+`@RequestThrottleProtected` takes `{ user: true, route? }` on a JWT route and `{ route }` only on `public` and `system`. A `@Post` that creates a row keeps 201. An admin-scope controller carries no `Workspace*` or `Project*` guard. An endpoint body is `return this.<module>[<Concern>]<Action>UseCase.execute(...);`: the use case builds every envelope, `{}` included.
 
 ## DTOs are zod
 
-A `*.dto.ts` file exports one schema const and its inferred type: `export const XRequestSchema
-= z.strictObject({ ... })` and `export type XRequestDto = z.infer<typeof XRequestSchema>`. A
-request schema is `z.strictObject`; a response schema is `z.object`. No hand-written interface
-beside a schema; no class DTO. Folders: `dtos/request/`, `dtos/response/`. Rule: `.claude/rules/dto.md`.
+A `*.dto.ts` file exports one schema const and its type: `export const XRequestSchema = z.strictObject({ ... })`, `export type XRequestDto = z.infer<typeof XRequestSchema>`. A response schema is `z.object`. Rule: `.claude/rules/dto.md`.
 
-## A `this.` call lands in a `const` first
+## Concurrency
 
-A call rooted at `this` (`this.x()`, `this.dep.x()`, awaited or not) is assigned to a `const`
-before its value is used; a ternary branch that needs one becomes `if` / `else`. Independent
-async calls each land in a `const`, then run in one `Promise.all` or `Promise.allSettled`; a
-sequential one carries a comment naming why. Rule: `.claude/rules/code-style.md`.
+Independent calls run concurrently in `Promise.all([...])` or `Promise.allSettled([...])`, statements on one `tx` included. Rule: `.claude/rules/concurrency.md`.
 
 ## Imports
 
-Alias imports only, from `tsconfig.json` `paths`: `@app/*`, `@common/*`, `@configs/*`, `@modules/*`, `@router/*`,
-`@migration/*`, `@queues/*`, `@test/*`, `@generated/*`, `@main`, `@migration`, `@instrument`, `@swagger`,
-`@configure`. A class Nest injects is a value import, not `import type`.
+A class Nest injects is a value import, not `import type`. Rule: `.claude/rules/code-style.md`.
 
 ## Tests
 
-A spec mirrors its subject's `src/` path under `test/unit/`, `test/integration/`, or `test/e2e/`; an e2e flow
-across several routes is `test/e2e/flows/<module>.<flow>.spec.ts`. `pnpm test user` filters unit specs, and
-`pnpm test:integration` and `pnpm test:e2e` need Docker. A spec declares no function; an arrow is only a direct
-argument to a Vitest API; reused logic is a helper. Rule: `.claude/rules/testing.md`.
+Behavior is built test-first; a spec mirrors its subject's `src/` path under `test/unit/`. Rule: `.claude/rules/testing.md`.
 
-## Prisma schema
+## Errors
 
-Edit `prisma/schema.prisma`; do not apply it. The commands that apply it are the owner's (`AGENTS.md`).
+A request failure extends `AppBaseException`, a job failure `QueueException`, anything else `AppUnknownException`; a caught error is wrapped, never swallowed. Rule: `.claude/rules/exceptions.md`.
+
+## Hard rules
+
+From `.claude/rules/discipline.md`, which outranks every other rule:
+
+- A flow whose writes span more than one table or include an outbox row commits them in one transaction (one per chunk of a paging job) its use case opens; services and repositories join through `*InTx` methods.
+- Validation fails fast, before the transaction opens; the write still carries its guard.
+- A side effect is an outbox row written in the causing action's transaction, enqueued after the commit through the owning module's queue class; a scheduler job has no row.
+- A service injects no other module's util or same-level service; a use case sequences them.
+- A result is one statement, never a first query whose rows drive a second.
+- A row a guard loaded comes from its context, whole, never read again.
+- Every instance is interchangeable: shared state lives in MongoDB or Redis, never in process memory or on local disk; a recurring job is a BullMQ job scheduler.

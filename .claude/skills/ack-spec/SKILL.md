@@ -1,141 +1,79 @@
 ---
 name: ack-spec
 description: >-
-  Creates or repairs unit, integration, or e2e tests for code that exists through tester:
-  unit to 100% coverage per file, integration and e2e on Testcontainers. A confirmed
-  no-flow bug goes to coder test-first; a flow change or a decision is handed back or
-  logged in the sweep. Use for a failing suite, a coverage gap, or orphan specs. Not for
-  new behaviour (ack-plan).
+    Creates or repairs unit specs for code that exists, to 100% coverage per file; the code on disk wins and src/ is not changed. Integration is held. Use for a coverage gap, a spec the code moved away from, or orphan specs. Not for new behavior (ack-design), a red spec whose cause is unknown (ack-quick), or a src/ fix.
+blurb: 'unit specs to 100% for existing code; the code wins'
 disable-model-invocation: true
 context: fork
-argument-hint: "<module or path filter, or the failing suite> [unit|integration|e2e]"
+agent: tester
+argument-hint: '<module or path filter, or the failing suite>'
 ---
 
-!`git status --short`
-!`git diff --name-only HEAD`
+!`git status --short` !`git diff --name-only HEAD`
 
 # ack-spec
 
-You orchestrate. `tester` writes `test/`; `coder` writes a confirmed no-flow repair,
-test-first. On the coverage path the code wins: a spec asserts what `src/` does. If a
-`superpowers:*` skill is not installed, stop and say
-`claude plugin install superpowers@claude-plugins-official`.
+Scope: $ARGUMENTS
+
+You are `tester`, running in a fork. The code on disk is the specification: a spec asserts what `src/` does. A defect in `src/` is logged, not fixed.
 
 ## 1. Scope
 
-Run the suite for the named scope and kind and read the failure; the scope is a Vitest
-path filter. Clear the cache before believing a coverage gap.
-
-```bash
-pnpm test <scope>               # unit
-pnpm test:integration <scope>   # integration, Docker daemon running
-pnpm test:e2e <scope>           # e2e, Docker daemon running
-pnpm exec vitest --clearCache
-```
-
-Kind: `unit` continues. `integration` or `e2e` first checks `docker info` exits 0, then
-that the type's global-setup and setup files start every engine and fake the subject needs
-(`.claude/rules/testing.md`, Integration and e2e). A stopped daemon, or an engine the setup
-does not start, is a hand-back naming what is missing.
-
-## 2. Classify
-
-Every defect the run surfaces, and every defect `tester` hands back, is classified before
-anyone writes:
-
-| Class | Meaning | Route |
-|---|---|---|
-| spec wrong | the code moved and the spec was left behind, or the spec asserts a wish | `tester` |
-| no-flow bug | confirmed defect; contract, guard stack, status code, and call order stay | `coder`, test-first |
-| flow or decision | route, DTO, status code, guard, who may do what, or when; or two readings | hand back the question, or a sweep row |
-
-A pinned no-flow bug (files, cause at `file:line`, the change) goes straight to `coder`.
-A flow change is `/ack-plan`.
-
-## 3. Repair, through `coder`
-
-Dispatch one `coder` per pinned no-flow bug: files, cause at `file:line`, the change,
-`Scope` limited to those files and their `test/` mirrors, rules by path
-(`.claude/rules/testing.md` plus the scoped rule the file matches), the working-tree line
-and the no-questions line from `../ack-build/references/dispatch.md`. Acceptance: the red
-spec quoted, then `pnpm typecheck` and `pnpm test <module>` green.
-
-## 4. Cover, through `tester`
-
-Dispatch `tester`:
-
-```
-Agent: tester
-Scope: <src paths in scope and their test/ mirrors>
-Kind: unit | integration | e2e
-Bar: unit, 100% statements, branches, functions, and lines on every file in scope;
-  integration and e2e, every subject in scope asserted the way testing.md sets
-Source of truth: the code as it is on disk, including repairs this run landed
-Mode: cover | repair | relocate only (move green specs, no new assertion)
-Rules to read: .claude/rules/testing.md, plus the scoped rule each subject matches
-Report: specs written or repaired; per-file coverage rows; every line that cannot be
-  covered without changing src/, with file:line and why; defects noticed, each with
-  file:line, unfixed.
-```
-
-Add the working-tree line and the no-questions line from
-`../ack-build/references/dispatch.md`. `tester` does not edit `src/`.
-
-## 5. Reach 100%
-
-Re-run the scope, then, for unit, run the full coverage suite; this is the only skill that
-does:
+The scope is a Vitest path filter. Run it and read the failures. Clear the cache before believing a coverage gap.
 
 ```bash
 pnpm test <scope>
-pnpm test:cov
+pnpm exec vitest --clearCache
 ```
 
-Read the per-file rows, not the exit code (`references/sweep-log.md`, Coverage reading).
-A file in scope still short of 100 is another `tester` dispatch. The one thing that stops
-the loop is a line that cannot be covered without changing `src/`: classify it in step 2.
-Excluded paths (`vitest.config.ts` `coverage.exclude`) are not a gap here.
+## 2. Classify
 
-## 6. Review, through `reviewer`
+Classify every failure and every gap before writing:
 
-Dispatch `reviewer` at `Depth: task` (template `../ack-build/references/dispatch.md`,
-Reviewer). Requirement: the `tester` dispatch brief. Scope: every `test/` file this run
-wrote or repaired, plus every `src/` file a `coder` repair touched. `Rules to read:
-.claude/rules/testing.md` plus the scoped rule each subject matches.
+| Class | Meaning | What you do |
+| --- | --- | --- |
+| spec wrong | the code moved and the spec stayed, or the spec asserts a wish | repair the spec to what `src/` does |
+| gap | behavior in `src/` with no spec | write the spec |
+| orphan | a green spec whose subject moved | move it to mirror the subject, add no assertion |
+| defect | `src/` is wrong: a contract, a guard, a status code, a call order | keep the spec green against current behavior; open a sweep row |
+| cause unknown | a red spec that is neither stale nor a known defect | hand back the symptom and name `/ack-quick` |
 
-Every finding passes `superpowers:receiving-code-review` here: open the file, confirm or
-reject with a reason. A confirmed finding on a spec goes to `tester` in one repair
-dispatch; a confirmed finding on a repair goes to `coder` in one fix dispatch; then one
-scoped re-review. Rejected findings and what stays open are lines in the hand-back.
+## 3. Cover
 
-## 7. Sweep log
+1. Read the subject file completely before writing a line. Sibling specs are the style guide.
+2. Write or repair the specs. Run the narrowest filter, then the module.
 
-`generated/docs/report-src-sweep.md` is additive. Append one open row per flow or decision
-finding, under its heading; at the end of every run re-read every row against `src/` and
-mark gone defects SOLVED (`references/sweep-log.md`). Do not delete a row.
+## 4. Reach 100%
 
-## 8. Verify
+```bash
+pnpm test <scope>
+pnpm test:cov <scope>
+```
 
-Invoke `superpowers:verification-before-completion`. Report the coverage totals with the
-command that produced them, every spec run with its filter, and the reviewer's findings
-with their states.
+- Read the per-file rows, not the exit code (`references/sweep-log.md`, Coverage reading).
+- A file in scope short of 100 gets another pass.
+- A line no input can reach without changing `src/` is a sweep row.
+- Paths under `coverage.exclude` in `vitest.config.ts` are not a gap.
+
+## 5. Sweep log
+
+`generated/report-src-sweep.md` holds open defects only.
+
+- Append one row per defect or unreachable line, under its heading (`references/example-sweep-row.md`).
+- At the end of the run, re-read every row against `src/` and delete each row whose defect is gone (`references/sweep-log.md`).
 
 ## Boundaries
 
-Do not write a spec or a repair yourself; dispatch. Do not delete, `.skip`, or weaken a
-spec, lower a threshold, extend the exclude list, or add an ignore comment. Do not run the
-owner's DB and seed commands (`db:migrate`, `migration:*`, `db:studio`, `mongosh`,
-`redis-cli`); the reset and seeding inside the integration and e2e test helpers are part of
-the suites and run with them. No boot. Commits go through `ask`; propose the subject only.
+- No owner database command, no boot, no commit; the limits on `src/` and on specs: `.claude/agents/tester.md`, Not this agent.
 
 ## Hand back
 
-Specs written or repaired by file; every no-flow bug fixed (file, line, change); every flow
-or decision handed back or logged; per-file coverage with the command; files at 100 and
-files short with the reason; sweep rows opened and rows marked SOLVED; a missing engine or
-fake when the kind was integration or e2e; every reviewer finding and its state (fixed, rejected
-with the reason, open); one line per thing noticed outside the scope.
+- Specs written, repaired, or moved, by file.
+- Per-file coverage rows with the command that produced them; files at 100 and files short with the lines and why.
+- Sweep rows opened and rows deleted.
+- Each red spec whose cause is unknown, with its failing line.
+- One line per thing noticed outside the scope.
 
 ## Next
 
-`/ack-plan` for a flow change the owner approved.
+`/ack-quick` for a red spec whose cause is unknown, or for a sweep row the owner wants fixed: finds the root cause, fixes it test-first, and reviews the fix. `/ack-design` when the fix changes a flow: settles the change into a spec.
