@@ -18,7 +18,7 @@ This page explains how the bundled HashiCorp Vault setup works, for a developer 
 ## Related Documents
 
 - [Vault Guide][ref-doc-guide-vault]: the steps that run the containers and helpers described here
-- [Production][ref-doc-production-vault]: what a deployment prepares to reach Vault from other hosts
+- [Vault Guide][ref-doc-guide-vault-network]: what a deployment prepares to reach Vault from other hosts
 - [Configuration][ref-doc-concept-configuration]: how the application reads the env file that `pnpm vault:pull` writes
 - [Configuration Reference][ref-doc-reference-configuration]: the keys of the env file Vault stores
 
@@ -80,11 +80,11 @@ Both helpers run from the repository root on the host Vault runs on. Each takes 
     - It flattens the secret to `KEY=value` lines with Node and writes a temporary file first, then moves it into place, so a failed read never truncates an existing file. The file is mode 600.
 - Both helpers call `docker compose --env-file .env.docker -f ci/docker-compose.yml --profile vault exec -T vault ...` and reach Vault on the container's loopback, `VAULT_ADDR_INTERNAL`, default `http://127.0.0.1:8200`.
 
-The unseal key, the root token, and the AppRole credentials stay in `generated/vault/` on the Vault host, which holds them next to the data. What a deployment prepares to reach Vault from other hosts: [Vault as a network service][ref-doc-production-vault].
+The unseal key, the root token, and the AppRole credentials stay in `generated/vault/` on the Vault host, which holds them next to the data. What a deployment prepares to reach Vault from other hosts: [Vault as a network service][ref-doc-guide-vault-network].
 
 <!-- REFERENCES -->
 
 [ref-doc-guide-vault]: ../guides/vault.md
-[ref-doc-production-vault]: ../production.md#vault-as-a-network-service
+[ref-doc-guide-vault-network]: ../guides/vault.md#vault-as-a-network-service
 [ref-doc-concept-configuration]: configuration.md
 [ref-doc-reference-configuration]: ../reference/configuration.md

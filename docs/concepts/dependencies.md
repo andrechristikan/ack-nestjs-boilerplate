@@ -20,7 +20,7 @@ This page explains how the application treats the services it depends on, for a 
 
 - [Configuration][ref-doc-concept-configuration]: how the keys of each dependency are validated
 - [Configuration Reference][ref-doc-reference-configuration]: the keys, and the integration triggers
-- [Production][ref-doc-production]: hosted MongoDB and Redis, TLS between hosts, and cloud setup
+- [Production][ref-doc-production]: the Docker and Docker Compose ways, and cloud setup
 - [Hosted Dependencies][ref-doc-guide-hosted-dependencies]: running the host application against hosted MongoDB and Redis
 - [Status Codes][ref-doc-status-codes]: the numeric code of each exception named here
 - [Cache][ref-doc-concept-cache]: the cache Redis client and its entries

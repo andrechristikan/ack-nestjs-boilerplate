@@ -31,7 +31,7 @@ This page lists the sensitive data of the application and the protection each le
 - [Activity Log][ref-doc-concept-activity-log]: the request log of an entry and its masking
 - [Database Reference][ref-doc-reference-database]: the models that hold these data
 - [Field Access Reference][ref-doc-reference-field-access]: which audience reads each field of the data listed here
-- [Production][ref-doc-production-keys]: where the secrets live and the TLS between hosts that Transit relies on
+- [Production][ref-doc-production-keys]: where the secrets live
 
 ## Levels
 
@@ -186,7 +186,7 @@ Three tokens leave the application encoded and carry data: the access token, the
 
 ## Transit
 
-TLS between hosts is a deployment setting: [TLS between hosts][ref-doc-production-tls].
+TLS on client traffic and on the dependency connections is a deployment setting: [TLS Guide][ref-doc-guide-tls].
 
 <!-- REFERENCES -->
 
@@ -214,7 +214,7 @@ TLS between hosts is a deployment setting: [TLS between hosts][ref-doc-productio
 [ref-doc-reference-database]: database.md
 [ref-doc-reference-field-access]: field-access.md
 [ref-doc-reference-field-access-activity-log]: field-access.md#activity-log-entry
-[ref-doc-production-tls]: ../production.md#tls-between-hosts
+[ref-doc-guide-tls]: ../guides/tls.md
 [ref-doc-production-observability]: ../production.md#observability
 [ref-doc-reference-field-access-session]: field-access.md#session
 [ref-doc-production-keys]: ../production.md#keys-and-secrets

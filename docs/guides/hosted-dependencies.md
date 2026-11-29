@@ -83,7 +83,7 @@ This guide shows how to run the application locally without Docker, against host
 ## Related tasks
 
 - [Run the local Docker stack][ref-doc-installation]: the tutorial that is the alternative to this guide.
-- [Deploy against existing dependencies][ref-doc-production-path-1]: the same services on a deployed host.
+- [Deploy against existing dependencies][ref-doc-production-own-dependencies]: the same services on a deployed host.
 
 <!-- REFERENCES -->
 
@@ -94,4 +94,4 @@ This guide shows how to run the application locally without Docker, against host
 [ref-doc-dependencies-health]: ../concepts/dependencies.md#health-checks
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-production]: ../production.md
-[ref-doc-production-path-1]: ../production.md#path-1-existing-dependencies
+[ref-doc-production-own-dependencies]: ../production.md#docker

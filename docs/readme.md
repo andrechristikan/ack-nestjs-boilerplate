@@ -60,7 +60,8 @@ This page indexes every documentation page, for a reader who looks for the page 
 ## Guides
 
 - [Hosted Dependencies][ref-doc-guide-hosted-dependencies]: run the application against hosted MongoDB and Redis
-- [Vault][ref-doc-guide-vault]: start Vault, push, pull, and reset
+- [Vault][ref-doc-guide-vault]: start Vault, push, pull, reset, and prepare Vault as a network service
+- [TLS][ref-doc-guide-tls]: put TLS in front of the application, on the dependency connections, and on a Compose host's dependencies for a local client
 - [Module][ref-doc-guide-module]: add a feature module
 - [Seed][ref-doc-guide-seed]: push the schema, run, add, and remove seeds
 - [Queue][ref-doc-guide-queue]: add a queue, a processor, and an outbox effect
@@ -103,7 +104,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 
 ## Production
 
-- [Production][ref-doc-production]: topology, keys, the image, release paths, TLS, Vault as a network service, cloud setup, and checks
+- [Production][ref-doc-production]: topology, keys, the image, the Docker and Docker Compose ways, CI/CD, production recommendations, cloud setup, and checks
 
 ## Contributors
 
@@ -140,6 +141,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 [ref-doc-concept-analytic]: concepts/analytic.md
 [ref-doc-guide-hosted-dependencies]: guides/hosted-dependencies.md
 [ref-doc-guide-vault]: guides/vault.md
+[ref-doc-guide-tls]: guides/tls.md
 [ref-doc-guide-module]: guides/module.md
 [ref-doc-guide-seed]: guides/seed.md
 [ref-doc-guide-queue]: guides/queue.md
