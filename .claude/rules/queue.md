@@ -24,7 +24,7 @@ BullMQ runs on two clients `RedisModule.forRoot()` owns on `redis.queue.url` (`c
 
 A side effect is an outbox effect (`effects.md`). Its queue class builds it; after the commit, the outbox dispatch enqueues it through that class (`outbox.md`, Dispatch).
 
-- A recurring job (`expireStaleInvites`, `cleanupStaleTokens`, `OutboxQueue`'s `sweep` and `scrubExpired`) is an `IQueueScheduler` entry in its queue class's `schedulers()`: id, repeat options, and job template. `QueueBase.onModuleInit` upserts the declared ones, then removes every other scheduler of the queue, one log line per removal; a rejection fails the boot.
+- A recurring job (`expireStaleInvites`, `cleanupStaleTokens`, `OutboxQueue`'s `sweep` and `scrubExpired`) is an `IQueueScheduler` entry in its queue class's `schedulers()`: id, repeat options, and job template. `QueueBase.onModuleInit` upserts only a declared scheduler that is missing, has changed, or holds no pending run; then removes every other scheduler of the queue, one log line per removal; a rejection fails the boot.
 - A sweep whose cutoff is now-relative (`expireStaleInvites`, `cleanupStaleTokens`) is live by design.
 - The `user` module runs two queues: `user` (`deletePhoto`, `importByAdmin`, `exportByAdmin`, `deleteSelf`) and `userAuth`, whose `UserAuthQueue` declares `purgeExpired`, processed by `UserAuthProcessor` and named in `EnumUserAuthProcess`, so the purge never waits behind a long `user` job.
 - Each module purges its own expiring rows with a daily `purgeExpired` job on its own queue (`<namespace>.purgeExpiredCron`): its process use case calls its services' `purgeExpired`, one per expiring model, a module with no queue gains one; never a delete on issue or consume (`AuthSocialNonce` aside, `login.md`).

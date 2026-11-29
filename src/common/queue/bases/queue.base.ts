@@ -1,7 +1,9 @@
 import { Logger } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
-import type { Queue } from 'bullmq';
+import { isDeepStrictEqual } from 'node:util';
+import type { JobSchedulerJson, Queue } from 'bullmq';
 import type { IOutboxDispatchRow } from '@common/outbox/interfaces/outbox.interface';
+import { QueuePendingRunStates } from '@common/queue/constants/queue.constant';
 import { EnumQueueJobState } from '@common/queue/enums/queue.enum';
 import type {
     IQueueJobState,
@@ -23,17 +25,76 @@ export abstract class QueueBase implements OnModuleInit {
         this.logger.warn(error, 'Queue error');
     }
 
+    private async upsertWhenStale(scheduler: IQueueScheduler): Promise<void> {
+        const upToDate = await this.isUpToDate(scheduler);
+        if (upToDate) {
+            return;
+        }
+
+        await this.queue.upsertJobScheduler(
+            scheduler.id,
+            scheduler.repeat,
+            scheduler.template
+        );
+    }
+
+    private async isUpToDate(scheduler: IQueueScheduler): Promise<boolean> {
+        const found = await this.queue.getJobScheduler(scheduler.id);
+        const held = found ?? null;
+        if (held === null) {
+            return false;
+        }
+
+        const matches = this.matchesDeclaration(held, scheduler);
+        if (!matches) {
+            return false;
+        }
+
+        return this.hasPendingRun(held);
+    }
+
+    private matchesDeclaration(
+        held: JobSchedulerJson,
+        { repeat, template }: IQueueScheduler
+    ): boolean {
+        return (
+            held.name === template.name &&
+            (held.pattern ?? null) === (repeat.pattern ?? null) &&
+            (held.every ?? null) === (repeat.every ?? null) &&
+            (held.tz ?? null) === (repeat.tz ?? null) &&
+            isDeepStrictEqual(held.template?.data ?? {}, template.data) &&
+            isDeepStrictEqual(held.template?.opts ?? {}, {
+                ...this.queue.defaultJobOptions,
+                ...template.opts,
+            })
+        );
+    }
+
+    private async hasPendingRun({
+        key,
+        next,
+    }: JobSchedulerJson): Promise<boolean> {
+        const nextMillis = next ?? null;
+        if (nextMillis === null) {
+            return false;
+        }
+
+        const state = await this.queue.getJobState(
+            `repeat:${key}:${nextMillis}`
+        );
+
+        return QueuePendingRunStates.has(state);
+    }
+
     protected schedulers(): IQueueScheduler[] {
         return [];
     }
 
-    /** Upserts the declared schedulers and removes every other scheduler of the queue. */
+    /** Upserts a declared scheduler only when it is missing, differs from its declaration, or holds no pending run, then removes every other scheduler of the queue. */
     async onModuleInit(): Promise<void> {
         const schedulers = this.schedulers();
         await Promise.all(
-            schedulers.map(({ id, repeat, template }) =>
-                this.queue.upsertJobScheduler(id, repeat, template)
-            )
+            schedulers.map(scheduler => this.upsertWhenStale(scheduler))
         );
 
         const held = await this.queue.getJobSchedulers();

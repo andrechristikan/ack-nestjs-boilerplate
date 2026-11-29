@@ -103,13 +103,19 @@ Rule: `effects.md`, Effects and Writing; `outbox.md`, Dispatch; `layering.md`, R
 - A kit function taking the queue name and returning `<name>QueueClass` as the queue class's token: a function assembling a string where the queue name is already a constant.
 - One token constant per queue: the outbox then needs a map from queue name to token, and the kit would know every feature.
 
-### Boot reconciles each queue's job schedulers against the list its queue class declares, in `QueueBase`
+### Boot reconciles each queue's declared job schedulers in `QueueBase` and upserts only a missing, changed, or stalled one
 
 Rule: `queue.md`, Enqueuing.
 
 - Removal in `AnalyticQueue` alone: the four other queue classes with recurring jobs keep a renamed or deleted scheduler firing.
 - A manual `redis-cli` cleanup per environment: every later rename needs it again, and the job fails on each tick until someone runs it.
 - A `schedule([...])` helper each queue class calls from its own `onModuleInit`: a queue whose last scheduler is deleted calls it no more and never reconciles.
+- Upserting every declared scheduler on every boot: `Queue.upsertJobScheduler` passes `override: true`, recomputes the next run from the clock, and replaces the pending one, so a run promoted early leaves a finished job on its slot and BullMQ refuses the boot until that slot passes.
+- Skipping every scheduler that already exists: a changed cron or timezone never applies, and a pending run removed in BullBoard never comes back, since only the worker creates the next one.
+- Walking forward over occupied slots in `QueueBase`: it re-derives the cron slots BullMQ computes and reads up to 32 jobs per scheduler on every boot, where an unchanged scheduler left alone advances from the slot it ran.
+- `removeOnComplete: true` on the scheduler templates: recurring runs lose their history in BullBoard, and a failed promoted run that `removeOnFail` keeps still collides.
+- Removing the finished job on the first slot, then upserting: that slot runs a second time, and an occupied later slot still leaves the scheduler with no next run.
+- Catching and logging the collision: the scheduler keeps no next run, and a rejection no longer fails the boot.
 
 ### The outbox key is unique per queue and process
 

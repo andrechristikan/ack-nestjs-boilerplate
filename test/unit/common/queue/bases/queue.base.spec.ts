@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import type { Job, Queue, QueueListener } from 'bullmq';
+import type { Job, JobSchedulerJson, Queue, QueueListener } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { QueueBase } from '@common/queue/bases/queue.base';
@@ -15,7 +15,10 @@ import {
 } from '@test/unit/helpers/test.unit.queue.helper';
 
 describe('QueueBase', () => {
-    const queue: MockProxy<Queue> = mock<Queue>({ name: 'test-queue' });
+    const queue: MockProxy<Queue> = mock<Queue>({
+        name: 'test-queue',
+        defaultJobOptions: { attempts: 3 },
+    });
     const alpha: IQueueScheduler = {
         id: 'alpha',
         repeat: { pattern: '0 * * * *' },
@@ -25,6 +28,20 @@ describe('QueueBase', () => {
         id: 'beta',
         repeat: { every: 1000 },
         template: { name: 'betaJob', data: {}, opts: {} },
+    };
+    const storedAlpha: JobSchedulerJson = {
+        key: 'alpha',
+        name: 'alphaJob',
+        pattern: '0 * * * *',
+        next: 1000,
+        template: { data: { a: 1 }, opts: { attempts: 3, priority: 1 } },
+    };
+    const storedBeta: JobSchedulerJson = {
+        key: 'beta',
+        name: 'betaJob',
+        every: 1000,
+        next: 2000,
+        template: { opts: { attempts: 3 } },
     };
     let errorListener: QueueListener['error'] | null = null;
     let subject: QueueBase;
@@ -68,7 +85,8 @@ describe('QueueBase', () => {
     });
 
     describe('onModuleInit', () => {
-        it('upserts each declared scheduler with its id, repeat, and template', async () => {
+        it('upserts each declared scheduler with its id, repeat, and template when the queue holds none', async () => {
+            queue.getJobScheduler.mockResolvedValue(undefined);
             queue.getJobSchedulers.mockResolvedValue([]);
 
             await buildSchedulingQueue(queue, [alpha, beta]).onModuleInit();
@@ -84,6 +102,178 @@ describe('QueueBase', () => {
                 beta.repeat,
                 beta.template
             );
+        });
+
+        it('leaves a declared scheduler alone when its stored copy matches and its pending run is delayed', async () => {
+            queue.getJobScheduler.mockImplementation(async id =>
+                id === 'alpha' ? storedAlpha : storedBeta
+            );
+            queue.getJobState.mockResolvedValue('delayed');
+            queue.getJobSchedulers.mockResolvedValue([storedAlpha, storedBeta]);
+
+            await buildSchedulingQueue(queue, [alpha, beta]).onModuleInit();
+
+            expect(queue.getJobState).toHaveBeenCalledWith('repeat:alpha:1000');
+            expect(queue.getJobState).toHaveBeenCalledWith('repeat:beta:2000');
+            expect(queue.upsertJobScheduler).not.toHaveBeenCalled();
+        });
+
+        it.each(['waiting', 'prioritized', 'active'] as const)(
+            'leaves a matching scheduler alone when its pending run is %s',
+            async state => {
+                queue.getJobScheduler.mockResolvedValue(storedAlpha);
+                queue.getJobState.mockResolvedValue(state);
+                queue.getJobSchedulers.mockResolvedValue([storedAlpha]);
+
+                await buildSchedulingQueue(queue, [alpha]).onModuleInit();
+
+                expect(queue.upsertJobScheduler).not.toHaveBeenCalled();
+            }
+        );
+
+        it.each(['completed', 'failed', 'unknown'] as const)(
+            'upserts a matching scheduler whose pending run is %s',
+            async state => {
+                queue.getJobScheduler.mockResolvedValue(storedAlpha);
+                queue.getJobState.mockResolvedValue(state);
+                queue.getJobSchedulers.mockResolvedValue([storedAlpha]);
+
+                await buildSchedulingQueue(queue, [alpha]).onModuleInit();
+
+                expect(queue.upsertJobScheduler).toHaveBeenCalledTimes(1);
+                expect(queue.upsertJobScheduler).toHaveBeenCalledWith(
+                    'alpha',
+                    alpha.repeat,
+                    alpha.template
+                );
+            }
+        );
+
+        it('upserts a matching scheduler that holds no next run without reading a job state', async () => {
+            queue.getJobScheduler.mockResolvedValue({
+                key: 'alpha',
+                name: 'alphaJob',
+                pattern: '0 * * * *',
+                template: {
+                    data: { a: 1 },
+                    opts: { attempts: 3, priority: 1 },
+                },
+            });
+            queue.getJobSchedulers.mockResolvedValue([storedAlpha]);
+
+            await buildSchedulingQueue(queue, [alpha]).onModuleInit();
+
+            expect(queue.getJobState).not.toHaveBeenCalled();
+            expect(queue.upsertJobScheduler).toHaveBeenCalledTimes(1);
+        });
+
+        it.each<[string, JobSchedulerJson]>([
+            ['pattern', { ...storedAlpha, pattern: '5 * * * *' }],
+            [
+                'every',
+                {
+                    key: 'alpha',
+                    name: 'alphaJob',
+                    every: 5000,
+                    next: 1000,
+                    template: storedAlpha.template ?? {},
+                },
+            ],
+            ['tz', { ...storedAlpha, tz: 'Asia/Jakarta' }],
+            ['name', { ...storedAlpha, name: 'otherJob' }],
+            [
+                'template data',
+                {
+                    ...storedAlpha,
+                    template: {
+                        data: { a: 2 },
+                        opts: { attempts: 3, priority: 1 },
+                    },
+                },
+            ],
+            [
+                'template opts',
+                {
+                    ...storedAlpha,
+                    template: {
+                        data: { a: 1 },
+                        opts: { attempts: 5, priority: 1 },
+                    },
+                },
+            ],
+            [
+                'template opts missing a default',
+                {
+                    ...storedAlpha,
+                    template: { data: { a: 1 }, opts: { priority: 1 } },
+                },
+            ],
+            [
+                'template',
+                {
+                    key: 'alpha',
+                    name: 'alphaJob',
+                    pattern: '0 * * * *',
+                    next: 1000,
+                },
+            ],
+        ])(
+            'upserts a scheduler whose stored %s differs from its declaration',
+            async (_field, stored) => {
+                queue.getJobScheduler.mockResolvedValue(stored);
+                queue.getJobState.mockResolvedValue('delayed');
+                queue.getJobSchedulers.mockResolvedValue([storedAlpha]);
+
+                await buildSchedulingQueue(queue, [alpha]).onModuleInit();
+
+                expect(queue.upsertJobScheduler).toHaveBeenCalledTimes(1);
+                expect(queue.upsertJobScheduler).toHaveBeenCalledWith(
+                    'alpha',
+                    alpha.repeat,
+                    alpha.template
+                );
+            }
+        );
+
+        it('upserts only the scheduler that changed when two are declared', async () => {
+            queue.getJobScheduler.mockImplementation(async id =>
+                id === 'alpha' ? storedAlpha : { ...storedBeta, every: 9 }
+            );
+            queue.getJobState.mockResolvedValue('delayed');
+            queue.getJobSchedulers.mockResolvedValue([storedAlpha, storedBeta]);
+
+            await buildSchedulingQueue(queue, [alpha, beta]).onModuleInit();
+
+            expect(queue.upsertJobScheduler).toHaveBeenCalledTimes(1);
+            expect(queue.upsertJobScheduler).toHaveBeenCalledWith(
+                'beta',
+                beta.repeat,
+                beta.template
+            );
+        });
+
+        it('treats a stored scheduler holding no data and no opts as an empty template', async () => {
+            const bare: IQueueScheduler = {
+                id: 'bare',
+                repeat: { every: 1000 },
+                template: { name: 'bareJob', data: {}, opts: {} },
+            };
+            const bareQueue: MockProxy<Queue> = mock<Queue>({
+                name: 'test-queue',
+                defaultJobOptions: {},
+            });
+            bareQueue.getJobScheduler.mockResolvedValue({
+                key: 'bare',
+                name: 'bareJob',
+                every: 1000,
+                next: 3000,
+            });
+            bareQueue.getJobState.mockResolvedValue('delayed');
+            bareQueue.getJobSchedulers.mockResolvedValue([]);
+
+            await buildSchedulingQueue(bareQueue, [bare]).onModuleInit();
+
+            expect(bareQueue.upsertJobScheduler).not.toHaveBeenCalled();
         });
 
         it('removes a scheduler the queue holds whose id is not declared, and keeps a declared one', async () => {
@@ -148,7 +338,7 @@ describe('QueueBase', () => {
             expect(log).not.toHaveBeenCalled();
         });
 
-        it('rejects with the upsert error and neither reads nor removes schedulers', async () => {
+        it('rejects with the upsert error before getJobSchedulers and removeJobScheduler', async () => {
             const error = new Error('Connection is closed.');
             queue.upsertJobScheduler.mockRejectedValue(error);
 
