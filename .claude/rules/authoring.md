@@ -45,7 +45,7 @@ Binds `docs/**/*.md`, `.claude/decisions/*.md`, the root people files, `.github/
 - A version is `major.minor.x+`, a pin included (Node `26.13.x+`, pnpm `12.5.x+`, Redis `6.2.x+`); the patch number is never written. The `SECURITY.md` supported-version line alone is `<major>.<minor>.x`, from `package.json` `version`.
 - No em-dash (write a period, comma, colon, or parentheses), filler, rhetorical question, synonym stacking.
 - A colon joins a label to its description, never `-` or a semicolon; a link list item is `[Title][ref]: description`.
-- `docs/` explains using the project; production (hosting, TLS between hosts, release, CI/CD, cloud setup, Vault as a network service, several instances) is in `production.md` only.
+- `docs/` explains using the project; `production.md` holds production (hosting, release, CI/CD, cloud setup, several instances) and links TLS (`guides/tls.md`) and networked Vault (`guides/vault.md`).
 - No page lists endpoints: Swagger is the list.
 - A topic has one home page, its `concepts/` page unless the `/ack-doc` scope names another; another page links its section in one sentence.
 - A concept page carries one high-level mermaid diagram, in Overview: its boxes are modules or components, never methods. Another page carries one only where its `/ack-doc` scope names it.

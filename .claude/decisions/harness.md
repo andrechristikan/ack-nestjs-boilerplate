@@ -180,11 +180,12 @@ Rule: `authoring.md`, Documentation prose.
 
 - An endpoint table per feature page: Swagger is generated from the routes and their zod schemas, and a table beside it restates it and drifts from it.
 
-### Production lives on one page
+### Production lives on one page, TLS and the networked Vault on their own guide pages
 
 Rule: `authoring.md`, Documentation prose and Page types.
 
 - Production steps beside the feature, installation, and release pages: a reader running the project locally reads hosting steps meant for a deployer, and a deployer collects them from several pages.
+- TLS and the networked Vault as sections of `production.md`: the page then holds both deployment paths, CI/CD, and every hardening step, where a deployer needs the recommendations there and each topic's steps on its own page.
 
 ### Contributors are listed on a docs page
 
