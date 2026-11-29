@@ -50,8 +50,14 @@ export const WorkspaceMemberRefSelect = {
 } satisfies Prisma.WorkspaceMemberSelect;
 
 /** @public */
+export const WorkspaceMemberUserSelect = {
+    ...UserRefSelect,
+    email: true,
+} satisfies Prisma.UserSelect;
+
+/** @public */
 export const WorkspaceMemberWithUserInclude = {
-    user: { select: UserRefSelect },
+    user: { select: WorkspaceMemberUserSelect },
 } satisfies Prisma.WorkspaceMemberInclude;
 
 /** @public */

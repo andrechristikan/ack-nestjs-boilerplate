@@ -18,6 +18,7 @@ import { ProjectMemberService } from '@modules/project/services/project.member.s
 import type { IProjectMember } from '@modules/project/interfaces/project.interface';
 import { ProjectMemberOrderBy } from '@modules/project/constants/project.list.constant';
 import { ProjectGetMembersListUseCase } from '@modules/project/use-cases/project.get-members-list.use-case';
+import { ProjectUtil } from '@modules/project/utils/project.util';
 import { buildProjectContext } from '@test/unit/helpers/test.unit.request.helper';
 import { EnumProjectMemberOrderBy } from '@modules/project/enums/project.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -67,6 +68,7 @@ describe('ProjectGetMembersListUseCase', () => {
         updatedBy: null,
         user: {
             id: '507f1f77bcf86cd799439022',
+            email: 'jane@example.com',
             name: 'Jane Smith',
             username: 'meadowlark',
             photo: null,
@@ -85,6 +87,7 @@ describe('ProjectGetMembersListUseCase', () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ProjectGetMembersListUseCase,
+                ProjectUtil,
                 {
                     provide: ProjectMemberService,
                     useValue: projectMemberService,
@@ -114,7 +117,18 @@ describe('ProjectGetMembersListUseCase', () => {
 
             const result = await useCase.execute(projectContext, query);
 
-            expect(result).toEqual(page);
+            expect(result).toEqual({
+                ...page,
+                data: [
+                    {
+                        ...projectMemberRow,
+                        user: {
+                            ...projectMemberRow.user,
+                            email: '****@e**********',
+                        },
+                    },
+                ],
+            });
             expect(requestStoreService.merge).toHaveBeenCalledWith(
                 PaginationStoreKey,
                 {

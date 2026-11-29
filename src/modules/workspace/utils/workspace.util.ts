@@ -3,6 +3,7 @@ import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enu
 import type { IUserCreateWithWorkspaceInput } from '@modules/user/interfaces/user.interface';
 import type {
     IWorkspaceInviteList,
+    IWorkspaceMember,
     IWorkspaceOwnedUser,
 } from '@modules/workspace/interfaces/workspace.interface';
 import { Injectable } from '@nestjs/common';
@@ -15,6 +16,12 @@ export class WorkspaceUtil {
         const email = this.helperStringService.censorEmail(invite.email);
 
         return { ...invite, email };
+    }
+
+    toCensoredMember(member: IWorkspaceMember): IWorkspaceMember {
+        const email = this.helperStringService.censorEmail(member.user.email);
+
+        return { ...member, user: { ...member.user, email } };
     }
 
     buildOwnedUsers(

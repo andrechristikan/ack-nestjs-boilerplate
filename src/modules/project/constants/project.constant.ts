@@ -22,8 +22,14 @@ export const ProjectRefSelect = {
 } satisfies Prisma.ProjectSelect;
 
 /** @public */
+export const ProjectMemberUserSelect = {
+    ...UserRefSelect,
+    email: true,
+} satisfies Prisma.UserSelect;
+
+/** @public */
 export const ProjectMemberWithUserInclude = {
-    user: { select: UserRefSelect },
+    user: { select: ProjectMemberUserSelect },
 } satisfies Prisma.ProjectMemberInclude;
 
 /** @public */

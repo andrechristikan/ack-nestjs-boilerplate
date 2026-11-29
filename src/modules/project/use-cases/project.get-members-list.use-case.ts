@@ -15,6 +15,7 @@ import { ProjectMemberService } from '@modules/project/services/project.member.s
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import { EnumProjectMemberOrderBy } from '@modules/project/enums/project.enum';
+import { ProjectUtil } from '@modules/project/utils/project.util';
 
 @Injectable()
 export class ProjectGetMembersListUseCase implements IAppUseCase<
@@ -24,7 +25,8 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
     constructor(
         private readonly projectMemberService: ProjectMemberService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
-        private readonly requestStoreService: RequestStoreService
+        private readonly requestStoreService: RequestStoreService,
+        private readonly projectUtil: ProjectUtil
     ) {}
 
     async execute(
@@ -45,7 +47,7 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
             );
 
         return {
-            data,
+            data: data.map(member => this.projectUtil.toCensoredMember(member)),
             ...others,
         };
     }

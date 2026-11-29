@@ -96,6 +96,7 @@ describe('ProjectMemberService', () => {
         ...baseProjectMember,
         user: {
             id: '507f1f77bcf86cd799439022',
+            email: 'jane@example.com',
             name: 'Jane Smith',
             username: 'meadowlark',
             photo: null,

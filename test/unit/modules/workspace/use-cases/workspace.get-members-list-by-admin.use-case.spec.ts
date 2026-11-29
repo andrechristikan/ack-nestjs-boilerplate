@@ -18,6 +18,7 @@ import type { IWorkspaceMember } from '@modules/workspace/interfaces/workspace.i
 import { WorkspaceGetMembersListByAdminUseCase } from '@modules/workspace/use-cases/workspace.get-members-list-by-admin.use-case';
 import { EnumWorkspaceMemberOrderBy } from '@modules/workspace/enums/workspace.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { buildWorkspaceMember } from '@test/unit/helpers/test.unit.request.helper';
 import {
     TestUnitKitConfigValues,
     TestUnitKitProviders,
@@ -56,6 +57,43 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
     });
 
     describe('execute', () => {
+        it('returns the full member email in the admin-scoped response', async () => {
+            const member: IWorkspaceMember = {
+                ...buildWorkspaceMember('user-2'),
+                user: {
+                    id: 'user-2',
+                    email: 'jane@example.com',
+                    name: 'Jane Doe',
+                    username: 'jane',
+                    photo: null,
+                    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                    createdBy: null,
+                    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+                    updatedBy: null,
+                    deletedAt: null,
+                    deletedBy: null,
+                },
+            };
+            const page: IResponsePaginationReturn<IWorkspaceMember> = {
+                type: EnumPaginationType.offset,
+                count: 1,
+                perPage: 20,
+                page: 1,
+                totalPage: 1,
+                hasNext: false,
+                hasPrevious: false,
+                data: [member],
+            };
+            workspaceMemberService.getMembersListByAdmin.mockResolvedValue(
+                page
+            );
+
+            const result = await useCase.execute('workspace-1', {});
+
+            expect(result).toEqual(page);
+            expect(result.data[0]?.user.email).toBe('jane@example.com');
+        });
+
         it('parses the offset query, merges the store patch, and returns the page', async () => {
             const query: WorkspaceAdminMemberListRequestDto = {};
             const page: IResponsePaginationReturn<IWorkspaceMember> = {
