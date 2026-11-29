@@ -65,7 +65,7 @@ A designed diagram is drawn only when the `Diagram:` line names one and its subj
 
 ## Finish and hand back
 
-Check every page touched under `docs/` against the Frame, and that a topic whose home is another page is one sentence linking its section.
+Check every page touched under `docs/` against the Frame, that a topic whose home is another page is one sentence linking its section, and that a number opening a heading takes a period (`## 1. Clone and install`).
 
 Run `humanizer` in file mode on every markdown file touched. Leave code fences, tables, mermaid, and quotes alone. Not on YAML, HTML, or SVG.
 

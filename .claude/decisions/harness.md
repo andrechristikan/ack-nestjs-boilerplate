@@ -152,6 +152,13 @@ Rule: `authoring.md`, Language.
 
 - British spelling: the owner chose the US form for every tree, a `src/` enum value included, so one `cspell` dictionary (`en`) reads code and prose alike.
 
+### Rules stay the normative source, and a rule holds no narration a `docs/` page states
+
+Rule: `.claude/rules/harness.md`; `.claude/rules/authoring.md`, Where a sentence lives.
+
+- Domain rules moved into `docs/`: `writer` writes a page against the code, so a page follows a defect where a rule corrects it, and `reviewer` loses its standard; no page loads by path, and no hook gates an edit on one.
+- `docs/` pages printed by `rules.sh` and gated by `rules-gate.sh`: a page runs two to five times its rule's words for the same facts, against the word budget of one `src/` file, and a document carries no obligation.
+
 ### Each page holds one Diátaxis type, through the copied `documentation` skill, in its type folder
 
 Rule: `authoring.md`, Page types; `.claude/agents/writer.md`, `skills:`.
@@ -159,12 +166,13 @@ Rule: `authoring.md`, Page types; `.claude/agents/writer.md`, `skills:`.
 - Pages flat in `docs/`: a later website migration would regroup every page; pages in type folders make it a move.
 - A documentation website now: it is held with the monorepo feature.
 
-### Every page opens with frontmatter, its `#` heading, a Table of Contents, and Related Documents
+### Every page opens with frontmatter, its `#` heading, and a Table of Contents, and carries Related Documents only where its content connects to another page's
 
 Rule: `authoring.md`, Frame.
 
 - Frontmatter added at the website migration: every page is rewritten now, so the migration moves files and edits none.
 - The Table of Contents dropped for one a site generator renders: no website exists, and a page read in the repository has no other outline.
+- Related Documents on every page: a page whose content connects to no other page fills the section with links to the index and the README that say nothing about the page.
 
 ### No page lists endpoints
 

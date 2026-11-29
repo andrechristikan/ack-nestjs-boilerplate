@@ -18,8 +18,8 @@ This page lists the commands, agents, hooks, and copied skills of the AI harness
 
 ## Related Documents
 
-- [AI Harness Documentation][ref-doc-ai-harness-concepts]: how the flow, the rules, and the hooks fit together
-- [AI Harness Guide][ref-doc-ai-harness-guide]: adapting the harness after a fork, and checking it after a change
+- [AI Harness Documentation][ref-doc-ai-harness-concepts]: the flow the agents and hooks here take part in
+- [AI Harness Guide][ref-doc-ai-harness-guide]: the scenarios that check `/ack-doc` and the `coder`, `reader`, `advisor`, and `writer` agents after a change
 
 ## Standalone Commands
 

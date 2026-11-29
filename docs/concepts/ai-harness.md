@@ -25,11 +25,11 @@ This page explains how the AI harness works, for a contributor who runs Claude C
 
 ## Related Documents
 
-- [AI Harness Reference][ref-doc-ai-harness-reference]: the commands, agents, hooks, other tools, and copied skills
-- [AI Harness Guide][ref-doc-ai-harness-guide]: adapting the harness after a fork, and checking it after a change
-- [Project Structure Documentation][ref-doc-project-structure]: the module layout the rules describe
-- [Installation Documentation][ref-doc-installation]: the local stack a boot check runs against
-- [Decisions][ref-doc-decisions]: why the alternatives to a rule were rejected, one file per scope
+- [AI Harness Reference][ref-doc-ai-harness-reference]: each agent and hook this flow names, and the standalone commands beside it
+- [AI Harness Guide][ref-doc-ai-harness-guide]: adapting this flow after a fork, and checking it after a change
+- [Architecture][ref-doc-project-structure]: the module layout the rules describe
+- [Installation][ref-doc-installation]: the local stack a boot check runs against
+- [Decisions][ref-doc-decisions]: the entries `/ack-design` reads and `/ack-harness` writes, one file per scope
 
 ## Overview
 
@@ -66,7 +66,7 @@ flowchart TB
 
 ### Design
 
-- `/ack-design <the feature in one sentence>` runs in the session. It reads the code, the rules binding it, and the decision entries the request touches, and looks up facts itself.
+- `/ack-design <the feature in one sentence>` runs in the session. It reads the code, the rules binding it, the `docs/concepts/` pages on its scope, and the decision entries the request touches, and looks up facts itself.
 - The owner answers rounds of multiple-choice questions until no decision is left open, and agrees the test seams: the public boundaries the unit specs assert at.
 - The approved `.scratch/<feature>/spec.md` carries the rule changes and decision entries the design needs, and the plan starts from it.
 

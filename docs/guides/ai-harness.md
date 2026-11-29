@@ -15,9 +15,9 @@ This page walks a contributor who maintains the AI harness through adapting it a
 
 ## Related Documents
 
-- [AI Harness Documentation][ref-doc-ai-harness-concepts]: how the flow, the rules, and the hooks fit together
-- [AI Harness Reference][ref-doc-ai-harness-reference]: the commands, agents, hooks, other tools, and copied skills
-- [Decisions][ref-doc-decisions]: why the alternatives to a rule were rejected, one file per scope
+- [AI Harness Documentation][ref-doc-ai-harness-concepts]: the flow, the rules, and the hooks these steps adapt and check
+- [AI Harness Reference][ref-doc-ai-harness-reference]: the agents the scenarios name, and the hooks `check.sh` parses
+- [Decisions][ref-doc-decisions]: the entries After Forking keeps or adds
 
 ## After Forking
 

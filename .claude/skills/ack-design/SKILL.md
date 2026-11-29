@@ -17,6 +17,7 @@ The session works alone and writes one spec. Write nothing under `src/`, `test/`
 
 - Read the code the request touches and the module closest to it in shape.
 - Run `bash .claude/hooks/rules.sh` over the `src/` paths in scope and read each rule it prints.
+- Read the `docs/concepts/` pages on the scope for how it works (`docs/readme.md` indexes them); where a page and the code differ, the code is right.
 - Name the entries in `.claude/decisions/` (`README.md` there lists each file's scope) that touch the scope before offering any option.
 - Follow `.claude/skills/ponytail/SKILL.md` at level `ultra`: challenge each part of the request the need does not justify, before any design.
 

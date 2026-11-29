@@ -73,7 +73,7 @@ Every page under `docs/` opens, in order:
 1. Frontmatter: `title` (the `#` text) and `description`.
 2. The `#` heading, then one sentence: what the page covers and who reads it.
 3. `## Table of Contents`.
-4. `## Related Documents`: every sibling page on the subject.
+4. `## Related Documents`, where content connects to another page's: each entry says what connects them, none is navigation alone.
 5. The body its type gives.
 
 ## Decisions
