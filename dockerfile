@@ -6,7 +6,8 @@ WORKDIR /app
 RUN npm install -g corepack && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-RUN set -x && pnpm install --frozen-lockfile
+# --ignore-scripts skips the @vvago/vale download (docs lint runs on the host); rebuild restores the Prisma engines.
+RUN set -x && pnpm install --frozen-lockfile --ignore-scripts && pnpm rebuild @prisma/engines
 
 RUN touch .env
 
