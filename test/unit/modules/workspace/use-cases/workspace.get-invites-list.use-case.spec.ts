@@ -24,7 +24,6 @@ import {
 import type { WorkspaceInviteListRequestDto } from '@modules/workspace/dtos/request/workspace.invite-list.request.dto';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import type { IWorkspaceInviteList } from '@modules/workspace/interfaces/workspace.interface';
-import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import { WorkspaceGetInvitesListUseCase } from '@modules/workspace/use-cases/workspace.get-invites-list.use-case';
 import {
     buildWorkspace,
@@ -61,7 +60,6 @@ describe('WorkspaceGetInvitesListUseCase', () => {
                     provide: WorkspaceInviteService,
                     useValue: workspaceInviteService,
                 },
-                WorkspaceUtil,
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -75,7 +73,7 @@ describe('WorkspaceGetInvitesListUseCase', () => {
     });
 
     describe('execute', () => {
-        it('returns each invite of the page with its email censored', async () => {
+        it('returns each invite of the page with its email whole', async () => {
             const invite: IWorkspaceInviteList = {
                 id: 'invite-1',
                 workspaceId: 'workspace-1',
@@ -104,10 +102,7 @@ describe('WorkspaceGetInvitesListUseCase', () => {
 
             await expect(
                 useCase.execute(workspaceContext, {})
-            ).resolves.toEqual({
-                ...page,
-                data: [{ ...invite, email: 'invi*ee@e**********' }],
-            });
+            ).resolves.toEqual(page);
         });
 
         it('parses the cursor query, merges the status filter, and returns the page', async () => {

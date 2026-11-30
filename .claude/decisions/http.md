@@ -22,13 +22,15 @@ Rule: `filter.md`.
 - `Partial<ResponseMetadataDto>`: the filter overwrites every schema key, so the option could add nothing of its own.
 - No `metadata` option on the exception: the owner keeps response metadata as part of the template, and an error answering with extra keys needs the option.
 
-### Contact values are censored outside the admin scope, in the use case
+### Contact values are censored outside the admin scope, whole to a membership's managers, in the use case
 
-Rule: `security.md`, Contact values.
+Rule: `security.md`, Contact values; `dto.md`, Shape.
 
 - A censor transform in the response schema: `UserProfileResponseSchema` and the mobile-number schema embedded in it serve an admin route too.
 - Censoring the admin scope too: an admin needs the full value to support a user.
 - The full value on the user's own profile: a leaked response or a glance at the screen would still give it away.
+- Censoring member and invite emails for the membership's managers: they invite and manage members by address, and an invite address echoed back censored to the admin who typed it protects nothing.
+- A general "whoever manages a membership" wording: a reader has to work out which roles manage.
 
 ### `PaginationQueryUtil` returns the search `where` with no type argument
 

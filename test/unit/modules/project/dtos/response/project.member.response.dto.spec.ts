@@ -15,6 +15,7 @@ describe('ProjectMemberResponseSchema', () => {
         updatedBy: '507f1f77bcf86cd799439012',
         deletedAt: null,
         deletedBy: null,
+        email: 'jane@example.com',
         name: 'Jane Smith',
         username: 'meadowlark',
         photo: {

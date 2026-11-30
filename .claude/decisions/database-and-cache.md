@@ -140,6 +140,8 @@ Rule: `repository.md`, Selects.
 
 - A select per response: the shapes multiply with the routes, and a field one response gains forks another near-copy.
 - Dropping a relation from one list to save payload: the include costs no extra call, and the list leaves the shape every other response of the model shares.
+- The email on `UserRefSelect` and `UserRefResponseSchema`: every embedded user, the activity log's included, would carry an address.
+- One member user shape per module (`WorkspaceMemberUserSelect`, `ProjectMemberUserSelect`): identical copies drift apart, and the user module owns the `User` shapes.
 
 ### A generated result is a row per item under a run id
 

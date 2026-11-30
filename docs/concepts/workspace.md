@@ -83,6 +83,7 @@ A member has the role `owner`, `admin`, or `member` (`EnumWorkspaceMemberRole`).
 | `admin` | Everything a `member` may, and update the workspace, its visibility, and its slug, manage members, and manage invites and join requests |
 | `owner` | Everything an `admin` may except leave, and transfer ownership and soft-delete the workspace |
 
+- A member list answers each member's email whole to an `owner` or `admin` (`WorkspaceUtil.managesMembers`) and censored to a `member`, whose own row is censored too. The `/admin` member list answers it whole. The project member list follows the project role too ([Project][ref-doc-concept-project-membership]).
 - A workspace update is a full replace. The body carries the `name` and a `description` that is `null` to clear it.
 - A role update and a member removal load the target through `getPeerTarget`. A member id that is not in the workspace answers `WorkspaceMemberNotFoundException` (404). Every other refusal is `WorkspaceMemberPeerForbiddenException` (403): the target is the caller (use leave), the target is an `owner`, or the caller and the target are both `admin`. The check reads the target's current role only, never the new role.
 - A role update assigns `admin` or `member`. No route assigns `owner` except the transfer. An `admin` may promote a `member` to `admin`, and from then on only the `owner` changes or removes that `admin`.
@@ -109,7 +110,7 @@ Creating an invite (`WorkspaceCreateInviteUseCase`) needs SES and answers `AwsSe
 - The token is a random value of `workspace.invite.tokenLength` characters, and only its SHA-256 hash is stored. The plain token exists only in the links of the message.
 - The `reference` is `WIN-` and random characters. A collision on it retries up to `workspace.invite.referenceMaxAttempts` times, each attempt in its own transaction, and running out answers `AppUnknownException` ([Generated unique values][ref-doc-concept-database-generated]).
 - The `nonce` keeps one pending invite per address in a workspace: a pending invite holds the SHA-256 hash of `{workspaceId}:{email}`, so a second one collides (`WorkspaceInviteDuplicateException`). An invite that leaves `pending` takes the hash of its own id, which frees the pair.
-- The response shows a censored email.
+- The response shows the email whole. The route is for a workspace `owner` or `admin`, and the address is the one the caller typed.
 
 Each invite delivers one token as two links: the claim link from `workspace.invite.linkPattern` and the sign-up link from `workspace.invite.signUpLinkPattern`, both filled from `frontend.baseUrl`.
 
@@ -164,6 +165,7 @@ Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to ev
 <!-- REFERENCES -->
 
 [ref-doc-concept-project]: project.md
+[ref-doc-concept-project-membership]: project.md#membership-and-peers
 [ref-doc-concept-project-soft-delete]: project.md#soft-delete
 [ref-doc-concept-authorization]: authorization.md#workspace-and-project-gates
 [ref-doc-concept-user]: user.md

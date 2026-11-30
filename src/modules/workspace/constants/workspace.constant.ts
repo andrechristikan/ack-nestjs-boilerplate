@@ -4,6 +4,7 @@ import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import {
+    UserMemberSelect,
     UserRecipientSelect,
     UserRefSelect,
     UserStateSelect,
@@ -51,7 +52,7 @@ export const WorkspaceMemberRefSelect = {
 
 /** @public */
 export const WorkspaceMemberWithUserInclude = {
-    user: { select: UserRefSelect },
+    user: { select: UserMemberSelect },
 } satisfies Prisma.WorkspaceMemberInclude;
 
 /** @public */

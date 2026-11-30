@@ -58,7 +58,7 @@ A route declares the shape of its payload on the decorator, and the interceptor 
 - Serialization fails closed. A payload that the schema rejects, and a handler that returns data on a route with no schema, both throw `ResponseSerializationException` (`51900`, HTTP 500). The failure is a server defect, and sending the unvalidated payload would leak a field the schema never approved, so the request fails and the issues ride in `rawError` to the log and Sentry.
 - `@Response(messagePath)` with no schema declares a route that returns no data. Its body carries `statusCode`, `message`, and `metadata` only.
 - The fields a caller can read on a route are the fields of that route's response schema, and the fields it can write are those of its request schema. Both are declared per route, and the strict request schema mirrors the stripping response schema ([Request Validation][ref-doc-request-validation]).
-- A response schema carries no transform that hides a value for one audience. Where an audience sees less, such as a censored email address outside the admin scope, the use case shapes the data before it returns it.
+- A response schema carries no transform that hides a value for one audience. Where an audience sees less, such as an email address censored for a workspace `member`, the use case shapes the data before it returns it.
 
 A schema file exports the schema constant and the type inferred from it, and it composes from a base. This is the role schema, which extends the shared database schema (`src/modules/role/dtos/role.dto.ts`):
 

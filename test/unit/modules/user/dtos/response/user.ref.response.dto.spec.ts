@@ -24,6 +24,7 @@ describe('UserRefResponseSchema', () => {
         const result = UserRefResponseSchema.parse({
             ...row,
             email: 'john.doe@example.com',
+            unexpected: 'value',
         });
 
         expect(result).toEqual(row);

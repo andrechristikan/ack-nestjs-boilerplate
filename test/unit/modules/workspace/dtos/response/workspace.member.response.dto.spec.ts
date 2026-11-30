@@ -11,6 +11,7 @@ describe('WorkspaceMemberResponseSchema', () => {
         updatedBy: null,
         deletedAt: null,
         deletedBy: null,
+        email: 'jane@example.com',
         name: 'Jane Doe',
         username: 'jane',
         photo: {

@@ -78,6 +78,8 @@ The `/admin` scope is read-only and carries no flag, no workspace guard, and no 
 
 Every project member is already a workspace member. Assigning a user resolves their `WorkspaceMember` row in the project's workspace and answers `WorkspaceMemberNotFoundException` (404) when there is none. The check runs at assign time only, and a user already on the project answers `ProjectMemberAlreadyAssignedException`.
 
+The member list answers each member's email whole to a project `admin` and to a workspace `owner` or `admin`, with any project role or none (`ProjectUtil.managesMembers`), and censored to a project `member` or `viewer` who is a workspace `member`. The assign response carries the created member's email whole.
+
 The peer rule answers `ProjectMemberPeerForbiddenException` (403) when the caller's workspace role is neither `owner` nor `admin` and any role involved in the operation is `admin`:
 
 | Operation   | Roles the rule reads                       |

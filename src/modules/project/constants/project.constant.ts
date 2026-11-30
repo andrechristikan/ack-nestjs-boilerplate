@@ -4,7 +4,7 @@ import { HttpStatus } from '@nestjs/common';
 import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumProjectStatusCodeError } from '@modules/project/enums/project.status-code.enum';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
-import { UserRefSelect } from '@modules/user/constants/user.constant';
+import { UserMemberSelect } from '@modules/user/constants/user.constant';
 
 /** @public */
 export const ProjectSlugRegex = /^[0-9a-z-]+$/;
@@ -23,7 +23,7 @@ export const ProjectRefSelect = {
 
 /** @public */
 export const ProjectMemberWithUserInclude = {
-    user: { select: UserRefSelect },
+    user: { select: UserMemberSelect },
 } satisfies Prisma.ProjectMemberInclude;
 
 /** @public */

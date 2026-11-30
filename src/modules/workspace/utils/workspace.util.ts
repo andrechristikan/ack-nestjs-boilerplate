@@ -1,8 +1,10 @@
 import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
+import type { WorkspaceMember } from '@generated/prisma-client/client';
 import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type { IUserCreateWithWorkspaceInput } from '@modules/user/interfaces/user.interface';
 import type {
-    IWorkspaceInviteList,
+    IWorkspaceMember,
     IWorkspaceOwnedUser,
 } from '@modules/workspace/interfaces/workspace.interface';
 import { Injectable } from '@nestjs/common';
@@ -11,10 +13,17 @@ import { Injectable } from '@nestjs/common';
 export class WorkspaceUtil {
     constructor(private readonly helperStringService: HelperStringService) {}
 
-    toCensoredInvite<T extends IWorkspaceInviteList>(invite: T): T {
-        const email = this.helperStringService.censorEmail(invite.email);
+    managesMembers(workspaceMember: WorkspaceMember): boolean {
+        return (
+            workspaceMember.role === EnumWorkspaceMemberRole.owner ||
+            workspaceMember.role === EnumWorkspaceMemberRole.admin
+        );
+    }
 
-        return { ...invite, email };
+    toCensoredMember(member: IWorkspaceMember): IWorkspaceMember {
+        const email = this.helperStringService.censorEmail(member.user.email);
+
+        return { ...member, user: { ...member.user, email } };
     }
 
     buildOwnedUsers(

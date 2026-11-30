@@ -94,6 +94,10 @@ export interface IUserRef {
     deletedBy: string | null;
 }
 
+export interface IUserMember extends IUserRef {
+    email: string;
+}
+
 export interface IUserMobileNumber extends UserMobileNumber {
     country: Country;
 }

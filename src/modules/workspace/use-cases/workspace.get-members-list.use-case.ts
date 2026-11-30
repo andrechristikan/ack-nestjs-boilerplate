@@ -18,6 +18,7 @@ import { WorkspaceMemberService } from '@modules/workspace/services/workspace.me
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import { EnumWorkspaceMemberOrderBy } from '@modules/workspace/enums/workspace.enum';
+import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 
 @Injectable()
 export class WorkspaceGetMembersListUseCase implements IAppUseCase<
@@ -28,7 +29,8 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
         private readonly workspaceMemberService: WorkspaceMemberService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
         private readonly paginationFilterUtil: PaginationFilterUtil,
-        private readonly requestStoreService: RequestStoreService
+        private readonly requestStoreService: RequestStoreService,
+        private readonly workspaceUtil: WorkspaceUtil
     ) {}
 
     async execute(
@@ -60,8 +62,16 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
                 role?.where
             );
 
+        const managesMembers = this.workspaceUtil.managesMembers(
+            workspaceContext.workspaceMember
+        );
+
         return {
-            data,
+            data: managesMembers
+                ? data
+                : data.map(member =>
+                      this.workspaceUtil.toCensoredMember(member)
+                  ),
             ...others,
         };
     }

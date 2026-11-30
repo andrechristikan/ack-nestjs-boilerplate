@@ -1,5 +1,4 @@
 import { UserUtil } from '@modules/user/utils/user.util';
-import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     TestUnitKitConfigValues,
@@ -78,7 +77,6 @@ describe('WorkspaceResendInviteUseCase', () => {
         acceptedByUserId: null,
         nonce: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     };
-    const censoredInvite = { ...invite, email: 'invi*ee@e**********' };
     const existingUser: User = {
         id: 'user-2',
         name: 'Jane Doe',
@@ -152,7 +150,6 @@ describe('WorkspaceResendInviteUseCase', () => {
                 { provide: UserService, useValue: userService },
                 { provide: DatabaseService, useValue: databaseService },
                 UserUtil,
-                WorkspaceUtil,
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -237,7 +234,7 @@ describe('WorkspaceResendInviteUseCase', () => {
                 body
             );
 
-            expect(result).toEqual({ data: censoredInvite });
+            expect(result).toEqual({ data: invite });
             expect(callOrder).toEqual(['pending', 'rotate']);
             expect(
                 workspaceInviteService.getResendableById
@@ -287,7 +284,7 @@ describe('WorkspaceResendInviteUseCase', () => {
 
             pendingInvite.resolve(invite);
 
-            await expect(pending).resolves.toEqual({ data: censoredInvite });
+            await expect(pending).resolves.toEqual({ data: invite });
             expect(userService.getOneActiveByEmail).toHaveBeenCalledWith(
                 'invitee@example.com'
             );
@@ -406,7 +403,7 @@ describe('WorkspaceResendInviteUseCase', () => {
                 body
             );
 
-            expect(result).toEqual({ data: censoredInvite });
+            expect(result).toEqual({ data: invite });
             expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
             expect(
                 workspaceInviteService.resendInviteInTx
