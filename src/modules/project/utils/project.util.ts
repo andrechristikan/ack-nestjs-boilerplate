@@ -1,5 +1,9 @@
 import { HelperStringService } from '@common/helper/services/helper.string.service';
-import type { WorkspaceMember } from '@generated/prisma-client/client';
+import { EnumProjectMemberRole } from '@generated/prisma-client/client';
+import type {
+    ProjectMember,
+    WorkspaceMember,
+} from '@generated/prisma-client/client';
 import { ProjectBypassRoles } from '@modules/project/constants/project.constant';
 import type {
     IProjectMember,
@@ -19,6 +23,18 @@ export class ProjectUtil {
         const hasWorkspaceBypass = this.hasWorkspaceBypass(workspaceMember);
 
         return { hasWorkspaceBypass };
+    }
+
+    managesMembers(
+        workspaceMember: WorkspaceMember,
+        projectMember: ProjectMember | null
+    ): boolean {
+        const hasWorkspaceBypass = this.hasWorkspaceBypass(workspaceMember);
+
+        return (
+            hasWorkspaceBypass ||
+            projectMember?.role === EnumProjectMemberRole.admin
+        );
     }
 
     toCensoredMember(member: IProjectMember): IProjectMember {

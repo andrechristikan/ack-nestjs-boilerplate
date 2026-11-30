@@ -8,7 +8,10 @@ import {
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { ProjectUtil } from '@modules/project/utils/project.util';
 import type { IProjectMember } from '@modules/project/interfaces/project.interface';
-import { buildWorkspaceMember } from '@test/unit/helpers/test.unit.request.helper';
+import {
+    buildProjectMember,
+    buildWorkspaceMember,
+} from '@test/unit/helpers/test.unit.request.helper';
 
 describe('ProjectUtil', () => {
     let util: ProjectUtil;
@@ -70,6 +73,47 @@ describe('ProjectUtil', () => {
 
             expect(result).toEqual({ hasWorkspaceBypass: false });
         });
+    });
+
+    describe('managesMembers', () => {
+        it('returns true for a workspace owner with no project row', () => {
+            const result = util.managesMembers(
+                { ...member, role: EnumWorkspaceMemberRole.owner },
+                null
+            );
+
+            expect(result).toBe(true);
+        });
+
+        it('returns true for a workspace admin with a project viewer row', () => {
+            const result = util.managesMembers(
+                { ...member, role: EnumWorkspaceMemberRole.admin },
+                buildProjectMember(member.userId, EnumProjectMemberRole.viewer)
+            );
+
+            expect(result).toBe(true);
+        });
+
+        it('returns true for a workspace member with a project admin row', () => {
+            const result = util.managesMembers(
+                member,
+                buildProjectMember(member.userId, EnumProjectMemberRole.admin)
+            );
+
+            expect(result).toBe(true);
+        });
+
+        it.each([EnumProjectMemberRole.member, EnumProjectMemberRole.viewer])(
+            'returns false for a workspace member with a project %s row',
+            role => {
+                const result = util.managesMembers(
+                    member,
+                    buildProjectMember(member.userId, role)
+                );
+
+                expect(result).toBe(false);
+            }
+        );
     });
 
     describe('toCensoredMember', () => {

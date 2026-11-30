@@ -62,10 +62,16 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
                 role?.where
             );
 
+        const managesMembers = this.workspaceUtil.managesMembers(
+            workspaceContext.workspaceMember
+        );
+
         return {
-            data: data.map(member =>
-                this.workspaceUtil.toCensoredMember(member)
-            ),
+            data: managesMembers
+                ? data
+                : data.map(member =>
+                      this.workspaceUtil.toCensoredMember(member)
+                  ),
             ...others,
         };
     }

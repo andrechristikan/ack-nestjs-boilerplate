@@ -55,7 +55,7 @@ stateDiagram-v2
 - `blocked` is final: no admin action touches a blocked user. `inactive` is reversible.
 - The module groups its use cases by flow. Sign-in is in [Authentication][ref-doc-concept-authentication]. Sign-up, admin create, and import share the registration service.
 - Passwords, factors, sessions, and devices are owned by their own modules. A use case of the `user` module calls their services in one transaction.
-- Contact values are censored in every response outside the `/admin` scope. The `/admin` scope answers the full value.
+- Contact values are censored in every response outside the `/admin` scope. The `/admin` scope answers the full value. A membership list is the exception for an email: [Workspace][ref-doc-concept-workspace-member-email] states who reads a member's or an invite's address whole.
 
 ## Sign-up and personal workspace
 
@@ -174,6 +174,7 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 [ref-doc-concept-file-upload-presign]: file-upload.md#presigned-upload
 [ref-doc-concept-file-upload-csv]: file-upload.md#csv-pipe-chain
 [ref-doc-workspace]: workspace.md
+[ref-doc-concept-workspace-member-email]: workspace.md#roles-and-ownership
 [ref-doc-notification]: notification.md
 [ref-doc-activity-log]: ../reference/activity-log.md
 [ref-doc-reference-configuration-user]: ../reference/configuration.md#user

@@ -16,7 +16,6 @@ import type {
     IWorkspaceContext,
     IWorkspaceInviteList,
 } from '@modules/workspace/interfaces/workspace.interface';
-import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import { EnumWorkspaceInviteOrderBy } from '@modules/workspace/enums/workspace.enum';
@@ -30,8 +29,7 @@ export class WorkspaceGetInvitesListUseCase implements IAppUseCase<
         private readonly workspaceInviteService: WorkspaceInviteService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
         private readonly paginationFilterUtil: PaginationFilterUtil,
-        private readonly requestStoreService: RequestStoreService,
-        private readonly workspaceUtil: WorkspaceUtil
+        private readonly requestStoreService: RequestStoreService
     ) {}
 
     async execute(
@@ -64,11 +62,6 @@ export class WorkspaceGetInvitesListUseCase implements IAppUseCase<
                 status?.where
             );
 
-        return {
-            data: data.map(invite =>
-                this.workspaceUtil.toCensoredInvite(invite)
-            ),
-            ...others,
-        };
+        return { data, ...others };
     }
 }

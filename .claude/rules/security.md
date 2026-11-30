@@ -16,6 +16,7 @@ paths:
     - 'src/modules/workspace/guards/**'
     - 'src/modules/project/services/**'
     - 'src/modules/project/use-cases/**'
+    - 'src/modules/project/utils/**'
     - 'src/modules/project/guards/**'
     - 'src/modules/user/services/**'
     - 'src/modules/user/use-cases/**'
@@ -45,8 +46,6 @@ paths:
 
 # Security
 
-MFA: `mfa.md`. Sessions: `session.md`. Sign-in: `login.md`. Authorization: `role.md`. Activity log: `activity-entry.md`.
-
 ## Credentials
 
 A credential: a password hash or generated password; a TOTP secret, pending secret, backup code; a raw access, refresh, verification, reset, or invite token; a social sign-in nonce; an API key secret, encryption root, JWT private key, presign signature.
@@ -64,11 +63,11 @@ A credential: a password hash or generated password; a TOTP secret, pending secr
 
 ## Contact values
 
-An email address and a mobile number are censored in every response outside the `/admin` scope: the non-admin use case passes what it returns through `HelperStringService.censorEmail` and `censorMobileNumber`, and the stored row, its effects, and an `/admin` response carry the full value. A response schema carries no censor transform, since one schema may serve both scopes.
+An email address and a mobile number are censored in every response outside the `/admin` scope, but a membership's emails: a workspace member's and an invite's are whole to a workspace `owner` or `admin`, a project member's to a project `admin` or a workspace `owner` or `admin`. The use case decides from its contexts' member rows (`IWorkspaceContext.workspaceMember`, `IProjectContext.projectMember`) and censors every other value through `HelperStringService.censorEmail` and `censorMobileNumber`.
 
 ## Response headers
 
-`RequestHelmetMiddleware` sends `RequestHelmetCspDirectives`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on every route it handles, and a route with another cache policy sets its own header (the health routes); the Swagger routes register before module middleware, so `src/swagger.ts` sets `RequestHelmetCspDocDirectives` and the referrer policy with helmet's standalone middlewares ahead of `SwaggerModule.setup`. A directive widens only for a blocked load a browser reports.
+`RequestHelmetMiddleware` sends `RequestHelmetCspDirectives`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on every route it handles; a route with another cache policy overrides it (the health routes); the Swagger routes register before module middleware, so `src/swagger.ts` sets `RequestHelmetCspDocDirectives` and the referrer policy with helmet's standalone middlewares ahead of `SwaggerModule.setup`. A directive widens only for a blocked load a browser reports.
 
 ## Request store
 

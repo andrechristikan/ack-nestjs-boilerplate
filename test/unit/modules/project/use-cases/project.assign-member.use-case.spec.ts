@@ -162,15 +162,8 @@ describe('ProjectAssignMemberUseCase', () => {
 
             const result = await useCase.execute(...args);
 
-            expect(result).toEqual({
-                data: {
-                    ...created,
-                    user: {
-                        ...created.user,
-                        email: '****@e**********',
-                    },
-                },
-            });
+            expect(result).toEqual({ data: created });
+            expect(result.data?.user.email).toBe('jane@example.com');
             expect(
                 workspaceMemberService.getOneByWorkspaceAndUser
             ).toHaveBeenCalledWith(project.workspaceId, body.userId);

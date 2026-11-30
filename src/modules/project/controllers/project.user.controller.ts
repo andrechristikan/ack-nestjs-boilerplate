@@ -299,11 +299,16 @@ export class ProjectUserController {
     @ApiKeyProtected()
     @Get('/member/:projectId/list')
     async memberList(
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @ProjectContext() projectContext: IProjectContext,
         @Query({ schema: ProjectMemberListRequestSchema })
         query: ProjectMemberListRequestDto
     ): Promise<IResponsePaginationReturn<IProjectMember>> {
-        return this.projectGetMembersListUseCase.execute(projectContext, query);
+        return this.projectGetMembersListUseCase.execute(
+            workspaceContext,
+            projectContext,
+            query
+        );
     }
 
     @Doc({

@@ -3,10 +3,8 @@ import type {
     Project,
     ProjectMember,
 } from '@generated/prisma-client/client';
-import type {
-    ProjectMemberUserSelect,
-    ProjectRefSelect,
-} from '@modules/project/constants/project.constant';
+import type { ProjectRefSelect } from '@modules/project/constants/project.constant';
+import type { IUserMember } from '@modules/user/interfaces/user.interface';
 import type { IRequestStorePatch } from '@common/request/interfaces/request.interface';
 
 export type IProjectRef = Prisma.ProjectGetPayload<{
@@ -25,12 +23,8 @@ export interface IProjectWithMembers extends Project {
 export type IProjectContextPatch = IRequestStorePatch<IProjectContext>;
 
 export interface IProjectMember extends ProjectMember {
-    user: IProjectMemberUser;
+    user: IUserMember;
 }
-
-export type IProjectMemberUser = Prisma.UserGetPayload<{
-    select: typeof ProjectMemberUserSelect;
-}>;
 
 export interface IProjectMemberActor {
     hasWorkspaceBypass: boolean;

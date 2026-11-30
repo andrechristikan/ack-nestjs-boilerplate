@@ -1,6 +1,6 @@
-import { ProjectMemberUserResponseSchema } from '@modules/project/dtos/response/project.member-user.response.dto';
+import { UserMemberResponseSchema } from '@modules/user/dtos/response/user.member.response.dto';
 
-describe('ProjectMemberUserResponseSchema', () => {
+describe('UserMemberResponseSchema', () => {
     const row = {
         id: 'user-1',
         email: 'jane@example.com',
@@ -16,7 +16,7 @@ describe('ProjectMemberUserResponseSchema', () => {
     };
 
     it('parses a member user including email and strips undeclared fields', () => {
-        const result = ProjectMemberUserResponseSchema.parse({
+        const result = UserMemberResponseSchema.parse({
             ...row,
             unexpected: 'value',
         });

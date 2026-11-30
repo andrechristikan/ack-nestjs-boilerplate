@@ -147,9 +147,9 @@ Data:
     - Redaction matches a whole key name, case-insensitive. The redacted keys cover `location`, `gps`, `coordinates`, `latitude`, and `longitude`. A field named `email`, `ipAddress`, or `notificationToken` is not redacted, so its value reaches a log line, and the `extra` and `contexts` of a Sentry event, as it is ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
     - `sendDefaultPii` is off in Sentry, so Sentry attaches neither the user nor the client IP itself, and no code sets a Sentry user.
 - In responses:
-    - An email address and a mobile number are censored in every response body outside the `/admin` scope with `HelperStringService.censorEmail` and `censorMobileNumber`: the profile, the mobile number routes, and the workspace invite list. The admin user routes answer them whole.
+    - An email address and a mobile number are censored in every response body outside the `/admin` scope with `HelperStringService.censorEmail` and `censorMobileNumber`: the profile and the mobile number routes. The admin user routes answer them whole. A membership is the exception for an email: a workspace `owner` or `admin` reads it whole on the workspace member list and the invite routes, and a project `admin` or a workspace `owner` or `admin` reads it whole on the project member list. The member lists censor it for every other caller.
     - The access token returned at sign-in and refresh carries no email and the `username` whole, because its payload is signed and not encrypted ([Encoded-only data](#encoded-only-data)).
-    - A name, username, and photo are whole wherever `UserRefResponseSchema` embeds them.
+    - A name, username, and photo are whole wherever `UserRefResponseSchema` embeds them, and that schema carries no email. `UserMemberResponseSchema` adds the email in the workspace and project member responses.
     - `lastIpAddress` is in the owner's profile and the admin user detail, and the admin list omits it.
     - `SessionResponseSchema` answers `ipAddress`, `userAgent`, and `geoLocation` whole to the owner and to an admin ([Session][ref-doc-reference-field-access-session]).
     - The request log of an activity entry is whole for the entry's actor and for an admin. The shared activity-log scope answers `null` for another actor's entry ([Activity log entry][ref-doc-reference-field-access-activity-log]).

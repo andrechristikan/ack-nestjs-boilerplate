@@ -15,10 +15,10 @@ import type {
     WorkspaceInvitePreviewInclude,
     WorkspaceInviteUserListSelect,
     WorkspaceJoinRequestWithUserRecipientInclude,
-    WorkspaceMemberUserSelect,
     WorkspaceMemberWithUserRecipientInclude,
     WorkspaceMemberWithUserStateInclude,
 } from '@modules/workspace/constants/workspace.constant';
+import type { IUserMember } from '@modules/user/interfaces/user.interface';
 import { EnumWorkspaceInviteExpiry } from '@modules/workspace/enums/workspace.enum';
 import type {
     EnumWorkspaceProcess,
@@ -38,12 +38,8 @@ export interface IWorkspaceWithMembers extends Workspace {
 }
 
 export interface IWorkspaceMember extends WorkspaceMember {
-    user: IWorkspaceMemberUser;
+    user: IUserMember;
 }
-
-export type IWorkspaceMemberUser = Prisma.UserGetPayload<{
-    select: typeof WorkspaceMemberUserSelect;
-}>;
 
 export interface IWorkspaceWithJoinMembers extends Workspace {
     members: Pick<WorkspaceMember, 'userId' | 'role'>[];

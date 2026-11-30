@@ -136,7 +136,30 @@ describe('WorkspaceGetMembersListUseCase', () => {
             );
         });
 
-        it('censors member emails in the user-scoped response', async () => {
+        it.each([EnumWorkspaceMemberRole.owner, EnumWorkspaceMemberRole.admin])(
+            'returns member emails whole to a workspace %s',
+            async role => {
+                const page: IResponsePaginationReturn<IWorkspaceMember> = {
+                    type: EnumPaginationType.cursor,
+                    perPage: 20,
+                    hasNext: false,
+                    data: [workspaceMemberRow],
+                };
+                workspaceMemberService.getMembersList.mockResolvedValue(page);
+
+                const result = await useCase.execute(
+                    buildWorkspaceContext(
+                        buildWorkspace(),
+                        buildWorkspaceMember('user-1', role)
+                    ),
+                    {}
+                );
+
+                expect(result).toEqual(page);
+            }
+        );
+
+        it('censors member emails for a workspace member', async () => {
             const page: IResponsePaginationReturn<IWorkspaceMember> = {
                 type: EnumPaginationType.cursor,
                 perPage: 20,
@@ -145,7 +168,16 @@ describe('WorkspaceGetMembersListUseCase', () => {
             };
             workspaceMemberService.getMembersList.mockResolvedValue(page);
 
-            const result = await useCase.execute(workspaceContext, {});
+            const result = await useCase.execute(
+                buildWorkspaceContext(
+                    buildWorkspace(),
+                    buildWorkspaceMember(
+                        'user-1',
+                        EnumWorkspaceMemberRole.member
+                    )
+                ),
+                {}
+            );
 
             expect(result).toEqual({
                 ...page,

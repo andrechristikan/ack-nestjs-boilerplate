@@ -32,6 +32,12 @@ export const UserRefSelect = {
 } satisfies Prisma.UserSelect;
 
 /** @public */
+export const UserMemberSelect = {
+    ...UserRefSelect,
+    email: true,
+} satisfies Prisma.UserSelect;
+
+/** @public */
 export const UserNotDeletedWhere = {
     deletedAt: null,
 } satisfies Prisma.UserWhereInput;

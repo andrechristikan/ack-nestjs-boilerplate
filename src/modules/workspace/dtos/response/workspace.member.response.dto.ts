@@ -3,7 +3,7 @@ import { faker } from '@faker-js/faker';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
-import { WorkspaceMemberUserResponseSchema } from '@modules/workspace/dtos/response/workspace.member-user.response.dto';
+import { UserMemberResponseSchema } from '@modules/user/dtos/response/user.member.response.dto';
 
 /** @public */
 export const WorkspaceMemberResponseSchema = DatabaseResponseSchema.omit({
@@ -18,7 +18,7 @@ export const WorkspaceMemberResponseSchema = DatabaseResponseSchema.omit({
         description: 'Identifier of the member user',
         example: faker.database.mongodbObjectId(),
     }),
-    user: WorkspaceMemberUserResponseSchema.meta({
+    user: UserMemberResponseSchema.meta({
         description: 'Embedded user of this workspace member',
         example: {
             id: faker.database.mongodbObjectId(),

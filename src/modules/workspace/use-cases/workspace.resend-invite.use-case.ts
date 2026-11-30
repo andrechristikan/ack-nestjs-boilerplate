@@ -8,7 +8,6 @@ import { UserService } from '@modules/user/services/user.service';
 import type { WorkspaceInviteResendRequestDto } from '@modules/workspace/dtos/request/workspace.invite-resend.request.dto';
 import { WorkspaceInviteReferenceExistException } from '@modules/workspace/exceptions/workspace.invite-reference-exist.exception';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
-import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -40,7 +39,6 @@ export class WorkspaceResendInviteUseCase implements IAppUseCase<
         private readonly userService: UserService,
         private readonly userUtil: UserUtil,
         private readonly databaseService: DatabaseService,
-        private readonly workspaceUtil: WorkspaceUtil,
         private readonly configService: ConfigService
     ) {
         this.referenceMaxAttempts = this.configService.get<number>(
@@ -102,9 +100,7 @@ export class WorkspaceResendInviteUseCase implements IAppUseCase<
                         )
                 );
 
-                const censored = this.workspaceUtil.toCensoredInvite(invite);
-
-                return { data: censored };
+                return { data: invite };
             } catch (err: unknown) {
                 if (err instanceof WorkspaceInviteReferenceExistException) {
                     collision = err;
