@@ -1,120 +1,75 @@
 # ACK NestJS Boilerplate
 
-An opinionated, production-shaped NestJS starter. It is a boilerplate: no external client
-depends on it, so build the correct shape and change every call site.
-
 @../AGENTS.md
 
 ## Claude-specific
 
-Sessions start in `acceptEdits` (`permissions.defaultMode` in `.claude/settings.json`): a file edit applies
-without a prompt, and Bash runs under the `allow`, `ask`, and `deny` rules and the hooks. `/ack-plan` plans
-first through superpowers; `/ack-build` builds an approved plan or a pin. `/plan` and Shift+Tab enter plan mode
-on demand; its files land in `.superpowers/plans/`. The VS Code and Cursor extensions ignore `defaultMode`.
+`.claude/settings.json` sets `acceptEdits`; a user-level `auto` replaces it. `ask`, `deny`, and both guards hold in either mode. `/plan` and Shift+Tab enter plan mode; its files land in `.scratch/plans/`. The VS Code and Cursor extensions ignore `defaultMode`.
 
 ### Skills
 
-Type the name; nothing chains automatically. Each skill ends with a Next line. Do not start a skill the owner did not name.
+The owner types every `/ack-*` skill (`disable-model-invocation: true`), and no skill starts another: each ends with a Next line: the owner's next command and what it does. Each feature runs seven in order in its own session: `/ack-design` (question rounds, the spec), `/ack-plan` (tickets, the plan index, the owner's approval), `/ack-harness` (a requirement settled with the owner, written by `harness`: `.claude/**`, `AGENTS.md`, the Copilot digest, decision entries), `/ack-build` (every ticket test-first), `/ack-review` (`review.md`, findings settled and fixed), `/ack-doc` (docs against the code), `/ack-pr` (a pull request and its text); the owner commits before `/ack-pr`. `/ack-quick` pins a small change or a symptom, fixes it, and reviews it; `/ack-spec`, a `tester` fork, writes unit specs for existing code.
 
-- `/ack-plan`: settles a `src/` change in the session: interrogation, explorer, brainstorming,
-  writing-plans, owner approval; ends with a plan path.
-- `/ack-build`: builds an approved plan or a pin through coder and reviewer, test-first where
-  `src/` behaviour changes, seeds and the run surface included; review after every task.
-- `/ack-review`: judges a named scope at a chosen depth through reviewer, four checks, verdict
-  PASS or FAIL; findings come back as pins.
-- `/ack-debug`: pins a symptom with the owner, finds its cause through debugger, and ends
-  with a pin for `/ack-build` or a request for `/ack-plan`.
-- `/ack-spec`: create or repair unit, integration, or e2e tests for code that exists.
-- `/ack-doc`: `docs/*.md`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`,
-  `CODE_OF_CONDUCT.md`, and `.github/**` except `copilot-instructions.md`.
-- `/ack-pr`: GitHub pull requests end to end: description, create, comment, review replies,
-  version notes. Merge stays an ask and is never done unasked.
-- `/ack-harness`: `.claude/**`, `AGENTS.md`, `.github/copilot-instructions.md`; `diagnose`
-  reads a session transcript first.
+- A request without a skill: a feature or cross-module change names `/ack-design`, a small change across files or something broken `/ack-quick`; wait. A question, a lookup, or an edit inside one file needs none.
+- A fork runs in a subagent: it sees no conversation and cannot call `AskUserQuestion`; every question is a hand-back, and the owner re-runs it, the answer in the argument.
 
-Knowledge skills (`ack-add-module`, `ack-add-status-code`, `ack-add-queue`, `ack-add-seed`,
-`ack-add-notification`) hold procedures, load on demand, and are not user-invocable. Workflow skills
-call `superpowers:*` skills at the step that names them, or through an agent's `skills:` preload, and
-nowhere else; outside a workflow skill (a question, a small edit, a script) the session works without
-them. A skill already in the session's context is not invoked again for a reply, a clarifying question,
-or a later step of the same run; its text is present and applies. `.claude/settings.json` declares
-the project marketplaces (`extraKnownMarketplaces`) and plugins (`enabledPlugins`); trusting the folder
-registers the marketplaces. `writer` preloads `example-skills:doc-coauthoring` and
-`diagram-design:diagram-design`; outside `writer` they run when the owner names them.
+### Copied skills
 
-- relative path, no install step: `caveman@caveman`, `humanizer@humanizer`, `diagram-design@diagram-design`
-- external source, once per machine: `claude plugin install superpowers@claude-plugins-official`
-- user scope, once per machine: `claude plugin marketplace add anthropics/skills`, then
-  `claude plugin install example-skills@anthropic-agent-skills --scope user`, which carries `doc-coauthoring`
+The other folders under `.claude/skills/` are third-party skills copied by the `skills` CLI and pinned in `skills-lock.json`. Editing and updating them: `.claude/rules/harness.md`.
+
+- Where a copied skill and a rule, an `ack-*` skill, or an agent file differ, the copied skill loses.
+- `caveman` shapes agent hand-backs only: the session and every file stay in full sentences.
+- `documentation` shapes pages inside `writer`, and the `/ack-doc` reader test takes its Step 4 checks.
+
+### Work artifacts
+
+`.scratch/` is the local tracker, gitignored. One folder per feature, kebab-case, `pr`, `requirements`, `plans`, and `quick` reserved:
+
+- `.scratch/<feature>/spec.md`: from `/ack-design`.
+- `.scratch/<feature>/issues/<NN>-<slug>.md`: one ticket per file, from `/ack-plan`. `**Status:**` is `ready-for-agent`, then `done`.
+- `.scratch/<feature>/plan.md`: the plan index, from `/ack-plan`.
+- `.scratch/<feature>/review.md`: from `/ack-build`.
+- `.scratch/quick/<slug>.md`: a `/ack-quick` pin.
+- `.scratch/requirements/`: a settled requirement awaiting `/ack-harness` or `/ack-doc`. `.scratch/pr/`: PR, comment, and version text.
+
+A platform issue needs the owner's word (`gh issue create` asks). The sweep log is `generated/report-src-sweep.md`.
+
+### Levels
+
+- No agent runs below its frontmatter `model` and `effort`.
+- Keep `CLAUDE_CODE_EFFORT_LEVEL` and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` unset: they override each agent's `effort` and `model`.
+- What Jev decides: `.claude/rules/harness.md`, Levels.
 
 ### Agents
 
-Skills dispatch the agents in `.claude/agents/`:
-
-- `explorer`: locates code, reads a third-party contract, assesses approaches.
-- `debugger`: reproduces a pinned symptom and finds its root cause with evidence; reports a
-  pin, does not fix.
-- `coder`: implements a named `src/` change, test-first where behaviour changes, seeds included;
-  writes the test and run-surface files a plan task lists and repairs the run surface the change
-  makes stale, `.github/workflows/` and `.github/dependabot.yml` included.
-- `tester`: writes or repairs tests under `test/` for code that exists; does not edit `src/`.
-- `reviewer`: judges a named scope at the depth the dispatch sets; reports, does not fix.
-- `writer`: reader-facing prose: `docs/`, the root people files, `.github/` markdown except
-  `copilot-instructions.md`, stale-fact repairs in `.github/` YAML, PR and version text.
-- `harness`: the AI configuration: `.claude/**`, `AGENTS.md`, `.github/copilot-instructions.md`.
-
-No agent can ask a question. An agent missing something stops and hands the question back;
-the session asks the owner and dispatches again. Anything an agent notices outside its
-dispatch is one line in its hand-back.
-
-graphify (`uv tool install graphifyy`, then `graphify claude install`) writes a knowledge
-graph to `graphify-out/`; `explorer` may run `graphify query "<question>"` to map an
-end-to-end flow. Nothing requires it.
+Skills dispatch the agents in `.claude/agents/`; the session locates code with `explore` there and dispatches `researcher` for a fact outside the repository. In an `ack-*` skill the session assigns, asks the owner, and reads hand-backs; gates, boots, endpoint calls, and data reads are `reviewer`'s, a symptom's `debugger`'s.
 
 ### Gotchas
 
-- `tsc` aborts on a `tsconfig.json` error and reports zero source errors because it checked
-  nothing. Read the raw output and the exit code.
-- A grep count is not a verification: `| grep -c 'error TS'` prints `0` on empty output from
-  a crashed runner too.
-- `pnpm spell` always exits 0 (`|| true`). Read its output.
-- `pnpm deadcode` is knip: unused files, exports, types, enum members, and dependencies warn
-  and exit 0; unlisted dependencies, unresolved imports, unlisted binaries, and duplicate
-  exports exit 1.
-- A scoped `pnpm test:cov <path>` exits 1 with every spec passing because the 100% threshold
-  is global. Read the `Tests` line and the per-file rows, not the exit code.
-- `pnpm test` runs unit only, needs no Docker, and applies no threshold (`coverage.enabled` is
-  `false`). `pnpm test:integration` and `pnpm test:e2e` need a running Docker daemon; the
-  first run pulls the images and can take minutes before a spec starts.
-- `npx <pkg>@<version>` runs the local binary when the package is installed.
-- Claude worktrees live under `.claude/worktrees/` (gitignored). A recursive grep from the
-  repository root reads them; exclude that directory.
+- `tsc` aborts on a `tsconfig.json` error and reports zero source errors, and `| grep -c 'error TS'` prints `0` on a crashed runner's empty output. Read the raw output and exit code.
+- The `Stop` hook `.claude/hooks/verify.sh` runs `pnpm typecheck` and the unit specs of the changed modules when a `src/` or `test/` path differing from `HEAD` or untracked has changed since the session started, whatever wrote it, and blocks the stop on failure. A stop whose gated files are unchanged since the last green run skips both checks. A changed path outside `src/modules/<name>/`, `src/common/<name>/`, and their `test/unit/` mirrors runs the full suite.
+- A Bash call's `timeout` is 10 minutes at most, also the default (`BASH_DEFAULT_TIMEOUT_MS`, `.claude/settings.json` `env`). Claude Code moves a call running at its timeout to the background and reports when it ends, so a test run is never wrapped in GNU `timeout`.
+- `pnpm spell` and `pnpm deadcode` exit codes: `.claude/rules/code-style.md`, Lint. `pnpm test` and `pnpm test:cov`: `.claude/rules/testing.md`, Layout and runs. A boot: `.claude/skills/ack-build/references/boot.md`.
 
 ### Etiquette
 
-- A commit message is one conventional subject line, `<type>(<scope>): <description>`, no
-  body, no footer, 100 characters max. `.commitlintrc` is the source for types and subject
-  case; scope is the module name.
-- Commits and staging go through `ask`: propose the subject and wait. A finished task is not
-  a commit request. Stage only what the owner names. Branch before committing on `main`.
-- The working tree on disk is the source, unstaged and untracked files included; list
-  changes with `git status --short`, `git diff HEAD --name-only`,
-  `git ls-files --others --exclude-standard`.
-- Diff with no second ref: `git diff <base>` includes uncommitted and staged work;
-  `<base>..HEAD` omits it. Git stays read-only except in `/ack-pr`.
-- A commit touching neither `src/` nor `test/` passes `--no-verify`: the `pre-commit` gate
-  runs over the whole repository whatever is staged (`AGENTS.md`). A commit touching either
-  tree goes through the hooks, and a red gate is fixed, not skipped.
-- `lint-staged` restages what prettier touches, so a granular commit series is not possible.
-- Working artifacts are gitignored: `.superpowers/` for specs and plans, `generated/docs/`
-  for agent reports and PR text, `graphify-out/` for the graph. Do not cite them from
-  `docs/`, `.claude/`, or a PR description.
-- Reply in English by default; match the language of the owner's turn. Artifacts stay English.
-- When something is wrong, say so with a recommendation. State the assumption you act on;
-  ask when two readings would produce different work.
+- A commit message is one conventional subject line, `<type>(<scope>): <description>`, no body, no footer. `.commitlintrc` is the source for types and subject case; scope is the module name.
+- Commits and staging go through `ask`. Propose a subject only when the owner asks for a commit or the running skill's Hand back lists one. Run no `git add`, `git restore --staged`, or `git reset` the owner did not name: a staged set is the owner's review. Branch before committing on `main`.
+- The working tree on disk is the source, unstaged and untracked files included.
+- Diff with no second ref: `git diff <base>` includes uncommitted and staged work; `<base>..HEAD` omits it. No fetch or pull outside `/ack-pr`, which alone moves refs.
+- Every commit in a series leaves `pre-commit` and `commit-msg` green (`AGENTS.md`, Commit gates); a red hook is fixed, not skipped.
+- Run every command and Agent call in the foreground, bounded: GNU `timeout` wraps the boot's endless log wait (`.claude/skills/ack-build/references/boot.md`, step 4; `brew install coreutils` on stock macOS). Start no process the call leaves behind (`&`, `nohup`), the compose containers a boot starts aside. Wait for a call Claude Code moves to the background at its timeout and for each Agent hand-back, never poll.
+- Reply in the language of the owner's turn, English by default; artifacts stay English.
+- When something is wrong, say so with a recommendation. A technical objection is proven on the booted app, then put to the owner; an agent that cannot boot hands it back.
+- The session, with the owner:
+    - Before an edit outside what the owner approved (a spec, a plan, a review's fix list, a pin, a settled requirement, the typed skill's scope), show the names, shape, wording, and files, and wait for a yes; a picked option approves the direction only.
+    - Ask through `AskUserQuestion`, one decision per question: the point in plain words, the code before and after, then options, the recommended first. Ask what is open and each `/ack-review` finding; apply and list a call a rule, a decision entry, or the spec settles.
+    - Read a full check (a whole scope, a whole standard) whole, or ask its split first.
+    - In a plan split into phases the owner runs one at a time, explain one phase and stop for the per-item reply; announce each finished task as `N/total`. Settle every finding of a phase, a code bug and one outside its scope included, with the owner on a recommended fix before the next phase starts; then mark the phase done in the plan, and update the plan's row in the sweep log's `## Next session order`, if any.
+- Fix in the run a finding fixable within its skill's boundaries; which others are sweep rows: `.claude/skills/ack-spec/references/sweep-log.md`.
+- A hand-back names no stale `docs/**` page, no git staging state, no later phase of a phased plan, and no owner command already in the plan; the Next line and the skills it names stay.
+- No working agreement lives only in Claude's memory.
 
 ### Rules
 
-Rules load by path from `.claude/rules/`; the four unscoped ones bind every file:
-`layering.md`, `cross-module.md`, `null-safety.md`, `naming.md`. `authoring.md` binds every
-prose tree, this file included.
+Rules load by path from `.claude/rules/`; the five unscoped ones load for every file: `layering.md`, `cross-module.md`, `null-safety.md`, `naming.md`, `discipline.md`, which outranks every other rule, skill, and agent file. An edit of it asks the owner (`permissions.ask`); `guard-bash.sh` denies a Bash write to it. `authoring.md` binds every prose tree.

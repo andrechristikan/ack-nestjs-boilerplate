@@ -1,4 +1,4 @@
-export interface IAwsSNSSendSms {
+export interface IAwsSnsSendSms {
     phoneNumber: string;
     message: string;
 }

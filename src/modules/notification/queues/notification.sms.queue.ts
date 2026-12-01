@@ -1,79 +1,57 @@
-import { EnumNotificationSmsProcess } from '@modules/notification/enums/notification.enum';
+import { QueueBase } from '@common/queue/bases/queue.base';
+import { NotificationKindContract } from '@modules/notification/contracts/notification.kind.contract';
+import {
+    EnumNotificationKind,
+    EnumNotificationQueue,
+    EnumNotificationSmsProcess,
+} from '@modules/notification/enums/notification.enum';
 import type {
-    INotificationSendSmsPayload,
-    INotificationSendSmsVerificationPayload,
+    INotificationRecipientRecord,
+    INotificationSealedData,
+    INotificationSmsSendEffect,
 } from '@modules/notification/interfaces/notification.interface';
-import { HelperHashService } from '@common/helper/services/helper.hash.service';
+import { NotificationUtil } from '@modules/notification/utils/notification.util';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
-import { EnumQueue, EnumQueuePriority } from '@queues/enums/queue.enum';
 
-/**
- * Enqueues security alert SMS jobs, deduplicated per user, kind, and recipient.
- */
 @Injectable()
-export class NotificationSmsQueue {
-    private readonly dedupTtlInMs: number;
-
+export class NotificationSmsQueue extends QueueBase {
     constructor(
-        @InjectQueue(EnumQueue.notificationSms)
-        private readonly notificationSmsQueue: Queue,
-        private readonly configService: ConfigService,
-        private readonly helperHashService: HelperHashService
+        @InjectQueue(EnumNotificationQueue.notificationSms)
+        protected override readonly queue: Queue,
+        private readonly notificationUtil: NotificationUtil
     ) {
-        this.dedupTtlInMs = this.configService.get<number>(
-            'notification.dedupTtlInMs'
-        )!;
+        super(queue);
     }
 
-    async sendSecurityAlert({
-        userId,
-        notificationId,
-        kind,
-        phoneNumber,
-    }: INotificationSendSmsPayload): Promise<void> {
-        if (!phoneNumber) {
-            return;
-        }
-
-        const payload: INotificationSendSmsPayload = {
-            userId,
+    sendEffect(
+        kind: EnumNotificationKind,
+        notificationId: string,
+        context: INotificationSealedData,
+        { userId, username }: INotificationRecipientRecord,
+        encryptedMobileNumbers: string[]
+    ): INotificationSmsSendEffect {
+        const { queuePriority } = NotificationKindContract[kind];
+        const idempotencyKey = this.notificationUtil.toStepKey(
             notificationId,
-            kind,
-            phoneNumber,
-        };
-
-        const recipientHash = this.helperHashService.sha256Hash(phoneNumber);
-        await this.notificationSmsQueue.add(kind, payload, {
-            priority: EnumQueuePriority.high,
-            deduplication: {
-                id: `${kind}-${userId}-${recipientHash}`,
-                ttl: this.dedupTtlInMs,
-            },
-        });
-    }
-
-    async sendVerificationMobileNumber(
-        payload: INotificationSendSmsVerificationPayload
-    ): Promise<void> {
-        const { userId, notificationId, phoneNumber } = payload;
-
-        if (!phoneNumber) {
-            return;
-        }
-
-        await this.notificationSmsQueue.add(
-            EnumNotificationSmsProcess.verificationMobileNumber,
-            payload,
-            {
-                priority: EnumQueuePriority.high,
-                deduplication: {
-                    id: `${EnumNotificationSmsProcess.verificationMobileNumber}-${userId}-${notificationId}`,
-                    ttl: this.dedupTtlInMs,
-                },
-            }
+            EnumNotificationSmsProcess.send
         );
+
+        return {
+            queue: EnumNotificationQueue.notificationSms,
+            name: EnumNotificationSmsProcess.send,
+            data: {
+                kind,
+                notificationId,
+                userId,
+                username,
+                encryptedMobileNumbers,
+                context,
+                completedSteps: [],
+            },
+            priority: queuePriority,
+            idempotencyKey,
+        };
     }
 }

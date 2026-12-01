@@ -1,73 +1,97 @@
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import type { Verification } from '@generated/prisma-client/client';
 import type {
-    IUserMobileNumberVerificationCreate,
-    IUserOnboardingVerification,
-    IUserVerificationCreate,
+    EnumUserReauthenticationAction,
+    Verification,
+} from '@generated/prisma-client/client';
+import type {
+    IUserVerificationEmailCreate,
+    IUserVerificationWithUser,
 } from '@modules/user/interfaces/user.interface';
+import type {
+    IUserCreateVerification,
+    IUserCreateVerificationEntry,
+} from '@modules/user/interfaces/user.create.interface';
 
 export interface IUserVerificationRepository {
     findOneActiveByVerificationEmailToken(
         token: string
-    ): Promise<Verification | null>;
+    ): Promise<IUserVerificationWithUser | null>;
     findOneLatestByVerificationEmail(
         userId: string
     ): Promise<Verification | null>;
+    findOneLatestReauthentication(
+        userId: string,
+        action: EnumUserReauthenticationAction
+    ): Promise<Verification | null>;
+    findOneActiveReauthentication(
+        userId: string,
+        action: EnumUserReauthenticationAction,
+        token: string
+    ): Promise<Verification | null>;
+    markUnusedReauthenticationUsedInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        action: EnumUserReauthenticationAction
+    ): Promise<void>;
+    findOneLatestByMobileNumber(
+        userId: string,
+        mobileNumberId: string
+    ): Promise<Verification | null>;
+    findOneActiveByMobileOtp(
+        userId: string,
+        mobileNumberId: string,
+        token: string
+    ): Promise<Verification | null>;
+    findOneActiveMobileById(
+        verificationId: string
+    ): Promise<Verification | null>;
+    markUnusedMobileUsedInTx(
+        tx: IDatabaseTransactionClient,
+        mobileNumberId: string
+    ): Promise<void>;
     markUsedInTx(
         tx: IDatabaseTransactionClient,
         id: string,
-        verifiedAt: Date
+        verifiedAt: Date,
+        updatedBy: string
     ): Promise<Verification>;
-    createFromOnboardingInTx(
+    markReauthenticationUsedInTx(
+        tx: IDatabaseTransactionClient,
+        id: string,
+        verifiedAt: Date,
+        updatedBy: string
+    ): Promise<boolean>;
+    createInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         {
             reference,
             token,
             type,
+            action,
+            mobileNumberId,
             to,
             expiredAt,
             verifiedAt,
             isUsed,
-        }: IUserOnboardingVerification,
+        }: IUserCreateVerification,
         createdBy: string
     ): Promise<Verification>;
-    createReplacingActive(
+    createManyInTx(
+        tx: IDatabaseTransactionClient,
+        entries: IUserCreateVerificationEntry[]
+    ): Promise<void>;
+    createReplacingActiveInTx(
+        tx: IDatabaseTransactionClient,
         userId: string,
         userEmail: string,
-        { expiredAt, reference, hashedToken, type }: IUserVerificationCreate,
-        createdAt: Date
-    ): Promise<Verification>;
-    findOneLatestMobileNumberByUser(
-        userId: string
-    ): Promise<Verification | null>;
-    findOneActiveMobileNumber(
-        userId: string,
-        mobileNumberId: string
-    ): Promise<Verification | null>;
-    markUsedActiveMobileNumberInTx(
-        tx: IDatabaseTransactionClient,
-        id: string,
-        verifiedAt: Date
-    ): Promise<boolean>;
-    expireActiveMobileNumberInTx(
-        tx: IDatabaseTransactionClient,
-        mobileNumberId: string,
-        expiredAt: Date
-    ): Promise<void>;
-    createMobileNumberInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string,
-        mobileNumberId: string,
-        to: string,
         {
-            hashedOtp,
-            reference,
             expiredAt,
-        }: Pick<
-            IUserMobileNumberVerificationCreate,
-            'hashedOtp' | 'reference' | 'expiredAt'
-        >,
+            reference,
+            hashedToken,
+            type,
+        }: IUserVerificationEmailCreate,
         createdAt: Date
     ): Promise<Verification>;
+    deleteExpiredBefore(threshold: Date): Promise<number>;
 }

@@ -1,12 +1,36 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@generated/prisma-client/client';
 import { ObjectId } from 'bson';
+import {
+    DatabaseRawQueryFailedCode,
+    DatabaseServerSelectionTimeoutMessage,
+    DatabaseUniqueConstraintCode,
+    DatabaseUrlCensoredValue,
+} from '@common/database/constants/database.constant';
+import type { IDatabaseScalarField } from '@common/database/interfaces/database.interface';
 
-/**
- * BSON ObjectId helpers and deep-clone casts to Prisma `JsonObject` types.
- */
 @Injectable()
 export class DatabaseUtil {
+    private readonly serverSelectionTimeoutInMs: number;
+    private readonly connectTimeoutInMs: number;
+
+    constructor(private readonly configService: ConfigService) {
+        this.serverSelectionTimeoutInMs = this.configService.get<number>(
+            'database.serverSelectionTimeoutInMs'
+        )!;
+        this.connectTimeoutInMs = this.configService.get<number>(
+            'database.connectTimeoutInMs'
+        )!;
+    }
+
+    /** Appends the configured server-selection and connect timeouts to a connection url; the caller passes a url that carries neither parameter. */
+    buildClientUrl(url: string): string {
+        const separator = url.includes('?') ? '&' : '?';
+
+        return `${url}${separator}serverSelectionTimeoutMS=${this.serverSelectionTimeoutInMs}&connectTimeoutMS=${this.connectTimeoutInMs}`;
+    }
+
     checkIdIsValid(id: string): boolean {
         return ObjectId.isValid(id);
     }
@@ -15,14 +39,44 @@ export class DatabaseUtil {
         return new ObjectId().toHexString();
     }
 
-    /**
-     * True when `error` is a Prisma unique-constraint violation naming `field`, so a caller can tell
-     * its own generated value apart from any other unique key on the same table.
-     */
-    isUniqueCollision(error: unknown, field: string): boolean {
+    /** Masks a connection url for a log line: the password and query are dropped, the username keeps its first letter, and a string without `scheme://` returns `DatabaseUrlCensoredValue`. */
+    censorUrl(url: string): string {
+        const schemeEnd = url.indexOf('://');
+        if (schemeEnd === -1) {
+            return DatabaseUrlCensoredValue;
+        }
+
+        const scheme = url.slice(0, schemeEnd + 3);
+        const rest = url.slice(schemeEnd + 3);
+        const queryStart = rest.indexOf('?');
+        const withoutQuery =
+            queryStart === -1 ? rest : rest.slice(0, queryStart);
+        const pathStart = withoutQuery.indexOf('/');
+        const authority =
+            pathStart === -1 ? withoutQuery : withoutQuery.slice(0, pathStart);
+        const path = pathStart === -1 ? '' : withoutQuery.slice(pathStart);
+        const credentialEnd = authority.lastIndexOf('@');
+        if (credentialEnd === -1) {
+            return `${scheme}${authority}${path}`;
+        }
+
+        const username = authority
+            .slice(0, credentialEnd)
+            .split(':', 1)
+            .join('');
+        const hosts = authority.slice(credentialEnd + 1);
+        const user =
+            username === ''
+                ? ''
+                : `${username.slice(0, 1)}${DatabaseUrlCensoredValue}@`;
+
+        return `${scheme}${user}${hosts}${path}`;
+    }
+
+    isUniqueCollision(error: unknown, field: IDatabaseScalarField): boolean {
         if (
             !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-            error.code !== 'P2002'
+            error.code !== DatabaseUniqueConstraintCode
         ) {
             return false;
         }
@@ -37,16 +91,18 @@ export class DatabaseUtil {
         );
     }
 
-    /**
-     * Deep-clones `data` and casts it to a Prisma-compatible plain object.
-     */
+    isUnavailableError(error: unknown): boolean {
+        return (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === DatabaseRawQueryFailedCode &&
+            error.message.includes(DatabaseServerSelectionTimeoutMessage)
+        );
+    }
+
     toPlainObject<T, N = Prisma.JsonObject>(data: T): N {
         return structuredClone(data as unknown) as N;
     }
 
-    /**
-     * Deep-clones `data` and casts it to a Prisma-compatible plain array.
-     */
     toPlainArray<T, N = Prisma.JsonObject>(data: T): N[] {
         return structuredClone(data) as N[];
     }

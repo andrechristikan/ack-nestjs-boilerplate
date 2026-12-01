@@ -3,34 +3,35 @@ import { ProjectMemberListRequestSchema } from '@modules/project/dtos/request/pr
 import type { ProjectUserListRequestDto } from '@modules/project/dtos/request/project.user-list.request.dto';
 import { ProjectUserListRequestSchema } from '@modules/project/dtos/request/project.user-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { RequestThrottle } from '@common/request/decorators/request.decorator';
+import {
+    RequestContext,
+    RequestThrottleProtected,
+} from '@common/request/decorators/request.decorator';
+import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
 import {
     Response,
     ResponsePagination,
 } from '@common/response/decorators/response.decorator';
-
 import type {
     IResponsePaginationReturn,
     IResponseReturn,
 } from '@common/response/interfaces/response.interface';
-
 import {
     EnumProjectMemberRole,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
-
-import type {
-    Project,
-    ProjectMember,
-    Workspace,
-    WorkspaceMember,
-} from '@generated/prisma-client/client';
-
-import { ApiKeyProtected } from '@modules/api-key/decorators/api-key.decorator';
-import { AuthJwtAccessProtected } from '@modules/auth/decorators/auth.jwt.decorator';
+import type { Project } from '@generated/prisma-client/client';
+import {
+    ApiKeyContext,
+    ApiKeyProtected,
+} from '@modules/api-key/decorators/api-key.decorator';
+import {
+    AuthJwtAccessContext,
+    AuthJwtAccessProtected,
+} from '@modules/auth/decorators/auth.jwt.decorator';
 import { FeatureFlagProtected } from '@modules/feature-flag/decorators/feature-flag.decorator';
-
+import { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
 import { ProjectCreateRequestSchema } from '@modules/project/dtos/request/project.create.request.dto';
 import type { ProjectCreateRequestDto } from '@modules/project/dtos/request/project.create.request.dto';
 import { ProjectMemberAssignRequestSchema } from '@modules/project/dtos/request/project.member-assign.request.dto';
@@ -43,25 +44,31 @@ import { ProjectUpdateRequestSchema } from '@modules/project/dtos/request/projec
 import type { ProjectUpdateRequestDto } from '@modules/project/dtos/request/project.update.request.dto';
 import { ProjectMemberResponseSchema } from '@modules/project/dtos/response/project.member.response.dto';
 import { ProjectResponseSchema } from '@modules/project/dtos/response/project.response.dto';
-import type { IProjectMember } from '@modules/project/interfaces/project.interface';
+import type {
+    IProjectContext,
+    IProjectMember,
+} from '@modules/project/interfaces/project.interface';
 import {
-    ProjectCurrent,
-    ProjectMemberCurrent,
-    ProjectMemberProtected,
+    ProjectContext,
     ProjectProtected,
 } from '@modules/project/decorators/project.decorator';
-
-import { ProjectMemberHttpService } from '@modules/project/services/project.member.http.service';
-import { ProjectHttpService } from '@modules/project/services/project.http.service';
+import { ProjectGetListCursorByMemberUseCase } from '@modules/project/use-cases/project.get-list-cursor-by-member.use-case';
+import { ProjectCreateUseCase } from '@modules/project/use-cases/project.create.use-case';
+import { ProjectGetUseCase } from '@modules/project/use-cases/project.get.use-case';
+import { ProjectUpdateUseCase } from '@modules/project/use-cases/project.update.use-case';
+import { ProjectUpdateSlugUseCase } from '@modules/project/use-cases/project.update-slug.use-case';
+import { ProjectSoftDeleteUseCase } from '@modules/project/use-cases/project.soft-delete.use-case';
+import { ProjectGetMembersListUseCase } from '@modules/project/use-cases/project.get-members-list.use-case';
+import { ProjectAssignMemberUseCase } from '@modules/project/use-cases/project.assign-member.use-case';
+import { ProjectUpdateMemberRoleUseCase } from '@modules/project/use-cases/project.update-member-role.use-case';
+import { ProjectRemoveMemberUseCase } from '@modules/project/use-cases/project.remove-member.use-case';
+import { ProjectLeaveUseCase } from '@modules/project/use-cases/project.leave.use-case';
 import { TermPolicyAcceptanceProtected } from '@modules/term-policy/decorators/term-policy.decorator';
 import { UserProtected } from '@modules/user/decorators/user.decorator';
 import {
-    WorkspaceCurrent,
-    WorkspaceMemberCurrent,
-    WorkspaceMemberProtected,
+    WorkspaceContext,
     WorkspaceProtected,
 } from '@modules/workspace/decorators/workspace.decorator';
-
 import {
     Body,
     Controller,
@@ -75,8 +82,10 @@ import {
     Put,
     Query,
 } from '@nestjs/common';
-
 import { ApiTags } from '@nestjs/swagger';
+import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.interface';
+import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
+import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 
 @ApiTags('modules.user.project')
 @Controller({
@@ -85,35 +94,42 @@ import { ApiTags } from '@nestjs/swagger';
 })
 export class ProjectUserController {
     constructor(
-        private readonly projectHttpService: ProjectHttpService,
-        private readonly projectMemberHttpService: ProjectMemberHttpService
+        private readonly projectGetListCursorByMemberUseCase: ProjectGetListCursorByMemberUseCase,
+        private readonly projectCreateUseCase: ProjectCreateUseCase,
+        private readonly projectGetUseCase: ProjectGetUseCase,
+        private readonly projectUpdateUseCase: ProjectUpdateUseCase,
+        private readonly projectUpdateSlugUseCase: ProjectUpdateSlugUseCase,
+        private readonly projectSoftDeleteUseCase: ProjectSoftDeleteUseCase,
+        private readonly projectGetMembersListUseCase: ProjectGetMembersListUseCase,
+        private readonly projectAssignMemberUseCase: ProjectAssignMemberUseCase,
+        private readonly projectUpdateMemberRoleUseCase: ProjectUpdateMemberRoleUseCase,
+        private readonly projectRemoveMemberUseCase: ProjectRemoveMemberUseCase,
+        private readonly projectLeaveUseCase: ProjectLeaveUseCase
     ) {}
 
     @Doc({
         summary:
             'list projects in the current workspace; workspace owner/admin see all, others only assigned projects',
+        description: 'orderBy presets: latest (createdAt descending, default).',
     })
     @ResponsePagination('project.list', {
         schema: ProjectResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @WorkspaceMemberProtected()
     @WorkspaceProtected()
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/list')
     async list(
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @Query({ schema: ProjectUserListRequestSchema })
-        query: ProjectUserListRequestDto,
-        @WorkspaceCurrent() workspace: Workspace,
-        @WorkspaceMemberCurrent() workspaceMember: WorkspaceMember
+        query: ProjectUserListRequestDto
     ): Promise<IResponsePaginationReturn<Project>> {
-        return this.projectHttpService.getListForMember(
-            workspace.id,
-            workspaceMember,
+        return this.projectGetListCursorByMemberUseCase.execute(
+            workspaceContext,
             query
         );
     }
@@ -121,23 +137,26 @@ export class ProjectUserController {
     @Doc({ summary: 'create a project in the current workspace' })
     @Response('project.create', { schema: ProjectResponseSchema })
     @TermPolicyAcceptanceProtected()
-    @WorkspaceMemberProtected(EnumWorkspaceMemberRole.admin)
-    @WorkspaceProtected()
+    @WorkspaceProtected(EnumWorkspaceMemberRole.admin)
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Post('/create')
     async create(
-        @WorkspaceCurrent() workspace: Workspace,
-        @WorkspaceMemberCurrent() workspaceMember: WorkspaceMember,
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @Body({ schema: ProjectCreateRequestSchema })
         body: ProjectCreateRequestDto
     ): Promise<IResponseReturn<Project>> {
-        return this.projectHttpService.createProject(
-            workspace.id,
-            workspaceMember.userId,
+        return this.projectCreateUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            workspaceContext,
             body
         );
     }
@@ -147,24 +166,22 @@ export class ProjectUserController {
         schema: ProjectResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(
+    @ProjectProtected(
         EnumProjectMemberRole.admin,
         EnumProjectMemberRole.member,
         EnumProjectMemberRole.viewer
     )
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
     @WorkspaceProtected()
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/get/:projectId')
     async get(
-        @ProjectCurrent() project: Project
+        @ProjectContext() projectContext: IProjectContext
     ): Promise<IResponseReturn<Project>> {
-        return this.projectHttpService.getProject(project);
+        return this.projectGetUseCase.execute(projectContext);
     }
 
     @Doc({
@@ -175,25 +192,27 @@ export class ProjectUserController {
         schema: ProjectResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Put('/update/:projectId')
     async update(
-        @ProjectCurrent() project: Project,
-        @WorkspaceMemberCurrent() workspaceMember: WorkspaceMember,
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @ProjectContext() projectContext: IProjectContext,
         @Body({ schema: ProjectUpdateRequestSchema })
         body: ProjectUpdateRequestDto
     ): Promise<IResponseReturn<Project>> {
-        return this.projectHttpService.updateProject(
-            project,
-            workspaceMember.userId,
+        return this.projectUpdateUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            projectContext,
             body
         );
     }
@@ -206,25 +225,27 @@ export class ProjectUserController {
         schema: ProjectResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Patch('/update/:projectId/slug')
     async updateSlug(
-        @ProjectCurrent() project: Project,
-        @WorkspaceMemberCurrent() workspaceMember: WorkspaceMember,
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @ProjectContext() projectContext: IProjectContext,
         @Body({ schema: ProjectUpdateSlugRequestSchema })
         body: ProjectUpdateSlugRequestDto
     ): Promise<IResponseReturn<Project>> {
-        return this.projectHttpService.updateProjectSlug(
-            project,
-            workspaceMember.userId,
+        return this.projectUpdateSlugUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            projectContext,
             body
         );
     }
@@ -232,50 +253,62 @@ export class ProjectUserController {
     @Doc({ summary: 'soft-delete a project; workspace owner/admin only' })
     @Response('project.softDelete')
     @TermPolicyAcceptanceProtected()
-    @ProjectProtected()
-    @WorkspaceMemberProtected(EnumWorkspaceMemberRole.admin)
-    @WorkspaceProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
+    @WorkspaceProtected(EnumWorkspaceMemberRole.admin)
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Delete('/delete/:projectId')
     async softDelete(
-        @ProjectCurrent() project: Project,
-        @WorkspaceMemberCurrent() workspaceMember: WorkspaceMember
-    ): Promise<void> {
-        await this.projectHttpService.softDeleteProject(
-            project,
-            workspaceMember.userId
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
+        @ProjectContext() projectContext: IProjectContext
+    ): Promise<IResponseReturn<void>> {
+        return this.projectSoftDeleteUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            workspaceContext,
+            projectContext
         );
     }
 
-    @Doc({ summary: 'list members of a project, subject to visibility' })
+    @Doc({
+        summary: 'list members of a project, subject to visibility',
+        description:
+            'orderBy presets: latest (createdAt descending, default), recentlyJoined (joinedAt descending).',
+    })
     @ResponsePagination('project.member.list', {
         schema: ProjectMemberResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(
+    @ProjectProtected(
         EnumProjectMemberRole.admin,
         EnumProjectMemberRole.member,
         EnumProjectMemberRole.viewer
     )
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
     @WorkspaceProtected()
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/member/:projectId/list')
     async memberList(
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
+        @ProjectContext() projectContext: IProjectContext,
         @Query({ schema: ProjectMemberListRequestSchema })
-        query: ProjectMemberListRequestDto,
-        @ProjectCurrent() project: Project
+        query: ProjectMemberListRequestDto
     ): Promise<IResponsePaginationReturn<IProjectMember>> {
-        return this.projectMemberHttpService.getMembersList(project, query);
+        return this.projectGetMembersListUseCase.execute(
+            workspaceContext,
+            projectContext,
+            query
+        );
     }
 
     @Doc({
@@ -284,25 +317,29 @@ export class ProjectUserController {
     })
     @Response('project.member.assign', { schema: ProjectMemberResponseSchema })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Post('/member/:projectId/assign')
     async memberAssign(
-        @ProjectCurrent() project: Project,
-        @WorkspaceMemberCurrent() workspaceMember: WorkspaceMember,
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
+        @ProjectContext() projectContext: IProjectContext,
         @Body({ schema: ProjectMemberAssignRequestSchema })
         body: ProjectMemberAssignRequestDto
     ): Promise<IResponseReturn<IProjectMember>> {
-        return this.projectMemberHttpService.assignMember(
-            project,
-            workspaceMember.userId,
+        return this.projectAssignMemberUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            workspaceContext,
+            projectContext,
             body
         );
     }
@@ -313,27 +350,31 @@ export class ProjectUserController {
     })
     @Response('project.member.updateRole')
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Patch('/member/:projectId/:projectMemberId/role/update')
     async memberUpdateRole(
-        @ProjectCurrent() project: Project,
-        @WorkspaceMemberCurrent() workspaceMember: WorkspaceMember,
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
+        @ProjectContext() projectContext: IProjectContext,
         @Param('projectMemberId', { schema: RequestMongoIdSchema })
         projectMemberId: string,
         @Body({ schema: ProjectMemberUpdateRoleRequestSchema })
         body: ProjectMemberUpdateRoleRequestDto
-    ): Promise<void> {
-        await this.projectMemberHttpService.updateMemberRole(
-            project,
-            workspaceMember.userId,
+    ): Promise<IResponseReturn<void>> {
+        return this.projectUpdateMemberRoleUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            workspaceContext,
+            projectContext,
             projectMemberId,
             body
         );
@@ -345,25 +386,29 @@ export class ProjectUserController {
     })
     @Response('project.member.remove')
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Delete('/member/:projectId/:projectMemberId/remove')
     async memberRemove(
-        @ProjectCurrent() project: Project,
-        @WorkspaceMemberCurrent() workspaceMember: WorkspaceMember,
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
+        @ProjectContext() projectContext: IProjectContext,
         @Param('projectMemberId', { schema: RequestMongoIdSchema })
         projectMemberId: string
-    ): Promise<void> {
-        await this.projectMemberHttpService.removeMember(
-            project,
-            workspaceMember.userId,
+    ): Promise<IResponseReturn<void>> {
+        return this.projectRemoveMemberUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            workspaceContext,
+            projectContext,
             projectMemberId
         );
     }
@@ -371,24 +416,26 @@ export class ProjectUserController {
     @Doc({ summary: 'leave a project; any project role may leave' })
     @Response('project.member.leave')
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected()
     @ProjectProtected()
-    @WorkspaceMemberProtected()
     @WorkspaceProtected()
     @UserProtected()
-    @FeatureFlagProtected('workspace')
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @HttpCode(HttpStatus.OK)
     @Post('/member/:projectId/leave')
     async memberLeave(
-        @ProjectCurrent() project: Project,
-        @ProjectMemberCurrent() projectMember: ProjectMember
-    ): Promise<void> {
-        await this.projectMemberHttpService.leaveProject(
-            project,
-            projectMember
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @ProjectContext() projectContext: IProjectContext
+    ): Promise<IResponseReturn<void>> {
+        return this.projectLeaveUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            projectContext
         );
     }
 }

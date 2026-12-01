@@ -1,36 +1,63 @@
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import type { IPaginationOrderByPresets } from '@common/pagination/interfaces/pagination.interface';
 import {
     EnumTermPolicyStatus,
     EnumTermPolicyType,
     Prisma,
 } from '@generated/prisma-client/client';
+import {
+    EnumTermPolicyAcceptanceOrderBy,
+    EnumTermPolicyOrderBy,
+} from '@modules/term-policy/enums/term-policy.enum';
 
-/**
- * Term-policy statuses the admin term-policy list filter accepts.
- * @public
- */
+/** @public */
 export const TermPolicyDefaultStatus = Object.values(EnumTermPolicyStatus);
 
-/**
- * Term-policy types the term-policy list filters accept.
- * @public
- */
+/** @public */
 export const TermPolicyDefaultType = Object.values(EnumTermPolicyType);
 
-/**
- * Sort fields the admin offset and public cursor term-policy lists accept. `version` is written
- * at create and never updated; `publishedAt` is written only when a draft is published, and the
- * cursor route lists published rows only, so neither key moves a row mid-scroll.
- * @public
- */
-export const TermPolicyDefaultAvailableOrderBy = [
-    Prisma.TermPolicyScalarFieldEnum.publishedAt,
-    Prisma.TermPolicyScalarFieldEnum.version,
-] as const satisfies ReadonlyArray<Prisma.TermPolicyScalarFieldEnum>;
+/** @public */
+export const TermPolicyOrderBy = {
+    [EnumTermPolicyOrderBy.latest]: [
+        {
+            [Prisma.TermPolicyScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumTermPolicyOrderBy.recentlyPublished]: [
+        {
+            [Prisma.TermPolicyScalarFieldEnum.publishedAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumTermPolicyOrderBy.latestVersion]: [
+        {
+            [Prisma.TermPolicyScalarFieldEnum.version]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.TermPolicyScalarFieldEnum,
+    EnumTermPolicyOrderBy
+>;
 
-/**
- * Sort fields the term-policy acceptance list accepts.
- * @public
- */
-export const TermPolicyAcceptanceDefaultAvailableOrderBy = [
-    Prisma.TermPolicyUserAcceptanceScalarFieldEnum.createdAt,
-] as const satisfies ReadonlyArray<Prisma.TermPolicyUserAcceptanceScalarFieldEnum>;
+/** @public */
+export const TermPolicyAcceptanceOrderBy = {
+    [EnumTermPolicyAcceptanceOrderBy.latest]: [
+        {
+            [Prisma.TermPolicyUserAcceptanceScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.TermPolicyUserAcceptanceScalarFieldEnum,
+    EnumTermPolicyAcceptanceOrderBy
+>;
+
+/** @public */
+export const TermPolicyPublicListCursorScope =
+    'TermPolicyPublicListCursorScope';
+
+/** @public */
+export const TermPolicyAcceptanceSharedListCursorScope =
+    'TermPolicyAcceptanceSharedListCursorScope';

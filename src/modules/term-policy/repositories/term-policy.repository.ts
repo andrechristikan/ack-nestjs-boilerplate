@@ -1,7 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { TermPolicyDatabaseErrorContract } from '@modules/term-policy/contracts/term-policy.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
     IPaginationIn,
     IPaginationQueryCursorParams,
@@ -9,13 +10,19 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import type { TermPolicyCreateRequestDto } from '@modules/term-policy/dtos/request/term-policy.create.request.dto';
-import type { TermPolicyRemoveContentRequestDto } from '@modules/term-policy/dtos/request/term-policy.remove-content.request.dto';
+import type { EnumMessageLanguage } from '@common/message/enums/message.enum';
+import {
+    TermPolicyAcceptanceInclude,
+    TermPolicyRefSelect,
+    TermPolicyUserAcceptanceRefSelect,
+} from '@modules/term-policy/constants/term-policy.constant';
 import type {
+    ITermPolicyAcceptanceRow,
     ITermPolicyContent,
+    ITermPolicyRef,
+    ITermPolicyRefAcceptance,
     ITermPolicyUserAcceptance,
 } from '@modules/term-policy/interfaces/term-policy.interface';
-import { UserRefSelect } from '@modules/user/constants/user.constant';
 import type { ITermPolicyRepository } from '@modules/term-policy/interfaces/term-policy.repository.interface';
 import { Injectable } from '@nestjs/common';
 import {
@@ -26,72 +33,100 @@ import {
 import type { TermPolicy } from '@generated/prisma-client/client';
 
 @Injectable()
-export class TermPolicyRepository implements ITermPolicyRepository {
+export class TermPolicyRepository
+    extends DatabaseRepositoryBase
+    implements ITermPolicyRepository
+{
+    protected override readonly errorContract = TermPolicyDatabaseErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
         private readonly paginationService: PaginationService,
-        private readonly helperDateService: HelperDateService,
-        private readonly databaseUtil: DatabaseUtil
-    ) {}
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
+
+    private pickLatestPerType<T extends ITermPolicyRef>(rows: T[]): T[] {
+        const latest = new Map<EnumTermPolicyType, T>();
+        for (const row of rows) {
+            if (!latest.has(row.type)) {
+                latest.set(row.type, row);
+            }
+        }
+
+        return [...latest.values()];
+    }
+
+    private refWithAcceptanceSelect(
+        userId: string
+    ): typeof TermPolicyRefSelect & {
+        userAcceptances: {
+            where: Prisma.TermPolicyUserAcceptanceWhereInput;
+            select: typeof TermPolicyUserAcceptanceRefSelect;
+            take: 1;
+        };
+    } {
+        return {
+            ...TermPolicyRefSelect,
+            userAcceptances: {
+                where: { userId },
+                select: TermPolicyUserAcceptanceRefSelect,
+                take: 1,
+            },
+        };
+    }
 
     async find(
-        {
-            where,
-            ...others
-        }: IPaginationQueryOffsetParams<Prisma.TermPolicyWhereInput>,
-        type?: Record<string, IPaginationIn>,
-        status?: Record<string, IPaginationIn>
+        { where, ...others }: IPaginationQueryOffsetParams,
+        type: Record<string, IPaginationIn> | null,
+        status: Record<string, IPaginationIn> | null
     ): Promise<IResponsePaginationReturn<TermPolicy>> {
-        return this.paginationService.offset<
-            TermPolicy,
-            Prisma.TermPolicyWhereInput
-        >(this.databaseService.client.termPolicy, {
-            ...others,
-            where: {
-                ...where,
-                ...type,
-                ...status,
-            },
-        });
+        return this.paginationService.offset(
+            this.databaseService.client.termPolicy,
+            {
+                ...others,
+                where: {
+                    ...where,
+                    ...type,
+                    ...status,
+                },
+            }
+        );
     }
 
     async findPublished(
-        {
-            where,
-            ...others
-        }: IPaginationQueryCursorParams<Prisma.TermPolicyWhereInput>,
-        type?: Record<string, IPaginationIn>
+        { where, ...others }: IPaginationQueryCursorParams,
+        type: Record<string, IPaginationIn> | null
     ): Promise<IResponsePaginationReturn<TermPolicy>> {
-        return this.paginationService.cursor<
-            TermPolicy,
-            Prisma.TermPolicyWhereInput
-        >(this.databaseService.client.termPolicy, {
-            ...others,
-            where: {
-                ...where,
-                ...type,
-                status: EnumTermPolicyStatus.published,
-            },
-        });
+        return this.paginationService.cursor(
+            this.databaseService.client.termPolicy,
+            {
+                ...others,
+                where: {
+                    ...where,
+                    ...type,
+                    status: EnumTermPolicyStatus.published,
+                },
+            }
+        );
     }
 
     async findUserAccepted(
         userId: string,
-        {
-            where,
-            ...others
-        }: IPaginationQueryCursorParams<Prisma.TermPolicyUserAcceptanceWhereInput>
+        { where, ...others }: IPaginationQueryCursorParams
     ): Promise<IResponsePaginationReturn<ITermPolicyUserAcceptance>> {
-        return this.paginationService.cursor<
-            ITermPolicyUserAcceptance,
-            Prisma.TermPolicyUserAcceptanceWhereInput
-        >(this.databaseService.client.termPolicyUserAcceptance, {
-            ...others,
-            where: {
-                ...where,
-                userId,
-            },
-        });
+        return this.paginationService.cursor(
+            this.databaseService.client.termPolicyUserAcceptance,
+            {
+                ...others,
+                where: {
+                    ...where,
+                    userId,
+                },
+                include: TermPolicyAcceptanceInclude,
+            }
+        );
     }
 
     async findOneById(termPolicyId: string): Promise<TermPolicy | null> {
@@ -102,40 +137,36 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         });
     }
 
-    async findLatestPublishedByType(type: EnumTermPolicyType): Promise<{
-        id: string;
-        type: EnumTermPolicyType;
-        version: number;
-    } | null> {
-        return this.databaseService.client.termPolicy.findFirst({
+    async findLatestPublishedWithAcceptanceByUser(
+        types: EnumTermPolicyType[],
+        userId: string
+    ): Promise<ITermPolicyRefAcceptance[]> {
+        const select = this.refWithAcceptanceSelect(userId);
+        const rows = await this.databaseService.client.termPolicy.findMany({
             where: {
-                type,
+                type: { in: types },
                 status: EnumTermPolicyStatus.published,
             },
-            orderBy: {
-                version: Prisma.SortOrder.desc,
-            },
-            select: {
-                id: true,
-                type: true,
-                version: true,
-            },
+            orderBy: { version: Prisma.SortOrder.desc },
+            select,
         });
+
+        return this.pickLatestPerType(rows);
     }
 
-    async existsAcceptanceByPolicyAndUser(
-        userId: string,
-        termPolicyId: string
-    ): Promise<boolean> {
-        const count =
-            await this.databaseService.client.termPolicyUserAcceptance.count({
-                where: {
-                    userId,
-                    termPolicyId,
-                },
-            });
+    async findLatestPublishedByTypes(
+        types: EnumTermPolicyType[]
+    ): Promise<ITermPolicyRef[]> {
+        const rows = await this.databaseService.client.termPolicy.findMany({
+            where: {
+                type: { in: types },
+                status: EnumTermPolicyStatus.published,
+            },
+            orderBy: { version: Prisma.SortOrder.desc },
+            select: TermPolicyRefSelect,
+        });
 
-        return count > 0;
+        return this.pickLatestPerType(rows);
     }
 
     async existsByVersionAndType(
@@ -162,28 +193,10 @@ export class TermPolicyRepository implements ITermPolicyRepository {
                     version,
                     type,
                 },
-                select: {
-                    status: true,
-                },
+                select: TermPolicyRefSelect,
             });
 
         return termPolicy?.status ?? null;
-    }
-
-    async findPublishedByTypesInTx(
-        tx: IDatabaseTransactionClient,
-        types: EnumTermPolicyType[]
-    ): Promise<{ id: string; type: EnumTermPolicyType }[]> {
-        return tx.termPolicy.findMany({
-            where: {
-                type: { in: types },
-                status: EnumTermPolicyStatus.published,
-            },
-            select: {
-                id: true,
-                type: true,
-            },
-        });
     }
 
     async acceptInTx(
@@ -192,32 +205,39 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         termPolicyId: string,
         createdBy: string,
         acceptedAt: Date
-    ): Promise<ITermPolicyUserAcceptance> {
-        return tx.termPolicyUserAcceptance.create({
-            data: {
-                acceptedAt,
-                userId,
-                termPolicyId,
-                createdBy,
-            },
-            include: {
-                termPolicy: true,
-                user: {
-                    select: UserRefSelect,
+    ): Promise<void> {
+        try {
+            await tx.termPolicyUserAcceptance.create({
+                data: {
+                    acceptedAt,
+                    userId,
+                    termPolicyId,
+                    createdBy,
                 },
-            },
-        });
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async create(
+    async acceptManyInTx(
+        tx: IDatabaseTransactionClient,
+        rows: ITermPolicyAcceptanceRow[]
+    ): Promise<void> {
+        await tx.termPolicyUserAcceptance.createMany({ data: rows });
+    }
+
+    async createInTx(
+        tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        { type, version }: TermPolicyCreateRequestDto,
+        type: EnumTermPolicyType,
+        version: number,
         contents: ITermPolicyContent[]
     ): Promise<TermPolicy> {
         const plainContents: Prisma.TermPolicyContentCreateInput[] =
             this.databaseUtil.toPlainArray(contents);
 
-        return this.databaseService.client.termPolicy.create({
+        return tx.termPolicy.create({
             data: {
                 id: termPolicyId,
                 type,
@@ -228,18 +248,28 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         });
     }
 
-    async delete(termPolicyId: string): Promise<TermPolicy> {
-        return this.databaseService.client.termPolicy.delete({
-            where: {
-                id: termPolicyId,
-            },
-        });
+    async deleteDraftInTx(
+        tx: IDatabaseTransactionClient,
+        termPolicyId: string
+    ): Promise<TermPolicy> {
+        try {
+            return await tx.termPolicy.delete({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async updateContent(
+    async updateContentInTx(
+        tx: IDatabaseTransactionClient,
         termPolicyId: string,
         contents: ITermPolicyContent[],
-        content: ITermPolicyContent
+        content: ITermPolicyContent,
+        expectedUpdatedAt: Date
     ): Promise<TermPolicy> {
         const contentIndex = contents.findIndex(
             c => c.language === content.language
@@ -251,17 +281,24 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         const plainContents: Prisma.TermPolicyContentCreateInput[] =
             this.databaseUtil.toPlainArray(contents);
 
-        return this.databaseService.client.termPolicy.update({
-            where: {
-                id: termPolicyId,
-            },
-            data: {
-                contents: plainContents,
-            },
-        });
+        try {
+            return await tx.termPolicy.update({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
+                    updatedAt: expectedUpdatedAt,
+                },
+                data: {
+                    contents: plainContents,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async addContent(
+    async addContentInTx(
+        tx: IDatabaseTransactionClient,
         termPolicyId: string,
         newContent: ITermPolicyContent
     ): Promise<TermPolicy> {
@@ -270,22 +307,29 @@ export class TermPolicyRepository implements ITermPolicyRepository {
             Prisma.TermPolicyContentCreateInput
         >(newContent);
 
-        return this.databaseService.client.termPolicy.update({
-            where: {
-                id: termPolicyId,
-            },
-            data: {
-                contents: {
-                    push: plainContent,
+        try {
+            return await tx.termPolicy.update({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
                 },
-            },
-        });
+                data: {
+                    contents: {
+                        push: plainContent,
+                    },
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async removeContent(
+    async removeContentInTx(
+        tx: IDatabaseTransactionClient,
         termPolicyId: string,
         contents: ITermPolicyContent[],
-        { language }: TermPolicyRemoveContentRequestDto
+        language: EnumMessageLanguage,
+        expectedUpdatedAt: Date
     ): Promise<TermPolicy> {
         const contentIndex = contents.findIndex(c => c.language === language);
         if (contentIndex !== -1) {
@@ -295,32 +339,76 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         const plainContents: Prisma.TermPolicyContentCreateInput[] =
             this.databaseUtil.toPlainArray(contents);
 
-        return this.databaseService.client.termPolicy.update({
-            where: {
-                id: termPolicyId,
-            },
-            data: {
-                contents: plainContents,
-            },
-        });
+        try {
+            return await tx.termPolicy.update({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
+                    updatedAt: expectedUpdatedAt,
+                },
+                data: {
+                    contents: plainContents,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async publishInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        contents: ITermPolicyContent[]
+        contents: ITermPolicyContent[],
+        publishedAt: Date
     ): Promise<TermPolicy> {
-        const publishedAt = this.helperDateService.create();
+        try {
+            return await tx.termPolicy.update({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
+                },
+                data: {
+                    status: EnumTermPolicyStatus.published,
+                    publishedAt,
+                    contents,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
 
-        return tx.termPolicy.update({
+    async archivePublishedByTypeInTx(
+        tx: IDatabaseTransactionClient,
+        type: EnumTermPolicyType,
+        belowVersion: number
+    ): Promise<number> {
+        const { count } = await tx.termPolicy.updateMany({
             where: {
-                id: termPolicyId,
+                type,
+                status: EnumTermPolicyStatus.published,
+                version: { lt: belowVersion },
             },
             data: {
-                status: EnumTermPolicyStatus.published,
-                publishedAt,
-                contents,
+                status: EnumTermPolicyStatus.archived,
             },
         });
+
+        return count;
+    }
+
+    async existsNewerPublished(
+        type: EnumTermPolicyType,
+        version: number
+    ): Promise<boolean> {
+        const count = await this.databaseService.client.termPolicy.count({
+            where: {
+                type,
+                status: EnumTermPolicyStatus.published,
+                version: { gt: version },
+            },
+        });
+
+        return count > 0;
     }
 }

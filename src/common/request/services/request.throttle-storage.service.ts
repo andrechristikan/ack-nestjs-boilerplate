@@ -2,21 +2,21 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { ThrottlerStorageRecord } from '@nestjs/throttler/dist/throttler-storage-record.interface.js';
-import Keyv from 'keyv';
-import KeyvRedis from '@keyv/redis';
-import type { RedisClientConnectionType } from '@keyv/redis';
-import { RedisClientCachedProvider } from '@common/redis/constants/redis.constant';
+import type { Redis } from 'ioredis';
+import { RequestThrottleResponseInvalidException } from '@common/request/exceptions/request.throttle-response-invalid.exception';
+import { RedisCacheClient } from '@common/redis/constants/redis.constant';
+import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 
 @Injectable()
 export class RequestThrottleStorageService implements ThrottlerStorage {
+    private readonly logger = new Logger(RequestThrottleStorageService.name);
     private readonly keyPattern: string;
     private readonly blockKeyPattern: string;
     private readonly sequenceKeyPattern: string;
-    private readonly logger = new Logger(RequestThrottleStorageService.name);
 
     constructor(
-        @Inject(RedisClientCachedProvider) private readonly keyv: Keyv,
+        @Inject(RedisCacheClient) private readonly redis: Redis,
         private readonly configService: ConfigService,
         private readonly helperStringService: HelperStringService
     ) {
@@ -40,11 +40,6 @@ export class RequestThrottleStorageService implements ThrottlerStorage {
             name: throttlerName,
             tracker,
         });
-    }
-
-    private async getClient(): Promise<RedisClientConnectionType> {
-        const store = this.keyv.store as KeyvRedis<string>;
-        return store.getClient();
     }
 
     private failOpenRecord(): ThrottlerStorageRecord {
@@ -79,7 +74,6 @@ export class RequestThrottleStorageService implements ThrottlerStorage {
             key
         );
 
-        // Every duration this script returns is in milliseconds.
         const script = `
             local redisKey = KEYS[1]
             local blockKey = KEYS[2]
@@ -146,41 +140,48 @@ export class RequestThrottleStorageService implements ThrottlerStorage {
         `;
 
         try {
-            const client = await this.getClient();
-            const results = await client.eval(script, {
-                keys: [redisKey, blockKey, sequenceKey],
-                arguments: [
-                    ttl.toString(),
-                    limit.toString(),
-                    blockDuration.toString(),
-                ],
-            });
+            const results = await this.redis.eval(
+                script,
+                3,
+                redisKey,
+                blockKey,
+                sequenceKey,
+                ttl.toString(),
+                limit.toString(),
+                blockDuration.toString()
+            );
 
             if (!Array.isArray(results) || results.length < 4) {
-                this.logger.error(
-                    new Error(
-                        `Invalid Redis response: ${JSON.stringify(results)}`
-                    ),
-                    `Throttler got an invalid response, allowing request. Key: ${key}`
+                this.logger.warn(
+                    {
+                        key: throttlerName,
+                        err: new RequestThrottleResponseInvalidException(
+                            results
+                        ),
+                    },
+                    'Throttler got an invalid response, allowing request'
                 );
 
                 return this.failOpenRecord();
             }
 
             const parsed = (results as unknown[]).map(r => Number(r));
-            if (parsed.some(n => isNaN(n))) {
-                this.logger.error(
-                    new Error(
-                        `Invalid number from Redis: ${JSON.stringify(results)}`
-                    ),
-                    `Throttler got a non-numeric value, allowing request. Key: ${key}`
+            if (parsed.some(n => Number.isNaN(n))) {
+                this.logger.warn(
+                    {
+                        key: throttlerName,
+                        err: new RequestThrottleResponseInvalidException(
+                            results
+                        ),
+                    },
+                    'Throttler got a non-numeric value, allowing request'
                 );
 
                 return this.failOpenRecord();
             }
 
             const [totalHits, remainingInMs, isBlockedNum, blockTtlInMs] =
-                parsed;
+                parsed as [number, number, number, number];
 
             const timeToExpire = this.toSeconds(remainingInMs);
             const timeToBlockExpire = this.toSeconds(blockTtlInMs);
@@ -192,14 +193,7 @@ export class RequestThrottleStorageService implements ThrottlerStorage {
                 timeToBlockExpire,
             };
         } catch (error: unknown) {
-            const message =
-                error instanceof Error ? error.message : String(error);
-            this.logger.error(
-                error instanceof Error ? error : new Error(message),
-                `Redis unavailable for throttling, allowing request. Key: ${key}`
-            );
-
-            return this.failOpenRecord();
+            throw new RedisUnavailableException(error);
         }
     }
 }

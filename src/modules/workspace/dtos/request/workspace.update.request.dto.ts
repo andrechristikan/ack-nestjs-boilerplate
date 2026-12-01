@@ -1,24 +1,18 @@
 import { z } from 'zod';
 
-/**
- * Validates the body for updating a workspace name and description.
- * @public
- */
+/** @public */
 export const WorkspaceUpdateRequestSchema = z.strictObject({
-    name: z.string().max(150).optional().meta({
+    name: z.string().trim().toLowerCase().min(1).max(150).meta({
         description: 'Workspace name',
-        example: 'Acme',
+        example: 'acme',
     }),
-    description: z.string().max(500).optional().meta({
-        description: 'Workspace description',
-        example: 'Our team workspace',
+    description: z.string().trim().toLowerCase().max(500).nullable().meta({
+        description: 'Workspace description; null clears it',
+        example: 'our team workspace',
     }),
 });
 
-/**
- * Body for updating a workspace name and description.
- * @public
- */
+/** @public */
 export type WorkspaceUpdateRequestDto = z.infer<
     typeof WorkspaceUpdateRequestSchema
 >;

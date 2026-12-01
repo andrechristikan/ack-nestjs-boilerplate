@@ -1,58 +1,23 @@
 import { EnumActivityLogAction, Prisma } from '@generated/prisma-client/client';
 import { HttpStatus } from '@nestjs/common';
-import { DocResponseError } from '@common/doc/decorators/doc.decorator';
+import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
+import { RoleWithPoliciesInclude } from '@modules/role/constants/role.constant';
 
-/**
- * Route metadata key holding whether `@UserProtected` requires a verified user.
- * @public
- */
+/** @public */
+export const UserContextStoreKey = 'UserContextStoreKey';
+
+/** @public */
 export const UserGuardIsVerifiedMetaKey = 'UserGuardIsVerifiedMetaKey';
 
-/**
- * Request-store key holding the loaded current user.
- * @public
- */
-export const UserStoreKey = 'UserStore';
+/** @public */
+export const UserImportEncryptionPurpose = 'user.import';
 
-/**
- * User guard error kit for `@UserProtected` (no `auth.error.accessTokenUnauthorized`).
- * @public
- */
-export const DocUserErrorResponses = {
-    unauthorized: DocResponseError(HttpStatus.UNAUTHORIZED, {
-        statusCode: EnumUserStatusCodeError.notAuthenticated,
-        messagePath: 'user.error.notAuthenticated',
-    }),
-    forbidden: DocResponseError(
-        HttpStatus.FORBIDDEN,
-        {
-            statusCode: EnumUserStatusCodeError.notFoundForbidden,
-            messagePath: 'user.error.notFound',
-        },
-        {
-            statusCode: EnumUserStatusCodeError.blockedForbidden,
-            messagePath: 'user.error.blocked',
-        },
-        {
-            statusCode: EnumUserStatusCodeError.inactiveForbidden,
-            messagePath: 'user.error.inactive',
-        },
-        {
-            statusCode: EnumUserStatusCodeError.passwordExpired,
-            messagePath: 'auth.error.passwordExpired',
-        },
-        {
-            statusCode: EnumUserStatusCodeError.emailNotVerified,
-            messagePath: 'user.error.emailNotVerified',
-        }
-    ),
-} as const;
+/** @public */
+export const UserUsernameRegex = /^[a-zA-Z0-9-_]+$/;
 
-/**
- * Prisma select of the embedded user reference other records carry.
- * @public
- */
+/** @public */
 export const UserRefSelect = {
     id: true,
     name: true,
@@ -66,10 +31,81 @@ export const UserRefSelect = {
     deletedBy: true,
 } satisfies Prisma.UserSelect;
 
-/**
- * Columns an admin user list read returns; the password hash is never among them.
- * @public
- */
+/** @public */
+export const UserMemberSelect = {
+    ...UserRefSelect,
+    email: true,
+} satisfies Prisma.UserSelect;
+
+/** @public */
+export const UserNotDeletedWhere = {
+    deletedAt: null,
+} satisfies Prisma.UserWhereInput;
+
+/** @public */
+export const UserRecipientSelect = {
+    id: true,
+    email: true,
+    username: true,
+    name: true,
+} satisfies Prisma.UserSelect;
+
+/** @public */
+export const UserStateSelect = {
+    id: true,
+    status: true,
+    isVerified: true,
+    deletedAt: true,
+    passwordAttempt: true,
+} satisfies Prisma.UserSelect;
+
+/** @public */
+export const UserActiveRecipientCursorScope = 'UserActiveRecipientCursorScope';
+
+/** @public */
+export const UserMobileNumberSummarySelect = {
+    id: true,
+    number: true,
+    phoneCode: true,
+    isVerified: true,
+} satisfies Prisma.UserMobileNumberSelect;
+
+/** @public */
+export const UserMobileNumberRefSelect = {
+    id: true,
+} satisfies Prisma.UserMobileNumberSelect;
+
+/** @public */
+export const UserWithRoleInclude = {
+    role: { include: RoleWithPoliciesInclude },
+} satisfies Prisma.UserInclude;
+
+/** @public */
+export const UserMobileNumberWithCountryInclude = {
+    country: true,
+} satisfies Prisma.UserMobileNumberInclude;
+
+/** @public */
+export const UserProfileInclude = {
+    ...UserWithRoleInclude,
+    country: true,
+    mobileNumbers: {
+        where: { deletedAt: null },
+        include: UserMobileNumberWithCountryInclude,
+    },
+} satisfies Prisma.UserInclude;
+
+/** @public */
+export const UserForgotPasswordWithUserRecipientInclude = {
+    user: { select: UserRecipientSelect },
+} satisfies Prisma.ForgotPasswordInclude;
+
+/** @public */
+export const UserVerificationWithUserStateInclude = {
+    user: { select: UserStateSelect },
+} satisfies Prisma.VerificationInclude;
+
+/** @public */
 export const UserAdminListSelect = {
     id: true,
     name: true,
@@ -88,12 +124,11 @@ export const UserAdminListSelect = {
     gender: true,
     countryId: true,
     lastLoginAt: true,
-    lastIPAddress: true,
+    lastIpAddress: true,
     lastLoginFrom: true,
     lastLoginWith: true,
     lastWorkspaceId: true,
     lastWorkspaceChangedAt: true,
-    termPolicy: true,
     photo: true,
     createdAt: true,
     createdBy: true,
@@ -102,17 +137,11 @@ export const UserAdminListSelect = {
     deletedAt: true,
     deletedBy: true,
     role: {
-        include: {
-            policies: true,
-        },
+        include: RoleWithPoliciesInclude,
     },
-    twoFactor: true,
 } satisfies Prisma.UserSelect;
 
-/**
- * Columns the admin near-lockout analytic list reads from a user row.
- * @public
- */
+/** @public */
 export const UserAdminNearLockoutSelect = {
     id: true,
     email: true,
@@ -121,12 +150,59 @@ export const UserAdminNearLockoutSelect = {
     createdAt: true,
 } satisfies Prisma.UserSelect;
 
-/**
- * Activity log actions counted as a successful login by the user login analytics.
- * @public
- */
+/** @public */
 export const UserLoginAnalyticActions: EnumActivityLogAction[] = [
-    EnumActivityLogAction.userLoginCredential,
-    EnumActivityLogAction.userLoginGoogle,
-    EnumActivityLogAction.userLoginApple,
+    EnumActivityLogAction.userLoggedInWithCredential,
+    EnumActivityLogAction.userLoggedInWithGoogle,
+    EnumActivityLogAction.userLoggedInWithApple,
+    EnumActivityLogAction.userLoggedInWithPasskey,
 ];
+
+/** @public */
+export const UserProtectedDocErrors: IDocResponseEntry[] = [
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumUserStatusCodeError.accountNotFound,
+        messagePath: 'user.error.accountNotFound',
+    },
+    {
+        httpStatus: HttpStatus.FORBIDDEN,
+        statusCode: EnumUserStatusCodeError.blockedForbidden,
+        messagePath: 'user.error.blocked',
+    },
+    {
+        httpStatus: HttpStatus.FORBIDDEN,
+        statusCode: EnumUserStatusCodeError.inactiveForbidden,
+        messagePath: 'user.error.inactive',
+    },
+    {
+        httpStatus: HttpStatus.FORBIDDEN,
+        statusCode: EnumUserStatusCodeError.passwordExpired,
+        messagePath: 'user.error.passwordExpired',
+    },
+    {
+        httpStatus: HttpStatus.FORBIDDEN,
+        statusCode: EnumUserStatusCodeError.emailNotVerified,
+        messagePath: 'user.error.emailNotVerified',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.jwtGuardMissing,
+        messagePath: 'auth.error.jwtGuardMissing',
+    },
+];
+
+/** @public */
+export const UserPasswordMinLength = 8;
+
+/** @public */
+export const UserPasswordMaxLength = 64;
+
+/** @public */
+export const UserDigitsRegex = /^[0-9]+$/;
+
+/** @public */
+export const UserBackupCodeRegex = /^[A-Z0-9]+$/;
+
+/** @public */
+export const UserBadWordSeparatorRegex = /[^a-zA-Z]+/g;

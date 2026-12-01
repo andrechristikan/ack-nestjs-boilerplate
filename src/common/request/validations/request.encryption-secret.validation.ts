@@ -1,12 +1,11 @@
+import { RequestEncryptionSecretRegex } from '@common/request/constants/request.constant';
 import { z } from 'zod';
 
-/**
- * Encryption secret: exactly 64 base64url characters.
- * @public
- */
+/** @public */
 export const RequestEncryptionSecretSchema = z
     .string()
-    .regex(/^[A-Za-z0-9_-]{64}$/)
+    .length(64)
+    .regex(RequestEncryptionSecretRegex)
     .meta({
         description: 'Encryption secret of exactly 64 base64url characters',
         example: 'A'.repeat(64),

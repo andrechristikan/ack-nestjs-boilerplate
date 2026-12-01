@@ -1,14 +1,15 @@
 import { Injectable, mixin } from '@nestjs/common';
 import type { PipeTransform, Type } from '@nestjs/common';
-import type { IFile, IFileInput } from '@common/file/interfaces/file.interface';
+import type {
+    IFile,
+    IFileFieldMap,
+    IFileInput,
+} from '@common/file/interfaces/file.interface';
 import { EnumFileExtension } from '@common/file/enums/file.enum';
-import { FileExtensionContract } from '@common/file/contracts/file.extension.contract';
 import { FileService } from '@common/file/services/file.service';
+import { FileUtil } from '@common/file/utils/file.util';
 import { FileExtensionInvalidException } from '@common/file/exceptions/file.extension-invalid.exception';
 
-/**
- * Builds a pipe that rejects uploaded files whose declared extension or magic bytes fall outside `allowedExtensions`.
- */
 export function FileExtensionPipe(
     allowedExtensions: EnumFileExtension[]
 ): Type<PipeTransform> {
@@ -18,56 +19,28 @@ export function FileExtensionPipe(
             allowedExtensions
         );
 
-        private readonly signedExtensions: ReadonlySet<string>;
-
-        private readonly signaturelessExtensions: ReadonlySet<string>;
-
-        constructor(private readonly fileService: FileService) {
-            this.signedExtensions = new Set(
-                allowedExtensions.flatMap(extension => {
-                    const signatures = this.signaturesOf(extension);
-
-                    return signatures ?? [];
-                })
-            );
-            this.signaturelessExtensions = new Set(
-                allowedExtensions.filter(extension => {
-                    const signatures = this.signaturesOf(extension);
-
-                    return signatures !== undefined && signatures.length === 0;
-                })
-            );
-        }
-
-        private signaturesOf(
-            extension: EnumFileExtension
-        ): readonly string[] | undefined {
-            if (!(extension in FileExtensionContract)) {
-                return undefined;
-            }
-
-            return FileExtensionContract[
-                extension as keyof typeof FileExtensionContract
-            ];
-        }
+        constructor(
+            private readonly fileService: FileService,
+            private readonly fileUtil: FileUtil
+        ) {}
 
         private extractFilesToValidate(value: IFileInput): IFile[] {
-            const isEmpty = this.isEmptyValue(value);
+            const isEmpty = this.fileUtil.isEmptyInput(value);
             if (isEmpty) {
                 return [];
             }
 
-            return Array.isArray(value) ? value : [value];
+            if (Array.isArray(value)) {
+                return value;
+            }
+
+            const isFile = this.isFile(value);
+
+            return isFile ? [value] : Object.values(value).flat();
         }
 
-        private isEmptyValue(value: unknown): boolean {
-            return (
-                !value ||
-                (typeof value === 'object' &&
-                    !Array.isArray(value) &&
-                    Object.keys(value).length === 0) ||
-                (Array.isArray(value) && value.length === 0)
-            );
+        private isFile(value: IFile | IFileFieldMap): value is IFile {
+            return 'originalname' in value;
         }
 
         private async validate(file: IFile): Promise<void> {
@@ -83,21 +56,11 @@ export function FileExtensionPipe(
                 throw new FileExtensionInvalidException();
             }
 
-            const sniffed = await this.fileService.sniffExtensionFromBuffer(
-                file.buffer
+            const isContent = await this.fileService.isContentOfExtension(
+                file.buffer,
+                declared
             );
-            if (sniffed === null) {
-                const hasSignaturelessExtension =
-                    this.signaturelessExtensions.has(declared);
-                if (!hasSignaturelessExtension) {
-                    throw new FileExtensionInvalidException();
-                }
-
-                return;
-            }
-
-            const hasSignedExtension = this.signedExtensions.has(sniffed);
-            if (!hasSignedExtension) {
+            if (!isContent) {
                 throw new FileExtensionInvalidException();
             }
         }

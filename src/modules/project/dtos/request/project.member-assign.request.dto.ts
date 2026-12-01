@@ -1,20 +1,15 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
+import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
 import { EnumProjectMemberRole } from '@generated/prisma-client/client';
 
-/**
- * Validates the body for assigning a workspace member to a project.
- * @public
- */
+/** @public */
 export const ProjectMemberAssignRequestSchema = z.strictObject({
-    userId: z
-        .string()
-        .regex(/^[0-9a-fA-F]{24}$/)
-        .meta({
-            description:
-                'User id to assign to the project; must already be a member of the parent workspace',
-            example: faker.database.mongodbObjectId(),
-        }),
+    userId: RequestMongoIdSchema.meta({
+        description:
+            'User id to assign to the project; must already be a member of the parent workspace',
+        example: faker.database.mongodbObjectId(),
+    }),
     role: z.enum(EnumProjectMemberRole).meta({
         description:
             'Project member role; assigning admin requires the caller to be workspace owner or admin',
@@ -22,10 +17,7 @@ export const ProjectMemberAssignRequestSchema = z.strictObject({
     }),
 });
 
-/**
- * Body for assigning a workspace member to a project.
- * @public
- */
+/** @public */
 export type ProjectMemberAssignRequestDto = z.infer<
     typeof ProjectMemberAssignRequestSchema
 >;

@@ -1,5 +1,5 @@
 {
     "error": {
-        "chunkSizeInvalid": "The push notification batch size is out of range."
+        "unavailable": "The service is temporarily unavailable. Please try again later."
     }
 }

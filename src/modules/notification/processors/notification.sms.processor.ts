@@ -1,63 +1,47 @@
-import { EnumNotificationSmsProcess } from '@modules/notification/enums/notification.enum';
-import type {
-    INotificationSendSmsPayload,
-    INotificationSendSmsVerificationPayload,
-} from '@modules/notification/interfaces/notification.interface';
-import { NotificationSmsProcessorService } from '@modules/notification/services/notification.sms.processor.service';
-import { Job, UnrecoverableError } from 'bullmq';
-import { QueueProcessorBase } from '@queues/bases/queue.processor.base';
-import { SentryService } from '@common/sentry/services/sentry.service';
-import { HelperDecryptFailedException } from '@common/helper/exceptions/helper.decrypt-failed.exception';
-import { QueueProcessor } from '@queues/decorators/queue.decorator';
-import { EnumQueue } from '@queues/enums/queue.enum';
-import type { IQueueResponse } from '@queues/interfaces/queue.interface';
+import { Job } from 'bullmq';
+import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
+import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
+import type { INotificationSmsSendPayload } from '@modules/notification/interfaces/notification.interface';
+import {
+    EnumNotificationQueue,
+    EnumNotificationSmsProcess,
+} from '@modules/notification/enums/notification.enum';
+import { NotificationSmsProcessSendUseCase } from '@modules/notification/use-cases/notification.sms.process-send.use-case';
 
-/**
- * Consumes the sms queue (SNS); security alerts and account verification codes.
- */
-@QueueProcessor(EnumQueue.notificationSms)
+@QueueProcessor(EnumNotificationQueue.notificationSms)
 export class NotificationSmsProcessor extends QueueProcessorBase {
     constructor(
-        private readonly notificationSmsProcessorService: NotificationSmsProcessorService,
-        sentryService: SentryService
+        private readonly notificationSmsProcessSendUseCase: NotificationSmsProcessSendUseCase
     ) {
-        super(sentryService);
+        super();
     }
 
-    /** Dispatches each job to its handler by job name. */
     protected async handle(
-        job: Job<unknown, IQueueResponse, EnumNotificationSmsProcess>
+        job: Job<unknown, IQueueResponse, EnumNotificationSmsProcess>,
+        data: unknown,
+        outboxId: string | null
     ): Promise<IQueueResponse> {
-        switch (job.name) {
-            case EnumNotificationSmsProcess.resetTwoFactorByAdmin:
-            case EnumNotificationSmsProcess.newDeviceLogin:
-                return await this.notificationSmsProcessorService.processSecurityAlert(
-                    job as Job<
-                        INotificationSendSmsPayload,
-                        IQueueResponse,
-                        EnumNotificationSmsProcess
-                    >
-                );
-            case EnumNotificationSmsProcess.verificationMobileNumber:
-                try {
-                    return await this.notificationSmsProcessorService.processVerificationMobileNumber(
-                        job as Job<
-                            INotificationSendSmsVerificationPayload,
-                            IQueueResponse,
-                            EnumNotificationSmsProcess
-                        >
+        const jobName = job.name;
+        switch (jobName) {
+            case EnumNotificationSmsProcess.send: {
+                if (outboxId === null) {
+                    this.throwUnrecoverable(
+                        'notification.queue.error.outboxIdMissing'
                     );
-                } catch (error: unknown) {
-                    if (error instanceof HelperDecryptFailedException) {
-                        throw new UnrecoverableError(error.message);
-                    }
-
-                    throw error;
                 }
+
+                return await this.notificationSmsProcessSendUseCase.execute(
+                    outboxId,
+                    data as INotificationSmsSendPayload
+                );
+            }
+
             default:
-                return {
-                    message: `No notification processor found for the given job name ${job.name}`,
-                };
+                this.throwUnknownProcess(
+                    'notification.queue.sms.error.unknownProcess',
+                    job.name
+                );
         }
     }
 }

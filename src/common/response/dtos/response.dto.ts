@@ -3,11 +3,7 @@ import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { ResponseMetadataSchema } from '@common/response/dtos/response.metadata.dto';
 import type { ResponseMetadataDto } from '@common/response/dtos/response.metadata.dto';
 
-/**
- * Standard API response envelope without `data`. A route documenting a payload adds it with
- * `.extend({ data })`.
- * @public
- */
+/** @public */
 export const ResponseSchema = z.object({
     statusCode: z.number().meta({
         description: 'return specific status code for every endpoints',
@@ -21,7 +17,7 @@ export const ResponseSchema = z.object({
         description: 'Contain metadata about API',
         example: {
             language: EnumMessageLanguage.en,
-            timestamp: 1660190937231,
+            timestamp: '2022-08-10T14:22:17.231+07:00',
             timezone: 'Asia/Jakarta',
             version: '1',
             repoVersion: '1.0.0',
@@ -31,10 +27,7 @@ export const ResponseSchema = z.object({
     }),
 });
 
-/**
- * Standard API response envelope: statusCode, localized message, metadata, and optional data.
- * @public
- */
+/** @public */
 export type ResponseDto<T> = {
     statusCode: number;
     message: string;

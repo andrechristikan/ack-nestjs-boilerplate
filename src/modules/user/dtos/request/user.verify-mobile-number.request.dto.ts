@@ -1,25 +1,16 @@
+import { UserDigitsRegex } from '@modules/user/constants/user.constant';
 import { z } from 'zod';
-import { faker } from '@faker-js/faker';
 
-/**
- * Validates the body for verifying a mobile number with an otp.
- * @public
- */
+/** @public */
 export const UserVerifyMobileNumberRequestSchema = z.strictObject({
-    otp: z
-        .string()
-        .trim()
-        .regex(/^\d{4,10}$/)
-        .meta({
-            description: 'One-time code sent by SMS to the mobile number',
-            example: faker.string.numeric(6),
-        }),
+    otp: z.string().min(1).max(32).regex(UserDigitsRegex).meta({
+        description:
+            'one-time code sent to the mobile number, digits only, at most 32 characters',
+        example: '123456',
+    }),
 });
 
-/**
- * Body for verifying a mobile number with an otp.
- * @public
- */
+/** @public */
 export type UserVerifyMobileNumberRequestDto = z.infer<
     typeof UserVerifyMobileNumberRequestSchema
 >;

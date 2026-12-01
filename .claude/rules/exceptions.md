@@ -1,79 +1,41 @@
 ---
 paths:
-  - "**/exceptions/**"
-  - "**/*.status-code.enum.ts"
-  - "src/app/**"
+    - '**/exceptions/**'
+    - '**/guards/**'
+    - '**/*.status-code.enum.ts'
+    - 'src/app/**'
+    - 'src/modules/*/services/**'
+    - 'src/modules/*/use-cases/**'
+    - 'test/unit/modules/*/services/**'
+    - 'test/unit/modules/*/use-cases/**'
+    - 'src/common/firebase/**'
+    - 'src/common/database/**'
+    - 'src/common/aws/**'
+    - 'src/common/redis/**'
 ---
 
-# Exceptions and status codes
+# Exceptions
+
+The class shape, status codes, and `messagePath`: `exception-class.md`. The filter chain: `filter.md`. Side effects: `effects.md`.
 
 ## The hierarchy
 
-Every typed error extends `AppBaseException` (`src/app/exceptions/app.base.exception.ts`),
-one class per file under the `exceptions/` folder of the module owning its status-code enum:
-
-```ts
-export class UserNotFoundException extends AppBaseException {
-    readonly module = 'user';
-    readonly statusCode = EnumUserStatusCodeError.notFound;
-    readonly statusCodeKey = EnumUserStatusCodeError[this.statusCode];
-    readonly httpStatus = HttpStatus.NOT_FOUND;
-
-    constructor() {
-        super('user.error.notFound');
-    }
-}
-```
-
-- `statusCodeKey` is the reverse lookup on the same member, never a hardcoded string.
-- Interpolated messages take named constructor params mapped into `messageProperties`.
-- A caught error is wrapped, never swallowed: `throw new AppUnknownException(err)`. The cause
-  rides in `rawError`, reaches Sentry for 5xx, and never reaches the response body.
-- `httpStatus` is the wire status and the Sentry switch: filters report at 500 and above.
+- `AppUnknownException` (`src/app/exceptions/app.unknown.exception.ts`) keeps HTTP 500 and `EnumAppStatusCodeError.unknown`. Every runtime failure that answers no HTTP request and is no job failure (boot, config parse, decoration time, a logged best-effort failure) is an `AppUnknownException` subclass that names the failure through `description` and allocates no status code: `FirebaseInitializationFailedException`, `AuthJwtConfigInvalidException`, the `*Protected` decorator exceptions (`guards.md`). A failure that answers an HTTP request extends `AppBaseException` with its own member.
+- A job failure no subject's exception names, wherever the processor side throws it (processor, use case, service), is a `QueueException` (`src/common/queue/exceptions/queue.exception.ts`), which extends `Error` and carries `message`, `isFatal`, and `rawError` (Messages), or a subclass in the failing module's `exceptions/`. A failure no retry heals is a `QueueUnrecoverableException` or its module subclass (`NotificationEmailDeliveryUnknownException`), which the processor base stops retrying (`queue.md`, Processors).
+- A caught error is wrapped, never swallowed: `throw new AppUnknownException(err)`, `this.throwUnknownException(err);` in `QueueProcessorBase` (`queue.md`, Processors), or in a use case or service `throw new QueueException(<its own setMessage>, true, err)` or its module subclass. The `instanceof` guard around a bare `throw err` names our own `*Exception`, or BullMQ's `UnrecoverableError` in `QueueProcessorBase`. The cause rides in `rawError` and never reaches the response body. A probe or a parse whose answer is the failure (a connection check, a signature or token verification, a URL or JSON parse) returns `false` or `null` from a binding-less `catch`, and its caller throws the typed exception. A best-effort side effect a rule names (an outbox dispatch, `outbox.md`; a job-log line) logs the failure and continues.
+- `httpStatus` is the wire status and the filter chain's Sentry switch: it logs at `error` and reports every 5xx on every request, and no other status (a service reporting an operator fault: `logging.md`); a refusal leaves one `warn` (`filter.md`). 500 is an unknown error or a bug we detect (`RequestContextMissingException`, `FeatureFlagNotConfiguredException`); 503 an unreachable dependency: the unavailable exception its kit throws at the call (`DatabaseUnavailableException`, `RedisUnavailableException`, `AwsUnavailableException`, `FirebaseUnavailableException`) or `AuthProviderUnavailableException` for JWKS, Google, and Apple (`AuthService.toProviderUnavailableException` in `src/modules/auth/services/auth.service.ts`); 501 a request needing an optional integration whose credentials are unset (`config.md`): `AwsS3NotConfiguredException`, `AwsSesNotConfiguredException`, `AuthSocialGoogleNotConfiguredException`, `AuthSocialAppleNotConfiguredException`.
 
 ## Who throws
 
-- The domain throws the typed exception of the subject that failed, never `new Error()` or a
-  Nest `BadRequestException` / `NotFoundException`; another module's exception is correct when
-  that module owns the entity (`cross-module.md`). A plain `Error` is correct only where no
-  request or job reaches and no filter maps it: config parsed at construction (the JWT key
-  parse in `AuthJwtDomain`) and a seed command under `src/migration/`.
-- An HTTP service and a processor service throw nothing of their own.
-- A util maps an error to an exception and returns it; the caller throws
-  (`const exception = this.util.mapCollision(error); throw exception;`).
-- A repository throws no HTTP-shaped error; the one typed exception it raises is
-  `DatabaseUniqueValueGenerationFailedException` (`database.md`).
-- A param decorator throws `RequestContextMissingException` (`50304`, HTTP 500) when its store
-  key or field is missing, so a handler never receives `null` from `@UserCurrent()` and its
-  siblings.
-- A controller does not catch `AppBaseException`; the filter chain owns the mapping.
-- Framework `HttpException`s (route 404, throttler 429) are the framework's to throw and
-  `AppHttpFilter`'s to handle; multipart limits are the one surface the kit maps onto typed
-  `file` exceptions first (`file.md`).
-
-## The filter chain
-
-`src/app/app.module.ts` registers `APP_FILTER` in array order general → base-exception →
-http → validation → validation-import; Nest evaluates them in reverse, so the most specific
-runs first. `AppValidationImportFilter` (`FileImportException`, no Sentry),
-`AppValidationFilter` (`RequestValidationException`, no Sentry), `AppHttpFilter`
-(`HttpException`, Sentry at 500+), `AppBaseExceptionFilter` (`AppBaseException`, Sentry when
-`httpStatus >= 500`, reporting `rawError` when set), `AppGeneralFilter` (fallback, always
-500, always Sentry). Do not reorder the array. The error body is `ResponseErrorDto`:
-`{ statusCode, statusCodeKey, module, message, metadata, data?, errors? }`.
-
-## Status codes
-
-`statusCode` is a 5-digit integer in `Enum<Module>StatusCodeError` at
-`<module>/enums/<module>.status-code.enum.ts`, camelCase keys, referenced by member name
-only. Each owner (a feature module, or a `src/common/` sub-tree such as `file`, `pagination`,
-`request`, `database`) holds one contiguous hundred (`51000`–`51099`), members sequential from
-the block base with no gaps. The enum files are the registry: scan them before allocating,
-never allocate from memory. Reuse a member that already means the thing before adding one.
-The integer is client-visible; prefer keying a client on `module` + `statusCodeKey`.
-Procedure (scan, add, claim a block, remove, move): the `ack-add-status-code` skill.
+- A service throws the typed exception of the subject that failed, never a Nest `BadRequestException` / `NotFoundException`.
+- A repository's catch passes an `AppBaseException` (`DatabaseUnavailableException`) through and maps any other database error through its contract (`repository.md`, Writes). No use-case, service, or processor catch maps a database error. A catch stays where it does more: a retry loop, a job wrapping into `QueueException`, the import job answering a collision (`use-case.md`, Jobs).
+- One unavailable exception per kit, shared by its clients (`AwsUnavailableException` for S3 and SES): any module throws it or passes it on unchanged, unless it maps the outcome to its own subject (the term-policy bulk send's `NotificationEmailDeliveryUnknownException`).
+- A guard, a `*Protected` decorator, and a param decorator throw what `guards.md` states.
+- A controller catches no `AppBaseException` (the filter chain maps it). What a use case originates: `use-case.md`, Shape.
+- `isFatal` (default `false`) decides only the Sentry report; when it reports and how retries run: `queue.md`, Processors.
+- The two pagination utils throw only their own `pagination` exceptions.
+- Framework `HttpException`s (route 404, throttler 429) are the framework's to throw and `AppHttpFilter`'s to handle; multipart limits are the one surface the kit maps onto typed `file` exceptions first.
 
 ## Messages
 
-`messagePath` is `<module>.error.<descriptor>`; the first segment is the language file name
-and every language directory carries the key (`i18n.md`).
+A `QueueException` message is `setMessage('<module>.queue.[<channel>.]error.<descriptor>', { properties })` (channel segment: `i18n.md`), built by its thrower (a use case or service injecting `MessageService`; a processor's `default` through the base's `throwUnknownProcess`: `queue.md`, Processors), never a literal or a template literal.

@@ -1,3 +1,4 @@
+import { CacheService } from '@common/cache/services/cache.service';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -11,9 +12,9 @@ import {
 } from '@migration/data/migration.user.data';
 import type { IMigrationUserData } from '@migration/interfaces/migration.interface';
 import type { IMigrationSeed } from '@migration/interfaces/migration.seed.interface';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
+import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { UserTermPolicyContract } from '@modules/user/contracts/user.term-policy.contract';
-import { UserVerificationDomain } from '@modules/user/domains/user.verification.domain';
+import { UserVerificationUtil } from '@modules/user/utils/user.verification.util';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -25,17 +26,14 @@ import {
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
     EnumUserStatus,
-    EnumVerificationType,
+    Prisma,
 } from '@generated/prisma-client/client';
-import type { Prisma } from '@generated/prisma-client/client';
 import { Command } from 'nest-commander';
 import { ActivityLogUtil } from '@modules/activity-log/utils/activity-log.util';
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
 import { RequestUtil } from '@common/request/utils/request.util';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
-/**
- * Seeds default users with password, verification, acceptances, and activity logs. Requires roles, countries, and term policies to already be seeded, and aborts otherwise.
- */
 @Command({
     name: 'user',
     description: 'Seed/Remove Users',
@@ -52,17 +50,18 @@ export class MigrationUserSeed
     private readonly seedTransactionTimeoutInMs: number;
 
     constructor(
+        protected override readonly cacheService: CacheService,
         private readonly databaseService: DatabaseService,
         private readonly configService: ConfigService,
         private readonly databaseUtil: DatabaseUtil,
-        private readonly authPasswordUtil: AuthPasswordUtil,
-        private readonly userVerificationDomain: UserVerificationDomain,
+        private readonly authPasswordService: AuthPasswordService,
+        private readonly userVerificationUtil: UserVerificationUtil,
         private readonly helperArrayService: HelperArrayService,
         private readonly helperDateService: HelperDateService,
         private readonly activityLogUtil: ActivityLogUtil,
         private readonly requestUtil: RequestUtil
     ) {
-        super();
+        super(cacheService);
 
         this.env = this.configService.get<EnumAppEnvironment>('app.env')!;
         this.users = MigrationUserData[this.env];
@@ -73,7 +72,7 @@ export class MigrationUserSeed
 
     async seed(): Promise<void> {
         this.logger.log('Seeding Users...');
-        this.logger.log(`Found ${this.users.length} Users to seed.`);
+        this.logger.log({ count: this.users.length }, 'Found users to seed');
 
         const roleNames = this.users.map(user => user.role);
         const uniqueRoles = this.helperArrayService.unique(roleNames);
@@ -81,7 +80,7 @@ export class MigrationUserSeed
         const uniqueCountries = this.helperArrayService.unique(countryCodes);
         const emails = this.users.map(user => user.email.toLowerCase());
 
-        const [roles, countries, termPolicies, existingUsers] =
+        const [roles, countries, publishedTermPolicies, existingUsers] =
             await Promise.all([
                 this.databaseService.client.role.findMany({
                     where: { name: { in: uniqueRoles } },
@@ -96,6 +95,7 @@ export class MigrationUserSeed
                         type: { in: [...UserTermPolicyContract.requiredTypes] },
                         status: EnumTermPolicyStatus.published,
                     },
+                    orderBy: { version: Prisma.SortOrder.desc },
                     select: { id: true, type: true },
                 }),
                 this.databaseService.client.user.findMany({
@@ -110,39 +110,31 @@ export class MigrationUserSeed
         }
 
         if (countries.length !== uniqueCountries.length) {
-            this.logger.error('Countries not found for users, cannot seed.');
+            this.logger.warn('Countries not found for users, cannot seed.');
             return;
         }
 
-        const requiredTermPolicyCount =
-            UserTermPolicyContract.requiredTypes.length;
-        if (termPolicies.length !== requiredTermPolicyCount) {
-            this.logger.error('TermPolicies not found for users, cannot seed.');
-            return;
-        }
-
-        const superAdminUsers = this.users.filter(
-            user => user.id === MigrationUserSuperAdminId
+        const termPolicies = UserTermPolicyContract.requiredTypes.flatMap(
+            type =>
+                publishedTermPolicies
+                    .filter(policy => policy.type === type)
+                    .slice(0, 1)
         );
-        const superAdminEmails = superAdminUsers.map(user =>
-            user.email.toLowerCase()
-        );
-        const legacySuperAdmin = existingUsers.find(
-            user =>
-                superAdminEmails.includes(user.email) &&
-                user.id !== MigrationUserSuperAdminId
-        );
-        if (legacySuperAdmin) {
-            this.logger.error(
-                `Superadmin ${legacySuperAdmin.email} exists with id ${legacySuperAdmin.id}, expected ${MigrationUserSuperAdminId}. Run pnpm migration:remove, then pnpm migration:seed.`
-            );
+        if (
+            termPolicies.length !== UserTermPolicyContract.requiredTypes.length
+        ) {
+            this.logger.warn('TermPolicies not found for users, cannot seed.');
             return;
         }
 
         const existingEmails = new Set(existingUsers.map(user => user.email));
+        const roleIdByName = new Map(roles.map(role => [role.name, role.id]));
+        const countryIdByCode = new Map(
+            countries.map(country => [country.alpha2Code, country.id])
+        );
 
         try {
-            const today = this.helperDateService.create();
+            const today = this.helperDateService.now();
 
             const userAgent = this.requestUtil.parseUserAgent(
                 faker.internet.userAgent()
@@ -154,7 +146,17 @@ export class MigrationUserSeed
                 geoLocation: null,
             };
 
-            const rows = this.users.map(user => {
+            const plainPasswords = this.users.map(user => {
+                if (user.password !== null) {
+                    return user.password;
+                }
+                return this.authPasswordService.createRandom();
+            });
+            const createPasswords = plainPasswords.map(plainPassword =>
+                this.authPasswordService.create(plainPassword)
+            );
+            const passwords = await Promise.all(createPasswords);
+            const rows = this.users.map((user, index) => {
                 const email = user.email.toLowerCase();
                 const generatedUserId = this.databaseUtil.createId();
                 const userId = user.id ?? generatedUserId;
@@ -183,30 +185,26 @@ export class MigrationUserSeed
                         );
                 }
 
-                const password = this.authPasswordUtil.createPassword(
-                    user.password
-                );
+                const password = passwords[index]!;
                 const verification =
-                    this.userVerificationDomain.verificationCreateVerification(
-                        EnumVerificationType.email
-                    );
+                    this.userVerificationUtil.createVerified(email);
 
                 return {
                     user,
                     email,
                     userId,
-                    countryId: countries.find(
-                        country => country.alpha2Code === user.country
-                    )!.id,
-                    roleId: roles.find(role => role.name === user.role)!.id,
+                    countryId: countryIdByCode.get(user.country)!,
+                    roleId: roleIdByName.get(user.role)!,
                     password,
+                    generatedPassword:
+                        user.password === null ? plainPasswords[index]! : null,
                     verification,
                     activityLogs: [
                         createdActivity,
                         this.activityLogUtil.buildCreateManyUserData(
                             MigrationUserSuperAdminId,
                             null,
-                            EnumActivityLogAction.userVerifiedEmail,
+                            EnumActivityLogAction.userEmailVerified,
                             requestLog,
                             {}
                         ),
@@ -214,7 +212,7 @@ export class MigrationUserSeed
                             this.activityLogUtil.buildCreateManyUserData(
                                 userId,
                                 null,
-                                EnumActivityLogAction.userAcceptTermPolicy,
+                                EnumActivityLogAction.userTermPolicyAccepted,
                                 requestLog,
                                 {}
                             )
@@ -232,7 +230,7 @@ export class MigrationUserSeed
                         this.activityLogUtil.buildCreateManyUserData(
                             MigrationUserSuperAdminId,
                             null,
-                            EnumActivityLogAction.adminUserCreate,
+                            EnumActivityLogAction.adminUserCreated,
                             requestLog,
                             {
                                 targetUserId: row.userId,
@@ -252,10 +250,10 @@ export class MigrationUserSeed
                     for (const row of rows) {
                         const {
                             passwordCreated,
-                            passwordExpired,
                             passwordHash,
+                            passwordPeriodExpired,
                         } = row.password;
-                        const { reference, hashedToken, type } =
+                        const { reference, token, type, action } =
                             row.verification;
 
                         await tx.user.upsert({
@@ -270,16 +268,14 @@ export class MigrationUserSeed
                                 roleId: row.roleId,
                                 password: passwordHash,
                                 passwordCreated,
-                                passwordExpired,
+                                passwordExpired: null,
                                 passwordAttempt: 0,
                                 signUpAt: today,
                                 isVerified: true,
+                                verifiedAt: today,
                                 signUpWith: EnumUserSignUpWith.credential,
                                 signUpFrom: EnumUserSignUpFrom.system,
                                 status: EnumUserStatus.active,
-                                termPolicy: {
-                                    ...UserTermPolicyContract.defaults,
-                                },
                                 username: row.user.username,
                                 deletedAt: null,
                                 createdBy: MigrationUserSuperAdminId,
@@ -288,7 +284,7 @@ export class MigrationUserSeed
                                     create: {
                                         password: passwordHash,
                                         type: EnumPasswordHistoryType.admin,
-                                        expiredAt: passwordExpired,
+                                        expiredAt: passwordPeriodExpired,
                                         createdAt: passwordCreated,
                                         createdBy: MigrationUserSuperAdminId,
                                     },
@@ -298,9 +294,11 @@ export class MigrationUserSeed
                                         expiredAt: today,
                                         verifiedAt: today,
                                         reference,
-                                        token: hashedToken,
+                                        token,
                                         type,
+                                        action,
                                         createdBy: MigrationUserSuperAdminId,
+                                        updatedBy: MigrationUserSuperAdminId,
                                         to: row.user.email,
                                         isUsed: true,
                                     },
@@ -340,9 +338,10 @@ export class MigrationUserSeed
                                             .flat(),
                                     },
                                 },
-                                twoFactor: {
+                                mfa: {
                                     create: {
-                                        enabled: false,
+                                        backupCodes: [],
+                                        lockedUntil: null,
                                         createdBy: MigrationUserSuperAdminId,
                                         updatedBy: MigrationUserSuperAdminId,
                                     },
@@ -362,9 +361,20 @@ export class MigrationUserSeed
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
+
+            const printed = rows.filter(
+                row => row.isNew && row.generatedPassword !== null
+            );
+            if (printed.length > 0) {
+                process.stdout.write('Generated user passwords, shown once:\n');
+                for (const row of printed) {
+                    process.stdout.write(
+                        `${row.email} ${row.generatedPassword}\n`
+                    );
+                }
+            }
         } catch (error: unknown) {
-            this.logger.error(error, 'Error seeding users');
-            throw error;
+            throw new AppUnknownException(error, 'Seeding users failed');
         }
 
         this.logger.log('Users seeded successfully.');
@@ -378,22 +388,34 @@ export class MigrationUserSeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    await tx.twoFactor.deleteMany({});
+                    await tx.notificationDelivery.deleteMany({});
+                    await tx.termPolicyRecipient.deleteMany({});
+                    await tx.notification.deleteMany({});
+                    await tx.notificationUserSetting.deleteMany({});
+                    await tx.projectMember.deleteMany({});
+                    await tx.workspaceJoinRequest.deleteMany({});
+                    await tx.workspaceInvite.deleteMany({});
+                    await tx.workspaceMember.deleteMany({});
+                    await tx.mfaChallenge.deleteMany({});
+                    await tx.mfaTotp.deleteMany({});
+                    await tx.mfa.deleteMany({});
                     await tx.session.deleteMany({});
-                    await tx.userMobileNumber.deleteMany({});
+                    await tx.deviceOwnership.deleteMany({});
                     await tx.verification.deleteMany({});
+                    await tx.userMobileNumber.deleteMany({});
                     await tx.passwordHistory.deleteMany({});
                     await tx.forgotPassword.deleteMany({});
                     await tx.activityLog.deleteMany({});
                     await tx.termPolicyUserAcceptance.deleteMany({});
-                    await tx.notificationUserSetting.deleteMany({});
+                    await tx.featureFlagTarget.deleteMany({});
+                    await tx.userSocial.deleteMany({});
+                    await tx.mfaPasskey.deleteMany({});
                     await tx.user.deleteMany({});
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
-            this.logger.error(error, 'Error removing users');
-            throw error;
+            throw new AppUnknownException(error, 'Removing users failed');
         }
 
         this.logger.log('Users removed completed.');

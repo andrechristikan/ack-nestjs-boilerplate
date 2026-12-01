@@ -1,113 +1,112 @@
 ---
 name: ack-build
 description: >-
-  Builds src/ from an approved plan or a pin through coder and reviewer, one task at a
-  time with a review after every task: test-first when a task changes src/ behaviour, the
-  test files a plan task lists written as listed, seeds and the run surface included; then
-  verifies and proposes the commit subject. Use with a plan path from /ack-plan or a pin
-  (files, cause at file:line, change). Not for an open question or a new shape (ack-plan),
-  a symptom without a cause (ack-debug), judging only (ack-review), specs over code that
-  exists (ack-spec), docs (ack-doc), or the harness (ack-harness).
+    Builds every ticket of an approved plan, one ticket per coder dispatch and test-first, and does not stop until every ticket is done and the gates are green. Use with a plan path under .scratch/, also to resume a build. Not for a plan the owner has not approved (ack-plan) or a bug whose cause is unknown (ack-quick).
+blurb: 'build every ticket test-first, gates'
 disable-model-invocation: true
-context: fork
-argument-hint: "<.superpowers/<date>-<slug>-plan.md | pin: files <paths>; cause <file:line>; change <one sentence>>"
+argument-hint: '<a .scratch/ plan path>'
 ---
 
 !`git status --short`
-!`git diff --name-only HEAD`
 
 # ack-build
 
-You orchestrate; agents do the work. `coder` writes `src/`, `test/`, and the run surface a
-task lists (`.github/workflows/` and `.github/dependabot.yml` included); you write no code.
-You dispatch, read what comes back, and report. A change under `.claude/**` lands first
-through `/ack-harness`, before any `src/` work; code is written against the rule as it
-stands after that. If a `superpowers:*` skill is not installed, stop and say
-`claude plugin install superpowers@claude-plugins-official`.
+Input: $ARGUMENTS
 
-## Input
+The session assigns and reads hand-backs; it writes no file under `src/` or `test/`. `coder` builds one ticket per dispatch, `reviewer` runs the gates, the boot, and the data checks, and `debugger` is called only when a check will not pass. Commands, gates, and owner-only commands are in `AGENTS.md`. Read each hand-back before the next step.
 
-- A plan path: read the plan whole. Its header carries `Review depth: rules and boot | end
-  to end`, set by `/ack-plan`. A header without it means `rules and boot`.
-- A pin: files, the cause at `file:line`, and the change. Missing any of the three, stop
-  and hand back.
-- Nothing open is decided here. An open product question, a shape with two readings, or a
-  cause not in hand is a hand-back naming `/ack-plan` or `/ack-debug`.
-- The progress ledger is `.superpowers/sdd/<plan-basename>/progress.md`, in the per-plan
-  workspace `superpowers:subagent-driven-development` keeps (its `scripts/sdd-workspace`
-  prints the path). It lists the tasks a previous run finished; skip those on a re-run. A
-  `progress.md` directly under `.superpowers/sdd/` belongs to another plan; leave it alone.
+## Start
 
-## Build, through `coder`
+- A `plan.md` whose first line is not `**Approved:** yes`: stop and name `/ack-plan`.
+- A `- [ ]` line under the plan's `## Harness changes`: stop and name `/ack-harness <the plan path>`.
+- Tickets already `done`: name the first ticket that is not, and continue from it.
 
-Follow `superpowers:subagent-driven-development` with the project's agents: one fresh
-`coder` per plan task, in order, one at a time, its brief under `.superpowers/sdd/`.
-Dispatch template: `references/dispatch.md`, Coder. Pass `model: opus` on the Agent call
-when the plan marks the task `Complexity: complex`; otherwise the agent's own model
-applies. A pin is one dispatch carrying the pin instead of a plan path.
+## 1. Build
 
-- When the task changes `src/` behaviour, `coder` writes the failing unit spec under
-  `test/unit/`, watches it fail, and implements. Specs, test helpers, setup or
-  global-setup files, and test config the task's Files list names are written as listed.
-- `coder` then runs `pnpm typecheck` and `pnpm test <module>`, or the task's own
-  acceptance commands when the plan names them, and repairs the run surface the change
-  made stale.
-- A schema delta is `coder`'s edit and the owner's push: `coder` runs `pnpm db:generate`;
-  relay the model, the field, the index, the data consequence, and `pnpm db:migrate`.
-- A `NEEDS_CONTEXT` or `BLOCKED` hand-back goes to the session as an open question; do
-  not fix it here.
+Work the frontier until every ticket is `done`. One ticket at a time: two coders in one working tree collide. Do not stop between tickets.
 
-## Review every task, through `reviewer`
+For each ticket whose blockers are `done`, in number order:
 
-After each task, dispatch `reviewer` at `Depth: task` with the task brief as the
-requirement and the task's files as the scope (`references/dispatch.md`, Reviewer). After
-the last task, dispatch one `reviewer` at the plan's review depth over the whole scope.
+1. Dispatch `coder`:
 
-Every finding passes `superpowers:receiving-code-review` here, in this orchestration:
-
-- Open the file and confirm or reject the claim, with a reason.
-- Confirmed findings go to `coder` in one fix dispatch, then one scoped re-review.
-- Rejected findings, and what stays open after that round, are lines in the hand-back.
-- A task does not start while its predecessor has a confirmed finding unfixed.
-
-## Verify
-
-Invoke `superpowers:verification-before-completion`, then run and read each:
-
-```bash
-pnpm typecheck
-pnpm lint
-pnpm deadcode
-pnpm spell
-pnpm test <module>
+```
+Agent: coder
+Ticket: <the ticket path>
+Position: <n>/<total>
+Spec: <the spec path>
+Seam: <the ticket's Seam line>
+First failing spec: <the ticket's line>
+Procedure: <the ticket's add-<topic>.md, or none>
+Decisions to honor: <the plan's line>
 ```
 
-`<module>` is a path filter naming each module the work changed; a module only read is
-out of scope. When a plan task names its own acceptance commands (`pnpm test:integration`,
-`pnpm test:e2e`, the unit parity counts), run and read each of those too. How to read
-`deadcode`, `spell`, and a scoped `test:cov`: `.claude/CLAUDE.md` Gotchas. A coverage gap beyond the TDD specs is named with file and lines; closing it is
-`/ack-spec`.
+`Position` counts the tickets `done` plus this one, over every ticket of the plan; a second dispatch on a ticket repeats its `Position`. Each time a ticket becomes `done`, tell the owner `<n>/<total>`.
 
-## Finish
+2. A `DONE <n>/<total>` hand-back that quotes each spec failing, then passing: record each deviation it names (step 3), tick the ticket's criteria, set its `**Status:**` to `done`, and fill the plan row's `Status` and `Evidence` with the command and its decisive line.
+3. `NEEDS_CONTEXT`, `NEEDS_DECISION`, `BLOCKED`, `DONE_WITH_CONCERNS`, or a line that is not green: route each open item, the first match only.
+    - The spec, its `## Owner decisions`, or an entry `Decisions to honor` names answers it: answer it.
+    - Otherwise write the item as the coder gave it to `.scratch/<feature>/decision.txt` with the Write tool and run `bash .claude/hooks/jev.sh decision <the ticket path> < .scratch/<feature>/decision.txt`. A block that says `advisor`: dispatch `advisor` (below), and ask the owner each item it hands back `NEEDS_OWNER`. Any other block: ask the owner with `AskUserQuestion`; the owner may name `advisor`. An owner answer joins the spec's `## Owner decisions`.
 
-Propose the commit subject (`<type>(<scope>): <description>`, `.commitlintrc`) and stop.
-Commits, staging, and pushes go through `ask`. `superpowers:finishing-a-development-branch`
-runs in the session from `/ack-pr create`, not here.
+    Then, before the next dispatch on the ticket and before it is set `done`, record each decision answered and each deviation a hand-back names, a rule-wins one included:
+    - Correct the ticket step and the acceptance criterion it changes. The next coder builds them, and step 2 ticks them.
+    - Correct the spec section it changes.
+    - Add one line under the ticket's `## Deviations`: what differs, why, who decided (rule, session, advisor, or owner). Add the heading at the end of the ticket when it is absent. `## Deviations` is the record of the difference.
+    - An item `advisor` settled: `advisor` has written these three. Add no second line.
+    - Change the plan row only when a blocker or a seam moved.
+
+The `advisor` dispatch:
+
+```
+Agent: advisor
+Spec: <the spec path>
+Plan: <the plan path>
+Tickets: <the ticket path>
+Open: <the coder's question, options, and recommendation>
+```
+
+4. One check still failing after two coder dispatches: dispatch `debugger` with the symptom, then one `coder` with its pin. Stop with the evidence when the cause stays unknown.
+5. Every owner command a coder hand-back names (`pnpm db:migrate` for a schema delta, `pnpm migration:fresh` for a seed change) joins the plan's `## Owner commands`.
+
+Stop before the last ticket only when:
+
+- The spec has a defect that changes behavior and one owner answer does not settle.
+- The work reaches a module or a dependency no ticket names.
+- A rule has to change first: a plan defect, since `## Harness changes` missed it. Add the line there and name `/ack-harness <the plan path>`.
+
+## 2. Review
+
+Dispatch one `reviewer` over the whole build:
+
+```
+Agent: reviewer
+Requirement: <the plan path>, <the spec path>, <the tickets folder>
+Changed paths: <git diff --name-only HEAD plus git ls-files --others --exclude-standard>
+Rules to read: <the output of bash .claude/hooks/rules.sh over the changed paths, pasted>
+Decisions to honor: <the plan's line>
+Output: .scratch/<feature>/review.md
+```
+
+1. Each red result goes to one `coder` dispatch as a pin, then to one `reviewer` dispatch with the same lines and `Fixed: <the red results>`. A red result whose **Cause** reads `unknown` takes step 1's `debugger` route instead of the `coder` dispatch.
+
+```
+Agent: coder
+Pin: <the result's files, cause, and change, copied from review.md>
+First failing spec: <the result's line, or none>
+Decisions to honor: <the plan's line>
+```
+
+2. A check still red after two `coder` dispatches takes step 1's `debugger` route.
+3. The findings stay in `review.md` for `/ack-review`.
 
 ## Hand back
 
-- The input: the plan path or the pin.
-- Per task: what `coder` produced and the decisive test line; the task review's findings
-  and each one's state (fixed, rejected with the reason, open).
-- The final review at the plan's depth.
-- Every run-surface file checked and whether it changed; every status code allocated.
-- The schema delta and the owner's push command.
-- The output of the five checks and of every task acceptance command run.
-- The proposed commit subject.
-- One line per thing noticed outside the scope.
+- The acceptance criteria as a table: ticket, criterion, proof from `review.md`, status.
+- Each check `reviewer` held, with its reason.
+- Each deviation from the spec, with its reason.
+- Each decision and assumption made during the build.
+- Each owner answer that rejected a named alternative, as a decision candidate (the choice, the rejected option, the owner's reason): name `/ack-harness`.
+- A new command, path pattern, or convention the harness does not describe: name `/ack-harness`.
 
 ## Next
 
-`/ack-doc` for the docs the change touches. `/ack-pr create` once the branch is settled.
-`/ack-spec` for a coverage gap beyond the TDD specs. `/ack-review <scope>` to judge the
-checkout again. `/ack-plan` for anything handed back as open.
+`/ack-review .scratch/<feature>/plan.md`: settles the findings in `review.md` with the owner and fixes the kept ones.

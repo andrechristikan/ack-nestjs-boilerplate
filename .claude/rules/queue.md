@@ -1,77 +1,49 @@
 ---
 paths:
-  - "**/processors/**"
-  - "**/*.processor*.ts"
-  - "src/queues/**"
-  - "src/modules/notification/**"
+    - '**/processors/**'
+    - '**/*.processor*.ts'
+    - 'src/common/queue/**'
+    - '**/queues/**'
+    - '**/*.process-*.use-case.ts'
+    - 'src/modules/notification/**'
 ---
 
-# Queues and notifications
+# Queues
 
-Redis `db:1` carries BullMQ (`QUEUE_REDIS_URL`); `db:0` is the cache. One connection per
-backing service; never open a second Redis client.
+BullMQ runs on two clients `RedisModule.forRoot()` owns on `redis.queue.url` (`cache.md`); never open another Redis client. Every queue inherits `QueueModule.forRoot()`'s producer client (`RedisQueueClient`, `<app>-<env>:queue`): `enableOfflineQueue: false`, `redis.queue.connectTimeoutInMs`, `redis.queue.maxRetriesPerRequest`, no `keyPrefix`; an enqueue against a down Redis rejects fast. Every worker runs on `RedisQueueWorkerClient` (`<app>-<env>:processor`), which keeps the offline queue on and `maxRetriesPerRequest: null`.
 
 ## Where things live
 
-- `src/queues/` is the framework layer: `EnumQueue` and `EnumQueuePriority`
-  (`enums/queue.enum.ts`), `QueueConfigKey` and `QueueProcessorConfigKey`
-  (`constants/queue.constant.ts`), `@QueueProcessor()`, `QueueProcessorBase`,
-  `QueueException`, `IQueueResponse`. `QueueModule.forRoot()` in `common.module.ts` holds the
-  two `BullModule.forRootAsync` connections. No processor lives here.
-- `<module>.domain.module.ts` registers each owned queue with
-  `BullModule.registerQueueAsync({ name: EnumQueue.<member>, configKey: QueueConfigKey,
-  useClass: <Module>[<Concern>]QueueFactory })` and exports `BullModule`. The factory
-  (`factories/<module>[.<concern>].queue.factory.ts`, implements
-  `RegisterQueueOptionsFactory`) sets `attempts`, `backoff`, `keepLogs`, and removal ages from
-  `queue.*` config and never sets `connection`.
-- `queues/<module>[.<concern>].queue.ts` is one class per registered queue holding its
-  `@InjectQueue`, provided and exported by the domain module. The enqueue surface belongs to
-  it alone: `@InjectQueue`, the BullMQ `Queue` type, `EnumQueuePriority`, `jobId`,
-  `deduplication`, `add`, `upsertJobScheduler` appear nowhere else under `src/modules/` except
-  `src/modules/health/indicators/health.queue.indicator.ts`, which reads depth only.
-- `processors/<module>.<concern>.processor.ts` is provided by `<module>.processor.module.ts`
-  beside its processor service; `src/router/processor/router.processor.module.ts` aggregates
-  those modules.
+- `src/common/queue/`, the kit, holds `QueueModule.forRoot()` (`queue.module.ts`), whose one `BullModule.forRootAsync`, no `configKey`, carries the producer client, `prefix`, and the shared `defaultJobOptions` (`queue.job.*`); `@QueueProcessor()` (`decorators/queue.decorator.ts`); `QueueWorkerFactory` (`factories/queue.worker.factory.ts`); `QueueBase`, `QueueProcessorBase`, and `QueueWorkerBase` (`bases/`), `QueueBase` giving a queue class `enqueue(rows)`, one `addBulk` of `{ outboxId }` jobs with `jobId` the row's `idempotencyKey`, and `getJobState(jobId)`, returning `IQueueJobState` (`state`, `attemptsMade`, `failedReason: string | null`), or `null` for no job, and the protected `schedulers()`, returning `IQueueScheduler[]`, `[]` unless the queue class overrides it; `QueueException`, `IQueueResponse`; `EnumQueuePriority` and `EnumQueueJobState` (`enums/queue.enum.ts`).
+- The owning feature names each queue in `Enum<Module>Queue` (`<module>.enum.ts`, its value the Redis queue name) and registers them in `<module>.module.ts`: `imports: [BullModule.registerQueueAsync({ name: Enum<Module>Queue.<member>, useClass: <Module>[<Concern>]QueueFactory })]`, one call per module, run once however many modules import it. A queue registered in the kit or a direct `BullModule.registerQueue` is the defect, the cache kit's `cache` and the outbox kit's `outbox` queues aside (`cache.md`, `outbox.md`).
+- Each queue has its own factory, `factories/<module>[.<concern>].queue.factory.ts` in the owning module, no shared base, returning `defaultJobOptions` alone from its module's one `queue` object: every factory reads `maxAttempts` (BullMQ's `attempts`), `keepLogs`, `removeOnCompleteAgeInSeconds`, and `removeOnFailAgeInSeconds`, the first queue `backoffDelayInMs` (exponential `backoff`), each further queue `<concern>BackoffDelayInMs` (`notification.queue.emailBackoffDelayInMs`); health's factory returns `{}`.
+- `queues/<module>[.<concern>].queue.ts` exists for every queue a job enters: one class, extending `QueueBase`, holding the queue's effect builders and recurring jobs (`layering.md`, Roles). `@InjectQueue` and the BullMQ `Queue` type appear under `src/` only there, in `QueueBase`, and in `HealthQueueIndicator`, which checks health's own queue (`EnumHealthQueue.health`) has a ready client; no job enters it. `upsertJobScheduler`, `getJobSchedulers`, and `removeJobScheduler` appear under `src/` only in `QueueBase`, and of the queue classes it alone declares `onModuleInit`. `OutboxService`: `outbox.md`.
+- A service or a use case injects a queue class by its class; its token is the enum value itself (`module-files.md`, Module files), built by no function and no per-queue constant, and read by `OutboxService` alone. `@InjectQueue(<queue enum>)` is BullMQ's own token (`BullQueue_<name>`) and yields the BullMQ `Queue`.
 
 ## Enqueuing
 
-A domain or a processor service injects the queue class and calls a named method that takes
-domain values, builds the typed payload, and passes job name, priority, and options it owns.
-A controller or HTTP service never enqueues. A sensitive payload field (a generated password,
-a verification, reset, invite, or review link) is encrypted by the queue class with
-`HelperEncryptionService`, the root secret, the module's `*EncryptionPurpose` constant, and
-the recipient id as context; the field is named `encrypted<Field>`. Job data sits in Redis
-and is readable in BullBoard. One moment, one mechanism: a job or an event, not both.
+A side effect is an outbox effect (`effects.md`). Its queue class builds it; after the commit, the outbox dispatch enqueues it through that class (`outbox.md`, Dispatch).
+
+- A recurring job (`expireStaleInvites`, `cleanupStaleTokens`, `OutboxQueue`'s `sweep` and `scrubExpired`) is an `IQueueScheduler` entry in its queue class's `schedulers()`: id, repeat options, and job template. `QueueBase.onModuleInit` upserts only a declared scheduler that is missing, has changed, or holds no pending run; then removes every other scheduler of the queue, one log line per removal; a rejection fails the boot.
+- A sweep whose cutoff is now-relative (`expireStaleInvites`, `cleanupStaleTokens`) is live by design.
+- The `user` module runs two queues: `user` (`deletePhoto`, `importByAdmin`, `exportByAdmin`, `deleteSelf`) and `userAuth`, whose `UserAuthQueue` declares `purgeExpired`, processed by `UserAuthProcessor` and named in `EnumUserAuthProcess`, so the purge never waits behind a long `user` job.
+- Each module purges its own expiring rows with a daily `purgeExpired` job on its own queue (`<namespace>.purgeExpiredCron`): its process use case calls its services' `purgeExpired`, one per expiring model, a module with no queue gains one; never a delete on issue or consume (`AuthSocialNonce` aside, `login.md`).
+- The `analytic` queue's `AnalyticQueue` declares one scheduler per `EnumAnalyticSnapshotSignal` member, id `refreshSnapshot:<signal>`, data `{ signal }`: the one recurring job that carries data.
+
+## Messages
+
+Paths, the `[<channel>.]` segment, and language: `i18n.md`.
+
+- Text for an internal reader (a job return value, a job failure, a side-effect description) resolves in `message.defaultLanguage`: `setMessage(path, { properties })` with no `customLanguage`.
+- `IQueueResponse.message` is `setMessage('<module>.queue.[<channel>.]<process>', { properties })`, built by the use case the processor calls, or by a kit processor itself.
+- A `QueueException` message is built by its thrower: `exceptions.md`, Messages.
 
 ## Processors
 
-`@QueueProcessor(EnumQueue.<member>, options?)` extends `QueueProcessorBase`
-(`src/queues/bases/queue.processor.base.ts`), whose constructor takes `SentryService`. The
-base owns `process(job)` (`:30`): job-log lines (start, input metadata without `job.data`,
-success with the returned `IQueueResponse`, one failure line) and the try / await / catch.
-Subclasses implement `protected abstract handle(job): Promise<IQueueResponse>` (`:28`) as a
-dispatcher: switch on `job.name`, await a processor-service method (never a bare `return
-this.service.x()`), map a hopeless failure to BullMQ's `UnrecoverableError` there. The
-processor service owns no business rule; it calls a domain. `onFailed` (`:61`) reports to
-Sentry once, only when fatal: final attempt (`attemptsMade >= maxAttempts`),
-`UnrecoverableError`, or `QueueException.isFatal`. No per-processor logger and no
-log-and-rethrow. A job may run more than once; a handler is safe to repeat.
+A processor carries `@QueueProcessor(Enum<Module>Queue.<member>, options?)` and extends `QueueProcessorBase` (`src/common/queue/bases/queue.processor.base.ts`). Every worker runs BullMQ's default of one job at a time: the options carry no `concurrency`, no config key sets one, and a limiter stays. The base owns `process(job)`: the job-log lines (never `job.data`) and the try/await/catch. Its catch writes the failure line and the one error log, turns a `QueueUnrecoverableException` or a `HelperDecryptFailedException` into `UnrecoverableError` (`cause` the error), rethrows `QueueException`, `AppBaseException`, or `UnrecoverableError` as is, and throws anything else through the protected `throwUnknownException(error): never`: a `QueueException` with the `queue.error.unknown` message, `isFatal` `true`, and the error as `rawError`. Subclasses implement `handle(job, data, outboxId)`, `data` and `outboxId` read as `outbox.md`, Processing, states: switch on `job.name` against `Enum<Module>[<Channel>]Process` (`<module>.enum.ts`), await one use case's `execute` (never a bare `return this.<x>UseCase.execute()`), which runs the whole job as one flow (`use-case.md`, Jobs), and map no exception: a hopeless failure is the use case's `QueueUnrecoverableException`. `default` calls the base's `this.throwUnknownProcess('<module>.queue.[<channel>.]error.unknownProcess', job.name)`, which throws the fatal `QueueException` with property `process`, never a use-case or service method, returning no `IQueueResponse`; a payload the processor rejects (a missing `outboxId`) throws through the base's `this.throwUnrecoverable('<module>.queue.error.<descriptor>')`. A processor's constructor takes its own feature's use cases only and calls `super()`; `QueueProcessorBase` takes `SentryService`, `MessageService`, `CacheService`, and `OutboxService` itself, by property injection (`injectable.md`), and a kit processor declares no constructor and reads the base's `cacheService` or `outboxService`. `onFailed` reports to Sentry once, on the last attempt (`attemptsMade >= maxAttempts` or `UnrecoverableError`), skipping a `QueueException`, itself or the `cause`, whose `isFatal` is false; retries run either way. Neither processor nor use case adds a logger or log-and-rethrow. A job may run again (retry, BullBoard, operator re-run): its handler is idempotent, deciding the same every attempt. A job with no per-step state whose handler commits once (the admin import and export, `UserProcessImportByAdminUseCase`, `UserProcessExportByAdminUseCase`) records its result on its outbox row in that transaction and, on a later run, returns the recorded result and writes nothing.
 
-Payloads are `I<Module><Action>QueuePayload` in `<module>/interfaces/`, camelCase fields,
-kind word last, `Bulk` before the kind. Renaming a queue, a job name, or a payload field
-strands in-flight jobs: drain the queue before deploying and say so in the hand-back.
-Procedure: the `ack-add-queue` skill.
+In `<module>/interfaces/`, the envelope is `I<Module>[<Channel>][Bulk]QueuePayload<T>` and the data is `I<Module><Action>Payload`, `I<Module><Action>EncryptedPayload` once a field is encrypted. A queue, job-name, or payload-field rename changes every producer, processor, and payload type at once. Procedure: `.claude/skills/ack-build/references/add-queue.md`.
 
 ## Notifications
 
-Two channels, each with its own queue, processor, and processor service: email through
-`AwsSESService`, push through `FirebaseService`. A request never sends inline; the domain
-decides, the queue class enqueues, the processor sends. `Notification<Concern>Domain` writes
-the `Notification` row and fans out; `NotificationEmail*Domain` and `NotificationPush*Domain`
-send. A recipient with no address or token is a no-op, not an exception. An email body is a
-Handlebars template under `src/modules/notification/templates/`, uploaded to SES by the
-`NotificationTemplate*Domain` classes and seeded (`seeding.md`); a send names the template and
-passes `templateData`. The main queue forwards ciphertext unchanged; the email domain
-decrypts immediately before the SES call and the value goes into `templateData` only. A push
-job carries no secret. `NotificationEmailProcessor` rethrows `HelperDecryptFailedException`
-as `UnrecoverableError`. Procedure: the `ack-add-notification` skill.
+Channels, producers, recipients, fan-out, and the term-policy broadcast: `notification.md`.

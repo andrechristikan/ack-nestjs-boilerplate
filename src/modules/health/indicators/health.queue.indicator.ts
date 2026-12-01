@@ -1,25 +1,36 @@
+import {
+    EnumHealthIndicatorKey,
+    EnumHealthQueue,
+} from '@modules/health/enums/health.enum';
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { HealthIndicatorService } from '@nestjs/terminus';
 import type { HealthIndicatorResult } from '@nestjs/terminus';
-import { EnumQueue } from '@queues/enums/queue.enum';
 import { Queue } from 'bullmq';
 
-/**
- * Reports BullMQ Redis client readiness as a Terminus health indicator.
- */
 @Injectable()
 export class HealthQueueIndicator {
+    private readonly logger = new Logger(HealthQueueIndicator.name);
+
     constructor(
-        @InjectQueue(EnumQueue.notification)
+        @InjectQueue(EnumHealthQueue.health)
         private readonly queue: Queue,
         private readonly healthIndicatorService: HealthIndicatorService
-    ) {}
+    ) {
+        this.registerErrorListener();
+    }
 
-    /**
-     * Down unless the notification queue Redis client status is ready.
-     */
-    async isHealthy(key: string): Promise<HealthIndicatorResult> {
+    private registerErrorListener(): void {
+        this.queue.on('error', (error: Error) => this.onError(error));
+    }
+
+    private onError(error: Error): void {
+        this.logger.warn(error, 'Health queue error');
+    }
+
+    async isHealthy(
+        key: EnumHealthIndicatorKey
+    ): Promise<HealthIndicatorResult> {
         const indicator = this.healthIndicatorService.check(key);
 
         try {
@@ -30,10 +41,10 @@ export class HealthQueueIndicator {
             }
 
             return indicator.up();
-        } catch {
-            return indicator.down(
-                'HealthQueueIndicator Failed - Unknown error'
-            );
+        } catch (err: unknown) {
+            this.logger.error(err, 'Queue health check failed');
+
+            return indicator.down('BullMQ queue is unreachable');
         }
     }
 }

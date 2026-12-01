@@ -1,30 +1,22 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
+import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
 
-/**
- * Validates the body for requesting to join a public workspace.
- * @public
- */
+/** @public */
 export const WorkspaceJoinRequestCreateRequestSchema = z.strictObject({
-    workspaceId: z
-        .string()
-        .regex(/^[0-9a-fA-F]{24}$/)
-        .meta({
-            description:
-                'Workspace to request joining; must be isPublic and not soft-deleted',
-            example: faker.database.mongodbObjectId(),
-        }),
-    message: z.string().max(500).optional().meta({
+    workspaceId: RequestMongoIdSchema.meta({
+        description:
+            'Workspace to request joining; must be isPublic and not soft-deleted',
+        example: faker.database.mongodbObjectId(),
+    }),
+    message: z.string().trim().toLowerCase().max(500).optional().meta({
         description:
             'Optional note to the workspace owners/admins reviewing the request',
-        example: faker.lorem.sentence(),
+        example: faker.lorem.sentence().toLowerCase(),
     }),
 });
 
-/**
- * Body for requesting to join a public workspace.
- * @public
- */
+/** @public */
 export type WorkspaceJoinRequestCreateRequestDto = z.infer<
     typeof WorkspaceJoinRequestCreateRequestSchema
 >;

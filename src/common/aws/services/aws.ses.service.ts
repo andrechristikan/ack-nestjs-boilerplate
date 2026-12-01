@@ -8,8 +8,10 @@ import {
     GetTemplateCommand,
     ListTemplatesCommand,
     SESClient,
+    SESServiceException,
     SendBulkTemplatedEmailCommand,
     SendTemplatedEmailCommand,
+    TemplateDoesNotExistException,
     UpdateTemplateCommand,
 } from '@aws-sdk/client-ses';
 import type {
@@ -21,41 +23,98 @@ import type {
     GetTemplateCommandOutput,
     ListTemplatesCommandInput,
     ListTemplatesCommandOutput,
+    SESClientResolvedConfig,
     SendBulkTemplatedEmailCommandInput,
     SendBulkTemplatedEmailCommandOutput,
     SendTemplatedEmailCommandInput,
     SendTemplatedEmailCommandOutput,
+    ServiceInputTypes,
+    ServiceOutputTypes,
     UpdateTemplateCommandInput,
     UpdateTemplateCommandOutput,
 } from '@aws-sdk/client-ses';
+import type { Command } from '@smithy/types';
 import type {
-    IAwsSESGetTemplate,
-    IAwsSESSend,
-    IAwsSESSendBulk,
-    IAwsSESTemplate,
+    IAwsSesGetTemplate,
+    IAwsSesSend,
+    IAwsSesSendBulk,
+    IAwsSesTemplate,
 } from '@common/aws/interfaces/aws.ses.interface';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { AwsSesTemplateBodyRequiredException } from '@common/aws/exceptions/aws.ses-template-body-required.exception';
+import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
 
 @Injectable()
-export class AwsSESService implements OnModuleInit {
-    private readonly logger = new Logger(AwsSESService.name);
+export class AwsSesService implements OnModuleInit {
+    private readonly logger = new Logger(AwsSesService.name);
 
-    private readonly iamKey: string | null;
-    private readonly iamSecret: string | null;
+    private readonly accessKeyId: string | null;
+    private readonly secretAccessKey: string | null;
+    private readonly identityArn: string | null;
     private readonly region: string | null;
+    private readonly endpoint: string | null;
+    private readonly maxAttempts: number;
+    private readonly timeoutInMs: number;
 
     private sesClient: SESClient;
 
     constructor(private readonly configService: ConfigService) {
-        this.iamKey = this.configService.get<string | null>('aws.ses.iam.key')!;
-        this.iamSecret = this.configService.get<string | null>(
-            'aws.ses.iam.secret'
+        const accessKeyId = this.configService.get<string | null>(
+            'aws.ses.accessKeyId'
+        );
+        this.accessKeyId = accessKeyId ?? null;
+        const secretAccessKey = this.configService.get<string | null>(
+            'aws.ses.secretAccessKey'
+        );
+        this.secretAccessKey = secretAccessKey ?? null;
+        const identityArn = this.configService.get<string | null>(
+            'aws.ses.identityArn'
+        );
+        this.identityArn = identityArn ?? null;
+        const region = this.configService.get<string | null>('aws.ses.region');
+        this.region = region ?? null;
+        const endpoint = this.configService.get<string | null>(
+            'aws.ses.endpoint'
+        );
+        this.endpoint = endpoint ?? null;
+        this.maxAttempts = this.configService.get<number>(
+            'aws.ses.maxAttempts'
         )!;
-        this.region = this.configService.get<string | null>('aws.ses.region')!;
+        this.timeoutInMs = this.configService.get<number>(
+            'aws.ses.timeoutInMs'
+        )!;
+    }
+
+    private toException(
+        error: unknown
+    ): SESServiceException | AwsUnavailableException {
+        const isClientFault =
+            error instanceof SESServiceException && error.$fault === 'client';
+
+        return isClientFault ? error : new AwsUnavailableException(error);
+    }
+
+    private async sendCommand<
+        TInput extends ServiceInputTypes,
+        TOutput extends ServiceOutputTypes,
+    >(
+        command: Command<
+            ServiceInputTypes,
+            TInput,
+            ServiceOutputTypes,
+            TOutput,
+            SESClientResolvedConfig
+        >
+    ): Promise<TOutput> {
+        try {
+            return await this.sesClient.send<TInput, TOutput>(command);
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     onModuleInit(): void {
-        if (!this.iamKey || !this.iamSecret || !this.region) {
+        if (!this.accessKeyId || !this.secretAccessKey || !this.region) {
             this.logger.warn(
                 'AWS SES credentials not configured. Email functionalities will be disabled.'
             );
@@ -65,10 +124,15 @@ export class AwsSESService implements OnModuleInit {
 
         this.sesClient = new SESClient({
             credentials: {
-                accessKeyId: this.iamKey,
-                secretAccessKey: this.iamSecret,
+                accessKeyId: this.accessKeyId,
+                secretAccessKey: this.secretAccessKey,
             },
             region: this.region,
+            maxAttempts: this.maxAttempts,
+            requestHandler: {
+                requestTimeout: this.timeoutInMs,
+            },
+            ...(this.endpoint ? { endpoint: this.endpoint } : {}),
         });
     }
 
@@ -87,10 +151,7 @@ export class AwsSESService implements OnModuleInit {
         }
 
         try {
-            await this.sesClient.send<
-                ListTemplatesCommandInput,
-                ListTemplatesCommandOutput
-            >(new GetSendQuotaCommand({}));
+            await this.sendCommand(new GetSendQuotaCommand({}));
 
             return true;
         } catch {
@@ -99,7 +160,7 @@ export class AwsSESService implements OnModuleInit {
     }
 
     async listTemplates(
-        nextToken?: string
+        nextToken: string | null
     ): Promise<ListTemplatesCommandOutput> {
         const isInitialized = this.isInitialized();
         if (!isInitialized) {
@@ -115,37 +176,33 @@ export class AwsSESService implements OnModuleInit {
 
         const command: ListTemplatesCommand = new ListTemplatesCommand({
             MaxItems: 20,
-            NextToken: nextToken,
+            ...(nextToken !== null && { NextToken: nextToken }),
         });
 
-        const listTemplate: ListTemplatesCommandOutput =
-            await this.sesClient.send<
-                ListTemplatesCommandInput,
-                ListTemplatesCommandOutput
-            >(command);
+        const listTemplate: ListTemplatesCommandOutput = await this.sendCommand<
+            ListTemplatesCommandInput,
+            ListTemplatesCommandOutput
+        >(command);
         return listTemplate;
     }
 
     async getTemplate({
         name,
-    }: IAwsSESGetTemplate): Promise<GetTemplateCommandOutput> {
+    }: IAwsSesGetTemplate): Promise<GetTemplateCommandOutput> {
         const isInitialized = this.isInitialized();
         if (!isInitialized) {
             this.logger.warn(
                 'AWS SES credentials not configured. Email functionalities will be disabled.'
             );
 
-            return {
-                $metadata: {},
-                Template: undefined,
-            } as GetTemplateCommandOutput;
+            return { $metadata: {} } as GetTemplateCommandOutput;
         }
 
         const command: GetTemplateCommand = new GetTemplateCommand({
             TemplateName: name,
         });
 
-        const getTemplate: GetTemplateCommandOutput = await this.sesClient.send<
+        const getTemplate: GetTemplateCommandOutput = await this.sendCommand<
             GetTemplateCommandInput,
             GetTemplateCommandOutput
         >(command);
@@ -153,81 +210,57 @@ export class AwsSESService implements OnModuleInit {
         return getTemplate;
     }
 
-    async createTemplate({
+    /** Updates the template and creates it when SES reports it missing; a no-op while SES is unset. */
+    async upsertTemplate({
         name,
         subject,
         htmlBody,
         plainTextBody,
-    }: IAwsSESTemplate): Promise<CreateTemplateCommandOutput> {
+    }: IAwsSesTemplate): Promise<void> {
         const isInitialized = this.isInitialized();
         if (!isInitialized) {
             this.logger.warn(
                 'AWS SES credentials not configured. Email functionalities will be disabled.'
             );
 
-            return { $metadata: {} } as CreateTemplateCommandOutput;
+            return;
         }
 
         if (!htmlBody && !plainTextBody) {
             throw new AwsSesTemplateBodyRequiredException();
         }
 
-        const command: CreateTemplateCommand = new CreateTemplateCommand({
-            Template: {
-                TemplateName: name,
-                SubjectPart: subject,
-                HtmlPart: htmlBody,
-                TextPart: plainTextBody,
-            },
-        });
+        const template = {
+            TemplateName: name,
+            SubjectPart: subject,
+            HtmlPart: htmlBody,
+            TextPart: plainTextBody,
+        };
 
-        const create: CreateTemplateCommandOutput = await this.sesClient.send<
-            CreateTemplateCommandInput,
-            CreateTemplateCommandOutput
-        >(command);
+        try {
+            await this.sendCommand<
+                UpdateTemplateCommandInput,
+                UpdateTemplateCommandOutput
+            >(new UpdateTemplateCommand({ Template: template }));
+        } catch (error: unknown) {
+            if (error instanceof AwsUnavailableException) {
+                throw error;
+            }
 
-        return create;
-    }
+            if (!(error instanceof TemplateDoesNotExistException)) {
+                throw new AppUnknownException(error);
+            }
 
-    async updateTemplate({
-        name,
-        subject,
-        htmlBody,
-        plainTextBody,
-    }: IAwsSESTemplate): Promise<UpdateTemplateCommandOutput> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
-
-            return { $metadata: {} } as UpdateTemplateCommandOutput;
+            await this.sendCommand<
+                CreateTemplateCommandInput,
+                CreateTemplateCommandOutput
+            >(new CreateTemplateCommand({ Template: template }));
         }
-
-        if (!htmlBody && !plainTextBody) {
-            throw new AwsSesTemplateBodyRequiredException();
-        }
-
-        const command: UpdateTemplateCommand = new UpdateTemplateCommand({
-            Template: {
-                TemplateName: name,
-                SubjectPart: subject,
-                HtmlPart: htmlBody,
-                TextPart: plainTextBody,
-            },
-        });
-
-        const update: UpdateTemplateCommandOutput = await this.sesClient.send<
-            UpdateTemplateCommandInput,
-            UpdateTemplateCommandOutput
-        >(command);
-
-        return update;
     }
 
     async deleteTemplate({
         name,
-    }: IAwsSESGetTemplate): Promise<DeleteTemplateCommandOutput> {
+    }: IAwsSesGetTemplate): Promise<DeleteTemplateCommandOutput> {
         const isInitialized = this.isInitialized();
         if (!isInitialized) {
             this.logger.warn(
@@ -241,7 +274,7 @@ export class AwsSESService implements OnModuleInit {
             TemplateName: name,
         });
 
-        const del: DeleteTemplateCommandOutput = await this.sesClient.send<
+        const del: DeleteTemplateCommandOutput = await this.sendCommand<
             DeleteTemplateCommandInput,
             DeleteTemplateCommandOutput
         >(command);
@@ -257,17 +290,14 @@ export class AwsSESService implements OnModuleInit {
         cc,
         templateName,
         templateData,
-    }: IAwsSESSend): Promise<SendTemplatedEmailCommandOutput> {
+    }: IAwsSesSend): Promise<SendTemplatedEmailCommandOutput> {
         const isInitialized = this.isInitialized();
         if (!isInitialized) {
             this.logger.warn(
                 'AWS SES credentials not configured. Email functionalities will be disabled.'
             );
 
-            return {
-                MessageId: undefined,
-                $metadata: {},
-            } as SendTemplatedEmailCommandOutput;
+            return { $metadata: {} } as SendTemplatedEmailCommandOutput;
         }
 
         const command: SendTemplatedEmailCommand =
@@ -279,12 +309,13 @@ export class AwsSESService implements OnModuleInit {
                     CcAddresses: cc ?? [],
                 },
                 Source: sender,
-                TemplateData: JSON.stringify(templateData ?? ''),
+                ...(this.identityArn ? { SourceArn: this.identityArn } : {}),
+                TemplateData: JSON.stringify(templateData ?? {}),
                 ReplyToAddresses: [replyTo ?? sender],
             });
 
         const sendWithTemplate: SendTemplatedEmailCommandOutput =
-            await this.sesClient.send<
+            await this.sendCommand<
                 SendTemplatedEmailCommandInput,
                 SendTemplatedEmailCommandOutput
             >(command);
@@ -300,7 +331,7 @@ export class AwsSESService implements OnModuleInit {
         cc,
         templateName,
         defaultTemplateData,
-    }: IAwsSESSendBulk): Promise<SendBulkTemplatedEmailCommandOutput> {
+    }: IAwsSesSendBulk): Promise<SendBulkTemplatedEmailCommandOutput> {
         const isInitialized = this.isInitialized();
         if (!isInitialized) {
             this.logger.warn(
@@ -323,16 +354,17 @@ export class AwsSESService implements OnModuleInit {
                         CcAddresses: cc ?? [],
                     },
                     ReplacementTemplateData: JSON.stringify(
-                        e.templateData ?? ''
+                        e.templateData ?? {}
                     ),
                 })),
                 Source: sender,
+                ...(this.identityArn ? { SourceArn: this.identityArn } : {}),
                 DefaultTemplateData: JSON.stringify(defaultTemplateData ?? {}),
                 ReplyToAddresses: [replyTo ?? sender],
             });
 
         const sendWithTemplate: SendBulkTemplatedEmailCommandOutput =
-            await this.sesClient.send<
+            await this.sendCommand<
                 SendBulkTemplatedEmailCommandInput,
                 SendBulkTemplatedEmailCommandOutput
             >(command);

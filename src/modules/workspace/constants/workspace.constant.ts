@@ -1,68 +1,88 @@
 import { Prisma } from '@generated/prisma-client/client';
 import { HttpStatus } from '@nestjs/common';
-import { DocResponseError } from '@common/doc/decorators/doc.decorator';
+import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
+import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import {
+    UserMemberSelect,
+    UserRecipientSelect,
+    UserRefSelect,
+    UserStateSelect,
+} from '@modules/user/constants/user.constant';
 
-/**
- * Request-store key holding the workspace the workspace guard resolved.
- * @public
- */
-export const WorkspaceStoreKey = 'WorkspaceStore';
+/** @public */
+export const WorkspaceIdHeaderName = 'x-workspace-id';
 
-/**
- * Request-store key holding the caller's workspace membership.
- * @public
- */
-export const WorkspaceMemberStoreKey = 'WorkspaceMemberStore';
+/** @public */
+export const WorkspaceSlugRegex = /^[0-9a-z-]+$/;
 
-/**
- * Route metadata key holding the workspace roles `@WorkspaceMemberProtected` requires.
- * @public
- */
+/** @public */
 export const WorkspaceRoleMetaKey = 'WorkspaceRoleMetaKey';
 
-/**
- * Workspace guard error kit for `@WorkspaceProtected`.
- * @public
- */
-export const DocWorkspaceErrorResponses = {
-    notFound: DocResponseError(HttpStatus.NOT_FOUND, {
-        statusCode: EnumWorkspaceStatusCodeError.notFound,
-        messagePath: 'workspace.error.notFound',
-    }),
-    forbidden: DocResponseError(HttpStatus.FORBIDDEN, {
-        statusCode: EnumWorkspaceStatusCodeError.memberForbidden,
-        messagePath: 'workspace.error.memberForbidden',
-    }),
-} as const;
+/** @public */
+export const WorkspaceIdStoreKey = 'WorkspaceIdStoreKey';
 
-/**
- * Workspace role guard error kit for role-gated `@WorkspaceMemberProtected`.
- * @public
- */
-export const DocWorkspaceRoleErrorResponses = {
-    forbidden: DocResponseError(HttpStatus.FORBIDDEN, {
-        statusCode: EnumWorkspaceStatusCodeError.roleForbidden,
-        messagePath: 'workspace.error.roleForbidden',
-    }),
-} as const;
+/** @public */
+export const WorkspaceContextStoreKey = 'WorkspaceContextStoreKey';
 
-/**
- * Matches a `Workspace` that is not soft-deleted, including documents written before this field
- * was set explicitly at create time. Prisma's MongoDB connector compiles `{ deletedAt: null }`
- * alone into a query that also requires the field to be present (an `isSet` guard), so it silently
- * excludes any document where `deletedAt` was never persisted at all — as opposed to persisted and
- * explicitly `null`. This OR restores "active" semantics for that data, top-level or nested.
- * @public
- */
-export const WorkspaceActiveFilter: NonNullable<
-    Prisma.WorkspaceWhereInput['OR']
-> = [{ deletedAt: null }, { deletedAt: { isSet: false } }];
+/** @public */
+export const WorkspaceInviteNoncePattern = '{workspaceId}:{email}';
 
-/**
- * Columns a user-scope workspace invite list read returns; the invite token is never among them.
- * @public
- */
+/** @public */
+export const WorkspaceJoinRequestNoncePattern = '{workspaceId}:{userId}';
+
+/** @public */
+export const WorkspaceInvitePreviewInclude = {
+    workspace: true,
+    invitedBy: { select: UserRefSelect },
+} satisfies Prisma.WorkspaceInviteInclude;
+
+/** @public */
+export const WorkspaceRefSelect = {
+    id: true,
+} satisfies Prisma.WorkspaceSelect;
+
+/** @public */
+export const WorkspaceMemberRefSelect = {
+    id: true,
+    workspaceId: true,
+    userId: true,
+    role: true,
+} satisfies Prisma.WorkspaceMemberSelect;
+
+/** @public */
+export const WorkspaceMemberWithUserInclude = {
+    user: { select: UserMemberSelect },
+} satisfies Prisma.WorkspaceMemberInclude;
+
+/** @public */
+export const WorkspaceInviteRefSelect = {
+    id: true,
+    expiredAt: true,
+} satisfies Prisma.WorkspaceInviteSelect;
+
+/** @public */
+export const WorkspaceJoinRequestRefSelect = {
+    id: true,
+    expiredAt: true,
+} satisfies Prisma.WorkspaceJoinRequestSelect;
+
+/** @public */
+export const WorkspaceMemberWithUserStateInclude = {
+    user: { select: UserStateSelect },
+} satisfies Prisma.WorkspaceMemberInclude;
+
+/** @public */
+export const WorkspaceMemberWithUserRecipientInclude = {
+    user: { select: UserRecipientSelect },
+} satisfies Prisma.WorkspaceMemberInclude;
+
+/** @public */
+export const WorkspaceJoinRequestWithUserRecipientInclude = {
+    user: { select: UserRecipientSelect },
+} satisfies Prisma.WorkspaceJoinRequestInclude;
+
+/** @public */
 export const WorkspaceInviteUserListSelect = {
     id: true,
     workspaceId: true,
@@ -81,3 +101,37 @@ export const WorkspaceInviteUserListSelect = {
     updatedAt: true,
     updatedBy: true,
 } satisfies Prisma.WorkspaceInviteSelect;
+
+/** @public */
+export const WorkspaceProtectedDocErrors: IDocResponseEntry[] = [
+    {
+        httpStatus: HttpStatus.BAD_REQUEST,
+        statusCode: EnumWorkspaceStatusCodeError.headerMissing,
+        messagePath: 'workspace.error.headerMissing',
+    },
+    {
+        httpStatus: HttpStatus.NOT_FOUND,
+        statusCode: EnumWorkspaceStatusCodeError.notFound,
+        messagePath: 'workspace.error.notFound',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumUserStatusCodeError.guardMissing,
+        messagePath: 'user.error.guardMissing',
+    },
+    {
+        httpStatus: HttpStatus.FORBIDDEN,
+        statusCode: EnumWorkspaceStatusCodeError.memberForbidden,
+        messagePath: 'workspace.error.memberForbidden',
+    },
+];
+
+/** @public */
+export const WorkspaceRoleProtectedDocErrors: IDocResponseEntry[] = [
+    ...WorkspaceProtectedDocErrors,
+    {
+        httpStatus: HttpStatus.FORBIDDEN,
+        statusCode: EnumWorkspaceStatusCodeError.roleForbidden,
+        messagePath: 'workspace.error.roleForbidden',
+    },
+];

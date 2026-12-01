@@ -1,40 +1,50 @@
 import type { SessionAdminListRequestDto } from '@modules/session/dtos/request/session.admin-list.request.dto';
 import { SessionAdminListRequestSchema } from '@modules/session/dtos/request/session.admin-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { RequestThrottle } from '@common/request/decorators/request.decorator';
+import {
+    RequestContext,
+    RequestThrottleProtected,
+} from '@common/request/decorators/request.decorator';
+import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
 import {
     Response,
     ResponsePagination,
 } from '@common/response/decorators/response.decorator';
-
 import type {
     IResponsePaginationReturn,
     IResponseReturn,
 } from '@common/response/interfaces/response.interface';
-
-import { ApiKeyProtected } from '@modules/api-key/decorators/api-key.decorator';
 import {
+    ApiKeyContext,
+    ApiKeyProtected,
+} from '@modules/api-key/decorators/api-key.decorator';
+import {
+    AuthJwtAccessContext,
     AuthJwtAccessProtected,
-    AuthJwtPayload,
 } from '@modules/auth/decorators/auth.jwt.decorator';
-
 import { PolicyProtected } from '@modules/policy/decorators/policy.decorator';
 import { RoleProtected } from '@modules/role/decorators/role.decorator';
-
 import { SessionResponseSchema } from '@modules/session/dtos/response/session.response.dto';
 import type { ISessionList } from '@modules/session/interfaces/session.interface';
-import { SessionHttpService } from '@modules/session/services/session.http.service';
+import { SessionGetListOffsetByAdminUseCase } from '@modules/session/use-cases/session.get-list-offset-by-admin.use-case';
+import { SessionRevokeByAdminUseCase } from '@modules/session/use-cases/session.revoke-by-admin.use-case';
+import { SessionRevokeAllByAdminUseCase } from '@modules/session/use-cases/session.revoke-all-by-admin.use-case';
 import { TermPolicyAcceptanceProtected } from '@modules/term-policy/decorators/term-policy.decorator';
-import { UserProtected } from '@modules/user/decorators/user.decorator';
+import {
+    UserContext,
+    UserProtected,
+} from '@modules/user/decorators/user.decorator';
 import { Controller, Delete, Get, Param, Query } from '@nestjs/common';
-
 import { ApiTags } from '@nestjs/swagger';
 import {
     EnumPolicyAction,
     EnumPolicySubject,
     EnumRoleType,
 } from '@generated/prisma-client/client';
+import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
+import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
+import type { IUserContext } from '@modules/user/interfaces/user.interface';
 
 @ApiTags('modules.admin.user.session')
 @Controller({
@@ -42,9 +52,17 @@ import {
     path: '/user/:userId/session',
 })
 export class SessionAdminController {
-    constructor(private readonly sessionHttpService: SessionHttpService) {}
+    constructor(
+        private readonly sessionGetListOffsetByAdminUseCase: SessionGetListOffsetByAdminUseCase,
+        private readonly sessionRevokeByAdminUseCase: SessionRevokeByAdminUseCase,
+        private readonly sessionRevokeAllByAdminUseCase: SessionRevokeAllByAdminUseCase
+    ) {}
 
-    @Doc({ summary: 'admin get all user Sessions' })
+    @Doc({
+        summary: 'admin get all user sessions',
+        description:
+            'orderBy presets: latest (createdAt descending, default), recentlyUpdated (updatedAt descending).',
+    })
     @ResponsePagination('session.list', { schema: SessionResponseSchema })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected(
@@ -59,20 +77,20 @@ export class SessionAdminController {
     )
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Get('/list')
     async list(
-        @Query({ schema: SessionAdminListRequestSchema })
-        query: SessionAdminListRequestDto,
         @Param('userId', { schema: RequestMongoIdSchema })
-        userId: string
+        userId: string,
+        @Query({ schema: SessionAdminListRequestSchema })
+        query: SessionAdminListRequestDto
     ): Promise<IResponsePaginationReturn<ISessionList>> {
-        return this.sessionHttpService.getListOffsetByAdmin(userId, query);
+        return this.sessionGetListOffsetByAdminUseCase.execute(userId, query);
     }
 
-    @Doc({ summary: 'admin revoke user Session' })
+    @Doc({ summary: 'admin revoke user session' })
     @Response('session.revoke')
     @TermPolicyAcceptanceProtected()
     @PolicyProtected(
@@ -87,25 +105,31 @@ export class SessionAdminController {
     )
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Delete('/revoke/:sessionId')
     async revoke(
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @UserContext() userContext: IUserContext,
         @Param('userId', { schema: RequestMongoIdSchema })
         userId: string,
         @Param('sessionId', { schema: RequestMongoIdSchema })
-        sessionId: string,
-        @AuthJwtPayload('userId') revokedBy: string
+        sessionId: string
     ): Promise<IResponseReturn<void>> {
-        return this.sessionHttpService.revokeByAdmin(
+        return this.sessionRevokeByAdminUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            userContext,
             userId,
-            sessionId,
-            revokedBy
+            sessionId
         );
     }
 
-    @Doc({ summary: 'admin revoke all user Sessions' })
+    @Doc({ summary: 'admin revoke all user sessions' })
     @Response('session.revokeAll')
     @TermPolicyAcceptanceProtected()
     @PolicyProtected(
@@ -120,15 +144,24 @@ export class SessionAdminController {
     )
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @RequestThrottle({ user: true })
     @Delete('/revoke-all')
     async revokeAll(
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @UserContext() userContext: IUserContext,
         @Param('userId', { schema: RequestMongoIdSchema })
-        userId: string,
-        @AuthJwtPayload('userId') revokedBy: string
+        userId: string
     ): Promise<IResponseReturn<void>> {
-        return this.sessionHttpService.revokeAllByAdmin(userId, revokedBy);
+        return this.sessionRevokeAllByAdminUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            userContext,
+            userId
+        );
     }
 }

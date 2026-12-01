@@ -1,84 +1,124 @@
 import type { IFileRandomFilenameOptions } from '@common/file/interfaces/file.interface';
-import { HelperArrayService } from '@common/helper/services/helper.array.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
-import type { TermPolicyContentRequestDto } from '@modules/term-policy/dtos/request/term-policy.content.request.dto';
-import type { ITermPolicyContent } from '@modules/term-policy/interfaces/term-policy.interface';
+import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
+import type {
+    ITermPolicyActivityLogSubject,
+    ITermPolicyContent,
+    ITermPolicyContentCheck,
+} from '@modules/term-policy/interfaces/term-policy.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EnumTermPolicyType, Prisma } from '@generated/prisma-client/client';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import { EnumTermPolicyType } from '@generated/prisma-client/client';
+import type { TermPolicyContent } from '@generated/prisma-client/client';
 
 @Injectable()
 export class TermPolicyUtil {
-    private readonly uploadContentPath: string;
-    private readonly contentPublicPath: string;
+    private readonly uploadContentPathPattern: string;
+    private readonly contentPublicPathPattern: string;
+    private readonly maxSizeInBytes: number;
+    private readonly contentKeyRandomLength: number;
 
     constructor(
         private readonly configService: ConfigService,
-        private readonly helperArrayService: HelperArrayService,
         private readonly helperStringService: HelperStringService
     ) {
-        this.uploadContentPath = this.configService.get<string>(
-            'termPolicy.uploadContentPath'
+        this.uploadContentPathPattern = this.configService.get<string>(
+            'termPolicy.uploadContentPathPattern'
         )!;
-        this.contentPublicPath = this.configService.get<string>(
-            'termPolicy.contentPublicPath'
+        this.contentPublicPathPattern = this.configService.get<string>(
+            'termPolicy.contentPublicPathPattern'
+        )!;
+        this.maxSizeInBytes = this.configService.get<number>(
+            'termPolicy.content.maxSizeInBytes'
+        )!;
+        this.contentKeyRandomLength = this.configService.get<number>(
+            'termPolicy.contentKeyRandomLength'
         )!;
     }
 
-    validateUniqueLanguages(contents: TermPolicyContentRequestDto[]): boolean {
-        const languages = contents.map(content => content.language);
-        const uniqueLanguages = this.helperArrayService.unique(languages);
-        return uniqueLanguages.length === languages.length;
+    private getPath(type: EnumTermPolicyType, version: number): string {
+        return this.helperStringService.fillPattern(
+            this.uploadContentPathPattern,
+            {
+                type,
+                version: version.toString(),
+            }
+        );
     }
 
-    getPath(termPolicy: TermPolicy): string {
-        return this.helperStringService.fillPattern(this.uploadContentPath, {
-            type: termPolicy.type,
-            version: termPolicy.version.toString(),
-        });
+    isContentSizeAllowed(size: number): boolean {
+        return size <= this.maxSizeInBytes;
     }
 
-    /** Builds the private S3 key `{path}/{language}.{ext}`, stripping any leading slash. */
-    createRandomFilenameContentWithPath(
+    isContentRejected(checks: ITermPolicyContentCheck[]): boolean {
+        return checks.some(
+            ({ isSizeAllowed, isContentValid }) =>
+                !isSizeAllowed || !isContentValid
+        );
+    }
+
+    isContentKeyInPath(
+        type: EnumTermPolicyType,
+        version: number,
+        key: string
+    ): boolean {
+        const path = this.getPath(type, version);
+        const prefix = `${path}/`;
+
+        return key.startsWith(prefix) && key.length > prefix.length;
+    }
+
+    /** Builds the S3 key `{path}/{language}-{random}.{extension}` with the extension lowercased, dropping every leading slash. */
+    getContentKey(
         type: EnumTermPolicyType,
         version: number,
         language: EnumMessageLanguage,
         { extension }: IFileRandomFilenameOptions
     ): string {
-        const path: string = this.helperStringService.fillPattern(
-            this.uploadContentPath,
-            { type, version: version.toString() }
+        const path: string = this.getPath(type, version);
+
+        const random: string = this.helperStringService.random(
+            this.contentKeyRandomLength
         );
 
-        let fullPath: string = `${path}/${language}.${extension.toLowerCase()}`;
-        if (fullPath.startsWith('/')) {
-            fullPath = fullPath.replace('/', '');
-        }
-
-        return fullPath;
+        return this.helperStringService.stripLeadingSlashes(
+            `${path}/${language}-${random}.${extension.toLowerCase()}`
+        );
     }
 
-    checkContentExist(
-        contents: Prisma.JsonArray,
-        language: EnumMessageLanguage
-    ): boolean {
-        return !!(contents as unknown as ITermPolicyContent[]).find(
-            c => c.language === language
-        );
+    toContents(
+        contents: TermPolicyContent[]
+    ): ITermPolicyContent[] | TermPolicyContentInvalidException {
+        const mapped: ITermPolicyContent[] = [];
+        for (const content of contents) {
+            const language =
+                Object.values(EnumMessageLanguage).find(
+                    value => value === content.language
+                ) ?? null;
+            if (language === null) {
+                return new TermPolicyContentInvalidException();
+            }
+
+            mapped.push({ ...content, language });
+        }
+
+        return mapped;
     }
 
     getContentPublicPath(type: EnumTermPolicyType, version: number): string {
-        return this.helperStringService.fillPattern(this.contentPublicPath, {
-            type,
-            version: version.toString(),
-        });
+        return this.helperStringService.fillPattern(
+            this.contentPublicPathPattern,
+            {
+                type,
+                version: version.toString(),
+            }
+        );
     }
 
     mapActivityLogMetadata(
-        termPolicy: Pick<TermPolicy, 'id' | 'type' | 'version'>,
+        termPolicy: ITermPolicyActivityLogSubject,
         timestamp: Date
     ): IActivityLogMetadata {
         return {
@@ -87,12 +127,5 @@ export class TermPolicyUtil {
             termPolicyVersion: termPolicy.version,
             timestamp,
         };
-    }
-
-    getContentByLanguage(
-        contents: ITermPolicyContent[],
-        language: EnumMessageLanguage
-    ): ITermPolicyContent | null {
-        return contents.find(c => c.language === language) ?? null;
     }
 }
