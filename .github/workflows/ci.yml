@@ -42,7 +42,20 @@ jobs:
                   cache: pnpm
 
             - name: Install dependencies
-              run: pnpm install --frozen-lockfile
+              run: pnpm install --frozen-lockfile --ignore-scripts
+
+            - name: Install Vale
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  version=$(node -p "require('./node_modules/@vvago/vale/package.json').version")
+                  gh release download "v$version" --repo vale-cli/vale --dir "$RUNNER_TEMP/vale" \
+                      --pattern "vale_${version}_Linux_64-bit.tar.gz" \
+                      --pattern "vale_${version}_checksums.txt"
+                  (cd "$RUNNER_TEMP/vale" && sha256sum --ignore-missing -c "vale_${version}_checksums.txt")
+                  mkdir -p node_modules/@vvago/vale/native
+                  tar -xzf "$RUNNER_TEMP/vale/vale_${version}_Linux_64-bit.tar.gz" \
+                      -C node_modules/@vvago/vale/native vale
 
             - name: Generate Client and Package Fields
               run: pnpm generate
