@@ -96,17 +96,18 @@ Rule: `config.md`, Names.
 
 ## Re-authentication
 
-### Every sensitive flow re-authenticates fully, with an action-bound email code for an account with nothing else
+### A re-authentication proves the password when set, the email code while MFA is off, and one MFA method while MFA is on
 
 Rule: `credential-policy.md`, Re-authentication.
 
 - MFA alone when it is on: a stolen code alone would change the account.
 - A rule per flow: the flows drift apart.
 - The session alone for an account with no password and MFA off: a stolen or unlocked device could change the account.
-- The email code replacing the password: the weaker proof would stand in for a stronger one the user holds.
+- The email code alone for an account holding a password: ASVS 6.2.3 asks for the current password on a password change, and the weaker proof would stand in for a stronger one the user holds.
+- The password alone while MFA is off: a stolen session plus a leaked password changes the account with no signal to the inbox.
+- A passkey assertion standing for the whole proof: a session on an unlocked device holding a synced passkey would change credentials with no password.
 - One code and one window for every action: a two-step flow waits, and a code for one action could serve another.
 - A time-boxed re-authenticated session: it adds session state and drops the one-use code.
-- A passkey standing for the code only: a passkey with user verification proves possession and the user at once, so a password beside it adds nothing.
 - Burning the email code on a wrong attempt: no other one-time code in the project burns, and the strict route throttle already bounds guessing.
 
 ### A failed re-authentication password records `userReauthenticationFailed`
@@ -116,13 +117,19 @@ Rule: `credential-policy.md`, Re-authentication.
 - Reusing `userLoginFailed`: the name is wrong for an action that is no login, and the analytic failed-login card would count it.
 - No entry below the lock threshold: a failed authentication attempt would leave no record, where ASVS 16.3.1 asks for one.
 
-### TOTP enable proves an enrolled factor when no password was checked
+### TOTP setup takes no re-authentication
 
 Rule: `credential-policy.md`, Re-authentication.
 
-- The session alone: a stolen or unlocked device could confirm its holder's authenticator on a passwordless account with a passkey.
-- A password required before enrollment: a social account would gain a phishable password and a forgot-password path.
-- A password or an email code alone when MFA is on: whoever holds the session and the password, or the inbox, could add a passkey that signs in alone.
+- A proof on both setup and enable: two proofs for one enrollment, while the pending secret turns nothing on until enable proves itself.
+
+### Enrolling an MFA factor requires a password
+
+Rule: `mfa.md`; `credential-policy.md`, Re-authentication.
+
+- Enrolling without a password: an MFA account with no password re-authenticates on one factor alone.
+- TOTP enable skipping the MFA proof after a password check: session and password would add a factor without the enrolled ones.
+- A password required for TOTP only: a passkey-only account would have no password for the re-authentication.
 
 ## Verification
 
@@ -196,6 +203,12 @@ Rule: `mfa.md`.
 
 - An SMS code on a verified number: a text message is open to SIM swap and interception, and no provider is chosen.
 
+### The email code is no MFA method
+
+Rule: `mfa.md`.
+
+- Email as an MFA method in login and re-authentication: NIST SP 800-63B-4 §3.1.3.1 bars email for out-of-band authentication, and for a Google account the inbox is the same account the first factor proved.
+
 ### Several factors enrolled, one picked per challenge
 
 Rule: `mfa.md`.
@@ -255,6 +268,17 @@ Rule: `login.md`.
 
 - TOTP or a backup code only: a passkey-only user could not reset.
 - No MFA on the reset: a stolen inbox alone would take the account.
+
+### A factor change sends a mandatory `changeMfa` notification by email and push, recorded in-app
+
+Rule: `mfa.md`; `notification.md`, Fan-out and send.
+
+- The activity entry alone: the owner never learns a factor changed.
+- Email alone: the signed-in devices and the in-app history miss it.
+- A push snapshot read before the revoke: a removal signs the other devices out in the same transaction, and the email and the in-app row reach the owner.
+- A kind per action: five templates for one alert.
+- An opt-out: a security alert is not optional.
+- An `MfaService` method building the effect: `service.md`, Methods, keeps an `<action>Effect` builder in a queue class.
 
 ## Attempts and locks
 

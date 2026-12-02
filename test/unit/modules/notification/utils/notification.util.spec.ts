@@ -19,6 +19,7 @@ import {
     buildSealedNotificationPayload,
     buildUnsealedNotificationPayloads,
 } from '@test/unit/helpers/test.unit.notification-push.helper';
+import { buildInactiveNotificationSettings } from '@test/unit/helpers/test.unit.notification.helper';
 
 describe('NotificationUtil', () => {
     const loginAtIso = '2026-03-01T00:05:00.000Z';
@@ -391,6 +392,33 @@ describe('NotificationUtil', () => {
             ]);
         });
 
+        it.each(Object.values(EnumNotificationKind))(
+            'includes inApp for %s when the user has no setting rows',
+            kind => {
+                expect(util['resolveChannels'](kind, [])).toContain(
+                    EnumNotificationChannel.inApp
+                );
+            }
+        );
+
+        it('drops inApp for verifiedEmail when the user disabled it', () => {
+            expect(
+                util['resolveChannels'](EnumNotificationKind.verifiedEmail, [
+                    userActivityInAppOff,
+                ])
+            ).not.toContain(EnumNotificationChannel.inApp);
+        });
+
+        it.each([
+            EnumNotificationKind.loginLocked,
+            EnumNotificationKind.reauthenticationOtp,
+        ])('keeps inApp for %s whatever the settings', kind => {
+            const settings = buildInactiveNotificationSettings();
+            expect(util['resolveChannels'](kind, settings)).toContain(
+                EnumNotificationChannel.inApp
+            );
+        });
+
         it('drops a channel the user disabled for a configurable type', () => {
             const channels = util['resolveChannels'](
                 EnumNotificationKind.workspaceInvite,
@@ -406,6 +434,21 @@ describe('NotificationUtil', () => {
             );
             expect(channels).not.toContain(EnumNotificationChannel.inApp);
             expect(channels).toContain(EnumNotificationChannel.silent);
+        });
+
+        it('returns email, push, silent, and inApp for changeMfa whatever the settings', () => {
+            expect(
+                util['resolveChannels'](EnumNotificationKind.changeMfa, [
+                    securityAlertEmailOff,
+                    userActivityEmailOff,
+                    userActivityInAppOff,
+                ])
+            ).toEqual([
+                EnumNotificationChannel.email,
+                EnumNotificationChannel.push,
+                EnumNotificationChannel.silent,
+                EnumNotificationChannel.inApp,
+            ]);
         });
 
         it('returns no channel when only silent survives the disabled settings', () => {

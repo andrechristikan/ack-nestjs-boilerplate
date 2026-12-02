@@ -197,6 +197,13 @@ Rule: `effects.md`, Payloads; `security.md`, Contact values.
 - Dropped from the metadata: the in-app text fills its placeholder from the metadata, so the list could not render it.
 - The full value in the list: a leaked response or a glance at the screen would give it away.
 
+### Every notification kind records an in-app row
+
+Rule: `notification.md`, Fan-out and send.
+
+- Security alerts and verification notices sent by email or push only: the app keeps no history of them to list and filter.
+- An in-app row only for kinds without a secret: the in-app text names no code, link, or password, and the list censors the sealed fields.
+
 ### A notification setting is one stored row per channel and type, created at registration
 
 Rule: `notification.md`, Recipient.

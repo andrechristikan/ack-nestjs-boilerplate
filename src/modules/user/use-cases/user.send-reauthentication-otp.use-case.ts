@@ -54,10 +54,7 @@ export class UserSendReauthenticationOtpUseCase implements IAppUseCase<
             ),
         ]);
         const isMfaEnabled = await this.mfaService.isEnabled(state);
-        this.userAuthService.assertReauthenticationOtpAllowed(
-            user,
-            isMfaEnabled
-        );
+        this.userAuthService.assertReauthenticationOtpAllowed(isMfaEnabled);
 
         await this.databaseService.withTransaction(async tx => {
             await this.userVerificationService.sendReauthenticationInTx(

@@ -38,7 +38,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `50700` | `api-key`          | `apiKey`          | `50700`–`50708` | 9       |
 | `50800` | `auth`             | `auth`            | `50800`–`50812` | 13      |
 | `50900` | `country`          | `country`         | `50900`         | 1       |
-| `51000` | `user`             | `user`            | `51000`–`51032` | 33      |
+| `51000` | `user`             | `user`            | `51000`–`51033` | 34      |
 | `51100` | `policy`           | `policy`          | `51100`–`51104` | 5       |
 | `51200` | `notification`     | `notification`    | `51200`–`51204` | 5       |
 | `51300` | `device`           | `device`          | `51300`         | 1       |
@@ -225,12 +225,13 @@ The `module` field is `apiKey`.
 | `photoSizeExceeded` | `51024` | `UserPhotoSizeExceededException` | 400 (`BAD_REQUEST`) | `user.error.photoSizeExceeded` | This photo is larger than the allowed size. |
 | `credentialInvalid` | `51025` | `UserCredentialInvalidException` | 401 (`UNAUTHORIZED`) | `user.error.credentialInvalid` | The email or password is incorrect. |
 | `deleteSelfForbidden` | `51026` | `UserDeleteSelfForbiddenException` | 403 (`FORBIDDEN`) | `user.error.deleteSelfForbidden` | An administrator account cannot delete itself. |
-| `reauthenticationOtpNotAllowed` | `51027` | `UserReauthenticationOtpNotAllowedException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpNotAllowed` | A one-time code is not available for an account with a password or multi-factor authentication. |
+| `reauthenticationOtpNotAllowed` | `51027` | `UserReauthenticationOtpNotAllowedException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpNotAllowed` | A one-time code is not available for an account with multi-factor authentication. |
 | `reauthenticationOtpResendLimit` | `51028` | `UserReauthenticationOtpResendLimitException` | 429 (`TOO_MANY_REQUESTS`) | `user.error.reauthenticationOtpResendLimit` | A one-time code for this action was sent recently. Please wait before requesting another. |
 | `reauthenticationOtpRequired` | `51029` | `UserReauthenticationOtpRequiredException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpRequired` | A one-time code is required for this action. |
 | `reauthenticationOtpInvalid` | `51030` | `UserReauthenticationOtpInvalidException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpInvalid` | The one-time code is invalid or expired. |
 | `photoContentInvalid` | `51031` | `UserPhotoContentInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `user.error.photoContentInvalid` | This photo is not a valid image. |
 | `mobileNumberAlreadyVerified` | `51032` | `UserMobileNumberAlreadyVerifiedException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberAlreadyVerified` | This mobile number has already been verified. |
+| `passwordNotSet` | `51033` | `UserPasswordNotSetException` | 400 (`BAD_REQUEST`) | `user.error.passwordNotSet` | Set a password before you turn on multi-factor authentication. |
 
 ### `policy`
 

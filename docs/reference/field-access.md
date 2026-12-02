@@ -97,7 +97,7 @@ Every schema follows these conventions.
     - The account holder claims a `username` with `UserClaimUsernameRequestSchema`.
     - The account holder changes the password with `UserChangePasswordRequestSchema`: the re-authentication proof plus `newPassword`.
     - The account holder adds or changes a mobile number with `countryId` and `number` plus the proof, and deletes one with the proof alone. The delete route answers no data: the row is soft-deleted and its `number` rewritten to `deleted-{id}`.
-    - The proof is `method` with `password`, `passkeyChallengeToken`, or `otp`, as the method needs (`UserReauthenticationRequestSchema`).
+    - The proof is `password` when the account holds one, plus `method` with `code`, `backupCode`, or `passkeyChallengeToken` and `passkeyResponse` while MFA is on, or `otp` while MFA is off (`UserReauthenticationRequestSchema`).
     - The account holder sets the photo in two steps: a presign request (`size`, `extension`), then a save (`key`).
     - A visitor signs up with `UserSignUpRequestSchema`: `UserCreateRequestSchema` without `roleId`, plus `password`, `marketing`, `cookies`, `from`, and an optional `inviteToken`.
     - No route changes an `email` after creation.
@@ -243,7 +243,7 @@ Every schema follows these conventions.
     - Each passkey answers `id`, `name`, `deviceType`, `backedUp`, `createdAt`, and `lastUsedAt`. It has no public key and no credential id.
     - `MfaTotpSetupResponseSchema` and `MfaBackupCodesResponseSchema` return the secret and the codes once.
 - Request:
-    - TOTP setup, enable, and disable, backup-code regeneration, and passkey registration and deletion carry a re-authentication proof, as `UserReauthenticationRequestSchema` or a schema that extends it.
+    - TOTP setup takes no body. TOTP enable and disable, backup-code regeneration, and passkey registration and deletion carry a re-authentication proof, as `UserReauthenticationRequestSchema` or a schema that extends it; TOTP enable adds the `code` of the new authenticator.
     - A passkey rename takes `MfaPasskeyUpdateRequestSchema`: `name`.
     - The admin reset carries no body.
 - Attribute: the factor belongs to the caller. A platform admin reset follows the rank rule and refuses the admin's own account and a blocked target.

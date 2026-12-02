@@ -94,7 +94,7 @@ Step state between attempts lives in the outbox row. A channel use case records 
 
 - `processResult` is the one kind through which an async process tells its admin the outcome. It carries a status, a title, a description, and an optional sealed link, and its template colors the status bar.
 - The SMS use case publishes one transactional SNS message per encrypted recipient number. It records `sendSms` only after every publish succeeds, so a retry after a partial provider failure can repeat an earlier successful send. With SNS unset it returns before writing delivery stamps.
-- A user lists notifications in the `inApp` channel, marks one or all as read, and reads and updates the settings through the shared routes. A list leaves out the types the user muted in `inApp`: a notification recorded before the mute keeps its `inApp` delivery row, because the resolve drops `inApp` for new notifications only, so the list query (rows with an `inApp` delivery whose type is not muted) hides the earlier ones. A secret in a row's metadata is censored.
+- Every kind lists `inApp` among its delivered channels, so a user lists every notification in the `inApp` channel, the verification, password, security, and term-policy kinds included. A user marks one or all as read, and reads and updates the settings through the shared routes. A list leaves out the types the user muted in `inApp`: a notification recorded before the mute keeps its `inApp` delivery row, because the resolve drops `inApp` for new notifications only, so the list query (rows with an `inApp` delivery whose type is not muted) hides the earlier ones. A secret in a row's metadata is censored.
 
 ## Email channel
 

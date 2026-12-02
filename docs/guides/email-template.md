@@ -45,7 +45,7 @@ This guide shows how to change the look or the subject of a transactional email 
     ```
 
 4. Sync the templates. The sync stores each subject and HTML in SES, and the running application sends by template name, so a change reaches the next send with no restart and no rebuild of the application.
-    - Run `seed` alone. It upserts every template the command manages (all 20 kinds, not only the edited one): SES updates a template it holds and creates one it lacks, and the command logs `<Label> Email template, upserting...` for each:
+    - Run `seed` alone. It upserts every template the command manages (all 21 kinds, not only the edited one): SES updates a template it holds and creates one it lacks, and the command logs `<Label> Email template, upserting...` for each:
 
         ```bash
         pnpm migration templateEmailNotification --type seed

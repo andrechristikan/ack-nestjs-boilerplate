@@ -20,6 +20,7 @@ import {
 } from '@modules/notification/enums/notification.enum';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { UserPasswordAttemptMaxException } from '@modules/user/exceptions/user.password-attempt-max.exception';
+import { UserPasswordNotSetException } from '@modules/user/exceptions/user.password-not-set.exception';
 import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
 import type {
     IUser,
@@ -172,6 +173,13 @@ export class UserPasswordService {
     assertPasswordNotLocked(isLocked: boolean): void {
         if (isLocked) {
             throw new UserPasswordAttemptMaxException();
+        }
+    }
+
+    assertPasswordSet(user: IUser): void {
+        const hasPassword = this.hasPassword(user);
+        if (!hasPassword) {
+            throw new UserPasswordNotSetException();
         }
     }
 

@@ -88,6 +88,7 @@
         "passwordExpired": "Your password has expired.",
         "passwordAttemptMax": "Maximum password attempts exceeded.",
         "passwordNotMatch": "Passwords do not match.",
+        "passwordNotSet": "Set a password before you turn on multi-factor authentication.",
         "mobileNumberExist": "This mobile number already exists.",
         "mobileNumberInvalid": "This mobile number is invalid.",
         "mobileNumberNotFound": "Mobile number not found.",
@@ -105,7 +106,7 @@
         "photoSizeExceeded": "This photo is larger than the allowed size.",
         "credentialInvalid": "The email or password is incorrect.",
         "deleteSelfForbidden": "An administrator account cannot delete itself.",
-        "reauthenticationOtpNotAllowed": "A one-time code is not available for an account with a password or multi-factor authentication.",
+        "reauthenticationOtpNotAllowed": "A one-time code is not available for an account with multi-factor authentication.",
         "reauthenticationOtpResendLimit": "A one-time code for this action was sent recently. Please wait before requesting another.",
         "reauthenticationOtpRequired": "A one-time code is required for this action.",
         "reauthenticationOtpInvalid": "The one-time code is invalid or expired."

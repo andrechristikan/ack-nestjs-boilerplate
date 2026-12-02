@@ -37,6 +37,19 @@ describe('UserReauthenticationSendRequestSchema', () => {
         ]);
     });
 
+    it('rejects the removed mfaTotpSetup action', () => {
+        const result = UserReauthenticationSendRequestSchema.safeParse({
+            action: 'mfaTotpSetup',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['action'],
+                code: 'invalid_value',
+            }),
+        ]);
+    });
+
     it('rejects an undeclared key', () => {
         const result = UserReauthenticationSendRequestSchema.safeParse({
             action: EnumUserReauthenticationAction.deleteSelf,

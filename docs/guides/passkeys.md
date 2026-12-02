@@ -30,6 +30,7 @@ This guide shows how to register a passkey and sign in with it against a local A
 - A running local API with a seeded database. The seed enables the `mfa` flag with `passkeyAllowed` set to `true` and `passkeyMaxPerUser` set to `10`, and the `loginWithPasskey` flag.
 - A browser client served from a secure context. `localhost` counts as one.
 - A signed-in user with an access token, and the default API key, sent as `<key>:<secret>` ([Seeded rows][ref-doc-reference-database-apikey]). Get the token by signing in as `user@mail.com` with `POST /api/v1/public/user/login/credential` ([Seeded rows][ref-doc-reference-database-user]).
+- AWS SES configured, because a first passkey is registered with MFA off and the re-authentication email code goes through SES ([Dependencies][ref-doc-concept-dependencies]).
 - The client's origin: its scheme, host, and port, with no path and no trailing slash.
 
 ## Steps
@@ -44,7 +45,7 @@ This guide shows how to register a passkey and sign in with it against a local A
     A `*` entry admits any origin outside production, which suits a quick test. The other entry shapes are in the [Configuration Reference][ref-doc-reference-configuration-triggers].
 
 2. Restart the API, because configuration is read at boot.
-3. Ask for the registration options as the signed-in user. The answer holds a `challengeToken`, its `expiresInMs`, and the WebAuthn `passkeyOptions`:
+3. Ask for the registration options as the signed-in user, whose account holds a password (an account with none answers `UserPasswordNotSetException`, 400, `51033`). The answer holds a `challengeToken`, its `expiresInMs`, and the WebAuthn `passkeyOptions`:
 
     ```bash
     curl -s -X POST http://localhost:3000/api/v1/shared/mfa/passkey/registration/generate \
@@ -53,17 +54,17 @@ This guide shows how to register a passkey and sign in with it against a local A
     ```
 
 4. In the browser, parse `passkeyOptions` with `PublicKeyCredential.parseCreationOptionsFromJSON`, pass the result as `publicKey` to `navigator.credentials.create`, and send `credential.toJSON()` as `registrationResponse`. The API requires user verification and a resident key, so the authenticator prompts for a biometric or a PIN.
-5. Send the credential back with the challenge token and a name. This call needs a re-authentication. Send the current password; with MFA on, also `method` (`totp` or `backupCode`) with `code` or `backupCode`. Or send a passkey proof alone: `passkeyChallengeToken` and `passkeyResponse` from `/shared/mfa/passkey/reauthentication/generate`. An account with neither a password nor MFA sends `otp` from `POST /api/v1/shared/user/reauthentication/send` ([Reauthentication][ref-doc-concept-mfa-reauthentication]):
+5. Send the credential back with the challenge token and a name. This call needs a re-authentication. With MFA off, send the current password and `otp` from `POST /api/v1/shared/user/reauthentication/send` with `action` `mfaPasskeyRegister`. With MFA on, send the current password and one `method`: `totp` or `backupCode` with `code` or `backupCode`, or `passkey` with `passkeyChallengeToken` and `passkeyResponse` from `/shared/mfa/passkey/reauthentication/generate` ([Reauthentication][ref-doc-concept-mfa-reauthentication]):
 
     ```bash
     curl -s -X POST http://localhost:3000/api/v1/shared/mfa/passkey/register \
       -H 'x-api-key: <key>:<secret>' \
       -H 'authorization: Bearer <accessToken>' \
       -H 'content-type: application/json' \
-      -d '{ "challengeToken": "<challengeToken>", "name": "laptop", "registrationResponse": <credentialJson>, "password": "<currentPassword>" }'
+      -d '{ "challengeToken": "<challengeToken>", "name": "laptop", "registrationResponse": <credentialJson>, "password": "<currentPassword>", "otp": "<emailCode>" }'
     ```
 
-    The answer holds the passkey and, when it is the user's first factor, the backup codes. The codes are shown once, so store them.
+    The answer holds the passkey and, when it is the user's first factor, the backup codes. The codes are shown once, so store them. The owner receives the `changeMfa` email and push.
 
 6. Sign in with the passkey. Ask for the options with no credentials. The route is public and needs the default key, and it answers a `challengeToken`, its `expiresInMs`, and `passkeyOptions`:
 
@@ -85,7 +86,7 @@ A mobile client also needs `/.well-known/apple-app-site-association` for iOS and
 
 ## Check the result
 
-1. The sign-in answers `isMfaRequired: false` with `tokens`. A passkey is the whole proof, so no MFA challenge follows.
+1. The sign-in answers `isMfaRequired: false` with `tokens`. A passkey alone signs in, so no MFA challenge follows.
 2. Read the MFA status as the signed-in user. It lists the passkey with its name, device type, `backedUp`, and `lastUsedAt`:
 
     ```bash
@@ -116,4 +117,5 @@ A mobile client also needs `/.well-known/apple-app-site-association` for iOS and
 [ref-doc-reference-status-codes-mfa]: ../reference/status-codes.md#mfa
 [ref-doc-production-variables]: ../production.md#variables-set-by-hand
 [ref-doc-guide-social-sign-in]: social-sign-in.md
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md
 [ref-doc-guide-route-protection]: route-protection.md

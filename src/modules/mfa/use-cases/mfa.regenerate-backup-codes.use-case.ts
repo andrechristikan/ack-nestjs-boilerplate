@@ -1,4 +1,5 @@
 import { DatabaseService } from '@common/database/services/database.service';
+import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
@@ -10,6 +11,11 @@ import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queu
 import type { MfaBackupCodeRegenerateRequestDto } from '@modules/mfa/dtos/request/mfa.backup-code-regenerate.request.dto';
 import type { MfaBackupCodesResponseDto } from '@modules/mfa/dtos/response/mfa.backup-codes.response.dto';
 import { MfaService } from '@modules/mfa/services/mfa.service';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+} from '@modules/notification/enums/notification.enum';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -33,7 +39,9 @@ export class MfaRegenerateBackupCodesUseCase implements IAppUseCase<
         private readonly userAuthService: UserAuthService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly databaseService: DatabaseService,
-        private readonly outboxService: OutboxService
+        private readonly outboxService: OutboxService,
+        private readonly notificationQueue: NotificationQueue,
+        private readonly messageService: MessageService
     ) {}
 
     async execute(
@@ -89,7 +97,6 @@ export class MfaRegenerateBackupCodesUseCase implements IAppUseCase<
         const mfaCheck = await this.mfaService.checkReauthentication(
             user.id,
             input,
-            passwordCheck.isPasswordChecked,
             state
         );
         if (mfaCheck.failure !== null) {
@@ -112,7 +119,6 @@ export class MfaRegenerateBackupCodesUseCase implements IAppUseCase<
             await this.userAuthService.getReauthenticationVerificationId(
                 user,
                 input,
-                passwordCheck.isPasswordChecked,
                 mfaCheck.isEnabled
             );
 
@@ -146,7 +152,19 @@ export class MfaRegenerateBackupCodesUseCase implements IAppUseCase<
                         action: EnumActivityLogAction.userMfaBackupCodesRegenerated,
                     }
                 );
-                await this.outboxService.addInTx(tx, entry);
+                const actionLabel = this.messageService.setMessage(
+                    'notification.changeMfaAction.backupCodesRegenerated'
+                );
+                const effect = this.notificationQueue.notify(
+                    EnumNotificationKind.changeMfa,
+                    {
+                        userId: authContext.userId,
+                        proceedBy: authContext.userId,
+                        action: EnumNotificationChangeMfaAction.backupCodesRegenerated,
+                        actionLabel,
+                    }
+                );
+                await this.outboxService.addManyInTx(tx, [entry, effect]);
 
                 return codes;
             }

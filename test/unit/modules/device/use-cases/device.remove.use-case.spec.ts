@@ -358,7 +358,6 @@ describe('DeviceRemoveUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.deviceRemove,
                 }),
-                true,
                 factorState
             );
             expect(mfaService.getFactorState).toHaveBeenCalledBefore(

@@ -235,6 +235,7 @@ describe('NotificationProcessUseCase', () => {
             const smsChannels = [
                 EnumNotificationChannel.sms,
                 EnumNotificationChannel.silent,
+                EnumNotificationChannel.inApp,
             ];
 
             beforeEach(() => {
@@ -340,6 +341,7 @@ describe('NotificationProcessUseCase', () => {
                         EnumNotificationChannel.push,
                         EnumNotificationChannel.sms,
                         EnumNotificationChannel.silent,
+                        EnumNotificationChannel.inApp,
                     ]
                 );
             });

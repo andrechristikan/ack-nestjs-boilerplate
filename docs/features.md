@@ -70,7 +70,7 @@ API keys:
 
 MFA:
 
-- A user enrolls TOTP, passkeys, or both, and holds backup codes. A login challenge, a password reset, and a re-authentication each ask for one proof, and failed attempts lock the factor for a while.
+- A user with a password enrolls TOTP, passkeys, or both, and holds backup codes. A login challenge and a password reset each ask for one proof, a re-authentication asks for the password plus one proof, and failed attempts lock the factor for a while. Each factor change sends the owner a security alert.
 - A passkey alone can sign a user in when the `loginWithPasskey` flag allows it.
 - Needed when an account needs a second proof at login, at a password reset, or before a sensitive action.
 - Pages: [MFA][ref-doc-concept-mfa], [Passkeys Guide][ref-doc-guide-passkeys].
@@ -126,7 +126,7 @@ Projects:
 
 Notifications and email:
 
-- A notification goes out over email, push, in-app, and silent channels, filtered by each user's settings per type and channel. The silent channel records the notification and delivers nothing to the user. Email uses SES templates and push uses Firebase.
+- A notification goes out over email, push, in-app, and silent channels, filtered by each user's settings per type and channel, and the in-app list holds every kind. The silent channel records the notification and delivers nothing to the user. Email uses SES templates and push uses Firebase.
 - A notification is an outbox row written with the action that causes it, and BullMQ jobs deliver it step by step so a retry skips finished steps.
 - Needed when a user must hear about an event by email, push, or inside the app.
 - Pages: [Notification][ref-doc-concept-notification], [Notification Guide][ref-doc-guide-notification], [Email Template Guide][ref-doc-guide-email-template], [Notification Reference][ref-doc-reference-notification].

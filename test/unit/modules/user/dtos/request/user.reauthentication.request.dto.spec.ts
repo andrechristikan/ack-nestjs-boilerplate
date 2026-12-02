@@ -145,7 +145,7 @@ describe('UserReauthenticationRequestSchema', () => {
         ]);
     });
 
-    it('accepts the totp and backupCode methods and rejects the passkey method', () => {
+    it('accepts the totp, backupCode, and passkey methods and rejects the email method', () => {
         expect(
             UserReauthenticationRequestSchema.safeParse({
                 method: EnumMfaMethod.totp,
@@ -159,6 +159,11 @@ describe('UserReauthenticationRequestSchema', () => {
         expect(
             UserReauthenticationRequestSchema.safeParse({
                 method: EnumMfaMethod.passkey,
+            }).success
+        ).toBe(true);
+        expect(
+            UserReauthenticationRequestSchema.safeParse({
+                method: 'email',
             }).error?.issues
         ).toEqual([
             expect.objectContaining({

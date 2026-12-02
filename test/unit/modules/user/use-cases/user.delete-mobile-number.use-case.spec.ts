@@ -278,7 +278,6 @@ describe('UserDeleteMobileNumberUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.mobileNumberDelete,
                 }),
-                true,
                 factorState
             );
             expect(mfaService.getFactorState).toHaveBeenCalledBefore(

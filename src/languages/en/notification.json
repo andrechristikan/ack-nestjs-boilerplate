@@ -53,6 +53,10 @@
             "title": "{title}",
             "body": "{description}"
         },
+        "changeMfa": {
+            "title": "Multi-factor Authentication Changed",
+            "body": "Hi {username}, your multi-factor authentication changed: {actionLabel}. If this was not you, secure your account now."
+        },
         "loginLocked": {
             "title": "Sign-in Locked",
             "body": "Hi {username}, {methodLabel} sign-in to your account is locked until {lockedUntil}."
@@ -102,6 +106,13 @@
     "loginLockedMethod": {
         "password": "Password",
         "mfa": "Multi-factor authentication"
+    },
+    "changeMfaAction": {
+        "totpEnabled": "an authenticator app was turned on",
+        "totpDisabled": "the authenticator app was turned off",
+        "passkeyRegistered": "a passkey was added",
+        "passkeyDeleted": "a passkey was removed",
+        "backupCodesRegenerated": "new backup codes were generated"
     },
     "rejectReason": {
         "notAFit": "Not a good fit",
