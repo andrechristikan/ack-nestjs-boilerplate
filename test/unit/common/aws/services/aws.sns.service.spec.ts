@@ -63,7 +63,33 @@ describe('AwsSnsService', () => {
         });
     });
 
+    describe('isInitialized', () => {
+        it('returns false before a client is created', () => {
+            const service = createAwsSnsService(configValues);
+
+            expect(service.isInitialized()).toBe(false);
+        });
+    });
+
     describe('checkConnection', () => {
+        it('returns false while SNS is not configured', async () => {
+            const service = createAwsSnsService(configValues, {
+                'aws.sns.secretAccessKey': null,
+            });
+            service.onModuleInit();
+
+            await expect(service.checkConnection()).resolves.toBe(false);
+            expect(send).not.toHaveBeenCalled();
+        });
+
+        it('returns false when the SMS attributes call fails', async () => {
+            send.mockRejectedValue(new Error('unreachable'));
+            const service = createAwsSnsService(configValues);
+            service.onModuleInit();
+
+            await expect(service.checkConnection()).resolves.toBe(false);
+        });
+
         it('checks the SMS attributes of an initialized client', async () => {
             send.mockResolvedValue({ $metadata: {} });
             const service = createAwsSnsService(configValues);
@@ -124,6 +150,53 @@ describe('AwsSnsService', () => {
                     },
                 })
             );
+        });
+
+        it('omits the sender id when none is configured', async () => {
+            send.mockResolvedValue({ MessageId: 'message-id', $metadata: {} });
+            const service = createAwsSnsService(configValues, {
+                'aws.sns.senderId': null,
+            });
+            service.onModuleInit();
+
+            await service.sendSms({
+                phoneNumber: '+15550100',
+                message: 'hello',
+            });
+
+            expect(send).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    input: {
+                        PhoneNumber: '+15550100',
+                        Message: 'hello',
+                        MessageAttributes: {
+                            'AWS.SNS.SMS.SMSType': {
+                                DataType: 'String',
+                                StringValue: 'Transactional',
+                            },
+                        },
+                    },
+                })
+            );
+        });
+
+        it('rethrows a client-fault provider failure as is', async () => {
+            const providerError = new SNSServiceException({
+                name: 'InvalidParameter',
+                $fault: 'client',
+                $metadata: {},
+                message: 'invalid phone number',
+            });
+            send.mockRejectedValue(providerError);
+            const service = createAwsSnsService(configValues);
+            service.onModuleInit();
+
+            await expect(
+                service.sendSms({
+                    phoneNumber: '+15550100',
+                    message: 'hello',
+                })
+            ).rejects.toBe(providerError);
         });
 
         it('wraps provider failures as unavailable', async () => {

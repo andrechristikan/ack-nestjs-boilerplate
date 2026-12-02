@@ -50,6 +50,17 @@ describe('NotificationSmsDeliveryService', () => {
         service = module.get(NotificationSmsDeliveryService);
     });
 
+    describe('isInitialized', () => {
+        it.each([true, false])(
+            'returns the SNS initialized state %s',
+            initialized => {
+                awsSnsService.isInitialized.mockReturnValue(initialized);
+
+                expect(service.isInitialized()).toBe(initialized);
+            }
+        );
+    });
+
     describe('send', () => {
         it('publishes the message through SNS without logging its body or number', async () => {
             const log = vi.spyOn(Logger.prototype, 'log');

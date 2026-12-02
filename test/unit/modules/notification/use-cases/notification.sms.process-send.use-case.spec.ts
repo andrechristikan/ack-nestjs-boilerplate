@@ -82,6 +82,47 @@ describe('NotificationSmsProcessSendUseCase', () => {
     });
 
     describe('execute', () => {
+        it('skips the verification lookup and sends a kind other than the mobile verification', async () => {
+            const alert: INotificationSmsSendPayload = {
+                ...data,
+                kind: EnumNotificationKind.resetMfaByAdmin,
+                context: {
+                    userId: 'user-id',
+                    proceedBy: 'admin-id',
+                    verificationId: null,
+                    snapshot: null,
+                },
+            };
+
+            const result = await useCase.execute('outbox-id', alert);
+
+            expect(
+                userVerificationService.getOneActiveMobileRecipient
+            ).not.toHaveBeenCalled();
+            expect(notificationSmsDeliveryService.send).toHaveBeenCalledTimes(
+                2
+            );
+            expect(
+                notificationSmsDeliveryService.stampSent
+            ).toHaveBeenCalledWith('notification-id', 'admin-id');
+            expect(result).toEqual({ message: 'notification.queue.sms.send' });
+        });
+
+        it('skips the verification lookup when a mobile verification carries no verification id', async () => {
+            const result = await useCase.execute('outbox-id', {
+                ...data,
+                context: { ...data.context, verificationId: null },
+            });
+
+            expect(
+                userVerificationService.getOneActiveMobileRecipient
+            ).not.toHaveBeenCalled();
+            expect(notificationSmsDeliveryService.send).toHaveBeenCalledTimes(
+                2
+            );
+            expect(result).toEqual({ message: 'notification.queue.sms.send' });
+        });
+
         it('skips a mobile verification whose code is no longer active', async () => {
             userVerificationService.getOneActiveMobileRecipient.mockResolvedValue(
                 null

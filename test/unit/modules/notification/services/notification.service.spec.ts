@@ -265,6 +265,28 @@ describe('NotificationService', () => {
                 channels,
             });
         });
+
+        it('encrypts each distinct mobile number against the user id', () => {
+            const snapshot: INotificationSnapshot = {
+                username: 'user',
+                encryptedEmail: 'cipher(user@example.com)',
+                encryptedTokens: [],
+            };
+
+            const result = service.toSnapshotRecipientRecord(
+                EnumNotificationKind.resetMfaByAdmin,
+                'user-id',
+                snapshot,
+                ['+6281234567890', '+6281234567890', '+15550100']
+            );
+
+            expect(
+                buildUnsealedNotificationPayloads(
+                    result.encryptedMobileNumbers,
+                    'user-id'
+                )
+            ).toEqual(['+6281234567890', '+15550100']);
+        });
     });
 
     describe('createInTx', () => {
