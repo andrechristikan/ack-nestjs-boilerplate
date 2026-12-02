@@ -51,6 +51,7 @@ This guide shows how to change the look or the subject of a transactional email 
         pnpm migration templateEmailNotification --type seed
         ```
 
+    - SES allows one template request per second, so the command sends them in turn, one second apart. A run takes about 20 seconds when SES holds all 21 templates and about 40 seconds when it holds none, because each template then needs an update request and a create request.
     - A template is never missing between runs, so no send fails while the sync runs. If `seed` fails, run it again.
     - To delete every template the command manages, run `pnpm migration templateEmailNotification --type remove`. No sync needs it.
 

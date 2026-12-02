@@ -77,7 +77,7 @@ The auth module, a feature module and no kit, fetches the keys that verify a tok
 An adapter whose credentials are unset logs one `warn` in `onModuleInit` and stays uninitialized. `isInitialized()` reports its state. Every later call logs its own `warn` and returns an empty result.
 
 - AWS S3 (`AwsS3Service`): provider methods return `null`, `[]`, `false`, or nothing. A route that cannot work without S3 throws `AwsS3NotConfiguredException` (HTTP 501).
-- AWS SES (`AwsSesService`): `send`, `sendBulk`, `getTemplate`, `deleteTemplate`, and `listTemplates` return an empty output, and `upsertTemplate` returns nothing. Every flow that sends an email answers `AwsSesNotConfiguredException` (HTTP 501) while SES is unset: sign-up, forgot-password, resend-verification, the reauthentication code, admin user create, password update, import, and export (after its S3 check), admin term-policy email resend, and workspace invite create and resend.
+- AWS SES (`AwsSesService`): `send`, `sendBulk`, `getTemplate`, `deleteTemplate`, and `listTemplates` return an empty output, and `upsertTemplate`, `upsertTemplates`, and `deleteTemplates` return nothing. Every flow that sends an email answers `AwsSesNotConfiguredException` (HTTP 501) while SES is unset: sign-up, forgot-password, resend-verification, the reauthentication code, admin user create, password update, import, and export (after its S3 check), admin term-policy email resend, and workspace invite create and resend.
 - Firebase (`FirebaseService`): `sendPush` returns `false` and `sendMulticast` returns a failure count equal to the token count and no token lists. The push send step checks `isInitialized()` first and skips the job without a failure or a retry.
 - Google and Apple sign-in: the sign-in route throws `AuthSocialGoogleNotConfiguredException` or `AuthSocialAppleNotConfiguredException` (HTTP 501).
 - Sentry: `src/instrument.ts` initializes Sentry only when `SENTRY_DSN` is set, and `SentryService` calls send nothing without it.
@@ -86,6 +86,8 @@ A configured adapter never checks that its provider is reachable at boot. Fireba
 
 - S3 and SES: `AwsUnavailableException` (HTTP 503) on any error the client raises unless it is a service exception flagged `$fault: 'client'`, such as a rejected request. A client fault passes through as it came.
 - Firebase: `FirebaseUnavailableException` (HTTP 503) when the send of every chunk rejects. A partial rejection returns that chunk's tokens for a retry.
+
+SES allows one template API request per second per account and Region, and the limit is not adjustable. `upsertTemplates` and `deleteTemplates` send their requests in turn and wait `aws.ses.templateIntervalInMs` before every request but the first, the `CreateTemplate` that follows an `UpdateTemplate` finding no template included. `upsertTemplate` and `deleteTemplate` send one request with no wait.
 
 A seed that needs an integration logs a warning and skips without it: `templateEmailNotification` needs SES, and `awsS3Config` needs S3 and `AWS_S3_IAM_PRINCIPAL_ARN`. The `termPolicy` seed writes every row and uploads content only when S3 is set.
 
