@@ -361,6 +361,12 @@ describe('config factories', () => {
             expect(config.ses.timeoutInMs).toBe(30000);
         });
 
+        it('holds the SES template pacing as a config literal', () => {
+            const config = AwsConfig();
+
+            expect(config.ses.templateIntervalInMs).toBe(1000);
+        });
+
         it('holds the SNS client bounds as config literals', () => {
             const config = AwsConfig();
 

@@ -40,6 +40,7 @@ export interface IConfigAws {
         endpoint: string | null;
         maxAttempts: number;
         timeoutInMs: number;
+        templateIntervalInMs: number;
     };
     sns: {
         accessKeyId: string | null;
@@ -148,6 +149,7 @@ export default registerAs('aws', (): IConfigAws => {
                     : (process.env.AWS_SES_ENDPOINT ?? null),
             maxAttempts: 1,
             timeoutInMs: ms('30s'),
+            templateIntervalInMs: ms('1s'),
         },
         sns: {
             accessKeyId:

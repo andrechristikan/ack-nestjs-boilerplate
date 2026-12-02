@@ -289,8 +289,9 @@ The seed sets the policies of the public and the private bucket and writes no da
 The seed upserts the SES email template of each notification kind and writes no database row.
 
 - The seed updates every template and creates the ones SES lacks, so a changed template syncs with `--type seed` alone.
+- The seed sends the requests of all 21 kinds in turn, `aws.ses.templateIntervalInMs` apart, under the SES limit of one template request per second.
 - Missing dependency: the seed logs a warning and skips when SES is not configured.
-- Its `remove()` deletes the SES template of each notification kind.
+- Its `remove()` deletes the SES template of each notification kind, the requests in turn.
 
 ## Rows removed by `remove`
 

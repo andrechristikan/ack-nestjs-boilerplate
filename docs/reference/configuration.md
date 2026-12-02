@@ -243,6 +243,7 @@ Config file: `src/configs/aws.config.ts`, interface `IConfigAws`.
 | `aws.ses.endpoint` | `string \| null` |  | `AWS_SES_ENDPOINT` |
 | `aws.ses.maxAttempts` | `number` | `1` |  |
 | `aws.ses.timeoutInMs` | `number` | `30s` |  |
+| `aws.ses.templateIntervalInMs` | `number` | `1s` |  |
 | `aws.sns.accessKeyId` | `string \| null` |  | `AWS_SNS_ACCESS_KEY_ID` |
 | `aws.sns.secretAccessKey` | `string \| null` |  | `AWS_SNS_SECRET_ACCESS_KEY` |
 | `aws.sns.region` | `string \| null` |  | `AWS_SNS_REGION` |

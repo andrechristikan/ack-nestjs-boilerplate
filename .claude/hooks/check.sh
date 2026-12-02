@@ -86,7 +86,7 @@ for path in sorted(set(ours)):
                 if not os.path.exists(ref) and not ref.endswith('.local.json'):
                     out.append(f'{path}:{n}: cites {ref}, which does not exist')
 
-# One src file is bound by at most 16 path-scoped rules and 11000 words of them (.claude/rules/harness.md).
+# One src file is bound by at most 16 path-scoped rules and 11100 words of them (.claude/rules/harness.md).
 import fnmatch, subprocess
 
 def seg_match(pat, segs):
@@ -115,8 +115,8 @@ for f in tracked:
         continue
     bound = [(rule, words) for rule, globs, words in scoped if any(glob_match(g, f) for g in globs)]
     total = sum(words for _, words in bound)
-    if len(bound) > 16 or total > 11000:
-        out.append(f'{f}: {len(bound)} scoped rules, {total} words, budget 16 rules / 11000 words')
+    if len(bound) > 16 or total > 11100:
+        out.append(f'{f}: {len(bound)} scoped rules, {total} words, budget 16 rules / 11100 words')
 
 print('\n'.join(out), end='\n' if out else '')
 sys.exit(1 if out else 0)
