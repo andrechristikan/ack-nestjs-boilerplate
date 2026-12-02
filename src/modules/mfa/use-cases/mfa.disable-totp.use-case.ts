@@ -67,7 +67,7 @@ export class MfaDisableTotpUseCase implements IAppUseCase<
         const { user } = userContext;
         const state = await this.mfaService.getFactorState(authContext.userId);
         this.mfaTotpService.assertConfirmed(state.totp);
-        // Sequential by design: a credential proof, awaited alone
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
         const input = {
             action: EnumUserReauthenticationAction.mfaTotpDisable,
             password: password ?? null,

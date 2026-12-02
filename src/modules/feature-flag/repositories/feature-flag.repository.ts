@@ -118,7 +118,6 @@ export class FeatureFlagRepository
             });
         }
 
-        // Sequential by design: a statement whose failure is the answer, awaited alone after the target writes it rolls back
         try {
             const featureFlag = await tx.featureFlag.update({
                 where: {

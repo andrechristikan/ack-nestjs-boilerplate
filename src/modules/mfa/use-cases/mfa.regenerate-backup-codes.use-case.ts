@@ -61,8 +61,8 @@ export class MfaRegenerateBackupCodesUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<MfaBackupCodesResponseDto>> {
         const { user } = userContext;
         const state = await this.mfaService.getFactorState(authContext.userId);
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
         await this.mfaService.assertEnabled(state);
-        // Sequential by design: a credential proof, awaited alone
         const input = {
             action: EnumUserReauthenticationAction.mfaBackupCodeRegenerate,
             password: password ?? null,

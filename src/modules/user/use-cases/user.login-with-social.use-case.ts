@@ -166,6 +166,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
             try {
                 return await this.databaseService.withTransaction(
                     async tx => {
+                        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
                         const user = await this.userService.createInTx(
                             tx,
                             input

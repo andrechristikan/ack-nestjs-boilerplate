@@ -34,7 +34,7 @@ export class NotificationSmsProcessSendUseCase implements IAppUseCase<
             completedSteps,
         } = payload;
         if (!completedSteps.includes(EnumNotificationStep.sendSms)) {
-            // Sequential by design: side effects whose order is part of the contract (processedAt before the send, the step recorded after its success, sentAt last)
+            // Sequential by design: side effects whose order is part of the contract
             await this.notificationSmsDeliveryService.stampProcessed(
                 notificationId,
                 context.proceedBy

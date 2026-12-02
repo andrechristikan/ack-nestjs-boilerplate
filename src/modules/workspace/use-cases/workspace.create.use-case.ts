@@ -40,6 +40,7 @@ export class WorkspaceCreateUseCase implements IAppUseCase<
             description: description ?? null,
             isPublic: isPublic ?? null,
         };
+        // Sequential by design: a write after its checks
         await this.workspaceService.assertOwnedCapAvailable(authContext.userId);
         const slugCandidates = this.workspaceService.drawSlugCandidates();
 

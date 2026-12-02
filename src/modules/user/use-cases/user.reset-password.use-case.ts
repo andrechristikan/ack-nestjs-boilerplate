@@ -73,7 +73,7 @@ export class UserResetPasswordUseCase implements IAppUseCase<
             reset.user.username,
             reset.user.name
         );
-        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write; a cheap check before the expensive or external work it guards
         const [state] = await Promise.all([
             this.mfaService.getFactorState(reset.userId),
             this.passwordHistoryService.assertNew(reset.userId, newPassword),

@@ -101,7 +101,7 @@ export class MfaRegisterPasskeyUseCase implements IAppUseCase<
             this.mfaService.getFactorState(authContext.userId),
             this.mfaService.assertEnrollmentAllowed(EnumMfaMethod.passkey),
         ]);
-        // Sequential by design: a credential proof, awaited alone
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
         const input = {
             action: EnumUserReauthenticationAction.mfaPasskeyRegister,
             password: password ?? null,

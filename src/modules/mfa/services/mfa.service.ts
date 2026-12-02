@@ -560,6 +560,7 @@ export class MfaService {
         { check, passkeyChallengeToken }: IMfaReauthenticationResult
     ): Promise<void> {
         if (passkeyChallengeToken !== null) {
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
             await this.mfaChallengeService.consumeInTx(
                 tx,
                 passkeyChallengeToken,
@@ -626,14 +627,13 @@ export class MfaService {
         return { totpStep, pendingSecret, failure: null };
     }
 
-    /** Resets the counter and the lock, then stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes; an absent hash or a guard miss throws MfaInvalidException. */
+    /** Stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes, then resets the counter and the lock; a missing passkey throws MfaPasskeyInvalidException, and an absent backup-code hash, a missing row, a backup-code guard miss, or a replayed TOTP step throws MfaInvalidException, before the reset. */
     async completeInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         { totpStep, backupCodeHash, passkey }: IMfaCheck
     ): Promise<void> {
-        await this.mfaRepository.resetAttemptInTx(tx, userId, userId);
-
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         if (passkey !== null) {
             await this.mfaPasskeyService.markUsedInTx(
                 tx,
@@ -641,17 +641,9 @@ export class MfaService {
                 passkey.counter,
                 userId
             );
-
-            return;
-        }
-
-        if (totpStep !== null) {
+        } else if (totpStep !== null) {
             await this.mfaTotpService.markUsedInTx(tx, userId, totpStep);
-
-            return;
-        }
-
-        if (backupCodeHash !== null) {
+        } else if (backupCodeHash !== null) {
             const mfa = await this.mfaRepository.findOneByUserIdInTx(
                 tx,
                 userId
@@ -678,6 +670,8 @@ export class MfaService {
                 throw new MfaInvalidException();
             }
         }
+
+        await this.mfaRepository.resetAttemptInTx(tx, userId, userId);
     }
 
     /** Claims the live challenge of the token and purpose, then completes the check, both on the given tx. */
@@ -688,6 +682,7 @@ export class MfaService {
         purpose: EnumMfaChallengePurpose,
         check: IMfaCheck
     ): Promise<void> {
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         await this.mfaChallengeService.consumeInTx(
             tx,
             challengeToken,

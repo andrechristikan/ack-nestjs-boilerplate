@@ -382,7 +382,7 @@ export class OutboxService implements OnApplicationBootstrap {
                 row => row.id
             );
             if (sweptIds.length > 0) {
-                // Sequential by design: side effects whose order is part of the contract (the swept stamp before the reconcile and the dispatch)
+                // Sequential by design: side effects whose order is part of the contract
                 await this.outboxRepository.updateSwept(sweptIds, now);
             }
 

@@ -70,7 +70,7 @@ export class MfaEnableTotpUseCase implements IAppUseCase<
             this.mfaService.getFactorState(authContext.userId),
             this.mfaService.assertEnrollmentAllowed(EnumMfaMethod.totp),
         ]);
-        // Sequential by design: a credential proof, awaited alone
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
         const input = {
             action: EnumUserReauthenticationAction.mfaTotpEnable,
             password: password ?? null,

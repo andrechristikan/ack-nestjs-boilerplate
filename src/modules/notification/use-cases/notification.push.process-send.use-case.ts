@@ -64,7 +64,7 @@ export class NotificationPushProcessSendUseCase implements IAppUseCase<
         let pendingTokens = encryptedPendingTokens;
         let data = payload;
         if (!done.includes(EnumNotificationStep.updateProcessAt)) {
-            // Sequential by design: side effects whose order is part of the contract (processedAt before the send, the step recorded after its success, sentAt last)
+            // Sequential by design: side effects whose order is part of the contract
             await this.notificationPushDeliveryService.stampProcessed(
                 notificationId,
                 process,

@@ -277,7 +277,6 @@ export class WorkspaceJoinRequestService {
         const reviewerId = authContext.userId;
         const reviewedAt = this.helperDateService.now();
 
-        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         const accepted = await this.workspaceJoinRequestRepository.acceptInTx(
             tx,
             joinRequest.id,

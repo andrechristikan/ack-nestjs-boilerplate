@@ -104,6 +104,7 @@ export class UserProcessImportByAdminUseCase implements IAppUseCase<
             try {
                 await this.databaseService.withTransaction(
                     async tx => {
+                        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
                         await this.userService.createManyInTx(tx, inputs);
                         await Promise.all([
                             this.mfaService.createManyInTx(tx, inputs),

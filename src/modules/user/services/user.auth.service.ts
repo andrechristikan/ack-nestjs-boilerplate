@@ -226,7 +226,7 @@ export class UserAuthService {
         return verification.id;
     }
 
-    /** Completes the proofs checked by the user part on the caller's transaction: the password counter reset, skipped when the caller's own User write carries it, and the email code marked used, throwing when it was used first. */
+    /** Completes the proofs checked by the user part on the caller's transaction: the email code marked used, throwing when it was used first, then the password counter reset, skipped when the caller's own User write carries it. */
     async completeReauthenticationInTx(
         tx: IDatabaseTransactionClient,
         authContext: IAuthJwtAccessContext,
@@ -234,13 +234,8 @@ export class UserAuthService {
         verificationId: string | null,
         isPasswordResetCarried: boolean
     ): Promise<void> {
-        if (isPasswordChecked && !isPasswordResetCarried) {
-            await this.userPasswordService.resetPasswordAttemptInTx(
-                tx,
-                authContext.userId
-            );
-        }
         if (verificationId !== null) {
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
             const isMarkedUsed =
                 await this.userVerificationService.markReauthenticationUsedInTx(
                     tx,
@@ -250,6 +245,12 @@ export class UserAuthService {
             if (!isMarkedUsed) {
                 throw new UserReauthenticationOtpInvalidException();
             }
+        }
+        if (isPasswordChecked && !isPasswordResetCarried) {
+            await this.userPasswordService.resetPasswordAttemptInTx(
+                tx,
+                authContext.userId
+            );
         }
     }
 

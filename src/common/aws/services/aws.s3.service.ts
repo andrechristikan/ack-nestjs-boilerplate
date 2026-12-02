@@ -688,7 +688,7 @@ export class AwsS3Service implements OnModuleInit {
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
-        // Sequential by design: a write after its checks
+        // Sequential by design: a cheap check before the expensive or external work it guards; a write after its checks
         if (!options.forceUpdate) {
             await this.assertObjectAbsent(config.bucket, file.key);
         }
@@ -865,7 +865,7 @@ export class AwsS3Service implements OnModuleInit {
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
-        // Sequential by design: a write after its checks
+        // Sequential by design: a cheap check before the expensive or external work it guards; a write after its checks
         if (!options.forceUpdate) {
             await this.assertObjectAbsent(config.bucket, file.key);
         }
@@ -1075,7 +1075,7 @@ export class AwsS3Service implements OnModuleInit {
 
         const config = this.getConfig(options.access);
 
-        // Sequential by design: a write after its checks
+        // Sequential by design: a cheap check before the expensive or external work it guards
         if (!options.forceUpdate) {
             await this.assertObjectAbsent(config.bucket, key);
         }

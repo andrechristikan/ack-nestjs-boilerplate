@@ -1560,6 +1560,28 @@ describe('UserAuthService', () => {
             ).not.toHaveBeenCalled();
         });
 
+        it('resets no counter when the email code was used first', async () => {
+            userVerificationService.markReauthenticationUsedInTx.mockResolvedValue(
+                false
+            );
+
+            await expect(
+                service.completeReauthenticationInTx(
+                    tx,
+                    authContext,
+                    true,
+                    'verification-halcyon',
+                    false
+                )
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.reauthenticationOtpInvalid,
+            });
+            expect(
+                userPasswordService.resetPasswordAttemptInTx
+            ).not.toHaveBeenCalled();
+        });
+
         it('throws UserReauthenticationOtpInvalidException when the email code was used first', async () => {
             userVerificationService.markReauthenticationUsedInTx.mockResolvedValue(
                 false

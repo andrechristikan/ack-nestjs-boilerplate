@@ -49,7 +49,7 @@ export class UserDeleteMobileNumberUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<void>> {
         const { user } = userContext;
         const state = await this.mfaService.getFactorState(user.id);
-        // Sequential by design: a credential proof, awaited alone
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write; a write after its checks
         const input = {
             action: EnumUserReauthenticationAction.mobileNumberDelete,
             password: password ?? null,

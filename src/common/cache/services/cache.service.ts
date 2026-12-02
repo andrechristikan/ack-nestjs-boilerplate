@@ -141,7 +141,7 @@ export class CacheService {
             return value;
         }
 
-        // Sequential by design: side effects whose order is part of the contract (the lease is taken before the read it guards)
+        // Sequential by design: side effects whose order is part of the contract
         const token = await this.takeLease(lease);
         const value = await loader();
         if (value !== null && token !== null) {

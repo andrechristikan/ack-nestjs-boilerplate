@@ -458,22 +458,42 @@ describe('MfaResetByAdminUseCase', () => {
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('reads the target and asserts the stored factor together', async () => {
-            const target = buildDeferred<IUser>();
-            userService.getOneWithRole.mockReturnValue(target.promise);
-            mfaService.assertHasFactor.mockImplementation(async () => {
-                target.resolve(user);
-            });
+        it('starts the target read, the token read, and the factor assert while all three are still pending', async () => {
+            const targetRead = buildDeferred<IUser>();
+            const tokensRead = buildDeferred<string[]>();
+            const factorAsserted = buildDeferred<void>();
+            userService.getOneWithRole.mockReturnValue(targetRead.promise);
+            deviceService.getNotificationTokens.mockReturnValue(
+                tokensRead.promise
+            );
+            mfaService.assertHasFactor.mockReturnValue(factorAsserted.promise);
 
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    'user-marten'
-                )
-            ).resolves.toEqual({});
+            const pending = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-marten'
+            );
+            await Promise.resolve();
+
+            expect(userService.getOneWithRole).toHaveBeenCalledWith(
+                'user-marten'
+            );
+            expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
+                'user-marten'
+            );
+            expect(mfaService.assertHasFactor).toHaveBeenCalledWith(
+                'user-marten'
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+
+            targetRead.resolve(user);
+            tokensRead.resolve(['token-one']);
+            factorAsserted.resolve();
+
+            await expect(pending).resolves.toEqual({});
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
         });
 
         it('adds nothing when the transaction fails', async () => {

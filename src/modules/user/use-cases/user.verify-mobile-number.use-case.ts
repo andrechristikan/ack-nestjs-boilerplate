@@ -55,6 +55,7 @@ export class UserVerifyMobileNumberUseCase implements IAppUseCase<
         ]);
 
         await this.databaseService.withTransaction(async tx => {
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
             const consumed =
                 await this.userVerificationService.markMobileUsedInTx(
                     tx,

@@ -47,7 +47,7 @@ export class NotificationEmailProcessSendUseCase implements IAppUseCase<
 
         let result: SendTemplatedEmailCommandOutput | null = null;
         if (!completedSteps.includes(EnumNotificationStep.sendEmail)) {
-            // Sequential by design: side effects whose order is part of the contract (processedAt before the SES call, the step recorded after its success, sentAt last)
+            // Sequential by design: side effects whose order is part of the contract
             await this.notificationEmailDeliveryService.stampProcessed(
                 notificationId,
                 context.proceedBy

@@ -77,6 +77,7 @@ export class MfaDeletePasskeyUseCase implements IAppUseCase<
             passkeyResponse: passkeyResponse ?? null,
             otp: otp ?? null,
         };
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
         const passwordCheck =
             await this.userAuthService.checkReauthenticationPassword(
                 user,

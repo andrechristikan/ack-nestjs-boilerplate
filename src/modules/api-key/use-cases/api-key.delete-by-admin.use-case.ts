@@ -35,6 +35,7 @@ export class ApiKeyDeleteByAdminUseCase implements IAppUseCase<
         authContext: IAuthJwtAccessContext,
         id: string
     ): Promise<IResponseReturn<IApiKey>> {
+        // Sequential by design: a write after its checks
         await this.apiKeyService.getOneById(id);
 
         const updated = await this.databaseService.withTransaction(async tx => {

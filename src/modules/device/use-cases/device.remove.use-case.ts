@@ -63,7 +63,7 @@ export class DeviceRemoveUseCase implements IAppUseCase<
         const { user } = userContext;
         const userId = authContext.userId;
         const state = await this.mfaService.getFactorState(user.id);
-        // Sequential by design: a credential proof, awaited alone
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
         const input = {
             action: EnumUserReauthenticationAction.deviceRemove,
             password: password ?? null,

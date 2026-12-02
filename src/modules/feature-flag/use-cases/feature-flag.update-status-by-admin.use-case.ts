@@ -23,6 +23,7 @@ export class FeatureFlagUpdateStatusByAdminUseCase implements IAppUseCase<
         body: FeatureFlagUpdateStatusRequestDto
     ): Promise<IResponseReturn<IFeatureFlag>> {
         const targetUserIds = [...new Set(body.targetUserIds)];
+        // Sequential by design: a write after its checks
         await this.userService.assertAllExist(targetUserIds);
 
         const updated = await this.databaseService.withTransaction(tx =>
