@@ -292,7 +292,6 @@ describe('UserAddMobileNumberUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.mobileNumberAdd,
                 }),
-                true,
                 factorState
             );
             expect(mfaService.getFactorState).toHaveBeenCalledBefore(

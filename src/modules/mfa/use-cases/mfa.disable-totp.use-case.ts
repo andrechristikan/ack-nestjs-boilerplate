@@ -1,4 +1,5 @@
 import { DatabaseService } from '@common/database/services/database.service';
+import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
@@ -10,6 +11,11 @@ import {
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { MfaTotpService } from '@modules/mfa/services/mfa.totp.service';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+} from '@modules/notification/enums/notification.enum';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { SessionService } from '@modules/session/services/session.service';
 import type { MfaTotpDisableRequestDto } from '@modules/mfa/dtos/request/mfa.totp-disable.request.dto';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
@@ -38,7 +44,9 @@ export class MfaDisableTotpUseCase implements IAppUseCase<
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
-        private readonly helperDateService: HelperDateService
+        private readonly helperDateService: HelperDateService,
+        private readonly notificationQueue: NotificationQueue,
+        private readonly messageService: MessageService
     ) {}
 
     async execute(
@@ -94,7 +102,6 @@ export class MfaDisableTotpUseCase implements IAppUseCase<
         const mfaCheck = await this.mfaService.checkReauthentication(
             user.id,
             input,
-            passwordCheck.isPasswordChecked,
             state
         );
         if (mfaCheck.failure !== null) {
@@ -117,7 +124,6 @@ export class MfaDisableTotpUseCase implements IAppUseCase<
             await this.userAuthService.getReauthenticationVerificationId(
                 user,
                 input,
-                passwordCheck.isPasswordChecked,
                 mfaCheck.isEnabled
             );
 
@@ -158,7 +164,19 @@ export class MfaDisableTotpUseCase implements IAppUseCase<
                     action: EnumActivityLogAction.userMfaTotpDisabled,
                 }
             );
-            await this.outboxService.addInTx(tx, entry);
+            const actionLabel = this.messageService.setMessage(
+                'notification.changeMfaAction.totpDisabled'
+            );
+            const effect = this.notificationQueue.notify(
+                EnumNotificationKind.changeMfa,
+                {
+                    userId: authContext.userId,
+                    proceedBy: authContext.userId,
+                    action: EnumNotificationChangeMfaAction.totpDisabled,
+                    actionLabel,
+                }
+            );
+            await this.outboxService.addManyInTx(tx, [entry, effect]);
         });
 
         return {};

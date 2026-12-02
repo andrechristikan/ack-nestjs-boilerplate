@@ -86,6 +86,10 @@ export class MigrationTemplateEmailNotificationSeed
                     label: 'New Device Login',
                 },
                 {
+                    kind: EnumNotificationKind.changeMfa,
+                    label: 'Change MFA',
+                },
+                {
                     kind: EnumNotificationKind.loginLocked,
                     label: 'Login Locked',
                 },
@@ -191,6 +195,9 @@ export class MigrationTemplateEmailNotificationSeed
                 ),
                 this.notificationTemplateService.emailDelete(
                     EnumNotificationKind.newDeviceLogin
+                ),
+                this.notificationTemplateService.emailDelete(
+                    EnumNotificationKind.changeMfa
                 ),
                 this.notificationTemplateService.emailDelete(
                     EnumNotificationKind.loginLocked

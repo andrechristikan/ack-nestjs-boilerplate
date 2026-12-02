@@ -1185,37 +1185,20 @@ describe('UserAuthService', () => {
             argon2Compare.mockResolvedValue(true);
         });
 
-        it('answers unchecked with no limit and checks nothing when both passkey fields are present', async () => {
+        it('checks the password of an account with a password when both passkey fields are present', async () => {
             await expect(
                 service.checkReauthenticationPassword(baseUser, {
                     ...input,
+                    method: EnumMfaMethod.passkey,
                     passkeyChallengeToken: 'challenge-halcyon',
                     passkeyResponse,
                 })
-            ).resolves.toEqual({ isPasswordChecked: false, limit: null });
-            expect(userPasswordService.getCredential).not.toHaveBeenCalled();
-            expect(argon2Compare).not.toHaveBeenCalled();
+            ).resolves.toEqual({ isPasswordChecked: true, limit: null });
+            expect(argon2Compare).toHaveBeenCalledWith(
+                'plain-password',
+                'hashed-password'
+            );
         });
-
-        it.each([
-            ['the token', 'challenge-halcyon', null],
-            ['the response', null, passkeyResponse],
-        ])(
-            'checks the password when only %s of the passkey proof is present',
-            async (_label, passkeyChallengeToken, response) => {
-                await expect(
-                    service.checkReauthenticationPassword(baseUser, {
-                        ...input,
-                        passkeyChallengeToken,
-                        passkeyResponse: response,
-                    })
-                ).resolves.toEqual({ isPasswordChecked: true, limit: null });
-                expect(argon2Compare).toHaveBeenCalledWith(
-                    'plain-password',
-                    'hashed-password'
-                );
-            }
-        );
 
         it('answers unchecked with no limit for an account with no credential', async () => {
             userPasswordService.getCredential.mockReturnValue(null);
@@ -1347,7 +1330,7 @@ describe('UserAuthService', () => {
             updatedBy: null,
         };
 
-        it('answers the id of the email code of the action for an account with neither proof', async () => {
+        it('answers the id of the email code of the action while MFA is off', async () => {
             userVerificationService.getOneActiveReauthentication.mockResolvedValue(
                 reauthenticationVerification
             );
@@ -1356,7 +1339,6 @@ describe('UserAuthService', () => {
                 service.getReauthenticationVerificationId(
                     baseUser,
                     input,
-                    false,
                     false
                 )
             ).resolves.toBe('verification-halcyon');
@@ -1369,12 +1351,11 @@ describe('UserAuthService', () => {
             );
         });
 
-        it('throws UserReauthenticationOtpRequiredException for an account with neither proof and no email code', async () => {
+        it('throws UserReauthenticationOtpRequiredException while MFA is off, a password is set, and no email code is given', async () => {
             await expect(
                 service.getReauthenticationVerificationId(
                     baseUser,
-                    { ...input, otp: null },
-                    false,
+                    { ...input, password: 'plain-password', otp: null },
                     false
                 )
             ).rejects.toMatchObject({
@@ -1395,7 +1376,6 @@ describe('UserAuthService', () => {
                 service.getReauthenticationVerificationId(
                     baseUser,
                     { ...input, otp: '000000' },
-                    false,
                     false
                 )
             ).rejects.toMatchObject({
@@ -1404,26 +1384,14 @@ describe('UserAuthService', () => {
             });
         });
 
-        it.each([
-            [true, false],
-            [false, true],
-            [true, true],
-        ])(
-            'answers null and reads nothing when the password is checked %s and MFA is enabled %s',
-            async (isPasswordChecked, isMfaEnabled) => {
-                await expect(
-                    service.getReauthenticationVerificationId(
-                        baseUser,
-                        input,
-                        isPasswordChecked,
-                        isMfaEnabled
-                    )
-                ).resolves.toBeNull();
-                expect(
-                    userVerificationService.getOneActiveReauthentication
-                ).not.toHaveBeenCalled();
-            }
-        );
+        it('answers null and reads nothing while MFA is on', async () => {
+            await expect(
+                service.getReauthenticationVerificationId(baseUser, input, true)
+            ).resolves.toBeNull();
+            expect(
+                userVerificationService.getOneActiveReauthentication
+            ).not.toHaveBeenCalled();
+        });
     });
 
     describe('countFailedReauthenticationInTx', () => {
@@ -1508,36 +1476,15 @@ describe('UserAuthService', () => {
     });
 
     describe('assertReauthenticationOtpAllowed', () => {
-        it('answers nothing for an account with no password and MFA off', () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-
+        it('answers nothing while MFA is off', () => {
             expect(
-                service.assertReauthenticationOtpAllowed(baseUser, false)
+                service.assertReauthenticationOtpAllowed(false)
             ).toBeUndefined();
         });
 
-        it('throws UserReauthenticationOtpNotAllowedException for an account with a password', () => {
-            userPasswordService.getCredential.mockReturnValue({
-                user: baseUser,
-                hashedPassword: 'hashed-password',
-            });
-
+        it('throws UserReauthenticationOtpNotAllowedException while MFA is on', () => {
             expect(() =>
-                service.assertReauthenticationOtpAllowed(baseUser, false)
-            ).toThrow(
-                expect.objectContaining({
-                    module: 'user',
-                    statusCode:
-                        EnumUserStatusCodeError.reauthenticationOtpNotAllowed,
-                })
-            );
-        });
-
-        it('throws UserReauthenticationOtpNotAllowedException for an account with MFA on', () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-
-            expect(() =>
-                service.assertReauthenticationOtpAllowed(baseUser, true)
+                service.assertReauthenticationOtpAllowed(true)
             ).toThrow(
                 expect.objectContaining({
                     module: 'user',

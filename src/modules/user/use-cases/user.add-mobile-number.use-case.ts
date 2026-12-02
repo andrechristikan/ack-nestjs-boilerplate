@@ -92,7 +92,6 @@ export class UserAddMobileNumberUseCase implements IAppUseCase<
         const mfaCheck = await this.mfaService.checkReauthentication(
             user.id,
             input,
-            passwordCheck.isPasswordChecked,
             state
         );
         if (mfaCheck.failure !== null) {
@@ -115,7 +114,6 @@ export class UserAddMobileNumberUseCase implements IAppUseCase<
             await this.userAuthService.getReauthenticationVerificationId(
                 user,
                 input,
-                passwordCheck.isPasswordChecked,
                 mfaCheck.isEnabled
             );
 

@@ -81,6 +81,11 @@ describe('NotificationTemplateService', () => {
             subject: 'Confirmation Code',
         },
         {
+            name: EnumNotificationKind.changeMfa,
+            file: 'notification.change-mfa.template.hbs',
+            subject: 'Multi-factor Authentication Changed',
+        },
+        {
             name: EnumNotificationKind.loginLocked,
             file: 'notification.login-locked.template.hbs',
             subject: 'Login Locked',

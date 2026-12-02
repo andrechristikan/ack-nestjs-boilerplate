@@ -419,7 +419,6 @@ describe('UserChangePasswordUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.changePassword,
                 }),
-                true,
                 factorState
             );
             expect(mfaService.getFactorState).toHaveBeenCalledBefore(

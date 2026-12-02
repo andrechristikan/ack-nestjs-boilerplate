@@ -106,7 +106,7 @@ A password is hashed with Argon2id and checked by `AuthPasswordService` ([Passwo
 - A password the user sets never expires. Only a temporary password an admin issued expires, `auth.password.temporaryExpiresInMs` after issue. An expired password answers `UserPasswordExpiredException` (403, `51010`) on a credential login and at the user guard, until the user resets it. A social login skips the check.
 - Every password write marks the user's unused reset requests used, so an older reset link cannot overwrite the new password.
 
-Change password (`UserChangePasswordUseCase`) is a re-authenticated action. The new password passes the policy and the history check, the write adds a history row, every session but the caller's is revoked, and the `userPasswordChanged` entry and a notification join the transaction. An account with no password, such as a social sign-up, sets its first password through the same flow.
+Change password (`UserChangePasswordUseCase`) is a re-authenticated action. The new password passes the policy and the history check, the write adds a history row, every session but the caller's is revoked, and the `userPasswordChanged` entry and a notification join the transaction. An account with no password, such as a social sign-up, sets its first password through the same flow, with the email code and no current password, and so can enroll MFA afterward ([Reauthentication][ref-doc-concept-mfa-reauthentication]). An account that holds a password sends it once: the same `password` field is the re-authentication password and the current password.
 
 Forgot and reset are public:
 

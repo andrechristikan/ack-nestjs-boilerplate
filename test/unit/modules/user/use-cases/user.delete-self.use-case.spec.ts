@@ -178,7 +178,6 @@ describe('UserDeleteSelfUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.deleteSelf,
                 }),
-                true,
                 factorState
             );
             expect(mfaService.getFactorState).toHaveBeenCalledBefore(

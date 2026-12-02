@@ -156,6 +156,17 @@ export class NotificationTemplateService {
                         'utf8'
                     ),
                 };
+            case EnumNotificationKind.changeMfa:
+                return {
+                    subject: 'Multi-factor Authentication Changed',
+                    htmlBody: readFileSync(
+                        join(
+                            templateDir,
+                            'notification.change-mfa.template.hbs'
+                        ),
+                        'utf8'
+                    ),
+                };
             case EnumNotificationKind.loginLocked:
                 return {
                     subject: 'Login Locked',

@@ -13,10 +13,14 @@ export const UserReauthenticationRequestSchema =
         .partial()
         .extend({
             method: z
-                .enum([EnumMfaMethod.totp, EnumMfaMethod.backupCode])
+                .enum([
+                    EnumMfaMethod.totp,
+                    EnumMfaMethod.backupCode,
+                    EnumMfaMethod.passkey,
+                ])
                 .meta({
                     description:
-                        'MFA method of the re-authentication when no passkey proof is sent',
+                        'MFA method of the re-authentication, required while multi-factor authentication is on',
                     example: EnumMfaMethod.totp,
                 })
                 .optional(),
@@ -36,13 +40,13 @@ export const UserReauthenticationRequestSchema =
                 .max(128)
                 .meta({
                     description:
-                        'challenge token of the passkey reauthentication options, sent with passkeyResponse as the whole proof, at most 128 characters',
+                        'challenge token of the passkey reauthentication options, sent with method passkey, at most 128 characters',
                     example: 'c07c5f0d6d0c4c6db1f6a6d38f5ce8fa',
                 })
                 .optional(),
             passkeyResponse: MfaPasskeyAuthenticationResponseSchema.meta({
                 description:
-                    'assertion the browser returned for the passkey reauthentication options, sent with passkeyChallengeToken as the whole proof',
+                    'assertion the browser returned for the passkey reauthentication options, sent with method passkey',
             }).optional(),
             otp: z
                 .string()
@@ -50,7 +54,7 @@ export const UserReauthenticationRequestSchema =
                 .max(32)
                 .meta({
                     description:
-                        'one-time code sent to the account email, for an account with no password and no multi-factor authentication, at most 32 characters',
+                        'one-time code sent to the account email, required while multi-factor authentication is off, at most 32 characters',
                     example: '123456',
                 })
                 .optional(),

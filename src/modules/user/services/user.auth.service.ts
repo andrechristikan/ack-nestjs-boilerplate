@@ -139,27 +139,18 @@ export class UserAuthService {
         );
     }
 
-    /** Throws when the account holds a password or has MFA on, the stronger proofs the email code never replaces. */
-    assertReauthenticationOtpAllowed(user: IUser, isMfaEnabled: boolean): void {
-        const credential = this.userPasswordService.getCredential(user);
-        if (credential !== null || isMfaEnabled) {
+    /** Throws when the account has MFA on, the stronger proof the email code never replaces. */
+    assertReauthenticationOtpAllowed(isMfaEnabled: boolean): void {
+        if (isMfaEnabled) {
             throw new UserReauthenticationOtpNotAllowedException();
         }
     }
 
-    /** Checks the current password of a re-authentication and writes nothing; unchecked with no limit when both passkey fields are present or the account holds no password, the attempt limit on a mismatch, and a lock or an expired password throws. */
+    /** Checks the current password of a re-authentication and writes nothing; unchecked with no limit when the account holds no password, otherwise checked with the attempt limit on a mismatch, a missing password counting as one, and a lock or an expired password throws. */
     async checkReauthenticationPassword(
         user: IUser,
-        {
-            password,
-            passkeyChallengeToken,
-            passkeyResponse,
-        }: IUserReauthenticationInput
+        { password }: IUserReauthenticationInput
     ): Promise<IUserReauthenticationPasswordResult> {
-        if (passkeyChallengeToken !== null && passkeyResponse !== null) {
-            return { isPasswordChecked: false, limit: null };
-        }
-
         const credential = this.userPasswordService.getCredential(user);
         if (credential === null) {
             return { isPasswordChecked: false, limit: null };
@@ -211,14 +202,13 @@ export class UserAuthService {
         throw new UserPasswordNotMatchException();
     }
 
-    /** Answers the id of the active email code of the action for an account with neither a checked password nor MFA, throwing when no code is given or it is invalid; null for any other account, reading nothing. */
+    /** Answers the id of the active email code of the action while MFA is off, throwing when no code is given or it is invalid; null while MFA is on, reading nothing. */
     async getReauthenticationVerificationId(
         user: IUser,
         { action, otp }: IUserReauthenticationInput,
-        isPasswordChecked: boolean,
         isMfaEnabled: boolean
     ): Promise<string | null> {
-        if (isPasswordChecked || isMfaEnabled) {
+        if (isMfaEnabled) {
             return null;
         }
 

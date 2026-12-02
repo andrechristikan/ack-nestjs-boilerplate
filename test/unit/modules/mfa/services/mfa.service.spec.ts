@@ -21,7 +21,6 @@ import {
     EnumActivityLogAction,
     EnumMfaChallengePurpose,
     EnumMfaPasskeyDeviceType,
-    EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
 import type { Mfa, MfaPasskey, MfaTotp } from '@generated/prisma-client/client';
 import {
@@ -1052,7 +1051,6 @@ describe('MfaService', () => {
 
     describe('checkReauthentication', () => {
         const baseInput: IMfaReauthenticationInput = {
-            action: EnumUserReauthenticationAction.mfaTotpDisable,
             method: EnumMfaMethod.totp,
             code: ' 123456 ',
             backupCode: null,
@@ -1086,33 +1084,36 @@ describe('MfaService', () => {
             expect(mfaPasskeyService.existsByUser).not.toHaveBeenCalled();
         });
 
-        it('answers enabled with nothing checked and calls no proof check for mfaTotpEnable after a password check', async () => {
+        it('answers disabled with nothing checked and no challenge read for a user with MFA off, whatever the passkey fields', async () => {
             await expect(
                 service.checkReauthentication(
                     'user-quartz',
                     {
                         ...baseInput,
-                        action: EnumUserReauthenticationAction.mfaTotpEnable,
+                        method: EnumMfaMethod.passkey,
+                        passkeyChallengeToken: 'token-quartz',
+                        passkeyResponse,
                     },
-                    true,
-                    totpState
+                    emptyState
                 )
             ).resolves.toEqual({
-                isEnabled: true,
+                isEnabled: false,
                 check: null,
                 failure: null,
                 passkeyChallengeToken: null,
             });
+            expect(
+                mfaChallengeService.getWebAuthnChallengeForUser
+            ).not.toHaveBeenCalled();
             expect(mfaTotpService.checkCode).not.toHaveBeenCalled();
             expect(mfaPasskeyService.checkAssertion).not.toHaveBeenCalled();
         });
 
-        it('answers disabled with nothing checked and calls no proof check for a user with MFA off', async () => {
+        it('answers disabled with nothing checked for a user with MFA off and no method', async () => {
             await expect(
                 service.checkReauthentication(
                     'user-quartz',
-                    baseInput,
-                    true,
+                    { ...baseInput, method: null },
                     emptyState
                 )
             ).resolves.toEqual({
@@ -1124,17 +1125,26 @@ describe('MfaService', () => {
             expect(mfaTotpService.checkCode).not.toHaveBeenCalled();
         });
 
-        it('checks the proof for mfaTotpEnable when no password was checked and answers the check', async () => {
+        it('throws MfaMethodRequiredException with MFA on and no method', async () => {
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    { ...baseInput, method: null },
+                    totpState
+                )
+            ).rejects.toMatchObject({
+                module: 'mfa',
+                statusCode: EnumMfaStatusCodeError.methodRequired,
+            });
+        });
+
+        it('checks the totp code and answers the check', async () => {
             mfaTotpService.checkCode.mockReturnValue(7);
 
             await expect(
                 service.checkReauthentication(
                     'user-quartz',
-                    {
-                        ...baseInput,
-                        action: EnumUserReauthenticationAction.mfaTotpEnable,
-                    },
-                    false,
+                    baseInput,
                     totpState
                 )
             ).resolves.toEqual({
@@ -1150,32 +1160,84 @@ describe('MfaService', () => {
             );
         });
 
-        it('checks the proof for another action after a password check and answers the check', async () => {
-            mfaTotpService.checkCode.mockReturnValue(7);
+        it('checks the backup code and answers the check', async () => {
+            vi.spyOn(helperHashService, 'argon2Compare').mockImplementation(
+                async (_value, hash) => hash === 'hash-two'
+            );
 
             await expect(
                 service.checkReauthentication(
                     'user-quartz',
-                    baseInput,
-                    true,
-                    totpState
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.backupCode,
+                        code: null,
+                        backupCode: ' backup-one ',
+                    },
+                    fullState
                 )
             ).resolves.toEqual({
                 isEnabled: true,
-                check: totpCheck,
+                check: {
+                    method: EnumMfaMethod.backupCode,
+                    totpStep: null,
+                    backupCodeHash: 'hash-two',
+                    passkey: null,
+                },
                 failure: null,
                 passkeyChallengeToken: null,
             });
         });
 
-        it('answers the failure and writes nothing for a mismatch', async () => {
+        it('answers the failure for a wrong backup code', async () => {
+            vi.spyOn(helperHashService, 'argon2Compare').mockResolvedValue(
+                false
+            );
+
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.backupCode,
+                        code: null,
+                        backupCode: ' backup-one ',
+                    },
+                    fullState
+                )
+            ).resolves.toEqual({
+                isEnabled: true,
+                check: null,
+                failure: backupCodeFailure,
+                passkeyChallengeToken: null,
+            });
+        });
+
+        it('throws MfaChallengeInvalidException and reads no challenge for a passkey method with no token', async () => {
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.passkey,
+                        passkeyResponse,
+                    },
+                    fullState
+                )
+            ).rejects.toBeInstanceOf(MfaChallengeInvalidException);
+            expect(
+                mfaChallengeService.getWebAuthnChallengeForUser
+            ).not.toHaveBeenCalled();
+            expect(mfaPasskeyService.checkAssertion).not.toHaveBeenCalled();
+        });
+
+        it('answers the failure and writes nothing for a totp mismatch', async () => {
             mfaTotpService.checkCode.mockReturnValue(null);
 
             await expect(
                 service.checkReauthentication(
                     'user-quartz',
                     baseInput,
-                    false,
                     totpState
                 )
             ).resolves.toEqual({
@@ -1188,7 +1250,7 @@ describe('MfaService', () => {
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('treats the passkey as the whole proof, reads its reauthentication challenge, and answers the token with the check', async () => {
+        it('reads the reauthentication challenge for a passkey method and answers the token with the check', async () => {
             mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
                 'challenge-quartz'
             );
@@ -1202,11 +1264,10 @@ describe('MfaService', () => {
                     'user-quartz',
                     {
                         ...baseInput,
-                        action: EnumUserReauthenticationAction.mfaTotpEnable,
+                        method: EnumMfaMethod.passkey,
                         passkeyChallengeToken: 'token-quartz',
                         passkeyResponse,
                     },
-                    true,
                     fullState
                 )
             ).resolves.toEqual({
@@ -1246,10 +1307,34 @@ describe('MfaService', () => {
                     'user-quartz',
                     {
                         ...baseInput,
+                        method: EnumMfaMethod.passkey,
                         passkeyChallengeToken: 'token-quartz',
                         passkeyResponse,
                     },
-                    false,
+                    fullState
+                )
+            ).resolves.toEqual({
+                isEnabled: true,
+                check: null,
+                failure: passkeyFailure,
+                passkeyChallengeToken: null,
+            });
+        });
+
+        it('answers the passkey failure with no token for a passkey method with a token and no response', async () => {
+            mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
+                'challenge-quartz'
+            );
+            mfaPasskeyService.checkAssertion.mockResolvedValue(null);
+
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.passkey,
+                        passkeyChallengeToken: 'token-quartz',
+                    },
                     fullState
                 )
             ).resolves.toEqual({

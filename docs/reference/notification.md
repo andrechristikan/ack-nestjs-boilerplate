@@ -34,7 +34,7 @@ This page lists the facts of the notification module, for a developer who looks 
 | Type | Holds |
 | --- | --- |
 | `userActivity` | Account and workspace events: welcome, verification, workspace invite and join request |
-| `securityAlert` | Security events: password, MFA reset, login locked, new device login |
+| `securityAlert` | Security events: password, MFA change and reset, login locked, new device login |
 | `transactional` | System events: term policy published or accepted, process result |
 | `marketing` | Promotional messages. A setting can address the type, and no kind uses it |
 
@@ -65,26 +65,27 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 
 ## Kinds
 
-`NotificationKindContract` holds one entry per `EnumNotificationKind`. A mandatory kind ignores the user's settings. A pending channel is one a job sends, and a delivered channel is recorded at creation. A kind whose type is `securityAlert` or `transactional` keeps every channel whatever its Mandatory value, because `NotificationSettingContract` lists neither type.
+`NotificationKindContract` holds one entry per `EnumNotificationKind`. A mandatory kind ignores the user's settings. A pending channel is one a job sends, and a delivered channel is recorded at creation. Every kind lists `inApp` among its delivered channels, so the in-app list holds the user's whole history. A kind whose type is `securityAlert` or `transactional` keeps every channel whatever its Mandatory value, because `NotificationSettingContract` lists neither type.
 
 | Kind | Type | Priority | Pending channels | Delivered channels | Mandatory |
 | --- | --- | --- | --- | --- | --- |
 | `welcome` | `userActivity` | `normal` | email | silent, inApp | no |
 | `welcomeSocial` | `userActivity` | `normal` | email | silent, inApp | no |
 | `welcomeByAdmin` | `userActivity` | `normal` | email | silent, inApp | no |
-| `verificationEmail` | `userActivity` | `high` | email | silent | yes |
-| `verificationMobileNumber` | `userActivity` | `high` | sms | silent | yes |
-| `reauthenticationOtp` | `userActivity` | `high` | email | silent | yes |
-| `verifiedEmail` | `userActivity` | `normal` | email | silent | no |
-| `verifiedMobileNumber` | `userActivity` | `normal` | email | silent | no |
-| `temporaryPasswordByAdmin` | `securityAlert` | `critical` | email, push | silent | yes |
-| `changePassword` | `securityAlert` | `critical` | email | silent | no |
-| `forgotPassword` | `securityAlert` | `critical` | email, push | silent | no |
-| `resetPassword` | `securityAlert` | `critical` | email, push | silent | yes |
-| `resetMfaByAdmin` | `securityAlert` | `critical` | email, push | silent | yes |
-| `loginLocked` | `securityAlert` | `critical` | email | silent | yes |
-| `newDeviceLogin` | `securityAlert` | `critical` | email, push | silent | no |
-| `publishTermPolicy` | `transactional` | `normal` | email | silent | no |
+| `verificationEmail` | `userActivity` | `high` | email | silent, inApp | yes |
+| `verificationMobileNumber` | `userActivity` | `high` | sms | silent, inApp | yes |
+| `reauthenticationOtp` | `userActivity` | `high` | email | silent, inApp | yes |
+| `verifiedEmail` | `userActivity` | `normal` | email | silent, inApp | no |
+| `verifiedMobileNumber` | `userActivity` | `normal` | email | silent, inApp | no |
+| `temporaryPasswordByAdmin` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
+| `changePassword` | `securityAlert` | `critical` | email | silent, inApp | no |
+| `forgotPassword` | `securityAlert` | `critical` | email, push | silent, inApp | no |
+| `resetPassword` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
+| `resetMfaByAdmin` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
+| `changeMfa` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
+| `loginLocked` | `securityAlert` | `critical` | email | silent, inApp | yes |
+| `newDeviceLogin` | `securityAlert` | `critical` | email, push | silent, inApp | no |
+| `publishTermPolicy` | `transactional` | `normal` | email | silent, inApp | no |
 | `userAcceptTermPolicy` | `transactional` | `normal` | none | silent, inApp | no |
 | `processResult` | `transactional` | `normal` | email | silent, inApp | no |
 | `workspaceInvite` | `userActivity` | `normal` | email, push | silent, inApp | no |
@@ -113,6 +114,7 @@ A template file is `src/modules/notification/templates/notification.<kind-in-keb
 | `forgotPassword` | `notification.forgot-password.template.hbs` | `Forgot Password` | `link`, `reference`, `expiredAt`, `expiredInMinutes` | `link` |
 | `resetPassword` | `notification.reset-password.template.hbs` | `Reset Password` | none | none |
 | `resetMfaByAdmin` | `notification.reset-mfa-by-admin.template.hbs` | `Reset Two Factor By Admin` | none | none |
+| `changeMfa` | `notification.change-mfa.template.hbs` | `Multi-factor Authentication Changed` | `actionLabel` | none |
 | `loginLocked` | `notification.login-locked.template.hbs` | `Login Locked` | `methodLabel`, `lockedUntil` | none |
 | `newDeviceLogin` | `notification.new-device-login.template.hbs` | `Device Login` | `loginFrom`, `loginWith`, `loginAt`, `browser`, `deviceDetail`, `os`, `ipAddress` | none |
 | `publishTermPolicy` | `notification.publish-term-policy.template.hbs` | `Publish Term Policy` | `type`, `version` | none |

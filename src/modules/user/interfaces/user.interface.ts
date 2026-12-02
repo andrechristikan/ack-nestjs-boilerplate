@@ -351,6 +351,7 @@ export interface IUserForgotPasswordPrepared {
 }
 
 export interface IUserReauthenticationInput extends IMfaReauthenticationInput {
+    action: EnumUserReauthenticationAction;
     password: string | null;
     otp: string | null;
 }

@@ -205,6 +205,23 @@ describe('UserPasswordService', () => {
         });
     });
 
+    describe('assertPasswordSet', () => {
+        it('throws UserPasswordNotSetException for a passwordless user', () => {
+            expect(() =>
+                service.assertPasswordSet({ ...baseUser, password: null })
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode: EnumUserStatusCodeError.passwordNotSet,
+                })
+            );
+        });
+
+        it('returns for a user holding a password hash', () => {
+            expect(() => service.assertPasswordSet(baseUser)).not.toThrow();
+        });
+    });
+
     describe('getCredential', () => {
         it('returns the user with its password hash', () => {
             expect(service.getCredential(baseUser)).toEqual({

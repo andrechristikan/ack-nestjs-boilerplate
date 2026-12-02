@@ -108,7 +108,7 @@ describe('UserSendReauthenticationOtpUseCase', () => {
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('throws not allowed for an account with a stronger proof and writes nothing', async () => {
+        it('throws not allowed for an account with MFA on and writes nothing', async () => {
             mfaService.isEnabled.mockResolvedValue(true);
             userAuthService.assertReauthenticationOtpAllowed.mockImplementation(
                 () => {
@@ -132,7 +132,7 @@ describe('UserSendReauthenticationOtpUseCase', () => {
 
             expect(
                 userAuthService.assertReauthenticationOtpAllowed
-            ).toHaveBeenCalledWith(user, true);
+            ).toHaveBeenCalledWith(true);
             expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
             expect(mfaService.getFactorState).toHaveBeenCalledWith(
                 'user-swift'
@@ -165,7 +165,7 @@ describe('UserSendReauthenticationOtpUseCase', () => {
 
             expect(
                 userAuthService.assertReauthenticationOtpAllowed
-            ).toHaveBeenCalledWith(user, false);
+            ).toHaveBeenCalledWith(false);
         });
 
         it('throws the resend limit inside the window of the action and writes nothing', async () => {

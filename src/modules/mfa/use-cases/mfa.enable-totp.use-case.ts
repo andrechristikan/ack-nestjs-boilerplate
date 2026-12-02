@@ -1,4 +1,5 @@
 import { DatabaseService } from '@common/database/services/database.service';
+import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
@@ -10,7 +11,13 @@ import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queu
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { MfaTotpService } from '@modules/mfa/services/mfa.totp.service';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+} from '@modules/notification/enums/notification.enum';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
+import { UserPasswordService } from '@modules/user/services/user.password.service';
 import type { MfaTotpEnableRequestDto } from '@modules/mfa/dtos/request/mfa.totp-enable.request.dto';
 import type { MfaBackupCodesResponseDto } from '@modules/mfa/dtos/response/mfa.backup-codes.response.dto';
 import { Injectable } from '@nestjs/common';
@@ -34,9 +41,12 @@ export class MfaEnableTotpUseCase implements IAppUseCase<
         private readonly mfaService: MfaService,
         private readonly mfaTotpService: MfaTotpService,
         private readonly userAuthService: UserAuthService,
+        private readonly userPasswordService: UserPasswordService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly databaseService: DatabaseService,
-        private readonly outboxService: OutboxService
+        private readonly outboxService: OutboxService,
+        private readonly notificationQueue: NotificationQueue,
+        private readonly messageService: MessageService
     ) {}
 
     async execute(
@@ -47,6 +57,7 @@ export class MfaEnableTotpUseCase implements IAppUseCase<
         {
             code,
             password,
+            method,
             backupCode,
             passkeyChallengeToken,
             passkeyResponse,
@@ -54,6 +65,7 @@ export class MfaEnableTotpUseCase implements IAppUseCase<
         }: MfaTotpEnableRequestDto
     ): Promise<IResponseReturn<MfaBackupCodesResponseDto>> {
         const { user } = userContext;
+        this.userPasswordService.assertPasswordSet(user);
         const [state] = await Promise.all([
             this.mfaService.getFactorState(authContext.userId),
             this.mfaService.assertEnrollmentAllowed(EnumMfaMethod.totp),
@@ -62,7 +74,7 @@ export class MfaEnableTotpUseCase implements IAppUseCase<
         const input = {
             action: EnumUserReauthenticationAction.mfaTotpEnable,
             password: password ?? null,
-            method: backupCode === undefined ? null : EnumMfaMethod.backupCode,
+            method: method ?? null,
             code: null,
             backupCode: backupCode ?? null,
             passkeyChallengeToken: passkeyChallengeToken ?? null,
@@ -93,7 +105,6 @@ export class MfaEnableTotpUseCase implements IAppUseCase<
         const mfaCheck = await this.mfaService.checkReauthentication(
             user.id,
             input,
-            passwordCheck.isPasswordChecked,
             state
         );
         if (mfaCheck.failure !== null) {
@@ -116,7 +127,6 @@ export class MfaEnableTotpUseCase implements IAppUseCase<
             await this.userAuthService.getReauthenticationVerificationId(
                 user,
                 input,
-                passwordCheck.isPasswordChecked,
                 mfaCheck.isEnabled
             );
         const {
@@ -180,7 +190,19 @@ export class MfaEnableTotpUseCase implements IAppUseCase<
                         createdBy: authContext.userId,
                     }
                 );
-                await this.outboxService.addInTx(tx, entry);
+                const actionLabel = this.messageService.setMessage(
+                    'notification.changeMfaAction.totpEnabled'
+                );
+                const effect = this.notificationQueue.notify(
+                    EnumNotificationKind.changeMfa,
+                    {
+                        userId: authContext.userId,
+                        proceedBy: authContext.userId,
+                        action: EnumNotificationChangeMfaAction.totpEnabled,
+                        actionLabel,
+                    }
+                );
+                await this.outboxService.addManyInTx(tx, [entry, effect]);
 
                 return codes;
             }

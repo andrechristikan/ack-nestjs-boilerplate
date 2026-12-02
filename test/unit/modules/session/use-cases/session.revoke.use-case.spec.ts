@@ -290,7 +290,6 @@ describe('SessionRevokeUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.sessionRevoke,
                 }),
-                true,
                 factorState
             );
             expect(mfaService.getFactorState).toHaveBeenCalledBefore(
