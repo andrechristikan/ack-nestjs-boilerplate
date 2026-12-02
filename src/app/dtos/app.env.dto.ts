@@ -74,6 +74,12 @@ export const AppEnvSchema = z
         AWS_SES_REGION: RequestOptionalEnvStringSchema,
         AWS_SES_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
 
+        AWS_SNS_ACCESS_KEY_ID: RequestOptionalEnvStringSchema,
+        AWS_SNS_SECRET_ACCESS_KEY: RequestOptionalEnvStringSchema,
+        AWS_SNS_REGION: RequestOptionalEnvStringSchema,
+        AWS_SNS_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
+        AWS_SNS_SENDER_ID: RequestOptionalEnvStringSchema,
+
         REDIS_CACHE_URL: z.string().min(1),
         REDIS_QUEUE_URL: z.string().min(1),
 
@@ -130,6 +136,17 @@ export const AppEnvSchema = z
                 'EMAIL_SUPPORT_ADDRESS',
             ],
             'an AWS SES credential is set'
+        );
+
+        requireAll(
+            env.AWS_SNS_ACCESS_KEY_ID !== null ||
+                env.AWS_SNS_SECRET_ACCESS_KEY !== null,
+            [
+                'AWS_SNS_ACCESS_KEY_ID',
+                'AWS_SNS_SECRET_ACCESS_KEY',
+                'AWS_SNS_REGION',
+            ],
+            'an AWS SNS credential is set'
         );
 
         requireAll(

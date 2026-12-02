@@ -68,7 +68,7 @@ describe('NotificationSmsQueue', () => {
                 username: 'invitee',
                 encryptedEmail: 'encrypted-email',
                 encryptedTokens: [],
-                encryptedMobileNumber: 'encrypted-number',
+                encryptedMobileNumbers: ['encrypted-number'],
                 channels: [EnumNotificationChannel.sms],
             };
 
@@ -77,7 +77,7 @@ describe('NotificationSmsQueue', () => {
                 'notification-id',
                 context,
                 recipient,
-                'encrypted-number'
+                ['encrypted-number']
             );
 
             expect(result).toEqual({
@@ -88,7 +88,7 @@ describe('NotificationSmsQueue', () => {
                     notificationId: 'notification-id',
                     userId: 'user-id',
                     username: 'invitee',
-                    encryptedMobileNumber: 'encrypted-number',
+                    encryptedMobileNumbers: ['encrypted-number'],
                     context,
                     completedSteps: [],
                 },

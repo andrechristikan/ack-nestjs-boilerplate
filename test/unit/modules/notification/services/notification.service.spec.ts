@@ -186,7 +186,7 @@ describe('NotificationService', () => {
             const result = service.toRecipientRecord(
                 user,
                 ['token-1', 'token-1', 'token-2'],
-                null,
+                [],
                 [EnumNotificationChannel.email]
             );
 
@@ -195,7 +195,7 @@ describe('NotificationService', () => {
                 username: 'user',
                 encryptedEmail: expect.any(String),
                 encryptedTokens: [expect.any(String), expect.any(String)],
-                encryptedMobileNumber: null,
+                encryptedMobileNumbers: [],
                 channels: [EnumNotificationChannel.email],
             });
             expect(
@@ -212,7 +212,7 @@ describe('NotificationService', () => {
             ).toEqual(['token-1', 'token-2']);
         });
 
-        it('encrypts the mobile number against the user id when one is given', () => {
+        it('encrypts each distinct mobile number against the user id', () => {
             const user: IUserRecipient = {
                 id: 'user-id',
                 email: 'user@example.com',
@@ -223,16 +223,16 @@ describe('NotificationService', () => {
             const result = service.toRecipientRecord(
                 user,
                 [],
-                '+6281234567890',
+                ['+6281234567890', '+6281234567890', '+15550100'],
                 [EnumNotificationChannel.sms]
             );
 
             expect(
-                buildUnsealedNotificationPayload(
-                    String(result.encryptedMobileNumber),
+                buildUnsealedNotificationPayloads(
+                    result.encryptedMobileNumbers,
                     'user-id'
                 )
-            ).toBe('+6281234567890');
+            ).toEqual(['+6281234567890', '+15550100']);
         });
     });
 
@@ -253,7 +253,8 @@ describe('NotificationService', () => {
             const result = service.toSnapshotRecipientRecord(
                 EnumNotificationKind.resetPassword,
                 'user-id',
-                snapshot
+                snapshot,
+                []
             );
 
             expect(result).toEqual({
@@ -261,9 +262,31 @@ describe('NotificationService', () => {
                 username: 'user',
                 encryptedEmail: 'cipher(user@example.com)',
                 encryptedTokens: ['cipher(token-1)'],
-                encryptedMobileNumber: null,
+                encryptedMobileNumbers: [],
                 channels,
             });
+        });
+
+        it('encrypts each distinct mobile number against the user id', () => {
+            const snapshot: INotificationSnapshot = {
+                username: 'user',
+                encryptedEmail: 'cipher(user@example.com)',
+                encryptedTokens: [],
+            };
+
+            const result = service.toSnapshotRecipientRecord(
+                EnumNotificationKind.resetMfaByAdmin,
+                'user-id',
+                snapshot,
+                ['+6281234567890', '+6281234567890', '+15550100']
+            );
+
+            expect(
+                buildUnsealedNotificationPayloads(
+                    result.encryptedMobileNumbers,
+                    'user-id'
+                )
+            ).toEqual(['+6281234567890', '+15550100']);
         });
     });
 
@@ -275,7 +298,7 @@ describe('NotificationService', () => {
             username: 'invitee',
             encryptedEmail: 'encrypted-email',
             encryptedTokens: ['encrypted-token'],
-            encryptedMobileNumber: null,
+            encryptedMobileNumbers: [],
             channels: [
                 EnumNotificationChannel.email,
                 EnumNotificationChannel.push,
@@ -460,7 +483,7 @@ describe('NotificationService', () => {
             };
             const smsRecipient: INotificationRecipientRecord = {
                 ...recipient,
-                encryptedMobileNumber: 'encrypted-number',
+                encryptedMobileNumbers: ['encrypted-number'],
                 channels: [
                     EnumNotificationChannel.sms,
                     EnumNotificationChannel.silent,
@@ -481,7 +504,7 @@ describe('NotificationService', () => {
                 'notification-id',
                 smsContext,
                 smsRecipient,
-                'encrypted-number'
+                ['encrypted-number']
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 smsEffect,
@@ -517,7 +540,7 @@ describe('NotificationService', () => {
                 sealedContext,
                 {
                     ...recipient,
-                    encryptedMobileNumber: 'encrypted-number',
+                    encryptedMobileNumbers: ['encrypted-number'],
                     channels: [EnumNotificationChannel.inApp],
                 },
                 true

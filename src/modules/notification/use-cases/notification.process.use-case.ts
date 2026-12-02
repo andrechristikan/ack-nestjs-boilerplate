@@ -10,6 +10,7 @@ import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
+import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { EnumNotificationChannel } from '@generated/prisma-client/client';
 import { Injectable } from '@nestjs/common';
 
@@ -21,6 +22,7 @@ export class NotificationProcessUseCase implements IAppUseCase<
     constructor(
         private readonly userService: UserService,
         private readonly userVerificationService: UserVerificationService,
+        private readonly userMobileNumberService: UserMobileNumberService,
         private readonly deviceService: DeviceService,
         private readonly notificationService: NotificationService,
         private readonly notificationUtil: NotificationUtil,
@@ -40,10 +42,20 @@ export class NotificationProcessUseCase implements IAppUseCase<
         const isFresh = recorded.notificationId === null;
         const { snapshot } = context;
         if (recipient === null && snapshot !== null) {
+            const channels = this.notificationUtil.resolveChannels(kind, []);
+            const hasSms = channels.includes(EnumNotificationChannel.sms);
+            let mobileNumbers: string[] = [];
+            if (hasSms) {
+                mobileNumbers =
+                    await this.userMobileNumberService.getListVerifiedDialableByUser(
+                        context.userId
+                    );
+            }
             recipient = this.notificationService.toSnapshotRecipientRecord(
                 kind,
                 context.userId,
-                snapshot
+                snapshot,
+                mobileNumbers
             );
         } else if (recipient === null) {
             // Sequential by design: a write after its checks
@@ -74,21 +86,26 @@ export class NotificationProcessUseCase implements IAppUseCase<
                 return { message };
             }
 
-            let mobileNumber: string | null = null;
-            if (
-                channels.includes(EnumNotificationChannel.sms) &&
-                context.verificationId !== null
-            ) {
-                mobileNumber =
-                    await this.userVerificationService.getOneActiveMobileRecipient(
-                        context.verificationId
-                    );
+            let mobileNumbers: string[] = [];
+            if (channels.includes(EnumNotificationChannel.sms)) {
+                if (context.verificationId !== null) {
+                    const mobileNumber =
+                        await this.userVerificationService.getOneActiveMobileRecipient(
+                            context.verificationId
+                        );
+                    mobileNumbers = mobileNumber === null ? [] : [mobileNumber];
+                } else {
+                    mobileNumbers =
+                        await this.userMobileNumberService.getListVerifiedDialableByUser(
+                            context.userId
+                        );
+                }
             }
 
             recipient = this.notificationService.toRecipientRecord(
                 user,
                 tokens,
-                mobileNumber,
+                mobileNumbers,
                 channels
             );
         }

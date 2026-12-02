@@ -146,26 +146,22 @@ export class NotificationService {
         return this.listMutedInAppTypes(settings);
     }
 
-    /** The recipient record with the address, each distinct token, and the mobile number, when one is given, encrypted against the user id. */
+    /** The recipient record with the address, each distinct token, and each distinct mobile number encrypted against the user id. */
     toRecipientRecord(
         user: IUserRecipient,
         tokens: string[],
-        mobileNumber: string | null,
+        mobileNumbers: string[],
         channels: EnumNotificationChannel[]
     ): INotificationRecipientRecord {
         const snapshot = this.notificationUtil.sealSnapshot(user, tokens);
-        let encryptedMobileNumber: string | null = null;
-        if (mobileNumber !== null) {
-            encryptedMobileNumber = this.notificationUtil.encryptPayload(
-                mobileNumber,
-                user.id
-            );
-        }
+        const encryptedMobileNumbers = [...new Set(mobileNumbers)].map(number =>
+            this.notificationUtil.encryptPayload(number, user.id)
+        );
 
         return {
             userId: user.id,
             ...snapshot,
-            encryptedMobileNumber,
+            encryptedMobileNumbers,
             channels,
         };
     }
@@ -174,11 +170,15 @@ export class NotificationService {
     toSnapshotRecipientRecord(
         kind: EnumNotificationKind,
         userId: string,
-        snapshot: INotificationSnapshot
+        snapshot: INotificationSnapshot,
+        mobileNumbers: string[]
     ): INotificationRecipientRecord {
         const channels = this.notificationUtil.resolveChannels(kind, []);
+        const encryptedMobileNumbers = [...new Set(mobileNumbers)].map(number =>
+            this.notificationUtil.encryptPayload(number, userId)
+        );
 
-        return { userId, ...snapshot, encryptedMobileNumber: null, channels };
+        return { userId, ...snapshot, encryptedMobileNumbers, channels };
     }
 
     /** Creates the notification on the caller's transaction, with no existence read when `isFresh` and skipping a row already created when not, and adds its channel rows: email when the channels hold it, push when they hold it and the recipient has tokens, sms when they hold it and the recipient has a number. */
@@ -195,7 +195,7 @@ export class NotificationService {
             username,
             channels,
             encryptedTokens,
-            encryptedMobileNumber,
+            encryptedMobileNumbers,
         } = recipient;
         const metadata = this.notificationUtil.toMetadata(
             kind,
@@ -245,14 +245,14 @@ export class NotificationService {
 
         if (
             channels.includes(EnumNotificationChannel.sms) &&
-            encryptedMobileNumber !== null
+            encryptedMobileNumbers.length > 0
         ) {
             const effect = this.notificationSmsQueue.sendEffect(
                 kind,
                 notificationId,
                 context,
                 recipient,
-                encryptedMobileNumber
+                encryptedMobileNumbers
             );
             effects.push(effect);
         }

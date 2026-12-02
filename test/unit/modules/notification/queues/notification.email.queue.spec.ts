@@ -102,7 +102,7 @@ describe('NotificationEmailQueue', () => {
                 username: 'invitee',
                 encryptedEmail: 'encrypted-email',
                 encryptedTokens: ['encrypted-token'],
-                encryptedMobileNumber: null,
+                encryptedMobileNumbers: [],
                 channels: [EnumNotificationChannel.email],
             };
 

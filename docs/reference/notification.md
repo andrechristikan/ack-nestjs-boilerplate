@@ -59,7 +59,7 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 | --- | --- | --- |
 | `email` | SES, through the `notificationEmail` queue | `processedAt` before the send, `sentAt` after it |
 | `push` | Firebase, through the `notificationPush` queue | `processedAt` before the first send, `sentAt` once no token awaits a retry. `failureTokenCount` stores the number of tokens Firebase rejected as invalid; the email and sms stamps write 0 |
-| `sms` | A stub adapter with no provider, through the `notificationSms` queue: it logs the kind and the masked number and sends nothing | `processedAt` before the adapter call, `sentAt` after it, as for email |
+| `sms` | AWS SNS, through the `notificationSms` queue | `processedAt` before the first publish, `sentAt` after every recipient succeeds. With SNS unset, neither stamp is written |
 | `inApp` | The in-app list of the user | Both stamped at creation |
 | `silent` | No external delivery: the record only | Both stamped at creation |
 
@@ -81,10 +81,10 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 | `changePassword` | `securityAlert` | `critical` | email | silent, inApp | no |
 | `forgotPassword` | `securityAlert` | `critical` | email, push | silent, inApp | no |
 | `resetPassword` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
-| `resetMfaByAdmin` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
+| `resetMfaByAdmin` | `securityAlert` | `critical` | email, push, sms | silent, inApp | yes |
 | `changeMfa` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
 | `loginLocked` | `securityAlert` | `critical` | email | silent, inApp | yes |
-| `newDeviceLogin` | `securityAlert` | `critical` | email, push | silent, inApp | no |
+| `newDeviceLogin` | `securityAlert` | `critical` | email, push, sms | silent, inApp | no |
 | `publishTermPolicy` | `transactional` | `normal` | email | silent, inApp | no |
 | `userAcceptTermPolicy` | `transactional` | `normal` | none | silent, inApp | no |
 | `processResult` | `transactional` | `normal` | email | silent, inApp | no |
@@ -149,7 +149,7 @@ A job carries `{ outboxId }` and the outbox row keeps the payload. Every field n
 
 - `notify` on the `notification` queue: `kind`, `context` (the kind's fields with its secrets sealed, plus `userId`, `proceedBy`, `snapshot`, and `verificationId`), `recipient` (`null` until the use case records it), and `notificationId` (`null` until then).
 - `send` on the `notificationEmail` queue: `kind`, `notificationId`, `userId`, `username`, `encryptedEmail`, `context`, and `completedSteps`.
-- `send` on the `notificationSms` queue: `kind`, `notificationId`, `userId`, `username`, `encryptedMobileNumber`, `context`, and `completedSteps`.
+- `send` on the `notificationSms` queue: `kind`, `notificationId`, `userId`, `username`, `encryptedMobileNumbers`, `context`, and `completedSteps`.
 - `send` on the `notificationPush` queue: `kind`, `notificationId`, `userId`, `username`, `encryptedTokens`, `context`, `completedSteps`, `encryptedPendingTokens`, and `encryptedFailureTokens`.
 - `sendUnregistered` on the `notificationEmail` queue: `encryptedEmail` and `context`, whose `reference` is the invite reference and whose other fields are sealed.
 - `publishTermPolicy` on the `notificationEmail` queue: `data` (`termPolicyId`, `type`, `version`, `recipientCutoffAt`, and `resendNonce`), `batchId`, `proceedBy`, and `recipients`, each with `userId`, `notificationId`, `encryptedEmail`, and `username`.

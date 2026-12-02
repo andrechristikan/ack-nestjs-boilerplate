@@ -44,13 +44,13 @@ flowchart TB
     PU -->|one transaction| DB[("Notification, NotificationDelivery,<br/>channel outbox rows")]
     PU -->|after the commit| CQ["Channel queues<br/>notificationEmail, notificationPush,<br/>notificationSms"]
     CQ --> CP["Channel processors<br/>and send use cases"]
-    CP --> DS["Delivery services<br/>SES, Firebase, SMS stub"]
+    CP --> DS["Delivery services<br/>SES, Firebase, AWS SNS"]
 ```
 
 - A notification is an outbox row added in the transaction of the write that causes it: `NotificationQueue.notify(kind, context)`. A request never sends inline ([Queue][ref-doc-concept-queue-outbox]).
 - `NotificationProcessor` takes the `notify` job from the `notification` queue and hands it, with the outbox row id and the payload, to `NotificationProcessUseCase`.
 - The context holds the subject's ids and the values a template needs. It never holds a plain recipient, address, or token: the three snapshot kinds carry the address and the tokens sealed in `context.snapshot` ([Recipient and snapshot](#recipient-and-snapshot)).
-- Three channels send through a job: email through SES, push through Firebase, and SMS through a stub adapter with no provider wired. The `inApp` and `silent` channels are delivered at creation: they only record a delivery row.
+- Three channels send through a job: email through SES, push through Firebase, and SMS through AWS SNS. The `inApp` and `silent` channels are delivered at creation: they only record a delivery row.
 - `NotificationKindContract` holds one row of data per `EnumNotificationKind`: the type, the `priority`, whether the kind is mandatory, the title and body message paths, the channels, the `queuePriority`, the secret fields, the job key pattern, and the field lists a template, a push text, and a date format read. No service or use case exists per kind.
 - `priority` is the `EnumNotificationPriority` stored on the `Notification` row. `queuePriority` is the BullMQ priority of the kind's jobs ([Queue Reference][ref-doc-reference-queue-priorities]).
 - The channels are two lists. A pending channel is one a job sends (`email`, `push`, `sms`), and a delivered channel is recorded at creation (`inApp`, `silent`).
@@ -65,7 +65,7 @@ flowchart TB
 1. One parallel read loads the active user, the user's notification settings, and the device tokens of the user's non-revoked ownerships that hold a live session.
 2. A missing or inactive user writes no row and sends nothing.
 3. `NotificationUtil.resolveChannels` computes the channels. An empty result writes no row and sends nothing.
-4. A kind whose channels hold `sms` takes the number from the active mobile `Verification` row the producer names in `context.verificationId` (`UserVerificationService.getOneActiveMobileRecipient`). A used or expired row gives none.
+4. `verificationMobileNumber` takes its number from the active mobile `Verification` row named by `context.verificationId`; a used or expired row gives none. A security kind whose channels hold `sms` takes every verified, non-deleted number of the user.
 5. The use case encrypts the address, the tokens, and the number, and records the recipient and the notification id on the outbox row through `OutboxService.replaceData`. A later attempt reuses the recorded recipient and id.
 
 `resolveChannels` starts from the kind's pending channels followed by its delivered channels:
@@ -86,14 +86,14 @@ After the recipient, one transaction creates the `Notification` row and adds the
 
 - The `Notification` row has the id generated and recorded on the outbox row before the transaction (step 5 of [Recipient and snapshot](#recipient-and-snapshot)), so a retry reuses it. It also has the kind's type and priority, the title and body message paths, and `metadata` built from the context fields the kind names plus the username.
 - It has one `NotificationDelivery` row per channel in the resolved list. A delivered channel, `inApp` or `silent`, is stamped with `processedAt` and `sentAt` at creation and needs no job. A pending channel starts with no timestamp. A retry finds the row with its delivery rows already created and skips them (`createIfAbsentInTx`).
-- It adds one outbox row per channel with `addManyInTx`, keyed by `notification.idempotencyKey.stepPattern` (`{process}-{notificationId}`, filled with the channel's send process and the notification id), so one row exists per channel per notification and a retry adds no second row ([Queue][ref-doc-concept-queue-outbox]): email when the channels hold `email`, push when they hold `push` and the recipient has a token, and SMS when they hold `sms` and the recipient has a number.
+- It adds one outbox row per channel with `addManyInTx`, keyed by `notification.idempotencyKey.stepPattern` (`{process}-{notificationId}`, filled with the channel's send process and the notification id), so one row exists per channel per notification and a retry adds no second row ([Queue][ref-doc-concept-queue-outbox]): email when the channels hold `email`, push when they hold `push` and the recipient has a token, and SMS when they hold `sms` and the recipient has at least one number.
 
 A channel use case picks its values from the context by the kind's contract row. `templateFields` name the SES template data, `metadataFields` name the push text properties, and `username` joins both. `dateFields` name the context fields that hold an ISO date. `Notification.metadata` keeps them as ISO, and `NotificationUtil` formats them to RFC 2822 only for text a person reads: the SES template data, the push properties, and the list's title and body properties.
 
 Step state between attempts lives in the outbox row. A channel use case records `completedSteps` through `OutboxService.replaceData` with the whole payload, so a retry skips each completed step: the email job has `sendEmail`, and the push job has `updateProcessAt`, `sendMulticast`, and `updateSentAt`. A missing delivery row on a push step throws `NotificationPushDeliveryNotFoundException`, and a value that fails to open throws `HelperDecryptFailedException`. No retry heals either failure, so both are unrecoverable: the processor base turns them into BullMQ's `UnrecoverableError` and the job fails without a retry.
 
 - `processResult` is the one kind through which an async process tells its admin the outcome. It carries a status, a title, a description, and an optional sealed link, and its template colors the status bar.
-- The SMS adapter is a stub with no provider wired: `NotificationSmsDeliveryService` logs the kind and the number masked to its last three digits and returns.
+- The SMS use case publishes one transactional SNS message per encrypted recipient number. It records `sendSms` only after every publish succeeds, so a retry after a partial provider failure can repeat an earlier successful send. With SNS unset it returns before writing delivery stamps.
 - Every kind lists `inApp` among its delivered channels, so a user lists every notification in the `inApp` channel, the verification, password, security, and term-policy kinds included. A user marks one or all as read, and reads and updates the settings through the shared routes. A list leaves out the types the user muted in `inApp`: a notification recorded before the mute keeps its `inApp` delivery row, because the resolve drops `inApp` for new notifications only, so the list query (rows with an `inApp` delivery whose type is not muted) hides the earlier ones. A secret in a row's metadata is censored.
 
 ## Email channel

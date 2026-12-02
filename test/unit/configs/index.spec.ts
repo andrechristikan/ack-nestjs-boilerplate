@@ -255,6 +255,27 @@ const AwsRows: IEnvKeyRow[] = [
         alternateValue: 'http://localhost:4567',
         derivedPaths: [],
     },
+    {
+        key: 'AWS_SNS_ACCESS_KEY_ID',
+        alternateValue: 'other-sns-key',
+        derivedPaths: [],
+    },
+    {
+        key: 'AWS_SNS_SECRET_ACCESS_KEY',
+        alternateValue: 'other-sns-secret',
+        derivedPaths: [],
+    },
+    { key: 'AWS_SNS_REGION', alternateValue: 'eu-west-1', derivedPaths: [] },
+    {
+        key: 'AWS_SNS_ENDPOINT',
+        alternateValue: 'http://localhost:4568',
+        derivedPaths: [],
+    },
+    {
+        key: 'AWS_SNS_SENDER_ID',
+        alternateValue: 'OTHER',
+        derivedPaths: [],
+    },
 ];
 
 const FirebaseRows: IEnvKeyRow[] = [
@@ -344,6 +365,13 @@ describe('config factories', () => {
             const config = AwsConfig();
 
             expect(config.ses.templateIntervalInMs).toBe(1000);
+        });
+
+        it('holds the SNS client bounds as config literals', () => {
+            const config = AwsConfig();
+
+            expect(config.sns.maxAttempts).toBe(1);
+            expect(config.sns.timeoutInMs).toBe(30000);
         });
     });
 

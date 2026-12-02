@@ -242,7 +242,7 @@ export type INotificationRecipientRecord = {
     username: string;
     encryptedEmail: string;
     encryptedTokens: string[];
-    encryptedMobileNumber: string | null;
+    encryptedMobileNumbers: string[];
     channels: EnumNotificationChannel[];
 };
 
@@ -274,7 +274,7 @@ export interface INotificationSmsSendPayload {
     notificationId: string;
     userId: string;
     username: string;
-    encryptedMobileNumber: string;
+    encryptedMobileNumbers: string[];
     context: INotificationSealedData;
     completedSteps: EnumNotificationStep[];
 }

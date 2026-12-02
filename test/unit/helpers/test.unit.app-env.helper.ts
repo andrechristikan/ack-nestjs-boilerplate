@@ -108,6 +108,12 @@ function buildValidEnv(): Record<string, string> {
         AWS_SES_REGION: 'us-east-1',
         AWS_SES_ENDPOINT: 'http://localhost:4566',
 
+        AWS_SNS_ACCESS_KEY_ID: 'sns-key',
+        AWS_SNS_SECRET_ACCESS_KEY: 'sns-secret',
+        AWS_SNS_REGION: 'us-east-1',
+        AWS_SNS_ENDPOINT: 'http://localhost:4566',
+        AWS_SNS_SENDER_ID: 'ACK',
+
         REDIS_CACHE_URL: 'redis://localhost:6379/0',
         REDIS_QUEUE_URL: 'redis://localhost:6379/1',
 

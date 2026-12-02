@@ -30,7 +30,7 @@ export class NotificationSmsQueue extends QueueBase {
         notificationId: string,
         context: INotificationSealedData,
         { userId, username }: INotificationRecipientRecord,
-        encryptedMobileNumber: string
+        encryptedMobileNumbers: string[]
     ): INotificationSmsSendEffect {
         const { queuePriority } = NotificationKindContract[kind];
         const idempotencyKey = this.notificationUtil.toStepKey(
@@ -46,7 +46,7 @@ export class NotificationSmsQueue extends QueueBase {
                 notificationId,
                 userId,
                 username,
-                encryptedMobileNumber,
+                encryptedMobileNumbers,
                 context,
                 completedSteps: [],
             },

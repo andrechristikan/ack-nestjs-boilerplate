@@ -1,20 +1,20 @@
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { AwsSnsService } from '@common/aws/services/aws.sns.service';
 import { EnumNotificationChannel } from '@generated/prisma-client/client';
 import type { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import { NotificationRepository } from '@modules/notification/repositories/notification.repository';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
 @Injectable()
 export class NotificationSmsDeliveryService {
-    private readonly logger = new Logger(NotificationSmsDeliveryService.name);
-
     constructor(
         private readonly notificationRepository: NotificationRepository,
-        private readonly helperDateService: HelperDateService
+        private readonly helperDateService: HelperDateService,
+        private readonly awsSnsService: AwsSnsService
     ) {}
 
-    private maskNumber(number: string): string {
-        return `•••${number.slice(-3)}`;
+    isInitialized(): boolean {
+        return this.awsSnsService.isInitialized();
     }
 
     async stampProcessed(
@@ -41,16 +41,14 @@ export class NotificationSmsDeliveryService {
         );
     }
 
-    /** Logs the kind and the number masked to its last 3 digits, never the body, and returns: no SMS provider is wired. */
     async send(
-        kind: EnumNotificationKind,
+        _kind: EnumNotificationKind,
         to: string,
-        _body: string
+        body: string
     ): Promise<void> {
-        const masked = this.maskNumber(to);
-        this.logger.log(
-            { kind, to: masked },
-            'SMS delivery has no provider, nothing sent'
-        );
+        await this.awsSnsService.sendSms({
+            phoneNumber: to,
+            message: body,
+        });
     }
 }

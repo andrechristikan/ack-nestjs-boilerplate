@@ -485,6 +485,15 @@ describe('NotificationUtil', () => {
             ).toContain(EnumNotificationChannel.email);
         });
 
+        it.each([
+            EnumNotificationKind.resetMfaByAdmin,
+            EnumNotificationKind.newDeviceLogin,
+        ])('routes %s through sms', kind => {
+            expect(
+                util['resolveChannels'](kind, [securityAlertEmailOff])
+            ).toContain(EnumNotificationChannel.sms);
+        });
+
         it('ignores a disabled row of another type', () => {
             expect(
                 util['resolveChannels'](EnumNotificationKind.workspaceInvite, [

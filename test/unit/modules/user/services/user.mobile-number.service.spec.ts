@@ -128,6 +128,32 @@ describe('UserMobileNumberService', () => {
         });
     });
 
+    describe('getListVerifiedDialableByUser', () => {
+        it('returns every verified number in dialable form', async () => {
+            userMobileNumberRepository.findManyByUser.mockResolvedValue([
+                { ...mobileNumber, phoneCode: '1', isVerified: true },
+                {
+                    ...mobileNumber,
+                    id: 'mobile-unverified',
+                    phoneCode: '44',
+                    number: '2071234567',
+                    isVerified: false,
+                },
+                {
+                    ...mobileNumber,
+                    id: 'mobile-verified-two',
+                    phoneCode: '62',
+                    number: '8123456789',
+                    isVerified: true,
+                },
+            ]);
+
+            await expect(
+                service.getListVerifiedDialableByUser('user-marlin')
+            ).resolves.toEqual(['+15551234', '+628123456789']);
+        });
+    });
+
     describe('existsMobileNumber', () => {
         const input = {
             number: '5551234',

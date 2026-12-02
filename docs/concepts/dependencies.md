@@ -47,7 +47,7 @@ flowchart TB
 ```
 
 - Boot needs MongoDB and both Redis instances. A request needs MongoDB and the cache Redis while the application runs, and a queue Redis outage after boot delays background work only.
-- Six integrations are optional: AWS S3, AWS SES, Firebase, Sentry, Google sign-in, and Apple sign-in.
+- Seven integrations are optional: AWS S3, AWS SES, AWS SNS, Firebase, Sentry, Google sign-in, and Apple sign-in.
 - Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS, Google, and Apple fetches and throws its own unavailable exception.
 - A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
 
@@ -78,13 +78,14 @@ An adapter whose credentials are unset logs one `warn` in `onModuleInit` and sta
 
 - AWS S3 (`AwsS3Service`): provider methods return `null`, `[]`, `false`, or nothing. A route that cannot work without S3 throws `AwsS3NotConfiguredException` (HTTP 501).
 - AWS SES (`AwsSesService`): `send`, `sendBulk`, `getTemplate`, `deleteTemplate`, and `listTemplates` return an empty output, and `upsertTemplate`, `upsertTemplates`, and `deleteTemplates` return nothing. Every flow that sends an email answers `AwsSesNotConfiguredException` (HTTP 501) while SES is unset: sign-up, forgot-password, resend-verification, the reauthentication code, admin user create, password update, import, and export (after its S3 check), admin term-policy email resend, and workspace invite create and resend.
+- AWS SNS (`AwsSnsService`): `sendSms` returns an empty output. SMS jobs complete without stamps while SNS is unset; verification codes and security alerts remain unsent until another notification creates a new job.
 - Firebase (`FirebaseService`): `sendPush` returns `false` and `sendMulticast` returns a failure count equal to the token count and no token lists. The push send step checks `isInitialized()` first and skips the job without a failure or a retry.
 - Google and Apple sign-in: the sign-in route throws `AuthSocialGoogleNotConfiguredException` or `AuthSocialAppleNotConfiguredException` (HTTP 501).
 - Sentry: `src/instrument.ts` initializes Sentry only when `SENTRY_DSN` is set, and `SentryService` calls send nothing without it.
 
 A configured adapter never checks that its provider is reachable at boot. Firebase is the one adapter that parses its credentials at boot: a private key that cannot be normalized or an SDK initialization error fails boot with `FirebasePrivateKeyInvalidException` or `FirebaseInitializationFailedException`. A call to a configured adapter whose provider does not answer throws its kit's unavailable exception:
 
-- S3 and SES: `AwsUnavailableException` (HTTP 503) on any error the client raises unless it is a service exception flagged `$fault: 'client'`, such as a rejected request. A client fault passes through as it came.
+- S3, SES, and SNS: `AwsUnavailableException` (HTTP 503) on any error the client raises unless it is a service exception flagged `$fault: 'client'`, such as a rejected request. A client fault passes through as it came.
 - Firebase: `FirebaseUnavailableException` (HTTP 503) when the send of every chunk rejects. A partial rejection returns that chunk's tokens for a retry.
 
 SES allows one template API request per second per account and Region, and the limit is not adjustable. `upsertTemplates` and `deleteTemplates` send their requests in turn and wait `aws.ses.templateIntervalInMs` before every request but the first, the `CreateTemplate` that follows an `UpdateTemplate` finding no template included. `upsertTemplate` and `deleteTemplate` send one request with no wait.

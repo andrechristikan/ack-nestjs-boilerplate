@@ -36,11 +36,14 @@ import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
+import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 
 describe('NotificationProcessUseCase', () => {
     const userService: MockProxy<UserService> = mock<UserService>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
+    const userMobileNumberService: MockProxy<UserMobileNumberService> =
+        mock<UserMobileNumberService>();
     const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
@@ -75,7 +78,7 @@ describe('NotificationProcessUseCase', () => {
         username: 'invitee',
         encryptedEmail: 'encrypted-email',
         encryptedTokens: ['encrypted-token'],
-        encryptedMobileNumber: null,
+        encryptedMobileNumbers: [],
         channels: [
             EnumNotificationChannel.email,
             EnumNotificationChannel.push,
@@ -131,6 +134,9 @@ describe('NotificationProcessUseCase', () => {
     };
 
     beforeEach(async () => {
+        userMobileNumberService.getListVerifiedDialableByUser.mockResolvedValue(
+            []
+        );
         messageService.setMessage.mockImplementation((path: string) => path);
         databaseService.withTransaction.mockImplementation(async fn => fn(tx));
         const module = await Test.createTestingModule({
@@ -140,6 +146,10 @@ describe('NotificationProcessUseCase', () => {
                 {
                     provide: UserVerificationService,
                     useValue: userVerificationService,
+                },
+                {
+                    provide: UserMobileNumberService,
+                    useValue: userMobileNumberService,
                 },
                 { provide: DeviceService, useValue: deviceService },
                 { provide: NotificationService, useValue: notificationService },
@@ -180,7 +190,7 @@ describe('NotificationProcessUseCase', () => {
             expect(notificationService.toRecipientRecord).toHaveBeenCalledWith(
                 user,
                 ['token'],
-                null,
+                [],
                 recipient.channels
             );
             expect(
@@ -243,7 +253,7 @@ describe('NotificationProcessUseCase', () => {
                 );
                 const smsRecipient: INotificationRecipientRecord = {
                     ...recipient,
-                    encryptedMobileNumber: 'encrypted-number',
+                    encryptedMobileNumbers: ['encrypted-number'],
                     channels: smsChannels,
                 };
                 notificationService.toRecipientRecord.mockReturnValue(
@@ -257,7 +267,12 @@ describe('NotificationProcessUseCase', () => {
                 ).toHaveBeenCalledWith('verification-id');
                 expect(
                     notificationService.toRecipientRecord
-                ).toHaveBeenCalledWith(user, [], '+6281234567890', smsChannels);
+                ).toHaveBeenCalledWith(
+                    user,
+                    [],
+                    ['+6281234567890'],
+                    smsChannels
+                );
                 expect(outboxService.replaceData).toHaveBeenCalledWith(
                     'outbox-id',
                     {
@@ -285,7 +300,7 @@ describe('NotificationProcessUseCase', () => {
 
                 expect(
                     notificationService.toRecipientRecord
-                ).toHaveBeenCalledWith(user, [], null, smsChannels);
+                ).toHaveBeenCalledWith(user, [], [], smsChannels);
             });
 
             it('reads no number and passes a null number when the context holds no verificationId', async () => {
@@ -299,7 +314,36 @@ describe('NotificationProcessUseCase', () => {
                 ).not.toHaveBeenCalled();
                 expect(
                     notificationService.toRecipientRecord
-                ).toHaveBeenCalledWith(user, [], null, smsChannels);
+                ).toHaveBeenCalledWith(user, [], [], smsChannels);
+            });
+
+            it('passes every verified user number for a security sms', async () => {
+                userMobileNumberService.getListVerifiedDialableByUser.mockResolvedValue(
+                    ['+15550100', '+6281234567890']
+                );
+
+                await useCase.execute('outbox-id', {
+                    ...data,
+                    kind: EnumNotificationKind.newDeviceLogin,
+                });
+
+                expect(
+                    userMobileNumberService.getListVerifiedDialableByUser
+                ).toHaveBeenCalledWith('user-id');
+                expect(
+                    notificationService.toRecipientRecord
+                ).toHaveBeenCalledWith(
+                    user,
+                    [],
+                    ['+15550100', '+6281234567890'],
+                    [
+                        EnumNotificationChannel.email,
+                        EnumNotificationChannel.push,
+                        EnumNotificationChannel.sms,
+                        EnumNotificationChannel.silent,
+                        EnumNotificationChannel.inApp,
+                    ]
+                );
             });
 
             it('reads no number on a later attempt', async () => {
@@ -346,7 +390,8 @@ describe('NotificationProcessUseCase', () => {
             ).toHaveBeenCalledWith(
                 EnumNotificationKind.resetPassword,
                 'user-id',
-                snapshot
+                snapshot,
+                []
             );
             expect(userService.getOneActive).not.toHaveBeenCalled();
             expect(deviceService.getNotificationTokens).not.toHaveBeenCalled();
@@ -372,6 +417,41 @@ describe('NotificationProcessUseCase', () => {
             expect(result).toEqual({
                 message: 'notification.queue.notify',
             });
+        });
+
+        it('adds every verified user number to a mandatory snapshot sms', async () => {
+            const snapshot: INotificationSnapshot = {
+                username: 'invitee',
+                encryptedEmail: 'encrypted-email',
+                encryptedTokens: ['encrypted-token'],
+            };
+            userMobileNumberService.getListVerifiedDialableByUser.mockResolvedValue(
+                ['+15550100', '+6281234567890']
+            );
+            notificationService.toSnapshotRecipientRecord.mockReturnValue(
+                recipient
+            );
+
+            await useCase.execute('outbox-id', {
+                kind: EnumNotificationKind.resetMfaByAdmin,
+                context: {
+                    userId: 'user-id',
+                    proceedBy: 'actor-id',
+                    snapshot,
+                    verificationId: null,
+                },
+                recipient: null,
+                notificationId: null,
+            });
+
+            expect(
+                notificationService.toSnapshotRecipientRecord
+            ).toHaveBeenCalledWith(
+                EnumNotificationKind.resetMfaByAdmin,
+                'user-id',
+                snapshot,
+                ['+15550100', '+6281234567890']
+            );
         });
 
         it('reuses the recorded recipient and notification id on a later attempt', async () => {

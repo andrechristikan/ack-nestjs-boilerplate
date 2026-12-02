@@ -12,10 +12,12 @@ import { EnumNotificationChannel } from '@generated/prisma-client/client';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import { NotificationRepository } from '@modules/notification/repositories/notification.repository';
 import { NotificationSmsDeliveryService } from '@modules/notification/services/notification.sms.delivery.service';
+import { AwsSnsService } from '@common/aws/services/aws.sns.service';
 
 describe('NotificationSmsDeliveryService', () => {
     const notificationRepository: MockProxy<NotificationRepository> =
         mock<NotificationRepository>();
+    const awsSnsService: MockProxy<AwsSnsService> = mock<AwsSnsService>();
     let service: NotificationSmsDeliveryService;
 
     const stampedAt = new Date('2026-03-01T00:00:00.000Z');
@@ -37,6 +39,7 @@ describe('NotificationSmsDeliveryService', () => {
                     provide: NotificationRepository,
                     useValue: notificationRepository,
                 },
+                { provide: AwsSnsService, useValue: awsSnsService },
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -47,8 +50,19 @@ describe('NotificationSmsDeliveryService', () => {
         service = module.get(NotificationSmsDeliveryService);
     });
 
+    describe('isInitialized', () => {
+        it.each([true, false])(
+            'returns the SNS initialized state %s',
+            initialized => {
+                awsSnsService.isInitialized.mockReturnValue(initialized);
+
+                expect(service.isInitialized()).toBe(initialized);
+            }
+        );
+    });
+
     describe('send', () => {
-        it('logs the kind and the number masked to its last 3 digits, and neither the code nor the body', async () => {
+        it('publishes the message through SNS without logging its body or number', async () => {
             const log = vi.spyOn(Logger.prototype, 'log');
 
             await service.send(
@@ -57,14 +71,11 @@ describe('NotificationSmsDeliveryService', () => {
                 'Your code is 482913, reference VRF-abc'
             );
 
-            expect(log).toHaveBeenCalledTimes(1);
-            expect(log).toHaveBeenCalledWith(
-                {
-                    kind: EnumNotificationKind.verificationMobileNumber,
-                    to: '•••789',
-                },
-                expect.not.stringContaining('482913')
-            );
+            expect(awsSnsService.sendSms).toHaveBeenCalledWith({
+                phoneNumber: '+6281234567789',
+                message: 'Your code is 482913, reference VRF-abc',
+            });
+            expect(log).not.toHaveBeenCalled();
         });
     });
 

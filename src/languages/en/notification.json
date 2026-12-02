@@ -99,7 +99,9 @@
         }
     },
     "sms": {
-        "verificationMobileNumber": "Your verification code is {otp}. Reference {reference}. It expires in {expiredInMinutes} minutes."
+        "verificationMobileNumber": "Your verification code is {otp}. Reference {reference}. It expires in {expiredInMinutes} minutes.",
+        "resetMfaByAdmin": "Security alert: an administrator reset multi-factor authentication on your account. If you did not expect this, contact support.",
+        "newDeviceLogin": "Security alert: a new device signed in to your account. If this was not you, change your password now."
     },
     "loginLockedMethod": {
         "password": "Password",
@@ -154,6 +156,8 @@
         "sms": {
             "send": "SMS notification {process} sent.",
             "error": {
+                "snsNotInitialized": "SMS not sent: AWS SNS is not configured.",
+                "verificationInactive": "SMS not sent: the mobile verification is no longer active.",
                 "unknownProcess": "No {process} job handler exists."
             }
         }

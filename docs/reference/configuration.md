@@ -244,6 +244,13 @@ Config file: `src/configs/aws.config.ts`, interface `IConfigAws`.
 | `aws.ses.maxAttempts` | `number` | `1` |  |
 | `aws.ses.timeoutInMs` | `number` | `30s` |  |
 | `aws.ses.templateIntervalInMs` | `number` | `1s` |  |
+| `aws.sns.accessKeyId` | `string \| null` |  | `AWS_SNS_ACCESS_KEY_ID` |
+| `aws.sns.secretAccessKey` | `string \| null` |  | `AWS_SNS_SECRET_ACCESS_KEY` |
+| `aws.sns.region` | `string \| null` |  | `AWS_SNS_REGION` |
+| `aws.sns.endpoint` | `string \| null` |  | `AWS_SNS_ENDPOINT` |
+| `aws.sns.senderId` | `string \| null` |  | `AWS_SNS_SENDER_ID` |
+| `aws.sns.maxAttempts` | `number` | `1` |  |
+| `aws.sns.timeoutInMs` | `number` | `30s` |  |
 
 ### cache
 
@@ -692,6 +699,7 @@ Each optional integration turns on from the variables in the second column, and 
 | --- | --- | --- |
 | AWS S3 | `AWS_S3_ACCESS_KEY_ID` or `AWS_S3_SECRET_ACCESS_KEY` | `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_REGION`, `AWS_S3_PUBLIC_BUCKET`, `AWS_S3_PRIVATE_BUCKET` |
 | AWS SES | `AWS_SES_ACCESS_KEY_ID` or `AWS_SES_SECRET_ACCESS_KEY` | `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_REGION`, `EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS` |
+| AWS SNS | `AWS_SNS_ACCESS_KEY_ID` or `AWS_SNS_SECRET_ACCESS_KEY` | `AWS_SNS_ACCESS_KEY_ID`, `AWS_SNS_SECRET_ACCESS_KEY`, `AWS_SNS_REGION` |
 | Firebase | any `FIREBASE_*` key | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL_ADDRESS`, `FIREBASE_PRIVATE_KEY` |
 | Google sign-in | `AUTH_SOCIAL_GOOGLE_CLIENT_ID` | nothing else |
 | Apple sign-in | `AUTH_SOCIAL_APPLE_CLIENT_IDS` | nothing else |

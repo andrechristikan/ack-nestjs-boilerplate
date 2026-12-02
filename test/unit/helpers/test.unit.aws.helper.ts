@@ -5,6 +5,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
 import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { AwsSesService } from '@common/aws/services/aws.ses.service';
+import { AwsSnsService } from '@common/aws/services/aws.sns.service';
 import { FileService } from '@common/file/services/file.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -73,6 +74,15 @@ export async function createInitializedAwsSesService(
     service.onModuleInit();
 
     return service;
+}
+
+export function createAwsSnsService(
+    configValues: Record<string, unknown>,
+    overrides: Record<string, unknown> = {}
+): AwsSnsService {
+    return new AwsSnsService(
+        buildConfigService({ ...configValues, ...overrides })
+    );
 }
 
 export async function expectAwsS3KeyInvalid(

@@ -437,10 +437,15 @@ SES identity and templates:
 - `AWS_SES_IDENTITY_ARN` is optional. When set, every send passes it as `SourceArn`. `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` are the sender addresses.
 - `pnpm migration templateEmailNotification --type seed` upserts every Handlebars template in SES, so it syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none. It skips with a warning when SES is unset.
 
+SNS SMS:
+
+- `AWS_SNS_ACCESS_KEY_ID`, `AWS_SNS_SECRET_ACCESS_KEY`, and `AWS_SNS_REGION` enable transactional SMS. `AWS_SNS_SENDER_ID` is optional and is sent only when set; `AWS_SNS_ENDPOINT` supports a compatible local endpoint.
+
 IAM permissions follow the calls the application makes:
 
 - S3: `GetObject`, `PutObject`, `DeleteObject`, `DeleteObjects`, `CopyObject`, `ListObjectsV2`, `HeadObject`, `HeadBucket`, and the multipart actions, on both buckets. The `awsS3Config` seed also calls `PutPublicAccessBlock`, `PutBucketOwnershipControls`, `PutBucketPolicy`, `DeleteBucketPolicy`, `PutBucketCors`, and `PutBucketLifecycleConfiguration`.
 - SES: `CreateTemplate`, `UpdateTemplate`, `DeleteTemplate`, `GetTemplate`, `ListTemplates`, `SendTemplatedEmail`, `SendBulkTemplatedEmail`, and `GetSendQuota`, which the health check calls.
+- SNS: `Publish` for SMS delivery and `GetSMSAttributes` for connection checks.
 
 ## Observability
 

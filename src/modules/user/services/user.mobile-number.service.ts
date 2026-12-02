@@ -43,6 +43,15 @@ export class UserMobileNumberService {
         return this.userMobileNumberRepository.findManyByUser(userId);
     }
 
+    async getListVerifiedDialableByUser(userId: string): Promise<string[]> {
+        const mobileNumbers =
+            await this.userMobileNumberRepository.findManyByUser(userId);
+
+        return mobileNumbers
+            .filter(({ isVerified }) => isVerified)
+            .map(mobileNumber => this.toDialableNumber(mobileNumber));
+    }
+
     async existsMobileNumber(
         userId: string,
         input: IUserMobileNumberInput,

@@ -126,6 +126,11 @@ describe('AppEnvSchema', () => {
                 AWS_SES_IDENTITY_ARN: null,
                 AWS_SES_REGION: null,
                 AWS_SES_ENDPOINT: null,
+                AWS_SNS_ACCESS_KEY_ID: null,
+                AWS_SNS_SECRET_ACCESS_KEY: null,
+                AWS_SNS_REGION: null,
+                AWS_SNS_ENDPOINT: null,
+                AWS_SNS_SENDER_ID: null,
                 SENTRY_DSN: null,
                 FIREBASE_PROJECT_ID: null,
                 FIREBASE_CLIENT_EMAIL_ADDRESS: null,
@@ -477,6 +482,11 @@ describe('AppEnvSchema', () => {
             'AWS_SES_IDENTITY_ARN',
             'AWS_SES_REGION',
             'AWS_SES_ENDPOINT',
+            'AWS_SNS_ACCESS_KEY_ID',
+            'AWS_SNS_SECRET_ACCESS_KEY',
+            'AWS_SNS_REGION',
+            'AWS_SNS_ENDPOINT',
+            'AWS_SNS_SENDER_ID',
             'SENTRY_DSN',
             'FIREBASE_PROJECT_ID',
             'FIREBASE_CLIENT_EMAIL_ADDRESS',
@@ -779,6 +789,80 @@ describe('AppEnvSchema', () => {
                 ...validEnv,
                 AWS_SES_REGION: 'ap-southeast-1',
                 EMAIL_NO_REPLY_ADDRESS: 'noreply@mail.com',
+            });
+
+            expect(result.success).toBe(true);
+        });
+    });
+
+    describe('AWS SNS refinement', () => {
+        const snsComplete = {
+            AWS_SNS_ACCESS_KEY_ID: 'sns-key',
+            AWS_SNS_SECRET_ACCESS_KEY: 'sns-secret',
+            AWS_SNS_REGION: 'ap-southeast-1',
+        };
+        const snsRequired = Object.keys(snsComplete);
+
+        it('accepts a complete SNS set without the endpoint or sender id', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                ...snsComplete,
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        it('accepts a complete SNS set carrying the endpoint and sender id', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                ...snsComplete,
+                AWS_SNS_ENDPOINT: 'http://localhost:4566',
+                AWS_SNS_SENDER_ID: 'ACK',
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        for (const trigger of [
+            'AWS_SNS_ACCESS_KEY_ID',
+            'AWS_SNS_SECRET_ACCESS_KEY',
+        ]) {
+            it(`requires every other SNS field when only ${trigger} is set`, () => {
+                const result = AppEnvSchema.safeParse({
+                    ...validEnv,
+                    [trigger]: 'value',
+                });
+
+                const expected = [];
+                for (const key of omitKey(snsRequired, trigger)) {
+                    expected.push(
+                        expect.objectContaining({ code: 'custom', path: [key] })
+                    );
+                }
+
+                expect(result.error?.issues).toEqual(expected);
+            });
+        }
+
+        for (const field of snsRequired) {
+            it(`requires ${field} once SNS is triggered`, () => {
+                const result = AppEnvSchema.safeParse({
+                    ...validEnv,
+                    ...snsComplete,
+                    [field]: '',
+                });
+
+                expect(result.error?.issues).toEqual([
+                    expect.objectContaining({ code: 'custom', path: [field] }),
+                ]);
+            });
+        }
+
+        it('does not trigger on an empty key and secret', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AWS_SNS_ACCESS_KEY_ID: '',
+                AWS_SNS_SECRET_ACCESS_KEY: '',
             });
 
             expect(result.success).toBe(true);
