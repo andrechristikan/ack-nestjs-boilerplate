@@ -179,6 +179,15 @@ Rule: `concurrency.md`, Together and alone.
 
 - Every independent call in one `Promise.all`: a refused request would still run the S3 reads to save a millisecond on the accepted one.
 
+### Calls under a provider rate limit run in turn in the kit service holding the client
+
+Rule: `concurrency.md`, Sequential by design.
+
+- Raising `aws.ses.maxAttempts`: the SDK backoff (500 ms × 2^i) is too short to spread 21 calls at one per second, so a probe made 61 attempts and 2 succeeded, and a retry of a timed-out `SendTemplatedEmail` risks a double send.
+- Calls in turn with no pause: 18 of 21 still throttled.
+- A pause in the caller's loop: the pause then lives in two places, and every caller repeats it.
+- The caller's `Promise.all` with a queue the adapter keeps in process memory: more code in the kit for one seed, and state held in one process.
+
 ## Cache and Redis
 
 ### The cache and BullMQ run on separate Redis instances

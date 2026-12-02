@@ -37,15 +37,16 @@ const [role, email] = await Promise.all([readRole, readEmail, gateCountry]);
 
 ## Sequential by design
 
-A sequential `await` whose dependency is visible in the code carries no comment: the call takes an earlier result, or it acts on the subject an earlier step changed (the same container, app, client, or loop iteration, as in a poll on its own probe). Sequential awaits on different subjects whose order matters occur only in these cases, each named in the method's `// Sequential by design: <case>` line:
+A sequential `await` whose dependency is visible in the code carries no comment: the call takes an earlier result, or it acts on the subject an earlier step changed (the same container, app, client, or loop iteration, as in a poll on its own probe). Sequential awaits on different subjects whose order matters occur only in these cases:
 
 - a credential proof, awaited alone;
 - a statement whose failure is the answer, awaited before an unrelated write;
 - a cheap check before the expensive or external work it guards;
 - a write after its checks;
 - side effects whose order is part of the contract (a reset before a boot, seeds that read rows an earlier seed wrote);
-- a fan-out over an unbounded collection: bounded chunks in turn, each concurrent; the size is a config key (`injectable.md`, Config).
+- a fan-out over an unbounded collection: bounded chunks in turn, each concurrent; the size is a config key (`injectable.md`, Config);
+- a provider rate limit: the kit service holding the client takes the whole collection in one method and sends its requests in turn, a pause before each but the first; the caller holds no loop or pause; the pause is a config key (`injectable.md`, Config).
 
-A method carries at most one `// Sequential by design: <case>` line, above its first ordered `await`, naming every case the method has (`cheap check before the external work it guards; write after its checks`); the later `await`s of the same method, a loop body included, carry none.
+A method with one of these cases carries one `// Sequential by design: <case>` line, above its first ordered `await`, naming every case the method has (`cheap check before the external work it guards; write after its checks`, `provider rate limit`); the later `await`s of the same method, a loop body included, carry none.
 
 `.catch()` belongs only to the `.catch(bootstrapFailed)` in `src/main.ts` and `src/migration.ts` and to a promise never awaited.
