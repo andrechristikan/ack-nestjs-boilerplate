@@ -339,6 +339,12 @@ describe('config factories', () => {
             expect(config.ses.maxAttempts).toBe(1);
             expect(config.ses.timeoutInMs).toBe(30000);
         });
+
+        it('holds the SES template pacing as a config literal', () => {
+            const config = AwsConfig();
+
+            expect(config.ses.templateIntervalInMs).toBe(1000);
+        });
     });
 
     describe('message', () => {

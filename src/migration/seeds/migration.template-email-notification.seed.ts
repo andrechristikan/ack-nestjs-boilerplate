@@ -132,10 +132,8 @@ export class MigrationTemplateEmailNotificationSeed
         }
 
         try {
-            await Promise.all(
-                templates.map(({ kind }) =>
-                    this.notificationTemplateService.emailUpsert(kind)
-                )
+            await this.notificationTemplateService.emailUpsertAll(
+                templates.map(({ kind }) => kind)
             );
         } catch (error: unknown) {
             throw new AppUnknownException(
@@ -162,70 +160,28 @@ export class MigrationTemplateEmailNotificationSeed
         }
 
         try {
-            await Promise.all([
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.changePassword
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.welcomeSocial
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.welcomeByAdmin
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.verifiedEmail
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.forgotPassword
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.verifiedMobileNumber
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.temporaryPasswordByAdmin
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.verificationEmail
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.welcome
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.resetMfaByAdmin
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.newDeviceLogin
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.changeMfa
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.loginLocked
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.publishTermPolicy
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.processResult
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.resetPassword
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.workspaceInvite
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.workspaceJoinRequest
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.workspaceJoinAccepted
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.workspaceJoinRejected
-                ),
-                this.notificationTemplateService.emailDelete(
-                    EnumNotificationKind.reauthenticationOtp
-                ),
+            await this.notificationTemplateService.emailDeleteAll([
+                EnumNotificationKind.changePassword,
+                EnumNotificationKind.welcomeSocial,
+                EnumNotificationKind.welcomeByAdmin,
+                EnumNotificationKind.verifiedEmail,
+                EnumNotificationKind.forgotPassword,
+                EnumNotificationKind.verifiedMobileNumber,
+                EnumNotificationKind.temporaryPasswordByAdmin,
+                EnumNotificationKind.verificationEmail,
+                EnumNotificationKind.welcome,
+                EnumNotificationKind.resetMfaByAdmin,
+                EnumNotificationKind.newDeviceLogin,
+                EnumNotificationKind.changeMfa,
+                EnumNotificationKind.loginLocked,
+                EnumNotificationKind.publishTermPolicy,
+                EnumNotificationKind.processResult,
+                EnumNotificationKind.resetPassword,
+                EnumNotificationKind.workspaceInvite,
+                EnumNotificationKind.workspaceJoinRequest,
+                EnumNotificationKind.workspaceJoinAccepted,
+                EnumNotificationKind.workspaceJoinRejected,
+                EnumNotificationKind.reauthenticationOtp,
             ]);
         } catch (error: unknown) {
             throw new AppUnknownException(

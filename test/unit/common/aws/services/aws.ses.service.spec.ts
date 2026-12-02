@@ -1,5 +1,7 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
     CreateTemplateCommand,
+    DeleteTemplateCommand,
     MessageRejected,
     SESClient,
     SESServiceException,
@@ -25,6 +27,8 @@ vi.mock('@aws-sdk/client-ses', async importOriginal => {
     return { ...actual, SESClient: vi.fn() };
 });
 
+vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
+
 describe('AwsSesService', () => {
     const send = vi.fn();
 
@@ -36,6 +40,7 @@ describe('AwsSesService', () => {
         'aws.ses.endpoint': null,
         'aws.ses.maxAttempts': 1,
         'aws.ses.timeoutInMs': 30000,
+        'aws.ses.templateIntervalInMs': 1000,
     };
 
     const messageRejectedError = new MessageRejected({
@@ -330,6 +335,7 @@ describe('AwsSesService', () => {
                 service.upsertTemplate(template)
             ).resolves.toBeUndefined();
 
+            expect(sleep).not.toHaveBeenCalled();
             expect(send).toHaveBeenCalledTimes(1);
             expect(send).toHaveBeenCalledWith(
                 expect.any(UpdateTemplateCommand)
@@ -342,7 +348,7 @@ describe('AwsSesService', () => {
             );
         });
 
-        it('sends the create with the same template when the update finds no template', async () => {
+        it('sends the create with the same template and no pause when the update finds no template', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
@@ -354,6 +360,7 @@ describe('AwsSesService', () => {
                 service.upsertTemplate(template)
             ).resolves.toBeUndefined();
 
+            expect(sleep).not.toHaveBeenCalled();
             expect(send).toHaveBeenCalledTimes(2);
             expect(send).toHaveBeenNthCalledWith(
                 1,
@@ -402,6 +409,154 @@ describe('AwsSesService', () => {
         });
     });
 
+    describe('upsertTemplates', () => {
+        const welcome: IAwsSesTemplate = {
+            name: 'welcome',
+            subject: 'Welcome',
+            htmlBody: '<p>Welcome</p>',
+            plainTextBody: 'Welcome',
+        };
+        const goodbye: IAwsSesTemplate = {
+            name: 'goodbye',
+            subject: 'Goodbye',
+            htmlBody: '<p>Goodbye</p>',
+            plainTextBody: 'Goodbye',
+        };
+        const templateMissingError = new TemplateDoesNotExistException({
+            $metadata: {},
+            message: 'Template does not exist',
+        });
+
+        it('sends nothing when not initialized', async () => {
+            const service = await createAwsSesService(configValues, {});
+
+            await expect(
+                service.upsertTemplates([welcome, goodbye])
+            ).resolves.toBeUndefined();
+            expect(send).not.toHaveBeenCalled();
+            expect(sleep).not.toHaveBeenCalled();
+        });
+
+        it('throws before any send when a template has no body', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+
+            await expect(
+                service.upsertTemplates([
+                    welcome,
+                    { name: 'goodbye', subject: 'Goodbye' },
+                ])
+            ).rejects.toMatchObject({
+                module: 'aws',
+                statusCode: EnumAwsStatusCodeError.sesTemplateBodyRequired,
+            });
+            expect(send).not.toHaveBeenCalled();
+        });
+
+        it('sends in turn and pauses templateIntervalInMs before every request but the first', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            const order: string[] = [];
+            send.mockImplementation((command: unknown) => {
+                if (command instanceof UpdateTemplateCommand) {
+                    const templateName = command.input.Template?.TemplateName;
+                    order.push(`update:${templateName}`);
+
+                    return templateName === 'welcome'
+                        ? Promise.reject(templateMissingError)
+                        : Promise.resolve({ $metadata: {} });
+                }
+
+                order.push('create');
+
+                return Promise.resolve({ $metadata: {} });
+            });
+            vi.mocked(sleep).mockImplementation(() => {
+                order.push('sleep');
+
+                return Promise.resolve(undefined);
+            });
+
+            await expect(
+                service.upsertTemplates([welcome, goodbye])
+            ).resolves.toBeUndefined();
+
+            expect(order).toEqual([
+                'update:welcome',
+                'sleep',
+                'create',
+                'sleep',
+                'update:goodbye',
+            ]);
+            expect(sleep).toHaveBeenCalledTimes(2);
+            expect(sleep).toHaveBeenNthCalledWith(1, 1000);
+            expect(sleep).toHaveBeenNthCalledWith(2, 1000);
+        });
+
+        it('sends the create with the same template when the update finds no template', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(templateMissingError);
+            send.mockResolvedValueOnce({ $metadata: {} });
+
+            await service.upsertTemplates([welcome]);
+
+            expect(sleep).toHaveBeenCalledTimes(1);
+            expect(send).toHaveBeenNthCalledWith(
+                2,
+                expect.any(CreateTemplateCommand)
+            );
+            expect(send).toHaveBeenNthCalledWith(
+                2,
+                expect.objectContaining({
+                    input: {
+                        Template: {
+                            TemplateName: 'welcome',
+                            SubjectPart: 'Welcome',
+                            HtmlPart: '<p>Welcome</p>',
+                            TextPart: 'Welcome',
+                        },
+                    },
+                })
+            );
+        });
+
+        it('rejects and sends no further template when an update fails for another reason', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(messageRejectedError);
+
+            await expect(
+                service.upsertTemplates([welcome, goodbye])
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: messageRejectedError,
+            });
+            expect(send).toHaveBeenCalledTimes(1);
+        });
+
+        it('rejects with the unavailable exception when an update hits a server fault', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(serverFaultError);
+
+            await expect(
+                service.upsertTemplates([welcome, goodbye])
+            ).rejects.toBeInstanceOf(AwsUnavailableException);
+            expect(send).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe('deleteTemplate', () => {
         it('returns an empty result when not initialized', async () => {
             const service = await createAwsSesService(configValues, {});
@@ -421,6 +576,71 @@ describe('AwsSesService', () => {
             await expect(
                 service.deleteTemplate({ name: 'welcome' })
             ).resolves.toEqual({ $metadata: {} });
+            expect(sleep).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('deleteTemplates', () => {
+        it('sends nothing when not initialized', async () => {
+            const service = await createAwsSesService(configValues, {});
+
+            await expect(
+                service.deleteTemplates([{ name: 'welcome' }])
+            ).resolves.toBeUndefined();
+            expect(send).not.toHaveBeenCalled();
+        });
+
+        it('deletes in turn and pauses templateIntervalInMs between deletes only', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            const order: string[] = [];
+            send.mockImplementation((command: unknown) => {
+                if (command instanceof DeleteTemplateCommand) {
+                    order.push(`delete:${command.input.TemplateName}`);
+                }
+
+                return Promise.resolve({ $metadata: {} });
+            });
+            vi.mocked(sleep).mockImplementation(() => {
+                order.push('sleep');
+
+                return Promise.resolve(undefined);
+            });
+
+            await expect(
+                service.deleteTemplates([
+                    { name: 'welcome' },
+                    { name: 'goodbye' },
+                    { name: 'reset' },
+                ])
+            ).resolves.toBeUndefined();
+
+            expect(order).toEqual([
+                'delete:welcome',
+                'sleep',
+                'delete:goodbye',
+                'sleep',
+                'delete:reset',
+            ]);
+            expect(sleep).toHaveBeenCalledWith(1000);
+        });
+
+        it('rejects with the unavailable exception and deletes no further template on a server fault', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(serverFaultError);
+
+            await expect(
+                service.deleteTemplates([
+                    { name: 'welcome' },
+                    { name: 'reset' },
+                ])
+            ).rejects.toBeInstanceOf(AwsUnavailableException);
+            expect(send).toHaveBeenCalledTimes(1);
         });
     });
 
