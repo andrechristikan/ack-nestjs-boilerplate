@@ -7,7 +7,7 @@ import {
     RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import {
     Response,
     ResponsePagination,
@@ -127,7 +127,7 @@ export class DeviceSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('deviceOwnershipId', { schema: RequestMongoIdSchema })
+        @Param('deviceOwnershipId', { schema: DatabaseMongoIdSchema })
         deviceOwnershipId: string,
         @Body({ schema: DeviceRemoveRequestSchema })
         body: DeviceRemoveRequestDto

@@ -7,6 +7,7 @@ export class QueueException extends Error {
     ) {
         super(message);
 
+        this.name = new.target.name;
         if (rawError !== null) {
             this.cause = rawError;
         }

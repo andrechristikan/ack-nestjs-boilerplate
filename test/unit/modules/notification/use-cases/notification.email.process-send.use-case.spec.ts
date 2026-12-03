@@ -7,7 +7,6 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { MessageService } from '@common/message/services/message.service';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import {
@@ -25,7 +24,6 @@ describe('NotificationEmailProcessSendUseCase', () => {
     const notificationEmailDeliveryService: MockProxy<NotificationEmailDeliveryService> =
         mock<NotificationEmailDeliveryService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const awsSesService: MockProxy<AwsSesService> = mock<AwsSesService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
     let useCase: NotificationEmailProcessSendUseCase;
 
@@ -59,7 +57,6 @@ describe('NotificationEmailProcessSendUseCase', () => {
 
     beforeEach(async () => {
         messageService.setMessage.mockImplementation((path: string) => path);
-        awsSesService.isInitialized.mockReturnValue(true);
         const module = await Test.createTestingModule({
             providers: [
                 NotificationEmailProcessSendUseCase,
@@ -69,7 +66,6 @@ describe('NotificationEmailProcessSendUseCase', () => {
                     useValue: notificationEmailDeliveryService,
                 },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: AwsSesService, useValue: awsSesService },
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -82,27 +78,6 @@ describe('NotificationEmailProcessSendUseCase', () => {
     });
 
     describe('execute', () => {
-        it('returns the sesNotInitialized message and touches nothing while SES is not initialized', async () => {
-            awsSesService.isInitialized.mockReturnValue(false);
-
-            const result = await useCase.execute('outbox-id', data);
-
-            expect(result).toEqual({
-                message: 'notification.queue.email.error.sesNotInitialized',
-                result: null,
-            });
-            expect(
-                notificationEmailDeliveryService.stampProcessed
-            ).not.toHaveBeenCalled();
-            expect(
-                notificationEmailDeliveryService.send
-            ).not.toHaveBeenCalled();
-            expect(outboxService.replaceData).not.toHaveBeenCalled();
-            expect(
-                notificationEmailDeliveryService.stampSent
-            ).not.toHaveBeenCalled();
-        });
-
         it('stamps processed, sends the template named by the kind with the contract template data, then stamps sent', async () => {
             const callOrder: string[] = [];
             notificationEmailDeliveryService.stampProcessed.mockImplementation(
@@ -114,7 +89,7 @@ describe('NotificationEmailProcessSendUseCase', () => {
                 async () => {
                     callOrder.push('send');
 
-                    return { $metadata: {}, MessageId: 'message-1' };
+                    return { messageId: 'message-1' };
                 }
             );
             outboxService.replaceData.mockImplementation(async () => {
@@ -162,7 +137,7 @@ describe('NotificationEmailProcessSendUseCase', () => {
             ).toHaveBeenCalledWith('notification-id', 'actor-id');
             expect(result).toEqual({
                 message: 'notification.queue.email.send',
-                result: { $metadata: {}, MessageId: 'message-1' },
+                result: { messageId: 'message-1' },
             });
         });
 

@@ -9,6 +9,7 @@ import type { PolicyRequestDto } from '@modules/policy/dtos/request/policy.reque
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -100,6 +101,10 @@ export class MigrationPolicySeed
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding policies failed');
         }
 
@@ -132,6 +137,10 @@ export class MigrationPolicySeed
                 },
             });
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing policies failed');
         }
 

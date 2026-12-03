@@ -9,6 +9,26 @@ export interface IAwsSesGetTemplate {
     name: string;
 }
 
+export interface IAwsSesGetTemplateResult {
+    name: string;
+    subject: string | null;
+    htmlBody: string | null;
+    plainTextBody: string | null;
+}
+
+export interface IAwsSesListTemplatesResult {
+    names: string[];
+    nextToken: string | null;
+}
+
+export interface IAwsSesSendResult {
+    messageId: string | null;
+}
+
+export interface IAwsSesSendBulkResult {
+    outcomes: (boolean | null)[];
+}
+
 export interface IAwsSesSendBulkRecipient {
     recipient: string;
     templateData?: Record<string, string>;

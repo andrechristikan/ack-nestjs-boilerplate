@@ -9,6 +9,7 @@ import type { IMigrationSeed } from '@migration/interfaces/migration.seed.interf
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -69,6 +70,10 @@ export class MigrationRoleSeed
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding roles failed');
         }
 
@@ -83,6 +88,10 @@ export class MigrationRoleSeed
         try {
             await this.databaseService.client.role.deleteMany({});
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing roles failed');
         }
 

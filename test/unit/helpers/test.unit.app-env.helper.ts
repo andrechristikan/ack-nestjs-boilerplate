@@ -97,8 +97,10 @@ function buildValidEnv(): Record<string, string> {
         AWS_S3_REGION: 'us-east-1',
         AWS_S3_ENDPOINT: 'http://localhost:4566',
         AWS_S3_PUBLIC_BUCKET: 'public-bucket',
+        AWS_S3_PUBLIC_ARN: 'arn:aws:s3:::public-bucket',
         AWS_S3_PUBLIC_CDN_URL: 'https://public.cdn.example.com',
         AWS_S3_PRIVATE_BUCKET: 'private-bucket',
+        AWS_S3_PRIVATE_ARN: 'arn:aws:s3:::private-bucket',
         AWS_S3_PRIVATE_CDN_URL: 'https://private.cdn.example.com',
 
         AWS_SES_ACCESS_KEY_ID: 'ses-key',

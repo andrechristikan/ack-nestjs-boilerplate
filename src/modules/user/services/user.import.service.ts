@@ -1,5 +1,3 @@
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { FileExceedMaxDataExportException } from '@common/file/exceptions/file.exceed-max-data-export.exception';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
@@ -27,7 +25,6 @@ import type {
     IUserList,
 } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/repositories/user.repository';
-import { UserService } from '@modules/user/services/user.service';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserUtil } from '@modules/user/utils/user.util';
 import { UserVerificationUtil } from '@modules/user/utils/user.verification.util';
@@ -46,8 +43,6 @@ export class UserImportService {
         private readonly authPasswordService: AuthPasswordService,
         private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService,
-        private readonly awsS3Service: AwsS3Service,
-        private readonly userService: UserService,
         private readonly configService: ConfigService
     ) {
         this.maxDataExport =
@@ -194,15 +189,6 @@ export class UserImportService {
             countryId,
             this.maxDataExport
         );
-    }
-
-    assertExportByAdminDeliverable(): void {
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            throw new AwsS3NotConfiguredException();
-        }
-
-        this.userService.assertEmailDeliverable();
     }
 
     async assertExportByAdminWithinCap(

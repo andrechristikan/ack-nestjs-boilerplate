@@ -51,7 +51,6 @@ export class UserExportByAdminUseCase implements IAppUseCase<
         const roleId = query.roleId ?? null;
         const countryId = query.countryId ?? null;
 
-        this.userImportService.assertExportByAdminDeliverable();
         // Sequential by design: a write after its checks
         await this.userImportService.assertExportByAdminWithinCap(
             status,

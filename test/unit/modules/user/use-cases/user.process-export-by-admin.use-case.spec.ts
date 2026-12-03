@@ -268,32 +268,6 @@ describe('UserProcessExportByAdminUseCase', () => {
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('throws a fatal QueueException and opens no transaction when putItem returns null', async () => {
-            awsS3Service.putItem.mockResolvedValue(null);
-
-            const attempt = useCase.execute('outbox-quill', payload);
-
-            await expect(attempt).rejects.toBeInstanceOf(QueueException);
-            await expect(attempt).rejects.toMatchObject({
-                message: 'user.queue.error.exportFailed',
-                isFatal: true,
-            });
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
-        });
-
-        it('throws a fatal QueueException and opens no transaction when presignGetItem returns null', async () => {
-            awsS3Service.presignGetItem.mockResolvedValue(null);
-
-            const attempt = useCase.execute('outbox-quill', payload);
-
-            await expect(attempt).rejects.toBeInstanceOf(QueueException);
-            await expect(attempt).rejects.toMatchObject({
-                message: 'user.queue.error.exportFailed',
-                isFatal: true,
-            });
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
-        });
-
         it('throws a fatal QueueException and opens no transaction when the read rejects with a plain error', async () => {
             userImportService.exportByAdmin.mockRejectedValue(new Error('db'));
 

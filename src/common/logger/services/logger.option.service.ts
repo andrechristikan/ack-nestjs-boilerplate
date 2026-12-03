@@ -22,6 +22,9 @@ import type { Response } from 'express';
 import type {
     ILoggerDebugInfo,
     ILoggerMixin,
+    ILoggerRequest,
+    ILoggerResponse,
+    ILoggerSerializedError,
     ILoggerTransport,
 } from '@common/logger/interfaces/logger.interface';
 import { EnumLoggerLevel } from '@common/logger/enums/logger.enum';
@@ -184,7 +187,7 @@ export class LoggerOptionService {
 
             const caughtError = error ?? err ?? null;
             if (caughtError !== null) {
-                log.err = this.loggerUtil.serializeError(caughtError as Error);
+                log.err = caughtError;
             }
 
             if (res) {
@@ -212,9 +215,9 @@ export class LoggerOptionService {
     }
 
     private createSerializers(): {
-        req: (request: IRequestApp) => Record<string, unknown>;
-        res: (response: Response) => Record<string, unknown>;
-        err: (error: Error) => Record<string, unknown>;
+        req: (request: IRequestApp) => ILoggerRequest;
+        res: (response: Response) => ILoggerResponse;
+        err: (error: Error) => ILoggerSerializedError;
     } {
         return {
             req: (request: IRequestApp) =>

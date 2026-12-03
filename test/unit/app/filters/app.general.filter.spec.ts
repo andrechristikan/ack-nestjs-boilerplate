@@ -9,8 +9,8 @@ import { Prisma } from '@generated/prisma-client/client';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { AppGeneralFilter } from '@app/filters/app.general.filter';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
+import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
+import { AuthSocialGoogleNotConfiguredException } from '@modules/auth/exceptions/auth.social-google-not-configured.exception';
 import { EnumRedisStatusCodeError } from '@common/redis/enums/redis.status-code.enum';
 import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
@@ -255,7 +255,7 @@ describe('AppGeneralFilter', () => {
         });
 
         it('logs and reports every 501 exception', async () => {
-            const exception = new AwsS3NotConfiguredException();
+            const exception = new AuthSocialGoogleNotConfiguredException();
             const error = vi.spyOn(Logger.prototype, 'error');
 
             await filter.catch(exception, argumentsHost);
@@ -272,7 +272,8 @@ describe('AppGeneralFilter', () => {
             );
             expect(response.json).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    statusCode: EnumAwsStatusCodeError.s3NotConfigured,
+                    statusCode:
+                        EnumAuthStatusCodeError.socialGoogleNotConfigured,
                 })
             );
         });

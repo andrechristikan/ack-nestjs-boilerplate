@@ -52,6 +52,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             await this.client.$runCommandRaw({ ping: 1 });
             this.logger.log('Successfully connected to the database');
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Connecting to the database failed'

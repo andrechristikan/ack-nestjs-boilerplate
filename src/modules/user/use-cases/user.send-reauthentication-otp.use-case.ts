@@ -6,7 +6,6 @@ import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { UserReauthenticationSendRequestDto } from '@modules/user/dtos/request/user.reauthentication-send.request.dto';
 import type { IUserContext } from '@modules/user/interfaces/user.interface';
-import { UserService } from '@modules/user/services/user.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
@@ -27,7 +26,6 @@ export class UserSendReauthenticationOtpUseCase implements IAppUseCase<
     IResponseReturn<void>
 > {
     constructor(
-        private readonly userService: UserService,
         private readonly userAuthService: UserAuthService,
         private readonly mfaService: MfaService,
         private readonly userVerificationService: UserVerificationService,
@@ -43,8 +41,6 @@ export class UserSendReauthenticationOtpUseCase implements IAppUseCase<
         { user }: IUserContext,
         { action }: UserReauthenticationSendRequestDto
     ): Promise<IResponseReturn<void>> {
-        this.userService.assertEmailDeliverable();
-
         // Sequential by design: a write after its checks
         const [state] = await Promise.all([
             this.mfaService.getFactorState(user.id),

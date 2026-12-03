@@ -375,31 +375,6 @@ describe('doc.decorator', () => {
             );
         });
 
-        it('documents the unset S3 and SES integration errors as 501', () => {
-            const descriptor: IMethodDescriptor = { value: vi.fn() };
-
-            Doc()({}, 'exampleMethod', descriptor);
-
-            const stored = Reflect.getMetadata(
-                DocResponseEntryMetaKey,
-                descriptor.value
-            ) as IDocResponseEntry[];
-            expect(stored).toEqual(
-                expect.arrayContaining([
-                    expect.objectContaining({
-                        httpStatus: HttpStatus.NOT_IMPLEMENTED,
-                        statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-                        messagePath: 'aws.error.s3NotConfigured',
-                    }),
-                    expect.objectContaining({
-                        httpStatus: HttpStatus.NOT_IMPLEMENTED,
-                        statusCode: EnumAwsStatusCodeError.sesNotConfigured,
-                        messagePath: 'aws.error.sesNotConfigured',
-                    }),
-                ])
-            );
-        });
-
         it('documents the request guard and context missing errors as 500', () => {
             const descriptor: IMethodDescriptor = { value: vi.fn() };
 

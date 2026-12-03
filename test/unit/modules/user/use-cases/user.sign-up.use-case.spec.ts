@@ -58,8 +58,6 @@ import { PasswordHistoryService } from '@modules/password-history/services/passw
 import { NotificationService } from '@modules/notification/services/notification.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserRegistrationService } from '@modules/user/services/user.registration.service';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
 import { UserService } from '@modules/user/services/user.service';
 import type { UserSignUpRequestDto } from '@modules/user/dtos/request/user.sign-up.request.dto';
 import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
@@ -589,22 +587,6 @@ describe('UserSignUpUseCase', () => {
 
             inviteRead.resolve(null);
             await running;
-        });
-
-        it('answers AwsSesNotConfiguredException before any read when SES is unset', async () => {
-            userService.assertEmailDeliverable.mockImplementation(() => {
-                throw new AwsSesNotConfiguredException();
-            });
-
-            await expect(
-                useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesNotConfigured,
-            });
-            expect(roleService.getByName).not.toHaveBeenCalled();
-            expect(userService.existsByEmail).not.toHaveBeenCalled();
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('answers the role gate before the email and username gates', async () => {

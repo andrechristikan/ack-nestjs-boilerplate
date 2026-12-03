@@ -34,8 +34,6 @@ export class TermPolicyResendEmailByAdminUseCase implements IAppUseCase<
         authContext: IAuthJwtAccessContext,
         termPolicyId: string
     ): Promise<IResponseReturn<void>> {
-        this.termPolicyService.assertEmailDeliverable();
-
         const termPolicy =
             await this.termPolicyService.getPublishedByAdmin(termPolicyId);
 

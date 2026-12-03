@@ -2,7 +2,7 @@ import type { ProjectAdminListRequestDto } from '@modules/project/dtos/request/p
 import { ProjectAdminListRequestSchema } from '@modules/project/dtos/request/project.admin-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import { RequestThrottleProtected } from '@common/request/decorators/request.decorator';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import {
     Response,
     ResponsePagination,
@@ -85,7 +85,7 @@ export class ProjectAdminController {
     @ApiKeyProtected()
     @Get('/get/:projectId')
     async get(
-        @Param('projectId', { schema: RequestMongoIdSchema })
+        @Param('projectId', { schema: DatabaseMongoIdSchema })
         projectId: string
     ): Promise<IResponseReturn<Project>> {
         return this.projectGetByIdByAdminUseCase.execute(projectId);

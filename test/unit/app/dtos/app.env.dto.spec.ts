@@ -52,6 +52,21 @@ describe('AppEnvSchema', () => {
             MFA_PASSKEY_RP_ID: 'localhost',
             MFA_PASSKEY_ORIGINS: 'http://localhost:3000',
 
+            EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
+            EMAIL_SUPPORT_ADDRESS: 'support@example.com',
+
+            AWS_S3_ACCESS_KEY_ID: 's3-key',
+            AWS_S3_SECRET_ACCESS_KEY: 's3-secret',
+            AWS_S3_REGION: 'ap-southeast-1',
+            AWS_S3_PUBLIC_BUCKET: 'public',
+            AWS_S3_PUBLIC_ARN: 'arn:aws:s3:::public',
+            AWS_S3_PRIVATE_BUCKET: 'private',
+            AWS_S3_PRIVATE_ARN: 'arn:aws:s3:::private',
+
+            AWS_SES_ACCESS_KEY_ID: 'ses-key',
+            AWS_SES_SECRET_ACCESS_KEY: 'ses-secret',
+            AWS_SES_REGION: 'ap-southeast-1',
+
             REDIS_CACHE_URL: 'redis://localhost:6379/0',
             REDIS_QUEUE_URL: 'redis://localhost:6379/1',
 
@@ -102,29 +117,34 @@ describe('AppEnvSchema', () => {
                 MFA_PASSKEY_RP_ID: 'localhost',
                 MFA_PASSKEY_ORIGINS: 'http://localhost:3000',
 
+                EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
+                EMAIL_SUPPORT_ADDRESS: 'support@example.com',
+
+                AWS_S3_ACCESS_KEY_ID: 's3-key',
+                AWS_S3_SECRET_ACCESS_KEY: 's3-secret',
+                AWS_S3_REGION: 'ap-southeast-1',
+                AWS_S3_PUBLIC_BUCKET: 'public',
+                AWS_S3_PUBLIC_ARN: 'arn:aws:s3:::public',
+                AWS_S3_PRIVATE_BUCKET: 'private',
+                AWS_S3_PRIVATE_ARN: 'arn:aws:s3:::private',
+
+                AWS_SES_ACCESS_KEY_ID: 'ses-key',
+                AWS_SES_SECRET_ACCESS_KEY: 'ses-secret',
+                AWS_SES_REGION: 'ap-southeast-1',
+
                 REDIS_CACHE_URL: 'redis://localhost:6379/0',
                 REDIS_QUEUE_URL: 'redis://localhost:6379/1',
                 SENTRY_TRACES_SAMPLE_RATE: 0.3,
                 SENTRY_PROFILES_SAMPLE_RATE: 0.3,
 
-                EMAIL_NO_REPLY_ADDRESS: null,
-                EMAIL_SUPPORT_ADDRESS: null,
                 APP_HTTP_TRUSTED_PROXIES: null,
                 AUTH_SOCIAL_GOOGLE_CLIENT_ID: null,
                 AUTH_SOCIAL_APPLE_CLIENT_IDS: null,
-                AWS_S3_ACCESS_KEY_ID: null,
-                AWS_S3_SECRET_ACCESS_KEY: null,
                 AWS_S3_IAM_PRINCIPAL_ARN: null,
-                AWS_S3_REGION: null,
                 AWS_S3_ENDPOINT: null,
-                AWS_S3_PUBLIC_BUCKET: null,
                 AWS_S3_PUBLIC_CDN_URL: null,
-                AWS_S3_PRIVATE_BUCKET: null,
                 AWS_S3_PRIVATE_CDN_URL: null,
-                AWS_SES_ACCESS_KEY_ID: null,
-                AWS_SES_SECRET_ACCESS_KEY: null,
                 AWS_SES_IDENTITY_ARN: null,
-                AWS_SES_REGION: null,
                 AWS_SES_ENDPOINT: null,
                 SENTRY_DSN: null,
                 FIREBASE_PROJECT_ID: null,
@@ -150,7 +170,7 @@ describe('AppEnvSchema', () => {
         it('leaves the optional variables null when absent', () => {
             const result = AppEnvSchema.parse(validEnv);
 
-            expect(result.EMAIL_NO_REPLY_ADDRESS).toBeNull();
+            expect(result.AWS_S3_ENDPOINT).toBeNull();
             expect(result.APP_HTTP_TRUSTED_PROXIES).toBeNull();
             expect(result.SENTRY_DSN).toBeNull();
             expect(result.FIREBASE_PROJECT_ID).toBeNull();
@@ -458,24 +478,14 @@ describe('AppEnvSchema', () => {
 
     describe('optional third-party integrations', () => {
         const thirdPartyKeys = [
-            'EMAIL_NO_REPLY_ADDRESS',
-            'EMAIL_SUPPORT_ADDRESS',
             'APP_HTTP_TRUSTED_PROXIES',
             'AUTH_SOCIAL_GOOGLE_CLIENT_ID',
             'AUTH_SOCIAL_APPLE_CLIENT_IDS',
-            'AWS_S3_ACCESS_KEY_ID',
-            'AWS_S3_SECRET_ACCESS_KEY',
             'AWS_S3_IAM_PRINCIPAL_ARN',
-            'AWS_S3_REGION',
             'AWS_S3_ENDPOINT',
-            'AWS_S3_PUBLIC_BUCKET',
             'AWS_S3_PUBLIC_CDN_URL',
-            'AWS_S3_PRIVATE_BUCKET',
             'AWS_S3_PRIVATE_CDN_URL',
-            'AWS_SES_ACCESS_KEY_ID',
-            'AWS_SES_SECRET_ACCESS_KEY',
             'AWS_SES_IDENTITY_ARN',
-            'AWS_SES_REGION',
             'AWS_SES_ENDPOINT',
             'SENTRY_DSN',
             'FIREBASE_PROJECT_ID',
@@ -578,117 +588,53 @@ describe('AppEnvSchema', () => {
         });
     });
 
-    describe('AWS S3 refinement', () => {
-        const s3Complete = {
-            AWS_S3_ACCESS_KEY_ID: 's3-key',
-            AWS_S3_SECRET_ACCESS_KEY: 's3-secret',
-            AWS_S3_REGION: 'ap-southeast-1',
-            AWS_S3_PUBLIC_BUCKET: 'public',
-            AWS_S3_PRIVATE_BUCKET: 'private',
-        };
-        const s3Required = Object.keys(s3Complete);
+    describe('required AWS and email keys', () => {
+        const requiredKeys = [
+            ['AWS_S3_ACCESS_KEY_ID', 'too_small'],
+            ['AWS_S3_SECRET_ACCESS_KEY', 'too_small'],
+            ['AWS_S3_REGION', 'too_small'],
+            ['AWS_S3_PUBLIC_BUCKET', 'too_small'],
+            ['AWS_S3_PRIVATE_BUCKET', 'too_small'],
+            ['AWS_S3_PUBLIC_ARN', 'invalid_format'],
+            ['AWS_S3_PRIVATE_ARN', 'invalid_format'],
+            ['AWS_SES_ACCESS_KEY_ID', 'too_small'],
+            ['AWS_SES_SECRET_ACCESS_KEY', 'too_small'],
+            ['AWS_SES_REGION', 'too_small'],
+            ['EMAIL_NO_REPLY_ADDRESS', 'custom'],
+            ['EMAIL_SUPPORT_ADDRESS', 'custom'],
+        ];
 
-        it('accepts a complete S3 set without the ARN, endpoint, or CDNs', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                ...s3Complete,
-            });
+        it.each(requiredKeys)('rejects a missing %s', key => {
+            const withoutKey = { ...validEnv };
+            delete withoutKey[key];
+            const result = AppEnvSchema.safeParse(withoutKey);
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({ path: [key], code: 'invalid_type' }),
+            ]);
+        });
+
+        it.each(requiredKeys)('rejects an empty %s', (key, code) => {
+            const result = AppEnvSchema.safeParse({ ...validEnv, [key]: '' });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({ path: [key], code }),
+            ]);
+        });
+
+        it('accepts the set with no endpoint, CDN URL, IAM principal ARN, or SES identity ARN', () => {
+            const result = AppEnvSchema.safeParse(validEnv);
 
             expect(result.success).toBe(true);
         });
 
-        it('accepts a complete S3 set carrying the ARN, endpoint, and CDNs', () => {
+        it('accepts the optional S3 and SES keys when set', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
-                ...s3Complete,
                 AWS_S3_IAM_PRINCIPAL_ARN: 'arn:aws:iam::1:user/s3',
                 AWS_S3_ENDPOINT: 'http://localhost:4566',
                 AWS_S3_PUBLIC_CDN_URL: 'https://cdn.example.com',
                 AWS_S3_PRIVATE_CDN_URL: 'https://private-cdn.example.com',
-            });
-
-            expect(result.success).toBe(true);
-        });
-
-        for (const trigger of [
-            'AWS_S3_ACCESS_KEY_ID',
-            'AWS_S3_SECRET_ACCESS_KEY',
-        ]) {
-            it(`requires every other S3 field when only ${trigger} is set`, () => {
-                const result = AppEnvSchema.safeParse({
-                    ...validEnv,
-                    [trigger]: 'value',
-                });
-
-                const expected = [];
-                for (const key of omitKey(s3Required, trigger)) {
-                    expected.push(
-                        expect.objectContaining({ code: 'custom', path: [key] })
-                    );
-                }
-
-                expect(result.error?.issues).toEqual(expected);
-            });
-        }
-
-        for (const field of s3Required) {
-            it(`requires ${field} once S3 is triggered`, () => {
-                const result = AppEnvSchema.safeParse({
-                    ...validEnv,
-                    ...s3Complete,
-                    [field]: '',
-                });
-
-                expect(result.error?.issues).toEqual([
-                    expect.objectContaining({ code: 'custom', path: [field] }),
-                ]);
-            });
-        }
-
-        it('does not trigger on an empty key and secret', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                AWS_S3_ACCESS_KEY_ID: '',
-                AWS_S3_SECRET_ACCESS_KEY: '',
-            });
-
-            expect(result.success).toBe(true);
-        });
-
-        it('does not trigger on bucket or region alone', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                AWS_S3_REGION: 'ap-southeast-1',
-                AWS_S3_PUBLIC_BUCKET: 'public',
-            });
-
-            expect(result.success).toBe(true);
-        });
-    });
-
-    describe('AWS SES refinement', () => {
-        const sesComplete = {
-            AWS_SES_ACCESS_KEY_ID: 'ses-key',
-            AWS_SES_SECRET_ACCESS_KEY: 'ses-secret',
-            AWS_SES_REGION: 'ap-southeast-1',
-            EMAIL_NO_REPLY_ADDRESS: 'noreply@mail.com',
-            EMAIL_SUPPORT_ADDRESS: 'support@mail.com',
-        };
-        const sesRequired = Object.keys(sesComplete);
-
-        it('accepts a complete SES set without the ARN or endpoint', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                ...sesComplete,
-            });
-
-            expect(result.success).toBe(true);
-        });
-
-        it('accepts a complete SES set carrying the ARN and endpoint', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                ...sesComplete,
                 AWS_SES_IDENTITY_ARN:
                     'arn:aws:ses:us-east-1:123456789012:identity/example.com',
                 AWS_SES_ENDPOINT: 'http://localhost:4566',
@@ -696,42 +642,9 @@ describe('AppEnvSchema', () => {
 
             expect(result.success).toBe(true);
         });
+    });
 
-        for (const trigger of [
-            'AWS_SES_ACCESS_KEY_ID',
-            'AWS_SES_SECRET_ACCESS_KEY',
-        ]) {
-            it(`requires every other SES field when only ${trigger} is set`, () => {
-                const result = AppEnvSchema.safeParse({
-                    ...validEnv,
-                    [trigger]: 'value',
-                });
-
-                const expected = [];
-                for (const key of omitKey(sesRequired, trigger)) {
-                    expected.push(
-                        expect.objectContaining({ code: 'custom', path: [key] })
-                    );
-                }
-
-                expect(result.error?.issues).toEqual(expected);
-            });
-        }
-
-        for (const field of sesRequired) {
-            it(`requires ${field} once SES is triggered`, () => {
-                const result = AppEnvSchema.safeParse({
-                    ...validEnv,
-                    ...sesComplete,
-                    [field]: '',
-                });
-
-                expect(result.error?.issues).toEqual([
-                    expect.objectContaining({ code: 'custom', path: [field] }),
-                ]);
-            });
-        }
-
+    describe('AWS_SES_IDENTITY_ARN', () => {
         it('accepts an SES identity ARN for an email address identity', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
@@ -763,26 +676,48 @@ describe('AppEnvSchema', () => {
                 ]);
             });
         }
+    });
 
-        it('does not trigger on an empty key and secret', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                AWS_SES_ACCESS_KEY_ID: '',
-                AWS_SES_SECRET_ACCESS_KEY: '',
-            });
+    describe('AWS_S3_PUBLIC_ARN and AWS_S3_PRIVATE_ARN', () => {
+        for (const key of ['AWS_S3_PUBLIC_ARN', 'AWS_S3_PRIVATE_ARN']) {
+            for (const arn of [
+                'arn:aws:s3:::ack-public',
+                'arn:aws-cn:s3:::ack-public',
+                'arn:aws-us-gov:s3:::my.bucket-1',
+            ]) {
+                it(`accepts ${key} ${arn}`, () => {
+                    const result = AppEnvSchema.safeParse({
+                        ...validEnv,
+                        [key]: arn,
+                    });
 
-            expect(result.success).toBe(true);
-        });
+                    expect(result.success).toBe(true);
+                });
+            }
 
-        it('does not trigger on the region or an address alone', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                AWS_SES_REGION: 'ap-southeast-1',
-                EMAIL_NO_REPLY_ADDRESS: 'noreply@mail.com',
-            });
+            for (const arn of [
+                'arn:aws:ses:us-east-1:123456789012:identity/example.com',
+                'my-bucket',
+                'arn:aws:s3:::',
+                'arn:aws:s3:::My_Bucket',
+                'arn:aws:s3:::bucket/key',
+                'arn:gcp:s3:::bucket',
+            ]) {
+                it(`rejects ${key} ${arn}`, () => {
+                    const result = AppEnvSchema.safeParse({
+                        ...validEnv,
+                        [key]: arn,
+                    });
 
-            expect(result.success).toBe(true);
-        });
+                    expect(result.error?.issues).toEqual([
+                        expect.objectContaining({
+                            path: [key],
+                            code: 'invalid_format',
+                        }),
+                    ]);
+                });
+            }
+        }
     });
 
     describe('Firebase refinement', () => {

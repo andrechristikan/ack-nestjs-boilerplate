@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
+import { AwsS3BucketArnSchema } from '@common/aws/validations/aws.s3-bucket-arn.validation';
+import { AwsOptionalEnvSesIdentityArnSchema } from '@common/aws/validations/aws.ses-identity-arn.validation';
+import { HelperEncryptionSecretSchema } from '@common/helper/validations/helper.encryption-secret.validation';
 import { EnumLoggerLevel } from '@common/logger/enums/logger.enum';
 import { RequestBooleanStringSchema } from '@common/request/validations/request.boolean-string.validation';
-import { RequestEncryptionSecretSchema } from '@common/request/validations/request.encryption-secret.validation';
+import { RequestEmailSchema } from '@common/request/validations/request.email.validation';
 import { RequestUrlNoTrailingSlashSchema } from '@common/request/validations/request.url-no-trailing-slash.validation';
 import {
     RequestOptionalEnvEmailSchema,
-    RequestOptionalEnvSesIdentityArnSchema,
     RequestOptionalEnvStringSchema,
     RequestOptionalEnvTrustedProxySchema,
     RequestOptionalEnvUrlNoTrailingSlashSchema,
@@ -18,10 +20,10 @@ export const AppEnvSchema = z
     .object({
         APP_NAME: z.string().min(1),
         APP_ENV: z.enum(EnumAppEnvironment),
-        APP_ENCRYPTION_SECRET: RequestEncryptionSecretSchema,
+        APP_ENCRYPTION_SECRET: HelperEncryptionSecretSchema,
 
-        EMAIL_NO_REPLY_ADDRESS: RequestOptionalEnvEmailSchema,
-        EMAIL_SUPPORT_ADDRESS: RequestOptionalEnvEmailSchema,
+        EMAIL_NO_REPLY_ADDRESS: RequestEmailSchema,
+        EMAIL_SUPPORT_ADDRESS: RequestEmailSchema,
 
         FRONTEND_NAME: z.string().min(1),
         FRONTEND_BASE_URL: RequestUrlNoTrailingSlashSchema,
@@ -51,27 +53,29 @@ export const AppEnvSchema = z
         AUTH_JWT_REFRESH_TOKEN_PRIVATE_KEY: z.string().min(1),
 
         MFA_TOTP_ISSUER: z.string().min(1),
-        MFA_TOTP_ENCRYPTION_SECRET: RequestEncryptionSecretSchema,
+        MFA_TOTP_ENCRYPTION_SECRET: HelperEncryptionSecretSchema,
         MFA_PASSKEY_RP_ID: z.string().min(1),
         MFA_PASSKEY_ORIGINS: z.string().min(1),
 
         AUTH_SOCIAL_GOOGLE_CLIENT_ID: RequestOptionalEnvStringSchema,
         AUTH_SOCIAL_APPLE_CLIENT_IDS: RequestOptionalEnvStringSchema,
 
-        AWS_S3_ACCESS_KEY_ID: RequestOptionalEnvStringSchema,
-        AWS_S3_SECRET_ACCESS_KEY: RequestOptionalEnvStringSchema,
+        AWS_S3_ACCESS_KEY_ID: z.string().min(1),
+        AWS_S3_SECRET_ACCESS_KEY: z.string().min(1),
         AWS_S3_IAM_PRINCIPAL_ARN: RequestOptionalEnvStringSchema,
-        AWS_S3_REGION: RequestOptionalEnvStringSchema,
+        AWS_S3_REGION: z.string().min(1),
         AWS_S3_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
-        AWS_S3_PUBLIC_BUCKET: RequestOptionalEnvStringSchema,
+        AWS_S3_PUBLIC_BUCKET: z.string().min(1),
+        AWS_S3_PUBLIC_ARN: AwsS3BucketArnSchema,
         AWS_S3_PUBLIC_CDN_URL: RequestOptionalEnvUrlNoTrailingSlashSchema,
-        AWS_S3_PRIVATE_BUCKET: RequestOptionalEnvStringSchema,
+        AWS_S3_PRIVATE_BUCKET: z.string().min(1),
+        AWS_S3_PRIVATE_ARN: AwsS3BucketArnSchema,
         AWS_S3_PRIVATE_CDN_URL: RequestOptionalEnvUrlNoTrailingSlashSchema,
 
-        AWS_SES_ACCESS_KEY_ID: RequestOptionalEnvStringSchema,
-        AWS_SES_SECRET_ACCESS_KEY: RequestOptionalEnvStringSchema,
-        AWS_SES_IDENTITY_ARN: RequestOptionalEnvSesIdentityArnSchema,
-        AWS_SES_REGION: RequestOptionalEnvStringSchema,
+        AWS_SES_ACCESS_KEY_ID: z.string().min(1),
+        AWS_SES_SECRET_ACCESS_KEY: z.string().min(1),
+        AWS_SES_IDENTITY_ARN: AwsOptionalEnvSesIdentityArnSchema,
+        AWS_SES_REGION: z.string().min(1),
         AWS_SES_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
 
         REDIS_CACHE_URL: z.string().min(1),
@@ -105,32 +109,6 @@ export const AppEnvSchema = z
                 }
             }
         };
-
-        requireAll(
-            env.AWS_S3_ACCESS_KEY_ID !== null ||
-                env.AWS_S3_SECRET_ACCESS_KEY !== null,
-            [
-                'AWS_S3_ACCESS_KEY_ID',
-                'AWS_S3_SECRET_ACCESS_KEY',
-                'AWS_S3_REGION',
-                'AWS_S3_PUBLIC_BUCKET',
-                'AWS_S3_PRIVATE_BUCKET',
-            ],
-            'an AWS S3 credential is set'
-        );
-
-        requireAll(
-            env.AWS_SES_ACCESS_KEY_ID !== null ||
-                env.AWS_SES_SECRET_ACCESS_KEY !== null,
-            [
-                'AWS_SES_ACCESS_KEY_ID',
-                'AWS_SES_SECRET_ACCESS_KEY',
-                'AWS_SES_REGION',
-                'EMAIL_NO_REPLY_ADDRESS',
-                'EMAIL_SUPPORT_ADDRESS',
-            ],
-            'an AWS SES credential is set'
-        );
 
         requireAll(
             env.FIREBASE_PROJECT_ID !== null ||

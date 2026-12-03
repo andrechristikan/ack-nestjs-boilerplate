@@ -5,7 +5,6 @@ import type { IResponseReturn } from '@common/response/interfaces/response.inter
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { UserSendEmailVerificationRequestDto } from '@modules/user/dtos/request/user.send-email-verification.request.dto';
-import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -17,7 +16,6 @@ export class UserSendVerificationEmailUseCase implements IAppUseCase<
     IResponseReturn<void>
 > {
     constructor(
-        private readonly userService: UserService,
         private readonly userVerificationService: UserVerificationService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly databaseService: DatabaseService,
@@ -29,8 +27,6 @@ export class UserSendVerificationEmailUseCase implements IAppUseCase<
         apiKeyContext: IApiKeyContext,
         { email }: UserSendEmailVerificationRequestDto
     ): Promise<IResponseReturn<void>> {
-        this.userService.assertEmailDeliverable();
-
         const user =
             await this.userVerificationService.getOneForResendByEmail(email);
         if (user === null) {

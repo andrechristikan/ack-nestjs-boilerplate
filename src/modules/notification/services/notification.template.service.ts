@@ -1,3 +1,4 @@
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
@@ -264,6 +265,10 @@ export class NotificationTemplateService {
 
             await this.awsSesService.upsertTemplates(templates);
         } catch (err: unknown) {
+            if (err instanceof AppBaseException) {
+                throw err;
+            }
+
             throw new AppUnknownException(
                 err,
                 'Failed to upsert email templates'
@@ -277,6 +282,10 @@ export class NotificationTemplateService {
                 names.map(name => ({ name }))
             );
         } catch (err: unknown) {
+            if (err instanceof AppBaseException) {
+                throw err;
+            }
+
             throw new AppUnknownException(
                 err,
                 'Failed to delete email templates'

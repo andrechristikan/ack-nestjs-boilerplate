@@ -20,15 +20,13 @@ export class HealthAwsS3BucketIndicator {
     ): Promise<HealthIndicatorResult> {
         const indicator = this.healthIndicatorService.check(key);
 
-        const isInitialized = this.awsS3Service.isInitialized();
-        if (!isInitialized) {
-            return indicator.down('AWS S3 is not configured');
-        }
-
         try {
-            await this.awsS3Service.checkBucket({
+            const isBucketFound = await this.awsS3Service.checkBucket({
                 access,
             });
+            if (!isBucketFound) {
+                return indicator.down('AWS S3 bucket not found');
+            }
 
             return indicator.up();
         } catch (err: unknown) {

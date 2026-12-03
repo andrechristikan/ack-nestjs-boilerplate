@@ -159,8 +159,6 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
         userContext: IUserContext,
         { countryId, email, name, roleId, username }: UserCreateRequestDto
     ): Promise<IResponseReturn<DatabaseIdResponseDto>> {
-        this.userService.assertEmailDeliverable();
-
         const [role, emailExist, usernameCheck] = await Promise.all([
             this.roleService.getById(roleId),
             this.userService.existsByEmail(email),

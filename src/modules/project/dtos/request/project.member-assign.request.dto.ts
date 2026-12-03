@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import { EnumProjectMemberRole } from '@generated/prisma-client/client';
 
 /** @public */
 export const ProjectMemberAssignRequestSchema = z.strictObject({
-    userId: RequestMongoIdSchema.meta({
+    userId: DatabaseMongoIdSchema.meta({
         description:
             'User id to assign to the project; must already be a member of the parent workspace',
         example: faker.database.mongodbObjectId(),

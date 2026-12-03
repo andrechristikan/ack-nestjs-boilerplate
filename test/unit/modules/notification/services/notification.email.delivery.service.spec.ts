@@ -1,6 +1,4 @@
 import { Test } from '@nestjs/testing';
-import { BulkEmailStatus } from '@aws-sdk/client-ses';
-import type { SendBulkTemplatedEmailCommandOutput } from '@aws-sdk/client-ses';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
@@ -104,7 +102,7 @@ describe('NotificationEmailDeliveryService', () => {
 
     describe('send', () => {
         it('sends the template named by the kind from noreply with the home and support values', async () => {
-            const output = { $metadata: {}, MessageId: 'message-1' };
+            const output = { messageId: 'message-1' };
             awsSesService.send.mockResolvedValue(output);
 
             const result = await service.send(
@@ -161,11 +159,7 @@ describe('NotificationEmailDeliveryService', () => {
 
         it('sends one bulk email with each email decrypted under its own user id and returns every user as sent', async () => {
             awsSesService.sendBulk.mockResolvedValue({
-                $metadata: {},
-                Status: [
-                    { Status: BulkEmailStatus.Success },
-                    { Status: BulkEmailStatus.Success },
-                ],
+                outcomes: [true, true],
             });
 
             const outcome = await service.sendPublishTermPolicy(
@@ -203,14 +197,9 @@ describe('NotificationEmailDeliveryService', () => {
             });
         });
 
-        it('sorts a success, another status, and a missing status into sent, failed, and unknown', async () => {
+        it('sorts a sent, a failed, and an unknown outcome into sent, failed, and unknown', async () => {
             awsSesService.sendBulk.mockResolvedValue({
-                $metadata: {},
-                Status: [
-                    { Status: BulkEmailStatus.Success },
-                    { Status: BulkEmailStatus.MessageRejected },
-                    {},
-                ],
+                outcomes: [true, false, null],
             });
 
             const outcome = await service.sendPublishTermPolicy(data, batchId, [
@@ -280,17 +269,10 @@ describe('NotificationEmailDeliveryService', () => {
         });
 
         it.each([
-            ['an empty status list', { $metadata: {}, Status: [] }],
+            ['an empty outcome list', { outcomes: [] }],
             [
-                'no status list',
-                { $metadata: {} } as SendBulkTemplatedEmailCommandOutput,
-            ],
-            [
-                'a status list shorter than the recipients',
-                {
-                    $metadata: {},
-                    Status: [{ Status: BulkEmailStatus.Success }],
-                },
+                'an outcome list shorter than the recipients',
+                { outcomes: [true] },
             ],
         ])(
             'throws the unknown-delivery exception on %s',

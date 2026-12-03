@@ -14,8 +14,6 @@ import {
     EnumVerificationType,
 } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
-import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
@@ -62,7 +60,6 @@ describe('UserService', () => {
     const userRepository: MockProxy<UserRepository> = mock<UserRepository>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
-    const awsSesService: MockProxy<AwsSesService> = mock<AwsSesService>();
     const authPasswordService: MockProxy<AuthPasswordService> =
         mock<AuthPasswordService>();
 
@@ -121,7 +118,6 @@ describe('UserService', () => {
                     provide: UserVerificationService,
                     useValue: userVerificationService,
                 },
-                { provide: AwsSesService, useValue: awsSesService },
                 { provide: AuthPasswordService, useValue: authPasswordService },
                 DatabaseUtil,
                 HelperDateService,
@@ -137,22 +133,6 @@ describe('UserService', () => {
         service = module.get(UserService);
         databaseUtil = module.get(DatabaseUtil);
         helperStringService = module.get(HelperStringService);
-    });
-
-    describe('assertEmailDeliverable', () => {
-        it('throws AwsSesNotConfiguredException when SES is not initialized', () => {
-            awsSesService.isInitialized.mockReturnValue(false);
-
-            expect(() => service.assertEmailDeliverable()).toThrow(
-                AwsSesNotConfiguredException
-            );
-        });
-
-        it('returns when SES is initialized', () => {
-            awsSesService.isInitialized.mockReturnValue(true);
-
-            expect(() => service.assertEmailDeliverable()).not.toThrow();
-        });
     });
 
     describe('validateUserGuard', () => {

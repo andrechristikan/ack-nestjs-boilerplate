@@ -2,7 +2,6 @@ import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
 import type {
     IAwsS3,
     IAwsS3Presign,
@@ -11,7 +10,6 @@ import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { EnumFileExtensionTemplate } from '@common/file/enums/file.enum';
 import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
 import { FileService } from '@common/file/services/file.service';
-import { NoSuchKey, NotFound } from '@aws-sdk/client-s3';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
@@ -89,7 +87,7 @@ export class TermPolicyContentService {
         return termPolicy;
     }
 
-    /** Reads the uploaded object's size and first bytes and returns the verdicts with the content carrying the size S3 reports; throws `TermPolicyContentKeyInvalidException` for a missing object and `AwsS3NotConfiguredException` while S3 is unset; writes nothing. */
+    /** Reads the uploaded object's size and first bytes and returns the verdicts with the content carrying the size S3 reports; throws `TermPolicyContentKeyInvalidException` for a missing object; writes nothing. */
     async checkContent({
         language,
         key,
@@ -105,7 +103,7 @@ export class TermPolicyContentService {
                     }),
                 ]);
             if (!aws || !head) {
-                throw new AwsS3NotConfiguredException();
+                throw new TermPolicyContentKeyInvalidException();
             }
 
             const isSizeAllowed = this.termPolicyUtil.isContentSizeAllowed(
@@ -124,8 +122,6 @@ export class TermPolicyContentService {
         } catch (err: unknown) {
             if (err instanceof AppBaseException) {
                 throw err;
-            } else if (err instanceof NoSuchKey || err instanceof NotFound) {
-                throw new TermPolicyContentKeyInvalidException();
             }
 
             throw new AppUnknownException(err);
@@ -188,23 +184,16 @@ export class TermPolicyContentService {
             }
         );
 
-        const aws: IAwsS3Presign | null =
-            await this.awsS3Service.presignPutItem(
-                {
-                    key,
-                    size,
-                },
-                {
-                    forceUpdate: true,
-                    access: EnumAwsS3Accessibility.private,
-                }
-            );
-
-        if (!aws) {
-            throw new AwsS3NotConfiguredException();
-        }
-
-        return aws;
+        return this.awsS3Service.presignPutItem(
+            {
+                key,
+                size,
+            },
+            {
+                forceUpdate: true,
+                access: EnumAwsS3Accessibility.private,
+            }
+        );
     }
 
     /** Returns the verdicts on the uploaded object beside the content; throws no size or content refusal, the caller deletes the refused object first. */
@@ -223,11 +212,6 @@ export class TermPolicyContentService {
         const existingContent = this.getContentByLanguage(contents, language);
         if (!existingContent) {
             throw new TermPolicyContentNotFoundException();
-        }
-
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            throw new AwsS3NotConfiguredException();
         }
 
         const check = await this.checkContent({ language, key });
@@ -303,11 +287,6 @@ export class TermPolicyContentService {
         const existingContent = this.getContentByLanguage(contents, language);
         if (existingContent) {
             throw new TermPolicyContentExistException();
-        }
-
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            throw new AwsS3NotConfiguredException();
         }
 
         const check = await this.checkContent({ language, key });
@@ -432,15 +411,8 @@ export class TermPolicyContentService {
             throw new TermPolicyContentNotFoundException();
         }
 
-        const awsPresign: IAwsS3Presign | null =
-            await this.awsS3Service.presignGetItem(existContent.key, {
-                access: existContent.access,
-            });
-
-        if (!awsPresign) {
-            throw new AwsS3NotConfiguredException();
-        }
-
-        return awsPresign;
+        return this.awsS3Service.presignGetItem(existContent.key, {
+            access: existContent.access,
+        });
     }
 }

@@ -1,9 +1,7 @@
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { NotFound } from '@aws-sdk/client-s3';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
 import type {
     IAwsS3,
     IAwsS3Presign,
@@ -161,26 +159,19 @@ export class UserProfileService {
             }
         );
 
-        const aws: IAwsS3Presign | null =
-            await this.awsS3Service.presignPutItem(
-                {
-                    key,
-                    size,
-                },
-                {
-                    forceUpdate: true,
-                    access: EnumAwsS3Accessibility.public,
-                }
-            );
-
-        if (!aws) {
-            throw new AwsS3NotConfiguredException();
-        }
-
-        return aws;
+        return this.awsS3Service.presignPutItem(
+            {
+                key,
+                size,
+            },
+            {
+                forceUpdate: true,
+                access: EnumAwsS3Accessibility.public,
+            }
+        );
     }
 
-    /** Reads the uploaded object and returns the size and content verdicts; throws `UserPhotoKeyInvalidException` for a key outside the user's photo path or a missing object, and `AwsS3NotConfiguredException` while S3 is unset; writes nothing. */
+    /** Reads the uploaded object and returns the size and content verdicts; throws `UserPhotoKeyInvalidException` for a key outside the user's photo path or a missing object; writes nothing. */
     async checkPhotoProfile(
         authContext: IAuthJwtAccessContext,
         { key }: IUserUpdatePhotoProfile
@@ -201,12 +192,8 @@ export class UserProfileService {
                         access: EnumAwsS3Accessibility.public,
                     }),
                 ]);
-            if (!aws) {
-                throw new AwsS3NotConfiguredException();
-            }
-
-            if (!head) {
-                throw new AwsS3NotConfiguredException();
+            if (!aws || !head) {
+                throw new UserPhotoKeyInvalidException();
             }
 
             const isSizeAllowed = this.isPhotoSizeAllowed(aws.size);
@@ -219,8 +206,6 @@ export class UserProfileService {
         } catch (err: unknown) {
             if (err instanceof AppBaseException) {
                 throw err;
-            } else if (err instanceof NotFound) {
-                throw new UserPhotoKeyInvalidException();
             }
 
             throw new AppUnknownException(err);
@@ -320,10 +305,6 @@ export class UserProfileService {
                 },
                 { access: EnumAwsS3Accessibility.public }
             );
-            if (!aws) {
-                throw new AwsS3NotConfiguredException();
-            }
-
             this.logger.debug(
                 {
                     userId,

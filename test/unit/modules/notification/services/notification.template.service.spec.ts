@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
 import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import { NotificationTemplateService } from '@modules/notification/services/notification.template.service';
@@ -156,6 +157,15 @@ describe('NotificationTemplateService', () => {
             );
         });
 
+        it('rethrows the AwsUnavailableException the upsert call rejects with unchanged', async () => {
+            const error = new AwsUnavailableException(new Error('ses down'));
+            awsSesService.upsertTemplates.mockRejectedValue(error);
+
+            await expect(
+                service.emailUpsertAll([EnumNotificationKind.workspaceInvite])
+            ).rejects.toBe(error);
+        });
+
         it('throws an AppUnknownException naming the upsert when the upsert call rejects', async () => {
             const error = new Error('ses down');
             awsSesService.upsertTemplates.mockRejectedValue(error);
@@ -185,6 +195,15 @@ describe('NotificationTemplateService', () => {
                 { name: EnumNotificationKind.welcome },
                 { name: EnumNotificationKind.resetPassword },
             ]);
+        });
+
+        it('rethrows the AwsUnavailableException the delete call rejects with unchanged', async () => {
+            const error = new AwsUnavailableException(new Error('ses down'));
+            awsSesService.deleteTemplates.mockRejectedValue(error);
+
+            await expect(
+                service.emailDeleteAll([EnumNotificationKind.welcome])
+            ).rejects.toBe(error);
         });
 
         it('throws an AppUnknownException naming the delete when the delete call rejects', async () => {

@@ -108,13 +108,3 @@ export const RequestEmailTldRegex = /^[a-zA-Z]{2,}$/;
 
 /** @public */
 export const RequestEmailLocalPartRegex = /^[a-zA-Z0-9-_.]+$/;
-
-/** @public */
-export const RequestEncryptionSecretRegex = /^[A-Za-z0-9_-]+$/;
-
-/** @public */
-export const RequestMongoIdRegex = /^[0-9a-fA-F]+$/;
-
-/** @public */
-export const RequestSesIdentityArnRegex =
-    /^arn:aws[a-z-]*:ses:[a-z0-9-]+:\d{12}:identity\/.+$/;

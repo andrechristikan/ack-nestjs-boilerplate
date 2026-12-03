@@ -7,7 +7,6 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { MessageService } from '@common/message/services/message.service';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
@@ -20,7 +19,6 @@ import { buildSealedNotificationPayload } from '@test/unit/helpers/test.unit.not
 describe('NotificationEmailProcessSendUnregisteredUseCase', () => {
     const notificationEmailDeliveryService: MockProxy<NotificationEmailDeliveryService> =
         mock<NotificationEmailDeliveryService>();
-    const awsSesService: MockProxy<AwsSesService> = mock<AwsSesService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
     let useCase: NotificationEmailProcessSendUnregisteredUseCase;
 
@@ -45,7 +43,6 @@ describe('NotificationEmailProcessSendUnregisteredUseCase', () => {
 
     beforeEach(async () => {
         messageService.setMessage.mockImplementation((path: string) => path);
-        awsSesService.isInitialized.mockReturnValue(true);
         const module = await Test.createTestingModule({
             providers: [
                 NotificationEmailProcessSendUnregisteredUseCase,
@@ -54,7 +51,6 @@ describe('NotificationEmailProcessSendUnregisteredUseCase', () => {
                     provide: NotificationEmailDeliveryService,
                     useValue: notificationEmailDeliveryService,
                 },
-                { provide: AwsSesService, useValue: awsSesService },
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -67,24 +63,9 @@ describe('NotificationEmailProcessSendUnregisteredUseCase', () => {
     });
 
     describe('execute', () => {
-        it('returns the sesNotInitialized message and sends nothing while SES is not initialized', async () => {
-            awsSesService.isInitialized.mockReturnValue(false);
-
-            const result = await useCase.execute(data);
-
-            expect(result).toEqual({
-                message: 'notification.queue.email.error.sesNotInitialized',
-                result: null,
-            });
-            expect(
-                notificationEmailDeliveryService.send
-            ).not.toHaveBeenCalled();
-        });
-
         it('sends the invite template with the contract template data, decrypted against the reference, and stamps no delivery', async () => {
             notificationEmailDeliveryService.send.mockResolvedValue({
-                $metadata: {},
-                MessageId: 'message-1',
+                messageId: 'message-1',
             });
 
             const result = await useCase.execute(data);
@@ -110,7 +91,7 @@ describe('NotificationEmailProcessSendUnregisteredUseCase', () => {
             ).not.toHaveBeenCalled();
             expect(result).toEqual({
                 message: 'notification.queue.email.sendUnregistered',
-                result: { $metadata: {}, MessageId: 'message-1' },
+                result: { messageId: 'message-1' },
             });
         });
     });

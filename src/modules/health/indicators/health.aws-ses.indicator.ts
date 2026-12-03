@@ -18,11 +18,6 @@ export class HealthAwsSesIndicator {
     ): Promise<HealthIndicatorResult> {
         const indicator = this.healthIndicatorService.check(key);
 
-        const isInitialized = this.awsSesService.isInitialized();
-        if (!isInitialized) {
-            return indicator.down('AWS SES is not configured');
-        }
-
         try {
             const connection = await this.awsSesService.checkConnection();
 

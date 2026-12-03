@@ -1,4 +1,3 @@
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { HelperDecryptFailedException } from '@common/helper/exceptions/helper.decrypt-failed.exception';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
@@ -120,7 +119,7 @@ export class MfaTotpService {
                 this.sentryService.captureException(err, null);
             }
 
-            throw exception ?? new AppUnknownException(err);
+            throw exception ?? err;
         }
     }
 

@@ -11,8 +11,6 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
 import type {
     IAwsS3,
     IAwsS3Presign,
@@ -20,7 +18,6 @@ import type {
 import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
 import { FileService } from '@common/file/services/file.service';
-import { NoSuchKey, NotFound } from '@aws-sdk/client-s3';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
@@ -203,7 +200,6 @@ describe('TermPolicyContentService', () => {
     });
 
     beforeEach(async () => {
-        awsS3Service.isInitialized.mockReturnValue(true);
         awsS3Service.getItemBytes.mockResolvedValue(head);
         awsS3Service.checkItem.mockResolvedValue(uploadedItem);
         fileService.isContentOfExtension.mockResolvedValue(true);
@@ -296,50 +292,28 @@ describe('TermPolicyContentService', () => {
             expect(result.isContentValid).toBe(false);
         });
 
-        it('throws AwsS3NotConfiguredException when checkItem answers null', async () => {
+        it('throws TermPolicyContentKeyInvalidException when checkItem answers null', async () => {
             awsS3Service.checkItem.mockResolvedValue(null);
 
             await expect(service.checkContent(confirm)).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
             });
             expect(fileService.isContentOfExtension).not.toHaveBeenCalled();
         });
 
-        it('throws AwsS3NotConfiguredException when getItemBytes answers null', async () => {
+        it('throws TermPolicyContentKeyInvalidException when getItemBytes answers null', async () => {
             awsS3Service.getItemBytes.mockResolvedValue(null);
 
             await expect(service.checkContent(confirm)).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
             });
             expect(fileService.isContentOfExtension).not.toHaveBeenCalled();
         });
 
-        it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
-            awsS3Service.getItemBytes.mockRejectedValue(
-                new NoSuchKey({ message: 'missing', $metadata: {} })
-            );
-
-            await expect(service.checkContent(confirm)).rejects.toMatchObject({
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
-            });
-        });
-
-        it('throws TermPolicyContentKeyInvalidException when the head request finds no object', async () => {
-            awsS3Service.checkItem.mockRejectedValue(
-                new NotFound({ message: 'missing', $metadata: {} })
-            );
-
-            await expect(service.checkContent(confirm)).rejects.toMatchObject({
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
-            });
-        });
-
         it('passes an AppBaseException through', async () => {
-            const error = new AwsS3NotConfiguredException();
+            const error = new TermPolicyNotFoundException();
             awsS3Service.checkItem.mockRejectedValue(error);
 
             await expect(service.checkContent(confirm)).rejects.toBe(error);
@@ -508,26 +482,6 @@ describe('TermPolicyContentService', () => {
             });
         });
 
-        it('throws AwsS3NotConfiguredException when the put presign fails', async () => {
-            termPolicyRepository.findStatusByVersionAndType.mockResolvedValue(
-                EnumTermPolicyStatus.draft
-            );
-            vi.spyOn(helperStringService, 'random').mockReturnValue('abc123');
-            awsS3Service.presignPutItem.mockResolvedValue(null);
-
-            const promise = service.generateContentPresignByAdmin({
-                language: EnumMessageLanguage.en,
-                size: 1024,
-                type: EnumTermPolicyType.privacy,
-                version: 1,
-            });
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-            });
-        });
-
         it('returns the presign for a new draft version', async () => {
             termPolicyRepository.findStatusByVersionAndType.mockResolvedValue(
                 null
@@ -636,23 +590,8 @@ describe('TermPolicyContentService', () => {
             expect(awsS3Service.checkItem).not.toHaveBeenCalled();
         });
 
-        it('throws AwsS3NotConfiguredException when S3 is not initialized', async () => {
-            awsS3Service.isInitialized.mockReturnValue(false);
-
-            await expect(
-                service.prepareUpdateContentByAdmin('term-policy-1', content)
-            ).rejects.toMatchObject({
-                constructor: AwsS3NotConfiguredException,
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-            });
-            expect(awsS3Service.checkItem).not.toHaveBeenCalled();
-        });
-
         it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
-            awsS3Service.checkItem.mockRejectedValue(
-                new NotFound({ message: 'missing', $metadata: {} })
-            );
+            awsS3Service.checkItem.mockResolvedValue(null);
 
             await expect(
                 service.prepareUpdateContentByAdmin('term-policy-1', content)
@@ -901,22 +840,8 @@ describe('TermPolicyContentService', () => {
             });
         });
 
-        it('throws AwsS3NotConfiguredException when S3 is not initialized', async () => {
-            awsS3Service.isInitialized.mockReturnValue(false);
-
-            await expect(
-                service.prepareAddContentByAdmin('term-policy-1', content)
-            ).rejects.toMatchObject({
-                constructor: AwsS3NotConfiguredException,
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-            });
-        });
-
         it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
-            awsS3Service.checkItem.mockRejectedValue(
-                new NotFound({ message: 'missing', $metadata: {} })
-            );
+            awsS3Service.checkItem.mockResolvedValue(null);
 
             await expect(
                 service.prepareAddContentByAdmin('term-policy-1', content)
@@ -1277,22 +1202,6 @@ describe('TermPolicyContentService', () => {
                 constructor: TermPolicyContentNotFoundException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
-            });
-        });
-
-        it('throws AwsS3NotConfiguredException when the get presign fails', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.presignGetItem.mockResolvedValue(null);
-
-            await expect(
-                service.getContentByAdmin(
-                    'term-policy-1',
-                    EnumMessageLanguage.en
-                )
-            ).rejects.toMatchObject({
-                constructor: AwsS3NotConfiguredException,
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
             });
         });
 

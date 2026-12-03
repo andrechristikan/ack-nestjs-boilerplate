@@ -223,8 +223,6 @@ export class UserSignUpUseCase implements IAppUseCase<
             marketing,
         }: UserSignUpRequestDto
     ): Promise<IResponseReturn<void>> {
-        this.userService.assertEmailDeliverable();
-
         const signUp: IUserRegistration = {
             countryId,
             email,

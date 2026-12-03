@@ -43,6 +43,9 @@ export const HelperHashArgon2PhcRegex =
 export const HelperEncryptionPemLineRegex = /.{1,64}/g;
 
 /** @public */
+export const HelperEncryptionSecretRegex = /^[A-Za-z0-9_-]+$/;
+
+/** @public */
 export const HelperHashBase64PaddingRegex = /=+$/;
 
 /** @public */

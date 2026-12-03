@@ -13,15 +13,11 @@ import {
 } from '@generated/prisma-client/client';
 import { UserDefaultStatus } from '@modules/user/constants/user.list.constant';
 import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enum';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
 import type { IRole } from '@modules/role/interfaces/role.interface';
 import { UserImportService } from '@modules/user/services/user.import.service';
-import { UserService } from '@modules/user/services/user.service';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
@@ -43,8 +39,6 @@ import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserImportService', () => {
     const userRepository: MockProxy<UserRepository> = mock<UserRepository>();
-    const awsS3Service: MockProxy<AwsS3Service> = mock<AwsS3Service>();
-    const userService: MockProxy<UserService> = mock<UserService>();
     const authPasswordService: MockProxy<AuthPasswordService> =
         mock<AuthPasswordService>();
 
@@ -90,8 +84,6 @@ describe('UserImportService', () => {
             providers: [
                 UserImportService,
                 { provide: UserRepository, useValue: userRepository },
-                { provide: AwsS3Service, useValue: awsS3Service },
-                { provide: UserService, useValue: userService },
                 UserUtil,
                 UserCreateUtil,
                 UserVerificationUtil,
@@ -501,38 +493,6 @@ describe('UserImportService', () => {
             await expect(
                 service.exportByAdmin(UserDefaultStatus, null, null)
             ).resolves.toBe(users);
-        });
-    });
-
-    describe('assertExportByAdminDeliverable', () => {
-        it('throws AwsS3NotConfiguredException and skips the SES assert when S3 is not initialized', () => {
-            awsS3Service.isInitialized.mockReturnValue(false);
-
-            expect(() => service.assertExportByAdminDeliverable()).toThrow(
-                AwsS3NotConfiguredException
-            );
-            expect(userService.assertEmailDeliverable).not.toHaveBeenCalled();
-        });
-
-        it('lets the SES exception through when S3 is initialized and SES is not', () => {
-            awsS3Service.isInitialized.mockReturnValue(true);
-            userService.assertEmailDeliverable.mockImplementation(() => {
-                throw new AwsSesNotConfiguredException();
-            });
-
-            expect(() => service.assertExportByAdminDeliverable()).toThrow(
-                AwsSesNotConfiguredException
-            );
-            expect(userService.assertEmailDeliverable).toHaveBeenCalledTimes(1);
-        });
-
-        it('returns when S3 and SES are initialized', () => {
-            awsS3Service.isInitialized.mockReturnValue(true);
-
-            expect(() =>
-                service.assertExportByAdminDeliverable()
-            ).not.toThrow();
-            expect(userService.assertEmailDeliverable).toHaveBeenCalledTimes(1);
         });
     });
 

@@ -63,8 +63,6 @@ export class WorkspaceCreateInviteUseCase implements IAppUseCase<
             expiryDuration,
         }: WorkspaceInviteCreateRequestDto
     ): Promise<IResponseReturn<IWorkspaceInviteList>> {
-        this.workspaceInviteService.assertEmailDeliverable();
-
         const create: IWorkspaceInviteCreate = {
             email,
             workspaceRole,

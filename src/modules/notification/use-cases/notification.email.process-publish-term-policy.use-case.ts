@@ -1,4 +1,3 @@
-import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { DatabaseService } from '@common/database/services/database.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { MessageService } from '@common/message/services/message.service';
@@ -24,7 +23,6 @@ export class NotificationEmailProcessPublishTermPolicyUseCase implements IAppUse
         private readonly termPolicyRecipientService: TermPolicyRecipientService,
         private readonly notificationEmailDeliveryService: NotificationEmailDeliveryService,
         private readonly notificationService: NotificationService,
-        private readonly awsSesService: AwsSesService,
         private readonly databaseService: DatabaseService,
         private readonly helperDateService: HelperDateService,
         private readonly messageService: MessageService
@@ -77,11 +75,6 @@ export class NotificationEmailProcessPublishTermPolicyUseCase implements IAppUse
         const processed: IQueueResponse = {
             message,
         };
-
-        const isSesInitialized = this.awsSesService.isInitialized();
-        if (!isSesInitialized) {
-            return processed;
-        }
 
         const claim = await this.termPolicyRecipientService.claim(
             data.termPolicyId,

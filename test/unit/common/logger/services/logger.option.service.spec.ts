@@ -466,7 +466,7 @@ describe('LoggerOptionService', () => {
             expect(result.debug).toBeUndefined();
         });
 
-        it('serializes an error via LoggerUtil, preferring the error field over err', async () => {
+        it('passes the raw caught error through, preferring the error field over err', async () => {
             const service = await createLoggerOptionService(
                 baseConfig,
                 loggerDoubles
@@ -482,13 +482,10 @@ describe('LoggerOptionService', () => {
                 error,
             });
 
-            expect(result.err).toMatchObject({
-                type: 'Error',
-                message: 'boom',
-            });
+            expect(result.err).toBe(error);
         });
 
-        it('serializes err when no error field is present', async () => {
+        it('passes err through raw when no error field is present', async () => {
             const service = await createLoggerOptionService(
                 baseConfig,
                 loggerDoubles
@@ -499,10 +496,10 @@ describe('LoggerOptionService', () => {
             const formatter = service['createLogFormatter']();
             const result = formatter({ level: 50, err: wrapped });
 
-            expect(result.err).toMatchObject({ message: 'wrapped' });
+            expect(result.err).toBe(wrapped);
         });
 
-        it('serializes error when no err field is present', async () => {
+        it('passes error through raw when no err field is present', async () => {
             const service = await createLoggerOptionService(
                 baseConfig,
                 loggerDoubles
@@ -513,10 +510,33 @@ describe('LoggerOptionService', () => {
             const formatter = service['createLogFormatter']();
             const result = formatter({ level: 50, error });
 
-            expect(result.err).toMatchObject({
-                type: 'Error',
-                message: 'boom',
+            expect(result.err).toBe(error);
+        });
+
+        it('serializes the error once in pino order, keeping the status and each cause code in clear', async () => {
+            const service = await createLoggerOptionService(
+                baseConfig,
+                loggerDoubles
+            );
+            requestContextService.getHostname.mockReturnValue('host-1');
+            const cause = Object.assign(new Error('db'), { code: 'P2002' });
+            const err = Object.assign(new Error('outer', { cause }), {
+                status: 500,
             });
+
+            const formatter = service['createLogFormatter']();
+            const serializers = service['createSerializers']();
+            const result = serializers.err(
+                formatter({ level: 50, err }).err as Error
+            );
+
+            expect(result).toMatchObject({
+                type: 'Error',
+                httpStatus: 500,
+                cause: { type: 'Error', errorCode: 'P2002' },
+            });
+            expect(result).not.toHaveProperty('code');
+            expect(result.cause).not.toHaveProperty('code');
         });
 
         it('carries the raw res and req fields through when present', async () => {

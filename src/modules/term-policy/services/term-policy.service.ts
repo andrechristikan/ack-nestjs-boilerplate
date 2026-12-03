@@ -2,10 +2,7 @@ import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
 import { AwsS3Service } from '@common/aws/services/aws.s3.service';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
-import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import type {
     IPaginationIn,
     IPaginationQueryCursorParams,
@@ -52,7 +49,6 @@ export class TermPolicyService {
     constructor(
         private readonly termPolicyRepository: TermPolicyRepository,
         private readonly awsS3Service: AwsS3Service,
-        private readonly awsSesService: AwsSesService,
         private readonly termPolicyUtil: TermPolicyUtil,
         private readonly helperArrayService: HelperArrayService,
         private readonly outboxService: OutboxService,
@@ -98,13 +94,6 @@ export class TermPolicyService {
             size,
             key: `${destination}/${key.slice(key.lastIndexOf('/') + 1)}`,
         }));
-    }
-
-    assertEmailDeliverable(): void {
-        const isSesInitialized = this.awsSesService.isInitialized();
-        if (!isSesInitialized) {
-            throw new AwsSesNotConfiguredException();
-        }
     }
 
     async getListByAdmin(
@@ -157,11 +146,6 @@ export class TermPolicyService {
             if (!isInPath) {
                 throw new TermPolicyContentKeyInvalidException();
             }
-        }
-
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            throw new AwsS3NotConfiguredException();
         }
 
         const settled = await Promise.allSettled(
@@ -276,11 +260,6 @@ export class TermPolicyService {
         }
         if (contents.length === 0) {
             throw new TermPolicyContentEmptyException();
-        }
-
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            throw new AwsS3NotConfiguredException();
         }
 
         const hasNewerPublished =

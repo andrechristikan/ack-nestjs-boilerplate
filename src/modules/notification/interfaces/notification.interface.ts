@@ -1,5 +1,5 @@
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type { SendTemplatedEmailCommandOutput } from '@aws-sdk/client-ses';
+import type { IAwsSesSendResult } from '@common/aws/interfaces/aws.ses.interface';
 import type {
     EnumNotificationEmailProcess,
     EnumNotificationProcess,
@@ -425,9 +425,9 @@ export interface INotificationSmsSendEffect extends IOutboxEffect {
 }
 
 export interface INotificationEmailSendQueueResponse extends IQueueResponse {
-    result: SendTemplatedEmailCommandOutput | null;
+    result: IAwsSesSendResult | null;
 }
 
 export interface INotificationEmailSendUnregisteredQueueResponse extends IQueueResponse {
-    result: SendTemplatedEmailCommandOutput | null;
+    result: IAwsSesSendResult;
 }

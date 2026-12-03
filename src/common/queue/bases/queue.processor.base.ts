@@ -4,6 +4,8 @@ import { Job, UnrecoverableError } from 'bullmq';
 import type { Prisma } from '@generated/prisma-client/client';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { CacheService } from '@common/cache/services/cache.service';
+import { LoggerRedactMaxDepth } from '@common/logger/constants/logger.constant';
+import type { ILoggerError } from '@common/logger/interfaces/logger.interface';
 import { MessageService } from '@common/message/services/message.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
@@ -27,6 +29,45 @@ export abstract class QueueProcessorBase extends WorkerHost {
 
     @Inject(OutboxService)
     protected readonly outboxService: OutboxService;
+
+    private describeFailure(error: unknown): string {
+        const levels: string[] = [];
+        let current: unknown = error;
+        for (let depth = 0; depth <= LoggerRedactMaxDepth; depth++) {
+            if (!(current instanceof Error)) {
+                levels.push(typeof current);
+
+                break;
+            }
+
+            const level = this.describeFailureLevel(current);
+            levels.push(level);
+            if (current.cause === undefined) {
+                break;
+            }
+
+            current = current.cause;
+        }
+
+        return levels.join(' > ');
+    }
+
+    private describeFailureLevel(error: Error): string {
+        let code: string | number | null = null;
+        if (error instanceof AppBaseException) {
+            code = error.statusCode;
+        } else {
+            const foreignCode = (error as ILoggerError).code;
+            if (
+                typeof foreignCode === 'string' ||
+                typeof foreignCode === 'number'
+            ) {
+                code = foreignCode;
+            }
+        }
+
+        return code === null ? error.name : `${error.name} ${code}`;
+    }
 
     private async writeJobLog(job: Job, message: string): Promise<void> {
         try {
@@ -148,8 +189,7 @@ export abstract class QueueProcessorBase extends WorkerHost {
                 `Job finished ${JSON.stringify(result)}`
             );
         } catch (error: unknown) {
-            const failureMessage =
-                error instanceof Error ? error.message : String(error);
+            const failureMessage = this.describeFailure(error);
 
             await this.writeJobLog(job, `Job failed ${failureMessage}`);
 

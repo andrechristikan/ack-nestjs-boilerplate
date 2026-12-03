@@ -217,7 +217,12 @@ const AwsRows: IEnvKeyRow[] = [
     {
         key: 'AWS_S3_PUBLIC_BUCKET',
         alternateValue: 'other-public-bucket',
-        derivedPaths: ['aws.s3.public.arn'],
+        derivedPaths: [],
+    },
+    {
+        key: 'AWS_S3_PUBLIC_ARN',
+        alternateValue: 'arn:aws-cn:s3:::other-public-bucket',
+        derivedPaths: [],
     },
     {
         key: 'AWS_S3_PUBLIC_CDN_URL',
@@ -227,7 +232,12 @@ const AwsRows: IEnvKeyRow[] = [
     {
         key: 'AWS_S3_PRIVATE_BUCKET',
         alternateValue: 'other-private-bucket',
-        derivedPaths: ['aws.s3.private.arn'],
+        derivedPaths: [],
+    },
+    {
+        key: 'AWS_S3_PRIVATE_ARN',
+        alternateValue: 'arn:aws-cn:s3:::other-private-bucket',
+        derivedPaths: [],
     },
     {
         key: 'AWS_S3_PRIVATE_CDN_URL',
@@ -319,6 +329,62 @@ describe('config factories', () => {
     });
 
     describe('aws', () => {
+        beforeEach(() => {
+            vi.stubEnv('AWS_S3_REGION', 'us-east-1');
+        });
+
+        afterEach(() => {
+            vi.unstubAllEnvs();
+        });
+
+        it('holds each bucket ARN as given, never derived from the bucket name', () => {
+            vi.stubEnv('AWS_S3_PUBLIC_BUCKET', 'public');
+            vi.stubEnv('AWS_S3_PUBLIC_ARN', 'arn:aws-cn:s3:::other-public');
+            vi.stubEnv('AWS_S3_PRIVATE_BUCKET', 'private');
+            vi.stubEnv(
+                'AWS_S3_PRIVATE_ARN',
+                'arn:aws-us-gov:s3:::other-private'
+            );
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.s3.public.arn).toBe('arn:aws-cn:s3:::other-public');
+            expect(config.s3.private.arn).toBe(
+                'arn:aws-us-gov:s3:::other-private'
+            );
+        });
+
+        it('builds the object base URL on the China domain for a cn- region', () => {
+            vi.stubEnv('AWS_S3_ENDPOINT', '');
+            vi.stubEnv('AWS_S3_REGION', 'cn-north-1');
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.s3.baseUrlPattern).toBe(
+                'https://{bucket}.s3.{region}.amazonaws.com.cn'
+            );
+        });
+
+        it('builds the object base URL on the global domain for any other region', () => {
+            vi.stubEnv('AWS_S3_ENDPOINT', '');
+            vi.stubEnv('AWS_S3_REGION', 'us-east-1');
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.s3.baseUrlPattern).toBe(
+                'https://{bucket}.s3.{region}.amazonaws.com'
+            );
+        });
+
+        it('builds the object base URL from the endpoint when one is set, whatever the region', () => {
+            vi.stubEnv('AWS_S3_ENDPOINT', 'http://localhost:4566');
+            vi.stubEnv('AWS_S3_REGION', 'cn-north-1');
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.s3.baseUrlPattern).toBe('{endpoint}/{bucket}');
+        });
+
         it('holds each CDN URL as given, with nothing prepended', () => {
             vi.stubEnv('AWS_S3_PUBLIC_CDN_URL', 'https://cdn.example.com');
             vi.stubEnv('AWS_S3_PRIVATE_CDN_URL', '');

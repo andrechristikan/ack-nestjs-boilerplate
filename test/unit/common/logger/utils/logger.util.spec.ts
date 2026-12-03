@@ -4,6 +4,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { Response } from 'express';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { LoggerUtil } from '@common/logger/utils/logger.util';
 import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { EnumLoggerSeverity } from '@common/logger/enums/logger.enum';
@@ -85,9 +86,57 @@ describe('LoggerUtil', () => {
                 passkeyChallengeToken: LoggerRedactedValue,
             });
         });
+
+        it('returns a Date as its ISO string', () => {
+            const result = util.redactValue({
+                at: new Date('2026-01-01T00:00:00.000Z'),
+            });
+
+            expect(result).toStrictEqual({ at: '2026-01-01T00:00:00.000Z' });
+        });
+
+        it('returns a RegExp and a bigint as their string', () => {
+            const result = util.redactValue({ pattern: /abc/g, big: 10n });
+
+            expect(result).toStrictEqual({ pattern: '/abc/g', big: '10' });
+        });
+
+        it('drops an undefined, function, or symbol object key', () => {
+            const result = util.redactValue({
+                kept: 1,
+                missing: undefined,
+                handler: vi.fn(),
+                tag: Symbol('tag'),
+            });
+
+            expect(result).toStrictEqual({ kept: 1 });
+        });
+
+        it('writes null for an undefined, function, or symbol array item', () => {
+            const result = util.redactValue([
+                1,
+                undefined,
+                vi.fn(),
+                Symbol('tag'),
+            ]);
+
+            expect(result).toStrictEqual([1, null, null, null]);
+        });
     });
 
     describe('serializeRequest', () => {
+        it('writes null for a missing user agent and content type', () => {
+            const request = {
+                ...baseRequest,
+                headers: {},
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequest(request);
+
+            expect(result.userAgent).toBeNull();
+            expect(result.contentType).toBeNull();
+        });
+
         it('shapes the request with a masked referer when present', () => {
             const request = {
                 ...baseRequest,
@@ -134,6 +183,18 @@ describe('LoggerUtil', () => {
     });
 
     describe('serializeResponse', () => {
+        it('writes null for an unset content length and response time', () => {
+            const response: MockProxy<Response> = mock<Response>();
+            response.statusCode = 204;
+            response.getHeaders.mockReturnValue({});
+            response.getHeader.mockReturnValue(undefined);
+
+            const result = util.serializeResponse(response);
+
+            expect(result.contentLength).toBeNull();
+            expect(result.responseTime).toBeNull();
+        });
+
         it('shapes the response headers and metadata', () => {
             const response: MockProxy<Response> = mock<Response>();
             response.statusCode = 201;
@@ -164,7 +225,7 @@ describe('LoggerUtil', () => {
     });
 
     describe('serializeError', () => {
-        it('shapes a plain error', () => {
+        it('shapes a plain error and leaves out the fields it does not carry', () => {
             const error = new Error('boom');
 
             const result = util.serializeError(error);
@@ -172,23 +233,92 @@ describe('LoggerUtil', () => {
             expect(result).toMatchObject({
                 type: 'Error',
                 message: 'boom',
-                code: undefined,
-                statusCode: undefined,
                 stack: error.stack,
             });
+            expect(result).not.toHaveProperty('httpStatus');
+            expect(result).not.toHaveProperty('statusCode');
+            expect(result).not.toHaveProperty('errorCode');
+            expect(result).not.toHaveProperty('code');
         });
 
-        it('reads a status and response statusCode when present', () => {
-            const error = new Error('boom') as Error & {
-                status?: number;
-                response?: { statusCode?: number };
-            };
-            error.status = 500;
-            error.response = { statusCode: 500 };
+        it('reads the status as httpStatus and the own code as errorCode', () => {
+            const error = Object.assign(new Error('boom'), {
+                status: 500,
+                code: 'P2002',
+            });
 
             const result = util.serializeError(error);
 
-            expect(result).toMatchObject({ code: 500, statusCode: 500 });
+            expect(result).toMatchObject({
+                httpStatus: 500,
+                errorCode: 'P2002',
+            });
+            expect(result).not.toHaveProperty('statusCode');
+            expect(result).not.toHaveProperty('code');
+        });
+
+        it('reads the HTTP status and the five-digit code of an AppBaseException', () => {
+            const error = new AppUnknownException(new Error('x'));
+
+            const result = util.serializeError(error);
+
+            expect(result).toMatchObject({
+                type: 'AppUnknownException',
+                httpStatus: 500,
+                statusCode: 50000,
+            });
+            expect(result).not.toHaveProperty('errorCode');
+        });
+
+        it('reads the own code of a foreign cause as errorCode without a statusCode', () => {
+            const cause = Object.assign(new Error('db'), { code: 'P2002' });
+            const error = new AppUnknownException(cause);
+
+            const result = util.serializeError(error);
+
+            expect(result.cause).toMatchObject({
+                type: 'Error',
+                errorCode: 'P2002',
+            });
+            expect(result.cause).not.toHaveProperty('statusCode');
+            expect(result.cause).not.toHaveProperty('code');
+        });
+
+        it('falls back to the response statusCode as httpStatus when no status is present', () => {
+            const error = Object.assign(new Error('boom'), {
+                response: { statusCode: 502 },
+            });
+
+            const result = util.serializeError(error);
+
+            expect(result).toMatchObject({ httpStatus: 502 });
+            expect(result).not.toHaveProperty('statusCode');
+        });
+
+        it('prefers the status over the response statusCode as httpStatus', () => {
+            const error = Object.assign(new Error('boom'), {
+                status: 500,
+                response: { statusCode: 502 },
+            });
+
+            const result = util.serializeError(error);
+
+            expect(result).toMatchObject({ httpStatus: 500 });
+        });
+
+        it('puts httpStatus and statusCode before stack for an AppBaseException', () => {
+            const error = new AppUnknownException(new Error('x'));
+
+            const keys = Object.keys(util.serializeError(error));
+
+            expect(keys.indexOf('httpStatus')).toBeGreaterThan(-1);
+            expect(keys.indexOf('statusCode')).toBeGreaterThan(-1);
+            expect(keys.indexOf('httpStatus')).toBeLessThan(
+                keys.indexOf('stack')
+            );
+            expect(keys.indexOf('statusCode')).toBeLessThan(
+                keys.indexOf('stack')
+            );
         });
 
         it('replaces the stack with the response _error for an HttpException carrying one', () => {
@@ -241,7 +371,7 @@ describe('LoggerUtil', () => {
             const result = util.serializeError(error);
 
             let depth = 0;
-            let current: Record<string, unknown> = result;
+            let current: Record<string, unknown> = { ...result };
             while (current.cause) {
                 current = current.cause as Record<string, unknown>;
                 depth += 1;
@@ -297,16 +427,26 @@ describe('LoggerUtil', () => {
             expect(util['redactNested']('plain', 0)).toBe('plain');
         });
 
-        it('returns a Date instance unchanged', () => {
+        it('returns a Date instance as its ISO string', () => {
             const date = new Date('2026-01-01T00:00:00.000Z');
 
-            expect(util['redactNested'](date, 0)).toBe(date);
+            expect(util['redactNested'](date, 0)).toBe(
+                '2026-01-01T00:00:00.000Z'
+            );
         });
 
-        it('returns a RegExp instance unchanged', () => {
-            const regex = /abc/;
+        it('returns a RegExp instance as its string', () => {
+            expect(util['redactNested'](/abc/, 0)).toBe('/abc/');
+        });
 
-            expect(util['redactNested'](regex, 0)).toBe(regex);
+        it('returns a bigint as its string', () => {
+            expect(util['redactNested'](10n, 0)).toBe('10');
+        });
+
+        it('returns null for an undefined, function, or symbol value', () => {
+            expect(util['redactNested'](undefined, 0)).toBeNull();
+            expect(util['redactNested'](vi.fn(), 0)).toBeNull();
+            expect(util['redactNested'](Symbol('tag'), 0)).toBeNull();
         });
 
         it('replaces a value whole once the max depth is reached', () => {

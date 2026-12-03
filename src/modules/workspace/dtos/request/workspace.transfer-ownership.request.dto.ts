@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 
 /** @public */
 export const WorkspaceTransferOwnershipRequestSchema = z.strictObject({
-    targetUserId: RequestMongoIdSchema.meta({
+    targetUserId: DatabaseMongoIdSchema.meta({
         description:
             'User to transfer ownership to; must already be a workspace member',
         example: faker.database.mongodbObjectId(),

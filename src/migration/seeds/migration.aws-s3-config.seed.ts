@@ -6,6 +6,7 @@ import type { IMigrationSeed } from '@migration/interfaces/migration.seed.interf
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -90,15 +91,6 @@ export class MigrationAwsS3ConfigSeed
     async seed(): Promise<void> {
         this.logger.log('Seeding AWS S3 Policies...');
 
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            this.logger.warn(
-                'AWS S3 is not configured. Skipping AWS S3 policy seed.'
-            );
-
-            return;
-        }
-
         if (!this.iamPrincipalArn) {
             this.logger.warn(
                 'AWS_S3_IAM_PRINCIPAL_ARN is not set. Skipping AWS S3 policy seed.'
@@ -113,6 +105,10 @@ export class MigrationAwsS3ConfigSeed
                 this.setPrivateBucketPolicies(),
             ]);
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Seeding AWS S3 config failed'

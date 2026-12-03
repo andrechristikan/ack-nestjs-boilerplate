@@ -7,9 +7,6 @@ import { EnumUserStatus } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
 import { FileExceedMaxDataExportException } from '@common/file/exceptions/file.exceed-max-data-export.exception';
 import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enum';
 import { EnumPaginationStatusCodeError } from '@common/pagination/enums/pagination.status-code.enum';
@@ -166,54 +163,6 @@ describe('UserExportByAdminUseCase', () => {
             );
         });
 
-        it('throws AwsS3NotConfiguredException, counts nothing and opens no transaction', async () => {
-            userImportService.assertExportByAdminDeliverable.mockImplementation(
-                () => {
-                    throw new AwsS3NotConfiguredException();
-                }
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    query
-                )
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-            });
-            expect(
-                userImportService.assertExportByAdminWithinCap
-            ).not.toHaveBeenCalled();
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
-        });
-
-        it('throws AwsSesNotConfiguredException, counts nothing and opens no transaction', async () => {
-            userImportService.assertExportByAdminDeliverable.mockImplementation(
-                () => {
-                    throw new AwsSesNotConfiguredException();
-                }
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    query
-                )
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesNotConfigured,
-            });
-            expect(
-                userImportService.assertExportByAdminWithinCap
-            ).not.toHaveBeenCalled();
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
-        });
-
         it('throws FileExceedMaxDataExportException and opens no transaction', async () => {
             userImportService.assertExportByAdminWithinCap.mockRejectedValue(
                 new FileExceedMaxDataExportException()
@@ -242,9 +191,6 @@ describe('UserExportByAdminUseCase', () => {
                 module: 'pagination',
                 statusCode: EnumPaginationStatusCodeError.filterInvalidValue,
             });
-            expect(
-                userImportService.assertExportByAdminDeliverable
-            ).not.toHaveBeenCalled();
             expect(
                 userImportService.assertExportByAdminWithinCap
             ).not.toHaveBeenCalled();
