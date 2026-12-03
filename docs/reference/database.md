@@ -168,8 +168,8 @@ The device a passkey or login challenge was issued for. Used by `MfaChallenge.de
 | `user` | three users with a published password | three users with a random password |
 | `workspace` | one personal workspace per user | one personal workspace per user |
 | `commonPassword` | the common-password list | the common-password list |
-| `awsS3Config` | S3 bucket policies when S3 is configured, no database row | the same |
-| `templateEmailNotification` | SES email templates when SES is configured, no database row | the same |
+| `awsS3Config` | S3 bucket policies, no database row | the same |
+| `templateEmailNotification` | SES email templates, no database row | the same |
 
 `pnpm migration:seed` runs the first nine seeds in the order `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, `user`, `workspace`, `commonPassword`. `awsS3Config` and `templateEmailNotification` run by their own command ([Seed Guide][ref-doc-guide-seed]).
 
@@ -234,7 +234,7 @@ The `policy` seed writes one row per `EnumPolicySubject` for the `admin` role, e
 
 - Each missing row is created with a `publishedAt` stamp and one `en` entry in `contents`.
 - The bodies are Handlebars templates in `src/modules/term-policy/templates/`, one per type: `term-policy.term.en.hbs`, `term-policy.privacy.en.hbs`, `term-policy.cookies.en.hbs`, and `term-policy.marketing.en.hbs`.
-- With S3 configured the seed uploads each body to the private bucket, copies it to the public path, and stores the item. Without S3 it logs a warning, stores the mapped presign data, and uploads nothing.
+- The seed uploads each body to the private bucket, copies it to the public path, and stores the item. It fails while the S3 keys are not those of a real AWS account.
 - The seed has no prerequisite. It fails when a required type (`termsOfService`, `privacy`) is not published afterward.
 
 ### user
@@ -281,7 +281,7 @@ The data file holds the first 3000 entries of the National Cyber Security Centre
 The seed sets the policies of the public and the private bucket and writes no database row.
 
 - `AwsS3Service` applies the bucket policies of the public and the private bucket and the public bucket's ACL setting.
-- Missing dependency: the seed logs a warning and skips when S3 is not configured or `AWS_S3_IAM_PRINCIPAL_ARN` is unset.
+- Missing dependency: the seed logs a warning and skips while `AWS_S3_IAM_PRINCIPAL_ARN` is unset.
 - Its `remove()` removes nothing.
 
 ### templateEmailNotification
@@ -290,7 +290,7 @@ The seed upserts the SES email template of each notification kind and writes no 
 
 - The seed updates every template and creates the ones SES lacks, so a changed template syncs with `--type seed` alone.
 - The seed sends the requests of all 21 kinds in turn, `aws.ses.templateIntervalInMs` apart, under the SES limit of one template request per second.
-- Missing dependency: the seed logs a warning and skips when SES is not configured.
+- The seed always runs against SES and fails while the SES keys are not those of a real AWS account.
 - Its `remove()` deletes the SES template of each notification kind, the requests in turn.
 
 ## Rows removed by `remove`

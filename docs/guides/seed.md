@@ -66,10 +66,10 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
 
     The commands are `apiKey`, `awsS3Config`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, and `workspace`.
 
-2. For `awsS3Config` and `templateEmailNotification`, read the skip conditions first. Both depend on an optional integration, so `pnpm migration:seed` leaves them out and they run this way only:
-    - `awsS3Config` skips when `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_REGION`, or `AWS_S3_IAM_PRINCIPAL_ARN` is unset. It logs `AWS S3 is not configured. Skipping AWS S3 policy seed.` or `AWS_S3_IAM_PRINCIPAL_ARN is not set. Skipping AWS S3 policy seed.`
-    - `templateEmailNotification` skips when `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, or `AWS_SES_REGION` is unset. It logs `AWS SES is not configured. Skipping email template seed.`
-    - A skipping seed exits 0, so the warning line in the log is the only sign.
+2. For `awsS3Config` and `templateEmailNotification`, check the AWS keys first. Both act on AWS alone, so `pnpm migration:seed` leaves them out and they run this way only. `termPolicy` is in `pnpm migration:seed` and uploads its content to S3, so it fails too until the S3 keys of a real AWS account are set:
+    - `awsS3Config` needs the S3 keys, both buckets, and IAM permission to change the bucket settings. It logs `AWS_S3_IAM_PRINCIPAL_ARN is not set. Skipping AWS S3 policy seed.` and exits 0 while `AWS_S3_IAM_PRINCIPAL_ARN` is unset.
+    - `templateEmailNotification` always runs against SES, so it needs the SES keys of a real AWS account. A random value in each required SES key boots the application and fails the seed.
+    - A seed that skips exits 0, so the warning line in the log is the only sign.
 
 ### Reset a local database
 
@@ -96,7 +96,7 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
 5. Wrap a failed write in `throw new AppUnknownException(error, 'Seeding <things> failed')`. Log a warning and return when a prerequisite row is missing.
 6. Make `remove()` delete the rows the seed owns, children before parents: a relation with `onDelete: Restrict` refuses to delete a parent while a child row holds it.
 7. Add the class to `providers` of `src/migration/migration.module.ts`, and a kit module it injects from, such as `AwsModule`, to `imports`.
-8. Add `node dist/migration.js <name> --type seed` to the `migration:seed` script in `package.json`, after the seeds it needs. Add the `--type remove` form to `migration:remove`, which runs dependents first: place it after every seed that depends on its rows and before the seeds whose rows it depends on. A seed that depends on an optional integration stays outside both scripts and runs by its command.
+8. Add `node dist/migration.js <name> --type seed` to the `migration:seed` script in `package.json`, after the seeds it needs. Add the `--type remove` form to `migration:remove`, which runs dependents first: place it after every seed that depends on its rows and before the seeds whose rows it depends on. A seed that writes to AWS alone, with no database row, stays outside both scripts and runs by its command.
 9. Rebuild the seed commands, then run the new seed:
 
     ```bash

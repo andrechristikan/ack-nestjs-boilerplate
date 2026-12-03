@@ -77,8 +77,8 @@ A request schema is the contract of its route, and the kit holds every schema to
 - Every field carries `.meta({ description, example })`, which is the source of the OpenAPI description.
 - `.optional()` marks an optional field. The request DTO is the one layer where `undefined` is legal.
 - An update body is a full replace. Every editable field is required, a nullable field takes `null` to clear it, and a field left out answers 422.
-- A check too detailed for a chained method is a zod schema constant in `src/common/request/validations/` or in the module's `validations/` folder. A validation file exports schema constants only, and custom logic sits inside the chain (`superRefine`, `transform`, `preprocess`, or a `pipe` callback).
-- The kit's validations cover MongoDB ids, required strings, email addresses, message languages, and the environment formats (booleans, encryption secrets, URLs, trusted proxies, SES identities, and optional values).
+- A check too detailed for a chained method is a zod schema constant in the `validations/` folder of the module that owns the value it checks, with its regex in that module's `<module>.constant.ts`. `src/common/request/validations/` keeps the shapes no other module owns. A validation file exports schema constants only, and custom logic sits inside the chain (`superRefine`, `transform`, `preprocess`, or a `pipe` callback).
+- The kit's validations sit with their owners: `DatabaseMongoIdSchema` (MongoDB ids), `HelperEncryptionSecretSchema` (encryption secrets), `MessageLanguageSchema` (message languages), and `AwsSesIdentityArnSchema` and `AwsS3BucketArnSchema` (AWS ARNs). The request kit holds the boolean string, email, required string, URL, and trusted proxy schemas, and the `RequestOptionalEnv*` wrappers. An owner's optional-env schema pipes `RequestOptionalEnvSchema` into its value schema, as `AwsOptionalEnvSesIdentityArnSchema` does.
 - `RequestEmailSchema` walks an address part by part and reports the i18n path of the first rule that fails under `request.error.email.*`, so a client learns which rule broke.
 
 ## Issue to message mapping

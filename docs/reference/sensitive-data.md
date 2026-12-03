@@ -105,6 +105,7 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
     - An `ApiKey` row stays after an admin deletes it: the delete is a soft delete, and the row keeps `key` and `hash`.
     - The sealed values in `Notification.metadata` have no purge.
     - The `outbox` queue's daily `scrubExpired` job (`outbox.scrubExpiredCron`) empties `Outbox.data` and `lastError` of a `completed` or `failed` row `outbox.retentionInMs` after its last update and sets `scrubbedAt`. The row stays.
+    - A failed row's `lastError`, and the `Job failed` job-log line, hold the error's identifier chain only: each `cause` level's `name` with its `statusCode` or its own `code`, joined by `>`, such as `AppUnknownException 50000 > MessageRejected`. They hold no message, so no recipient address or provider text reaches the column. A row the sweep reconciles holds BullMQ's `failedReason`.
 - Integrity:
     - A sealed value carries the AES-256-GCM authentication tag and binds its context. A value sealed for another id fails to open with `HelperDecryptFailedException`, and the job that reads it stops without a retry.
     - An undecryptable TOTP secret answers `MfaTotpSecretUnavailableException`.

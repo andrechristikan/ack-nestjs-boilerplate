@@ -87,7 +87,7 @@ One error has one source, decided by where its exception lives and what raises i
 - An error raised by a guard or an auth strategy of a module belongs to the matching `*Protected` or auth decorator.
 - An error raised by one flow and required in the document belongs to `DocErrors`, through `@Doc({ errors })`.
 
-- `DocGlobalErrors` holds the failures any route can answer: the unknown error, the request timeout, the validation error, the rate limit, the helper encryption errors, the missing schema and context errors, and the 503 and 501 answers of the kits (`src/common/doc/constants/doc.constant.ts`).
+- `DocGlobalErrors` holds the failures any route can answer: the unknown error, the request timeout, the validation error, the rate limit, the helper encryption errors, the missing schema and context errors, and the 503 answers of the kits (Redis, database, AWS) (`src/common/doc/constants/doc.constant.ts`).
 - A decorator that mounts a different guard per argument takes one constant per branch.
 - A `@Global()` module changes nothing here: its errors reach the document through a guard that gates them or through `DocErrors`.
 - When several entries share an HTTP status, the response carries one shared envelope schema and a named example per message path, so the document shows each code of that status. Entries repeated across decorators are merged by `httpStatus`, `statusCode`, and message path.

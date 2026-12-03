@@ -81,7 +81,7 @@ The exception filters add the failures. `AppGeneralFilter` and `AppHttpFilter` l
 
 `LoggerUtil.sanitizeMessage` is a separate step that uses no key list. It cleans a message string: it removes ANSI sequences, the decoration characters `~` and `→`, line numbers at the start of a line, and runs of whitespace. It runs on the record's message, on the error message, and on each string value inside `redactValue`.
 
-An error is serialized to `type`, `message`, `code`, `statusCode`, and `stack`, plus its `cause` chain. The chain stops at five levels, with the same constant and its own counter, and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`.
+An error is serialized once, by the `err` serializer (`LoggerUtil.serializeError`), to `type`, `message`, `httpStatus`, `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), and `stack`, plus its `cause` chain. Each level leaves out a field the error does not carry, and no `code` key is written. The chain stops at five levels, with the same constant and its own counter, and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`.
 
 The same constants feed the Sentry scrub, so a key added once is redacted in both places ([Sentry][ref-doc-concept-sentry-scrubbing]).
 

@@ -64,13 +64,15 @@ Result: the file exists in the repository root. Git ignores it.
 
 ## 3. Generate keys and .env
 
-The script writes the JWT key pairs, the JWKS files, both encryption secrets, and the MongoDB keyfile under `keys/`. `--direct-insert` also creates `.env` from `.env.example`, leaves each optional integration blank, and writes the keys into it:
+The script writes the JWT key pairs, the JWKS files, both encryption secrets, and the MongoDB keyfile under `keys/`. `--direct-insert` also creates `.env` from `.env.example`, writes each `<placeholder>` value empty, and writes the keys into it:
 
 ```bash
 pnpm generate:secret --direct-insert
 ```
 
 - `.env.example` already points at the local Compose ports: MongoDB on `27017`, the cache Redis on `6380`, the queue Redis on `6379`, and the JWKS server on `3011`.
+- AWS S3 and SES are required, and six keys come out empty: `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`. The two ARNs are the bucket ARNs of your two buckets, such as `arn:aws:s3:::example-public-bucket`. Set each one in `.env` before step 6, or the boot fails. The regions, the two buckets, and the two sender addresses already hold example values.
+- A random value in each credential key is enough to boot the API, and each ARN needs the shape of an S3 bucket ARN. The term-policy seed in step 5, a template seed, an upload, and an email then fail until the keys of your own AWS dev account replace the random values and the buckets named in `.env` exist in that account.
 - Both Compose files mount `keys/access-jwks.json`, `keys/refresh-jwks.json`, and `keys/mongo-keyfile`, and a missing file stops the start.
 - Every run replaces the keys. New JWT keys invalidate every issued token, and new encryption secrets leave existing ciphertext undecryptable, so back up `keys/` and `.env` before you run it again.
 
@@ -113,7 +115,7 @@ Result: `mongo`, `redis-queue`, `redis-cache`, `bullboard`, and `jwks-server` re
 
 ## 5. Push the schema and seed
 
-Apply the Prisma schema to MongoDB, build the seed commands, and seed the initial rows, including the API keys:
+Apply the Prisma schema to MongoDB, build the seed commands, and seed the initial rows, including the API keys. The `termPolicy` seed uploads each policy's content to S3, so the S3 credentials and buckets must be real:
 
 ```bash
 pnpm db:migrate

@@ -125,7 +125,7 @@ One script writes the first three. Run it once per environment before the first 
 
 ## Variables set by hand
 
-The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the S3 and SES credentials, buckets, `AWS_S3_IAM_PRINCIPAL_ARN`, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
+The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the S3 and SES credentials, buckets, bucket ARNs, `AWS_S3_IAM_PRINCIPAL_ARN`, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
 
 - `APP_ENV`: `production`, `staging`, or `development`.
 - `APP_HTTP_HOST`: `0.0.0.0` in a container. With `localhost` the application listens on the container's loopback and the published port resets connections.
@@ -426,16 +426,16 @@ A production deployment applies these:
 
 S3 bucket setup:
 
-- `pnpm migration awsS3Config --type seed` applies five settings to the public and private buckets. It needs S3 credentials, IAM permission to change those settings, `AWS_S3_IAM_PRINCIPAL_ARN`, and both bucket names. It logs a warning and skips when S3 or the principal is unset.
+- `pnpm migration awsS3Config --type seed` applies five settings to the public and private buckets. It needs S3 credentials, IAM permission to change those settings, `AWS_S3_IAM_PRINCIPAL_ARN`, and both bucket names. `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` are the buckets' ARNs, such as `arn:aws:s3:::example-public-bucket`, set by hand and never derived from the bucket names. It logs a warning and skips while the principal is unset.
 - The settings are block public access, disabled ACLs, the bucket policy, CORS, and a lifecycle rule that deletes incomplete multipart uploads and the objects under the temporary path.
-- On the public bucket, block public access finishes before the bucket policy applies. The policy grants public read (`s3:GetObject`) and `s3:*` to the `AWS_S3_IAM_PRINCIPAL_ARN` principal. CORS allows `GET` and `HEAD` from any origin and `PUT`, `POST`, and `DELETE` from `REQUEST_CORS_ALLOWED_ORIGINS`.
+- On the public bucket, block public access finishes before the bucket policy applies. The policy covers the bucket at `AWS_S3_PUBLIC_ARN` and its objects, and grants public read (`s3:GetObject`) and `s3:*` to the `AWS_S3_IAM_PRINCIPAL_ARN` principal. CORS allows `GET` and `HEAD` from any origin and `PUT`, `POST`, and `DELETE` from `REQUEST_CORS_ALLOWED_ORIGINS`.
 - On the private bucket, all public access is blocked, the bucket policy is deleted so access comes from IAM permissions alone, and CORS allows its methods from `REQUEST_CORS_ALLOWED_ORIGINS` only.
 - `--type remove` does nothing for this command.
 
 SES identity and templates:
 
 - `AWS_SES_IDENTITY_ARN` is optional. When set, every send passes it as `SourceArn`. `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` are the sender addresses.
-- `pnpm migration templateEmailNotification --type seed` upserts every Handlebars template in SES, so it syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none. It skips with a warning when SES is unset.
+- `pnpm migration templateEmailNotification --type seed` upserts every Handlebars template in SES, so it syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none. It always runs against SES.
 
 IAM permissions follow the calls the application makes:
 

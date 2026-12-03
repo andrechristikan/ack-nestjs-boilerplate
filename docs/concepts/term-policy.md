@@ -23,7 +23,7 @@ This page explains the term-policy module, for a developer who publishes a legal
 - [File Upload][ref-doc-concept-file-upload-presign]: the presigned upload that carries the policy content to S3
 - [Queue][ref-doc-concept-queue]: the outbox, the job ids, and the retries behind the `termPolicy` queue
 - [Notification][ref-doc-notification]: the email channel that sends the publication email
-- [Dependencies][ref-doc-concept-dependencies]: the 501 a route answers while S3 or SES is unset
+- [Dependencies][ref-doc-concept-dependencies]: the required S3 and SES kits and the 503 an unreachable one answers
 - [Route Protection Guide][ref-doc-guide-route-protection]: how to put the acceptance gate on a route
 - [Configuration Reference][ref-doc-reference-configuration-term-policy]: the `termPolicy` keys this page names
 - [Status Codes][ref-doc-reference-status-codes-term-policy]: the code and message of each exception named here
@@ -64,7 +64,7 @@ The content goes through the presigned upload ([Presigned upload][ref-doc-concep
 
 Adding a language that exists answers `TermPolicyContentExistException` (409, `51507`). Updating or removing a language the draft lacks answers `TermPolicyContentNotFoundException` (404, `51506`). A replaced or removed object, and the objects of a deleted draft, get a `deleteContent` job on the `termPolicy` queue, which deletes the exact keys from the private bucket.
 
-Every route that touches content needs S3. Without it a route answers `AwsS3NotConfiguredException` (501). Removing content and deleting a draft run without S3: they still add the `deleteContent` row, and the job deletes nothing while S3 is unset.
+Every route that touches content reads or writes S3, which the deployment requires. A route whose S3 call fails answers `AwsUnavailableException` (503) for a server or network fault. Removing content and deleting a draft add the `deleteContent` row, and the job deletes the objects after the commit.
 
 ## Status lifecycle
 
@@ -80,7 +80,7 @@ A policy is `draft`, `published`, or `archived`.
 
 Publish (`TermPolicyPublishByAdminUseCase`) is two steps:
 
-1. `preparePublishByAdmin` runs before the transaction. The policy must exist (`TermPolicyNotFoundException`, 404, `51500`) and be a draft (`TermPolicyStatusInvalidException`, 400, `51505`), its stored contents must be valid and not empty (`TermPolicyContentEmptyException`, 400, `51508`), S3 must be configured, and no higher version of the type may be published. It then copies each content to the public bucket. The copy is S3 work kept out of the database transaction, and a failed copy leaves the draft a draft. A transaction that fails after the copy leaves the public objects under the version's public path, and the next publish writes the same keys.
+1. `preparePublishByAdmin` runs before the transaction. The policy must exist (`TermPolicyNotFoundException`, 404, `51500`) and be a draft (`TermPolicyStatusInvalidException`, 400, `51505`), its stored contents must be valid and not empty (`TermPolicyContentEmptyException`, 400, `51508`), and no higher version of the type may be published. It then copies each content to the public bucket. The copy is S3 work kept out of the database transaction, and a failed copy leaves the draft a draft. A transaction that fails after the copy leaves the public objects under the version's public path, and the next publish writes the same keys.
 2. One transaction runs a guarded update that matches the policy only while it is a draft. It sets `status` to `published`, stamps `publishedAt`, and rewrites `contents` to the public items. It archives the lower published versions of the type, and adds the `publish` job row and the `adminTermPolicyPublished` entry.
 
 The guarded update lets one of two concurrent publishes commit. After the commit the outbox enqueues the job with the id `publish-{termPolicyId}`. The id keys the outbox row, so a publication has one job, and a resend adds its own job under a fresh nonce ([Job ids and dedupe][ref-doc-concept-queue-dedupe]).
@@ -94,7 +94,7 @@ The `publish` job (`TermPolicyProcessPublishUseCase`) fans out the email:
 
 How the email job claims, sends, and retries, and how the payload is encrypted: [Notification][ref-doc-notification-publication].
 
-An admin can resend the publication email of a published policy. Its only work is the email, so it asserts SES first and answers `AwsSesNotConfiguredException` (501), then `51505` for any other status. Publish's email is a notice beside the status change, and without SES its sends do nothing ([Dependencies][ref-doc-concept-dependencies]). One transaction adds a `publish` job whose id holds a fresh `resendNonce`, so it differs from `publish-{termPolicyId}`, and the `adminTermPolicyEmailResent` entry. The job carries the policy's stored `publishedAt` as the cutoff, creates rows for the active users that have none, and re-queues the rows still unsent and unclaimed. A row already sent or claimed stays.
+An admin can resend the publication email of a published policy. A policy in any other status answers `51505`. Publish's email is a notice beside the status change, queued as an outbox row in the publish transaction ([Dependencies][ref-doc-concept-dependencies]). One transaction adds a `publish` job whose id holds a fresh `resendNonce`, so it differs from `publish-{termPolicyId}`, and the `adminTermPolicyEmailResent` entry. The job carries the policy's stored `publishedAt` as the cutoff, creates rows for the active users that have none, and re-queues the rows still unsent and unclaimed. A row already sent or claimed stays.
 
 ## Acceptance at sign-up and per request
 
@@ -124,7 +124,7 @@ Every signed-in route carries the acceptance guard except four, so a user with p
 [ref-doc-concept-file-upload-presign]: file-upload.md#presigned-upload
 [ref-doc-concept-queue]: queue.md
 [ref-doc-concept-queue-dedupe]: queue.md#job-ids-and-dedupe
-[ref-doc-concept-dependencies]: dependencies.md#optional-adapters
+[ref-doc-concept-dependencies]: dependencies.md#required-aws-s3-and-ses
 [ref-doc-notification]: notification.md
 [ref-doc-notification-publication]: notification.md#term-policy-publication
 [ref-doc-guide-route-protection]: ../guides/route-protection.md

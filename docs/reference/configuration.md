@@ -54,7 +54,7 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
 - [Configuration][ref-doc-concept-configuration]: how an `.env` value becomes a config key
 - [Installation][ref-doc-installation]: creating `.env` and `.env.docker` for the local stack
 - [Production][ref-doc-production]: the values a deployed environment sets by hand
-- [Dependencies][ref-doc-dependencies]: what each optional integration does while it is unset
+- [Dependencies][ref-doc-dependencies]: the required AWS kits and what each optional integration does while it is unset
 
 ## Conventions
 
@@ -222,24 +222,24 @@ Config file: `src/configs/aws.config.ts`, interface `IConfigAws`.
 | `aws.s3.timeoutInMs` | `number` | `30s` |  |
 | `aws.s3.deleteDirMaxIterations` | `number` | `100` |  |
 | `aws.s3.listMaxKeys` | `number` | `100` |  |
-| `aws.s3.region` | `string \| null` |  | `AWS_S3_REGION` |
+| `aws.s3.region` | `string` |  | `AWS_S3_REGION` |
 | `aws.s3.endpoint` | `string \| null` |  | `AWS_S3_ENDPOINT` |
-| `aws.s3.baseUrlPattern` | `string` | `{endpoint}/{bucket}` with `AWS_S3_ENDPOINT` set, else `https://{bucket}.s3.{region}.amazonaws.com` |  |
+| `aws.s3.baseUrlPattern` | `string` | `{endpoint}/{bucket}` with `AWS_S3_ENDPOINT` set, else `https://{bucket}.s3.{region}.amazonaws.com.cn` when `AWS_S3_REGION` starts with `cn-` and `https://{bucket}.s3.{region}.amazonaws.com` otherwise |  |
 | `aws.s3.objectUrlPattern` | `string` | `{baseUrl}/{key}` |  |
 | `aws.s3.cdnUrlPattern` | `string` | `{cdnUrl}/{key}` |  |
-| `aws.s3.accessKeyId` | `string \| null` |  | `AWS_S3_ACCESS_KEY_ID` |
-| `aws.s3.secretAccessKey` | `string \| null` |  | `AWS_S3_SECRET_ACCESS_KEY` |
+| `aws.s3.accessKeyId` | `string` |  | `AWS_S3_ACCESS_KEY_ID` |
+| `aws.s3.secretAccessKey` | `string` |  | `AWS_S3_SECRET_ACCESS_KEY` |
 | `aws.s3.iamPrincipalArn` | `string \| null` |  | `AWS_S3_IAM_PRINCIPAL_ARN` |
-| `aws.s3.public.bucket` | `string \| null` |  | `AWS_S3_PUBLIC_BUCKET` |
-| `aws.s3.public.arn` | `string \| null` | `arn:aws:s3:::<bucket>` when the bucket is set |  |
+| `aws.s3.public.bucket` | `string` |  | `AWS_S3_PUBLIC_BUCKET` |
+| `aws.s3.public.arn` | `string` |  | `AWS_S3_PUBLIC_ARN` |
 | `aws.s3.public.cdnUrl` | `string \| null` |  | `AWS_S3_PUBLIC_CDN_URL` |
-| `aws.s3.private.bucket` | `string \| null` |  | `AWS_S3_PRIVATE_BUCKET` |
-| `aws.s3.private.arn` | `string \| null` | `arn:aws:s3:::<bucket>` when the bucket is set |  |
+| `aws.s3.private.bucket` | `string` |  | `AWS_S3_PRIVATE_BUCKET` |
+| `aws.s3.private.arn` | `string` |  | `AWS_S3_PRIVATE_ARN` |
 | `aws.s3.private.cdnUrl` | `string \| null` |  | `AWS_S3_PRIVATE_CDN_URL` |
-| `aws.ses.accessKeyId` | `string \| null` |  | `AWS_SES_ACCESS_KEY_ID` |
-| `aws.ses.secretAccessKey` | `string \| null` |  | `AWS_SES_SECRET_ACCESS_KEY` |
+| `aws.ses.accessKeyId` | `string` |  | `AWS_SES_ACCESS_KEY_ID` |
+| `aws.ses.secretAccessKey` | `string` |  | `AWS_SES_SECRET_ACCESS_KEY` |
 | `aws.ses.identityArn` | `string \| null` |  | `AWS_SES_IDENTITY_ARN` |
-| `aws.ses.region` | `string \| null` |  | `AWS_SES_REGION` |
+| `aws.ses.region` | `string` |  | `AWS_SES_REGION` |
 | `aws.ses.endpoint` | `string \| null` |  | `AWS_SES_ENDPOINT` |
 | `aws.ses.maxAttempts` | `number` | `1` |  |
 | `aws.ses.timeoutInMs` | `number` | `30s` |  |
@@ -286,11 +286,11 @@ Config file: `src/configs/doc.config.ts`, interface `IConfigDoc`.
 
 Config file: `src/configs/email.config.ts`, interface `IConfigEmail`.
 
-| Key | Type | Default | Env var |
-| --- | --- | --- | --- |
-| `email.noReplyAddress` | `string \| null` |  | `EMAIL_NO_REPLY_ADDRESS` |
-| `email.supportAddress` | `string \| null` |  | `EMAIL_SUPPORT_ADDRESS` |
-| `email.batchSize` | `number` | `50` |  |
+| Key                    | Type     | Default | Env var                  |
+| ---------------------- | -------- | ------- | ------------------------ |
+| `email.noReplyAddress` | `string` |         | `EMAIL_NO_REPLY_ADDRESS` |
+| `email.supportAddress` | `string` |         | `EMAIL_SUPPORT_ADDRESS`  |
+| `email.batchSize`      | `number` | `50`    |                          |
 
 ### featureFlag
 
@@ -686,19 +686,25 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 
 ## Integration triggers
 
+AWS S3 and AWS SES are required. `AppEnvSchema` fails the boot while one of these keys is missing or empty:
+
+- `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_REGION`, `AWS_S3_PUBLIC_BUCKET`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_BUCKET`, and `AWS_S3_PRIVATE_ARN`.
+- `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` each take an S3 bucket ARN such as `arn:aws:s3:::example-bucket`. The partition may be `aws`, `aws-cn`, or `aws-us-gov`. The application reads each as given, derives none from the bucket name, and checks none against it. Only the bucket policy the `awsS3Config` seed applies reads one: the public bucket's policy lists `AWS_S3_PUBLIC_ARN` and its objects as its resources.
+- `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`.
+- `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, each a valid email address.
+- `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, `AWS_S3_IAM_PRINCIPAL_ARN`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` stay optional.
+- A random value in each credential key is enough to boot, provided each bucket ARN has the S3 bucket ARN shape (`arn:aws:s3:::example-bucket`) and each `EMAIL_*_ADDRESS` is an email address. A template seed, an upload, and an email then fail until the keys of a real AWS account are set. `.env.example` holds a `<...>` placeholder for each credential and each bucket ARN, and an example value for each region, bucket, and address.
+
 Each optional integration turns on from the variables in the second column, and `AppEnvSchema` then requires the variables in the third. An integration whose trigger is unset boots as a no-op: [Optional adapters][ref-doc-dependencies-optional-adapters].
 
 | Integration | Turned on by | Then required |
 | --- | --- | --- |
-| AWS S3 | `AWS_S3_ACCESS_KEY_ID` or `AWS_S3_SECRET_ACCESS_KEY` | `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_REGION`, `AWS_S3_PUBLIC_BUCKET`, `AWS_S3_PRIVATE_BUCKET` |
-| AWS SES | `AWS_SES_ACCESS_KEY_ID` or `AWS_SES_SECRET_ACCESS_KEY` | `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_REGION`, `EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS` |
 | Firebase | any `FIREBASE_*` key | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL_ADDRESS`, `FIREBASE_PRIVATE_KEY` |
 | Google sign-in | `AUTH_SOCIAL_GOOGLE_CLIENT_ID` | nothing else |
 | Apple sign-in | `AUTH_SOCIAL_APPLE_CLIENT_IDS` | nothing else |
 | Sentry | `SENTRY_DSN` | nothing else |
 
 - A missing member of a triggered group fails boot with `<KEY> is required when <reason>`.
-- A region, bucket, CDN, endpoint, or `EMAIL_*` value set alone does not turn an integration on.
 - `AWS_S3_IAM_PRINCIPAL_ARN` is read by the `awsS3Config` seed only: [Cloud setup][ref-doc-production-cloud-setup].
 - `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILES_SAMPLE_RATE` are required numbers from 0 to 1 whether or not `SENTRY_DSN` is set.
 

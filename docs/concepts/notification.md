@@ -23,7 +23,7 @@ This page explains the `notification` module, including the email channel, for a
 - [Queue][ref-doc-concept-queue]: the outbox row, enqueue after the commit, job ids, and retries every notification job follows
 - [Device][ref-doc-concept-device]: the device ownership each push token belongs to
 - [Term Policy][ref-doc-concept-term-policy]: the `publish` job and recipient markers that feed the publication email
-- [Dependencies][ref-doc-concept-dependencies]: the SES and Firebase adapters and what each channel does while its adapter is unset
+- [Dependencies][ref-doc-concept-dependencies]: the required SES kit, the Firebase adapter, and what the push channel does while Firebase is unset
 - [Security][ref-doc-concept-security]: the AES-256-GCM encryption that seals the payload fields
 - [Notification Guide][ref-doc-guide-notification]: the steps that add a kind, its contract row, and its producer to the flow this page describes
 - [Email Template Guide][ref-doc-guide-email-template]: the template edit and SES sync of the per-kind templates the email channel sends
@@ -56,7 +56,7 @@ flowchart TB
 - The channels are two lists. A pending channel is one a job sends (`email`, `push`, `sms`), and a delivered channel is recorded at creation (`inApp`, `silent`).
 - Each channel has its own queue, queue class, and processor beside the `notification` queue: `notificationEmail`, `notificationPush`, and `notificationSms`.
 - Every notification queue dedupes by the `jobId`, which is the row's business key, and never uses BullMQ `deduplication`.
-- A request whose purpose is an email asserts that SES is configured first and answers `AwsSesNotConfiguredException` (501) when it is not. A request whose email is a notice beside its work asserts nothing, and the email is skipped while SES is unset ([Dependencies][ref-doc-concept-dependencies]).
+- SES is a required kit: a request never checks that it is configured, and an email is an outbox row whatever the request's purpose ([Dependencies][ref-doc-concept-dependencies]).
 
 ## Recipient and snapshot
 
@@ -100,11 +100,10 @@ Step state between attempts lives in the outbox row. A channel use case records 
 
 `NotificationEmailProcessSendUseCase` sends one email:
 
-1. When SES is unset it returns a message with no result, stamps nothing, and sends nothing, and the job completes. The email delivery row keeps no `processedAt` or `sentAt`.
-2. Unless `sendEmail` is recorded, it stamps `processedAt` on the email delivery row.
-3. It decrypts the address with the user id as authenticated data, opens the sealed fields, and builds the template data from `templateFields`.
-4. It sends the SES template named after the kind from `email.noReplyAddress`. The data merges `homeName` (`frontend.name`), `supportEmail` (`email.supportAddress`), and `homeUrl` (`frontend.baseUrl`) under the template data.
-5. It records `sendEmail` after the SES call returns, then stamps `sentAt`. A failure between the send and the record repeats the send on the retry. Only the publication pipeline guards a second email ([Term-policy publication](#term-policy-publication)).
+1. Unless `sendEmail` is recorded, it stamps `processedAt` on the email delivery row.
+2. It decrypts the address with the user id as authenticated data, opens the sealed fields, and builds the template data from `templateFields`.
+3. It sends the SES template named after the kind from `email.noReplyAddress`. The data merges `homeName` (`frontend.name`), `supportEmail` (`email.supportAddress`), and `homeUrl` (`frontend.baseUrl`) under the template data.
+4. It records `sendEmail` after the SES call returns, then stamps `sentAt`. A failure between the send and the record repeats the send on the retry. Only the publication pipeline guards a second email ([Term-policy publication](#term-policy-publication)).
 
 The email processor's limiter matches the SES sending quota (`AwsSesRateLimitPerDuration` per `AwsSesRateLimitDurationInMs`).
 
@@ -143,9 +142,9 @@ A token is cleared by logout, a device refresh, a removed ownership, self-deleti
 A publication is a broadcast, so it keeps its own pipeline. The `term-policy` module owns the recipient markers, the fan-out, and the `publish` job ([Term Policy][ref-doc-concept-term-policy-publish]). The notification module owns the `Notification` and `NotificationDelivery` rows, the batch job, and the SES send. The publish job creates each page's rows through `NotificationService.createManyInTx`, called by `TermPolicyProcessPublishUseCase`.
 
 - Each page of recipients adds one `publishTermPolicy` batch job on the `notificationEmail` queue, built by `NotificationEmailQueue.emailPublishTermPolicyEffect`. It carries the batch id, the sender, and one entry per recipient with the address sealed against that recipient's user id. The job key is `notification.idempotencyKey.termPolicyBatchPattern`, or `notification.idempotencyKey.termPolicyBatchResendPattern` carrying the fresh nonce of an admin resend.
-- `NotificationEmailProcessPublishTermPolicyUseCase` runs it. It returns when SES is unset. It claims the recipients with `claimedAt` and a claim nonce, which keeps delivery to at most once per recipient and marks this job's claim apart from the resend nonce in the job key, and sends one bulk SES call with `NotificationEmailDeliveryService.sendPublishTermPolicy`.
+- `NotificationEmailProcessPublishTermPolicyUseCase` runs it. It claims the recipients with `claimedAt` and a claim nonce, which keeps delivery to at most once per recipient and marks this job's claim apart from the resend nonce in the job key, and sends one bulk SES call with `NotificationEmailDeliveryService.sendPublishTermPolicy`.
 - One transaction holds `TermPolicyRecipientService.markSentInTx`, which marks each recipient sent, and `NotificationService.markEmailSentInTx`, which stamps `sentAt` on its email delivery row.
-- A definite failure is a recipient SES reports as failed: it is released, and the job throws a retrying `QueueException`. An unknown outcome, such as a thrown send or a status count that differs from the recipient count, throws `NotificationEmailDeliveryUnknownException` with the claim kept, which fails without a retry, so no recipient gets a second email. When a failed recipient and an unknown status both happen, the `QueueException` wins. A mark or release that fails is an unknown outcome and wins over both.
+- A definite failure is a recipient SES reports as failed: it is released, and the job throws a retrying `QueueException`. An unknown outcome, such as a thrown send or an outcome count that differs from the recipient count, throws `NotificationEmailDeliveryUnknownException` with the claim kept, which fails without a retry, so no recipient gets a second email. When a failed recipient and an unknown status both happen, the `QueueException` wins. A mark or release that fails is an unknown outcome and wins over both.
 
 <!-- REFERENCES -->
 
@@ -154,7 +153,7 @@ A publication is a broadcast, so it keeps its own pipeline. The `term-policy` mo
 [ref-doc-concept-device]: device.md
 [ref-doc-concept-term-policy]: term-policy.md
 [ref-doc-concept-term-policy-publish]: term-policy.md#publishing-and-the-email-fan-out
-[ref-doc-concept-dependencies]: dependencies.md#optional-adapters
+[ref-doc-concept-dependencies]: dependencies.md#required-aws-s3-and-ses
 [ref-doc-concept-security]: security.md
 [ref-doc-concept-security-cryptography]: security.md#cryptography-used
 [ref-doc-concept-workspace-delivery]: workspace.md#invites

@@ -70,10 +70,10 @@ ConfigModule.forRoot({
 - `AppEnvSchema` lives in `src/app/dtos/app.env.dto.ts` and declares every key a factory reads.
 - A field takes one of these shapes:
     - A boolean is `RequestBooleanStringSchema`: exactly `true` or `false`.
-    - An encryption root is `RequestEncryptionSecretSchema`: 64 base64url characters.
+    - An encryption root is `HelperEncryptionSecretSchema`: 64 base64url characters.
     - A port is an integer.
     - An enum value is a `z.enum` over its enum, so a typo fails by name.
-    - A third-party key is a `RequestOptionalEnv*Schema` from `src/common/request/validations/request.optional-env.validation.ts`: an absent value and a blank line both parse to `null` in the schema's result, and a set value must meet its format.
+    - A third-party key is an optional-env schema, a `RequestOptionalEnv*Schema` from `src/common/request/validations/request.optional-env.validation.ts` or one an owner declares, such as `AwsOptionalEnvSesIdentityArnSchema`: an absent value and a blank line both parse to `null` in the schema's result, and a set value must meet its format.
 - A `superRefine` on the schema adds the rules that span keys: a triggered integration requires its group ([Integration triggers][ref-doc-reference-configuration-triggers]), the passkey origins take fixed shapes, and the deployed-environment rules in [Variables set by hand][ref-doc-production-variables].
 - A failed validation stops the boot. The error reaches `bootstrapFailed`, which logs one `fatal` line, reports to Sentry when `SENTRY_DSN` is set, and exits with code 1. `src/migration.ts` runs the same handler for a seed command.
 
@@ -129,7 +129,7 @@ A config value ending in `Pattern` is a template with `{token}` placeholders: ca
 
 ## Optional integrations
 
-- AWS S3, AWS SES, Firebase, Google sign-in, Apple sign-in, and Sentry are optional. A blank or absent line leaves one unset.
+- AWS S3 and AWS SES are required: their keys must be set for the application to boot. Firebase, Google sign-in, Apple sign-in, and Sentry are optional, and a blank or absent line leaves one unset.
 - The trigger table, and the keys a triggered integration then requires, is in [Integration triggers][ref-doc-reference-configuration-triggers].
 - What an unset integration does at runtime is in [Optional adapters][ref-doc-dependencies-optional-adapters].
 

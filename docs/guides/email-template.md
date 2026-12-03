@@ -20,12 +20,12 @@ This guide shows how to change the look or the subject of a transactional email 
 - [Notification][ref-doc-concept-notification-email]: how the email channel picks a template and sends it
 - [Notification Reference][ref-doc-reference-notification-templates]: every template file and the kind it serves
 - [Seed Guide][ref-doc-guide-seed]: the seed command that step 4 runs to sync the templates
-- [Dependencies][ref-doc-concept-dependencies]: the SES adapter and the answer while it is unset
-- [Configuration Reference][ref-doc-reference-configuration-integrations]: the SES variables the Prerequisites require
+- [Dependencies][ref-doc-concept-dependencies]: the required SES kit and the exceptions it maps
+- [Configuration Reference][ref-doc-reference-configuration-integrations]: the required SES variables the Prerequisites name
 
 ## Prerequisites
 
-- SES is configured: `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_REGION`, `EMAIL_NO_REPLY_ADDRESS`, and `EMAIL_SUPPORT_ADDRESS` are set ([Configuration Reference][ref-doc-reference-configuration-integrations]).
+- The SES keys of a real AWS account: `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`, with `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` ([Configuration Reference][ref-doc-reference-configuration-integrations]). A random value in each key boots the application, and the sync fails.
 - The seed commands are built: `pnpm migration:build`.
 - The template belongs to an existing kind. A new kind brings its own template ([Notification Guide][ref-doc-guide-notification]).
 
@@ -55,7 +55,7 @@ This guide shows how to change the look or the subject of a transactional email 
     - A template is never missing between runs, so no send fails while the sync runs. If `seed` fails, run it again.
     - To delete every template the command manages, run `pnpm migration templateEmailNotification --type remove`. No sync needs it.
 
-    The command is not part of `pnpm migration:seed` or `pnpm migration:remove`. A failed SES call ends the command with exit code 1. With SES unset, `seed` logs `AWS SES is not configured. Skipping email template seed.` and exits 0, and `remove` logs `AWS SES is not configured. Skipping email template removal.` and exits 0 with nothing deleted.
+    The command is not part of `pnpm migration:seed` or `pnpm migration:remove`. A failed SES call ends the command with exit code 1.
 
 ## Check the result
 
@@ -71,7 +71,7 @@ This guide shows how to change the look or the subject of a transactional email 
 <!-- REFERENCES -->
 
 [ref-doc-concept-notification-email]: ../concepts/notification.md#email-channel
-[ref-doc-concept-dependencies]: ../concepts/dependencies.md#optional-adapters
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-aws-s3-and-ses
 [ref-doc-reference-notification-templates]: ../reference/notification.md#email-templates
 [ref-doc-reference-configuration-integrations]: ../reference/configuration.md#integration-triggers
 [ref-doc-guide-notification]: notification.md

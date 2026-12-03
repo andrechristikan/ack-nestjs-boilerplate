@@ -112,7 +112,7 @@ Each pipe is exported from `src/common/file/pipes/`.
 
 ## Presign
 
-`presignPutItem`, `presignPutItemPart`, and `presignGetItem` return `null` when the S3 adapter is unset, and the calling service turns the `null` into `AwsS3NotConfiguredException`. `mapPresign` makes no S3 call and never returns `null`. Every method below throws `AwsS3KeyInvalidException` for a key that starts with `/`.
+`presignPutItem`, `presignPutItemPart`, and `presignGetItem` return their presign shape, and `mapPresign` makes no S3 call. Every method below throws `AwsS3KeyInvalidException` for a key that starts with `/`.
 
 | Method | Takes | Options | Result |
 | --- | --- | --- | --- |
@@ -132,7 +132,7 @@ Each pipe is exported from `src/common/file/pipes/`.
 
 `IAwsS3Presign` fields: `key`, `mime`, `extension`, `presignUrl`, and `expiredInSeconds`. `IAwsS3PresignPart` adds `partNumber` and `size`.
 
-`IAwsS3` fields: `bucket`, `key`, `mime`, `extension`, `access`, `size`, `completedUrl`, `cdnUrl` (`null` for a bucket with no CDN), and an optional `data` with the body accessors `transformToString`, `transformToByteArray`, and `transformToWebStream`.
+`IAwsS3` fields: `bucket`, `key`, `mime`, `extension`, `access`, `size`, `completedUrl`, and `cdnUrl` (`null` for a bucket with no CDN). `IAwsS3Item` extends it with `data`, the object body as a `Buffer`.
 
 The request schemas are in `src/common/aws/dtos/request/`:
 
@@ -144,7 +144,7 @@ The request schemas are in `src/common/aws/dtos/request/`:
 | `AwsS3PresignPartRequestSchema` | `partNumber` | an integer from 1 to `AwsS3MaxPartNumber` (10000) |
 | `AwsS3PresignPartRequestSchema` | `uploadId` | 1 to 1024 characters |
 
-Other `AwsS3Service` methods a flow uses: `putItem({ key, size, file }, { access, forceUpdate? })`, `checkItem(key, { access })`, which returns the `IAwsS3` of the object (`size` is its `ContentLength`) or `null` for an unset adapter, `getItemBytes(key, bytes, { access })`, `deleteItem(key, { access })`, `copyItem(source, destination, { accessFrom, accessTo })`, `isInitialized()`, and the multipart methods `createMultiPart`, `putItemMultiPart`, `completeMultipart`, and `abortMultipart`.
+Other `AwsS3Service` methods a flow uses: `putItem({ key, size, file }, { access, forceUpdate? })`, `checkItem(key, { access })`, which returns the `IAwsS3` of the object (`size` is its `ContentLength`) or `null` when the object is missing, `getItem(key, { access })`, which returns an `IAwsS3Item` or `null`, `getItemBytes(key, bytes, { access })`, which returns the first bytes as a `Buffer` or `null`, `checkBucket({ access })`, which returns `false` for a missing bucket, `deleteItem(key, { access })`, `copyItem(source, destination, { accessFrom, accessTo })`, which returns the `IAwsS3` of the copy, and the multipart methods `createMultiPart`, `putItemMultiPart`, `completeMultipart`, and `abortMultipart`.
 
 ## Errors
 
@@ -163,10 +163,10 @@ The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. Th
 | `FileMultipartInvalidException` | 422 | `FileUploadErrorInterceptor` |
 | `FileExceedMaxDataExportException` | 422 | `ResponseFileInterceptor` for a CSV over its cap, and an export request over the module's cap |
 | `FileExceedMaxSizeExportException` | 422 | `ResponseFileInterceptor` for a response over `file.maxSizeExportInBytes` |
-| `AwsS3NotConfiguredException` | 501 | the service that calls a method returning `null` for an unset adapter |
 | `AwsS3ObjectExistException` | 409 | `presignPutItem` without `forceUpdate` |
 | `AwsS3KeyInvalidException` | 500 | a presign method, `mapPresign`, `checkItem`, `deleteItem`, `deleteItems`, `createMultiPart`, `copyItem`, or `copyItems` given a key with a leading `/` |
-| `AwsUnavailableException` | 503 | an S3 or SES SDK client error that is not a client fault |
+| `AwsUnavailableException` | 503 | an S3 or SES server or network fault |
+| `AppUnknownException` | 500 | an S3 or SES client fault (`$fault: 'client'`) that is not a method's not-found answer |
 
 <!-- REFERENCES -->
 

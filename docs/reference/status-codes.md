@@ -42,7 +42,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `51100` | `policy`           | `policy`          | `51100`–`51104` | 5       |
 | `51200` | `notification`     | `notification`    | `51200`–`51204` | 5       |
 | `51300` | `device`           | `device`          | `51300`         | 1       |
-| `51400` | `aws`              | `aws`             | `51400`–`51408` | 9       |
+| `51400` | `aws`              | `aws`             | `51400`–`51406` | 7       |
 | `51500` | `term-policy`      | `termPolicy`      | `51500`–`51513` | 14      |
 | `51600` | `workspace`        | `workspace`       | `51600`–`51626` | 27      |
 | `51700` | `project`          | `project`         | `51700`–`51707` | 8       |
@@ -269,9 +269,7 @@ The `module` field is `apiKey`.
 | `s3MaxPartNumberExceeded` | `51403` | `AwsS3MaxPartNumberExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3MaxPartNumberExceeded` | The multipart upload exceeds the maximum number of parts. |
 | `s3IterationLimitExceeded` | `51404` | `AwsS3IterationLimitExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3IterationLimitExceeded` | The storage operation exceeded its iteration limit. |
 | `sesTemplateBodyRequired` | `51405` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | An email template needs an HTML or plain-text body. |
-| `s3NotConfigured` | `51406` | `AwsS3NotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `aws.error.s3NotConfigured` | File storage is not configured. |
-| `sesNotConfigured` | `51407` | `AwsSesNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `aws.error.sesNotConfigured` | Email delivery is not configured. |
-| `unavailable` | `51408` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | The service is temporarily unavailable. Please try again later. |
+| `unavailable` | `51406` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | The service is temporarily unavailable. Please try again later. |
 
 ### `term-policy`
 

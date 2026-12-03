@@ -101,7 +101,7 @@ A sign-up, a social sign-up, a platform admin create, and a platform admin impor
 
 An invite is addressed to an email, so it works whether or not the address has an account. The routes are behind the `invitationAllowed` sub-key of the `workspace` flag: the invite list, create, resend, revoke, claim, and preview, and a sign-up that carries an invite token.
 
-Creating an invite (`WorkspaceCreateInviteUseCase`) needs SES and answers `AwsSesNotConfiguredException` (501) first when it is unset ([Dependencies][ref-doc-concept-dependencies]). The body carries the email, the workspace role (`admin` or `member`), an optional project and project role, and an optional `expiryDuration` of 3, 7, 14, or 30 days.
+Creating an invite (`WorkspaceCreateInviteUseCase`) queues the invite email as an outbox row ([Dependencies][ref-doc-concept-dependencies]). The body carries the email, the workspace role (`admin` or `member`), an optional project and project role, and an optional `expiryDuration` of 3, 7, 14, or 30 days.
 
 - The lifetime defaults to the `inviteExpiresInDays` sub-key of the flag.
 - A project and a project role come together or not at all (`WorkspaceInviteRoleRequiredException`), and the project belongs to this workspace (`WorkspaceInviteProjectMismatchException`).
@@ -178,7 +178,7 @@ Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to ev
 [ref-doc-concept-notification-email]: notification.md#email-channel
 [ref-doc-concept-database]: database.md
 [ref-doc-concept-database-generated]: database.md#generated-unique-values
-[ref-doc-concept-dependencies]: dependencies.md#optional-adapters
+[ref-doc-concept-dependencies]: dependencies.md#required-aws-s3-and-ses
 [ref-doc-guide-route-protection]: ../guides/route-protection.md
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md
 [ref-doc-reference-decorators-and-guards-workspace]: ../reference/decorators-and-guards.md#workspaceprotectedroles

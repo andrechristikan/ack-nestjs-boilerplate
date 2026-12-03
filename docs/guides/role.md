@@ -29,7 +29,7 @@ This guide shows how to add a role with its own permissions, for a developer or 
 - A running API, seeded ([Seed Guide][ref-doc-guide-seed]), and the seeded default API key, sent as `<key>:<secret>` ([Seeded rows][ref-doc-reference-database-apikey]).
 - An access token of an actor that outranks the role you create. Sign in as `superadmin@mail.com` with `POST /api/v1/public/user/login/credential`; its local password is in [Seeded rows][ref-doc-reference-database-user]. The seeded `superadmin` role (type `superAdmin`) outranks every type. An `admin` outranks only the `user` type, and a `user`-type role holds no policies.
 - The actor's role holds the abilities the routes check. Every role and policy route checks the `role` subject: `read` and `create` to create a role or a policy, `read` and `update` to change one, and `read` and `delete` to delete one. Step 3 also needs `user: [read, create]`. The seeded `admin` and `superadmin` roles hold them.
-- SES configured, because creating a user sends the account its temporary password. Without SES the user create answers `AwsSesNotConfiguredException` (501, `51407`) before any write ([Dependencies][ref-doc-concept-dependencies]).
+- SES keys of a real AWS account, because creating a user sends the account its temporary password. With a random value in each required SES key the application boots and the email fails ([Dependencies][ref-doc-concept-dependencies]).
 - The subjects and actions the new role needs. The subjects are `all`, `apiKey`, `role`, `user`, `session`, `activityLog`, `passwordHistory`, `termPolicy`, `featureFlag`, `device`, `workspace`, `project`, and `analytic`. The actions are `manage`, `read`, `create`, `update`, and `delete`.
 
 ## Steps
@@ -100,7 +100,7 @@ The rank and self rules apply to every write on the role, its policies, and the 
 
 [ref-doc-concept-authorization]: ../concepts/authorization.md
 [ref-doc-concept-user]: ../concepts/user.md
-[ref-doc-concept-dependencies]: ../concepts/dependencies.md#optional-adapters
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-aws-s3-and-ses
 [ref-doc-guide-route-protection]: route-protection.md
 [ref-doc-guide-seed]: seed.md
 [ref-doc-reference-database-apikey]: ../reference/database.md#apikey

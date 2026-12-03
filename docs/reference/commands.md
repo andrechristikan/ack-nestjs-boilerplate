@@ -92,8 +92,8 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 - `pnpm migration <command> --type seed` runs one seed, and `--type remove` removes what it wrote.
 - The commands: `apiKey`, `awsS3Config`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, `workspace`.
 - `awsS3Config` and `templateEmailNotification` sit outside `pnpm migration:seed`.
-    - `awsS3Config` applies the bucket policy, CORS, and lifecycle settings to the public and private buckets. It skips with a warning when S3 or `AWS_S3_IAM_PRINCIPAL_ARN` is unset, and `--type remove` does nothing for it.
-    - `templateEmailNotification` upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none. It skips with a warning when SES is unset.
+    - `awsS3Config` applies the bucket policy, CORS, and lifecycle settings to the public and private buckets. It skips with a warning while `AWS_S3_IAM_PRINCIPAL_ARN` is unset, and `--type remove` does nothing for it.
+    - `templateEmailNotification` upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none.
 - The `apiKey` seed writes keys for `APP_ENV=local` only.
 - A seed that throws exits with code 1 after one `FATAL [Bootstrap]` line.
 

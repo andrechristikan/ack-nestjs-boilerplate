@@ -64,7 +64,7 @@ A record is one object with these fields, in this order:
 | `service` | object | `name` (`app.name`), `environment` (`app.env`), and `version` (`app.version`) |
 | `additionalData` | object | The extra data of the call, redacted by `LoggerUtil.redactValue`. Present only when the call passed some |
 | `debug` | object | Outside production: `memory.rss` and `memory.heapUsed` in MB, `uptime` in seconds, `pid`, and `hostname` |
-| `err` | object | A serialized error: `type`, `message`, `code` (the HTTP status of the error), `statusCode`, `stack`, and `cause`. The redacted keys do not apply to this object, except to a `cause` that is not an `Error` |
+| `err` | object | A serialized error: `type` (the class name), `message`, `httpStatus` (the HTTP status), `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), `stack`, and `cause`, each level leaving out a field the error does not carry. The redacted keys do not apply to this object, except to a `cause` that is not an `Error` |
 | `res` | object | The response, on the access-log line |
 | `req` | object | The request, on the access-log line |
 

@@ -59,7 +59,7 @@ stateDiagram-v2
 
 ## Sign-up and personal workspace
 
-Sign-up (`UserSignUpUseCase`) is behind the `signUp` flag and needs SES, because it sends a verification email. With SES unset the request answers `AwsSesNotConfiguredException` (501).
+Sign-up (`UserSignUpUseCase`) is behind the `signUp` flag. It queues a verification email as an outbox row in its transaction.
 
 The body carries the email, the username, the password, the country, the client kind, the two optional consents `cookies` and `marketing`, an optional display name, and an optional invite token. Before the transaction opens, one parallel batch checks:
 
@@ -110,12 +110,12 @@ Change password (`UserChangePasswordUseCase`) is a re-authenticated action. The 
 
 Forgot and reset are public:
 
-1. Forgot and reset sit behind the `changePassword` flag and its `forgotAllowed` metadata, and forgot needs SES. Forgot answers 200 in every account state, so the answer says nothing about whether an account exists. It sends only to an active account outside `forgotPassword.resendInMinutes`. A new request replaces the user's unused ones.
+1. Forgot and reset sit behind the `changePassword` flag and its `forgotAllowed` metadata. Forgot answers 200 in every account state, so the answer says nothing about whether an account exists. It sends only to an active account outside `forgotPassword.resendInMinutes`. A new request replaces the user's unused ones.
 2. The email link holds a token of `forgotPassword.tokenLength` characters. The row stores only its SHA-256 hash and expires after `forgotPassword.expiresInMinutes`.
 3. Reset takes the token and the new password, runs the password policy and the history check, and answers `51016` for an unknown token. An account with MFA on also proves one factor, so inbox access alone cannot take over the account. A passkey proof comes from a `resetPassword` challenge the client asks for first.
 4. One transaction marks the request used, writes the password and its history row, revokes every session, and adds the `userPasswordReset` entry and a notification. A used or expired token answers `51016`.
 
-An admin issues a password in two places. A created or imported user gets a random temporary password of `auth.password.temporaryLength` characters, which reaches only the account's inbox. An admin password update issues a new temporary password and revokes every session of the target. Admin create, import, admin password update, and export each need SES and answer `AwsSesNotConfiguredException` (501) before any read. Export also needs S3 and checks it first, answering `AwsS3NotConfiguredException` (501).
+An admin issues a password in two places. A created or imported user gets a random temporary password of `auth.password.temporaryLength` characters, which reaches only the account's inbox. An admin password update issues a new temporary password and revokes every session of the target. Admin create, import, admin password update, and export each queue their email as an outbox row.
 
 ## Status and lockout
 

@@ -1,6 +1,6 @@
 ---
 title: Dependencies
-description: What the application needs from MongoDB, Redis, and its optional third-party services, and how each one answers when it is down or unset.
+description: What the application needs from MongoDB, Redis, AWS S3 and SES, and its optional third-party services, and how each one answers when it is down or unset.
 ---
 
 # Dependencies
@@ -12,6 +12,7 @@ This page explains how the application treats the services it depends on, for a 
 - [Related Documents](#related-documents)
 - [Overview](#overview)
 - [Required: MongoDB and Redis](#required-mongodb-and-redis)
+- [Required: AWS S3 and SES](#required-aws-s3-and-ses)
 - [Token providers](#token-providers)
 - [Optional adapters](#optional-adapters)
 - [Health checks](#health-checks)
@@ -32,8 +33,8 @@ The diagram shows what each caller reaches and how an outage or an unset credent
 
 ```mermaid
 flowchart TB
-    SVC["Service or use case"] --> KIT["Required kit client<br/>database, cache"]
-    SVC --> ADAPT["Optional adapter<br/>aws, firebase"]
+    SVC["Service or use case"] --> KIT["Required kit client<br/>database, cache, aws"]
+    SVC --> ADAPT["Optional adapter<br/>firebase"]
     SVC --> QUEUE["Queue class<br/>enqueue after commit"]
     GUARD["Auth guards and JWT strategies"] --> AUTH["Auth module<br/>JWKS, Google, Apple fetch"]
     KIT -->|reachable| PROVIDER["MongoDB, cache Redis,<br/>S3, SES, Firebase"]
@@ -47,9 +48,9 @@ flowchart TB
 ```
 
 - Boot needs MongoDB and both Redis instances. A request needs MongoDB and the cache Redis while the application runs, and a queue Redis outage after boot delays background work only.
-- Six integrations are optional: AWS S3, AWS SES, Firebase, Sentry, Google sign-in, and Apple sign-in.
+- AWS S3 and AWS SES are required: `AppEnvSchema` fails the boot while one of their required keys is missing or empty. Four integrations are optional: Firebase, Sentry, Google sign-in, and Apple sign-in.
 - Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS, Google, and Apple fetches and throws its own unavailable exception.
-- A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
+- A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration or kit whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
 
 ## Required: MongoDB and Redis
 
@@ -64,6 +65,18 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
     - A queue Redis outage never fails the request. The failed enqueue logs one `warn` and leaves the outbox row `pending`.
     - The outbox sweep re-dispatches a row that stays `pending` past `outbox.pendingAfterInMs`, so the job runs once the queue Redis is back.
 
+## Required: AWS S3 and SES
+
+Uploads and presigned URLs, term-policy content, and every email (notifications, invites, verification) go through S3 and SES, so both are required kit clients and not optional adapters. `AwsS3Service` and `AwsSesService` have no unset mode: each builds its client in `onModuleInit`. The S3 and SES credentials and regions, both buckets with their two bucket ARNs, and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required. The endpoints, the CDN URLs, `AWS_S3_IAM_PRINCIPAL_ARN`, and `AWS_SES_IDENTITY_ARN` stay optional.
+
+- Neither client reaches AWS at boot, because `onModuleInit` only builds the client. `AppEnvSchema` checks that each credential key is present, so a random value in each boots the application. Each bucket ARN must have the S3 bucket ARN shape, and each `EMAIL_*_ADDRESS` must be an email address. A template seed, an upload, and an email then fail until the keys of a real AWS account are set.
+- Both services return their own shapes and never an SDK output: an `IAwsS3*` or `IAwsSes*` shape from `src/common/aws/interfaces/`, a primitive, a `Buffer`, or nothing. `AwsSesService.send` returns `{ messageId }` and `sendBulk` returns `{ outcomes }`. `AwsS3Service.getItem` returns an `IAwsS3Item` whose `data` is a `Buffer`.
+- The kit maps every SDK error once. A not-found that is the method's answer becomes `null` or `false` (`checkItem`, `getItem`, `getItemBytes`, `getTemplate`, `checkBucket`). Any other client fault (`$fault: 'client'`, such as `Throttling` or `AccessDenied`) becomes `AppUnknownException` (HTTP 500). A client fault is the provider answering and refusing the call: a credential, a permission, a request it rejects, or a rate the caller exceeded. That is no outage, and 503 is for a configured provider that is unreachable.
+- Every error that is not an SDK client fault becomes `AwsUnavailableException` (HTTP 503): a server fault and a network error alike.
+- A caller's `catch` around a kit call passes the kit's exception through unchanged, so a logged chain and an outbox `lastError` show one wrap (`AppUnknownException 50000 > MessageRejected`). [Wrapping a cause][ref-doc-concept-error-handling-wrapping] has the rule.
+- SES allows one template API request per second per account and Region, and the limit is not adjustable. `upsertTemplates` and `deleteTemplates` send their requests in turn and wait `aws.ses.templateIntervalInMs` before every request but the first. An `UpdateTemplate` that finds no template is followed by a `CreateTemplate`, which waits its turn too. `upsertTemplate` and `deleteTemplate` send one request with no wait.
+- The `templateEmailNotification` seed always runs against SES, and the `termPolicy` seed has no skip condition on S3: for each term-policy version with no row yet it uploads the content to the private bucket and copies it to the public one, and a version that already has a row uploads nothing. The `awsS3Config` seed logs a warning and skips while `AWS_S3_IAM_PRINCIPAL_ARN` is unset.
+
 ## Token providers
 
 The auth module, a feature module and no kit, fetches the keys that verify a token:
@@ -76,20 +89,11 @@ The auth module, a feature module and no kit, fetches the keys that verify a tok
 
 An adapter whose credentials are unset logs one `warn` in `onModuleInit` and stays uninitialized. `isInitialized()` reports its state. Every later call logs its own `warn` and returns an empty result.
 
-- AWS S3 (`AwsS3Service`): provider methods return `null`, `[]`, `false`, or nothing. A route that cannot work without S3 throws `AwsS3NotConfiguredException` (HTTP 501).
-- AWS SES (`AwsSesService`): `send`, `sendBulk`, `getTemplate`, `deleteTemplate`, and `listTemplates` return an empty output, and `upsertTemplate`, `upsertTemplates`, and `deleteTemplates` return nothing. Every flow that sends an email answers `AwsSesNotConfiguredException` (HTTP 501) while SES is unset: sign-up, forgot-password, resend-verification, the reauthentication code, admin user create, password update, import, and export (after its S3 check), admin term-policy email resend, and workspace invite create and resend.
 - Firebase (`FirebaseService`): `sendPush` returns `false` and `sendMulticast` returns a failure count equal to the token count and no token lists. The push send step checks `isInitialized()` first and skips the job without a failure or a retry.
 - Google and Apple sign-in: the sign-in route throws `AuthSocialGoogleNotConfiguredException` or `AuthSocialAppleNotConfiguredException` (HTTP 501).
 - Sentry: `src/instrument.ts` initializes Sentry only when `SENTRY_DSN` is set, and `SentryService` calls send nothing without it.
 
-A configured adapter never checks that its provider is reachable at boot. Firebase is the one adapter that parses its credentials at boot: a private key that cannot be normalized or an SDK initialization error fails boot with `FirebasePrivateKeyInvalidException` or `FirebaseInitializationFailedException`. A call to a configured adapter whose provider does not answer throws its kit's unavailable exception:
-
-- S3 and SES: `AwsUnavailableException` (HTTP 503) on any error the client raises unless it is a service exception flagged `$fault: 'client'`, such as a rejected request. A client fault passes through as it came.
-- Firebase: `FirebaseUnavailableException` (HTTP 503) when the send of every chunk rejects. A partial rejection returns that chunk's tokens for a retry.
-
-SES allows one template API request per second per account and Region, and the limit is not adjustable. `upsertTemplates` and `deleteTemplates` send their requests in turn and wait `aws.ses.templateIntervalInMs` before every request but the first, the `CreateTemplate` that follows an `UpdateTemplate` finding no template included. `upsertTemplate` and `deleteTemplate` send one request with no wait.
-
-A seed that needs an integration logs a warning and skips without it: `templateEmailNotification` needs SES, and `awsS3Config` needs S3 and `AWS_S3_IAM_PRINCIPAL_ARN`. The `termPolicy` seed writes every row and uploads content only when S3 is set.
+No optional adapter and no AWS client checks that its provider is reachable at boot. MongoDB and Redis are the ones that are ([Required: MongoDB and Redis](#required-mongodb-and-redis)). Firebase is the one adapter that parses its credentials at boot: a private key that cannot be normalized or an SDK initialization error fails boot with `FirebasePrivateKeyInvalidException` or `FirebaseInitializationFailedException`. A call to a configured Firebase adapter whose provider does not answer throws `FirebaseUnavailableException` (HTTP 503) when the send of every chunk rejects. A partial rejection returns that chunk's tokens for a retry.
 
 The variables that turn each integration on: [Integration triggers][ref-doc-reference-configuration-triggers].
 
@@ -98,15 +102,16 @@ The variables that turn each integration on: [Integration triggers][ref-doc-refe
 Four system routes, each behind a system API key, report the state of the dependencies:
 
 - The database check covers MongoDB, the cache Redis, and the queue. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
-- The AWS check covers the public and private S3 buckets and SES.
+- The AWS check covers the public and private S3 buckets and SES. The public and the private bucket each have an indicator (`s3PublicBucket`, `s3PrivateBucket`), and the indicator of a missing bucket reports `down` with `AWS S3 bucket not found`.
 - The third-party check covers Sentry, Firebase, Google, Apple, and the two JWKS endpoints.
 - The instance check compares memory and disk use with the thresholds of the `health` config.
 - The AWS, third-party, and instance checks answer 200 whatever they report.
-- An unset integration reports `down` with the message `<name> is not configured`.
+- An unset optional integration (Sentry, Firebase, Google, or Apple) reports `down` with the message `<name> is not configured`.
 
 <!-- REFERENCES -->
 
 [ref-doc-concept-configuration]: configuration.md
+[ref-doc-concept-error-handling-wrapping]: error-handling.md#wrapping-a-cause
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-reference-configuration-triggers]: ../reference/configuration.md#integration-triggers
 [ref-doc-production]: ../production.md

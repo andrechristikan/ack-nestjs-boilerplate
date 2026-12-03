@@ -184,7 +184,7 @@ The queue client options: the producer `RedisQueueClient` has `enableOfflineQueu
 | `pending` | The row is written and not yet enqueued |
 | `enqueued` | The job is in the queue |
 | `completed` | The job finished, stamped with `attempts` and `completedAt` |
-| `failed` | The job ended on its last attempt or an unrecoverable error, stamped with `attempts`, `lastError`, and `failedAt` |
+| `failed` | The job ended on its last attempt or an unrecoverable error, stamped with `attempts`, `lastError`, and `failedAt`. `lastError` is the error's identifier chain: each `cause` level's `name` with its `statusCode` or its own `code`, joined by `>`, never a message (`AppUnknownException 50000 > MessageRejected`). A row the sweep reconciles holds BullMQ's `failedReason` |
 
 The sweep reads these config keys:
 
