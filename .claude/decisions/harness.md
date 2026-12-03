@@ -82,6 +82,13 @@ Rule: `.claude/agents/researcher.md`, frontmatter.
 - `Read` in its tools: beside `WebFetch`, a page's instruction could send a repository file out.
 - Sonnet: a lookup extracts and cites what a page says, which the cheaper model does.
 
+### Production is the reference; a provider's sandbox raises no code change, finding, or sweep row
+
+Rule: `discipline.md`, Normal use.
+
+- Classifying the sandbox's `MessageRejected` for an unverified recipient in the AWS kit so a job stops retrying it: only the SES sandbox refuses that address, and production does not.
+- Treating a provider sandbox's behavior as a code finding or a sweep row: it changes code for a case production does not have.
+
 ## Hooks and checks
 
 ### A hook gates every write on the rules read whole

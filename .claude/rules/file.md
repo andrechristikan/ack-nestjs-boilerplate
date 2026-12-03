@@ -28,7 +28,7 @@ paths:
 `file.maxDataExport` is the row cap, overridden per module (`user.maxDataExport`).
 
 - An export a job produces writes its file to the private bucket under `<aws.s3.temporaryPath>/exports/`, in a folder named by the module's plural kebab-case noun as its other S3 paths use it (`exports/users/`, `user.export.pathPattern`). One bucket lifecycle rule (`AwsS3Service.settingBucketExpiredObjectLifecycle`, `aws.s3.temporaryExpiresInDays`) deletes everything under `<aws.s3.temporaryPath>/`; no delete job runs per file.
-- The request asserts S3, then SES (`UserImportService.assertExportByAdminDeliverable`), then counts and throws `FileExceedMaxDataExportException` above the module's cap (`UserImportService.assertExportByAdminWithinCap`); the job reads at the cap and throws nothing (`UserImportService.exportByAdmin`).
+- The request counts and throws `FileExceedMaxDataExportException` above the module's cap (`UserImportService.assertExportByAdminWithinCap`); the job reads at the cap and throws nothing (`UserImportService.exportByAdmin`).
 - A file a request answers carries `@ResponseFile({ maxDataExportConfigKey })`, which applies the mixin `ResponseFileInterceptor` (`src/common/response/interceptors/response.file.interceptor.ts`). A CSV whose `FileService.readCsv` row count exceeds the cap throws `FileExceedMaxDataExportException`, and a PDF counts no rows. `file.maxSizeExportInBytes` is checked next, `FileExceedMaxSizeExportException` on the finished buffer. `Content-Disposition` is built through `FileService.sanitizeFilename` (`src/common/file/services/file.service.ts`) and `encodeURIComponent`, never interpolated.
 
 ## S3 presign
@@ -51,6 +51,6 @@ The browser PUTs straight to S3; the API signs and never proxies bytes.
 
 An S3 object delete is a side effect: an outbox row of the module owning the object, added in the database write's transaction, or in one holding the add alone when no write happens (a presigned object refused for its size or its content) (`effects.md`, Writing). A replaced or deleted term-policy content object and a user's previous profile photo, once a new one replaces it, are deleted this way. Saving a profile photo key outside the user's profile path (`UserProfileService.buildPhotoProfilePath`) is rejected with 400 (`UserPhotoKeyInvalidException`); the replace and the account self-delete add a photo delete only for a key `UserProfileService.isPhotoProfileKeyOwned` (`src/modules/user/services/user.profile.service.ts`) accepts.
 
-## AWS without credentials
+## AWS endpoints
 
-`AwsS3Service` and `AwsSesService` are optional adapters (`config.md`). A service that needs S3 throws `AwsS3NotConfiguredException`, either up front when `isInitialized()` is `false` (`TermPolicyService.prepareCreateByAdmin`, `src/modules/term-policy/services/term-policy.service.ts`) or on a `null` adapter result (`UserProfileService.generatePhotoProfilePresign`, `src/modules/user/services/user.profile.service.ts`); a presign, upload, or publish never succeeds without S3. `AWS_S3_ENDPOINT` and `AWS_SES_ENDPOINT` (`src/app/dtos/app.env.dto.ts`) point the clients elsewhere, S3 path-style; object URLs come from `aws.s3.baseUrlPattern` (`src/configs/aws.config.ts`).
+`AWS_S3_ENDPOINT` and `AWS_SES_ENDPOINT` (`src/app/dtos/app.env.dto.ts`) point the clients elsewhere, S3 path-style; object URLs come from `aws.s3.baseUrlPattern` (`src/configs/aws.config.ts`).

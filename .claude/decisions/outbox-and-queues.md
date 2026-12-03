@@ -134,6 +134,21 @@ Rule: `outbox.md`, Dispatch.
 - Leave a stale enqueued row: its outcome is lost from the history.
 - A dispatch-attempt counter with a `failed` stamp: the rotation already frees the head of the batch, and a row only a removed queue or a refused job option produces is not a normal case.
 
+### A failed row's `lastError` holds the error's identifier chain, never a message
+
+Rule: `outbox.md`, Processing.
+
+- The translated message plus the root cause's message: the provider's message text (SES's `MessageRejected` text) names the recipient address, which `Outbox.data` keeps encrypted, in a plain, readable column.
+- The translated message alone: `Internal server error` names no cause.
+- The raw `error.message`: an `AppBaseException`'s message is its i18n path or a description and names no cause chain.
+
+### The sweep stamps a reconciled row with BullMQ's `failedReason`
+
+Rule: `outbox.md`, Dispatch.
+
+- Reading the identifier chain back from the job's last `Job failed` log line: it ties the sweep to a log line's wording and to `keepLogs`.
+- Putting the chain in the thrown error's message: it means replacing the thrown instance, and `onFailed` reads `isFatal` from the `QueueException` instance (`source instanceof QueueException`).
+
 ### A hopeless job failure is a `QueueUnrecoverableException` the processor base turns into `UnrecoverableError`
 
 Rule: `queue.md`, Processors; `exceptions.md`, The hierarchy.

@@ -47,7 +47,8 @@ Follow `.claude/skills/ponytail/SKILL.md`. The level is `full` unless a skill or
 ## Normal use
 
 - Judge a scenario by what a person normally does. No code, branch, spec, review finding, or sweep row exists for a case only deliberate hacking with tools reaches (scripted brute force), or a case normal human use almost never reaches (two requests landing in one millisecond window).
-- Existing guards, authentication, password handling, validation, and rate limits stay: the bullet above binds new work and removes none of them.
+- Existing guards, authentication, password handling, validation, and rate limits stay: the bullet above binds new work and removes none.
+- Production is the reference: a provider's sandbox, SES's included, raises no code change, finding, or sweep row.
 - In the auth area and in ASVS chapters V1 to V5 and V10 to V16, the reference is OWASP ASVS 5.0 level 2: a control it requires is in scope even when only an attacker reaches its case.
 
 ## Surgical changes

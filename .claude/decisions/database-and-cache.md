@@ -271,7 +271,7 @@ Rule: `guards.md`, Guards.
 - A `none` relation filter on the acceptances: its `$lookup` may scan every acceptance of a policy.
 - A cache of the published policies: a key, an effect, and an invalidation job for one small indexed read.
 
-## Outages
+## Outages and exceptions
 
 ### Each kit owns one unavailable exception, shared by its clients
 
@@ -279,6 +279,13 @@ Rule: `exceptions.md`, The hierarchy and Who throws.
 
 - One exception per client: S3 and SES share the `aws` kit, so two classes would carry two status codes and two messages for one answer.
 - One application-wide exception: the response stops naming the dependency.
+
+### A caught error is wrapped once; our own exception passes through
+
+Rule: `exceptions.md`, The hierarchy.
+
+- Wrapping at every catch: a catch that wraps our own exception stacks the same class level on level, and a 503 `DatabaseUnavailableException` or `AwsUnavailableException` wrapped in `AppUnknownException` answers 500.
+- Leaving each catch to choose: a reader of a log or a filter cannot tell from the code which catches wrap.
 
 ### Every 5xx and every warning an outage causes is logged, and every 5xx reported, with no window
 

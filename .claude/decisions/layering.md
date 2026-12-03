@@ -278,3 +278,13 @@ Rule: `injectable.md`, Logger.
 
 - Message-first with the error as an extra argument: nestjs-pino drops the error.
 - Every level object-first: it changes call sites that carry no error.
+
+### An error logs `httpStatus`, `statusCode`, and `errorCode`, never `code`
+
+Rule: `logging.md`.
+
+- `statusCode` as the HTTP status in the log: one word would carry two meanings between the log and the response.
+- Exempting `err` from Sentry's `scrubLog`: an error field holding a credential would reach Sentry in clear.
+- Splitting `LoggerSensitiveFields` into a general list and a body list: the one list of sensitive keys becomes two.
+- Dropping `'code'` from the list: a TOTP or backup code would reach Sentry in clear.
+- Reading the AWS SDK's `$metadata.httpStatusCode`: the logger then carries an SDK field.

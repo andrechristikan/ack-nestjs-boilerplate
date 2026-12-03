@@ -58,21 +58,29 @@ Rule: `config.md`, Files.
 - A static `import '@instrument'` above the application imports: in ESM the whole static graph loads before the instrument module runs, so the instrumented libraries are loaded unpatched.
 - One bootstrap file per entry: two files would repeat the failure handler.
 
-### An optional integration boots without its provider: unset as a no-op, set with no reachability check until a call
+### Firebase, Google sign-in, and Apple sign-in boot without their provider, and no integration is probed at boot
+
+Rule: `config.md`, Files; `login.md`.
+
+- Failing the boot when Firebase, Google, or Apple is unset: a project built from the boilerplate could not start without accounts it may never use.
+- A reachability probe at boot: a third party's outage would stop every deploy and restart.
+
+### S3 and SES are required, their keys following AWS's own required set plus both bucket ARNs
+
+Rule: `config.md`, Files; `dto.md`, Shape; `docker.md`, Local.
+
+- Keeping them optional: every account with MFA off needs the email code for each re-authenticated action, so without SES no such account completes one, and the mandatory `changeMfa` alert sends nothing.
+- Keeping them optional: an optional S3 and SES hide from someone reading the code that the app depends on them.
+- Making every AWS key required: an endpoint, a CDN URL, the IAM principal ARN, and the SES identity ARN are overrides or additions in AWS itself.
+- Deriving the bucket ARN from the bucket name (`arn:aws:s3:::<bucket>`): the `aws-cn` and `aws-us-gov` partitions use another prefix.
+- LocalStack in compose for local development: each developer uses their own AWS dev account; a random value boots the app, and a template seed, an upload, or an email then fails.
+
+### The AWS kit returns its own shapes, never an SDK output
 
 Rule: `config.md`, Files.
 
-- Failing the boot when S3, SES, or Firebase is unset: a project built from the boilerplate could not start without accounts it may never use.
-- A reachability probe at boot: an optional third party's outage would stop every deploy and restart.
-
-### A request whose purpose is an email answers 501 while SES is unset
-
-Rule: `notify.md`; `exceptions.md`, The hierarchy.
-
-- Refusing every request that may send an email in any branch: about thirty use cases, the logins among them, would need SES, because any re-authenticated action can add the `loginLocked` email.
-- One check in `NotificationQueue.notify`: it runs inside the caller's transaction, so it breaks fail-fast validation and rolls back a failed-attempt count.
-- A route decorator with a guard: the service assert per use case matches how S3 is refused, so every optional integration is refused the same way.
-- Answering success and skipping the send: the caller is told an email went out that never will, and an admin-created account's temporary password reaches nobody.
+- Returning the SDK output types: every caller and every spec builds a fake `$metadata: {}`, and a caller depends on AWS field names.
+- Converting SES only: S3 and SES would differ.
 
 ### An unset optional integration answers 501
 
@@ -81,14 +89,15 @@ Rule: `exceptions.md`, The hierarchy.
 - 404: the route exists, and a client cannot tell the answer from a wrong address when the deployment lacks the capability.
 - 503: it reads as a temporary outage, so clients and load balancers retry a request that fails until the configuration changes.
 - 409 or 422: the request is valid, and the server is the side not ready.
-- Keeping 501 out of Sentry: an email-purpose route called with SES unset in production is an operator fault worth a report.
+- Keeping 501 out of Sentry: a Google or Apple sign-in called with its provider unset in production is an operator fault worth a report.
 - A report once per exception class per window: the count of requests that hit a missing credential is lost.
 
-### An S3 or SES client fault keeps its answer, and any other SDK error answers 503
+### The AWS kit maps every SDK error once: a not-found answer to its result, any other client fault to `AppUnknownException`, a server or network fault to `AwsUnavailableException`
 
 Rule: `config.md`, Files.
 
-- Every SDK error answering 503: a missing object key would answer 503, and the `NotFound` and `NoSuchKey` callers would change.
+- Letting a client fault leave the kit raw: callers would depend on SDK error classes.
+- Every SDK error answering 503: a missing object key, which its method answers with `null` or `false`, would answer 503.
 
 ### Feature flags are seeded, with keys the code names
 
