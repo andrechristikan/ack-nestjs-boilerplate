@@ -26,7 +26,7 @@ src/migration/
 - A seed writes its audit fields explicitly: `createdBy` on every seeded row, and `updatedBy` on every row whose model carries it, including the update branch of an upsert and every nested row, carry `MigrationUserSuperAdminId` from `src/migration/data/migration.user.data.ts`.
 - A seed's create writes `null` into each nullable column a read filters by `null` (`repository.md`).
 - A missing data prerequisite (roles, countries, term policies, seeded users) logs a `warn` and returns.
-- `awsS3Config` logs a `warn` and returns while `AWS_S3_IAM_PRINCIPAL_ARN`, an optional key, is unset. A failed write throws with no log before it, a foreign error wrapped as `new AppUnknownException(error, '<what failed>')` (`exceptions.md`, `logging.md`).
+- The `AWS_S3_*` and `AWS_SES_*` key pairs hold only what the running app calls; `awsS3Config` and `templateEmailNotification` run on a setup pair holding only the seed's actions, passed to the seed's run alone, and the app env holds no setup key. A failed write throws with no log before it, a foreign error wrapped as `new AppUnknownException(error, '<what failed>')` (`exceptions.md`, `logging.md`).
 - A transaction opens through `this.databaseService.withTransaction` with `database.seedTransactionTimeoutInMs`; hashing, key drawing, and row building happen before the callback so the transaction holds only statements.
 
 ## Outside the layering

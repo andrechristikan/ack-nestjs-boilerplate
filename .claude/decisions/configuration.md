@@ -71,9 +71,19 @@ Rule: `config.md`, Files; `dto.md`, Shape; `docker.md`, Local.
 
 - Keeping them optional: every account with MFA off needs the email code for each re-authenticated action, so without SES no such account completes one, and the mandatory `changeMfa` alert sends nothing.
 - Keeping them optional: an optional S3 and SES hide from someone reading the code that the app depends on them.
-- Making every AWS key required: an endpoint, a CDN URL, the IAM principal ARN, and the SES identity ARN are overrides or additions in AWS itself.
+- Making every AWS key required: an endpoint, a CDN URL, and the SES identity ARN are overrides or additions in AWS itself.
 - Deriving the bucket ARN from the bucket name (`arn:aws:s3:::<bucket>`): the `aws-cn` and `aws-us-gov` partitions use another prefix.
 - LocalStack in compose for local development: each developer uses their own AWS dev account; a random value boots the app, and a template seed, an upload, or an email then fails.
+
+### Each AWS service runs on its own minimal key, and a setup seed on a pair holding only its actions, passed to its run alone
+
+Rule: `seeding.md`, Anatomy.
+
+- A bucket policy statement granting the runtime principal `s3:*`: a leaked runtime key could rewrite the bucket policy and CORS or delete the bucket.
+- A setup AWS key set in the app env: every running instance would carry credentials only a one-off seed uses.
+- A full-access key for a seed run: a seed sends a handful of setup commands, and a leaked full-access key reaches every resource of the account.
+- Swapping the setup pair into the app env file for the run: a running instance reading the same file boots on the setup pair if it restarts during the run.
+- Infrastructure as code for the buckets, their policies, and the IAM identities: not ready.
 
 ### The AWS kit returns its own shapes, never an SDK output
 
