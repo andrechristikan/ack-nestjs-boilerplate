@@ -146,7 +146,7 @@ Data:
     - When `logger.accessLogEnabled` is on ([logger][ref-doc-reference-configuration-logger]), the access log records the client IP and the user agent: `req.ip` (the forwarded address under `trust proxy`, else the socket address) and the `User-Agent` header, as received, with `userId` in the record.
     - Who reads the logs and how long they are kept belong to the log sink ([Observability][ref-doc-production-observability]).
     - Redaction matches a whole key name, case-insensitive. The redacted keys cover `location`, `gps`, `coordinates`, `latitude`, and `longitude`. A field named `email`, `ipAddress`, or `notificationToken` is not redacted, so its value reaches a log line, and the `extra` and `contexts` of a Sentry event, as it is ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
-    - `dataCollection` sets `userInfo` and `cookies` to `false` in Sentry, so Sentry attaches neither the user nor the client IP itself, and no code sets a Sentry user.
+    - `dataCollection` sets `userInfo` and `cookies` to `false` in Sentry, so Sentry attaches neither the user nor the client IP itself. The JWT access and refresh guards set the Sentry user to its id alone (`{ id }`); a public route, an API-key route, and a job set none ([Sentry][ref-doc-concept-sentry-user]).
 - In responses:
     - An email address and a mobile number are censored in every response body outside the `/admin` scope with `HelperStringService.censorEmail` and `censorMobileNumber`: the profile and the mobile number routes. The admin user routes answer them whole. A membership is the exception for an email: a workspace `owner` or `admin` reads it whole on the workspace member list and the invite routes, and a project `admin` or a workspace `owner` or `admin` reads it whole on the project member list. The member lists censor it for every other caller.
     - The access token returned at sign-in and refresh carries no email and the `username` whole, because its payload is signed and not encrypted ([Encoded-only data](#encoded-only-data)).
@@ -194,6 +194,7 @@ TLS on client traffic and on the dependency connections is a deployment setting:
 [ref-doc-concept-security-cryptography]: ../concepts/security.md#cryptography-used
 [ref-doc-reference-logging-redacted-keys]: logging.md#redacted-keys
 [ref-doc-concept-sentry-scrubbing]: ../concepts/sentry.md#scrubbing
+[ref-doc-concept-sentry-user]: ../concepts/sentry.md#sentry-user
 [ref-doc-reference-configuration]: configuration.md
 [ref-doc-reference-configuration-session]: configuration.md#session
 [ref-doc-reference-configuration-activity-log]: configuration.md#activitylog

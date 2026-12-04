@@ -12,6 +12,7 @@ This page explains how the application reports errors and logs to Sentry, for a 
 - [Related Documents](#related-documents)
 - [Overview](#overview)
 - [Logs and Issues](#logs-and-issues)
+- [Sentry user](#sentry-user)
 - [What gets reported](#what-gets-reported)
 - [Scrubbing](#scrubbing)
 
@@ -58,11 +59,15 @@ Sentry receives two kinds of data from the application:
 - Logs are Pino log lines that the Pino integration forwards. In production the integration sends `warn`, `error`, and `fatal` lines. Every other environment sends every level from `trace` up.
 - `beforeSend` drops an issue whose level is `info` or `debug`. Outside production those levels still reach Sentry as logs. In production the Pino integration forwards only `warn`, `error`, and `fatal`, so an `info` or `debug` line never reaches Sentry.
 
+## Sentry user
+
+The id ties an issue, a span, or a log to the account it failed for. The JWT access and refresh guards call `SentryService.setUser` with the user id of the verified token, the same id they write as the request actor (`RequestActorStoreKey`), which sets the user to `{ id }` on the isolation scope of the request. Every error, span, and log the request captures after the guard carries that id, and an item captured before the guard runs carries none. Only the id is sent: `dataCollection.userInfo` stays `false`, so the client IP and every other user field stay out of Sentry. A public route, an API-key route, and a job set no user.
+
 ## What gets reported
 
-`SentryService` has three methods: `captureException(exception, captureContext | null)`, `captureMessage(message, level)`, and `log(level, message, attributes | null)`. Each one catches a failure of Sentry itself and logs it as an error, so a Sentry outage never fails a request.
+`SentryService` has four methods: `captureException(exception, captureContext | null)`, `captureMessage(message, level)`, `log(level, message, attributes | null)`, and `setUser(userId)`. Each one catches a failure of Sentry itself and logs it as an error, so a Sentry outage never fails a request.
 
-These are every caller. No file calls `SentryService.captureMessage` or `SentryService.log`:
+`setUser` has two callers, the JWT access and refresh guards ([Sentry user](#sentry-user)). These are every caller of the reporting methods; no file calls `SentryService.captureMessage` or `SentryService.log`, so every caller below uses `captureException`:
 
 - `AppGeneralFilter` and `AppHttpFilter` report an exception whose HTTP status is 500 or higher. A 4xx answer is a refusal that leaves one `warn` log, and it is not reported.
 - `QueueProcessorBase.onFailed` reports a failed job once, on its last attempt (an `UnrecoverableError` counts as one), tagged with `job.name` and carrying the job id, name, attempts made, and the attempt limit as context. It skips a `QueueException` whose `isFatal` is `false`. A failure that carries no job is reported with no tag or context.
@@ -82,10 +87,11 @@ The trace sampler returns 0 for a request or transaction on an excluded route, a
 
 Every outbound item passes a scrubber from `SentryUtil` before it leaves the process: `scrubEvent` in `beforeSend`, `scrubSpan` in `beforeSendSpan`, `scrubBreadcrumb` in `beforeBreadcrumb`, and `scrubLog` in `beforeSendLog`. A scrubber uses the same `LoggerSensitiveFields` list and `[REDACTED]` marker as the logger ([Logging][ref-doc-concept-logging-redaction]).
 
-- The request URL, the transaction name, and each span name keep their static path segments and replace every other segment with `[REDACTED]`. The query string and the fragment are removed. What counts as a static segment: [Logging Reference][ref-doc-reference-logging-masked].
+- Ids stay readable so a failure can be traced, and a credential in a path param or a query value never reaches Sentry. The request URL replaces a path segment whose route-template param name is a sensitive key with `[REDACTED]` and keeps every other segment. The template comes from the event `transaction`; with none, or a name that is not `METHOD /path`, the URL keeps every segment. The query string keeps its keys in order and replaces a sensitive value with `[REDACTED]`, and the fragment is dropped, with or without a template. The rule: [Logging Reference][ref-doc-reference-logging-masked].
+- A transaction name and a span name keep their path as written, a route template for an incoming request and the target URL for an outgoing call. `maskName` still redacts a sensitive query value in the part after the method and drops the fragment.
 - A request header whose name is on the sensitive list is redacted, and every cookie value is redacted.
 - A request body is parsed when it is JSON and redacted by key. A form body is redacted by key, including keys such as `user[password]`. Any other body becomes `[REDACTED]`.
-- Trace context data, span attributes, and breadcrumb data replace the dynamic segments of their URL fields, delete their query and fragment fields, redact their body fields, and redact a header attribute whose header is sensitive.
+- Trace context data, span attributes, and breadcrumb data apply the URL rule to their URL fields, taking the template from their own `http.route` (a URL with no `http.route` keeps every segment), redact a sensitive value in their query fields, delete their fragment fields, redact their body fields, and redact a header attribute whose header is sensitive.
 - `extra` and every context are redacted by key, to a depth of ten levels. The constant `LoggerSentryRedactMaxDepth` sets the ten, and a deeper object becomes `[REDACTED]`. `sentry.normalizeDepth` is a separate option: it bounds how deep Sentry serializes an event.
 - Log attributes are redacted by key and scrubbed like trace data. `scrubLog` leaves the log message as it is; the message redaction Pino applies is in [Logging][ref-doc-concept-logging-redaction].
 
@@ -95,7 +101,7 @@ Every outbound item passes a scrubber from `SentryUtil` before it leaves the pro
 [ref-doc-concept-logging-boot]: logging.md#boot-and-seed-failures
 [ref-doc-concept-logging-redaction]: logging.md#redaction
 [ref-doc-reference-logging]: ../reference/logging.md#redacted-keys
-[ref-doc-reference-logging-masked]: ../reference/logging.md#masked-route-segments
+[ref-doc-reference-logging-masked]: ../reference/logging.md#url-redaction
 [ref-doc-concept-error-handling]: error-handling.md
 [ref-doc-concept-queue-retries]: queue.md#retries-and-unrecoverable-failure
 [ref-doc-dependencies-optional]: dependencies.md#optional-adapters
