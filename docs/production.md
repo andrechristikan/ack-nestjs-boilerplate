@@ -508,7 +508,7 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
 
 ## Observability
 
-- Sentry starts only when `SENTRY_DSN` is set. `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILES_SAMPLE_RATE` set the sampling, from 0 to 1.
+- Sentry starts only when `SENTRY_DSN` is set. `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILE_SESSION_SAMPLE_RATE` set the sampling, from 0 to 1.
 - In production Sentry Logs receive `warn`, `error`, and `fatal` only. Every other environment sends every level.
 - Set `LOGGER_PRETTY_ENABLED` and `LOGGER_FILE_ENABLED` to `false` for JSON logs on standard output.
 - The containers log to standard output through Docker's log driver, and log shipping and log rotation are the deployment's.

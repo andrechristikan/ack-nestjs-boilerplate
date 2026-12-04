@@ -571,7 +571,7 @@ Config file: `src/configs/sentry.config.ts`, interface `IConfigSentry`.
 | --- | --- | --- | --- |
 | `sentry.dsn` | `string \| null` |  | `SENTRY_DSN` |
 | `sentry.tracesSampleRate` | `number` |  | `SENTRY_TRACES_SAMPLE_RATE` |
-| `sentry.profilesSampleRate` | `number` |  | `SENTRY_PROFILES_SAMPLE_RATE` |
+| `sentry.profileSessionSampleRate` | `number` |  | `SENTRY_PROFILE_SESSION_SAMPLE_RATE` |
 | `sentry.maxBreadcrumbs` | `number` | `30` |  |
 | `sentry.normalizeDepth` | `number` | `3` |  |
 | `sentry.maxValueLength` | `number` | `1000` |  |
@@ -705,7 +705,7 @@ Each optional integration turns on from the variables in the second column, and 
 
 - A missing member of a triggered group fails boot with `<KEY> is required when <reason>`.
 - The `AWS_S3_*` and `AWS_SES_*` credential pairs hold the permissions the running application calls. The `awsS3Config` and `templateEmailNotification` seeds run on a setup pair that holds the actions the seed calls, passed to the one-off seed container in its own file: [Cloud setup][ref-doc-production-cloud-setup].
-- `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILES_SAMPLE_RATE` are required numbers from 0 to 1 whether or not `SENTRY_DSN` is set.
+- `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILE_SESSION_SAMPLE_RATE` are required numbers from 0 to 1 whether or not `SENTRY_DSN` is set.
 
 `MFA_PASSKEY_ORIGINS` is a comma-separated list and each entry takes one of four shapes:
 

@@ -34,11 +34,11 @@ flowchart TB
     ER["Exception reporters<br/>HTTP filters, QueueProcessorBase,<br/>MfaTotpService"] --> SS["SentryService<br/>captureException"]
     BF["bootstrapFailed<br/>Sentry.captureException"]
     LG["Pino log line"] --> PI["Pino integration"]
-    TR["Sampled trace"]
+    TR["Sampled span"]
     SS --> BS["beforeSend<br/>drop and scrub"]
     BF --> BS
     PI --> BL["beforeSendLog<br/>scrub"]
-    TR --> BT["beforeSendTransaction<br/>scrub"]
+    TR --> BT["beforeSendSpan<br/>scrub"]
     BS --> SE[("Sentry")]
     BL --> SE
     BT --> SE
@@ -47,7 +47,7 @@ flowchart TB
 - Sentry is an optional integration. `SENTRY_DSN` turns it on, and with no DSN the application never calls `Sentry.init`, so every `SentryService` call sends nothing.
 - `src/instrument.ts` is the first import of `src/main.ts` and `src/migration.ts`. It reads the app, logger, and Sentry config, builds the scrubbing utilities, and initializes Sentry before any application code loads.
 - `SentryModule.forRoot()` is a global kit module that provides and exports `SentryService`, the one way to report from code inside the Nest container. `bootstrapFailed` runs outside the container and reports on its own.
-- `Sentry.init` runs with the environment (`app.env`), the release (`app.version`), stack traces attached, and `sendDefaultPii` off. The keys `sentry.tracesSampleRate` and `sentry.profilesSampleRate` set sampling, and `sentry.maxBreadcrumbs`, `sentry.normalizeDepth`, and `sentry.maxValueLength` bound what an event carries.
+- `Sentry.init` runs with the environment (`app.env`), the release (`app.version`), and stack traces attached. `dataCollection` sets `userInfo` and `cookies` to `false` and `httpBodies` to `['incomingRequest']`, so no response or outgoing body reaches Sentry. The keys `sentry.tracesSampleRate` and `sentry.profileSessionSampleRate` set sampling, the profile sessions follow the trace lifecycle (`profileLifecycle: 'trace'`), and `sentry.maxBreadcrumbs`, `sentry.normalizeDepth`, and `sentry.maxValueLength` bound what an event carries.
 - `Sentry.init` adds Node profiling and the Pino integration to Sentry's default integrations.
 
 ## Logs and Issues
@@ -80,12 +80,12 @@ The trace sampler returns 0 for a request or transaction on an excluded route, a
 
 ## Scrubbing
 
-Every outbound item passes a scrubber from `SentryUtil` before it leaves the process: `scrubEvent` in `beforeSend`, `scrubEvent` again in `beforeSendTransaction`, `scrubBreadcrumb` in `beforeBreadcrumb`, and `scrubLog` in `beforeSendLog`. A scrubber uses the same `LoggerSensitiveFields` list and `[REDACTED]` marker as the logger ([Logging][ref-doc-concept-logging-redaction]).
+Every outbound item passes a scrubber from `SentryUtil` before it leaves the process: `scrubEvent` in `beforeSend`, `scrubSpan` in `beforeSendSpan`, `scrubBreadcrumb` in `beforeBreadcrumb`, and `scrubLog` in `beforeSendLog`. A scrubber uses the same `LoggerSensitiveFields` list and `[REDACTED]` marker as the logger ([Logging][ref-doc-concept-logging-redaction]).
 
-- The request URL, the transaction name, and each span description keep their static path segments and replace every other segment with `[REDACTED]`. The query string and the fragment are removed. What counts as a static segment: [Logging Reference][ref-doc-reference-logging-masked].
+- The request URL, the transaction name, and each span name keep their static path segments and replace every other segment with `[REDACTED]`. The query string and the fragment are removed. What counts as a static segment: [Logging Reference][ref-doc-reference-logging-masked].
 - A request header whose name is on the sensitive list is redacted, and every cookie value is redacted.
 - A request body is parsed when it is JSON and redacted by key. A form body is redacted by key, including keys such as `user[password]`. Any other body becomes `[REDACTED]`.
-- Trace, span, and breadcrumb data replace the dynamic segments of their URL fields, delete their query and fragment fields, redact their body fields, and redact a header attribute whose header is sensitive.
+- Trace context data, span attributes, and breadcrumb data replace the dynamic segments of their URL fields, delete their query and fragment fields, redact their body fields, and redact a header attribute whose header is sensitive.
 - `extra` and every context are redacted by key, to a depth of ten levels. The constant `LoggerSentryRedactMaxDepth` sets the ten, and a deeper object becomes `[REDACTED]`. `sentry.normalizeDepth` is a separate option: it bounds how deep Sentry serializes an event.
 - Log attributes are redacted by key and scrubbed like trace data. `scrubLog` leaves the log message as it is; the message redaction Pino applies is in [Logging][ref-doc-concept-logging-redaction].
 
