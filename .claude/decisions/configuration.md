@@ -58,6 +58,19 @@ Rule: `config.md`, Files.
 - A static `import '@instrument'` above the application imports: in ESM the whole static graph loads before the instrument module runs, so the instrumented libraries are loaded unpatched.
 - One bootstrap file per entry: two files would repeat the failure handler.
 
+### Sentry scrubs streamed spans in `beforeSendSpan`
+
+Rule: `logging.md`, the `LoggerSensitiveFields` bullet.
+
+- `traceLifecycle: 'static'` with `beforeSendTransaction`: the SDK marks `beforeSendTransaction` for removal in v12, so the scrub would move at that upgrade.
+
+### Sentry collects the incoming request body only
+
+Rule: `logging.md`, the `LoggerSensitiveFields` bullet.
+
+- The SDK defaults (incoming and outgoing request and response bodies): a response body carries access and refresh tokens and contact values no scrub constant names, while the method, URL, and status code locate a failure.
+- `userInfo` on: it fills the user fields with the client IP.
+
 ### Firebase, Google sign-in, and Apple sign-in boot without their provider, and no integration is probed at boot
 
 Rule: `config.md`, Files; `login.md`.
