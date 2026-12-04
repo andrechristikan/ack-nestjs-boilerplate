@@ -57,6 +57,7 @@ Data:
 | TOTP pending secret | `MfaTotp.pendingSecret` | sealed the same way |
 | Backup code | `Mfa.backupCodes` | argon2id hash of each code |
 | Access and refresh token | none | not stored |
+| GitHub authorization code, PKCE code verifier, and GitHub access token | `code` and `codeVerifier` of the GitHub login body; the access token exists in memory during verification | not stored |
 | Session `jti` | `Session.jtiDigest`, and `jtiDigest` in the session login cache entry | SHA-256 digest |
 | Email verification link token and one-time code | `Verification.token` | SHA-256 digest |
 | Password reset token | `ForgotPassword.token` | SHA-256 digest |
@@ -81,7 +82,7 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
     - A raw nonce or backup code is in no payload, and the raw refresh token lives in the request context of the refresh route only.
 - In logs:
     - A credential is never written to a log line or an error message, and a Sentry event is scrubbed with the same key list.
-    - The redacted keys cover the password, token, secret, nonce, one-time code, backup code, challenge token, invite token, access and refresh token, private key, and API key names ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
+    - The redacted keys cover the password, token, secret, nonce, one-time code, GitHub authorization code and code verifier, backup code, challenge token, invite token, access and refresh token, private key, and API key names ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
     - The names of a digest field (`jtiDigest`, `tokenHash`, `nonceHash`, `hash`) are not on the list.
 - In responses:
     - A credential is returned only in the response that issues it, and no response returns a stored digest or hash.

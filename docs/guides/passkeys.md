@@ -101,7 +101,7 @@ A mobile client also needs `/.well-known/apple-app-site-association` for iOS and
 
 ## Related tasks
 
-- [Social Sign-In Guide][ref-doc-guide-social-sign-in]: configure Google and Apple.
+- [Social Sign-In Guide][ref-doc-guide-social-sign-in]: configure Google, Apple, and GitHub.
 - [Route Protection Guide][ref-doc-guide-route-protection]: stack the guards on a route.
 
 <!-- REFERENCES -->

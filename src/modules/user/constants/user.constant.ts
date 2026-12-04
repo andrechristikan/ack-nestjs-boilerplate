@@ -155,6 +155,7 @@ export const UserLoginAnalyticActions: EnumActivityLogAction[] = [
     EnumActivityLogAction.userLoggedInWithCredential,
     EnumActivityLogAction.userLoggedInWithGoogle,
     EnumActivityLogAction.userLoggedInWithApple,
+    EnumActivityLogAction.userLoggedInWithGithub,
     EnumActivityLogAction.userLoggedInWithPasskey,
 ];
 

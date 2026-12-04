@@ -36,7 +36,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `50500` | `role`             | `role`            | `50500`–`50507` | 8       |
 | `50600` | `feature-flag`     | `featureFlag`     | `50600`–`50603` | 4       |
 | `50700` | `api-key`          | `apiKey`          | `50700`–`50708` | 9       |
-| `50800` | `auth`             | `auth`            | `50800`–`50812` | 13      |
+| `50800` | `auth`             | `auth`            | `50800`–`50815` | 16      |
 | `50900` | `country`          | `country`         | `50900`         | 1       |
 | `51000` | `user`             | `user`            | `51000`–`51032` | 33      |
 | `51100` | `policy`           | `policy`          | `51100`–`51104` | 5       |
@@ -67,7 +67,7 @@ A hundred from `50000` up that no block's range touches is free: `51800`, `52300
 - A member that lists two message paths is raised by two exception classes that share one code.
 - The `request` block holds the rejections of the request kit. `envNotAllowed` answers 404 like an unknown route, `contextMissing` marks a route whose guard or middleware did not write the value a reader asked for, and `payloadTooLarge` and `unsupportedMediaType` come from the body parser.
 - The exception column names the class that carries the member.
-- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `aws.s3NotConfigured`, `aws.sesNotConfigured`, `auth.socialGoogleNotConfigured`, and `auth.socialAppleNotConfigured` ([Dependencies][ref-doc-dependencies]).
+- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `aws.s3NotConfigured`, `aws.sesNotConfigured`, `auth.socialGoogleNotConfigured`, `auth.socialAppleNotConfigured`, and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
 - An exception that fails the boot or a decorator, and a job failure, carry no status code.
 
 ## Module tables
@@ -187,6 +187,9 @@ The `module` field is `apiKey`.
 | `passwordContextWord` | `50810` | `AuthPasswordContextWordException` | 400 (`BAD_REQUEST`) | `auth.error.passwordContextWord` | The password must not contain the application name, your email name, username, or name. |
 | `passwordCommon` | `50811` | `AuthPasswordCommonException` | 400 (`BAD_REQUEST`) | `auth.error.passwordCommon` | The password is too common. Choose a different one. |
 | `socialNonceInvalid` | `50812` | `AuthSocialNonceInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialNonceInvalid` | The sign-in nonce is missing, expired, or already used. |
+| `socialGithubRequired` | `50813` | `AuthSocialGithubRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubRequired` | GitHub login is required for this action. |
+| `socialGithubInvalid` | `50814` | `AuthSocialGithubInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubInvalid` | There was an error with GitHub login. |
+| `socialGithubNotConfigured` | `50815` | `AuthSocialGithubNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGithubNotConfigured` | GitHub login is not configured. |
 
 ### `country`
 

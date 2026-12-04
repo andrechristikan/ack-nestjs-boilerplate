@@ -970,6 +970,10 @@ describe('UserAuthService', () => {
                 EnumActivityLogAction.userLoggedInWithGoogle,
             ],
             [
+                EnumUserLoginWith.socialGithub,
+                EnumActivityLogAction.userLoggedInWithGithub,
+            ],
+            [
                 EnumUserLoginWith.passkey,
                 EnumActivityLogAction.userLoggedInWithPasskey,
             ],

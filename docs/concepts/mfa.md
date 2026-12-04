@@ -40,7 +40,7 @@ sequenceDiagram
     participant A as API
     participant DB as MongoDB
 
-    C->>A: First factor: password or social ID token
+    C->>A: First factor: password, social ID token, or GitHub code
     A->>DB: Create the MfaChallenge row
     A-->>C: challengeToken and the methods the user can answer with
     C->>A: Verify with a TOTP code, a passkey assertion, or a backup code

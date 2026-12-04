@@ -14,11 +14,14 @@ import {
 import {
     AuthSocialAppleProtected,
     AuthSocialContext,
+    AuthSocialGithubProtected,
     AuthSocialGoogleProtected,
 } from '@modules/auth/decorators/auth.social.decorator';
 import { AuthTokenResponseSchema } from '@modules/auth/dtos/response/auth.token.response.dto';
 import { FeatureFlagProtected } from '@modules/feature-flag/decorators/feature-flag.decorator';
 import { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
+import { UserCreateGithubRequestSchema } from '@modules/user/dtos/request/user.create-github.request.dto';
+import type { UserCreateGithubRequestDto } from '@modules/user/dtos/request/user.create-github.request.dto';
 import { UserCreateSocialRequestSchema } from '@modules/user/dtos/request/user.create-social.request.dto';
 import type { UserCreateSocialRequestDto } from '@modules/user/dtos/request/user.create-social.request.dto';
 import { UserForgotPasswordResetRequestSchema } from '@modules/user/dtos/request/user.forgot-password-reset.request.dto';
@@ -163,6 +166,32 @@ export class UserPublicController {
             apiKeyContext,
             authContext,
             EnumUserLoginWith.socialApple,
+            body
+        );
+    }
+
+    @Doc({ summary: 'login with social github' })
+    @Response('user.loginWithSocialGithub', {
+        schema: UserLoginResponseSchema,
+    })
+    @AuthSocialGithubProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.loginWithGithub)
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
+    @ApiKeyProtected()
+    @HttpCode(HttpStatus.OK)
+    @Post('/login/social/github')
+    async loginWithGithub(
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthSocialContext() authContext: IAuthSocialContext,
+        @Body({ schema: UserCreateGithubRequestSchema })
+        body: UserCreateGithubRequestDto
+    ): Promise<IResponseReturn<IUserAuthOutcome>> {
+        return this.userLoginWithSocialUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            EnumUserLoginWith.socialGithub,
             body
         );
     }

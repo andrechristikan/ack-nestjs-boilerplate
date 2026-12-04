@@ -13,4 +13,7 @@ export enum EnumAuthStatusCodeError {
     passwordContextWord = 50810,
     passwordCommon = 50811,
     socialNonceInvalid = 50812,
+    socialGithubRequired = 50813,
+    socialGithubInvalid = 50814,
+    socialGithubNotConfigured = 50815,
 }

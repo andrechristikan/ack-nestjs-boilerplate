@@ -6,6 +6,7 @@ import { HealthAwsS3BucketIndicator } from '@modules/health/indicators/health.aw
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
 import { HealthDatabaseIndicator } from '@modules/health/indicators/health.database.indicator';
 import { HealthFirebaseIndicator } from '@modules/health/indicators/health.firebase.indicator';
+import { HealthGithubIndicator } from '@modules/health/indicators/health.github.indicator';
 import { HealthGoogleIndicator } from '@modules/health/indicators/health.google.indicator';
 import { HealthInstanceIndicator } from '@modules/health/indicators/health.instance.indicator';
 import { HealthJwksIndicator } from '@modules/health/indicators/health.jwks.indicator';
@@ -32,6 +33,7 @@ export class HealthService {
         private readonly healthFirebaseIndicator: HealthFirebaseIndicator,
         private readonly healthGoogleIndicator: HealthGoogleIndicator,
         private readonly healthAppleIndicator: HealthAppleIndicator,
+        private readonly healthGithubIndicator: HealthGithubIndicator,
         private readonly healthJwksIndicator: HealthJwksIndicator,
         private readonly healthQueueIndicator: HealthQueueIndicator
     ) {}
@@ -143,6 +145,10 @@ export class HealthService {
             () =>
                 this.healthAppleIndicator.isHealthy(
                     EnumHealthIndicatorKey.apple
+                ),
+            () =>
+                this.healthGithubIndicator.isHealthy(
+                    EnumHealthIndicatorKey.github
                 ),
             () =>
                 this.healthJwksIndicator.isHealthyAccessToken(

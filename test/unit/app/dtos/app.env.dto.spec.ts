@@ -112,6 +112,10 @@ describe('AppEnvSchema', () => {
                 APP_HTTP_TRUSTED_PROXIES: null,
                 AUTH_SOCIAL_GOOGLE_CLIENT_ID: null,
                 AUTH_SOCIAL_APPLE_CLIENT_IDS: null,
+                AUTH_SOCIAL_GITHUB_CLIENT_ID: null,
+                AUTH_SOCIAL_GITHUB_CLIENT_SECRET: null,
+                AUTH_SOCIAL_GITHUB_TOKEN_URL: null,
+                AUTH_SOCIAL_GITHUB_API_URL: null,
                 AWS_S3_ACCESS_KEY_ID: null,
                 AWS_S3_SECRET_ACCESS_KEY: null,
                 AWS_S3_IAM_PRINCIPAL_ARN: null,
@@ -463,6 +467,10 @@ describe('AppEnvSchema', () => {
             'APP_HTTP_TRUSTED_PROXIES',
             'AUTH_SOCIAL_GOOGLE_CLIENT_ID',
             'AUTH_SOCIAL_APPLE_CLIENT_IDS',
+            'AUTH_SOCIAL_GITHUB_CLIENT_ID',
+            'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
+            'AUTH_SOCIAL_GITHUB_TOKEN_URL',
+            'AUTH_SOCIAL_GITHUB_API_URL',
             'AWS_S3_ACCESS_KEY_ID',
             'AWS_S3_SECRET_ACCESS_KEY',
             'AWS_S3_IAM_PRINCIPAL_ARN',
@@ -848,6 +856,73 @@ describe('AppEnvSchema', () => {
             });
 
             expect(result.success).toBe(true);
+        });
+    });
+
+    describe('GitHub refinement', () => {
+        const githubComplete = {
+            AUTH_SOCIAL_GITHUB_CLIENT_ID: 'github-client-id',
+            AUTH_SOCIAL_GITHUB_CLIENT_SECRET: 'github-client-secret',
+        };
+        const githubKeys = Object.keys(githubComplete);
+
+        it('accepts the client id and secret together', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                ...githubComplete,
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        for (const trigger of githubKeys) {
+            it(`requires the other key when only ${trigger} is set`, () => {
+                const [other] = omitKey(githubKeys, trigger);
+                const result = AppEnvSchema.safeParse({
+                    ...validEnv,
+                    [trigger]:
+                        githubComplete[trigger as keyof typeof githubComplete],
+                });
+
+                expect(result.error?.issues).toEqual([
+                    expect.objectContaining({ code: 'custom', path: [other] }),
+                ]);
+            });
+        }
+
+        it('does not trigger on empty keys', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AUTH_SOCIAL_GITHUB_CLIENT_ID: '',
+                AUTH_SOCIAL_GITHUB_CLIENT_SECRET: '',
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        it.each([
+            ['AUTH_SOCIAL_GITHUB_TOKEN_URL', 'https://ghe.example.com/login'],
+            ['AUTH_SOCIAL_GITHUB_API_URL', 'https://ghe.example.com/api/v3'],
+        ])('keeps a set %s', (key, value) => {
+            const result = AppEnvSchema.parse({ ...validEnv, [key]: value });
+
+            expect(result).toHaveProperty(key, value);
+        });
+
+        it.each([
+            ['AUTH_SOCIAL_GITHUB_TOKEN_URL', 'not a url'],
+            ['AUTH_SOCIAL_GITHUB_API_URL', 'not a url'],
+            ['AUTH_SOCIAL_GITHUB_TOKEN_URL', 'https://github.com/token/'],
+            ['AUTH_SOCIAL_GITHUB_API_URL', 'https://api.github.com/'],
+        ])('rejects %s %s', (key, value) => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                [key]: value,
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({ path: [key] }),
+            ]);
         });
     });
 
