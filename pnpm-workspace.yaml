@@ -30,3 +30,5 @@ minimumReleaseAgeExclude:
     - bullmq@6.7.12
     - knip@6.51.0
     - prettier@3.10.2
+overrides:
+    '@vvago/vale>tar': ^8.0.0
