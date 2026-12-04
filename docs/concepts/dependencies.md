@@ -35,7 +35,7 @@ flowchart TB
     SVC["Service or use case"] --> KIT["Required kit client<br/>database, cache"]
     SVC --> ADAPT["Optional adapter<br/>aws, firebase"]
     SVC --> QUEUE["Queue class<br/>enqueue after commit"]
-    GUARD["Auth guards and JWT strategies"] --> AUTH["Auth module<br/>JWKS, Google, Apple fetch"]
+    GUARD["Auth guards and JWT strategies"] --> AUTH["Auth module<br/>JWKS, Google, Apple, GitHub"]
     KIT -->|reachable| PROVIDER["MongoDB, cache Redis,<br/>S3, SES, Firebase"]
     ADAPT -->|reachable| PROVIDER
     KIT -->|unreachable| OUTAGE["Unavailable exception<br/>HTTP 503"]
@@ -47,8 +47,8 @@ flowchart TB
 ```
 
 - Boot needs MongoDB and both Redis instances. A request needs MongoDB and the cache Redis while the application runs, and a queue Redis outage after boot delays background work only.
-- Six integrations are optional: AWS S3, AWS SES, Firebase, Sentry, Google sign-in, and Apple sign-in.
-- Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS, Google, and Apple fetches and throws its own unavailable exception.
+- Seven integrations are optional: AWS S3, AWS SES, Firebase, Sentry, Google sign-in, Apple sign-in, and GitHub sign-in.
+- Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS, Google, Apple, and GitHub calls and throws its own unavailable exception.
 - A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
 
 ## Required: MongoDB and Redis
@@ -70,7 +70,9 @@ The auth module, a feature module and no kit, fetches the keys that verify a tok
 
 - The access and refresh JWKS URIs verify the application's own tokens. The two JWKS endpoints are also in the third-party health check.
 - Google sign-in fetches Google's certificates, and Apple sign-in fetches Apple's keys. Both are optional integrations and answer 501 while unset.
+- GitHub sign-in exchanges the authorization code at `auth.social.github.tokenUrl` and reads the user and its emails from `auth.social.github.apiUrl`, through the `HttpClient` registered in `AuthModule`. It is an optional integration and answers 501 while its client id or client secret is unset.
 - A JWKS, Google certificate, or Apple key fetch that fails on the network or at the endpoint throws `AuthProviderUnavailableException` (HTTP 503), mapped in `AuthService.toProviderUnavailableException`. A token that fails verification answers 401.
+- A GitHub call that fails on the network, answers 5xx, or is rate limited throws the same `AuthProviderUnavailableException`. A rejected code or a refused API read answers 401.
 
 ## Optional adapters
 
@@ -79,7 +81,7 @@ An adapter whose credentials are unset logs one `warn` in `onModuleInit` and sta
 - AWS S3 (`AwsS3Service`): provider methods return `null`, `[]`, `false`, or nothing. A route that cannot work without S3 throws `AwsS3NotConfiguredException` (HTTP 501).
 - AWS SES (`AwsSesService`): `send`, `sendBulk`, `getTemplate`, `deleteTemplate`, and `listTemplates` return an empty output, and `upsertTemplate` returns nothing. Every flow that sends an email answers `AwsSesNotConfiguredException` (HTTP 501) while SES is unset: sign-up, forgot-password, resend-verification, the reauthentication code, admin user create, password update, import, and export (after its S3 check), admin term-policy email resend, and workspace invite create and resend.
 - Firebase (`FirebaseService`): `sendPush` returns `false` and `sendMulticast` returns a failure count equal to the token count and no token lists. The push send step checks `isInitialized()` first and skips the job without a failure or a retry.
-- Google and Apple sign-in: the sign-in route throws `AuthSocialGoogleNotConfiguredException` or `AuthSocialAppleNotConfiguredException` (HTTP 501).
+- Google, Apple, and GitHub sign-in: the sign-in route throws `AuthSocialGoogleNotConfiguredException`, `AuthSocialAppleNotConfiguredException`, or `AuthSocialGithubNotConfiguredException` (HTTP 501).
 - Sentry: `src/instrument.ts` initializes Sentry only when `SENTRY_DSN` is set, and `SentryService` calls send nothing without it.
 
 A configured adapter never checks that its provider is reachable at boot. Firebase is the one adapter that parses its credentials at boot: a private key that cannot be normalized or an SDK initialization error fails boot with `FirebasePrivateKeyInvalidException` or `FirebaseInitializationFailedException`. A call to a configured adapter whose provider does not answer throws its kit's unavailable exception:
@@ -97,7 +99,7 @@ Four system routes, each behind a system API key, report the state of the depend
 
 - The database check covers MongoDB, the cache Redis, and the queue. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
 - The AWS check covers the public and private S3 buckets and SES.
-- The third-party check covers Sentry, Firebase, Google, Apple, and the two JWKS endpoints.
+- The third-party check covers Sentry, Firebase, Google, Apple, GitHub, and the two JWKS endpoints.
 - The instance check compares memory and disk use with the thresholds of the `health` config.
 - The AWS, third-party, and instance checks answer 200 whatever they report.
 - An unset integration reports `down` with the message `<name> is not configured`.

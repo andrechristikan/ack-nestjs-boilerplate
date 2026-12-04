@@ -45,7 +45,7 @@ Nest runs the guards of a method bottom-up: the decorator nearest the method run
 | 7 | `@ProjectProtected(...)` | `ProjectGuard` |
 | 8 | `@WorkspaceProtected(...)` | `WorkspaceGuard` |
 | 9 | `@UserProtected()` | `UserGuard` |
-| 10a | `@AuthSocialGoogleProtected()`, `@AuthSocialAppleProtected()` | `AuthSocialGoogleGuard`, `AuthSocialAppleGuard`, directly above `@FeatureFlagProtected(...)` on a social login route |
+| 10a | `@AuthSocialGoogleProtected()`, `@AuthSocialAppleProtected()`, `@AuthSocialGithubProtected()` | `AuthSocialGoogleGuard`, `AuthSocialAppleGuard`, `AuthSocialGithubGuard`, directly above `@FeatureFlagProtected(...)` on a social login route |
 | 10 | `@FeatureFlagProtected(...)` | `FeatureFlagGuard` |
 | 11 | `@RequestThrottleProtected({ user: true })` | `RequestThrottleUserGuard` |
 | 12 | `@AuthJwtAccessProtected()`, `@AuthJwtRefreshProtected()` | `AuthJwtAccessGuard`, or `AuthJwtRefreshGuard` on the refresh route only |
@@ -59,7 +59,7 @@ Guards therefore run in this order: the API key, the JWT, the per-user throttle,
 Placement rules:
 
 - A guard that reads what another guard writes sits above it in source, so it runs after it.
-- `@FeatureFlagProtected()` sits above the JWT decorator so it runs after the JWT guard and reads the acting user id. A social login guard sits above the flag, so the flag answers before the provider token is verified.
+- `@FeatureFlagProtected()` sits above the JWT decorator so it runs after the JWT guard and reads the acting user id. A social login guard sits above the flag, so the flag answers before the provider token or the GitHub code is verified.
 - `@RequestThrottleProtected` mounts the per-user guard directly above `@AuthJwtAccessProtected()`, so it runs right after the JWT guard. It takes `{ user: true, route? }` on a JWT-protected route, and `{ route }` only on a `/public` or `/system` route, where it sits directly above the key decorator. The global `RequestThrottleRouteGuard` reads the route tier and runs before every route guard.
 - `@RequestEnvProtected(...envs)` reads no store entry, so its slot only decides which rejection a caller sees first.
 - A `@Post` whose action creates the row its path names (`/create`, `/sign-up`, `/mobile-number/add`) keeps the default 201. Every other `@Post` carries `@HttpCode(HttpStatus.OK)`, one that adds an embedded element included.
@@ -105,6 +105,19 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Reads: the `Authorization: Bearer` provider ID token.
 - Writes: `AuthSocialContextStoreKey`, an `IAuthSocialContext` (`email`, `emailVerified`, `subject`).
 - Rejects: `AuthSocialGoogleRequiredException` (401, `50802`), `AuthSocialAppleRequiredException` (401, `50804`), `AuthSocialGoogleInvalidException` (401, `50803`), `AuthSocialAppleInvalidException` (401, `50805`), `AuthSocialGoogleNotConfiguredException` (501, `50806`), `AuthSocialAppleNotConfiguredException` (501, `50807`), `AuthProviderUnavailableException` (503, `50808`), and `AuthSocialNonceInvalidException` (401, `50812`).
+- Empty entry: none.
+
+### `@AuthSocialGithubProtected()`
+
+- Guard: `AuthSocialGithubGuard`.
+- Arguments: none.
+- Reads: the JSON body keys `code`, `redirectUri`, and `codeVerifier` (`AuthSocialGithubRequestSchema`). The guard reads no `Authorization` header and no nonce.
+- Writes: `AuthSocialContextStoreKey`, an `IAuthSocialContext` (`email`, `emailVerified`, `subject`).
+- Rejects:
+    - `AuthSocialGithubRequiredException` (401, `50813`): the body fails the schema.
+    - `AuthSocialGithubInvalidException` (401, `50814`): GitHub rejects the code, the redirect URI, or the code verifier, refuses an API read, or the account has no verified primary email.
+    - `AuthSocialGithubNotConfiguredException` (501, `50815`): the client id or the client secret is unset.
+    - `AuthProviderUnavailableException` (503, `50808`): GitHub is unreachable, answers 5xx, or rate limits the call.
 - Empty entry: none.
 
 ### `@RequestThrottleProtected(options)`

@@ -129,7 +129,7 @@ A config value ending in `Pattern` is a template with `{token}` placeholders: ca
 
 ## Optional integrations
 
-- AWS S3, AWS SES, Firebase, Google sign-in, Apple sign-in, and Sentry are optional. A blank or absent line leaves one unset.
+- AWS S3, AWS SES, Firebase, Google sign-in, Apple sign-in, GitHub sign-in, and Sentry are optional. A blank or absent line leaves one unset.
 - The trigger table, and the keys a triggered integration then requires, is in [Integration triggers][ref-doc-reference-configuration-triggers].
 - What an unset integration does at runtime is in [Optional adapters][ref-doc-dependencies-optional-adapters].
 
