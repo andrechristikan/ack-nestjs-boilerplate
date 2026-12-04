@@ -53,6 +53,7 @@ export const AuthSocialGithubClientErrorCodes: ReadonlySet<string> = new Set([
     'bad_verification_code',
     'redirect_uri_mismatch',
     'unverified_user_email',
+    'invalid_grant',
 ]);
 
 /** @public */

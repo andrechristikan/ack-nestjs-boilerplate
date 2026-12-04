@@ -400,6 +400,7 @@ describe('AuthSocialService', () => {
             'bad_verification_code',
             'redirect_uri_mismatch',
             'unverified_user_email',
+            'invalid_grant',
         ])(
             'throws AuthSocialGithubInvalidException for the %s token error',
             async error => {
