@@ -93,7 +93,6 @@ function buildValidEnv(): Record<string, string> {
 
         AWS_S3_ACCESS_KEY_ID: 's3-key',
         AWS_S3_SECRET_ACCESS_KEY: 's3-secret',
-        AWS_S3_IAM_PRINCIPAL_ARN: 'arn:aws:iam::123456789012:user/s3',
         AWS_S3_REGION: 'us-east-1',
         AWS_S3_ENDPOINT: 'http://localhost:4566',
         AWS_S3_PUBLIC_BUCKET: 'public-bucket',

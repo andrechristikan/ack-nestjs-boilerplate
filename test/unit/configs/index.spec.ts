@@ -203,11 +203,6 @@ const AwsRows: IEnvKeyRow[] = [
         alternateValue: 'other-s3-secret',
         derivedPaths: [],
     },
-    {
-        key: 'AWS_S3_IAM_PRINCIPAL_ARN',
-        alternateValue: 'arn:aws:iam::123456789012:user/other',
-        derivedPaths: [],
-    },
     { key: 'AWS_S3_REGION', alternateValue: 'eu-west-1', derivedPaths: [] },
     {
         key: 'AWS_S3_ENDPOINT',

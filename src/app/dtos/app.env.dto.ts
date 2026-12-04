@@ -62,7 +62,6 @@ export const AppEnvSchema = z
 
         AWS_S3_ACCESS_KEY_ID: z.string().min(1),
         AWS_S3_SECRET_ACCESS_KEY: z.string().min(1),
-        AWS_S3_IAM_PRINCIPAL_ARN: RequestOptionalEnvStringSchema,
         AWS_S3_REGION: z.string().min(1),
         AWS_S3_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
         AWS_S3_PUBLIC_BUCKET: z.string().min(1),

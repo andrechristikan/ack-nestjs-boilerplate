@@ -6,7 +6,6 @@ import {
     CompleteMultipartUploadCommand,
     CopyObjectCommand,
     CreateMultipartUploadCommand,
-    DeleteBucketPolicyCommand,
     DeleteObjectCommand,
     DeleteObjectsCommand,
     ExpirationStatus,
@@ -37,8 +36,6 @@ import type {
     CopyObjectCommandOutput,
     CreateMultipartUploadCommandInput,
     CreateMultipartUploadCommandOutput,
-    DeleteBucketPolicyCommandInput,
-    DeleteBucketPolicyCommandOutput,
     DeleteObjectCommandInput,
     DeleteObjectCommandOutput,
     DeleteObjectsCommandInput,
@@ -133,7 +130,6 @@ export class AwsS3Service implements OnModuleInit {
     private readonly objectUrlPattern: string;
     private readonly cdnUrlPattern: string;
 
-    private readonly iamPrincipalArn: string | null;
     private readonly allowedOrigins: string[];
 
     private readonly config: IAwsS3ConfigBuckets;
@@ -216,10 +212,6 @@ export class AwsS3Service implements OnModuleInit {
             'aws.s3.cdnUrlPattern'
         )!;
 
-        const iamPrincipalArn = this.configService.get<string | null>(
-            'aws.s3.iamPrincipalArn'
-        );
-        this.iamPrincipalArn = iamPrincipalArn ?? null;
         this.allowedOrigins = this.configService.get<string[]>(
             'request.cors.allowedOrigins'
         )!;
@@ -1113,53 +1105,42 @@ export class AwsS3Service implements OnModuleInit {
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
-        if (accessibility === EnumAwsS3Accessibility.public) {
-            const resourceObject: string = `${config.arn}/*`;
-            const resources: string[] = [config.arn, resourceObject];
+        const resourceObject: string = `${config.arn}/*`;
+        const denyInsecureTransport = {
+            Sid: 'DenyInsecureTransport',
+            Effect: 'Deny',
+            Principal: '*',
+            Action: 's3:*',
+            Resource: [config.arn, resourceObject],
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } },
+        };
+        const statements =
+            accessibility === EnumAwsS3Accessibility.public
+                ? [
+                      {
+                          Sid: 'PublicRead',
+                          Effect: 'Allow',
+                          Principal: '*',
+                          Action: 's3:GetObject',
+                          Resource: resourceObject,
+                      },
+                      denyInsecureTransport,
+                  ]
+                : [denyInsecureTransport];
 
-            const bucketPolicy = {
+        const command: PutBucketPolicyCommand = new PutBucketPolicyCommand({
+            Bucket: config.bucket,
+            ChecksumAlgorithm: 'SHA256',
+            Policy: JSON.stringify({
                 Version: '2012-10-17',
-                Statement: [
-                    {
-                        Sid: 'PublicReadForSpecificFolder',
-                        Effect: 'Allow',
-                        Principal: '*',
-                        Action: 's3:GetObject',
-                        Resource: resources,
-                    },
-                    {
-                        Sid: 'IAMUserFullAccess',
-                        Effect: 'Allow',
-                        Principal: {
-                            AWS: this.iamPrincipalArn,
-                        },
-                        Action: 's3:*',
-                        Resource: resources,
-                    },
-                ],
-            };
+                Statement: statements,
+            }),
+        });
 
-            const command: PutBucketPolicyCommand = new PutBucketPolicyCommand({
-                Bucket: config.bucket,
-                ChecksumAlgorithm: 'SHA256',
-                Policy: JSON.stringify(bucketPolicy),
-            });
-
-            await this.sendCommand<
-                PutBucketPolicyCommandInput,
-                PutBucketPolicyCommandOutput
-            >(command);
-        } else {
-            const command: DeleteBucketPolicyCommand =
-                new DeleteBucketPolicyCommand({
-                    Bucket: config.bucket,
-                });
-
-            await this.sendCommand<
-                DeleteBucketPolicyCommandInput,
-                DeleteBucketPolicyCommandOutput
-            >(command);
-        }
+        await this.sendCommand<
+            PutBucketPolicyCommandInput,
+            PutBucketPolicyCommandOutput
+        >(command);
     }
 
     async settingCorsConfiguration(options: IAwsS3Options): Promise<void> {

@@ -25,7 +25,6 @@ export interface IConfigAws {
         cdnUrlPattern: string;
         accessKeyId: string;
         secretAccessKey: string;
-        iamPrincipalArn: string | null;
         public: {
             bucket: string;
             arn: string;
@@ -90,10 +89,6 @@ export default registerAs('aws', (): IConfigAws => {
             cdnUrlPattern: '{cdnUrl}/{key}',
             accessKeyId: process.env.AWS_S3_ACCESS_KEY_ID!,
             secretAccessKey: process.env.AWS_S3_SECRET_ACCESS_KEY!,
-            iamPrincipalArn:
-                process.env.AWS_S3_IAM_PRINCIPAL_ARN === ''
-                    ? null
-                    : (process.env.AWS_S3_IAM_PRINCIPAL_ARN ?? null),
             public: {
                 bucket: process.env.AWS_S3_PUBLIC_BUCKET!,
                 arn: process.env.AWS_S3_PUBLIC_ARN!,

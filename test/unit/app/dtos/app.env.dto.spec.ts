@@ -140,7 +140,6 @@ describe('AppEnvSchema', () => {
                 APP_HTTP_TRUSTED_PROXIES: null,
                 AUTH_SOCIAL_GOOGLE_CLIENT_ID: null,
                 AUTH_SOCIAL_APPLE_CLIENT_IDS: null,
-                AWS_S3_IAM_PRINCIPAL_ARN: null,
                 AWS_S3_ENDPOINT: null,
                 AWS_S3_PUBLIC_CDN_URL: null,
                 AWS_S3_PRIVATE_CDN_URL: null,
@@ -481,7 +480,6 @@ describe('AppEnvSchema', () => {
             'APP_HTTP_TRUSTED_PROXIES',
             'AUTH_SOCIAL_GOOGLE_CLIENT_ID',
             'AUTH_SOCIAL_APPLE_CLIENT_IDS',
-            'AWS_S3_IAM_PRINCIPAL_ARN',
             'AWS_S3_ENDPOINT',
             'AWS_S3_PUBLIC_CDN_URL',
             'AWS_S3_PRIVATE_CDN_URL',
@@ -631,7 +629,6 @@ describe('AppEnvSchema', () => {
         it('accepts the optional S3 and SES keys when set', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
-                AWS_S3_IAM_PRINCIPAL_ARN: 'arn:aws:iam::1:user/s3',
                 AWS_S3_ENDPOINT: 'http://localhost:4566',
                 AWS_S3_PUBLIC_CDN_URL: 'https://cdn.example.com',
                 AWS_S3_PRIVATE_CDN_URL: 'https://private-cdn.example.com',

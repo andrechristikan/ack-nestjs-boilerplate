@@ -3,6 +3,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import {
     NoSuchKey,
     NotFound,
+    PutBucketPolicyCommand,
     S3Client,
     S3ServiceException,
 } from '@aws-sdk/client-s3';
@@ -76,7 +77,6 @@ describe('AwsS3Service', () => {
     const configValues: Record<string, unknown> = {
         'aws.s3.accessKeyId': 'access-key',
         'aws.s3.secretAccessKey': 'secret-key',
-        'aws.s3.iamPrincipalArn': 'arn:aws:iam::123456789012:role/role',
         'aws.s3.region': 'us-east-1',
         'aws.s3.endpoint': null,
         'aws.s3.maxAttempts': 3,
@@ -2164,57 +2164,97 @@ describe('AwsS3Service', () => {
     });
 
     describe('settingBucketPolicy', () => {
-        it('sets a public read policy for the public bucket', async () => {
+        it('sends the public read and secure-transport policy for the public bucket', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
-            send.mockResolvedValueOnce({});
+            const commands: PutBucketPolicyCommand[] = [];
+            send.mockImplementationOnce(async (command: unknown) => {
+                commands.push(command as PutBucketPolicyCommand);
+
+                return {};
+            });
 
             await service.settingBucketPolicy({
                 access: EnumAwsS3Accessibility.public,
             });
 
-            expect(send).toHaveBeenCalledTimes(1);
-        });
-
-        it('writes a null IAM principal when no IAM ARN is configured', async () => {
-            const service = await createInitializedAwsS3Service(
-                configValues,
-                { 'aws.s3.iamPrincipalArn': null },
-                s3Doubles
-            );
-            send.mockResolvedValueOnce({});
-
-            await service.settingBucketPolicy({
-                access: EnumAwsS3Accessibility.public,
+            expect(commands).toHaveLength(1);
+            expect(commands[0]).toBeInstanceOf(PutBucketPolicyCommand);
+            expect(commands[0]!.input).toMatchObject({
+                Bucket: 'public-bucket',
+                ChecksumAlgorithm: 'SHA256',
             });
-
-            expect(send).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    input: expect.objectContaining({
-                        Policy: expect.stringContaining(
-                            '"Principal":{"AWS":null}'
-                        ),
-                    }),
-                })
-            );
+            expect(JSON.parse(commands[0]!.input.Policy!)).toEqual({
+                Version: '2012-10-17',
+                Statement: [
+                    {
+                        Sid: 'PublicRead',
+                        Effect: 'Allow',
+                        Principal: '*',
+                        Action: 's3:GetObject',
+                        Resource: 'arn:aws:s3:::public-bucket/*',
+                    },
+                    {
+                        Sid: 'DenyInsecureTransport',
+                        Effect: 'Deny',
+                        Principal: '*',
+                        Action: 's3:*',
+                        Resource: [
+                            'arn:aws:s3:::public-bucket',
+                            'arn:aws:s3:::public-bucket/*',
+                        ],
+                        Condition: {
+                            Bool: { 'aws:SecureTransport': 'false' },
+                        },
+                    },
+                ],
+            });
         });
 
-        it('deletes the bucket policy for the private bucket', async () => {
+        it('sends the secure-transport policy for the private bucket', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
-            send.mockResolvedValueOnce({});
+            const commands: PutBucketPolicyCommand[] = [];
+            send.mockImplementationOnce(async (command: unknown) => {
+                commands.push(command as PutBucketPolicyCommand);
+
+                return {};
+            });
 
             await service.settingBucketPolicy({
                 access: EnumAwsS3Accessibility.private,
             });
 
-            expect(send).toHaveBeenCalledTimes(1);
+            expect(commands).toHaveLength(1);
+            expect(commands[0]).toBeInstanceOf(PutBucketPolicyCommand);
+            expect(commands[0]!.input).toMatchObject({
+                Bucket: 'private-bucket',
+                ChecksumAlgorithm: 'SHA256',
+            });
+            expect(JSON.parse(commands[0]!.input.Policy!)).toEqual({
+                Version: '2012-10-17',
+                Statement: [
+                    {
+                        Sid: 'DenyInsecureTransport',
+                        Effect: 'Deny',
+                        Principal: '*',
+                        Action: 's3:*',
+                        Resource: [
+                            'arn:aws:s3:::private-bucket',
+                            'arn:aws:s3:::private-bucket/*',
+                        ],
+                        Condition: {
+                            Bool: { 'aws:SecureTransport': 'false' },
+                        },
+                    },
+                ],
+            });
         });
     });
 
