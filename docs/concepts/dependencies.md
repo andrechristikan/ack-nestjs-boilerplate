@@ -67,7 +67,7 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
 
 ## Required: AWS S3 and SES
 
-Uploads and presigned URLs, term-policy content, and every email (notifications, invites, verification) go through S3 and SES, so both are required kit clients and not optional adapters. `AwsS3Service` and `AwsSesService` have no unset mode: each builds its client in `onModuleInit`. The S3 and SES credentials and regions, both buckets with their two bucket ARNs, and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required. The endpoints, the CDN URLs, `AWS_S3_IAM_PRINCIPAL_ARN`, and `AWS_SES_IDENTITY_ARN` stay optional.
+Uploads and presigned URLs, term-policy content, and every email (notifications, invites, verification) go through S3 and SES, so both are required kit clients and not optional adapters. `AwsS3Service` and `AwsSesService` have no unset mode: each builds its client in `onModuleInit`. The S3 and SES credentials and regions, both buckets with their two bucket ARNs, and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required. The endpoints, the CDN URLs, and `AWS_SES_IDENTITY_ARN` stay optional.
 
 - Neither client reaches AWS at boot, because `onModuleInit` only builds the client. `AppEnvSchema` checks that each credential key is present, so a random value in each boots the application. Each bucket ARN must have the S3 bucket ARN shape, and each `EMAIL_*_ADDRESS` must be an email address. A template seed, an upload, and an email then fail until the keys of a real AWS account are set.
 - Both services return their own shapes and never an SDK output: an `IAwsS3*` or `IAwsSes*` shape from `src/common/aws/interfaces/`, a primitive, a `Buffer`, or nothing. `AwsSesService.send` returns `{ messageId }` and `sendBulk` returns `{ outcomes }`. `AwsS3Service.getItem` returns an `IAwsS3Item` whose `data` is a `Buffer`.
@@ -75,7 +75,7 @@ Uploads and presigned URLs, term-policy content, and every email (notifications,
 - Every error that is not an SDK client fault becomes `AwsUnavailableException` (HTTP 503): a server fault and a network error alike.
 - A caller's `catch` around a kit call passes the kit's exception through unchanged, so a logged chain and an outbox `lastError` show one wrap (`AppUnknownException 50000 > MessageRejected`). [Wrapping a cause][ref-doc-concept-error-handling-wrapping] has the rule.
 - SES allows one template API request per second per account and Region, and the limit is not adjustable. `upsertTemplates` and `deleteTemplates` send their requests in turn and wait `aws.ses.templateIntervalInMs` before every request but the first. An `UpdateTemplate` that finds no template is followed by a `CreateTemplate`, which waits its turn too. `upsertTemplate` and `deleteTemplate` send one request with no wait.
-- The `templateEmailNotification` seed always runs against SES, and the `termPolicy` seed has no skip condition on S3: for each term-policy version with no row yet it uploads the content to the private bucket and copies it to the public one, and a version that already has a row uploads nothing. The `awsS3Config` seed logs a warning and skips while `AWS_S3_IAM_PRINCIPAL_ARN` is unset.
+- The `templateEmailNotification` seed always runs against SES, and the `termPolicy` seed has no skip condition on S3: for each term-policy version with no row yet it uploads the content to the private bucket and copies it to the public one, and a version that already has a row uploads nothing. The `awsS3Config` seed has no skip condition either. The key pairs of the running application hold only the permissions it calls, and the two AWS seeds run on a setup pair, each with exactly the actions its seed calls, passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys].
 
 ## Token providers
 
@@ -115,6 +115,7 @@ Four system routes, each behind a system API key, report the state of the depend
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-reference-configuration-triggers]: ../reference/configuration.md#integration-triggers
 [ref-doc-production]: ../production.md
+[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-guide-hosted-dependencies]: ../guides/hosted-dependencies.md
 [ref-doc-status-codes]: ../reference/status-codes.md
 [ref-doc-concept-cache]: cache.md

@@ -92,8 +92,8 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 - `pnpm migration <command> --type seed` runs one seed, and `--type remove` removes what it wrote.
 - The commands: `apiKey`, `awsS3Config`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, `workspace`.
 - `awsS3Config` and `templateEmailNotification` sit outside `pnpm migration:seed`.
-    - `awsS3Config` applies the bucket policy, CORS, and lifecycle settings to the public and private buckets. It skips with a warning while `AWS_S3_IAM_PRINCIPAL_ARN` is unset, and `--type remove` does nothing for it.
-    - `templateEmailNotification` upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none.
+    - `awsS3Config` applies block public access, disabled ACLs, the bucket policy, CORS, and the lifecycle rule to the public and private buckets. It always runs, on an S3 setup key pair passed to the one-off seed container, and `--type remove` does nothing for it: [Setup keys for the seeds][ref-doc-production-setup-keys].
+    - `templateEmailNotification` upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none. It runs on an SES setup key pair passed to the one-off seed container.
 - The `apiKey` seed writes keys for `APP_ENV=local` only.
 - A seed that throws exits with code 1 after one `FATAL [Bootstrap]` line.
 
@@ -136,6 +136,7 @@ Both run on the host Vault runs on, and neither defaults the environment: [Vault
 [ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-reference-configuration]: configuration.md#compose-variables
 [ref-doc-production]: ../production.md
+[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-guide-vault]: ../guides/vault.md
 [ref-doc-concept-vault]: ../concepts/vault.md
 [ref-doc-contributing]: ../../CONTRIBUTING.md

@@ -66,10 +66,9 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
 
     The commands are `apiKey`, `awsS3Config`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, and `workspace`.
 
-2. For `awsS3Config` and `templateEmailNotification`, check the AWS keys first. Both act on AWS alone, so `pnpm migration:seed` leaves them out and they run this way only. `termPolicy` is in `pnpm migration:seed` and uploads its content to S3, so it fails too until the S3 keys of a real AWS account are set:
-    - `awsS3Config` needs the S3 keys, both buckets, and IAM permission to change the bucket settings. It logs `AWS_S3_IAM_PRINCIPAL_ARN is not set. Skipping AWS S3 policy seed.` and exits 0 while `AWS_S3_IAM_PRINCIPAL_ARN` is unset.
-    - `templateEmailNotification` always runs against SES, so it needs the SES keys of a real AWS account. A random value in each required SES key boots the application and fails the seed.
-    - A seed that skips exits 0, so the warning line in the log is the only sign.
+2. For `awsS3Config` and `templateEmailNotification`, use the setup keys. Both act on AWS alone, so `pnpm migration:seed` leaves them out and they run this way only. The running application's keys hold only the permissions it calls, so each seed runs on a setup pair that holds exactly the actions the seed calls, written into its own file and passed to the one-off container with `--env-file` ([Setup keys for the seeds][ref-doc-production-setup-keys] lists the actions and the command). `termPolicy` is in `pnpm migration:seed` and uploads its content to S3 on the runtime pair, so it fails until the S3 keys of a real AWS account are set:
+    - `awsS3Config` always runs. The setup file holds `AWS_S3_ACCESS_KEY_ID` and `AWS_S3_SECRET_ACCESS_KEY`, with both buckets and both bucket ARNs set in `.env`.
+    - `templateEmailNotification` always runs against SES. The setup file holds `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY`. A random value in each required SES key boots the application and fails the seed.
 
 ### Reset a local database
 
@@ -146,6 +145,7 @@ What `remove()` deletes, per seed:
 [ref-doc-concept-database]: ../concepts/database.md
 [ref-doc-reference-commands]: ../reference/commands.md#database-and-seeds
 [ref-doc-production-seed]: ../production.md#schema-push-and-seed
+[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-guide-module]: module.md
 [ref-doc-guide-hosted-dependencies]: hosted-dependencies.md

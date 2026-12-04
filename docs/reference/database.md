@@ -280,8 +280,9 @@ The data file holds the first 3000 entries of the National Cyber Security Centre
 
 The seed sets the policies of the public and the private bucket and writes no database row.
 
-- `AwsS3Service` applies the bucket policies of the public and the private bucket and the public bucket's ACL setting.
-- Missing dependency: the seed logs a warning and skips while `AWS_S3_IAM_PRINCIPAL_ARN` is unset.
+- `AwsS3Service` sets block public access, disabled ACLs, the bucket policy, CORS, and the lifecycle rule on each bucket.
+- The public bucket's policy holds `PublicRead` and `DenyInsecureTransport`, and the private bucket's holds `DenyInsecureTransport` alone.
+- The seed has no skip condition. It runs on an S3 setup key pair passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys].
 - Its `remove()` removes nothing.
 
 ### templateEmailNotification
@@ -315,5 +316,6 @@ The seed upserts the SES email template of each notification kind and writes no 
 
 [ref-doc-concept-database]: ../concepts/database.md
 [ref-doc-guide-seed]: ../guides/seed.md
+[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-reference-commands]: commands.md#database-and-seeds
 [ref-doc-reference-configuration-database]: configuration.md#database

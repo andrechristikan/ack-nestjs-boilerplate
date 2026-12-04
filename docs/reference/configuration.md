@@ -229,7 +229,6 @@ Config file: `src/configs/aws.config.ts`, interface `IConfigAws`.
 | `aws.s3.cdnUrlPattern` | `string` | `{cdnUrl}/{key}` |  |
 | `aws.s3.accessKeyId` | `string` |  | `AWS_S3_ACCESS_KEY_ID` |
 | `aws.s3.secretAccessKey` | `string` |  | `AWS_S3_SECRET_ACCESS_KEY` |
-| `aws.s3.iamPrincipalArn` | `string \| null` |  | `AWS_S3_IAM_PRINCIPAL_ARN` |
 | `aws.s3.public.bucket` | `string` |  | `AWS_S3_PUBLIC_BUCKET` |
 | `aws.s3.public.arn` | `string` |  | `AWS_S3_PUBLIC_ARN` |
 | `aws.s3.public.cdnUrl` | `string \| null` |  | `AWS_S3_PUBLIC_CDN_URL` |
@@ -689,10 +688,10 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 AWS S3 and AWS SES are required. `AppEnvSchema` fails the boot while one of these keys is missing or empty:
 
 - `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_REGION`, `AWS_S3_PUBLIC_BUCKET`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_BUCKET`, and `AWS_S3_PRIVATE_ARN`.
-- `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` each take an S3 bucket ARN such as `arn:aws:s3:::example-bucket`. The partition may be `aws`, `aws-cn`, or `aws-us-gov`. The application reads each as given, derives none from the bucket name, and checks none against it. Only the bucket policy the `awsS3Config` seed applies reads one: the public bucket's policy lists `AWS_S3_PUBLIC_ARN` and its objects as its resources.
+- `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` each take an S3 bucket ARN such as `arn:aws:s3:::example-bucket`. The partition may be `aws`, `aws-cn`, or `aws-us-gov`. The application reads each as given, derives none from the bucket name, and checks none against it. Only the bucket policy the `awsS3Config` seed applies reads one: each bucket's policy lists its ARN and its objects as resources.
 - `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`.
 - `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, each a valid email address.
-- `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, `AWS_S3_IAM_PRINCIPAL_ARN`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` stay optional.
+- `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` stay optional.
 - A random value in each credential key is enough to boot, provided each bucket ARN has the S3 bucket ARN shape (`arn:aws:s3:::example-bucket`) and each `EMAIL_*_ADDRESS` is an email address. A template seed, an upload, and an email then fail until the keys of a real AWS account are set. `.env.example` holds a `<...>` placeholder for each credential and each bucket ARN, and an example value for each region, bucket, and address.
 
 Each optional integration turns on from the variables in the second column, and `AppEnvSchema` then requires the variables in the third. An integration whose trigger is unset boots as a no-op: [Optional adapters][ref-doc-dependencies-optional-adapters].
@@ -705,7 +704,7 @@ Each optional integration turns on from the variables in the second column, and 
 | Sentry | `SENTRY_DSN` | nothing else |
 
 - A missing member of a triggered group fails boot with `<KEY> is required when <reason>`.
-- `AWS_S3_IAM_PRINCIPAL_ARN` is read by the `awsS3Config` seed only: [Cloud setup][ref-doc-production-cloud-setup].
+- The `AWS_S3_*` and `AWS_SES_*` credential pairs hold the permissions the running application calls. The `awsS3Config` and `templateEmailNotification` seeds run on a setup pair that holds the actions the seed calls, passed to the one-off seed container in its own file: [Cloud setup][ref-doc-production-cloud-setup].
 - `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILES_SAMPLE_RATE` are required numbers from 0 to 1 whether or not `SENTRY_DSN` is set.
 
 `MFA_PASSKEY_ORIGINS` is a comma-separated list and each entry takes one of four shapes:
