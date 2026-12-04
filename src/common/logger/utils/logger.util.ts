@@ -18,6 +18,7 @@ import type {
     ILoggerError,
     ILoggerRedacted,
     ILoggerRequest,
+    ILoggerRequestTarget,
     ILoggerResponse,
     ILoggerSerializedError,
 } from '@common/logger/interfaces/logger.interface';
@@ -117,21 +118,13 @@ export class LoggerUtil {
         return 'unknown';
     }
 
-    private serializeRoute(request: IRequestApp): string {
+    private matchRoute(request: IRequestApp): string | null {
         const routePath: unknown = request.route?.path;
-        if (typeof routePath === 'string') {
+        if (typeof routePath === 'string' && !routePath.includes('*')) {
             return `${request.baseUrl}${routePath}`;
         }
 
-        return this.loggerUrlUtil.maskUrl(request.originalUrl ?? request.url);
-    }
-
-    private serializeParams(
-        params: Record<string, string> | null
-    ): Record<string, string> {
-        return Object.fromEntries(
-            Object.keys(params ?? {}).map(key => [key, LoggerRedactedValue])
-        );
+        return null;
     }
 
     private sanitizeString(message: string): string {
@@ -156,27 +149,35 @@ export class LoggerUtil {
     }
 
     serializeRequest(request: IRequestApp): ILoggerRequest {
-        const route = this.serializeRoute(request);
         let referer: string | null = null;
         if (request.headers.referer) {
-            referer = this.loggerUrlUtil.maskUrl(request.headers.referer);
+            referer = this.loggerUrlUtil.redactUrl(
+                request.headers.referer,
+                null
+            );
         }
         const clientIp = this.extractClientIp(request);
-        const query = this.redactValue(request.query);
-        const params = this.serializeParams(request.params);
         const headers = this.redactValue(request.headers);
 
         return {
             method: request.method,
-            route,
             userAgent: request.headers['user-agent'] ?? null,
             contentType: request.headers?.['content-type'] ?? null,
             referer,
             ip: clientIp,
-            query,
-            params,
             headers,
         };
+    }
+
+    /** Reads `request.route`, so the caller runs it once the response finishes; a request still in the logger middleware carries the wildcard route, and a route path holding `*` (Nest's not-found handler) is no template. */
+    serializeRequestTarget(request: IRequestApp): ILoggerRequestTarget {
+        const template = this.matchRoute(request);
+        const originalUrl = request.originalUrl ?? request.url;
+
+        const unmatchedPath = this.loggerUrlUtil.extractPath(originalUrl);
+        const url = this.loggerUrlUtil.redactUrl(originalUrl, template);
+
+        return { route: template ?? unmatchedPath, url };
     }
 
     serializeResponse(response: Response): ILoggerResponse {

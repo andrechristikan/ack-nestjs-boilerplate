@@ -5,6 +5,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { AuthJwtRefreshGuard } from '@modules/auth/guards/jwt/auth.jwt.refresh.guard';
 import { AuthService } from '@modules/auth/services/auth.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
+import { SentryService } from '@common/sentry/services/sentry.service';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
 import { AuthJwtRefreshContextStoreKey } from '@modules/auth/constants/auth.constant';
 import { buildHttpExecutionContext } from '@test/unit/helpers/test.unit.execution-context.helper';
@@ -23,6 +24,7 @@ describe('AuthJwtRefreshGuard', () => {
     const authService: MockProxy<AuthService> = mock<AuthService>();
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
+    const sentryService: MockProxy<SentryService> = mock<SentryService>();
     let guard: AuthJwtRefreshGuard;
 
     const payload: IAuthJwtRefreshTokenPayload = {
@@ -55,6 +57,7 @@ describe('AuthJwtRefreshGuard', () => {
                     provide: RequestStoreService,
                     useValue: requestStoreService,
                 },
+                { provide: SentryService, useValue: sentryService },
             ],
         }).compile();
         guard = module.get(AuthJwtRefreshGuard);
@@ -95,6 +98,14 @@ describe('AuthJwtRefreshGuard', () => {
             );
         });
 
+        it('sets the Sentry user to the actor id', () => {
+            authService.validateJwtRefreshGuard.mockReturnValue(payload);
+
+            guard.handleRequest(null, payload, undefined, executionContext);
+
+            expect(sentryService.setUser).toHaveBeenCalledWith('user-1');
+        });
+
         it('throws AuthJwtRefreshTokenInvalidException without storing anything when the request carries no bearer token', () => {
             authService.validateJwtRefreshGuard.mockReturnValue(payload);
             const bare = buildHttpExecutionContext({ headers: {} });
@@ -108,6 +119,7 @@ describe('AuthJwtRefreshGuard', () => {
 
             expect(thrown).toBeInstanceOf(AuthJwtRefreshTokenInvalidException);
             expect(requestStoreService.set).not.toHaveBeenCalled();
+            expect(sentryService.setUser).not.toHaveBeenCalled();
         });
 
         it('hands the service null for the false user Passport reports on a failed authentication', () => {
@@ -158,6 +170,7 @@ describe('AuthJwtRefreshGuard', () => {
                 statusCode: EnumAuthStatusCodeError.jwtRefreshTokenInvalid,
             });
             expect(requestStoreService.set).not.toHaveBeenCalled();
+            expect(sentryService.setUser).not.toHaveBeenCalled();
         });
     });
 });

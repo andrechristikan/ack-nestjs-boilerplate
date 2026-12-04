@@ -24,14 +24,16 @@ export type ILoggerRedacted =
 
 export interface ILoggerRequest {
     method: string;
-    route: string;
     userAgent: string | null;
     contentType: string | null;
     referer: string | null;
     ip: string;
-    query: ILoggerRedacted;
-    params: Record<string, string>;
     headers: ILoggerRedacted;
+}
+
+export interface ILoggerRequestTarget {
+    route: string;
+    url: string;
 }
 
 export interface ILoggerResponse {

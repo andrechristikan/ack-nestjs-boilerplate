@@ -137,36 +137,39 @@ describe('LoggerUtil', () => {
             expect(result.contentType).toBeNull();
         });
 
-        it('shapes the request with a masked referer when present', () => {
+        it('shapes the request with a referer under the rule and no route, url, query, or params', () => {
             const request = {
                 ...baseRequest,
                 id: 'req-3',
                 method: 'POST',
                 baseUrl: '/api',
-                route: { path: '/user' },
+                route: { path: '/user/:userId' },
+                originalUrl:
+                    '/api/user/507f1f77bcf86cd799439011?page=2&token=abc#top',
                 headers: {
                     referer:
-                        'https://host.com/api/user/507f1f77bcf86cd799439011',
+                        'https://host.com/api/user/507f1f77bcf86cd799439011?token=abc#top',
                     'user-agent': 'agent',
                     'content-type': 'application/json',
                 },
-                query: { search: 'x' },
-                params: { id: '1' },
+                query: { page: '2', token: 'abc' },
+                params: { userId: '507f1f77bcf86cd799439011' },
             } as unknown as IRequestApp;
 
             const result = util.serializeRequest(request);
 
             expect(result).not.toHaveProperty('id');
             expect(result).not.toHaveProperty('user');
+            expect(result).not.toHaveProperty('route');
+            expect(result).not.toHaveProperty('url');
+            expect(result).not.toHaveProperty('query');
+            expect(result).not.toHaveProperty('params');
             expect(result).toMatchObject({
                 method: 'POST',
-                route: '/api/user',
                 userAgent: 'agent',
                 contentType: 'application/json',
-                referer: `https://host.com/api/user/${LoggerRedactedValue}`,
+                referer: `https://host.com/api/user/507f1f77bcf86cd799439011?token=${LoggerRedactedValue}`,
                 ip: '1.2.3.4',
-                query: { search: 'x' },
-                params: { id: LoggerRedactedValue },
             });
         });
 
@@ -179,6 +182,84 @@ describe('LoggerUtil', () => {
             const result = util.serializeRequest(request);
 
             expect(result.referer).toBeNull();
+        });
+    });
+
+    describe('serializeRequestTarget', () => {
+        it('returns the route template and the url under the rule', () => {
+            const request = {
+                ...baseRequest,
+                baseUrl: '/api',
+                route: { path: '/user/:userId' },
+                originalUrl:
+                    '/api/user/507f1f77bcf86cd799439011?page=2&token=abc#top',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result).toEqual({
+                route: '/api/user/:userId',
+                url: `/api/user/507f1f77bcf86cd799439011?page=2&token=${LoggerRedactedValue}`,
+            });
+        });
+
+        it('redacts a sensitive path param of the url by the route template', () => {
+            const request = {
+                ...baseRequest,
+                baseUrl: '/api',
+                route: { path: '/reset/:token' },
+                originalUrl: '/api/reset/abc123',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result.route).toBe('/api/reset/:token');
+            expect(result.url).toBe(`/api/reset/${LoggerRedactedValue}`);
+        });
+
+        it('returns the unmatched path as the route and keeps every segment of the url', () => {
+            const request = {
+                ...baseRequest,
+                route: undefined,
+                originalUrl: '/api/user/507f1f77bcf86cd799439011?page=2#top',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result.route).toBe('/api/user/507f1f77bcf86cd799439011');
+            expect(result.url).toBe(
+                '/api/user/507f1f77bcf86cd799439011?page=2'
+            );
+        });
+
+        it('returns the original path as the route when the matched route is a wildcard', () => {
+            const request = {
+                ...baseRequest,
+                baseUrl: '/api',
+                route: { path: '*path' },
+                originalUrl: '/api/v1/nope/507f1f77bcf86cd799439011?page=2',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result.route).toBe('/api/v1/nope/507f1f77bcf86cd799439011');
+            expect(result.url).toBe(
+                '/api/v1/nope/507f1f77bcf86cd799439011?page=2'
+            );
+        });
+
+        it('falls back to request.url when originalUrl is absent', () => {
+            const request = {
+                ...baseRequest,
+                route: undefined,
+                originalUrl: undefined,
+                url: '/api/user/507f1f77bcf86cd799439011',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result.route).toBe('/api/user/507f1f77bcf86cd799439011');
+            expect(result.url).toBe('/api/user/507f1f77bcf86cd799439011');
         });
     });
 
@@ -559,7 +640,7 @@ describe('LoggerUtil', () => {
         });
     });
 
-    describe('serializeRoute', () => {
+    describe('matchRoute', () => {
         it('joins the base url and the matched route path', () => {
             const request = {
                 ...baseRequest,
@@ -567,45 +648,35 @@ describe('LoggerUtil', () => {
                 route: { path: '/user/:id' },
             } as unknown as IRequestApp;
 
-            expect(util['serializeRoute'](request)).toBe('/api/user/:id');
+            expect(util['matchRoute'](request)).toBe('/api/user/:id');
         });
 
-        it('masks the original url when no route matched', () => {
+        it('returns null when no route matched', () => {
             const request = {
                 ...baseRequest,
                 route: undefined,
-                originalUrl: '/api/user/507f1f77bcf86cd799439011',
             } as unknown as IRequestApp;
 
-            expect(util['serializeRoute'](request)).toBe(
-                `/api/user/${LoggerRedactedValue}`
-            );
+            expect(util['matchRoute'](request)).toBeNull();
         });
 
-        it('falls back to request.url when originalUrl is absent', () => {
+        it('returns null when the route path holds a wildcard', () => {
             const request = {
                 ...baseRequest,
-                route: undefined,
-                originalUrl: undefined,
-                url: '/api/user/507f1f77bcf86cd799439011',
+                baseUrl: '/api',
+                route: { path: '*path' },
             } as unknown as IRequestApp;
 
-            expect(util['serializeRoute'](request)).toBe(
-                `/api/user/${LoggerRedactedValue}`
-            );
-        });
-    });
-
-    describe('serializeParams', () => {
-        it('redacts every param value', () => {
-            expect(util['serializeParams']({ id: '1', slug: 'x' })).toEqual({
-                id: LoggerRedactedValue,
-                slug: LoggerRedactedValue,
-            });
+            expect(util['matchRoute'](request)).toBeNull();
         });
 
-        it('returns an empty object when params is null', () => {
-            expect(util['serializeParams'](null)).toEqual({});
+        it('returns null when the route path is not a string', () => {
+            const request = {
+                ...baseRequest,
+                route: { path: /user/ },
+            } as unknown as IRequestApp;
+
+            expect(util['matchRoute'](request)).toBeNull();
         });
     });
 });

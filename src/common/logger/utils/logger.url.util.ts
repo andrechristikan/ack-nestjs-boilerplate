@@ -1,11 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import {
+    LoggerFormKeySeparatorRegex,
     LoggerRedactedValue,
-    LoggerUrlStaticSegmentRegex,
+    LoggerSensitiveFields,
+    LoggerUrlOriginRegex,
+    LoggerUrlParamRegex,
 } from '@common/logger/constants/logger.constant';
 
 @Injectable()
 export class LoggerUrlUtil {
+    private readonly sensitiveFields = new Set(
+        LoggerSensitiveFields.map(field => field.toLowerCase())
+    );
+
     private matchesGlob(path: string, pattern: string): boolean {
         const segments = pattern.split('*');
         const head = segments[0]!;
@@ -32,26 +39,100 @@ export class LoggerUrlUtil {
         return true;
     }
 
-    private maskPath(path: string): string {
-        return path
-            .split('/')
-            .map(segment =>
-                !segment || LoggerUrlStaticSegmentRegex.test(segment)
-                    ? segment
-                    : LoggerRedactedValue
-            )
-            .join('/');
+    private isSensitive(name: string): boolean {
+        return this.sensitiveFields.has(name.toLowerCase());
     }
 
-    maskUrl(url: string): string {
-        try {
-            const parsed = new URL(url);
-            const maskedPath = this.maskPath(parsed.pathname);
+    private splitSegments(path: string): string[] {
+        const segments = path.split('/');
+        const hasTrailingSlash =
+            segments.length > 2 && segments[segments.length - 1] === '';
 
-            return `${parsed.origin}${maskedPath}`;
-        } catch {
-            return this.maskPath(url.split('?')[0]!.split('#')[0]!);
+        return hasTrailingSlash ? segments.slice(0, -1) : segments;
+    }
+
+    private redactPath(path: string, template: string | null): string {
+        if (template === null) {
+            return path;
         }
+
+        const templateSegments = this.splitSegments(template);
+        const segments = this.splitSegments(path);
+        if (segments.length !== templateSegments.length) {
+            return path;
+        }
+
+        const redacted = segments
+            .map((segment, index) => {
+                const name =
+                    LoggerUrlParamRegex.exec(templateSegments[index]!)?.[1] ??
+                    null;
+
+                if (name === null) {
+                    return segment;
+                }
+
+                const isSensitive = this.isSensitive(name);
+
+                return isSensitive ? LoggerRedactedValue : segment;
+            })
+            .join('/');
+
+        return path.length > 1 && path.endsWith('/')
+            ? `${redacted}/`
+            : redacted;
+    }
+
+    /** Takes a decoded form or query key; true when any segment split at `[`, `]`, or `.` is sensitive, case-insensitively. */
+    isSensitiveFormKey(key: string): boolean {
+        return key
+            .split(LoggerFormKeySeparatorRegex)
+            .some(segment => this.isSensitive(segment));
+    }
+
+    /** Returns the url up to its first `?` or `#`. */
+    extractPath(url: string): string {
+        return url.split('#')[0]!.split('?')[0]!;
+    }
+
+    /** Keeps every path segment when `template` is null or its segment count differs from the path (one trailing slash ignored on both); redacts a segment whose template param name is sensitive and a sensitive query value; drops the fragment. */
+    redactUrl(url: string, template: string | null): string {
+        const withoutFragment = url.split('#')[0]!;
+        const target = this.extractPath(withoutFragment);
+        const queryIndex =
+            target.length === withoutFragment.length ? -1 : target.length;
+        const origin = LoggerUrlOriginRegex.exec(target)?.[0] ?? '';
+        const redactedPath = this.redactPath(
+            target.slice(origin.length),
+            template
+        );
+        const path = `${origin}${redactedPath}`;
+        if (queryIndex === -1) {
+            return path;
+        }
+
+        const query = this.redactQuery(withoutFragment.slice(queryIndex + 1));
+
+        return `${path}?${query}`;
+    }
+
+    redactQuery(query: string): string {
+        return query
+            .split('&')
+            .map(pair => {
+                const separator = pair.indexOf('=');
+                if (separator === -1) {
+                    return pair;
+                }
+
+                const key = pair.slice(0, separator);
+                const decodedKey =
+                    new URLSearchParams(key).keys().next().value ?? '';
+                const isSensitive = this.isSensitiveFormKey(decodedKey);
+
+                return isSensitive ? `${key}=${LoggerRedactedValue}` : pair;
+            })
+            .join('&');
     }
 
     matchesPatterns(url: string, patterns: string[]): boolean {
@@ -64,7 +145,7 @@ export class LoggerUrlUtil {
             const urlObj = new URL(url);
             pathname = urlObj.pathname;
         } catch {
-            pathname = url.split('?')[0]!.split('#')[0]!;
+            pathname = this.extractPath(url);
         }
 
         const normalizedPath = pathname.toLowerCase();

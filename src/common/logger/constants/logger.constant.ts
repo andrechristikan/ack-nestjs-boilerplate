@@ -66,8 +66,13 @@ export const LoggerSensitiveFields: string[] = [
 export const LoggerRedactedValue = '[REDACTED]';
 
 /** @public */
-export const LoggerUrlStaticSegmentRegex =
-    /^(?::[A-Za-z]+|v\d+|\d*[a-z][a-z-]*)$/;
+export const LoggerUrlParamRegex = /^:(\w+)/;
+
+/** @public */
+export const LoggerUrlOriginRegex = /^[a-z][a-z\d+.-]*:\/\/[^/]*/i;
+
+/** @public */
+export const LoggerFormKeySeparatorRegex = /[[\].]/;
 
 /** @public */
 export const LoggerSentryUrlKeys: string[] = [
@@ -78,7 +83,6 @@ export const LoggerSentryUrlKeys: string[] = [
     'url.path',
     'http.url',
     'http.target',
-    'http.route',
     'http.request.header.referer',
 ];
 
@@ -107,10 +111,11 @@ export const LoggerUrlEncodedPairRegex = /^[^&=\s"{}]+=[^&\s"{}]*$/;
 export const LoggerHttpMethodPrefixRegex = /^[A-Z]+ (?=\/|https?:\/\/)/;
 
 /** @public */
-export const LoggerSentryQueryKeys: string[] = [
-    'url.query',
+export const LoggerSentryQueryKeys: string[] = ['url.query', 'http.query'];
+
+/** @public */
+export const LoggerSentryFragmentKeys: string[] = [
     'url.fragment',
-    'http.query',
     'http.fragment',
 ];
 

@@ -16,7 +16,10 @@ import {
     LoggerRedactedValue,
 } from '@common/logger/constants/logger.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
-import { createLoggerOptionService } from '@test/unit/helpers/test.unit.logger.helper';
+import {
+    createLoggerOptionService,
+    readRequestLogLine,
+} from '@test/unit/helpers/test.unit.logger.helper';
 import type { ILoggerOptionServiceDoubles } from '@test/unit/helpers/test.unit.logger.helper';
 
 describe('LoggerOptionService', () => {
@@ -55,6 +58,11 @@ describe('LoggerOptionService', () => {
     });
 
     describe('createOptions', () => {
+        const userId = '507f1f77bcf86cd799439011';
+        const sessionId = '507f1f77bcf86cd799439012';
+        const template = '/api/v1/admin/user/:userId/session/revoke/:sessionId';
+        const url = `/api/v1/admin/user/${userId}/session/revoke/${sessionId}?page=2&token=abc#top`;
+
         it('assembles the pino-http options from the config and the builders', async () => {
             const service = await createLoggerOptionService(
                 { ...baseConfig, 'logger.enabled': true },
@@ -116,6 +124,67 @@ describe('LoggerOptionService', () => {
                 level: string;
             };
             expect(pinoHttp.level).toBe('silent');
+        });
+
+        it('logs the matched template as route and the url under the rule when the route is set after the request starts', async () => {
+            const service = await createLoggerOptionService(
+                baseConfig,
+                loggerDoubles
+            );
+            const options = await service.createOptions();
+
+            const line = readRequestLogLine(
+                options,
+                url,
+                { path: template },
+                200
+            );
+
+            expect(line.route).toBe(template);
+            expect(line.url).toBe(
+                `/api/v1/admin/user/${userId}/session/revoke/${LoggerRedactedValue}?page=2&token=${LoggerRedactedValue}`
+            );
+            expect(line).not.toHaveProperty('additionalData');
+            expect(line.req).not.toHaveProperty('route');
+            expect(line.req).not.toHaveProperty('url');
+        });
+
+        it('logs the same route and url on a failed request', async () => {
+            const service = await createLoggerOptionService(
+                baseConfig,
+                loggerDoubles
+            );
+            const options = await service.createOptions();
+
+            const line = readRequestLogLine(
+                options,
+                url,
+                { path: template },
+                500
+            );
+
+            expect(line.err).toBeDefined();
+            expect(line.route).toBe(template);
+            expect(line.url).toBe(
+                `/api/v1/admin/user/${userId}/session/revoke/${LoggerRedactedValue}?page=2&token=${LoggerRedactedValue}`
+            );
+        });
+
+        it('logs the unmatched path as route when no route matches', async () => {
+            const service = await createLoggerOptionService(
+                baseConfig,
+                loggerDoubles
+            );
+            const options = await service.createOptions();
+
+            const line = readRequestLogLine(options, url, null, 200);
+
+            expect(line.route).toBe(
+                `/api/v1/admin/user/${userId}/session/revoke/${sessionId}`
+            );
+            expect(line.url).toBe(
+                `/api/v1/admin/user/${userId}/session/revoke/${sessionId}?page=2&token=${LoggerRedactedValue}`
+            );
         });
     });
 
@@ -211,8 +280,6 @@ describe('LoggerOptionService', () => {
                 url: '/users/64a1f',
                 ip: '10.0.0.1',
                 headers: { 'user-agent': 'agent', authorization: 'secret' },
-                query: { page: '1' },
-                params: { id: '64a1f' },
             } as unknown as IRequestApp;
             const response = {
                 statusCode: 200,
@@ -225,10 +292,8 @@ describe('LoggerOptionService', () => {
 
             expect(serializers.req(request)).toMatchObject({
                 method: 'GET',
-                route: '/users/[REDACTED]',
                 ip: '10.0.0.1',
                 userAgent: 'agent',
-                params: { id: LoggerRedactedValue },
                 headers: { authorization: LoggerRedactedValue },
             });
             expect(serializers.res(response)).toMatchObject({
@@ -553,6 +618,24 @@ describe('LoggerOptionService', () => {
 
             expect(result.req).toBe(req);
             expect(result.res).toBe(res);
+        });
+
+        it('spreads a request target into the log and keeps it out of additionalData', async () => {
+            const service = await createLoggerOptionService(
+                baseConfig,
+                loggerDoubles
+            );
+            requestContextService.getHostname.mockReturnValue('host-1');
+
+            const formatter = service['createLogFormatter']();
+            const result = formatter({
+                level: 30,
+                requestTarget: { route: '/a/:id', url: '/a/1' },
+            });
+
+            expect(result.route).toBe('/a/:id');
+            expect(result.url).toBe('/a/1');
+            expect(result).not.toHaveProperty('additionalData');
         });
 
         it('falls back to msg when message is absent', async () => {
