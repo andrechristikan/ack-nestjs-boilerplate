@@ -128,7 +128,7 @@ In Sentry each item takes its template from its own data: `http.route` in span a
 - an unmatched path
 - an event with no `transaction`, or one that is not a `METHOD /path` name
 
-The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`, `from`, `url.full`, `url.path`, `http.url`, `http.target`, and `http.request.header.referer` (`LoggerSentryUrlKeys`). They apply `redactQuery` to `url.query`, `http.query`, and `request.query_string`, and delete `url.fragment` and `http.fragment`. A transaction or span name is redacted with no template, so its path stays as written ([Sentry][ref-doc-concept-sentry-scrubbing]).
+The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`, `from`, `url.full`, `url.path`, `http.url`, `http.target`, and `http.request.header.referer` (`LoggerSentryUrlKeys`). They apply `redactQuery` to `url.query`, `http.query`, and `request.query_string`, and delete `url.fragment` and `http.fragment`. A header attribute (`http.request.header.<name>` and the other `LoggerSentryHeaderKeyPrefixes`) is redacted when its header name is in `LoggerSensitiveFields` or in `LoggerSentryClientIpHeaders`: `x-client-ip`, `x-forwarded-for`, `fly-client-ip`, `cf-connecting-ip`, `fastly-client-ip`, `true-client-ip`, `x-real-ip`, `x-cluster-client-ip`, `x-forwarded`, `forwarded-for`, `forwarded`, and `x-vercel-forwarded-for`. The client-IP list is not part of `LoggerSensitiveFields`, so the access log keeps the client IP. A transaction or span name is redacted with no template, so its path stays as written ([Sentry][ref-doc-concept-sentry-scrubbing]).
 
 ## Redacted keys
 

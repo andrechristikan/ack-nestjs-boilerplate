@@ -96,6 +96,22 @@ export const LoggerSentryHeaderKeyPrefixes: string[] = [
 ];
 
 /** @public */
+export const LoggerSentryClientIpHeaders: ReadonlySet<string> = new Set([
+    'x-client-ip',
+    'x-forwarded-for',
+    'fly-client-ip',
+    'cf-connecting-ip',
+    'fastly-client-ip',
+    'true-client-ip',
+    'x-real-ip',
+    'x-cluster-client-ip',
+    'x-forwarded',
+    'forwarded-for',
+    'forwarded',
+    'x-vercel-forwarded-for',
+]);
+
+/** @public */
 export const LoggerSentryRedactMaxDepth = 10;
 
 /** @public */

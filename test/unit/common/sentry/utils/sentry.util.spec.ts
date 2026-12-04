@@ -298,6 +298,26 @@ describe('SentryUtil', () => {
             });
         });
 
+        it('redacts the client ip header attributes and keeps the other header attributes', () => {
+            const span = {
+                ...baseSpan,
+                name: 'GET /api/v1/hello',
+                attributes: {
+                    'http.request.header.x-forwarded-for': ['203.0.113.7'],
+                    'http.request.header.forwarded': ['for=203.0.113.7'],
+                    'http.request.header.x_real_ip': ['203.0.113.7'],
+                    'http.request.header.accept': ['application/json'],
+                },
+            };
+
+            expect(util.scrubSpan(span).attributes).toEqual({
+                'http.request.header.x-forwarded-for': LoggerRedactedValue,
+                'http.request.header.forwarded': LoggerRedactedValue,
+                'http.request.header.x_real_ip': LoggerRedactedValue,
+                'http.request.header.accept': ['application/json'],
+            });
+        });
+
         it('keeps a name with no url target and leaves non-string attributes alone', () => {
             const span = {
                 ...baseSpan,

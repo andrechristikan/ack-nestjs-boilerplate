@@ -5,6 +5,7 @@ import {
     LoggerRedactedValue,
     LoggerSensitiveFields,
     LoggerSentryBodyKeys,
+    LoggerSentryClientIpHeaders,
     LoggerSentryFragmentKeys,
     LoggerSentryHeaderKeyPrefixes,
     LoggerSentryQueryKeys,
@@ -69,7 +70,12 @@ export class SentryUtil {
 
         const header = key.slice(prefix.length).split('.')[0]!;
 
-        return this.isSensitiveKey(header.replaceAll('_', '-'));
+        const name = header.replaceAll('_', '-');
+
+        const isSensitive = this.isSensitiveKey(name);
+        const isClientIp = LoggerSentryClientIpHeaders.has(name.toLowerCase());
+
+        return isSensitive || isClientIp;
     }
 
     private redactRecord(
