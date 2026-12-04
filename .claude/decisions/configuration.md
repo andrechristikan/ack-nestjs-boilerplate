@@ -69,7 +69,22 @@ Rule: `logging.md`, the `LoggerSensitiveFields` bullet.
 Rule: `logging.md`, the `LoggerSensitiveFields` bullet.
 
 - The SDK defaults (incoming and outgoing request and response bodies): a response body carries access and refresh tokens and contact values no scrub constant names, while the method, URL, and status code locate a failure.
-- `userInfo` on: it fills the user fields with the client IP.
+
+### A log line and Sentry keep a URL whole, redacting sensitive param names and query keys
+
+Rule: `logging.md`, the URL rule bullet.
+
+- Masking every dynamic path segment: it hides the ids a failure is traced by, while no credential sits in a path (`security.md`).
+- Deleting the query: it hides the paging and filter input of the failing request.
+- Masking a path that matches no route: no param name exists to judge it by.
+- The request log's `route` as the actual URL beside separate `query` and `params` fields: the template groups a route's lines, and the fields would repeat the URL.
+
+### Sentry's user is the actor id only
+
+Rule: `logging.md`, the Sentry user bullet.
+
+- The user in the filters' `captureContext`: only error events would carry it, and the request's spans and logs would not.
+- `userInfo` on: it adds the client IP.
 
 ### Firebase, Google sign-in, and Apple sign-in boot without their provider, and no integration is probed at boot
 
