@@ -85,7 +85,7 @@ describe('SentryUtil', () => {
             ).toBe(`GET /api/v1/user/${LoggerRedactedValue}`);
         });
 
-        it('scrubs the trace context data, every span, and every breadcrumb', () => {
+        it('scrubs the trace context data and every breadcrumb', () => {
             const event: Event = {
                 contexts: {
                     trace: {
@@ -99,25 +99,6 @@ describe('SentryUtil', () => {
                         },
                     },
                 },
-                spans: [
-                    {
-                        description:
-                            'GET /api/v1/user/507f1f77bcf86cd799439011',
-                        data: {
-                            'http.url':
-                                'https://example.com/a/507f1f77bcf86cd799439011',
-                        },
-                        span_id: 'span-1',
-                        trace_id: 'trace',
-                        start_timestamp: 1,
-                    },
-                    {
-                        data: {},
-                        span_id: 'span-2',
-                        trace_id: 'trace',
-                        start_timestamp: 2,
-                    },
-                ],
                 breadcrumbs: [
                     { data: { to: '/api/v1/user/507f1f77bcf86cd799439011' } },
                     { message: 'no data' },
@@ -133,13 +114,6 @@ describe('SentryUtil', () => {
                     password: LoggerRedactedValue,
                 }),
             });
-            expect(result.spans?.[0]?.description).toBe(
-                `GET /api/v1/user/${LoggerRedactedValue}`
-            );
-            expect(result.spans?.[0]?.data).toEqual({
-                'http.url': `https://example.com/a/${LoggerRedactedValue}`,
-            });
-            expect(result.spans?.[1]?.description).toBeUndefined();
             expect(result.breadcrumbs?.[0]?.data).toEqual({
                 to: `/api/v1/user/${LoggerRedactedValue}`,
             });
@@ -199,6 +173,64 @@ describe('SentryUtil', () => {
             const event: Event = { message: 'boom' };
 
             expect(util.scrubEvent(event)).toEqual({ message: 'boom' });
+        });
+    });
+
+    describe('scrubSpan', () => {
+        const baseSpan = {
+            trace_id: 'trace',
+            span_id: 'span',
+            start_timestamp: 1,
+            status: 'ok' as const,
+            is_segment: true,
+        };
+
+        it('masks the name and scrubs the url, query, header, and body attributes', () => {
+            const span = {
+                ...baseSpan,
+                name: 'POST /api/v1/user/507f1f77bcf86cd799439011',
+                attributes: {
+                    'http.request.body.data': '{"password":"secret","a":1}',
+                    'url.full':
+                        'https://example.com/api/v1/user/507f1f77bcf86cd799439011?token=abc',
+                    'url.query': 'token=abc',
+                    'http.request.header.authorization': 'Bearer abc',
+                    'http.request.header.accept': 'application/json',
+                    'http.request.method': 'POST',
+                },
+            };
+
+            const result = util.scrubSpan(span);
+
+            expect(result.name).toBe(
+                `POST /api/v1/user/${LoggerRedactedValue}`
+            );
+            expect(result.attributes).toEqual({
+                'http.request.body.data': JSON.stringify({
+                    password: LoggerRedactedValue,
+                    a: 1,
+                }),
+                'url.full': `https://example.com/api/v1/user/${LoggerRedactedValue}`,
+                'http.request.header.authorization': LoggerRedactedValue,
+                'http.request.header.accept': 'application/json',
+                'http.request.method': 'POST',
+            });
+        });
+
+        it('keeps a name with no url target and leaves non-string attributes alone', () => {
+            const span = {
+                ...baseSpan,
+                name: 'queue.process',
+                attributes: { 'http.response.status_code': 200, flags: ['a'] },
+            };
+
+            const result = util.scrubSpan(span);
+
+            expect(result.name).toBe('queue.process');
+            expect(result.attributes).toEqual({
+                'http.response.status_code': 200,
+                flags: ['a'],
+            });
         });
     });
 

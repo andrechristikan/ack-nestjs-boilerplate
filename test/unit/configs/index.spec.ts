@@ -71,7 +71,7 @@ const SentryRows: IEnvKeyRow[] = [
         derivedPaths: [],
     },
     {
-        key: 'SENTRY_PROFILES_SAMPLE_RATE',
+        key: 'SENTRY_PROFILE_SESSION_SAMPLE_RATE',
         alternateValue: '0.5',
         derivedPaths: [],
     },
@@ -422,7 +422,7 @@ describe('config factories', () => {
     describe('sentry', () => {
         it('holds the three SDK limits as config values', () => {
             vi.stubEnv('SENTRY_TRACES_SAMPLE_RATE', '0.3');
-            vi.stubEnv('SENTRY_PROFILES_SAMPLE_RATE', '0.3');
+            vi.stubEnv('SENTRY_PROFILE_SESSION_SAMPLE_RATE', '0.3');
             const config = SentryConfig();
             vi.unstubAllEnvs();
 

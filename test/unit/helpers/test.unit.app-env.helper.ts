@@ -114,7 +114,7 @@ function buildValidEnv(): Record<string, string> {
 
         SENTRY_DSN: 'https://key@sentry.example.com/1',
         SENTRY_TRACES_SAMPLE_RATE: '0.3',
-        SENTRY_PROFILES_SAMPLE_RATE: '0.3',
+        SENTRY_PROFILE_SESSION_SAMPLE_RATE: '0.3',
 
         FIREBASE_PROJECT_ID: 'firebase-project',
         FIREBASE_CLIENT_EMAIL_ADDRESS: 'firebase@example.com',

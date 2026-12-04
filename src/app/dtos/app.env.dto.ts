@@ -82,7 +82,7 @@ export const AppEnvSchema = z
 
         SENTRY_DSN: RequestOptionalEnvUrlSchema,
         SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1),
-        SENTRY_PROFILES_SAMPLE_RATE: z.coerce.number().min(0).max(1),
+        SENTRY_PROFILE_SESSION_SAMPLE_RATE: z.coerce.number().min(0).max(1),
 
         FIREBASE_PROJECT_ID: RequestOptionalEnvStringSchema,
         FIREBASE_CLIENT_EMAIL_ADDRESS: RequestOptionalEnvEmailSchema,

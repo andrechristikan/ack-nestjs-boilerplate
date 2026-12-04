@@ -2,6 +2,7 @@ import {
     SentryFormKeySeparatorRegex,
     SentryRequestTargetRegex,
 } from '@common/sentry/constants/sentry.constant';
+import type { ISentryStreamedSpan } from '@common/sentry/interfaces/sentry.interface';
 import type { Breadcrumb, Event, Log, RequestEventData } from '@sentry/nestjs';
 import {
     LoggerRedactedValue,
@@ -205,13 +206,6 @@ export class SentryUtil {
         }
         this.scrubData(event.contexts?.trace?.data ?? null);
 
-        for (const span of event.spans ?? []) {
-            if (span.description) {
-                span.description = this.maskName(span.description);
-            }
-            this.scrubData(span.data);
-        }
-
         for (const breadcrumb of event.breadcrumbs ?? []) {
             this.scrubData(breadcrumb.data ?? null);
         }
@@ -229,6 +223,13 @@ export class SentryUtil {
         }
 
         return event;
+    }
+
+    scrubSpan(span: ISentryStreamedSpan): ISentryStreamedSpan {
+        span.name = this.maskName(span.name);
+        this.scrubData(span.attributes);
+
+        return span;
     }
 
     scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {

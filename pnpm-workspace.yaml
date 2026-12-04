@@ -27,3 +27,6 @@ minimumReleaseAgeExclude:
     - '@commitlint/rules@21.2.3'
     - '@commitlint/types@21.2.3'
     - '@nestjs/terminus@12.1.0'
+    - bullmq@6.7.12
+    - knip@6.51.0
+    - prettier@3.10.2

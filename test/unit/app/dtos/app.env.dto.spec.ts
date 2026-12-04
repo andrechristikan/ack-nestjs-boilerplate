@@ -71,7 +71,7 @@ describe('AppEnvSchema', () => {
             REDIS_QUEUE_URL: 'redis://localhost:6379/1',
 
             SENTRY_TRACES_SAMPLE_RATE: '0.3',
-            SENTRY_PROFILES_SAMPLE_RATE: '0.3',
+            SENTRY_PROFILE_SESSION_SAMPLE_RATE: '0.3',
         };
     });
 
@@ -135,7 +135,7 @@ describe('AppEnvSchema', () => {
                 REDIS_CACHE_URL: 'redis://localhost:6379/0',
                 REDIS_QUEUE_URL: 'redis://localhost:6379/1',
                 SENTRY_TRACES_SAMPLE_RATE: 0.3,
-                SENTRY_PROFILES_SAMPLE_RATE: 0.3,
+                SENTRY_PROFILE_SESSION_SAMPLE_RATE: 0.3,
 
                 APP_HTTP_TRUSTED_PROXIES: null,
                 AUTH_SOCIAL_GOOGLE_CLIENT_ID: null,
@@ -416,7 +416,7 @@ describe('AppEnvSchema', () => {
 
         it.each([
             ['SENTRY_TRACES_SAMPLE_RATE'],
-            ['SENTRY_PROFILES_SAMPLE_RATE'],
+            ['SENTRY_PROFILE_SESSION_SAMPLE_RATE'],
         ])('rejects a %s above 1 or below 0', key => {
             for (const [value, code] of [
                 ['1.5', 'too_big'],
@@ -435,7 +435,7 @@ describe('AppEnvSchema', () => {
 
         it.each([
             ['SENTRY_TRACES_SAMPLE_RATE'],
-            ['SENTRY_PROFILES_SAMPLE_RATE'],
+            ['SENTRY_PROFILE_SESSION_SAMPLE_RATE'],
         ])('accepts a %s of 0, 0.3, and 1, and parses blank as 0', key => {
             for (const [value, parsed] of [
                 ['0', 0],
@@ -454,7 +454,7 @@ describe('AppEnvSchema', () => {
 
         it.each([
             ['SENTRY_TRACES_SAMPLE_RATE'],
-            ['SENTRY_PROFILES_SAMPLE_RATE'],
+            ['SENTRY_PROFILE_SESSION_SAMPLE_RATE'],
         ])('rejects a missing %s', key => {
             const withoutKey = { ...validEnv };
             delete withoutKey[key];
