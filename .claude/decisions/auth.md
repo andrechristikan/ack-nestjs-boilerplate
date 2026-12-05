@@ -80,7 +80,7 @@ Rule: `login.md`, and `cache.md` for the two stores.
 - Writing the nonce to both stores: two sources of truth have to be kept equal.
 - A scheduled purge job: the delete on use and the sweep on issue leave no row for a job to purge.
 - Spending it inside the login transaction: a login refused before the transaction leaves the token usable again.
-- No nonce: a stolen ID token signs in again until it expires.
+- No nonce: the API cannot tell a sign-in it started from a code injected into another browser, so a login CSRF signs that browser in to the attacker's account.
 
 ### The social login body requires sign-up's required fields
 
@@ -88,11 +88,59 @@ Rule: `login.md`.
 
 - Sign-up fields optional, with a typed 400 when a first sign-in lacks them: the social body derives from the normal sign-up API, the one with a password, and takes its fields as that API does; and the body's validity would turn on database state, so a request that passes validation could still fail.
 
-### Apple sign-in takes one client id list
+### Every social sign-in is an authorization-code exchange done by the API
 
-Rule: `config.md`, Names.
+Rule: `login.md`.
 
-- Two keys named for the Services ID and the Bundle ID: the code merges both into one audience list and treats them alike.
+- The client's ID token sent as a bearer: it binds the sign-in to the session only through the nonce, and it yields no provider token to revoke when the account is deleted.
+
+### GitHub and Google require PKCE
+
+Rule: `login.md`.
+
+- A hashed nonce for Google: PKCE already binds the code.
+
+### The provider token is stored sealed on `UserSocial`; a sign-in that overwrites it revokes nothing, self-delete revokes the grant, and a refused sign-in's token is neither stored nor revoked
+
+Rule: `login.md`; `security.md`, Credentials.
+
+- Storing no token and asking for a sign-in with every linked provider at deletion: the deletion then waits on one more provider sign-in per link, which the user can abandon with the grant left in place.
+- Revoking on logout or any session revoke: the next sign-in shows the consent page again, and the revoke cuts the grant other devices still use.
+- `prompt=consent` on every Google sign-in: every sign-in shows the consent page, and each returns a new refresh token against Google's cap of 100 per account per client.
+- Revoking the overwritten token: revoking one Google refresh token ends the user's whole grant for the client, the new token included.
+- Revoking the overwritten token for GitHub alone, which documents a single-token revoke: the one revoke job then takes two shapes, one per provider.
+- Keeping the first token and discarding the new one: after the user removes the app at the provider and consents again, the stored token is dead, so self-delete's revoke misses the live grant.
+- Revoking a refused sign-in's token: every failed sign-in gains an outbox write for a token that never left the API's memory and that each provider's token cap bounds (GitHub ten per user, app, and scope; Google 100 per account and client).
+
+### A provider revoke answered as already gone completes its job
+
+Rule: `login.md`.
+
+- GitHub 404 as a failure: GitHub answers 404 for an app the user removed at GitHub and for a token evicted at its ten-token cap, so each such job would retry and reach Sentry, while a wrong client secret already answers 500 at the next sign-in's exchange.
+
+### GitHub sign-in serves github.com only
+
+Rule: `login.md`.
+
+- GitHub Enterprise Server URL keys: each Enterprise Server is a self-hosted deployment with its own API, token, and grant URLs, so the boilerplate would carry keys for a deployment it has none of.
+
+### An unverified GitHub primary email answers `AuthSocialGithubEmailUnverifiedException`
+
+Rule: `login.md`.
+
+- The generic `AuthSocialGithubInvalidException`: the client cannot tell the user to verify the email at GitHub.
+
+### The social code exchange runs in the provider's guard
+
+Rule: `login.md`; `guards.md`, Guards.
+
+- The exchange in the use case after body validation: it gives the providers a second shape and changes `execute`.
+
+### Social sign-in covers GitHub and Google
+
+Rule: `login.md`.
+
+- Sign in with Apple: proving it needs a paid Apple Developer Program account, so its code would ship unproven; an iOS app that App Store guideline 4.8 binds adds it itself.
 
 ## Re-authentication
 

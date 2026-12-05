@@ -52,8 +52,8 @@ Password and JWT:
 
 Social sign-in:
 
-- Google and Apple ID tokens sign a user in. The token carries a nonce the API issued, and an unset provider answers 501.
-- Needed when users sign in with a Google or Apple account.
+- GitHub and Google sign a user in through an authorization-code exchange the API completes with PKCE and a nonce it issued. A user lists the linked providers, self-deletion revokes each stored provider token, and an unset provider answers 501.
+- Needed when users sign in with a GitHub or Google account.
 - Pages: [Authentication][ref-doc-concept-authentication], [Social Sign-In Guide][ref-doc-guide-social-sign-in].
 
 Sessions:
@@ -157,7 +157,7 @@ i18n:
 
 Health:
 
-- Four system routes report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, Apple, the JWKS endpoints, and the instance itself.
+- Four system routes report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
 - Needed when an operator checks that the dependencies and the instance are healthy.
 - Pages: [Health checks][ref-doc-dependencies-health].
 

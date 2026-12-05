@@ -78,6 +78,7 @@
         "passkeys",
         "passwordless",
         "PEXPIRE",
+        "PKCE",
         "presign",
         "psheon",
         "rpid",

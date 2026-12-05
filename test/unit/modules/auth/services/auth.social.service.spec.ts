@@ -1,219 +1,73 @@
-import type { TokenPayload } from 'google-auth-library';
 import type { AuthSocialService } from '@modules/auth/services/auth.social.service';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
+import { EnumUserSocialProvider } from '@generated/prisma-client/client';
 import type { AuthSocialNonce } from '@generated/prisma-client/client';
 import {
     buildAuthSocialServiceDoubles,
     createAuthSocialService,
 } from '@test/unit/helpers/test.unit.auth.helper';
 
-const { verifyIdTokenMock, oauth2ClientMock, verifyAppleMock } = vi.hoisted(
-    () => ({
-        verifyIdTokenMock: vi.fn(),
-        oauth2ClientMock: vi.fn(),
-        verifyAppleMock: vi.fn(),
-    })
-);
-
-vi.mock('google-auth-library', () => ({
-    OAuth2Client: oauth2ClientMock.mockImplementation(function (this: {
-        verifyIdToken: typeof verifyIdTokenMock;
-    }) {
-        this.verifyIdToken = verifyIdTokenMock;
-    }),
-    LoginTicket: {},
-}));
-
-vi.mock('verify-apple-id-token', () => ({
-    default: { default: verifyAppleMock },
-}));
-
 describe('AuthSocialService', () => {
     const doubles = buildAuthSocialServiceDoubles();
     let service: AuthSocialService;
 
     beforeEach(async () => {
-        oauth2ClientMock.mockImplementation(function (this: {
-            verifyIdToken: typeof verifyIdTokenMock;
-        }) {
-            this.verifyIdToken = verifyIdTokenMock;
-        });
-
         service = await createAuthSocialService({}, doubles);
     });
 
-    describe('verifyGoogle', () => {
-        it('constructs the Google client with the configured id only', () => {
-            expect(oauth2ClientMock).toHaveBeenCalledWith('google-client-id');
+    describe('revoke', () => {
+        it('reaches the GitHub adapter with the client id and token', async () => {
+            doubles.authSocialGithubService.revoke.mockResolvedValue(undefined);
+
+            await service.revoke(
+                EnumUserSocialProvider.socialGithub,
+                'client-id',
+                'token'
+            );
+
+            expect(doubles.authSocialGithubService.revoke).toHaveBeenCalledWith(
+                'client-id',
+                'token'
+            );
+            expect(
+                doubles.authSocialGoogleService.revoke
+            ).not.toHaveBeenCalled();
         });
 
-        it('builds no Google client when no client id is configured', async () => {
-            oauth2ClientMock.mockClear();
+        it('reaches the Google adapter with the client id and token', async () => {
+            doubles.authSocialGoogleService.revoke.mockResolvedValue(undefined);
 
-            await createAuthSocialService({
-                'auth.social.google.clientId': null,
-            });
+            await service.revoke(
+                EnumUserSocialProvider.socialGoogle,
+                'client-id',
+                'token'
+            );
 
-            expect(oauth2ClientMock).not.toHaveBeenCalled();
-        });
-
-        it('throws AuthSocialGoogleNotConfiguredException before verifying when no client id is configured', async () => {
-            const bare = await createAuthSocialService({
-                'auth.social.google.clientId': null,
-            });
-
-            const rejection = bare.verifyGoogle('id-token');
-
-            await expect(rejection).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialGoogleNotConfigured,
-            });
-            expect(verifyIdTokenMock).not.toHaveBeenCalled();
-        });
-
-        it('returns the verified payload', async () => {
-            const payload = {
-                email: 'jane@example.com',
-                email_verified: true,
-            } as TokenPayload;
-            verifyIdTokenMock.mockResolvedValue({
-                getPayload: vi.fn().mockReturnValue(payload),
-            });
-
-            const result = await service.verifyGoogle('id-token');
-
-            expect(result).toBe(payload);
-            expect(verifyIdTokenMock).toHaveBeenCalledWith({
-                idToken: 'id-token',
-                audience: 'google-client-id',
-            });
-        });
-
-        it('throws when the token carries no payload', async () => {
-            verifyIdTokenMock.mockResolvedValue({
-                getPayload: vi.fn().mockReturnValue(undefined),
-            });
-
-            const rejection = service.verifyGoogle('id-token');
-
-            await expect(rejection).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialGoogleInvalid,
-                rawError: 'Unable to extract payload from Google token',
-            });
-        });
-
-        it('throws when the payload has no email', async () => {
-            verifyIdTokenMock.mockResolvedValue({
-                getPayload: vi.fn().mockReturnValue({} as TokenPayload),
-            });
-
-            const rejection = service.verifyGoogle('id-token');
-
-            await expect(rejection).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialGoogleInvalid,
-                rawError: 'Google token payload does not contain email',
-            });
-        });
-
-        it('throws when the payload email is not verified', async () => {
-            verifyIdTokenMock.mockResolvedValue({
-                getPayload: vi.fn().mockReturnValue({
-                    email: 'jane@example.com',
-                    email_verified: false,
-                } as TokenPayload),
-            });
-
-            const rejection = service.verifyGoogle('id-token');
-
-            await expect(rejection).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialGoogleInvalid,
-                rawError:
-                    'Google token payload does not contain email_verified',
-            });
-        });
-    });
-
-    describe('verifyApple', () => {
-        const appleResponse = {
-            email: 'jane@example.com',
-            email_verified: true,
-        };
-
-        it('verifies with every id of the list as an accepted audience', async () => {
-            const listed = await createAuthSocialService({
-                'auth.social.apple.clientIds': ['first-id', 'second-id'],
-            });
-            verifyAppleMock.mockResolvedValue(appleResponse);
-
-            await listed.verifyApple('id-token');
-
-            expect(verifyAppleMock).toHaveBeenCalledWith({
-                idToken: 'id-token',
-                clientId: ['first-id', 'second-id'],
-            });
-        });
-
-        it('throws AuthSocialAppleNotConfiguredException before verifying when the client id list is empty', async () => {
-            const bare = await createAuthSocialService({
-                'auth.social.apple.clientIds': [],
-            });
-
-            const rejection = bare.verifyApple('id-token');
-
-            await expect(rejection).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialAppleNotConfigured,
-            });
-            expect(verifyAppleMock).not.toHaveBeenCalled();
-        });
-
-        it('verifies the Apple id token with both configured client ids', async () => {
-            verifyAppleMock.mockResolvedValue(appleResponse);
-
-            const result = await service.verifyApple('id-token');
-
-            expect(result).toBe(appleResponse);
-            expect(verifyAppleMock).toHaveBeenCalledWith({
-                idToken: 'id-token',
-                clientId: ['apple-client-id', 'apple-sign-in-client-id'],
-            });
-        });
-
-        it('accepts an email_verified claim Apple sends as the string "true"', async () => {
-            const response = { ...appleResponse, email_verified: 'true' };
-            verifyAppleMock.mockResolvedValue(response);
-
-            const result = await service.verifyApple('id-token');
-
-            expect(result).toBe(response);
+            expect(doubles.authSocialGoogleService.revoke).toHaveBeenCalledWith(
+                'client-id',
+                'token'
+            );
+            expect(
+                doubles.authSocialGithubService.revoke
+            ).not.toHaveBeenCalled();
         });
 
         it.each([
-            ['no email', { email_verified: true }],
-            ['an empty email', { email: '', email_verified: true }],
-            ['no email_verified', { email: 'jane@example.com' }],
-            [
-                'email_verified false',
-                { email: 'jane@example.com', email_verified: false },
-            ],
-            [
-                'email_verified the string "false"',
-                { email: 'jane@example.com', email_verified: 'false' },
-            ],
-        ])(
-            'throws AuthSocialAppleInvalidException when the token has %s',
-            async (_label, response) => {
-                verifyAppleMock.mockResolvedValue(response);
+            [EnumUserSocialProvider.socialGithub, 'authSocialGithubService'],
+            [EnumUserSocialProvider.socialGoogle, 'authSocialGoogleService'],
+        ] as const)(
+            'passes an adapter rejection through for %s',
+            async (provider, adapter) => {
+                const failure = new Error('revoke failed');
+                doubles[adapter].revoke.mockRejectedValue(failure);
 
-                const rejection = service.verifyApple('id-token');
+                const rejection = service.revoke(
+                    provider,
+                    'client-id',
+                    'token'
+                );
 
-                await expect(rejection).rejects.toMatchObject({
-                    module: 'auth',
-                    statusCode: EnumAuthStatusCodeError.socialAppleInvalid,
-                });
+                await expect(rejection).rejects.toBe(failure);
             }
         );
     });

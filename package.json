@@ -115,7 +115,6 @@
         "strip-ansi": "^7.2.0",
         "ua-parser-js": "^2.0.10",
         "uuid": "^14.0.3",
-        "verify-apple-id-token": "^3.1.2",
         "zod": "^4.6.7",
         "zod-openapi": "^6.0.3"
     },

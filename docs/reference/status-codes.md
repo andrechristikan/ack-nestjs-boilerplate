@@ -36,7 +36,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `50500` | `role`             | `role`            | `50500`–`50507` | 8       |
 | `50600` | `feature-flag`     | `featureFlag`     | `50600`–`50603` | 4       |
 | `50700` | `api-key`          | `apiKey`          | `50700`–`50708` | 9       |
-| `50800` | `auth`             | `auth`            | `50800`–`50812` | 13      |
+| `50800` | `auth`             | `auth`            | `50800`–`50813` | 14      |
 | `50900` | `country`          | `country`         | `50900`         | 1       |
 | `51000` | `user`             | `user`            | `51000`–`51033` | 34      |
 | `51100` | `policy`           | `policy`          | `51100`–`51104` | 5       |
@@ -67,7 +67,7 @@ A hundred from `50000` up that no block's range touches is free: `51800`, `52300
 - A member that lists two message paths is raised by two exception classes that share one code.
 - The `request` block holds the rejections of the request kit. `envNotAllowed` answers 404 like an unknown route, `contextMissing` marks a route whose guard or middleware did not write the value a reader asked for, and `payloadTooLarge` and `unsupportedMediaType` come from the body parser.
 - The exception column names the class that carries the member.
-- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `aws.s3NotConfigured`, `aws.sesNotConfigured`, `auth.socialGoogleNotConfigured`, and `auth.socialAppleNotConfigured` ([Dependencies][ref-doc-dependencies]).
+- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `aws.s3NotConfigured`, `aws.sesNotConfigured`, `auth.socialGoogleNotConfigured`, and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
 - An exception that fails the boot or a decorator, and a job failure, carry no status code.
 
 ## Module tables
@@ -176,17 +176,18 @@ The `module` field is `apiKey`.
 | --- | --- | --- | --- | --- | --- |
 | `jwtAccessTokenInvalid` | `50800` | `AuthJwtAccessTokenInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.accessTokenUnauthorized` | The access token is unauthorized. |
 | `jwtRefreshTokenInvalid` | `50801` | `AuthJwtRefreshTokenInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.refreshTokenUnauthorized` | The refresh token is unauthorized. |
-| `socialGoogleRequired` | `50802` | `AuthSocialGoogleRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleRequired` | Google login is required for this action. |
+| `socialGoogleRequired` | `50802` | `AuthSocialGoogleRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleRequired` | The Google sign-in body needs code, redirectUri, codeVerifier (43 to 128 characters), and nonce. |
 | `socialGoogleInvalid` | `50803` | `AuthSocialGoogleInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleInvalid` | There was an error with Google login. |
-| `socialAppleRequired` | `50804` | `AuthSocialAppleRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialAppleRequired` | Apple login is required for this action. |
-| `socialAppleInvalid` | `50805` | `AuthSocialAppleInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialAppleInvalid` | There was an error with Apple login. |
-| `socialGoogleNotConfigured` | `50806` | `AuthSocialGoogleNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGoogleNotConfigured` | Google login is not configured. |
-| `socialAppleNotConfigured` | `50807` | `AuthSocialAppleNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialAppleNotConfigured` | Apple login is not configured. |
-| `providerUnavailable` | `50808` | `AuthProviderUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `auth.error.providerUnavailable` | The sign-in provider is temporarily unavailable. Please try again shortly. |
-| `jwtGuardMissing` | `50809` | `AuthJwtGuardMissingException` | 401 (`UNAUTHORIZED`) | `auth.error.jwtGuardMissing` | Your session could not be verified. Please sign in again. |
-| `passwordContextWord` | `50810` | `AuthPasswordContextWordException` | 400 (`BAD_REQUEST`) | `auth.error.passwordContextWord` | The password must not contain the application name, your email name, username, or name. |
-| `passwordCommon` | `50811` | `AuthPasswordCommonException` | 400 (`BAD_REQUEST`) | `auth.error.passwordCommon` | The password is too common. Choose a different one. |
-| `socialNonceInvalid` | `50812` | `AuthSocialNonceInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialNonceInvalid` | The sign-in nonce is missing, expired, or already used. |
+| `socialGoogleNotConfigured` | `50804` | `AuthSocialGoogleNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGoogleNotConfigured` | Google login is not configured. |
+| `providerUnavailable` | `50805` | `AuthProviderUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `auth.error.providerUnavailable` | The sign-in provider is temporarily unavailable. Please try again shortly. |
+| `jwtGuardMissing` | `50806` | `AuthJwtGuardMissingException` | 401 (`UNAUTHORIZED`) | `auth.error.jwtGuardMissing` | Your session could not be verified. Please sign in again. |
+| `passwordContextWord` | `50807` | `AuthPasswordContextWordException` | 400 (`BAD_REQUEST`) | `auth.error.passwordContextWord` | The password must not contain the application name, your email name, username, or name. |
+| `passwordCommon` | `50808` | `AuthPasswordCommonException` | 400 (`BAD_REQUEST`) | `auth.error.passwordCommon` | The password is too common. Choose a different one. |
+| `socialNonceInvalid` | `50809` | `AuthSocialNonceInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialNonceInvalid` | The sign-in nonce is missing, expired, or already used. |
+| `socialGithubRequired` | `50810` | `AuthSocialGithubRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubRequired` | The GitHub sign-in body needs code, redirectUri, codeVerifier (43 to 128 characters), and nonce. |
+| `socialGithubInvalid` | `50811` | `AuthSocialGithubInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubInvalid` | There was an error with GitHub login. |
+| `socialGithubNotConfigured` | `50812` | `AuthSocialGithubNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGithubNotConfigured` | GitHub login is not configured. |
+| `socialGithubEmailUnverified` | `50813` | `AuthSocialGithubEmailUnverifiedException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubEmailUnverified` | Your GitHub primary email is not verified. Verify it at GitHub, then sign in again. |
 
 ### `country`
 

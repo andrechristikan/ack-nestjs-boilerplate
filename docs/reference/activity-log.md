@@ -48,7 +48,7 @@ Every action has the same entry: the `user` value, the `workspace` value, and th
 | `userLoginFailed` | `target` | `none` | none |
 | `userReauthenticationFailed` | `target` | `none` | none |
 | `userLoggedInWithGoogle` | `target` | `none` | none |
-| `userLoggedInWithApple` | `target` | `none` | none |
+| `userLoggedInWithGithub` | `target` | `none` | none |
 | `userLoggedInWithPasskey` | `target` | `none` | none |
 | `userSignedUp` | `target` | `none` | none |
 | `userPasswordResetRequested` | `target` | `none` | none |

@@ -62,7 +62,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 | `TermPolicyUserAcceptance` | `TermPolicyUserAcceptances` | A user's acceptance of one policy version |
 | `User` | `Users` | User accounts |
 | `UserMobileNumber` | `UserMobileNumbers` | A user's mobile numbers and their verification state; a deleted number is rewritten to `deleted-{id}` |
-| `UserSocial` | `UserSocials` | The social provider and subject linked to a user |
+| `UserSocial` | `UserSocials` | The social provider and subject linked to a user, with the sealed provider token and the client id it was issued to |
 | `Verification` | `Verifications` | Email, mobile number, and reauthentication verification tokens |
 | `Workspace` | `Workspaces` | Workspaces |
 | `WorkspaceInvite` | `WorkspaceInvites` | Workspace invitations |
@@ -195,7 +195,7 @@ Every flag is enabled with a rollout of 100 in every environment.
 | Key | Description | Metadata |
 | --- | --- | --- |
 | `loginWithGoogle` | `Enable login with Google` | `signUpAllowed`: `true` |
-| `loginWithApple` | `Enable login with Apple` | `signUpAllowed`: `true` |
+| `loginWithGithub` | `Enable login with GitHub` | `signUpAllowed`: `true` |
 | `loginWithCredential` | `Enable login with Credential` | `passwordMaxAttempts`: `5`, `passwordLockDurationInMinutes`: `15` |
 | `loginWithPasskey` | `Enable login with passkey` | none |
 | `mfa` | `Enable multi-factor authentication, per method` | `totpAllowed`: `true`, `passkeyAllowed`: `true`, `passkeyMaxPerUser`: `10`, `mfaMaxAttempts`: `5`, `mfaLockDurationInMinutes`: `15` |

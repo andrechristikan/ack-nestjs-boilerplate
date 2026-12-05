@@ -3,6 +3,7 @@
     "get": "User details fetched successfully.",
     "create": "New user created successfully.",
     "profile": "User profile retrieved successfully.",
+    "socialList": "Linked social providers retrieved successfully.",
     "updateProfile": "User profile updated successfully.",
     "updateNotificationSetting": "Notification settings updated successfully.",
     "uploadPhotoProfile": "Profile photo upload request successful.",
@@ -27,7 +28,7 @@
     "loginGeneratePasskey": "Passkey login options generated successfully.",
     "loginWithPasskey": "Logged in successfully with a passkey.",
     "loginWithSocialGoogle": "Logged in successfully with Google.",
-    "loginWithSocialApple": "Logged in successfully with Apple.",
+    "loginWithSocialGithub": "Logged in successfully with GitHub.",
     "verifyMfa": "Multi-factor authentication verification completed successfully.",
     "refresh": "Token refreshed successfully.",
     "sendEmailVerification": "Verification email has been sent.",
@@ -60,6 +61,7 @@
         "importByAdmin": "Imported users by admin.",
         "exportByAdmin": "Exported users by admin.",
         "deleteSelf": "Deleted the user account on its own request.",
+        "revokeSocialToken": "Revoked the stored social provider token.",
         "auth": {
             "purgeExpired": "Purged expired verifications and forgot-password requests.",
             "error": {
@@ -72,6 +74,7 @@
             "importConflict": "The user import created no user: {reason}",
             "exportFailed": "The user export job failed.",
             "deleteSelfFailed": "The user self-deletion job failed.",
+            "revokeSocialTokenNotConfigured": "The {provider} sign-in is not configured, so its stored token cannot be revoked.",
             "outboxIdMissing": "The job carries no outbox row id."
         }
     },

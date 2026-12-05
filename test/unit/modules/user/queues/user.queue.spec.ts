@@ -8,6 +8,7 @@ import { UserQueue } from '@modules/user/queues/user.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumAwsS3Accessibility,
+    EnumUserSocialProvider,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
@@ -143,6 +144,30 @@ describe('UserQueue', () => {
                     exported: null,
                 },
                 priority: EnumQueuePriority.medium,
+                idempotencyKey: null,
+            });
+        });
+    });
+
+    describe('revokeSocialTokenEffect', () => {
+        it('returns the low-priority revokeSocialToken effect carrying the stored ciphertext as given and no business key', () => {
+            const effect = queue.revokeSocialTokenEffect(
+                'user-bramble',
+                EnumUserSocialProvider.socialGithub,
+                'client-bramble',
+                'sealed-bramble'
+            );
+
+            expect(effect).toEqual({
+                queue: EnumUserQueue.user,
+                name: EnumUserProcess.revokeSocialToken,
+                data: {
+                    userId: 'user-bramble',
+                    provider: EnumUserSocialProvider.socialGithub,
+                    tokenClientId: 'client-bramble',
+                    encryptedToken: 'sealed-bramble',
+                },
+                priority: EnumQueuePriority.low,
                 idempotencyKey: null,
             });
         });

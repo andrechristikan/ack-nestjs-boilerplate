@@ -1,23 +1,23 @@
 import { HttpStatus } from '@nestjs/common';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
-import { AuthSocialAppleRequiredException } from '@modules/auth/exceptions/auth.social-apple-required.exception';
+import { AuthSocialGithubRequiredException } from '@modules/auth/exceptions/auth.social-github-required.exception';
 
-describe('AuthSocialAppleRequiredException', () => {
+describe('AuthSocialGithubRequiredException', () => {
     describe('constructor', () => {
-        it('declares the auth module contract for a missing Apple sign-in header', () => {
-            const exception = new AuthSocialAppleRequiredException();
+        it('declares the auth module contract for a missing or malformed GitHub sign-in body', () => {
+            const exception = new AuthSocialGithubRequiredException();
 
             expect(exception).toBeInstanceOf(AppBaseException);
             expect(exception).toMatchObject({
                 module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialAppleRequired,
+                statusCode: EnumAuthStatusCodeError.socialGithubRequired,
                 statusCodeKey:
                     EnumAuthStatusCodeError[
-                        EnumAuthStatusCodeError.socialAppleRequired
+                        EnumAuthStatusCodeError.socialGithubRequired
                     ],
                 httpStatus: HttpStatus.UNAUTHORIZED,
-                messagePath: 'auth.error.socialAppleRequired',
+                messagePath: 'auth.error.socialGithubRequired',
             });
         });
     });

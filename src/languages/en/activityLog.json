@@ -21,7 +21,7 @@
     "userLoginFailed": "Login failed with invalid credentials",
     "userReauthenticationFailed": "Re-authentication failed with an invalid password",
     "userLoggedInWithGoogle": "You logged in with Google",
-    "userLoggedInWithApple": "You logged in with Apple",
+    "userLoggedInWithGithub": "You logged in with GitHub",
     "userLoggedInWithPasskey": "You logged in with a passkey",
     "userTokenRefreshed": "Your access token has been refreshed",
     "userEmailVerified": "Your email address has been verified",

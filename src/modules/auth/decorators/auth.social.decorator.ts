@@ -3,19 +3,16 @@ import {
     applyDecorators,
     createParamDecorator,
 } from '@nestjs/common';
-import { ApiBearerAuth } from '@nestjs/swagger';
 import { ClsServiceManager } from 'nestjs-cls';
 import { RequestContextMissingException } from '@common/request/exceptions/request.context-missing.exception';
 import type { IAuthSocialContext } from '@modules/auth/interfaces/auth.interface';
 import {
-    AuthSocialAppleDocSecurityName,
-    AuthSocialAppleProtectedDocErrors,
     AuthSocialContextStoreKey,
-    AuthSocialGoogleDocSecurityName,
+    AuthSocialGithubProtectedDocErrors,
     AuthSocialGoogleProtectedDocErrors,
 } from '@modules/auth/constants/auth.constant';
 import { DocErrors } from '@common/doc/decorators/doc.decorator';
-import { AuthSocialAppleGuard } from '@modules/auth/guards/social/auth.social.apple.guard';
+import { AuthSocialGithubGuard } from '@modules/auth/guards/social/auth.social.github.guard';
 import { AuthSocialGoogleGuard } from '@modules/auth/guards/social/auth.social.google.guard';
 
 /** @public */
@@ -34,19 +31,17 @@ export const AuthSocialContext = createParamDecorator(
 );
 
 /** @public */
-export function AuthSocialGoogleProtected(): MethodDecorator {
+export function AuthSocialGithubProtected(): MethodDecorator {
     return applyDecorators(
-        UseGuards(AuthSocialGoogleGuard),
-        ApiBearerAuth(AuthSocialGoogleDocSecurityName),
-        DocErrors(...AuthSocialGoogleProtectedDocErrors)
+        UseGuards(AuthSocialGithubGuard),
+        DocErrors(...AuthSocialGithubProtectedDocErrors)
     );
 }
 
 /** @public */
-export function AuthSocialAppleProtected(): MethodDecorator {
+export function AuthSocialGoogleProtected(): MethodDecorator {
     return applyDecorators(
-        UseGuards(AuthSocialAppleGuard),
-        ApiBearerAuth(AuthSocialAppleDocSecurityName),
-        DocErrors(...AuthSocialAppleProtectedDocErrors)
+        UseGuards(AuthSocialGoogleGuard),
+        DocErrors(...AuthSocialGoogleProtectedDocErrors)
     );
 }

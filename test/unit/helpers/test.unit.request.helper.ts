@@ -252,9 +252,11 @@ export function buildAuthJwtRefreshContext(
 
 export function buildAuthSocialContext(
     email: string,
-    subject: string
+    subject: string,
+    token: string | null = null,
+    tokenClientId = 'client-id'
 ): IAuthSocialContext {
-    return { email, emailVerified: true, subject };
+    return { email, emailVerified: true, subject, token, tokenClientId };
 }
 
 export function buildUserContext(user: IUser): IUserContext {

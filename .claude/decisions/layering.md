@@ -114,12 +114,24 @@ Rule: `layering.md`, Roles and Levels.
 - Kit-owned copies a feature extends (`IUser extends IRequestUser`): the kit then holds feature shapes.
 - A generic bound at every call site: every annotation repeats one binding.
 
+### A provider family is one service per provider behind a typed map in its facade
+
+Rule: `login.md`.
+
+- One service branching on the provider: every provider's differences share one class, where the typed map makes a missing provider a compile error.
+- An `implements` header interface: `layering.md`, Roles, allows none on a service, and the map's type already checks each adapter.
+- One body schema for every provider: it makes each provider's required field optional.
+
 ### Outbound HTTP goes through `@nestjs/http-client`
 
 Rule: `injectable.md`, NestJS idiomatic.
 
 - Global `fetch`: no injectable seam to double in a spec, and no client-wide timeout or redirect policy.
 - `axios` or `@nestjs/axios`: each adds axios as a dependency where the NestJS client runs on native `fetch` with none.
+- `@octokit/oauth-methods`: its `exchangeWebFlowCode` sends no `code_verifier`, so GitHub's PKCE exchange is not covered.
+- `arctic`: it calls its own `fetch`, so `HttpClient`'s timeout and `redirect: 'error'` do not apply.
+- `passport-github2`: a Passport redirect strategy built on a session the API does not keep.
+- `simple-oauth2`: it sends its requests through `@hapi/wreck`, so `HttpClient`'s timeout and redirect policy do not apply.
 
 ### A seed writes through `DatabaseService`
 

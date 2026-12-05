@@ -86,11 +86,11 @@ Rule: `logging.md`, the Sentry user bullet.
 - The user in the filters' `captureContext`: only error events would carry it, and the request's spans and logs would not.
 - `userInfo` on: it adds the client IP.
 
-### Firebase, Google sign-in, and Apple sign-in boot without their provider, and no integration is probed at boot
+### Firebase and Google sign-in boot without their provider, and no integration is probed at boot
 
 Rule: `config.md`, Files; `login.md`.
 
-- Failing the boot when Firebase, Google, or Apple is unset: a project built from the boilerplate could not start without accounts it may never use.
+- Failing the boot when Firebase or Google is unset: a project built from the boilerplate could not start without accounts it may never use.
 - A reachability probe at boot: a third party's outage would stop every deploy and restart.
 
 ### S3 and SES are required, their keys following AWS's own required set plus both bucket ARNs
@@ -127,7 +127,7 @@ Rule: `exceptions.md`, The hierarchy.
 - 404: the route exists, and a client cannot tell the answer from a wrong address when the deployment lacks the capability.
 - 503: it reads as a temporary outage, so clients and load balancers retry a request that fails until the configuration changes.
 - 409 or 422: the request is valid, and the server is the side not ready.
-- Keeping 501 out of Sentry: a Google or Apple sign-in called with its provider unset in production is an operator fault worth a report.
+- Keeping 501 out of Sentry: a Google sign-in called with its provider unset in production is an operator fault worth a report.
 - A report once per exception class per window: the count of requests that hit a missing credential is lost.
 
 ### The AWS kit maps every SDK error once: a not-found answer to its result, any other client fault to `AppUnknownException`, a server or network fault to `AwsUnavailableException`

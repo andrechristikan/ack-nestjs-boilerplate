@@ -9,7 +9,7 @@ paths:
 
 Hand-rolling what Nest provides is a defect: no service locator, no manual `new` of an injectable, no bare `@UseGuards` where a `@<Feature>Protected()` exists. Exceptions: `ClsServiceManager.getClsService()` in a `createParamDecorator` factory, the per-class `new Logger(ClassName.name)` (Logger), and `ModuleRef.get(...)` in `OutboxService` (`outbox.md`, Dispatch).
 
-An outbound HTTP call goes through `HttpClient` from `@nestjs/http-client`, never global `fetch`, `axios`, or `@nestjs/axios`; every client sets `redirect: 'error'` and a `timeout`.
+An outbound HTTP call goes through `HttpClient` from `@nestjs/http-client`, never global `fetch`, `axios`, `@nestjs/axios`, or an OAuth package sending its own requests; every client sets `redirect: 'error'` and a `timeout`.
 
 ## Constructors and fields
 

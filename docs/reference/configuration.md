@@ -69,7 +69,7 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
     - A boolean variable is exactly `true` or `false`, lower case.
     - `APP_ENV` takes `production`, `staging`, `development`, or `local`.
     - `LOGGER_LEVEL` takes `fatal`, `error`, `warn`, `info`, `debug`, or `trace`.
-    - A `string[]` variable is a comma-separated list. Each entry is trimmed and an empty entry is dropped, so an unset or empty optional list (`AUTH_SOCIAL_APPLE_CLIENT_IDS`) holds `[]`. `REQUEST_CORS_ALLOWED_ORIGINS` and `MFA_PASSKEY_ORIGINS` are required and need at least one entry.
+    - A `string[]` variable is a comma-separated list. Each entry is trimmed and an empty entry is dropped. `REQUEST_CORS_ALLOWED_ORIGINS` and `MFA_PASSKEY_ORIGINS` are required and need at least one entry.
 
 ## Namespaces
 
@@ -193,10 +193,13 @@ Config file: `src/configs/auth.config.ts`, interface `IConfigAuth`.
 | `auth.password.periodInDays` | `number` | `90d` |  |
 | `auth.password.temporaryLength` | `number` | `10` |  |
 | `auth.password.contextWordMinLength` | `number` | `4` |  |
+| `auth.social.github.clientId` | `string \| null` |  | `AUTH_SOCIAL_GITHUB_CLIENT_ID` |
+| `auth.social.github.clientSecret` | `string \| null` |  | `AUTH_SOCIAL_GITHUB_CLIENT_SECRET` |
 | `auth.social.google.clientId` | `string \| null` |  | `AUTH_SOCIAL_GOOGLE_CLIENT_ID` |
-| `auth.social.apple.clientIds` | `string[]` |  | `AUTH_SOCIAL_APPLE_CLIENT_IDS` |
+| `auth.social.google.clientSecret` | `string \| null` |  | `AUTH_SOCIAL_GOOGLE_CLIENT_SECRET` |
 | `auth.social.nonce.length` | `number` | `32` |  |
 | `auth.social.nonce.expiresInMs` | `number` | `5m` |  |
+| `auth.social.timeoutInMs` | `number` | `10s` |  |
 | `auth.xApiKey.keyLength` | `number` | `25` |  |
 | `auth.xApiKey.secretLength` | `number` | `50` |  |
 | `auth.xApiKey.keyPattern` | `string` | `ApiKey:{key}` |  |
@@ -699,8 +702,8 @@ Each optional integration turns on from the variables in the second column, and 
 | Integration | Turned on by | Then required |
 | --- | --- | --- |
 | Firebase | any `FIREBASE_*` key | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL_ADDRESS`, `FIREBASE_PRIVATE_KEY` |
-| Google sign-in | `AUTH_SOCIAL_GOOGLE_CLIENT_ID` | nothing else |
-| Apple sign-in | `AUTH_SOCIAL_APPLE_CLIENT_IDS` | nothing else |
+| GitHub sign-in | any `AUTH_SOCIAL_GITHUB_*` key | `AUTH_SOCIAL_GITHUB_CLIENT_ID`, `AUTH_SOCIAL_GITHUB_CLIENT_SECRET` |
+| Google sign-in | any `AUTH_SOCIAL_GOOGLE_*` key | `AUTH_SOCIAL_GOOGLE_CLIENT_ID`, `AUTH_SOCIAL_GOOGLE_CLIENT_SECRET` |
 | Sentry | `SENTRY_DSN` | nothing else |
 
 - A missing member of a triggered group fails boot with `<KEY> is required when <reason>`.

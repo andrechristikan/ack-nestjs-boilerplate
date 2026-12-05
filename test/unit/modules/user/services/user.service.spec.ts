@@ -1347,11 +1347,5 @@ describe('UserService', () => {
                 service['gatesPasswordExpiryOn'](EnumUserLoginWith.socialGoogle)
             ).toBe(false);
         });
-
-        it('returns false for socialApple', () => {
-            expect(
-                service['gatesPasswordExpiryOn'](EnumUserLoginWith.socialApple)
-            ).toBe(false);
-        });
     });
 });

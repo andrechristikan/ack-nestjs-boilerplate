@@ -16,12 +16,6 @@ export const AuthJwtAccessDocSecurityName = 'accessToken';
 export const AuthJwtRefreshDocSecurityName = 'refreshToken';
 
 /** @public */
-export const AuthSocialGoogleDocSecurityName = 'google';
-
-/** @public */
-export const AuthSocialAppleDocSecurityName = 'apple';
-
-/** @public */
 export const AuthJwtAccessContextStoreKey = 'AuthJwtAccessContextStoreKey';
 
 /** @public */
@@ -53,6 +47,9 @@ export const AuthHeaderName = 'Authorization';
 
 /** @public */
 export const AuthBearerScheme = 'Bearer';
+
+/** @public */
+export const AuthBasicScheme = 'Basic';
 
 /** @public */
 export const AuthJwtAccessProtectedDocErrors: IDocResponseEntry[] = [
@@ -117,16 +114,21 @@ export const AuthSocialGoogleProtectedDocErrors: IDocResponseEntry[] = [
 ];
 
 /** @public */
-export const AuthSocialAppleProtectedDocErrors: IDocResponseEntry[] = [
+export const AuthSocialGithubProtectedDocErrors: IDocResponseEntry[] = [
     {
         httpStatus: HttpStatus.UNAUTHORIZED,
-        statusCode: EnumAuthStatusCodeError.socialAppleInvalid,
-        messagePath: 'auth.error.socialAppleInvalid',
+        statusCode: EnumAuthStatusCodeError.socialGithubInvalid,
+        messagePath: 'auth.error.socialGithubInvalid',
     },
     {
         httpStatus: HttpStatus.UNAUTHORIZED,
-        statusCode: EnumAuthStatusCodeError.socialAppleRequired,
-        messagePath: 'auth.error.socialAppleRequired',
+        statusCode: EnumAuthStatusCodeError.socialGithubEmailUnverified,
+        messagePath: 'auth.error.socialGithubEmailUnverified',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialGithubRequired,
+        messagePath: 'auth.error.socialGithubRequired',
     },
     {
         httpStatus: HttpStatus.UNAUTHORIZED,
@@ -135,8 +137,8 @@ export const AuthSocialAppleProtectedDocErrors: IDocResponseEntry[] = [
     },
     {
         httpStatus: HttpStatus.NOT_IMPLEMENTED,
-        statusCode: EnumAuthStatusCodeError.socialAppleNotConfigured,
-        messagePath: 'auth.error.socialAppleNotConfigured',
+        statusCode: EnumAuthStatusCodeError.socialGithubNotConfigured,
+        messagePath: 'auth.error.socialGithubNotConfigured',
     },
     {
         httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
@@ -144,6 +146,70 @@ export const AuthSocialAppleProtectedDocErrors: IDocResponseEntry[] = [
         messagePath: 'auth.error.providerUnavailable',
     },
 ];
+
+/** @public */
+export const AuthSocialGithubTokenUrl =
+    'https://github.com/login/oauth/access_token';
+
+/** @public */
+export const AuthSocialGithubUserUrl = 'https://api.github.com/user';
+
+/** @public */
+export const AuthSocialGithubUserEmailsUrl =
+    'https://api.github.com/user/emails';
+
+/** @public */
+export const AuthSocialGithubGrantUrlPattern =
+    'https://api.github.com/applications/{clientId}/grant';
+
+/** @public */
+export const AuthSocialGithubApiVersion = '2026-03-10';
+
+/** @public */
+export const AuthSocialGithubApiVersionHeaderName = 'X-GitHub-Api-Version';
+
+/** @public */
+export const AuthSocialGithubRetryAfterHeaderName = 'retry-after';
+
+/** @public */
+export const AuthSocialGithubRateLimitRemainingHeaderName =
+    'x-ratelimit-remaining';
+
+/** @public */
+export const AuthSocialGithubRateLimitExhaustedRemaining = '0';
+
+/** @public */
+export const AuthSocialGithubClientErrorCodes: ReadonlySet<string> = new Set([
+    'bad_verification_code',
+    'redirect_uri_mismatch',
+]);
+
+/** @public */
+export const AuthSocialGithubJsonMediaType = 'application/json';
+
+/** @public */
+export const AuthSocialGithubApiMediaType = 'application/vnd.github+json';
+
+/** @public */
+export const AuthSocialGithubEmailUnverifiedErrorCode = 'unverified_user_email';
+
+/** @public */
+export const AuthSocialGoogleTokenUrl = 'https://oauth2.googleapis.com/token';
+
+/** @public */
+export const AuthSocialGoogleRevokeUrl = 'https://oauth2.googleapis.com/revoke';
+
+/** @public */
+export const AuthSocialGoogleClientErrorCodes: ReadonlySet<string> = new Set([
+    'invalid_grant',
+    'redirect_uri_mismatch',
+]);
+
+/** @public */
+export const AuthSocialAuthorizationCodeGrantType = 'authorization_code';
+
+/** @public */
+export const AuthSocialCodeVerifierRegex = /^[A-Za-z0-9\-._~]+$/;
 
 /** @public */
 export const AuthPasswordContextWordSeparatorRegex = /[^\p{L}\p{N}]+/u;

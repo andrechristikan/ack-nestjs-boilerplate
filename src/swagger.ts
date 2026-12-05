@@ -16,8 +16,6 @@ import {
 import {
     AuthJwtAccessDocSecurityName,
     AuthJwtRefreshDocSecurityName,
-    AuthSocialAppleDocSecurityName,
-    AuthSocialGoogleDocSecurityName,
 } from '@modules/auth/constants/auth.constant';
 
 export default async function (app: NestApplication): Promise<void> {
@@ -63,14 +61,6 @@ export default async function (app: NestApplication): Promise<void> {
             .addBearerAuth(
                 { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
                 AuthJwtRefreshDocSecurityName
-            )
-            .addBearerAuth(
-                { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-                AuthSocialGoogleDocSecurityName
-            )
-            .addBearerAuth(
-                { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-                AuthSocialAppleDocSecurityName
             )
             .addApiKey(
                 { type: 'apiKey', in: 'header', name: ApiKeyHeaderName },

@@ -11,6 +11,7 @@ event=$(printf '%s' "$payload" | jq -r '.hook_event_name // empty')
 path=$(printf '%s' "$payload" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty')
 [ -n "$path" ] || exit 0
 rel="${path#"$root"/}"
+rel="${rel#.claude/worktrees/*/}"
 
 session=$(printf '%s' "$payload" | jq -r '.session_id // "session"')
 agent=$(printf '%s' "$payload" | jq -r '.agent_id // "main"')

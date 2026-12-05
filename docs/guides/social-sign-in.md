@@ -1,11 +1,11 @@
 ---
 title: Social Sign-In Guide
-description: Configure Google and Apple client ids for local development, request a nonce, and sign in with a provider ID token.
+description: Configure GitHub and Google for local development, request a nonce, send the user to the provider with PKCE, and post the authorization code to the login route.
 ---
 
 # Social Sign-In Guide
 
-This guide shows how to turn Google and Apple sign-in on locally and call the login routes, for a developer who builds a client that signs users in with a provider account.
+This guide shows how to turn GitHub and Google sign-in on locally and call the login routes, for a developer who builds a client that signs users in with a provider account.
 
 ## Table of Contents
 
@@ -17,29 +17,31 @@ This guide shows how to turn Google and Apple sign-in on locally and call the lo
 
 ## Related Documents
 
-- [Authentication][ref-doc-concept-authentication]: the guard, the nonce, and how a social login resolves its user
+- [Authentication][ref-doc-concept-authentication]: the code exchange, the nonce, the stored provider token and its revoke on self-deletion, and how a social login resolves its user
 - [Dependencies][ref-doc-concept-dependencies]: the 501 an unset provider answers and the 503 an unreachable one answers
 - [Configuration Reference][ref-doc-reference-configuration-triggers]: the variables that turn each provider on
-- [Seeded rows][ref-doc-reference-database-featureflag]: the `loginWithGoogle` and `loginWithApple` flags
+- [Seeded rows][ref-doc-reference-database-featureflag]: the `loginWithGithub` and `loginWithGoogle` flags
 - [Route Protection Guide][ref-doc-guide-route-protection]: where the social guard sits in a route's stack
 - [Installation][ref-doc-installation]: the local `.env` file
 
 ## Prerequisites
 
-- A running local API with a seeded database. The seed enables the `loginWithGoogle` and `loginWithApple` flags, each with `signUpAllowed` set to `true` ([Installation][ref-doc-installation]).
-- A Google Cloud project for Google, and an Apple Developer account for Apple.
-- A client that can request an ID token from the provider and pass a nonce to the provider's sign-in request.
+- A running local API with a seeded database. The seed enables the `loginWithGithub` and `loginWithGoogle` flags, each with `signUpAllowed` set to `true` ([Installation][ref-doc-installation]).
+- A GitHub account that can register an OAuth app, and a Google Cloud project for Google.
+- A client that redirects the browser to the provider, receives the redirect at its own URL, and can compute a PKCE S256 challenge. The API serves no callback route.
 - The default API key of the local seed, sent as `<key>:<secret>` ([Seeded rows][ref-doc-reference-database-apikey]).
 
 ## Steps
 
-1. For Google, create an OAuth 2.0 web client ID in the [Google Cloud Console][ref-google-console] and put it in `AUTH_SOCIAL_GOOGLE_CLIENT_ID`. The API verifies each ID token with the audience set to this id. An Android client passes the web client id as `setServerClientId` ([Credential Manager][ref-google-android]) and an iOS client as `serverClientID` ([Google Sign-In SDK][ref-google-ios]), so the token's `aud` is the web client id. A token minted with another client id as its audience answers `AuthSocialGoogleInvalidException` (401, `50803`). A web client on Google Identity Services registers `http://localhost` and `http://localhost:<port>` as authorized JavaScript origins for local development ([Get your Google API client ID][ref-google-web]).
-2. For Apple, list every identifier your clients sign in with in `AUTH_SOCIAL_APPLE_CLIENT_IDS`. A native iOS app's token carries the app's bundle id as `aud`, and the app needs the Sign in with Apple capability and no domain or return URL ([Configuring your environment][ref-apple-native]). A web client uses a Services ID, listed beside the bundle id, and registers a domain and an absolute HTTPS return URL ([Configure Sign in with Apple for the web][ref-apple-web]). For local web testing, register the domain of an HTTPS tunnel to the local client, because Apple takes no `localhost` or plain-`http` return URL. The API accepts a token minted for any identifier you list.
-3. Set the ids in `.env`. Leave a variable empty to keep that provider off:
+1. For GitHub, register an OAuth app in the [GitHub developer settings][ref-github-apps] with the client's callback URL as its authorization callback URL. Copy the client id and generate a client secret.
+2. For Google, create an OAuth 2.0 client of the type Web application in the [Google Cloud Console][ref-google-console], and add the client's callback URL as an authorized redirect URI. A mobile client uses this Web client too: it opens the provider in a browser tab and receives an https redirect ([Web server apps][ref-google-web]). Copy the client id and the client secret.
+3. Set the keys in `.env`. Each provider needs its client id and its client secret together, and leaving both empty keeps that provider off. A partial pair fails the boot:
 
     ```env
+    AUTH_SOCIAL_GITHUB_CLIENT_ID=<githubClientId>
+    AUTH_SOCIAL_GITHUB_CLIENT_SECRET=<githubClientSecret>
     AUTH_SOCIAL_GOOGLE_CLIENT_ID=<googleClientId>
-    AUTH_SOCIAL_APPLE_CLIENT_IDS=<commaSeparatedAppleClientIds>
+    AUTH_SOCIAL_GOOGLE_CLIENT_SECRET=<googleClientSecret>
     ```
 
 4. Restart the API, because configuration is read at boot.
@@ -50,28 +52,33 @@ This guide shows how to turn Google and Apple sign-in on locally and call the lo
       -H 'x-api-key: <key>:<secret>'
     ```
 
-6. Pass the plain `nonce` to the provider's sign-in request, so the ID token carries it in its `nonce` claim. The API hashes the token's `nonce` claim and matches it against its stored hash, so a client that hashes the nonce first (as Firebase's Apple samples do) answers `AuthSocialNonceInvalidException`. Each login spends one nonce, so ask for a fresh one per attempt.
-7. Send the ID token as the bearer of the login route, with the device and the client kind in the body. Every call sends `username`, `countryId`, `cookies`, and `marketing`, plus optionally `name` and `inviteToken`; a sign-in to an existing account ignores them. `from` is `website` or `mobile`, and `device.platform` is `ios`, `android`, or `web`. Use `POST /api/v1/public/user/login/social/apple` for Apple:
+6. Draw a random PKCE `code_verifier` of 43 to 128 characters from `A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, and `~`, and compute its S256 `code_challenge`. Keep the verifier at the client.
+7. Redirect the browser to the provider's authorize page. The nonce travels in a different parameter for each provider:
+    - GitHub: `https://github.com/login/oauth/authorize` with `client_id`, `redirect_uri`, `scope=user:email`, `state=<nonce>`, `code_challenge`, and `code_challenge_method=S256` ([Authorizing OAuth apps][ref-github-authorize]).
+    - Google: `https://accounts.google.com/o/oauth2/v2/auth` with `client_id`, `redirect_uri`, `response_type=code`, `scope=openid email`, `access_type=offline`, `nonce=<nonce>`, `state=<state>`, `code_challenge`, and `code_challenge_method=S256`. Google's `state` is a random value the client draws and keeps.
+8. On the redirect to the client, read the `code`. Check that the returned `state` equals the one the client sent: for GitHub that value is the nonce, for Google the random value from step 7. The API never reads `state`. A code is short-lived and works once.
+9. Post the code to the provider's login route, with the device and the client kind in the body. Every call requires `code`, `redirectUri`, `codeVerifier`, `nonce`, `from`, `device`, `username`, `countryId`, `cookies`, and `marketing`, and accepts the optional `name` and `inviteToken`. The sign-up fields are required on every call and are used only when the call creates the account. `redirectUri` is the one the authorize request carried. `from` is `website` or `mobile`, and `device.platform` is `ios`, `android`, or `web`. Use `POST /api/v1/public/user/login/social/github` for GitHub:
 
     ```bash
     curl -s -X POST http://localhost:3000/api/v1/public/user/login/social/google \
       -H 'x-api-key: <key>:<secret>' \
-      -H 'authorization: Bearer <idToken>' \
       -H 'content-type: application/json' \
-      -d '{ "from": "website", "device": { "fingerprint": "<32 to 128 characters>", "platform": "web" }, "username": "jane-doe", "countryId": "<countryId>", "cookies": false, "marketing": false }'
+      -d '{ "code": "<code>", "redirectUri": "<redirectUri>", "codeVerifier": "<codeVerifier>", "nonce": "<nonce>", "from": "website", "device": { "fingerprint": "<32 to 128 characters>", "platform": "web" }, "username": "jane-doe", "countryId": "<countryId>", "cookies": false, "marketing": false }'
     ```
 
     `countryId` is an `id` from `GET /api/v1/public/country/list`; the seed writes Indonesia ([Seeded rows][ref-doc-reference-database-country]).
 
-8. To refuse new accounts and allow sign-in only for existing ones, act as an admin: read the flag id from `GET /api/v1/admin/feature-flag/list`, then send `PUT /api/v1/admin/feature-flag/update/<featureFlagId>/metadata` with every metadata key the flag holds and `signUpAllowed: false` (the key set is fixed). The change applies once the cache invalidation job runs. A sign-in with no matching account then answers `UserNotFoundException` (404, `51000`).
+10. To refuse new accounts and allow sign-in only for existing ones, act as an admin: read the flag id from `GET /api/v1/admin/feature-flag/list`, then send `PUT /api/v1/admin/feature-flag/update/<featureFlagId>/metadata` with every metadata key the flag holds and `signUpAllowed: false` (the key set is fixed). The change applies once the cache invalidation job runs. A sign-in with no matching account then answers `UserNotFoundException` (404, `51000`).
 
 ## Check the result
 
 1. The answer of a first sign-in carries `isMfaRequired: false` and `tokens`. A user with an MFA factor gets `isMfaRequired: true` and a challenge instead ([MFA][ref-doc-concept-mfa-challenge]).
-2. Send the same ID token again. It answers `AuthSocialNonceInvalidException` (401, `50812`), because the first request spent the nonce.
-3. Leave the provider's variable empty, restart, and call its route. It answers 501: `AuthSocialGoogleNotConfiguredException` (`50806`) or `AuthSocialAppleNotConfiguredException` (`50807`).
-4. Send a token minted for another client id. It answers `AuthSocialGoogleInvalidException` (`50803`) or `AuthSocialAppleInvalidException` (`50805`), both 401.
-5. As an admin, send `PATCH /api/v1/admin/feature-flag/update/<featureFlagId>/status` with `isEnable: false`; it applies once the cache invalidation job runs. The route then answers `FeatureFlagDisabledException` (404, `50601`) before it reads the token.
+2. As that user, send `GET /api/v1/shared/user/social/list` with the access token. It lists the linked provider with its `createdAt` and `updatedAt` and never a token.
+3. Post the same code again. The provider refuses it and the route answers `AuthSocialGithubInvalidException` (`50811`) or `AuthSocialGoogleInvalidException` (`50803`), both 401. Post a fresh code with the nonce already spent and the route answers `AuthSocialNonceInvalidException` (401, `50809`).
+4. Omit `codeVerifier` or send one shorter than 43 characters. The route answers `AuthSocialGithubRequiredException` (`50810`) or `AuthSocialGoogleRequiredException` (`50802`), both 401, before any provider call.
+5. Leave both keys of a provider empty, restart, and call its route. It answers 501: `AuthSocialGithubNotConfiguredException` (`50812`) or `AuthSocialGoogleNotConfiguredException` (`50804`).
+6. Sign in with a GitHub account whose primary email is unverified. The route answers `AuthSocialGithubEmailUnverifiedException` (401, `50813`).
+7. As an admin, send `PATCH /api/v1/admin/feature-flag/update/<featureFlagId>/status` with `isEnable: false`; it applies once the cache invalidation job runs. The route then answers `FeatureFlagDisabledException` (404, `50601`) before it reads the body.
 
 ## Related tasks
 
@@ -80,12 +87,10 @@ This guide shows how to turn Google and Apple sign-in on locally and call the lo
 
 <!-- REFERENCES -->
 
+[ref-github-apps]: https://github.com/settings/developers
+[ref-github-authorize]: https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
 [ref-google-console]: https://console.cloud.google.com/
-[ref-google-android]: https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation
-[ref-google-ios]: https://developers.google.com/identity/sign-in/ios/reference/Classes/GIDConfiguration
-[ref-google-web]: https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid
-[ref-apple-native]: https://developer.apple.com/tutorials/data/documentation/signinwithapple/configuring-your-environment-for-sign-in-with-apple.md
-[ref-apple-web]: https://developer.apple.com/help/account/configure-app-capabilities/configure-sign-in-with-apple-for-the-web
+[ref-google-web]: https://developers.google.com/identity/protocols/oauth2/web-server
 [ref-doc-concept-authentication]: ../concepts/authentication.md#social-sign-in-and-its-nonce
 [ref-doc-concept-dependencies]: ../concepts/dependencies.md#optional-adapters
 [ref-doc-concept-mfa-challenge]: ../concepts/mfa.md#challenge-at-login

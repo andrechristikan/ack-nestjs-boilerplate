@@ -8,6 +8,7 @@ import { QueueBase } from '@common/queue/bases/queue.base';
 import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type {
+    EnumUserSocialProvider,
     EnumUserStatus,
     UserPhoto,
 } from '@generated/prisma-client/client';
@@ -18,6 +19,7 @@ import type {
     IUserExportByAdminEffect,
     IUserImport,
     IUserImportByAdminEffect,
+    IUserRevokeSocialTokenEffect,
 } from '@modules/user/interfaces/user.interface';
 
 @Injectable()
@@ -88,6 +90,21 @@ export class UserQueue extends QueueBase {
             name: EnumUserProcess.exportByAdmin,
             data: { status, roleId, countryId, activityLog, exported: null },
             priority: EnumQueuePriority.medium,
+            idempotencyKey: null,
+        };
+    }
+
+    revokeSocialTokenEffect(
+        userId: string,
+        provider: EnumUserSocialProvider,
+        tokenClientId: string,
+        encryptedToken: string
+    ): IUserRevokeSocialTokenEffect {
+        return {
+            queue: EnumUserQueue.user,
+            name: EnumUserProcess.revokeSocialToken,
+            data: { userId, provider, tokenClientId, encryptedToken },
+            priority: EnumQueuePriority.low,
             idempotencyKey: null,
         };
     }

@@ -7,16 +7,18 @@ import type { HealthIndicatorResult } from '@nestjs/terminus';
 @Injectable()
 export class HealthGoogleIndicator {
     private readonly clientId: string | null;
+    private readonly clientSecret: string | null;
 
     constructor(
         private readonly configService: ConfigService,
         private readonly healthIndicatorService: HealthIndicatorService
     ) {
-        const clientId = this.configService.get<string | null>(
+        this.clientId = this.configService.get<string | null>(
             'auth.social.google.clientId'
-        );
-
-        this.clientId = clientId ?? null;
+        )!;
+        this.clientSecret = this.configService.get<string | null>(
+            'auth.social.google.clientSecret'
+        )!;
     }
 
     async isHealthy(
@@ -24,7 +26,7 @@ export class HealthGoogleIndicator {
     ): Promise<HealthIndicatorResult> {
         const indicator = this.healthIndicatorService.check(key);
 
-        if (!this.clientId) {
+        if (this.clientId === null || this.clientSecret === null) {
             return indicator.down('Google is not configured');
         }
 

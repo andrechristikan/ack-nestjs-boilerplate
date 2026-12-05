@@ -9,7 +9,7 @@ import type {
     HealthCheckResult,
     HealthIndicatorResult,
 } from '@nestjs/terminus';
-import { HealthAppleIndicator } from '@modules/health/indicators/health.apple.indicator';
+import { HealthGithubIndicator } from '@modules/health/indicators/health.github.indicator';
 import { HealthAwsS3BucketIndicator } from '@modules/health/indicators/health.aws-s3-bucket.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
 import { HealthDatabaseIndicator } from '@modules/health/indicators/health.database.indicator';
@@ -41,8 +41,8 @@ describe('HealthService', () => {
         mock<HealthFirebaseIndicator>();
     const googleIndicator: MockProxy<HealthGoogleIndicator> =
         mock<HealthGoogleIndicator>();
-    const appleIndicator: MockProxy<HealthAppleIndicator> =
-        mock<HealthAppleIndicator>();
+    const githubIndicator: MockProxy<HealthGithubIndicator> =
+        mock<HealthGithubIndicator>();
     const jwksIndicator: MockProxy<HealthJwksIndicator> =
         mock<HealthJwksIndicator>();
     const queueIndicator: MockProxy<HealthQueueIndicator> =
@@ -80,7 +80,7 @@ describe('HealthService', () => {
                     useValue: firebaseIndicator,
                 },
                 { provide: HealthGoogleIndicator, useValue: googleIndicator },
-                { provide: HealthAppleIndicator, useValue: appleIndicator },
+                { provide: HealthGithubIndicator, useValue: githubIndicator },
                 { provide: HealthJwksIndicator, useValue: jwksIndicator },
                 { provide: HealthQueueIndicator, useValue: queueIndicator },
             ],
@@ -169,7 +169,7 @@ describe('HealthService', () => {
     });
 
     describe('checkThirdParty', () => {
-        it('checks the sentry, firebase, google, apple, and jwks indicators', async () => {
+        it('checks the sentry, firebase, google, github, and jwks indicators', async () => {
             let checks: Array<() => Promise<HealthIndicatorResult>> = [];
             health.check.mockImplementation(async passedChecks => {
                 checks = passedChecks as Array<
@@ -187,8 +187,8 @@ describe('HealthService', () => {
             googleIndicator.isHealthy.mockResolvedValue({
                 google: { status: 'up' },
             });
-            appleIndicator.isHealthy.mockResolvedValue({
-                apple: { status: 'up' },
+            githubIndicator.isHealthy.mockResolvedValue({
+                github: { status: 'up' },
             });
             jwksIndicator.isHealthyAccessToken.mockResolvedValue({
                 jwksAccessToken: { status: 'up' },
@@ -214,7 +214,7 @@ describe('HealthService', () => {
             expect(googleIndicator.isHealthy).toHaveBeenCalledWith('google');
 
             await checks[3]!();
-            expect(appleIndicator.isHealthy).toHaveBeenCalledWith('apple');
+            expect(githubIndicator.isHealthy).toHaveBeenCalledWith('github');
 
             await checks[4]!();
             expect(jwksIndicator.isHealthyAccessToken).toHaveBeenCalledWith(

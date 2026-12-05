@@ -36,6 +36,12 @@ Rule: `effects.md`; `eslint.md`, Boundaries.
 - A lint list of queue class names: every new kit queue edits it.
 - The reviewer alone: a breach waits for a review instead of failing the lint.
 
+### A provider token revoke is an outbox side effect
+
+Rule: `effects.md`.
+
+- A direct call in the self-delete job: it either blocks the deletion during a provider outage or loses the revoke.
+
 ### The workspace delete route queues the `softDelete` job
 
 Rule: `use-case.md`, Jobs.

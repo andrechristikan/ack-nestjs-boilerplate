@@ -154,8 +154,18 @@ const AuthRows: IEnvKeyRow[] = [
         derivedPaths: [],
     },
     {
-        key: 'AUTH_SOCIAL_APPLE_CLIENT_IDS',
-        alternateValue: 'other-apple',
+        key: 'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET',
+        alternateValue: 'other-google-secret',
+        derivedPaths: [],
+    },
+    {
+        key: 'AUTH_SOCIAL_GITHUB_CLIENT_ID',
+        alternateValue: 'other-github',
+        derivedPaths: [],
+    },
+    {
+        key: 'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
+        alternateValue: 'other-github-secret',
         derivedPaths: [],
     },
 ];
@@ -295,15 +305,43 @@ describe('config factories', () => {
     });
 
     describe('auth', () => {
-        it('splits the Apple client id list, trimmed and without blanks', () => {
-            vi.stubEnv('AUTH_SOCIAL_APPLE_CLIENT_IDS', 'a, b');
+        it('reads the GitHub keys, null when blank, and bounds a provider call at 10 seconds', () => {
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_CLIENT_ID', 'github-id');
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_CLIENT_SECRET', 'github-secret');
             const config = AuthConfig();
-            vi.stubEnv('AUTH_SOCIAL_APPLE_CLIENT_IDS', '');
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_CLIENT_ID', '');
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_CLIENT_SECRET', '');
             const blankConfig = AuthConfig();
             vi.unstubAllEnvs();
 
-            expect(config.social.apple.clientIds).toEqual(['a', 'b']);
-            expect(blankConfig.social.apple.clientIds).toEqual([]);
+            expect(config.social.github).toEqual({
+                clientId: 'github-id',
+                clientSecret: 'github-secret',
+            });
+            expect(blankConfig.social.github).toEqual({
+                clientId: null,
+                clientSecret: null,
+            });
+            expect(config.social.timeoutInMs).toBe(10000);
+        });
+
+        it('reads the Google keys, null when blank', () => {
+            vi.stubEnv('AUTH_SOCIAL_GOOGLE_CLIENT_ID', 'google-id');
+            vi.stubEnv('AUTH_SOCIAL_GOOGLE_CLIENT_SECRET', 'google-secret');
+            const config = AuthConfig();
+            vi.stubEnv('AUTH_SOCIAL_GOOGLE_CLIENT_ID', '');
+            vi.stubEnv('AUTH_SOCIAL_GOOGLE_CLIENT_SECRET', '');
+            const blankConfig = AuthConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.social.google).toEqual({
+                clientId: 'google-id',
+                clientSecret: 'google-secret',
+            });
+            expect(blankConfig.social.google).toEqual({
+                clientId: null,
+                clientSecret: null,
+            });
         });
 
         it('holds both token lifetimes as config values', () => {

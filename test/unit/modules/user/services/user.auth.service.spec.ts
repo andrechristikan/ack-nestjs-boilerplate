@@ -507,7 +507,7 @@ describe('UserAuthService', () => {
                     type: null,
                 },
                 cpu: null,
-                device: { type: 'mobile', vendor: 'Apple', model: 'iPhone' },
+                device: { type: 'mobile', vendor: 'Samsung', model: 'Galaxy' },
                 engine: null,
                 os: { name: 'iOS', version: '17.5' },
             },
@@ -697,7 +697,7 @@ describe('UserAuthService', () => {
                     device: 'Linux Desktop',
                     city: 'Unknown Location',
                     browser: 'Chrome 126.0',
-                    deviceDetail: 'Apple iPhone (mobile)',
+                    deviceDetail: 'Samsung Galaxy (mobile)',
                     os: 'iOS 17.5',
                     ipAddress: '127.0.0.1',
                 }
@@ -962,8 +962,8 @@ describe('UserAuthService', () => {
 
         it.each([
             [
-                EnumUserLoginWith.socialApple,
-                EnumActivityLogAction.userLoggedInWithApple,
+                EnumUserLoginWith.socialGithub,
+                EnumActivityLogAction.userLoggedInWithGithub,
             ],
             [
                 EnumUserLoginWith.socialGoogle,
@@ -975,10 +975,6 @@ describe('UserAuthService', () => {
             ],
             [
                 EnumUserLoginWith.credential,
-                EnumActivityLogAction.userLoggedInWithCredential,
-            ],
-            [
-                'unknown' as EnumUserLoginWith,
                 EnumActivityLogAction.userLoggedInWithCredential,
             ],
         ])(

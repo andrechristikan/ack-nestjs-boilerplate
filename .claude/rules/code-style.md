@@ -21,7 +21,7 @@ A lint rule that cannot hold everywhere is the owner's to remove, for every file
 
 ## Composed strings
 
-A config string with placeholders is a `{token}` pattern (`naming.md`): one token is `String.prototype.replace` with a function replacement whenever the value is not a literal in the same file (the string form expands `$&` and `$1`); two or more tokens go through one pass of `HelperStringService.fillPattern` (`helper.string.service.ts`). Under `test/`, a value composed inside one method is a template literal.
+A config string with placeholders is a `{token}` pattern (`naming.md`): one token is `String.prototype.replace` with a function replacement whenever the value is not a literal in the same file (the string form expands `$&` and `$1`); two or more tokens go through one pass of `HelperStringService.fillPattern` (`helper.string.service.ts`).
 
 ## Functions and parameters
 
@@ -35,9 +35,8 @@ Contexts run in the `http.md` order.
 
 ## Literal strings
 
-- Project-declared strings: `enum.md`, Literal unions.
-- A literal a third-party contract defines keeps that contract's type: BullMQ `backoff.type: 'exponential'` and the `'failed'` worker event, redis `'PX'`, `'XX'`, `'OK'`, Prisma log levels, `PromiseSettledResult.status`. So does the key list of a utility type under `interfaces/` (`Pick<ApiKey, 'id' | 'name'>`).
-- A log context line is a literal English sentence (`this.logger.error(error, 'Queue job failed')`, `injectable.md`, Logger). Queue text that leaves through `IQueueResponse`, `QueueException`, or a side-effect description is i18n (`queue.md`, Messages).
+- A string literal the code compares, switches on, sends out (a header, media type, URL, provider error code), or writes twice anywhere in `src/` is a constant or enum member, a third-party value included: typed by its contract, in the owning `<module>.constant.ts` or the kit sub-tree wrapping the dependency.
+- Stays literal: a `typeof` comparison; `''`; a `src/configs/` boolean read's `'true'` (`config.md`); a one-character delimiter; a library's typed argument never compared (a `Buffer` encoding, Prisma's sort or `mode`); a sentence a person reads (a log line, `injectable.md`, Logger; a health `down` reason; an `Error` message); an i18n key; a `ConfigService.get` path; `.meta()` text; a type's key list; `test/`.
 - A regex holds the allowed characters and format, never the length of the whole value: that length is `.min()`, `.max()`, or `.length()` on the schema, or a `length` comparison against a constant where no schema reads the value (`RequestIdMaxLength`). A quantifier on part of a value (an email TLD, an ARN account id) is format.
 
 ## Collections

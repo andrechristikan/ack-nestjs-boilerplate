@@ -58,7 +58,9 @@ export const AppEnvSchema = z
         MFA_PASSKEY_ORIGINS: z.string().min(1),
 
         AUTH_SOCIAL_GOOGLE_CLIENT_ID: RequestOptionalEnvStringSchema,
-        AUTH_SOCIAL_APPLE_CLIENT_IDS: RequestOptionalEnvStringSchema,
+        AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: RequestOptionalEnvStringSchema,
+        AUTH_SOCIAL_GITHUB_CLIENT_ID: RequestOptionalEnvStringSchema,
+        AUTH_SOCIAL_GITHUB_CLIENT_SECRET: RequestOptionalEnvStringSchema,
 
         AWS_S3_ACCESS_KEY_ID: z.string().min(1),
         AWS_S3_SECRET_ACCESS_KEY: z.string().min(1),
@@ -119,6 +121,26 @@ export const AppEnvSchema = z
                 'FIREBASE_PRIVATE_KEY',
             ],
             'a Firebase key is set'
+        );
+
+        requireAll(
+            env.AUTH_SOCIAL_GITHUB_CLIENT_ID !== null ||
+                env.AUTH_SOCIAL_GITHUB_CLIENT_SECRET !== null,
+            [
+                'AUTH_SOCIAL_GITHUB_CLIENT_ID',
+                'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
+            ],
+            'a GitHub sign-in key is set'
+        );
+
+        requireAll(
+            env.AUTH_SOCIAL_GOOGLE_CLIENT_ID !== null ||
+                env.AUTH_SOCIAL_GOOGLE_CLIENT_SECRET !== null,
+            [
+                'AUTH_SOCIAL_GOOGLE_CLIENT_ID',
+                'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET',
+            ],
+            'a Google sign-in key is set'
         );
 
         if (

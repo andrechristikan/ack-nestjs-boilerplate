@@ -75,7 +75,7 @@ Each part of a route has one source.
 - The errors every request can raise come from `@Doc`, and the errors of one flow come from `DocErrors` through the `errors` option of `@Doc`.
 
 - A hand-written schema object beside a zod schema is a mirror that drifts, so the schema is the only source of a field.
-- The security schemes are `accessToken`, `refreshToken`, `google`, `apple`, and `xApiKey`. Each name is a module constant shared by the decorator and `src/swagger.ts`, and the API key scheme reads the `x-api-key` header.
+- The security schemes are `accessToken`, `refreshToken`, and `xApiKey`. Each name is a module constant shared by the decorator and `src/swagger.ts`, and the API key scheme reads the `x-api-key` header.
 - `@ResponsePagination` publishes no query parameters. The list schema on `@Query` does.
 
 ## Error kits

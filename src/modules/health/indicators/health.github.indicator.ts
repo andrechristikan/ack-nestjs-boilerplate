@@ -5,15 +5,19 @@ import { HealthIndicatorService } from '@nestjs/terminus';
 import type { HealthIndicatorResult } from '@nestjs/terminus';
 
 @Injectable()
-export class HealthAppleIndicator {
-    private readonly clientIds: string[];
+export class HealthGithubIndicator {
+    private readonly clientId: string | null;
+    private readonly clientSecret: string | null;
 
     constructor(
         private readonly configService: ConfigService,
         private readonly healthIndicatorService: HealthIndicatorService
     ) {
-        this.clientIds = this.configService.get<string[]>(
-            'auth.social.apple.clientIds'
+        this.clientId = this.configService.get<string | null>(
+            'auth.social.github.clientId'
+        )!;
+        this.clientSecret = this.configService.get<string | null>(
+            'auth.social.github.clientSecret'
         )!;
     }
 
@@ -22,8 +26,8 @@ export class HealthAppleIndicator {
     ): Promise<HealthIndicatorResult> {
         const indicator = this.healthIndicatorService.check(key);
 
-        if (this.clientIds.length === 0) {
-            return indicator.down('Apple is not configured');
+        if (this.clientId === null || this.clientSecret === null) {
+            return indicator.down('GitHub is not configured');
         }
 
         return indicator.up();

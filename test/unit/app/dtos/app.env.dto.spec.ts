@@ -139,7 +139,9 @@ describe('AppEnvSchema', () => {
 
                 APP_HTTP_TRUSTED_PROXIES: null,
                 AUTH_SOCIAL_GOOGLE_CLIENT_ID: null,
-                AUTH_SOCIAL_APPLE_CLIENT_IDS: null,
+                AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: null,
+                AUTH_SOCIAL_GITHUB_CLIENT_ID: null,
+                AUTH_SOCIAL_GITHUB_CLIENT_SECRET: null,
                 AWS_S3_ENDPOINT: null,
                 AWS_S3_PUBLIC_CDN_URL: null,
                 AWS_S3_PRIVATE_CDN_URL: null,
@@ -479,7 +481,9 @@ describe('AppEnvSchema', () => {
         const thirdPartyKeys = [
             'APP_HTTP_TRUSTED_PROXIES',
             'AUTH_SOCIAL_GOOGLE_CLIENT_ID',
-            'AUTH_SOCIAL_APPLE_CLIENT_IDS',
+            'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET',
+            'AUTH_SOCIAL_GITHUB_CLIENT_ID',
+            'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
             'AWS_S3_ENDPOINT',
             'AWS_S3_PUBLIC_CDN_URL',
             'AWS_S3_PRIVATE_CDN_URL',
@@ -572,17 +576,13 @@ describe('AppEnvSchema', () => {
             ]);
         });
 
-        it('strips the removed EMAIL_ADMIN and Google client secret', () => {
+        it('strips the removed EMAIL_ADMIN', () => {
             const result = AppEnvSchema.parse({
                 ...validEnv,
                 EMAIL_ADMIN: 'admin@mail.com',
-                AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: 'secret',
             });
 
             expect(result).not.toHaveProperty('EMAIL_ADMIN');
-            expect(result).not.toHaveProperty(
-                'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET'
-            );
         });
     });
 
@@ -784,33 +784,120 @@ describe('AppEnvSchema', () => {
     });
 
     describe('social sign-in', () => {
-        it('accepts a Google client id alone', () => {
+        it('accepts a Google client id with its secret', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
                 AUTH_SOCIAL_GOOGLE_CLIENT_ID: 'google-client-id',
+                AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: 'google-client-secret',
             });
 
             expect(result.success).toBe(true);
         });
 
-        it('accepts an Apple client id list', () => {
+        it('requires the Google client secret once the client id is set', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
-                AUTH_SOCIAL_APPLE_CLIENT_IDS: 'apple-client-id, apple-sign-in',
+                AUTH_SOCIAL_GOOGLE_CLIENT_ID: 'google-client-id',
+                AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: null,
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['AUTH_SOCIAL_GOOGLE_CLIENT_SECRET'],
+                    code: 'custom',
+                    message:
+                        'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET is required when a Google sign-in key is set',
+                }),
+            ]);
+        });
+
+        it('requires the Google client id once the client secret is set', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AUTH_SOCIAL_GOOGLE_CLIENT_ID: null,
+                AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: 'google-client-secret',
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['AUTH_SOCIAL_GOOGLE_CLIENT_ID'],
+                    code: 'custom',
+                    message:
+                        'AUTH_SOCIAL_GOOGLE_CLIENT_ID is required when a Google sign-in key is set',
+                }),
+            ]);
+        });
+
+        it('does not trigger on empty Google keys', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AUTH_SOCIAL_GOOGLE_CLIENT_ID: '',
+                AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: '',
             });
 
             expect(result.success).toBe(true);
         });
 
-        it('parses the Google id and the Apple list to null when blank', () => {
+        it('accepts a GitHub client id with its secret', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AUTH_SOCIAL_GITHUB_CLIENT_ID: 'github-client-id',
+                AUTH_SOCIAL_GITHUB_CLIENT_SECRET: 'github-client-secret',
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        it('requires the GitHub client secret once the client id is set', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AUTH_SOCIAL_GITHUB_CLIENT_ID: 'github-client-id',
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['AUTH_SOCIAL_GITHUB_CLIENT_SECRET'],
+                    code: 'custom',
+                    message:
+                        'AUTH_SOCIAL_GITHUB_CLIENT_SECRET is required when a GitHub sign-in key is set',
+                }),
+            ]);
+        });
+
+        it('requires the GitHub client id once the client secret is set', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AUTH_SOCIAL_GITHUB_CLIENT_SECRET: 'github-client-secret',
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['AUTH_SOCIAL_GITHUB_CLIENT_ID'],
+                    code: 'custom',
+                    message:
+                        'AUTH_SOCIAL_GITHUB_CLIENT_ID is required when a GitHub sign-in key is set',
+                }),
+            ]);
+        });
+
+        it('does not trigger on empty GitHub keys', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AUTH_SOCIAL_GITHUB_CLIENT_ID: '',
+                AUTH_SOCIAL_GITHUB_CLIENT_SECRET: '',
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        it('parses the Google id to null when blank', () => {
             const result = AppEnvSchema.parse({
                 ...validEnv,
                 AUTH_SOCIAL_GOOGLE_CLIENT_ID: '',
-                AUTH_SOCIAL_APPLE_CLIENT_IDS: '',
+                AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: '',
             });
 
             expect(result.AUTH_SOCIAL_GOOGLE_CLIENT_ID).toBeNull();
-            expect(result.AUTH_SOCIAL_APPLE_CLIENT_IDS).toBeNull();
         });
     });
 

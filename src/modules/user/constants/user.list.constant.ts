@@ -1,7 +1,10 @@
 import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import type { IPaginationOrderByPresets } from '@common/pagination/interfaces/pagination.interface';
 import { EnumUserStatus, Prisma } from '@generated/prisma-client/client';
-import { EnumUserOrderBy } from '@modules/user/enums/user.enum';
+import {
+    EnumUserOrderBy,
+    EnumUserSocialCursorOrderBy,
+} from '@modules/user/enums/user.enum';
 
 /** @public */
 export const UserDefaultAvailableSearch = [
@@ -31,3 +34,20 @@ export const UserOrderBy = {
 
 /** @public */
 export const UserDefaultStatus = Object.values(EnumUserStatus);
+
+/** @public */
+export const UserSocialCursorOrderBy = {
+    [EnumUserSocialCursorOrderBy.latest]: [
+        {
+            [Prisma.UserSocialScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.UserSocialScalarFieldEnum,
+    EnumUserSocialCursorOrderBy
+>;
+
+/** @public */
+export const UserSocialSharedListCursorScope =
+    'UserSocialSharedListCursorScope';

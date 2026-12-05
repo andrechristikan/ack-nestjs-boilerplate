@@ -127,7 +127,7 @@ Lowest first:
 The platform has four domain groups. A module belongs to one.
 
 - Identity and auth:
-    - `auth`: JWT access and refresh tokens, JWKS, and the social providers.
+    - `auth`: JWT access and refresh tokens, JWKS, and the GitHub and Google sign-in adapters.
     - `user`: accounts, sign-in, sign-up, and profile.
     - `session`: sessions and their invalidation.
     - `device`: the devices users sign in from.

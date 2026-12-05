@@ -11,7 +11,7 @@ They bind every flow and outrank the smaller diff. The rule named states each in
 - Independent operations run together under `Promise.all` or `Promise.allSettled`: the fail-fast checks before a transaction, each its own `assert*` or `get*` method, and the statements on one `tx` that use no other's result. Awaited alone: a statement whose failure is the answer, a credential proof, and a cheap check before the expensive or external work it guards. One `Promise.all` holds reads only or writes only, and a write follows its checks; a method whose only read on `tx` serves its own write is a write, and one that reads another subject to build its write joins none (`concurrency.md`).
 - Validation fails fast, before the transaction opens, and the write still carries its guard; each failure is a typed exception with its own status code and message (`transaction.md`, `exception-class.md`).
 - A side effect, a notification and an email included, is an outbox row written in the transaction of the action that causes it. Every async process a write causes runs through the outbox, a scheduler being the one job with no row, and the enqueue comes last, after the commit, through the owning module's queue class (`effects.md`).
-- A job is one flow in its processor use case: it calls each module's service itself and queues no job to finish its own work. No flow, request or job, leaves part of its writes to a queued job; what it queues is a side effect, added side by side: a notification, an activity entry, a cache purge or invalidation, an S3 object delete. An action that pages an unbounded collection is a job its route queues (`use-case.md`, `effects.md`).
+- A job is one flow in its processor use case: it calls each module's service itself and queues no job to finish its own work. No flow, request or job, leaves part of its writes to a queued job; what it queues is a side effect, added side by side, one of a closed list. An action that pages an unbounded collection is a job its route queues (`use-case.md`, `effects.md`).
 - A notification snapshot is read before the transaction opens (`notify.md`).
 - A controller and a feature processor call a use case only, a kit processor its kit service; a use case calls any module's services (`layering.md`, Roles).
 - A module is a domain: its service injects no service or util of another module on its level, a feature util serves its own module and use cases, a level imports downward only, a queue class aside, and no import cycle exists (`layering.md`, Levels; `eslint.md`, Boundaries; `cross-module.md`).
@@ -21,6 +21,7 @@ They bind every flow and outrank the smaller diff. The rule named states each in
 - Every instance is interchangeable: no state another instance needs lives in process memory or on local disk; shared state is in MongoDB or Redis, and a recurring job is a BullMQ job scheduler (`queue.md`, Enqueuing).
 - A row a guard loaded is taken from its context, whole, and never read again: its guard read it on this request, so it is fresh (`guards.md`, Contexts).
 - A status-code block never holds a gap (`exception-class.md`).
+- A string literal the code compares, switches on, sends out, or writes twice is a named constant or an enum member, a third-party value included (`code-style.md`, Literal strings).
 - Behavior is built test-first (Checks).
 - The code follows the rule (Boilerplate stance).
 
@@ -66,5 +67,4 @@ Follow `.claude/skills/ponytail/SKILL.md`. The level is `full` unless a skill or
 
 ## Enforcement
 
-- `bash .claude/hooks/rules.sh` prints this rule for every path, so a dispatch's `Rules to read:`, pasted from that output, carries it.
 - `reviewer` reports a breach as a finding: a hard rule broken, a line that traces to nothing, a speculative abstraction or option, error handling for an excluded case, code or a spec for a case normal use does not reach, a check not run.

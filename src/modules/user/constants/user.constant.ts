@@ -15,6 +15,24 @@ export const UserGuardIsVerifiedMetaKey = 'UserGuardIsVerifiedMetaKey';
 export const UserImportEncryptionPurpose = 'user.import';
 
 /** @public */
+export const UserSocialTokenEncryptionPurpose = 'user.social.token';
+
+/** @public */
+export const UserSocialTokenSelect = {
+    provider: true,
+    encryptedToken: true,
+    tokenClientId: true,
+} satisfies Prisma.UserSocialSelect;
+
+/** @public */
+export const UserSocialListSelect = {
+    id: true,
+    provider: true,
+    createdAt: true,
+    updatedAt: true,
+} satisfies Prisma.UserSocialSelect;
+
+/** @public */
 export const UserUsernameRegex = /^[a-zA-Z0-9-_]+$/;
 
 /** @public */
@@ -154,7 +172,7 @@ export const UserAdminNearLockoutSelect = {
 export const UserLoginAnalyticActions: EnumActivityLogAction[] = [
     EnumActivityLogAction.userLoggedInWithCredential,
     EnumActivityLogAction.userLoggedInWithGoogle,
-    EnumActivityLogAction.userLoggedInWithApple,
+    EnumActivityLogAction.userLoggedInWithGithub,
     EnumActivityLogAction.userLoggedInWithPasskey,
 ];
 

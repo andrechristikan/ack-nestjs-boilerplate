@@ -12,15 +12,17 @@ import {
     ApiKeyProtected,
 } from '@modules/api-key/decorators/api-key.decorator';
 import {
-    AuthSocialAppleProtected,
     AuthSocialContext,
+    AuthSocialGithubProtected,
     AuthSocialGoogleProtected,
 } from '@modules/auth/decorators/auth.social.decorator';
 import { AuthTokenResponseSchema } from '@modules/auth/dtos/response/auth.token.response.dto';
 import { FeatureFlagProtected } from '@modules/feature-flag/decorators/feature-flag.decorator';
 import { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
-import { UserCreateSocialRequestSchema } from '@modules/user/dtos/request/user.create-social.request.dto';
-import type { UserCreateSocialRequestDto } from '@modules/user/dtos/request/user.create-social.request.dto';
+import { UserCreateSocialGithubRequestSchema } from '@modules/user/dtos/request/user.create-social-github.request.dto';
+import type { UserCreateSocialGithubRequestDto } from '@modules/user/dtos/request/user.create-social-github.request.dto';
+import { UserCreateSocialGoogleRequestSchema } from '@modules/user/dtos/request/user.create-social-google.request.dto';
+import type { UserCreateSocialGoogleRequestDto } from '@modules/user/dtos/request/user.create-social-google.request.dto';
 import { UserForgotPasswordResetRequestSchema } from '@modules/user/dtos/request/user.forgot-password-reset.request.dto';
 import type { UserForgotPasswordResetRequestDto } from '@modules/user/dtos/request/user.forgot-password-reset.request.dto';
 import { UserForgotPasswordRequestSchema } from '@modules/user/dtos/request/user.forgot-password.request.dto';
@@ -68,7 +70,7 @@ import {
     Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { EnumUserLoginWith } from '@generated/prisma-client/client';
+import { EnumUserSocialProvider } from '@generated/prisma-client/client';
 import type {
     IAuthSocialContext,
     IAuthToken,
@@ -129,40 +131,40 @@ export class UserPublicController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthSocialContext() authContext: IAuthSocialContext,
-        @Body({ schema: UserCreateSocialRequestSchema })
-        body: UserCreateSocialRequestDto
+        @Body({ schema: UserCreateSocialGoogleRequestSchema })
+        body: UserCreateSocialGoogleRequestDto
     ): Promise<IResponseReturn<IUserAuthOutcome>> {
         return this.userLoginWithSocialUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,
-            EnumUserLoginWith.socialGoogle,
+            EnumUserSocialProvider.socialGoogle,
             body
         );
     }
 
-    @Doc({ summary: 'login with social apple' })
-    @Response('user.loginWithSocialApple', {
+    @Doc({ summary: 'login with social github' })
+    @Response('user.loginWithSocialGithub', {
         schema: UserLoginResponseSchema,
     })
-    @AuthSocialAppleProtected()
-    @FeatureFlagProtected(EnumFeatureFlagKey.loginWithApple)
+    @AuthSocialGithubProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.loginWithGithub)
     @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
-    @Post('/login/social/apple')
-    async loginWithApple(
+    @Post('/login/social/github')
+    async loginWithGithub(
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthSocialContext() authContext: IAuthSocialContext,
-        @Body({ schema: UserCreateSocialRequestSchema })
-        body: UserCreateSocialRequestDto
+        @Body({ schema: UserCreateSocialGithubRequestSchema })
+        body: UserCreateSocialGithubRequestDto
     ): Promise<IResponseReturn<IUserAuthOutcome>> {
         return this.userLoginWithSocialUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,
-            EnumUserLoginWith.socialApple,
+            EnumUserSocialProvider.socialGithub,
             body
         );
     }

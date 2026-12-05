@@ -80,6 +80,7 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | `user` | `importByAdmin` | effect | medium | `UserQueue.importByAdminEffect` |
 | `user` | `exportByAdmin` | effect | medium | `UserQueue.exportByAdminEffect` |
 | `user` | `deleteSelf` | effect | high | `UserQueue.deleteSelfEffect` |
+| `user` | `revokeSocialToken` | effect | low | `UserQueue.revokeSocialTokenEffect` |
 | `userAuth` | `purgeExpired` | scheduler | low | `user.purgeExpiredCron`, in `app.timezone` |
 | `workspace` | `expireStaleInvites` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once on boot |
 | `workspace` | `expireStaleJoinRequests` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once on boot |

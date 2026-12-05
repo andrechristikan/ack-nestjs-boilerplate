@@ -18,6 +18,7 @@ import type { UserAgent } from '@generated/prisma-client/client';
 import { AuthJwtService } from '@modules/auth/services/auth.jwt.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { UserUtil } from '@modules/user/utils/user.util';
+import { UserSocialLoginContract } from '@modules/user/contracts/user.social-login.contract';
 import type { IDeviceLoginUpsert } from '@modules/device/interfaces/device.interface';
 import { SessionService } from '@modules/session/services/session.service';
 import { UserCredentialInvalidException } from '@modules/user/exceptions/user.credential-invalid.exception';
@@ -80,17 +81,14 @@ export class UserAuthService {
     private resolveLoginActivityLogAction(
         loginWith: EnumUserLoginWith
     ): EnumActivityLogAction {
-        switch (loginWith) {
-            case EnumUserLoginWith.socialApple:
-                return EnumActivityLogAction.userLoggedInWithApple;
-            case EnumUserLoginWith.socialGoogle:
-                return EnumActivityLogAction.userLoggedInWithGoogle;
-            case EnumUserLoginWith.passkey:
-                return EnumActivityLogAction.userLoggedInWithPasskey;
-            case EnumUserLoginWith.credential:
-            default:
-                return EnumActivityLogAction.userLoggedInWithCredential;
+        if (loginWith === EnumUserLoginWith.passkey) {
+            return EnumActivityLogAction.userLoggedInWithPasskey;
         }
+        if (loginWith === EnumUserLoginWith.credential) {
+            return EnumActivityLogAction.userLoggedInWithCredential;
+        }
+
+        return UserSocialLoginContract[loginWith].loginAction;
     }
 
     private async checkPassword(

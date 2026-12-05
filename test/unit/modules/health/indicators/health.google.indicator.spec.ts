@@ -15,28 +15,47 @@ describe('HealthGoogleIndicator', () => {
     });
 
     describe('isHealthy', () => {
-        it('reports down as not configured when the Google client id is missing', async () => {
-            const configService = buildConfigService({});
-            const indicator = await createHealthGoogleIndicator(
-                configService,
-                healthIndicatorService
-            );
-            session.down.mockReturnValue({ google: { status: 'down' } });
+        it.each([
+            [
+                'the client id is null',
+                { clientId: null, clientSecret: 'google-client-secret' },
+            ],
+            [
+                'the client secret is null',
+                { clientId: 'google-client-id', clientSecret: null },
+            ],
+            ['both keys are null', { clientId: null, clientSecret: null }],
+        ])(
+            'reports down as not configured when %s',
+            async (_label, { clientId, clientSecret }) => {
+                const configService = buildConfigService({
+                    'auth.social.google.clientId': clientId,
+                    'auth.social.google.clientSecret': clientSecret,
+                });
+                const indicator = await createHealthGoogleIndicator(
+                    configService,
+                    healthIndicatorService
+                );
+                session.down.mockReturnValue({ google: { status: 'down' } });
 
-            const result = await indicator.isHealthy(
-                EnumHealthIndicatorKey.google
-            );
+                const result = await indicator.isHealthy(
+                    EnumHealthIndicatorKey.google
+                );
 
-            expect(result).toEqual({ google: { status: 'down' } });
-            expect(healthIndicatorService.check).toHaveBeenCalledWith('google');
-            expect(session.down).toHaveBeenCalledWith(
-                'Google is not configured'
-            );
-        });
+                expect(result).toEqual({ google: { status: 'down' } });
+                expect(healthIndicatorService.check).toHaveBeenCalledWith(
+                    'google'
+                );
+                expect(session.down).toHaveBeenCalledWith(
+                    'Google is not configured'
+                );
+            }
+        );
 
-        it('reports up when the Google client id is configured', async () => {
+        it('reports up when both keys are set', async () => {
             const configService = buildConfigService({
-                'auth.social.google.clientId': 'client-id',
+                'auth.social.google.clientId': 'google-client-id',
+                'auth.social.google.clientSecret': 'google-client-secret',
             });
             const indicator = await createHealthGoogleIndicator(
                 configService,

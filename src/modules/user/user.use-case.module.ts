@@ -33,6 +33,7 @@ import { UserForgotPasswordUseCase } from '@modules/user/use-cases/user.forgot-p
 import { UserResetPasswordUseCase } from '@modules/user/use-cases/user.reset-password.use-case';
 import { UserResetPasswordGenerateMfaUseCase } from '@modules/user/use-cases/user.reset-password-generate-mfa.use-case';
 import { UserGetProfileUseCase } from '@modules/user/use-cases/user.get-profile.use-case';
+import { UserGetSocialListCursorUseCase } from '@modules/user/use-cases/user.get-social-list-cursor.use-case';
 import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-profile.use-case';
 import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
@@ -48,6 +49,7 @@ import { UserProcessDeleteSelfUseCase } from '@modules/user/use-cases/user.proce
 import { UserProcessExportByAdminUseCase } from '@modules/user/use-cases/user.process-export-by-admin.use-case';
 import { UserProcessImportByAdminUseCase } from '@modules/user/use-cases/user.process-import-by-admin.use-case';
 import { UserProcessPurgeExpiredUseCase } from '@modules/user/use-cases/user.process-purge-expired.use-case';
+import { UserProcessRevokeSocialTokenUseCase } from '@modules/user/use-cases/user.process-revoke-social-token.use-case';
 import { WorkspaceModule } from '@modules/workspace/workspace.module';
 import { Module } from '@nestjs/common';
 
@@ -80,6 +82,7 @@ import { Module } from '@nestjs/common';
         UserResetPasswordUseCase,
         UserResetPasswordGenerateMfaUseCase,
         UserGetProfileUseCase,
+        UserGetSocialListCursorUseCase,
         UserUpdateProfileUseCase,
         UserGeneratePhotoProfilePresignUseCase,
         UserUpdatePhotoProfileUseCase,
@@ -95,6 +98,7 @@ import { Module } from '@nestjs/common';
         UserProcessExportByAdminUseCase,
         UserProcessDeleteSelfUseCase,
         UserProcessPurgeExpiredUseCase,
+        UserProcessRevokeSocialTokenUseCase,
     ],
     exports: [
         UserLoginWithSocialUseCase,
@@ -123,6 +127,7 @@ import { Module } from '@nestjs/common';
         UserResetPasswordUseCase,
         UserResetPasswordGenerateMfaUseCase,
         UserGetProfileUseCase,
+        UserGetSocialListCursorUseCase,
         UserUpdateProfileUseCase,
         UserGeneratePhotoProfilePresignUseCase,
         UserUpdatePhotoProfileUseCase,
@@ -138,6 +143,7 @@ import { Module } from '@nestjs/common';
         UserProcessExportByAdminUseCase,
         UserProcessDeleteSelfUseCase,
         UserProcessPurgeExpiredUseCase,
+        UserProcessRevokeSocialTokenUseCase,
     ],
     imports: [
         ActivityLogModule,

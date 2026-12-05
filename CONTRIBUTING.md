@@ -157,6 +157,8 @@ Types:
 
 The list above is the complete `type-enum` in `.commitlintrc`. Any other type is rejected by the `commit-msg` hook.
 
+The header is at most 120 characters.
+
 Examples:
 
 ```text

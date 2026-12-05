@@ -145,7 +145,7 @@ A user deletes their own account through a re-authenticated action. An `admin` o
 1. The use case validates, then consumes the re-authentication proof and adds the `deleteSelf` outbox row in one transaction. It answers with no data, and the account and its sessions stay live until the job commits.
 2. The job runs one transaction. It soft-deletes the workspaces the user owns alone, cancels the user's join requests, revokes the invites addressed to the email, and removes the user's workspace and project memberships, social links, MFA rows, and password history, and soft-deletes the user's mobile numbers the same way as the delete route.
 3. The same transaction revokes every session, revokes every device ownership and clears its push token, and rewrites `email` and `username` to `deleted.<id>`, a value no sign-up accepts. That frees both for a new registration. It clears the credential and personal columns, sets the status `inactive`, and soft-deletes the row.
-4. It adds the photo delete row, the `userAllSessionsRevoked`, `userSelfDeleted`, and `workspaceDeleted` entries. After the commit it soft-deletes the projects of the deleted workspaces in chunks, which is why self-deletion is a job.
+4. It adds the photo delete row, one `revokeSocialToken` row on the `user` queue for each social link that holds a provider token ([Social sign-in][ref-doc-concept-authentication-social]), the `userAllSessionsRevoked`, `userSelfDeleted`, and `workspaceDeleted` entries. After the commit it soft-deletes the projects of the deleted workspaces in chunks, which is why self-deletion is a job.
 
 A daily job, `purgeExpired` on the `userAuth` queue, deletes the verification rows and the forgot-password rows that have expired (`UserPasswordService.purgeExpiredForgotPasswords`). Its cron is `user.purgeExpiredCron`. The session, MFA challenge, and password history rows are purged by the `session`, `mfa`, and `passwordHistory` queues ([Lifecycle and revocation][ref-doc-concept-session-lifecycle]).
 
@@ -160,6 +160,7 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 <!-- REFERENCES -->
 
 [ref-doc-concept-authentication]: authentication.md
+[ref-doc-concept-authentication-social]: authentication.md#social-sign-in-and-its-nonce
 [ref-doc-concept-authentication-password]: authentication.md#password-checks
 [ref-doc-concept-session]: session.md
 [ref-doc-concept-session-lifecycle]: session.md#lifecycle-and-revocation

@@ -24,7 +24,7 @@ export const HealthThirdPartyResponseSchema = HealthResponseSchema.extend({
             google: {
                 status: EnumHealthIndicatorStatus.up,
             },
-            apple: {
+            github: {
                 status: EnumHealthIndicatorStatus.up,
             },
             jwksAccessToken: {
@@ -47,7 +47,7 @@ export const HealthThirdPartyResponseSchema = HealthResponseSchema.extend({
             google: {
                 status: EnumHealthIndicatorStatus.down,
             },
-            apple: {
+            github: {
                 status: EnumHealthIndicatorStatus.down,
             },
             jwksAccessToken: {
@@ -70,7 +70,7 @@ export const HealthThirdPartyResponseSchema = HealthResponseSchema.extend({
             google: {
                 status: EnumHealthIndicatorStatus.up,
             },
-            apple: {
+            github: {
                 status: EnumHealthIndicatorStatus.up,
             },
             jwksAccessToken: {

@@ -1,4 +1,6 @@
+import type { AppBaseException } from '@app/exceptions/app.base.exception';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
+import type { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
 import type {
     EnumUserProcess,
     EnumUserQueue,
@@ -16,6 +18,7 @@ import {
     EnumUserLoginWith,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
+    EnumUserSocialProvider,
     EnumUserStatus,
     EnumVerificationType,
     EnumWorkspaceMemberRole,
@@ -38,6 +41,7 @@ import type {
     UserForgotPasswordWithUserRecipientInclude,
     UserMobileNumberSummarySelect,
     UserRecipientSelect,
+    UserSocialListSelect,
     UserVerificationWithUserStateInclude,
 } from '@modules/user/constants/user.constant';
 import type {
@@ -418,6 +422,13 @@ export interface IUserDeleteSelfPayload {
     activityLog: IActivityLogActorPayload;
 }
 
+export interface IUserRevokeSocialTokenEncryptedPayload {
+    userId: string;
+    provider: EnumUserSocialProvider;
+    tokenClientId: string;
+    encryptedToken: string;
+}
+
 export interface IUserExport {
     id: string;
     createdAt: Date;
@@ -442,6 +453,37 @@ export interface IUserExportUploaded {
     count: number;
     link: string;
     expiredAt: string;
+}
+
+export interface IUserSocialLoginContract {
+    signUpWith: EnumUserSignUpWith;
+    featureFlagKey: EnumFeatureFlagKey;
+    loginAction: EnumActivityLogAction;
+    invalidException: new (rawError: unknown) => AppBaseException;
+}
+
+export type IUserSocialLoginContracts = Record<
+    EnumUserSocialProvider,
+    IUserSocialLoginContract
+>;
+
+export interface IUserSocialCreate {
+    userId: string;
+    provider: EnumUserSocialProvider;
+    subject: string;
+    encryptedToken: string | null;
+    tokenClientId: string | null;
+    createdBy: string;
+}
+
+export type IUserSocialList = Prisma.UserSocialGetPayload<{
+    select: typeof UserSocialListSelect;
+}>;
+
+export interface IUserSocialToken {
+    provider: EnumUserSocialProvider;
+    encryptedToken: string;
+    tokenClientId: string;
 }
 
 export interface IUserCreateContracts {
@@ -472,6 +514,12 @@ export interface IUserDeleteSelfEffect extends IOutboxEffect {
     queue: EnumUserQueue.user;
     name: EnumUserProcess.deleteSelf;
     data: IUserDeleteSelfPayload;
+}
+
+export interface IUserRevokeSocialTokenEffect extends IOutboxEffect {
+    queue: EnumUserQueue.user;
+    name: EnumUserProcess.revokeSocialToken;
+    data: IUserRevokeSocialTokenEncryptedPayload;
 }
 
 export interface IUserDeletePhotoQueueResponse extends IQueueResponse {

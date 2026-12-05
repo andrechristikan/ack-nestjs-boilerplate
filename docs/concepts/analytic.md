@@ -88,7 +88,7 @@ Several metrics count or list `ActivityLog` rows by action ([Activity Log][ref-d
 - The lockout metric counts `userLoginFailed` as failed, and `userMaxPasswordAttemptReached` and `userMaxMfaAttemptReached` as max attempt. Credential stuffing groups the same three by IP.
 - Mass registration groups `userSignedUp` and `userCreated` by IP.
 - The blocked-users metric counts `userBlockedByAdmin`.
-- The four login actions are `userLoggedInWithCredential`, `userLoggedInWithGoogle`, `userLoggedInWithApple`, and `userLoggedInWithPasskey` (`UserLoginAnalyticActions`). Login frequency counts them, login method groups them by action, and the login spike by IP groups them by IP.
+- The four login actions are `userLoggedInWithCredential`, `userLoggedInWithGoogle`, `userLoggedInWithGithub`, and `userLoggedInWithPasskey` (`UserLoginAnalyticActions`). Login frequency counts them, login method groups them by action, and the login spike by IP groups them by IP.
 - Session after admin reads `userSessionRevokedByAdmin` and `userAllSessionsRevokedByAdmin` rows and flags a login action by the revoked user within the configured revoke window ([Configuration Reference][ref-doc-reference-configuration-analytic]). It reads the target rows, whose owner is the user whose sessions were revoked.
 - Password reset enumeration groups `userPasswordResetRequested` by IP.
 - Workspace activity volume counts every activity row that carries a workspace id except the fourteen target actions `ActivityLogWorkspaceVolumeContract` lists (`$nin`). The admin activity-volume list and the workspace summary apply the same exclusion.

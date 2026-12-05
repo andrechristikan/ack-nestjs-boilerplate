@@ -9,12 +9,12 @@ paths:
 
 # Side effects
 
-A side effect is one of a closed list: a notification, an activity entry, a cache purge or invalidation (the session login cache, a read-through key), an S3 object delete. It is an `Outbox` row written in the transaction of the write that causes it, in a request or a job, and dispatched to its BullMQ queue after the commit; the one other row is a job a route hands its whole action to (`use-case.md`, Jobs). The job carries `{ outboxId }` only; the row keeps the payload, `status` (`EnumOutboxStatus`), `attempts`, and `lastError`, and is never deleted, only scrubbed (`outbox.md`, Retention). BullMQ through the outbox is the one async mechanism: no `@nestjs/event-emitter`, no `@nestjs/cqrs`. A recurring job a queue class declares is the one job with no row: a clock triggers it, not a write; a side effect of a write that job makes is an outbox row like any other. Dispatch and processing: `outbox.md`. Notifications: `notify.md`. Activity entries: `activity-entry.md`.
+A side effect is one of a closed list: a notification, an activity entry, a cache purge or invalidation (the session login cache, a read-through key), an S3 object delete, a provider token revoke. It is an `Outbox` row written in the transaction of the write that causes it, in a request or a job, and dispatched to its BullMQ queue after the commit; the one other row is a job a route hands its whole action to (`use-case.md`, Jobs). The job carries `{ outboxId }` only; the row keeps the payload, `status` (`EnumOutboxStatus`), `attempts`, and `lastError`, and is never deleted, only scrubbed (`outbox.md`, Retention). BullMQ through the outbox is the one async mechanism: no `@nestjs/event-emitter`, no `@nestjs/cqrs`. A recurring job a queue class declares is the one job with no row: a clock triggers it, not a write; a side effect of a write that job makes is an outbox row like any other. Dispatch and processing: `outbox.md`. Notifications: `notify.md`. Activity entries: `activity-entry.md`.
 
 - An exception the request throws stays its answer.
 - A write to another module's rows is that module's service call in the flow, never an outbox row: no flow, request or job, leaves part of its writes to a queued job.
 - A flow adds its side effects side by side in one add, and no send queues another send (`NotificationService.createInTx` adds every channel send in one `addManyInTx`).
-- A processor use case adds a notification, an activity entry, or a kit effect itself; an S3 object delete and the session login cache purge reach a job through the owning module's service method the job calls (`UserProfileService.deleteOwnedPhotoInTx`, the revoking `SessionService` `*InTx` methods).
+- A processor use case adds a notification, an activity entry, or a kit effect itself; an S3 object delete, the session login cache purge, and a provider token revoke reach a job through the owning module's service method the job calls (`UserProfileService.deleteOwnedPhotoInTx`, the revoking `SessionService` `*InTx` methods, `UserSocialService.removeByUserInTx`).
 
 ## Effects
 
@@ -31,7 +31,7 @@ A side effect is one of a closed list: a notification, an activity entry, a cach
 
 ## Payloads
 
-Whoever builds a payload (an `<action>Effect` method, `NotificationQueue.notify`) encrypts a sensitive field (password, link, one-time code, recipient email, recipient mobile number, device tokens; a contact value an import row or a message carries as data included) with `HelperEncryptionService` (`security.md`, Cryptography), its context the id it belongs to: the recipient's user id, the invite reference for an invitee with no account, or the importing admin's id for an import row's contact value. Name it `encrypted<Field>`: `Outbox.data` is readable in the database.
+Whoever builds a payload (an `<action>Effect` method, `NotificationQueue.notify`) encrypts a sensitive field (password, link, one-time code, recipient email, recipient mobile number, device tokens, a provider token as its stored `UserSocial.encryptedToken` under the user id; a contact value an import row or a message carries as data included) with `HelperEncryptionService` (`security.md`, Cryptography), its context the id it belongs to: the recipient's user id, the invite reference for an invitee with no account, or the importing admin's id for an import row's contact value. Name it `encrypted<Field>`: `Outbox.data` is readable in the database.
 
 - A field in a kind's `secrets` stays sealed in `Notification.metadata`, is opened at read, and is censored before a response carries it (`security.md`, Contact values).
 - BullMQ ignores a fixed-`jobId` enqueue while a job holding that id exists, until retention ages it out; a `jobId` never guards a race (`discipline.md`, Normal use).

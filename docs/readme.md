@@ -71,7 +71,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 - [Pagination][ref-doc-guide-pagination]: build an offset or cursor list route
 - [Route Protection][ref-doc-guide-route-protection]: stack the key, JWT, role, policy, term-policy, workspace, and flag decorators
 - [Role][ref-doc-guide-role]: create a role and its policies and assign it
-- [Social Sign-In][ref-doc-guide-social-sign-in]: configure Google and Apple and call the login routes
+- [Social Sign-In][ref-doc-guide-social-sign-in]: configure GitHub and Google and call the login routes
 - [Passkeys][ref-doc-guide-passkeys]: register a passkey and sign in with it
 - [Status Code][ref-doc-guide-status-code]: allocate a code, write the exception, and add its message
 - [I18n][ref-doc-guide-i18n]: add a message or a language

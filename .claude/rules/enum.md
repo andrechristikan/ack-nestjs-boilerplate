@@ -26,7 +26,7 @@ One file per module: `naming.md`, Files. An enum lives with the module that owns
 
 - A string naming a process, step, channel, kind, state, field, operator, or key this project declares is an enum member, never a literal.
 - A string-literal union on a signature this project owns (an audit field name, a filter operator) is an enum in `enums/<module>.enum.ts` of the owning module or `src/common/` sub-tree, and the signature takes the enum.
-- A literal a third-party contract defines stays: `code-style.md`, Literal strings.
+- A third-party value: `code-style.md`, Literal strings.
 
 ## Adding a member
 

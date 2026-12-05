@@ -23,7 +23,7 @@ export enum EnumHealthIndicatorKey {
     sentry = 'sentry',
     firebase = 'firebase',
     google = 'google',
-    apple = 'apple',
+    github = 'github',
     jwksAccessToken = 'jwksAccessToken',
     jwksRefreshToken = 'jwksRefreshToken',
     memoryRss = 'memoryRss',

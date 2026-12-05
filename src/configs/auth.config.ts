@@ -29,16 +29,19 @@ export interface IConfigAuth {
         contextWordMinLength: number;
     };
     social: {
+        github: {
+            clientId: string | null;
+            clientSecret: string | null;
+        };
         google: {
             clientId: string | null;
-        };
-        apple: {
-            clientIds: string[];
+            clientSecret: string | null;
         };
         nonce: {
             length: number;
             expiresInMs: number;
         };
+        timeoutInMs: number;
     };
     xApiKey: {
         keyLength: number;
@@ -86,22 +89,33 @@ export default registerAs('auth', (): IConfigAuth => {
         },
 
         social: {
+            github: {
+                clientId:
+                    process.env.AUTH_SOCIAL_GITHUB_CLIENT_ID === ''
+                        ? null
+                        : (process.env.AUTH_SOCIAL_GITHUB_CLIENT_ID ?? null),
+                clientSecret:
+                    process.env.AUTH_SOCIAL_GITHUB_CLIENT_SECRET === ''
+                        ? null
+                        : (process.env.AUTH_SOCIAL_GITHUB_CLIENT_SECRET ??
+                          null),
+            },
             google: {
                 clientId:
                     process.env.AUTH_SOCIAL_GOOGLE_CLIENT_ID === ''
                         ? null
                         : (process.env.AUTH_SOCIAL_GOOGLE_CLIENT_ID ?? null),
-            },
-            apple: {
-                clientIds: (process.env.AUTH_SOCIAL_APPLE_CLIENT_IDS ?? '')
-                    .split(',')
-                    .map(clientId => clientId.trim())
-                    .filter(clientId => clientId !== ''),
+                clientSecret:
+                    process.env.AUTH_SOCIAL_GOOGLE_CLIENT_SECRET === ''
+                        ? null
+                        : (process.env.AUTH_SOCIAL_GOOGLE_CLIENT_SECRET ??
+                          null),
             },
             nonce: {
                 length: 32,
                 expiresInMs: ms('5m'),
             },
+            timeoutInMs: ms('10s'),
         },
         xApiKey: {
             keyLength: 25,

@@ -89,7 +89,9 @@ function buildValidEnv(): Record<string, string> {
         MFA_PASSKEY_ORIGINS: 'http://localhost:3000',
 
         AUTH_SOCIAL_GOOGLE_CLIENT_ID: 'google-client',
-        AUTH_SOCIAL_APPLE_CLIENT_IDS: 'apple-client, apple-sign-in-client',
+        AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: 'google-secret',
+        AUTH_SOCIAL_GITHUB_CLIENT_ID: 'github-client',
+        AUTH_SOCIAL_GITHUB_CLIENT_SECRET: 'github-secret',
 
         AWS_S3_ACCESS_KEY_ID: 's3-key',
         AWS_S3_SECRET_ACCESS_KEY: 's3-secret',

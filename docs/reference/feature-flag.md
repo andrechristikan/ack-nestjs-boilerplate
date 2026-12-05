@@ -32,11 +32,11 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 - Sub-keys: `signUpAllowed` (boolean, `true`): whether Google sign-in may create a user. It is read by `UserRegistrationService`.
 - Gates: the Google login route of the public scope.
 
-### `loginWithApple`
+### `loginWithGithub`
 
-- Description: `Enable login with Apple`.
-- Sub-keys: `signUpAllowed` (boolean, `true`): whether Apple sign-in may create a user. It is read by `UserRegistrationService`.
-- Gates: the Apple login route of the public scope.
+- Description: `Enable login with GitHub`.
+- Sub-keys: `signUpAllowed` (boolean, `true`): whether GitHub sign-in may create a user. It is read by `UserRegistrationService`.
+- Gates: the GitHub login route of the public scope.
 
 ### `loginWithCredential`
 

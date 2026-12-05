@@ -2,6 +2,7 @@ import {
     EnumRoleType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
+    EnumUserSocialProvider,
 } from '@generated/prisma-client/client';
 
 export interface IAuthToken {
@@ -70,7 +71,50 @@ export interface IAuthSocialContext {
     email: string;
     emailVerified: boolean;
     subject: string;
+    token: string | null;
+    tokenClientId: string;
 }
+
+export interface IAuthSocialProviderToken {
+    access_token?: string;
+    id_token?: string;
+    refresh_token?: string;
+    error?: string;
+    error_description?: string;
+}
+
+export interface IAuthSocialGithubToken {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+}
+
+export interface IAuthSocialGithubUser {
+    id?: number;
+}
+
+export interface IAuthSocialGithubEmail {
+    email: string;
+    primary: boolean;
+    verified: boolean;
+}
+
+export interface IAuthSocialVerified {
+    subject: string;
+    email: string;
+    emailVerified: boolean;
+    token: string | null;
+    tokenClientId: string;
+}
+
+export interface IAuthSocialAdapter {
+    revoke(tokenClientId: string, token: string): Promise<void>;
+}
+
+export type IAuthSocialAdapters = Record<
+    EnumUserSocialProvider,
+    IAuthSocialAdapter
+>;
 
 export interface IAuthSocialNonce {
     nonce: string;
