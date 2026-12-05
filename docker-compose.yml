@@ -123,7 +123,7 @@ services:
                 'if [ -n "$$REDIS_PASSWORD" ]; then exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"; fi; exec redis-server --appendonly yes --maxmemory-policy noeviction',
             ]
         ports:
-            - '6379:6379'
+            - "127.0.0.1:6379:6379"
         volumes:
             - type: volume
               source: redis_queue_data
