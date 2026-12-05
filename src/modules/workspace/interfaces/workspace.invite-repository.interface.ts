@@ -4,61 +4,78 @@ import type {
     IPaginationIn,
     IPaginationQueryCursorParams,
 } from '@common/pagination/interfaces/pagination.interface';
-import { Prisma } from '@generated/prisma-client/client';
 import type { WorkspaceInvite } from '@generated/prisma-client/client';
 import type {
     IWorkspaceInviteCreateData,
     IWorkspaceInviteList,
+    IWorkspaceInvitePreview,
 } from '@modules/workspace/interfaces/workspace.interface';
 
 export interface IWorkspaceInviteRepository {
     expireStalePending(): Promise<number>;
-    expirePendingByWorkspaceInTx(
+    revokePendingByWorkspacesInTx(
         tx: IDatabaseTransactionClient,
-        workspaceId: string
+        workspaceIds: string[],
+        updatedBy: string
+    ): Promise<void>;
+    revokePendingByEmailInTx(
+        tx: IDatabaseTransactionClient,
+        workspaceId: string,
+        email: string
+    ): Promise<void>;
+    revokeAllPendingByEmailInTx(
+        tx: IDatabaseTransactionClient,
+        email: string,
+        updatedBy: string
+    ): Promise<void>;
+    clearProjectInTx(
+        tx: IDatabaseTransactionClient,
+        projectId: string
     ): Promise<void>;
     findPendingByHashedToken(
         hashedToken: string
-    ): Promise<WorkspaceInvite | null>;
+    ): Promise<IWorkspaceInvitePreview | null>;
     findByIdAndWorkspace(
         workspaceInviteId: string,
         workspaceId: string
     ): Promise<WorkspaceInvite | null>;
-    existsPendingByWorkspaceAndEmail(
-        workspaceId: string,
-        email: string
-    ): Promise<boolean>;
     findWithPaginationCursor(
         workspaceId: string,
-        {
-            where,
-            ...others
-        }: IPaginationQueryCursorParams<Prisma.WorkspaceInviteWhereInput>,
-        status?: Record<string, IPaginationIn>
+        { where, ...others }: IPaginationQueryCursorParams,
+        status: Record<string, IPaginationIn> | null
     ): Promise<IPaginationCursorReturn<IWorkspaceInviteList>>;
-    createPending({
-        workspaceInviteId,
-        workspaceId,
-        email,
-        workspaceRole,
-        projectId,
-        projectRole,
-        hashedToken,
-        reference,
-        expiredAt,
-        invitedByUserId,
-    }: IWorkspaceInviteCreateData): Promise<WorkspaceInvite>;
-    rotateForResend(
+    createPendingInTx(
+        tx: IDatabaseTransactionClient,
+        {
+            workspaceInviteId,
+            workspaceId,
+            email,
+            workspaceRole,
+            projectId,
+            projectRole,
+            hashedToken,
+            reference,
+            expiredAt,
+            invitedByUserId,
+            nonce,
+        }: IWorkspaceInviteCreateData
+    ): Promise<IWorkspaceInviteList>;
+    rotateForResendInTx(
+        tx: IDatabaseTransactionClient,
         workspaceInviteId: string,
         hashedToken: string,
         reference: string,
-        expiredAt: Date
-    ): Promise<WorkspaceInvite>;
-    revoke(workspaceInviteId: string): Promise<void>;
+        expiredAt: Date,
+        resentAt: Date
+    ): Promise<IWorkspaceInviteList>;
+    revokeInTx(
+        tx: IDatabaseTransactionClient,
+        workspaceInviteId: string
+    ): Promise<boolean>;
     acceptInTx(
         tx: IDatabaseTransactionClient,
         workspaceInviteId: string,
         userId: string,
         acceptedAt: Date
-    ): Promise<void>;
+    ): Promise<WorkspaceInvite>;
 }

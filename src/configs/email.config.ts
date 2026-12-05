@@ -1,15 +1,15 @@
 import { registerAs } from '@nestjs/config';
 
 export interface IConfigEmail {
-    noreply: string | null;
-    support: string | null;
-    admin: string | null;
+    noReplyAddress: string;
+    supportAddress: string;
     batchSize: number;
 }
 
-export default registerAs('email', (): IConfigEmail => ({
-    noreply: process.env.EMAIL_NO_REPLY ?? null,
-    support: process.env.EMAIL_SUPPORT ?? null,
-    admin: process.env.EMAIL_ADMIN ?? null,
-    batchSize: 100,
-}));
+export default registerAs('email', (): IConfigEmail => {
+    return {
+        noReplyAddress: process.env.EMAIL_NO_REPLY_ADDRESS!,
+        supportAddress: process.env.EMAIL_SUPPORT_ADDRESS!,
+        batchSize: 50,
+    };
+});

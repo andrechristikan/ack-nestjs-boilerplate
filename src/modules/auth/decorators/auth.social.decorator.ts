@@ -1,34 +1,47 @@
-import { UseGuards, applyDecorators } from '@nestjs/common';
-import { ApiBearerAuth } from '@nestjs/swagger';
 import {
-    AuthSocialAppleDocSecurityName,
-    AuthSocialGoogleDocSecurityName,
-    DocAuthSocialAppleErrorResponses,
-    DocAuthSocialGoogleErrorResponses,
+    UseGuards,
+    applyDecorators,
+    createParamDecorator,
+} from '@nestjs/common';
+import { ClsServiceManager } from 'nestjs-cls';
+import { RequestContextMissingException } from '@common/request/exceptions/request.context-missing.exception';
+import type { IAuthSocialContext } from '@modules/auth/interfaces/auth.interface';
+import {
+    AuthSocialContextStoreKey,
+    AuthSocialGithubProtectedDocErrors,
+    AuthSocialGoogleProtectedDocErrors,
 } from '@modules/auth/constants/auth.constant';
-import { AuthSocialAppleGuard } from '@modules/auth/guards/social/auth.social.apple.guard';
+import { DocErrors } from '@common/doc/decorators/doc.decorator';
+import { AuthSocialGithubGuard } from '@modules/auth/guards/social/auth.social.github.guard';
 import { AuthSocialGoogleGuard } from '@modules/auth/guards/social/auth.social.google.guard';
 
-/**
- * Protects a route with Google social authentication and documents the Google Bearer kit.
- * @public
- */
-export function AuthSocialGoogleProtected(): MethodDecorator {
+/** @public */
+export const AuthSocialContext = createParamDecorator(
+    (): IAuthSocialContext => {
+        const authContext =
+            ClsServiceManager.getClsService().get<IAuthSocialContext | null>(
+                AuthSocialContextStoreKey
+            ) ?? null;
+        if (authContext === null) {
+            throw new RequestContextMissingException(AuthSocialContextStoreKey);
+        }
+
+        return authContext;
+    }
+);
+
+/** @public */
+export function AuthSocialGithubProtected(): MethodDecorator {
     return applyDecorators(
-        UseGuards(AuthSocialGoogleGuard),
-        ApiBearerAuth(AuthSocialGoogleDocSecurityName),
-        DocAuthSocialGoogleErrorResponses.unauthorized
+        UseGuards(AuthSocialGithubGuard),
+        DocErrors(...AuthSocialGithubProtectedDocErrors)
     );
 }
 
-/**
- * Protects a route with Apple social authentication and documents the Apple Bearer kit.
- * @public
- */
-export function AuthSocialAppleProtected(): MethodDecorator {
+/** @public */
+export function AuthSocialGoogleProtected(): MethodDecorator {
     return applyDecorators(
-        UseGuards(AuthSocialAppleGuard),
-        ApiBearerAuth(AuthSocialAppleDocSecurityName),
-        DocAuthSocialAppleErrorResponses.unauthorized
+        UseGuards(AuthSocialGoogleGuard),
+        DocErrors(...AuthSocialGoogleProtectedDocErrors)
     );
 }

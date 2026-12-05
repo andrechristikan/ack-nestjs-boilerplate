@@ -1,67 +1,101 @@
-/**
- * Job names on the notification and notification email queues.
- * @public
- */
+/** @public */
+export enum EnumNotificationQueue {
+    notification = 'notification',
+    notificationEmail = 'notificationEmail',
+    notificationPush = 'notificationPush',
+    notificationSms = 'notificationSms',
+}
+
+/** @public */
 export enum EnumNotificationProcess {
-    welcomeByAdmin = 'welcomeByAdmin',
-    welcome = 'welcome',
-    welcomeSocial = 'welcomeSocial',
-    temporaryPasswordByAdmin = 'temporaryPasswordByAdmin',
-    changePassword = 'changePassword',
-    verifiedEmail = 'verifiedEmail',
-    verifiedMobileNumber = 'verifiedMobileNumber',
-    verificationEmail = 'verificationEmail',
-    forgotPassword = 'forgotPassword',
-    resetPassword = 'resetPassword',
-    newDeviceLogin = 'newDeviceLogin',
-    resetTwoFactorByAdmin = 'resetTwoFactorByAdmin',
+    notify = 'notify',
+}
+
+/** @public */
+export enum EnumNotificationEmailProcess {
+    send = 'send',
+    sendUnregistered = 'sendUnregistered',
     publishTermPolicy = 'publishTermPolicy',
-    userAcceptTermPolicy = 'userAcceptTermPolicy',
-    workspaceInvite = 'workspaceInvite',
-    workspaceInviteUnregistered = 'workspaceInviteUnregistered',
-    workspaceJoinRequest = 'workspaceJoinRequest',
-    workspaceJoinAccepted = 'workspaceJoinAccepted',
-    workspaceJoinRejected = 'workspaceJoinRejected',
 }
 
-/**
- * Job names on the notification push queue.
- * @public
- */
+/** @public */
 export enum EnumNotificationPushProcess {
-    cleanupTokens = 'cleanupTokens',
+    send = 'send',
     cleanupStaleTokens = 'cleanupStaleTokens',
-    resetTwoFactorByAdmin = 'resetTwoFactorByAdmin',
-    temporaryPasswordByAdmin = 'temporaryPasswordByAdmin',
-    resetPassword = 'resetPassword',
-    newDeviceLogin = 'newDeviceLogin',
-    workspaceInvite = 'workspaceInvite',
-    workspaceJoinRequest = 'workspaceJoinRequest',
-    workspaceJoinAccepted = 'workspaceJoinAccepted',
-    workspaceJoinRejected = 'workspaceJoinRejected',
 }
 
-/**
- * Kinds of stored notification, each with its own type and channels.
- * @public
- */
+/** @public */
+export enum EnumNotificationSmsProcess {
+    send = 'send',
+}
+
+/** @public */
 export enum EnumNotificationKind {
     welcome = 'welcome',
     welcomeSocial = 'welcomeSocial',
     welcomeByAdmin = 'welcomeByAdmin',
     verificationEmail = 'verificationEmail',
+    verificationMobileNumber = 'verificationMobileNumber',
+    reauthenticationOtp = 'reauthenticationOtp',
     verifiedEmail = 'verifiedEmail',
     verifiedMobileNumber = 'verifiedMobileNumber',
     temporaryPasswordByAdmin = 'temporaryPasswordByAdmin',
     changePassword = 'changePassword',
     forgotPassword = 'forgotPassword',
     resetPassword = 'resetPassword',
-    resetTwoFactorByAdmin = 'resetTwoFactorByAdmin',
+    resetMfaByAdmin = 'resetMfaByAdmin',
+    changeMfa = 'changeMfa',
+    loginLocked = 'loginLocked',
     newDeviceLogin = 'newDeviceLogin',
     publishTermPolicy = 'publishTermPolicy',
     userAcceptTermPolicy = 'userAcceptTermPolicy',
+    processResult = 'processResult',
     workspaceInvite = 'workspaceInvite',
     workspaceJoinRequest = 'workspaceJoinRequest',
     workspaceJoinAccepted = 'workspaceJoinAccepted',
     workspaceJoinRejected = 'workspaceJoinRejected',
+}
+
+/** @public */
+export enum EnumNotificationProcessResultStatus {
+    success = 'success',
+    warning = 'warning',
+    error = 'error',
+}
+
+/** @public */
+export enum EnumNotificationLoginLockedMethod {
+    password = 'password',
+    mfa = 'mfa',
+}
+
+/** @public */
+export enum EnumNotificationChangeMfaAction {
+    totpEnabled = 'totpEnabled',
+    totpDisabled = 'totpDisabled',
+    passkeyRegistered = 'passkeyRegistered',
+    passkeyDeleted = 'passkeyDeleted',
+    backupCodesRegenerated = 'backupCodesRegenerated',
+}
+
+/** @public */
+export enum EnumNotificationStep {
+    sendEmail = 'sendEmail',
+    sendSms = 'sendSms',
+    updateProcessAt = 'updateProcessAt',
+    sendMulticast = 'sendMulticast',
+    updateSentAt = 'updateSentAt',
+}
+
+/** @public */
+export enum EnumNotificationKeyPattern {
+    userPattern = 'userPattern',
+    referencePattern = 'referencePattern',
+    joinRequestPattern = 'joinRequestPattern',
+    userTermPolicyPattern = 'userTermPolicyPattern',
+}
+
+/** @public */
+export enum EnumNotificationOrderBy {
+    latest = 'latest',
 }

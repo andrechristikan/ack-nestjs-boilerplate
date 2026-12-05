@@ -1,13 +1,13 @@
-import { EnumAwsS3Accessibility } from '@common/aws/enums/aws.enum';
+import { CacheService } from '@common/cache/services/cache.service';
+import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { MigrationSeedBase } from '@migration/bases/migration.seed.base';
 import type { IMigrationSeed } from '@migration/interfaces/migration.seed.interface';
 import { Logger } from '@nestjs/common';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
-/**
- * Applies access/CORS/lifecycle policies to the public and private S3 buckets; removal is a no-op.
- */
 @Command({
     name: 'awsS3Config',
     description: 'Setting AWS S3 Configurations',
@@ -19,52 +19,62 @@ export class MigrationAwsS3ConfigSeed
 {
     private readonly logger = new Logger(MigrationAwsS3ConfigSeed.name);
 
-    constructor(private readonly awsS3Service: AwsS3Service) {
-        super();
+    constructor(
+        protected override readonly cacheService: CacheService,
+        private readonly awsS3Service: AwsS3Service
+    ) {
+        super(cacheService);
     }
 
     private async setPrivateBucketPolicies(): Promise<void> {
         this.logger.log('Setting policies for private bucket...');
 
-        // Applied sequentially: the policy calls are order-dependent.
-        await this.awsS3Service.settingBlockPublicAccessConfiguration({
-            access: EnumAwsS3Accessibility.private,
-        });
-        await this.awsS3Service.settingDisableAclConfiguration({
-            access: EnumAwsS3Accessibility.private,
-        });
-        await this.awsS3Service.settingBucketPolicy({
-            access: EnumAwsS3Accessibility.private,
-        });
-        await this.awsS3Service.settingCorsConfiguration({
-            access: EnumAwsS3Accessibility.private,
-        });
-        await this.awsS3Service.settingBucketExpiredObjectLifecycle({
-            access: EnumAwsS3Accessibility.private,
-        });
+        await Promise.all([
+            this.awsS3Service.settingBlockPublicAccessConfiguration({
+                access: EnumAwsS3Accessibility.private,
+            }),
+            this.awsS3Service.settingDisableAclConfiguration({
+                access: EnumAwsS3Accessibility.private,
+            }),
+            this.awsS3Service.settingBucketPolicy({
+                access: EnumAwsS3Accessibility.private,
+            }),
+            this.awsS3Service.settingCorsConfiguration({
+                access: EnumAwsS3Accessibility.private,
+            }),
+            this.awsS3Service.settingBucketExpiredObjectLifecycle({
+                access: EnumAwsS3Accessibility.private,
+            }),
+        ]);
 
         this.logger.log('Finished setting policies for private bucket.');
+    }
+
+    private async setPublicBucketAccessAndPolicy(): Promise<void> {
+        // Sequential by design: side effects whose order is part of the contract
+        await this.awsS3Service.settingBlockPublicAccessConfiguration({
+            access: EnumAwsS3Accessibility.public,
+        });
+        await this.awsS3Service.settingBucketPolicy({
+            access: EnumAwsS3Accessibility.public,
+        });
     }
 
     private async setPublicBucketPolicies(): Promise<void> {
         this.logger.log('Setting policies for public bucket...');
 
-        // Applied sequentially: the policy calls are order-dependent.
-        await this.awsS3Service.settingBlockPublicAccessConfiguration({
-            access: EnumAwsS3Accessibility.public,
-        });
-        await this.awsS3Service.settingDisableAclConfiguration({
-            access: EnumAwsS3Accessibility.public,
-        });
-        await this.awsS3Service.settingBucketPolicy({
-            access: EnumAwsS3Accessibility.public,
-        });
-        await this.awsS3Service.settingCorsConfiguration({
-            access: EnumAwsS3Accessibility.public,
-        });
-        await this.awsS3Service.settingBucketExpiredObjectLifecycle({
-            access: EnumAwsS3Accessibility.public,
-        });
+        await Promise.all([
+            this.setPublicBucketAccessAndPolicy(),
+            this.awsS3Service.settingDisableAclConfiguration({
+                access: EnumAwsS3Accessibility.public,
+            }),
+            this.awsS3Service.settingCorsConfiguration({
+                access: EnumAwsS3Accessibility.public,
+            }),
+            this.awsS3Service.settingBucketExpiredObjectLifecycle({
+                access: EnumAwsS3Accessibility.public,
+            }),
+        ]);
 
         this.logger.log('Finished setting policies for public bucket.');
     }
@@ -78,8 +88,14 @@ export class MigrationAwsS3ConfigSeed
                 this.setPrivateBucketPolicies(),
             ]);
         } catch (error: unknown) {
-            this.logger.error(error, 'Error setting AWS S3 policies');
-            throw error;
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
+            throw new AppUnknownException(
+                error,
+                'Seeding AWS S3 config failed'
+            );
         }
 
         this.logger.log('Finished seeding AWS S3 Policies.');

@@ -1,20 +1,21 @@
-import { EnumAwsS3Accessibility } from '@common/aws/enums/aws.enum';
-import type { StreamingBlobTypes } from '@smithy/types';
+import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 
-export interface IAwsS3 {
+export interface IAwsS3Urls {
+    completedUrl: string;
+    cdnUrl: string | null;
+}
+
+export interface IAwsS3 extends IAwsS3Urls {
     bucket: string;
     key: string;
-    cdnUrl: string | null;
-    completedUrl: string;
     mime: string;
     extension: string;
     access: EnumAwsS3Accessibility;
     size: number;
-    data?: StreamingBlobTypes & {
-        transformToString?: (encode: string) => Promise<string>;
-        transformToByteArray?: () => Promise<Buffer>;
-        transformToWebStream?: () => Promise<ReadableStream<Buffer>>;
-    };
+}
+
+export interface IAwsS3Item extends IAwsS3 {
+    data: Buffer;
 }
 
 export interface IAwsS3MultipartPart {
@@ -92,9 +93,19 @@ export interface IAwsS3ConfigBucket {
     cdnUrl: string | null;
 }
 
+export type IAwsS3ConfigBucketSource = Omit<
+    IAwsS3ConfigBucket,
+    'baseUrl' | 'access'
+>;
+
 export interface IAwsS3FileInfo {
     pathWithFilename: string;
     filename: string;
     extension: string;
     mime: string;
 }
+
+export type IAwsS3ConfigBuckets = Record<
+    EnumAwsS3Accessibility,
+    IAwsS3ConfigBucket
+>;

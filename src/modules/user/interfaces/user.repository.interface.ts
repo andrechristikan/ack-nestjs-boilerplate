@@ -1,58 +1,69 @@
 import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type {
+    IPaginationCursorReturn,
     IPaginationEqual,
     IPaginationIn,
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { UserClaimUsernameRequestDto } from '@modules/user/dtos/request/user.claim-username.request.dto';
-import type { UserUpdateProfileRequestDto } from '@modules/user/dtos/request/user.update-profile.request.dto';
-import type { UserUpdateStatusRequestDto } from '@modules/user/dtos/request/user.update-status.request.dto';
 import type {
     IUser,
-    IUserContact,
     IUserCreateWithWorkspaceInput,
+    IUserDeletedIdentity,
     IUserList,
     IUserProfile,
+    IUserRecipient,
+    IUserUpdateProfile,
+    IUserUpdateStatus,
 } from '@modules/user/interfaces/user.interface';
 import {
-    EnumTermPolicyType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
-    Prisma,
+    EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { User } from '@generated/prisma-client/client';
 import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
-import type { IWorkspaceInviteInviter } from '@modules/workspace/interfaces/workspace.interface';
 
 export interface IUserRepository {
     findWithPaginationOffset(
-        {
-            where,
-            ...params
-        }: IPaginationQueryOffsetParams<Prisma.UserWhereInput>,
-        status?: Record<string, IPaginationIn>,
-        roleId?: Record<string, IPaginationEqual>,
-        countryId?: Record<string, IPaginationEqual>
+        { where, ...params }: IPaginationQueryOffsetParams,
+        status: Record<string, IPaginationIn> | null,
+        roleId: Record<string, IPaginationEqual> | null,
+        countryId: Record<string, IPaginationEqual> | null
     ): Promise<IResponsePaginationReturn<IUserList>>;
-    findActive(): Promise<IUserContact[]>;
+    findActiveRecipientsCursor(
+        cursor: string | null,
+        limit: number,
+        createdBefore: Date
+    ): Promise<IPaginationCursorReturn<IUserRecipient>>;
+    findActiveRecipientsByIds(
+        ids: string[],
+        createdBefore: Date
+    ): Promise<IUserRecipient[]>;
     findOneById(id: string): Promise<User | null>;
     findOneActiveById(id: string): Promise<User | null>;
     findOneActiveByEmail(email: string): Promise<User | null>;
-    findNameById(userId: string): Promise<IWorkspaceInviteInviter | null>;
     findOneWithRoleByEmail(email: string): Promise<IUser | null>;
     findOneProfileById(id: string): Promise<IUserProfile | null>;
-    findOneActiveProfileById(id: string): Promise<IUserProfile | null>;
     findOneWithRoleById(id: string): Promise<IUser | null>;
-    findByEmails(emails: string[]): Promise<IUser[]>;
-    findByUsernames(usernames: string[]): Promise<IUser[]>;
+    findByEmailsOrUsernames(
+        emails: string[],
+        usernames: string[]
+    ): Promise<IUserRecipient[]>;
     findExport(
-        status: Record<string, IPaginationIn> | null,
-        roleId: Record<string, IPaginationEqual> | null,
-        countryId: Record<string, IPaginationEqual> | null,
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null,
         take: number
-    ): Promise<IUser[]>;
+    ): Promise<IUserList[]>;
+    countExport(
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null
+    ): Promise<number>;
+    countByIds(userIds: string[]): Promise<number>;
     existsByEmail(email: string): Promise<boolean>;
     existsByUsername(username: string): Promise<boolean>;
     createInTx(
@@ -62,28 +73,40 @@ export interface IUserRepository {
     createManyInTx(
         tx: IDatabaseTransactionClient,
         inputs: IUserCreateWithWorkspaceInput[]
-    ): Promise<IUser[]>;
+    ): Promise<void>;
     updateStatusByAdminInTx(
         tx: IDatabaseTransactionClient,
         id: string,
-        { status }: UserUpdateStatusRequestDto
+        currentStatus: EnumUserStatus,
+        { status, passwordAttempt, passwordLockedUntil }: IUserUpdateStatus
     ): Promise<User>;
-    updateProfile(
+    updateProfileInTx(
+        tx: IDatabaseTransactionClient,
         userId: string,
-        { countryId, ...data }: UserUpdateProfileRequestDto
+        { countryId, ...data }: IUserUpdateProfile
     ): Promise<User>;
-    updatePhotoProfile(userId: string, photo: IAwsS3): Promise<User>;
+    updatePhotoProfileInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        photo: IAwsS3
+    ): Promise<User>;
     deleteSelfInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
+        { email, username }: IUserDeletedIdentity,
         deletedAt: Date
-    ): Promise<User>;
-    claimUsername(
+    ): Promise<void>;
+    claimUsernameInTx(
+        tx: IDatabaseTransactionClient,
         userId: string,
         { username }: UserClaimUsernameRequestDto
     ): Promise<User>;
-    setLastWorkspace(userId: string, workspaceId: string): Promise<void>;
     setLastWorkspaceInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        workspaceId: string
+    ): Promise<void>;
+    clearLastWorkspaceInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         workspaceId: string
@@ -94,13 +117,21 @@ export interface IUserRepository {
         { passwordCreated, passwordExpired, passwordHash }: IAuthPassword,
         updatedBy: string
     ): Promise<User>;
-    increasePasswordAttempt(userId: string): Promise<User>;
-    resetPasswordAttempt(userId: string): Promise<User>;
-    deactivateForMaxPasswordAttemptInTx(
+    incrementPasswordAttemptInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        maxAttempt: number,
+        lockedUntil: Date
+    ): Promise<boolean>;
+    resetPasswordAttemptInTx(
         tx: IDatabaseTransactionClient,
         userId: string
-    ): Promise<void>;
-    markVerified(userId: string, verifiedAt: Date): Promise<User>;
+    ): Promise<User>;
+    markVerifiedBySocialInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        verifiedAt: Date
+    ): Promise<User>;
     markVerifiedInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
@@ -112,19 +143,12 @@ export interface IUserRepository {
         loginFrom: EnumUserLoginFrom,
         loginWith: EnumUserLoginWith,
         ipAddress: string | null,
-        loginAt: Date
+        loginAt: Date,
+        isPasswordAttemptReset: boolean
     ): Promise<User>;
-    acceptTermPolicyInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string,
-        type: EnumTermPolicyType
-    ): Promise<void>;
-    resetTermPolicyForActiveUsersInTx(
-        tx: IDatabaseTransactionClient,
-        type: EnumTermPolicyType
-    ): Promise<void>;
     touchUpdatedByInTx(
         tx: IDatabaseTransactionClient,
-        userId: string
+        userId: string,
+        isPasswordChecked: boolean
     ): Promise<void>;
 }

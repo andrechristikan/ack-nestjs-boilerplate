@@ -1,15 +1,19 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
+    BulkEmailStatus,
     CreateTemplateCommand,
     DeleteTemplateCommand,
     GetSendQuotaCommand,
     GetTemplateCommand,
     ListTemplatesCommand,
     SESClient,
+    SESServiceException,
     SendBulkTemplatedEmailCommand,
     SendTemplatedEmailCommand,
+    TemplateDoesNotExistException,
     UpdateTemplateCommand,
 } from '@aws-sdk/client-ses';
 import type {
@@ -21,75 +25,177 @@ import type {
     GetTemplateCommandOutput,
     ListTemplatesCommandInput,
     ListTemplatesCommandOutput,
+    SESClientResolvedConfig,
     SendBulkTemplatedEmailCommandInput,
     SendBulkTemplatedEmailCommandOutput,
     SendTemplatedEmailCommandInput,
     SendTemplatedEmailCommandOutput,
+    ServiceInputTypes,
+    ServiceOutputTypes,
+    Template,
     UpdateTemplateCommandInput,
     UpdateTemplateCommandOutput,
 } from '@aws-sdk/client-ses';
+import type { Command } from '@smithy/types';
 import type {
-    IAwsSESGetTemplate,
-    IAwsSESSend,
-    IAwsSESSendBulk,
-    IAwsSESTemplate,
+    IAwsSesGetTemplate,
+    IAwsSesGetTemplateResult,
+    IAwsSesListTemplatesResult,
+    IAwsSesSend,
+    IAwsSesSendBulk,
+    IAwsSesSendBulkResult,
+    IAwsSesSendResult,
+    IAwsSesTemplate,
 } from '@common/aws/interfaces/aws.ses.interface';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { AwsSesTemplateBodyRequiredException } from '@common/aws/exceptions/aws.ses-template-body-required.exception';
+import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
 
 @Injectable()
-export class AwsSESService implements OnModuleInit {
-    private readonly logger = new Logger(AwsSESService.name);
-
-    private readonly iamKey: string | null;
-    private readonly iamSecret: string | null;
-    private readonly region: string | null;
+export class AwsSesService implements OnModuleInit {
+    private readonly accessKeyId: string;
+    private readonly secretAccessKey: string;
+    private readonly identityArn: string | null;
+    private readonly region: string;
+    private readonly endpoint: string | null;
+    private readonly maxAttempts: number;
+    private readonly timeoutInMs: number;
+    private readonly templateIntervalInMs: number;
 
     private sesClient: SESClient;
 
     constructor(private readonly configService: ConfigService) {
-        this.iamKey = this.configService.get<string | null>('aws.ses.iam.key')!;
-        this.iamSecret = this.configService.get<string | null>(
-            'aws.ses.iam.secret'
+        this.accessKeyId = this.configService.get<string>(
+            'aws.ses.accessKeyId'
         )!;
-        this.region = this.configService.get<string | null>('aws.ses.region')!;
+        this.secretAccessKey = this.configService.get<string>(
+            'aws.ses.secretAccessKey'
+        )!;
+        const identityArn = this.configService.get<string | null>(
+            'aws.ses.identityArn'
+        );
+        this.identityArn = identityArn ?? null;
+        this.region = this.configService.get<string>('aws.ses.region')!;
+        const endpoint = this.configService.get<string | null>(
+            'aws.ses.endpoint'
+        );
+        this.endpoint = endpoint ?? null;
+        this.maxAttempts = this.configService.get<number>(
+            'aws.ses.maxAttempts'
+        )!;
+        this.timeoutInMs = this.configService.get<number>(
+            'aws.ses.timeoutInMs'
+        )!;
+        this.templateIntervalInMs = this.configService.get<number>(
+            'aws.ses.templateIntervalInMs'
+        )!;
+    }
+
+    private toException(
+        error: unknown
+    ): AppUnknownException | AwsUnavailableException {
+        const isClientFault =
+            error instanceof SESServiceException && error.$fault === 'client';
+
+        return isClientFault
+            ? new AppUnknownException(error)
+            : new AwsUnavailableException(error);
+    }
+
+    private async sendCommand<
+        TInput extends ServiceInputTypes,
+        TOutput extends ServiceOutputTypes,
+    >(
+        command: Command<
+            ServiceInputTypes,
+            TInput,
+            ServiceOutputTypes,
+            TOutput,
+            SESClientResolvedConfig
+        >
+    ): Promise<TOutput> {
+        try {
+            return await this.sesClient.send<TInput, TOutput>(command);
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    private async sendCommandOrNull<
+        TInput extends ServiceInputTypes,
+        TOutput extends ServiceOutputTypes,
+    >(
+        command: Command<
+            ServiceInputTypes,
+            TInput,
+            ServiceOutputTypes,
+            TOutput,
+            SESClientResolvedConfig
+        >
+    ): Promise<TOutput | null> {
+        try {
+            return await this.sesClient.send<TInput, TOutput>(command);
+        } catch (error: unknown) {
+            if (error instanceof TemplateDoesNotExistException) {
+                return null;
+            }
+
+            throw this.toException(error);
+        }
+    }
+
+    private toTemplate({
+        name,
+        subject,
+        htmlBody,
+        plainTextBody,
+    }: IAwsSesTemplate): Template {
+        if (!htmlBody && !plainTextBody) {
+            throw new AwsSesTemplateBodyRequiredException();
+        }
+
+        return {
+            TemplateName: name,
+            SubjectPart: subject,
+            HtmlPart: htmlBody,
+            TextPart: plainTextBody,
+        };
+    }
+
+    private async sendUpdateTemplate(template: Template): Promise<boolean> {
+        const updated = await this.sendCommandOrNull<
+            UpdateTemplateCommandInput,
+            UpdateTemplateCommandOutput
+        >(new UpdateTemplateCommand({ Template: template }));
+
+        return updated !== null;
+    }
+
+    private async sendCreateTemplate(template: Template): Promise<void> {
+        await this.sendCommand<
+            CreateTemplateCommandInput,
+            CreateTemplateCommandOutput
+        >(new CreateTemplateCommand({ Template: template }));
     }
 
     onModuleInit(): void {
-        if (!this.iamKey || !this.iamSecret || !this.region) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         this.sesClient = new SESClient({
             credentials: {
-                accessKeyId: this.iamKey,
-                secretAccessKey: this.iamSecret,
+                accessKeyId: this.accessKeyId,
+                secretAccessKey: this.secretAccessKey,
             },
             region: this.region,
+            maxAttempts: this.maxAttempts,
+            requestHandler: {
+                requestTimeout: this.timeoutInMs,
+            },
+            ...(this.endpoint ? { endpoint: this.endpoint } : {}),
         });
     }
 
-    isInitialized(): boolean {
-        return !!this.sesClient;
-    }
-
     async checkConnection(): Promise<boolean> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
-
-            return false;
-        }
-
         try {
-            await this.sesClient.send<
-                ListTemplatesCommandInput,
-                ListTemplatesCommandOutput
-            >(new GetSendQuotaCommand({}));
+            await this.sendCommand(new GetSendQuotaCommand({}));
 
             return true;
         } catch {
@@ -97,157 +203,108 @@ export class AwsSESService implements OnModuleInit {
         }
     }
 
+    /** Lists one page of template names; `nextToken` is `null` on the last page. */
     async listTemplates(
-        nextToken?: string
-    ): Promise<ListTemplatesCommandOutput> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
-
-            return {
-                TemplatesMetadata: [],
-                $metadata: {},
-            } as ListTemplatesCommandOutput;
-        }
-
+        nextToken: string | null
+    ): Promise<IAwsSesListTemplatesResult> {
         const command: ListTemplatesCommand = new ListTemplatesCommand({
             MaxItems: 20,
-            NextToken: nextToken,
+            ...(nextToken !== null && { NextToken: nextToken }),
         });
 
-        const listTemplate: ListTemplatesCommandOutput =
-            await this.sesClient.send<
-                ListTemplatesCommandInput,
-                ListTemplatesCommandOutput
-            >(command);
-        return listTemplate;
+        const listTemplate = await this.sendCommand<
+            ListTemplatesCommandInput,
+            ListTemplatesCommandOutput
+        >(command);
+
+        return {
+            names: (listTemplate.TemplatesMetadata ?? []).flatMap(metadata =>
+                metadata.Name ? [metadata.Name] : []
+            ),
+            nextToken: listTemplate.NextToken ?? null,
+        };
     }
 
+    /** Reads the template; `null` when SES holds none under the name. */
     async getTemplate({
         name,
-    }: IAwsSESGetTemplate): Promise<GetTemplateCommandOutput> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
-
-            return {
-                $metadata: {},
-                Template: undefined,
-            } as GetTemplateCommandOutput;
-        }
-
+    }: IAwsSesGetTemplate): Promise<IAwsSesGetTemplateResult | null> {
         const command: GetTemplateCommand = new GetTemplateCommand({
             TemplateName: name,
         });
 
-        const getTemplate: GetTemplateCommandOutput = await this.sesClient.send<
+        const getTemplate = await this.sendCommandOrNull<
             GetTemplateCommandInput,
             GetTemplateCommandOutput
         >(command);
+        const template = getTemplate?.Template;
+        if (!template) {
+            return null;
+        }
 
-        return getTemplate;
+        return {
+            name,
+            subject: template.SubjectPart ?? null,
+            htmlBody: template.HtmlPart ?? null,
+            plainTextBody: template.TextPart ?? null,
+        };
     }
 
-    async createTemplate({
-        name,
-        subject,
-        htmlBody,
-        plainTextBody,
-    }: IAwsSESTemplate): Promise<CreateTemplateCommandOutput> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
+    /** Updates the template and creates it when SES reports it missing. */
+    async upsertTemplate(input: IAwsSesTemplate): Promise<void> {
+        const template = this.toTemplate(input);
 
-            return { $metadata: {} } as CreateTemplateCommandOutput;
+        const isUpdated = await this.sendUpdateTemplate(template);
+        if (!isUpdated) {
+            await this.sendCreateTemplate(template);
         }
-
-        if (!htmlBody && !plainTextBody) {
-            throw new Error('body is null');
-        }
-
-        const command: CreateTemplateCommand = new CreateTemplateCommand({
-            Template: {
-                TemplateName: name,
-                SubjectPart: subject,
-                HtmlPart: htmlBody,
-                TextPart: plainTextBody,
-            },
-        });
-
-        const create: CreateTemplateCommandOutput = await this.sesClient.send<
-            CreateTemplateCommandInput,
-            CreateTemplateCommandOutput
-        >(command);
-
-        return create;
     }
 
-    async updateTemplate({
-        name,
-        subject,
-        htmlBody,
-        plainTextBody,
-    }: IAwsSESTemplate): Promise<UpdateTemplateCommandOutput> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
+    /** Upserts the templates in turn, a pause of `aws.ses.templateIntervalInMs` before every SES request but the first. */
+    async upsertTemplates(inputs: IAwsSesTemplate[]): Promise<void> {
+        const templates = inputs.map(input => this.toTemplate(input));
 
-            return { $metadata: {} } as UpdateTemplateCommandOutput;
+        // Sequential by design: provider rate limit
+        for (const [index, template] of templates.entries()) {
+            if (index > 0) {
+                await sleep(this.templateIntervalInMs);
+            }
+
+            const isUpdated = await this.sendUpdateTemplate(template);
+            if (!isUpdated) {
+                await sleep(this.templateIntervalInMs);
+                await this.sendCreateTemplate(template);
+            }
         }
-
-        if (!htmlBody && !plainTextBody) {
-            throw new Error('body is null');
-        }
-
-        const command: UpdateTemplateCommand = new UpdateTemplateCommand({
-            Template: {
-                TemplateName: name,
-                SubjectPart: subject,
-                HtmlPart: htmlBody,
-                TextPart: plainTextBody,
-            },
-        });
-
-        const update: UpdateTemplateCommandOutput = await this.sesClient.send<
-            UpdateTemplateCommandInput,
-            UpdateTemplateCommandOutput
-        >(command);
-
-        return update;
     }
 
-    async deleteTemplate({
-        name,
-    }: IAwsSESGetTemplate): Promise<DeleteTemplateCommandOutput> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
-
-            return { $metadata: {} } as DeleteTemplateCommandOutput;
-        }
-
+    async deleteTemplate({ name }: IAwsSesGetTemplate): Promise<void> {
         const command: DeleteTemplateCommand = new DeleteTemplateCommand({
             TemplateName: name,
         });
 
-        const del: DeleteTemplateCommandOutput = await this.sesClient.send<
+        await this.sendCommand<
             DeleteTemplateCommandInput,
             DeleteTemplateCommandOutput
         >(command);
-
-        return del;
     }
 
+    /** Deletes the templates in turn, `aws.ses.templateIntervalInMs` apart, under SES's one request per second. */
+    async deleteTemplates(templates: IAwsSesGetTemplate[]): Promise<void> {
+        // Sequential by design: provider rate limit
+        for (const [index, { name }] of templates.entries()) {
+            if (index > 0) {
+                await sleep(this.templateIntervalInMs);
+            }
+
+            await this.sendCommand<
+                DeleteTemplateCommandInput,
+                DeleteTemplateCommandOutput
+            >(new DeleteTemplateCommand({ TemplateName: name }));
+        }
+    }
+
+    /** Sends one templated email; `messageId` is `null` when SES answers no id. */
     async send({
         recipients,
         sender,
@@ -256,19 +313,7 @@ export class AwsSESService implements OnModuleInit {
         cc,
         templateName,
         templateData,
-    }: IAwsSESSend): Promise<SendTemplatedEmailCommandOutput> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
-
-            return {
-                MessageId: undefined,
-                $metadata: {},
-            } as SendTemplatedEmailCommandOutput;
-        }
-
+    }: IAwsSesSend): Promise<IAwsSesSendResult> {
         const command: SendTemplatedEmailCommand =
             new SendTemplatedEmailCommand({
                 Template: templateName,
@@ -278,19 +323,20 @@ export class AwsSESService implements OnModuleInit {
                     CcAddresses: cc ?? [],
                 },
                 Source: sender,
-                TemplateData: JSON.stringify(templateData ?? ''),
+                ...(this.identityArn ? { SourceArn: this.identityArn } : {}),
+                TemplateData: JSON.stringify(templateData ?? {}),
                 ReplyToAddresses: [replyTo ?? sender],
             });
 
-        const sendWithTemplate: SendTemplatedEmailCommandOutput =
-            await this.sesClient.send<
-                SendTemplatedEmailCommandInput,
-                SendTemplatedEmailCommandOutput
-            >(command);
+        const sendWithTemplate = await this.sendCommand<
+            SendTemplatedEmailCommandInput,
+            SendTemplatedEmailCommandOutput
+        >(command);
 
-        return sendWithTemplate;
+        return { messageId: sendWithTemplate.MessageId ?? null };
     }
 
+    /** Sends one templated email per recipient; each `outcomes[i]` is `true` when sent, `false` when refused, and `null` when SES answers no status. */
     async sendBulk({
         recipients,
         sender,
@@ -299,19 +345,7 @@ export class AwsSESService implements OnModuleInit {
         cc,
         templateName,
         defaultTemplateData,
-    }: IAwsSESSendBulk): Promise<SendBulkTemplatedEmailCommandOutput> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS SES credentials not configured. Email functionalities will be disabled.'
-            );
-
-            return {
-                Status: [],
-                $metadata: {},
-            } as SendBulkTemplatedEmailCommandOutput;
-        }
-
+    }: IAwsSesSendBulk): Promise<IAwsSesSendBulkResult> {
         const command: SendBulkTemplatedEmailCommand =
             new SendBulkTemplatedEmailCommand({
                 Template: templateName,
@@ -322,20 +356,26 @@ export class AwsSESService implements OnModuleInit {
                         CcAddresses: cc ?? [],
                     },
                     ReplacementTemplateData: JSON.stringify(
-                        e.templateData ?? ''
+                        e.templateData ?? {}
                     ),
                 })),
                 Source: sender,
+                ...(this.identityArn ? { SourceArn: this.identityArn } : {}),
                 DefaultTemplateData: JSON.stringify(defaultTemplateData ?? {}),
                 ReplyToAddresses: [replyTo ?? sender],
             });
 
-        const sendWithTemplate: SendBulkTemplatedEmailCommandOutput =
-            await this.sesClient.send<
-                SendBulkTemplatedEmailCommandInput,
-                SendBulkTemplatedEmailCommandOutput
-            >(command);
+        const sendWithTemplate = await this.sendCommand<
+            SendBulkTemplatedEmailCommandInput,
+            SendBulkTemplatedEmailCommandOutput
+        >(command);
 
-        return sendWithTemplate;
+        return {
+            outcomes: (sendWithTemplate.Status ?? []).map(destination =>
+                destination.Status === undefined
+                    ? null
+                    : destination.Status === BulkEmailStatus.Success
+            ),
+        };
     }
 }

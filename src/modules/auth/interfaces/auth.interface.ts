@@ -1,9 +1,8 @@
-import { EnumAuthTwoFactorMethod } from '@modules/auth/enums/auth.enum';
-import type { DeviceRequestDto } from '@modules/device/dtos/request/device.request.dto';
 import {
     EnumRoleType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
+    EnumUserSocialProvider,
 } from '@generated/prisma-client/client';
 
 export interface IAuthToken {
@@ -16,20 +15,23 @@ export interface IAuthToken {
 
 export interface IAuthPassword {
     passwordHash: string;
-    passwordExpired: Date;
+    passwordExpired: Date | null;
     passwordCreated: Date;
     passwordPeriodExpired: Date;
 }
 
+export interface IAuthPasswordTemporary extends IAuthPassword {
+    passwordExpired: Date;
+}
+
 export interface IAuthPasswordOptions {
-    temporary: boolean;
+    temporary: true;
 }
 
 export interface IAuthJwtAccessTokenPayload {
     loginAt: Date;
     loginFrom: EnumUserLoginFrom;
     loginWith: EnumUserLoginWith;
-    email: string;
     username: string;
     userId: string;
     sessionId: string;
@@ -47,14 +49,76 @@ export interface IAuthJwtAccessTokenPayload {
 
 export type IAuthJwtRefreshTokenPayload = Omit<
     IAuthJwtAccessTokenPayload,
-    'type' | 'roleId' | 'username' | 'email' | 'termPolicy' | 'verification'
+    'type' | 'roleId' | 'username' | 'verification'
 >;
 
-export interface IAuthSocialPayload extends Pick<
-    IAuthJwtAccessTokenPayload,
-    'email'
-> {
+export type IAuthJwtPayloadIdentified<
+    T extends { sub?: string; jti?: string },
+> = T & { sub: string; jti: string };
+
+export interface IAuthJwtAccessContext {
+    userId: string;
+    sessionId: string;
+    deviceOwnershipId: string;
+    loginWith: EnumUserLoginWith;
+}
+
+export interface IAuthJwtRefreshContext extends IAuthJwtAccessContext {
+    token: string;
+}
+
+export interface IAuthSocialContext {
+    email: string;
     emailVerified: boolean;
+    subject: string;
+    token: string | null;
+    tokenClientId: string;
+}
+
+export interface IAuthSocialProviderToken {
+    access_token?: string;
+    id_token?: string;
+    refresh_token?: string;
+    error?: string;
+    error_description?: string;
+}
+
+export interface IAuthSocialGithubToken {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+}
+
+export interface IAuthSocialGithubUser {
+    id?: number;
+}
+
+export interface IAuthSocialGithubEmail {
+    email: string;
+    primary: boolean;
+    verified: boolean;
+}
+
+export interface IAuthSocialVerified {
+    subject: string;
+    email: string;
+    emailVerified: boolean;
+    token: string | null;
+    tokenClientId: string;
+}
+
+export interface IAuthSocialAdapter {
+    revoke(tokenClientId: string, token: string): Promise<void>;
+}
+
+export type IAuthSocialAdapters = Record<
+    EnumUserSocialProvider,
+    IAuthSocialAdapter
+>;
+
+export interface IAuthSocialNonce {
+    nonce: string;
+    expiredAt: Date;
 }
 
 export interface IAuthAccessTokenGenerate {
@@ -63,46 +127,12 @@ export interface IAuthAccessTokenGenerate {
     sessionId: string;
 }
 
-export interface IAuthRefreshTokenGenerate extends IAuthAccessTokenGenerate {
-    expiredInMs: number;
+export interface IAuthLoginIdentifiers {
+    sessionId: string;
+    jti: string;
 }
 
-export interface IAuthTwoFactorBackupCodes {
-    codes: string[];
-    hashes: string[];
-}
-
-export interface IAuthTwoFactorBackupCodesVerifyResult {
-    isValid: boolean;
-    index: number;
-}
-
-export interface IAuthTwoFactorChallenge {
-    challengeToken: string;
-    expiresInMs: number;
-}
-
-export interface IAuthTwoFactorChallengeCache {
-    userId: string;
-    device: DeviceRequestDto;
-    loginFrom: EnumUserLoginFrom;
-    loginWith: EnumUserLoginWith;
-}
-
-export interface IAuthTwoFactorVerify {
-    method?: EnumAuthTwoFactorMethod;
-    code?: string;
-    backupCode?: string;
-}
-
-export interface IAuthTwoFactorVerifyResult {
-    isValid: boolean;
-    method: EnumAuthTwoFactorMethod;
-    newBackupCodes?: string[];
-}
-
-export interface IAuthTwoFactorSetup {
-    secret: string;
-    otpauthUrl: string;
-    encryptedSecret: string;
+export interface IAuthTokenSignInput extends IAuthLoginIdentifiers {
+    deviceOwnershipId: string;
+    loginAt: Date;
 }

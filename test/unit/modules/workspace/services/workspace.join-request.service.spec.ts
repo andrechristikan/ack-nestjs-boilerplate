@@ -1,0 +1,1096 @@
+import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
+import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { MessageService } from '@common/message/services/message.service';
+import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
+import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import {
+    EnumActivityLogAction,
+    EnumWorkspaceJoinRejectReason,
+    EnumWorkspaceJoinRequestStatus,
+    EnumWorkspaceMemberRole,
+} from '@generated/prisma-client/client';
+import type {
+    Workspace,
+    WorkspaceJoinRequest,
+    WorkspaceMember,
+} from '@generated/prisma-client/client';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
+import { FeatureFlagNotConfiguredException } from '@modules/feature-flag/exceptions/feature-flag.not-configured.exception';
+import {
+    EnumFeatureFlagKey,
+    EnumFeatureFlagMetadataKey,
+} from '@modules/feature-flag/enums/feature-flag.enum';
+import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
+import {
+    EnumNotificationKind,
+    EnumNotificationProcess,
+    EnumNotificationQueue,
+} from '@modules/notification/enums/notification.enum';
+import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { OutboxService } from '@common/outbox/services/outbox.service';
+import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
+import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
+import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
+import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
+import { WorkspaceJoinRequestAlreadyMemberException } from '@modules/workspace/exceptions/workspace.join-request-already-member.exception';
+import { WorkspaceJoinRequestAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.join-request-already-processed.exception';
+import { WorkspaceJoinRequestNotFoundException } from '@modules/workspace/exceptions/workspace.join-request-not-found.exception';
+import { WorkspaceMemberAlreadyExistsException } from '@modules/workspace/exceptions/workspace.member-already-exists.exception';
+import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
+import { WorkspaceNotPublicException } from '@modules/workspace/exceptions/workspace.not-public.exception';
+import type {
+    IWorkspaceJoinRequestCreate,
+    IWorkspaceJoinRequestNotice,
+    IWorkspaceJoinRequestPrepared,
+    IWorkspaceJoinRequestWithEmail,
+} from '@modules/workspace/interfaces/workspace.interface';
+import { WorkspaceJoinRequestRepository } from '@modules/workspace/repositories/workspace.join-request.repository';
+import { WorkspaceMemberRepository } from '@modules/workspace/repositories/workspace.member.repository';
+import { WorkspaceRepository } from '@modules/workspace/repositories/workspace.repository';
+import {
+    buildApiKeyContext,
+    buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
+    buildWorkspace,
+    buildWorkspaceMember,
+} from '@test/unit/helpers/test.unit.request.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import { buildPrismaKnownRequestError } from '@test/unit/helpers/test.unit.database.helper';
+import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
+
+describe('WorkspaceJoinRequestService', () => {
+    const workspaceJoinRequestRepository: MockProxy<WorkspaceJoinRequestRepository> =
+        mock<WorkspaceJoinRequestRepository>();
+    const workspaceMemberRepository: MockProxy<WorkspaceMemberRepository> =
+        mock<WorkspaceMemberRepository>();
+    const workspaceRepository: MockProxy<WorkspaceRepository> =
+        mock<WorkspaceRepository>();
+    const workspaceMemberService: MockProxy<WorkspaceMemberService> =
+        mock<WorkspaceMemberService>();
+    const workspaceInviteService: MockProxy<WorkspaceInviteService> =
+        mock<WorkspaceInviteService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const featureFlagService: MockProxy<FeatureFlagService> =
+        mock<FeatureFlagService>();
+    const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const messageService: MockProxy<MessageService> = mock<MessageService>();
+    const configValues: Record<string, unknown> = {
+        'frontend.baseUrl': 'https://app.example.com',
+        'workspace.joinRequest.reviewLinkPattern':
+            '{frontendBaseUrl}/workspace/join-requests/{joinRequestId}',
+    };
+    const pendingNonce =
+        '142c7b295b36db200eb70c0cc7d75dbb12543a1f7c1891a243d30f556265a0d1';
+    const expiredAt = new Date('2026-01-09T00:00:00.000Z');
+
+    const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
+    const reviewedAt = new Date('2026-01-02T00:00:00.000Z');
+
+    const workspace: Workspace = {
+        ...buildWorkspace(),
+        isPublic: true,
+    };
+
+    const baseJoinRequest: WorkspaceJoinRequest = {
+        id: 'join-request-1',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdBy: 'user-2',
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedBy: 'user-2',
+        workspaceId: 'workspace-1',
+        userId: 'user-2',
+        status: EnumWorkspaceJoinRequestStatus.pending,
+        message: 'Please let me in',
+        rejectReasonCode: null,
+        reviewedByUserId: null,
+        reviewedAt: null,
+        expiredAt,
+        nonce: pendingNonce,
+    };
+
+    const joinRequestWithEmail: IWorkspaceJoinRequestWithEmail = {
+        ...baseJoinRequest,
+        user: {
+            id: 'user-2',
+            email: 'user-2@example.com',
+            username: 'user-2',
+            name: null,
+        },
+    };
+
+    const acceptedJoinRequest: IWorkspaceJoinRequestWithEmail = {
+        ...joinRequestWithEmail,
+        status: EnumWorkspaceJoinRequestStatus.accepted,
+        reviewedByUserId: 'reviewer-1',
+        reviewedAt,
+        user: {
+            ...joinRequestWithEmail.user,
+            email: 'accepted-2@example.com',
+        },
+    };
+
+    const rejectedJoinRequest: WorkspaceJoinRequest = {
+        ...baseJoinRequest,
+        status: EnumWorkspaceJoinRequestStatus.rejected,
+        reviewedByUserId: 'reviewer-1',
+        reviewedAt,
+    };
+
+    const workspaceMember: WorkspaceMember = buildWorkspaceMember('user-2');
+
+    const notifyEffect: INotificationNotifyEffect = {
+        queue: EnumNotificationQueue.notification,
+        name: EnumNotificationProcess.notify,
+        data: {
+            kind: EnumNotificationKind.workspaceJoinRequest,
+            context: {
+                userId: 'reviewer-1',
+                proceedBy: 'user-2',
+                snapshot: null,
+                verificationId: null,
+            },
+            recipient: null,
+            notificationId: null,
+        },
+        priority: EnumQueuePriority.medium,
+        idempotencyKey: 'workspaceJoinRequest-join-request-1-reviewer-1',
+    };
+
+    const requestContext = buildRequestContext();
+    const apiKeyContext = buildApiKeyContext();
+    const userContext = buildUserContext(
+        buildUser('reviewer-1', 'jane@example.com')
+    );
+    const authContext = buildAuthJwtAccessContext(userContext.user.id);
+    const authContextOfUser2 = { ...authContext, userId: 'user-2' };
+    const firstEntry = buildActivityLogCreateManyEffect('requester-entry');
+    const secondEntry = buildActivityLogCreateManyEffect('reviewer-entry');
+
+    let service: WorkspaceJoinRequestService;
+
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
+    beforeEach(async () => {
+        featureFlagService.getMetadataNumber.mockResolvedValue(7);
+        vi.setSystemTime(reviewedAt);
+        activityLogQueue.recordEffect
+            .mockReturnValueOnce(firstEntry)
+            .mockReturnValueOnce(secondEntry);
+
+        const module: TestingModule = await Test.createTestingModule({
+            providers: [
+                WorkspaceJoinRequestService,
+                {
+                    provide: WorkspaceJoinRequestRepository,
+                    useValue: workspaceJoinRequestRepository,
+                },
+                {
+                    provide: WorkspaceMemberRepository,
+                    useValue: workspaceMemberRepository,
+                },
+                { provide: WorkspaceRepository, useValue: workspaceRepository },
+                {
+                    provide: WorkspaceMemberService,
+                    useValue: workspaceMemberService,
+                },
+                {
+                    provide: WorkspaceInviteService,
+                    useValue: workspaceInviteService,
+                },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: FeatureFlagService, useValue: featureFlagService },
+                ...TestUnitKitProviders,
+                { provide: OutboxService, useValue: outboxService },
+                { provide: MessageService, useValue: messageService },
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        ...configValues,
+                    }),
+                },
+            ],
+        }).compile();
+
+        service = module.get(WorkspaceJoinRequestService);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    describe('assertJoinRequestAllowed', () => {
+        it('validates workspace.joinRequestAllowed', async () => {
+            await service.assertJoinRequestAllowed();
+
+            expect(
+                featureFlagService.validateFeatureFlagMetadata
+            ).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.joinRequestAllowed
+            );
+        });
+
+        it('propagates the flag exception', async () => {
+            featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
+                new FeatureFlagDisabledException()
+            );
+
+            await expect(
+                service.assertJoinRequestAllowed()
+            ).rejects.toMatchObject({
+                module: 'featureFlag',
+                statusCode: EnumFeatureFlagStatusCodeError.disabled,
+            });
+        });
+    });
+
+    describe('getJoinableWorkspace', () => {
+        it('throws WorkspaceNotFoundException when the workspace does not exist', async () => {
+            workspaceRepository.findActiveByIdWithJoinMembers.mockResolvedValue(
+                null
+            );
+
+            await expect(
+                service.getJoinableWorkspace('user-2', 'workspace-1')
+            ).rejects.toMatchObject({
+                constructor: WorkspaceNotFoundException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.notFound,
+            });
+        });
+
+        it('throws WorkspaceNotPublicException when the workspace is not public', async () => {
+            workspaceRepository.findActiveByIdWithJoinMembers.mockResolvedValue(
+                {
+                    ...workspace,
+                    isPublic: false,
+                    members: [
+                        {
+                            userId: 'user-2',
+                            role: EnumWorkspaceMemberRole.member,
+                        },
+                    ],
+                }
+            );
+
+            await expect(
+                service.getJoinableWorkspace('user-2', 'workspace-1')
+            ).rejects.toMatchObject({
+                constructor: WorkspaceNotPublicException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.notPublic,
+            });
+        });
+
+        it('throws WorkspaceJoinRequestAlreadyMemberException when the caller is among the members', async () => {
+            workspaceRepository.findActiveByIdWithJoinMembers.mockResolvedValue(
+                {
+                    ...workspace,
+                    members: [
+                        {
+                            userId: 'owner-1',
+                            role: EnumWorkspaceMemberRole.owner,
+                        },
+                        {
+                            userId: 'user-2',
+                            role: EnumWorkspaceMemberRole.member,
+                        },
+                    ],
+                }
+            );
+
+            await expect(
+                service.getJoinableWorkspace('user-2', 'workspace-1')
+            ).rejects.toMatchObject({
+                constructor: WorkspaceJoinRequestAlreadyMemberException,
+                module: 'workspace',
+                statusCode:
+                    EnumWorkspaceStatusCodeError.joinRequestAlreadyMember,
+            });
+        });
+
+        it('answers the workspace with the owner and admin as reviewer ids after one repository call', async () => {
+            workspaceRepository.findActiveByIdWithJoinMembers.mockResolvedValue(
+                {
+                    ...workspace,
+                    members: [
+                        {
+                            userId: 'owner-1',
+                            role: EnumWorkspaceMemberRole.owner,
+                        },
+                        {
+                            userId: 'admin-1',
+                            role: EnumWorkspaceMemberRole.admin,
+                        },
+                    ],
+                }
+            );
+
+            const result = await service.getJoinableWorkspace(
+                'user-2',
+                'workspace-1'
+            );
+
+            expect(result).toEqual({
+                workspace,
+                reviewerIds: ['owner-1', 'admin-1'],
+            });
+            expect(
+                workspaceRepository.findActiveByIdWithJoinMembers
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceRepository.findActiveByIdWithJoinMembers
+            ).toHaveBeenCalledWith('workspace-1', 'user-2');
+        });
+    });
+
+    describe('prepareJoinRequest', () => {
+        it('returns the hashed nonce of workspace and user and an expiry of joinRequestExpiresInDays', async () => {
+            await expect(
+                service.prepareJoinRequest(authContextOfUser2, {
+                    workspaceId: 'workspace-1',
+                    message: null,
+                })
+            ).resolves.toEqual({ nonce: pendingNonce, expiredAt });
+            expect(featureFlagService.getMetadataNumber).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.joinRequestExpiresInDays
+            );
+        });
+
+        it('propagates FeatureFlagNotConfiguredException from the read', async () => {
+            const notConfigured = new FeatureFlagNotConfiguredException(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.joinRequestExpiresInDays
+            );
+            featureFlagService.getMetadataNumber.mockRejectedValue(
+                notConfigured
+            );
+
+            await expect(
+                service.prepareJoinRequest(authContextOfUser2, {
+                    workspaceId: 'workspace-1',
+                    message: null,
+                })
+            ).rejects.toBe(notConfigured);
+        });
+    });
+
+    describe('createJoinRequestInTx', () => {
+        const create: IWorkspaceJoinRequestCreate = {
+            workspaceId: 'workspace-1',
+            message: 'Please let me in',
+        };
+        const prepared: IWorkspaceJoinRequestPrepared = {
+            nonce: pendingNonce,
+            expiredAt,
+        };
+        const notice: IWorkspaceJoinRequestNotice = {
+            workspaceName: 'Acme',
+            requesterName: 'Requester',
+            reviewerIds: ['reviewer-1', 'reviewer-2'],
+        };
+
+        it('creates the pending join request on the tx given with the prepared nonce and expiry', async () => {
+            workspaceJoinRequestRepository.createPendingInTx.mockResolvedValue(
+                baseJoinRequest
+            );
+
+            const result = await service.createJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContextOfUser2,
+                create,
+                prepared,
+                notice
+            );
+
+            expect(result).toBe(baseJoinRequest);
+            expect(
+                workspaceJoinRequestRepository.createPendingInTx
+            ).toHaveBeenCalledWith(tx, {
+                workspaceId: 'workspace-1',
+                userId: 'user-2',
+                message: 'Please let me in',
+                expiredAt,
+                nonce: pendingNonce,
+            });
+        });
+
+        it('adds one notify effect per reviewer on the tx of the write and reads no recipient', async () => {
+            const effects: INotificationNotifyEffect[] = [
+                { ...notifyEffect, idempotencyKey: 'key-1' },
+                { ...notifyEffect, idempotencyKey: 'key-2' },
+            ];
+            workspaceJoinRequestRepository.createPendingInTx.mockResolvedValue(
+                baseJoinRequest
+            );
+            notificationQueue.notify
+                .mockReturnValueOnce(effects[0]!)
+                .mockReturnValueOnce(effects[1]!);
+
+            await service.createJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContextOfUser2,
+                create,
+                prepared,
+                notice
+            );
+
+            expect(notificationQueue.notify).toHaveBeenNthCalledWith(
+                1,
+                EnumNotificationKind.workspaceJoinRequest,
+                {
+                    userId: 'reviewer-1',
+                    proceedBy: 'user-2',
+                    workspaceId: 'workspace-1',
+                    workspaceName: 'Acme',
+                    requesterName: 'Requester',
+                    joinRequestId: 'join-request-1',
+                    joinRequestReviewLink:
+                        'https://app.example.com/workspace/join-requests/join-request-1',
+                }
+            );
+            expect(notificationQueue.notify).toHaveBeenNthCalledWith(
+                2,
+                EnumNotificationKind.workspaceJoinRequest,
+                expect.objectContaining({ userId: 'reviewer-2' })
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                ...effects,
+                firstEntry,
+            ]);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('adds the requester entry on the tx after the write', async () => {
+            workspaceJoinRequestRepository.createPendingInTx.mockResolvedValue(
+                baseJoinRequest
+            );
+            notificationQueue.notify.mockReturnValue(notifyEffect);
+
+            await service.createJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContextOfUser2,
+                create,
+                prepared,
+                notice
+            );
+
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContextOfUser2,
+                null,
+                {
+                    action: EnumActivityLogAction.workspaceJoinRequested,
+                    userId: 'user-2',
+                    createdBy: 'user-2',
+                    workspaceId: 'workspace-1',
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
+                notifyEffect,
+                firstEntry,
+            ]);
+            expect(
+                workspaceJoinRequestRepository.createPendingInTx
+            ).toHaveBeenCalledBefore(activityLogQueue.recordEffect);
+        });
+
+        it('lets a write failure reach the caller and adds no effect', async () => {
+            const collision = buildPrismaKnownRequestError('P2002', 'nonce');
+            workspaceJoinRequestRepository.createPendingInTx.mockRejectedValue(
+                collision
+            );
+
+            await expect(
+                service.createJoinRequestInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContextOfUser2,
+                    create,
+                    prepared,
+                    notice
+                )
+            ).rejects.toBe(collision);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('getJoinRequestsList', () => {
+        const pagination: IPaginationQueryCursorParams = {
+            fingerprint: 'aaaaaaaaaaaaaaaa',
+            limit: 20,
+            orderBy: [],
+        };
+        const page: IResponsePaginationReturn<WorkspaceJoinRequest> = {
+            type: EnumPaginationType.cursor,
+            perPage: 20,
+            hasNext: false,
+            data: [],
+        };
+
+        it('delegates to the repository with a null status filter', async () => {
+            workspaceJoinRequestRepository.findWithPaginationCursor.mockResolvedValue(
+                page
+            );
+
+            const result = await service.getJoinRequestsList(
+                'workspace-1',
+                pagination
+            );
+
+            expect(result).toBe(page);
+            expect(
+                workspaceJoinRequestRepository.findWithPaginationCursor
+            ).toHaveBeenCalledWith('workspace-1', pagination, null);
+        });
+
+        it('forwards the status filter to the repository', async () => {
+            const status = { status: { in: ['pending'] } };
+            workspaceJoinRequestRepository.findWithPaginationCursor.mockResolvedValue(
+                page
+            );
+
+            const result = await service.getJoinRequestsList(
+                'workspace-1',
+                pagination,
+                status
+            );
+
+            expect(result).toBe(page);
+            expect(
+                workspaceJoinRequestRepository.findWithPaginationCursor
+            ).toHaveBeenCalledWith('workspace-1', pagination, status);
+        });
+    });
+
+    describe('getPendingById', () => {
+        it('throws WorkspaceJoinRequestNotFoundException when no request matches', async () => {
+            workspaceJoinRequestRepository.findByIdAndWorkspace.mockResolvedValue(
+                null
+            );
+
+            await expect(
+                service.getPendingById('join-request-1', 'workspace-1')
+            ).rejects.toMatchObject({
+                constructor: WorkspaceJoinRequestNotFoundException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.joinRequestNotFound,
+            });
+        });
+
+        it('throws WorkspaceJoinRequestAlreadyProcessedException when the request is not pending', async () => {
+            workspaceJoinRequestRepository.findByIdAndWorkspace.mockResolvedValue(
+                {
+                    ...joinRequestWithEmail,
+                    status: EnumWorkspaceJoinRequestStatus.accepted,
+                }
+            );
+
+            await expect(
+                service.getPendingById('join-request-1', 'workspace-1')
+            ).rejects.toMatchObject({
+                constructor: WorkspaceJoinRequestAlreadyProcessedException,
+                module: 'workspace',
+                statusCode:
+                    EnumWorkspaceStatusCodeError.joinRequestAlreadyProcessed,
+            });
+        });
+
+        it('returns the pending request with the requester email', async () => {
+            workspaceJoinRequestRepository.findByIdAndWorkspace.mockResolvedValue(
+                joinRequestWithEmail
+            );
+
+            const result = await service.getPendingById(
+                'join-request-1',
+                'workspace-1'
+            );
+
+            expect(result).toBe(joinRequestWithEmail);
+            expect(
+                workspaceJoinRequestRepository.findByIdAndWorkspace
+            ).toHaveBeenCalledWith('join-request-1', 'workspace-1');
+        });
+    });
+
+    describe('acceptJoinRequestInTx', () => {
+        it('accepts the request, creates the member, revokes the invite, and adds the notify effect on the tx given, reading nothing', async () => {
+            const calls: string[] = [];
+            const effect: INotificationNotifyEffect = {
+                ...notifyEffect,
+                idempotencyKey: 'workspaceJoinAccepted-join-request-1-user-2',
+            };
+            workspaceJoinRequestRepository.acceptInTx.mockImplementation(
+                async () => {
+                    calls.push('accept');
+
+                    return acceptedJoinRequest;
+                }
+            );
+            workspaceMemberService.createInTx.mockImplementation(async () => {
+                calls.push('createMember');
+
+                return workspaceMember;
+            });
+            workspaceInviteService.revokePendingByEmailInTx.mockImplementation(
+                async () => {
+                    calls.push('revokeInvite');
+                }
+            );
+            notificationQueue.notify.mockReturnValue(effect);
+            outboxService.addManyInTx.mockImplementation(async () => {
+                calls.push('addEffects');
+
+                return ['outbox-1'];
+            });
+
+            await service.acceptJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                joinRequestWithEmail,
+                'Acme'
+            );
+
+            expect(calls).toEqual([
+                'accept',
+                'createMember',
+                'revokeInvite',
+                'addEffects',
+            ]);
+            expect(
+                workspaceJoinRequestRepository.acceptInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                'join-request-1',
+                'reviewer-1',
+                reviewedAt
+            );
+            expect(workspaceMemberService.createInTx).toHaveBeenCalledWith(
+                tx,
+                'workspace-1',
+                'user-2',
+                EnumWorkspaceMemberRole.member,
+                'reviewer-1'
+            );
+            expect(
+                workspaceJoinRequestRepository.findByIdAndWorkspace
+            ).not.toHaveBeenCalled();
+            expect(
+                workspaceInviteService.revokePendingByEmailInTx
+            ).toHaveBeenCalledWith(tx, 'workspace-1', 'accepted-2@example.com');
+            expect(notificationQueue.notify).toHaveBeenCalledWith(
+                EnumNotificationKind.workspaceJoinAccepted,
+                {
+                    userId: 'user-2',
+                    proceedBy: 'reviewer-1',
+                    workspaceId: 'workspace-1',
+                    workspaceName: 'Acme',
+                    joinRequestId: 'join-request-1',
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                effect,
+                firstEntry,
+                secondEntry,
+            ]);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('adds the reviewer entry and the requester entry after the write on the review tx', async () => {
+            workspaceJoinRequestRepository.acceptInTx.mockResolvedValue(
+                acceptedJoinRequest
+            );
+            notificationQueue.notify.mockReturnValue(notifyEffect);
+
+            await service.acceptJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                joinRequestWithEmail,
+                'Acme'
+            );
+
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                1,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.workspaceJoinAccepted,
+                    userId: 'reviewer-1',
+                    createdBy: 'reviewer-1',
+                    workspaceId: 'workspace-1',
+                    metadata: { targetUserId: 'user-2' },
+                }
+            );
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                2,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.workspaceJoinAcceptedByAdmin,
+                    userId: 'user-2',
+                    createdBy: 'reviewer-1',
+                    workspaceId: 'workspace-1',
+                    metadata: { actorUserId: 'reviewer-1' },
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
+                firstEntry,
+                secondEntry,
+            ]);
+            expect(workspaceMemberService.createInTx).toHaveBeenCalledBefore(
+                activityLogQueue.recordEffect
+            );
+        });
+
+        it('adds only the reviewer entry when the accepted row names the reviewer as the requester', async () => {
+            workspaceJoinRequestRepository.acceptInTx.mockResolvedValue({
+                ...acceptedJoinRequest,
+                userId: 'reviewer-1',
+            });
+            notificationQueue.notify.mockReturnValue(notifyEffect);
+
+            await service.acceptJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                joinRequestWithEmail,
+                'Acme'
+            );
+
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
+                firstEntry,
+            ]);
+        });
+
+        it('lets WorkspaceJoinRequestAlreadyProcessedException from the guarded accept reach the caller untouched before the member insert', async () => {
+            const processed =
+                new WorkspaceJoinRequestAlreadyProcessedException();
+            workspaceJoinRequestRepository.acceptInTx.mockRejectedValue(
+                processed
+            );
+
+            await expect(
+                service.acceptJoinRequestInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    joinRequestWithEmail,
+                    'Acme'
+                )
+            ).rejects.toBe(processed);
+            expect(workspaceMemberService.createInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+        });
+
+        it('lets WorkspaceMemberAlreadyExistsException of the member insert reach the caller untouched and adds no effect', async () => {
+            workspaceJoinRequestRepository.acceptInTx.mockResolvedValue(
+                acceptedJoinRequest
+            );
+            const exists = new WorkspaceMemberAlreadyExistsException();
+            workspaceMemberService.createInTx.mockRejectedValue(exists);
+
+            await expect(
+                service.acceptJoinRequestInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    joinRequestWithEmail,
+                    'Acme'
+                )
+            ).rejects.toBe(exists);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('rejectJoinRequestInTx', () => {
+        it('looks up the reason label, rejects the request, and adds the notify effect with the label on the tx given', async () => {
+            const calls: string[] = [];
+            const effect: INotificationNotifyEffect = {
+                ...notifyEffect,
+                idempotencyKey: 'workspaceJoinRejected-join-request-1-user-2',
+            };
+            messageService.setMessage.mockImplementation(() => {
+                calls.push('label');
+
+                return 'Not a good fit';
+            });
+            workspaceJoinRequestRepository.rejectInTx.mockImplementation(
+                async () => {
+                    calls.push('reject');
+
+                    return rejectedJoinRequest;
+                }
+            );
+            notificationQueue.notify.mockReturnValue(effect);
+            outboxService.addManyInTx.mockImplementation(async () => {
+                calls.push('addEffects');
+
+                return ['outbox-1'];
+            });
+
+            await service.rejectJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                baseJoinRequest,
+                'Acme',
+                EnumWorkspaceJoinRejectReason.wrongWorkspace
+            );
+
+            expect(calls).toEqual(['label', 'reject', 'addEffects']);
+            expect(
+                workspaceJoinRequestRepository.rejectInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                'join-request-1',
+                'reviewer-1',
+                EnumWorkspaceJoinRejectReason.wrongWorkspace,
+                reviewedAt
+            );
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'notification.rejectReason.wrongWorkspace'
+            );
+            expect(notificationQueue.notify).toHaveBeenCalledWith(
+                EnumNotificationKind.workspaceJoinRejected,
+                {
+                    userId: 'user-2',
+                    proceedBy: 'reviewer-1',
+                    workspaceId: 'workspace-1',
+                    workspaceName: 'Acme',
+                    joinRequestId: 'join-request-1',
+                    rejectReasonCode:
+                        EnumWorkspaceJoinRejectReason.wrongWorkspace,
+                    rejectReasonLabel: 'Not a good fit',
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                effect,
+                firstEntry,
+                secondEntry,
+            ]);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('adds the reviewer entry and the requester entry after the write on the review tx', async () => {
+            workspaceJoinRequestRepository.rejectInTx.mockResolvedValue(
+                rejectedJoinRequest
+            );
+            notificationQueue.notify.mockReturnValue(notifyEffect);
+
+            await service.rejectJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                baseJoinRequest,
+                'Acme',
+                EnumWorkspaceJoinRejectReason.wrongWorkspace
+            );
+
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                1,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.workspaceJoinRejected,
+                    userId: 'reviewer-1',
+                    createdBy: 'reviewer-1',
+                    workspaceId: 'workspace-1',
+                    metadata: { targetUserId: 'user-2' },
+                }
+            );
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                2,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.workspaceJoinRejectedByAdmin,
+                    userId: 'user-2',
+                    createdBy: 'reviewer-1',
+                    workspaceId: 'workspace-1',
+                    metadata: { actorUserId: 'reviewer-1' },
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
+                firstEntry,
+                secondEntry,
+            ]);
+            expect(
+                workspaceJoinRequestRepository.rejectInTx
+            ).toHaveBeenCalledBefore(activityLogQueue.recordEffect);
+        });
+
+        it('adds only the reviewer entry when the rejected row names the reviewer as the requester', async () => {
+            workspaceJoinRequestRepository.rejectInTx.mockResolvedValue({
+                ...rejectedJoinRequest,
+                userId: 'reviewer-1',
+            });
+            notificationQueue.notify.mockReturnValue(notifyEffect);
+
+            await service.rejectJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                baseJoinRequest,
+                'Acme',
+                EnumWorkspaceJoinRejectReason.wrongWorkspace
+            );
+
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
+                firstEntry,
+            ]);
+        });
+
+        it('lets WorkspaceJoinRequestAlreadyProcessedException from the guarded reject reach the caller untouched and adds no effect', async () => {
+            const processed =
+                new WorkspaceJoinRequestAlreadyProcessedException();
+            workspaceJoinRequestRepository.rejectInTx.mockRejectedValue(
+                processed
+            );
+
+            await expect(
+                service.rejectJoinRequestInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    baseJoinRequest,
+                    'Acme',
+                    EnumWorkspaceJoinRejectReason.wrongWorkspace
+                )
+            ).rejects.toBe(processed);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('expireStalePending', () => {
+        it('returns the count the repository sweep expired', async () => {
+            workspaceJoinRequestRepository.expireStalePending.mockResolvedValue(
+                3
+            );
+
+            const result = await service.expireStalePending();
+
+            expect(result).toBe(3);
+            expect(
+                workspaceJoinRequestRepository.expireStalePending
+            ).toHaveBeenCalledWith();
+        });
+    });
+
+    describe('cancelPendingByWorkspacesInTx', () => {
+        it('cancels the pending requests of the workspaces on the given transaction with one repository call', async () => {
+            await service.cancelPendingByWorkspacesInTx(
+                tx,
+                ['workspace-1', 'workspace-2'],
+                'user-1'
+            );
+
+            expect(
+                workspaceJoinRequestRepository.cancelPendingByWorkspacesInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceJoinRequestRepository.cancelPendingByWorkspacesInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                ['workspace-1', 'workspace-2'],
+                'user-1'
+            );
+        });
+    });
+
+    describe('cancelPendingByUserInTx', () => {
+        it('cancels the pending request of the user in the workspace on the given transaction and returns the count', async () => {
+            workspaceJoinRequestRepository.cancelPendingByUserInTx.mockResolvedValue(
+                1
+            );
+
+            const result = await service.cancelPendingByUserInTx(
+                tx,
+                'workspace-1',
+                'user-1'
+            );
+
+            expect(result).toBe(1);
+            expect(
+                workspaceJoinRequestRepository.cancelPendingByUserInTx
+            ).toHaveBeenCalledWith(tx, 'workspace-1', 'user-1');
+        });
+    });
+
+    describe('cancelPendingByRequesterInTx', () => {
+        it('cancels every pending request of the requester on the given transaction', async () => {
+            await service.cancelPendingByRequesterInTx(tx, 'user-1', 'user-1');
+
+            expect(
+                workspaceJoinRequestRepository.cancelPendingByRequesterInTx
+            ).toHaveBeenCalledWith(tx, 'user-1', 'user-1');
+        });
+    });
+
+    describe('buildJoinRequestReviewLink', () => {
+        it('fills the review link pattern with the home url and join request id', () => {
+            const result = service['buildJoinRequestReviewLink']('join-1');
+
+            expect(result).toBe(
+                'https://app.example.com/workspace/join-requests/join-1'
+            );
+        });
+    });
+});

@@ -1,35 +1,59 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import type { Response } from 'express';
 import stripAnsi from 'strip-ansi';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import {
+    LoggerMessageDecorationRegex,
+    LoggerMessageLineNumberPrefixRegex,
+    LoggerMessageWhitespaceRegex,
     LoggerRedactMaxArrayLength,
     LoggerRedactMaxDepth,
     LoggerRedactedValue,
-    LoggerRequestIdHeaders,
     LoggerSensitiveFields,
-    LoggerUrlStaticSegmentRegex,
 } from '@common/logger/constants/logger.constant';
+import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { EnumLoggerSeverity } from '@common/logger/enums/logger.enum';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
+import type {
+    ILoggerError,
+    ILoggerRedacted,
+    ILoggerRequest,
+    ILoggerRequestTarget,
+    ILoggerResponse,
+    ILoggerSerializedError,
+} from '@common/logger/interfaces/logger.interface';
 
-/**
- * Shapes pino log records: request, response and error serialization, message cleanup,
- * URL masking, and sensitive-key redaction.
- */
 @Injectable()
 export class LoggerUtil {
     private readonly sensitiveFields = new Set(
         LoggerSensitiveFields.map(field => field.toLowerCase())
     );
 
-    private redactNested(value: unknown, depth: number): unknown {
+    constructor(private readonly loggerUrlUtil: LoggerUrlUtil) {}
+
+    private redactNested(value: unknown, depth: number): ILoggerRedacted {
+        if (typeof value === 'bigint') {
+            return String(value);
+        }
+
         if (
-            !value ||
-            typeof value !== 'object' ||
-            value instanceof Date ||
-            value instanceof RegExp
+            typeof value === 'string' ||
+            typeof value === 'number' ||
+            typeof value === 'boolean'
         ) {
             return value;
+        }
+
+        if (typeof value !== 'object' || value === null) {
+            return null;
+        }
+
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+
+        if (value instanceof RegExp) {
+            return String(value);
         }
 
         if (depth >= LoggerRedactMaxDepth) {
@@ -55,39 +79,34 @@ export class LoggerUtil {
         }
 
         return Object.fromEntries(
-            Object.entries(value).map(([key, item]) => {
-                const hasSensitiveKey = this.sensitiveFields.has(
-                    key.toLowerCase()
-                );
-                if (hasSensitiveKey) {
-                    return [key, LoggerRedactedValue];
+            Object.entries(value).flatMap(
+                ([key, item]): [string, ILoggerRedacted][] => {
+                    const hasSensitiveKey = this.sensitiveFields.has(
+                        key.toLowerCase()
+                    );
+                    if (hasSensitiveKey) {
+                        return [[key, LoggerRedactedValue]];
+                    }
+
+                    if (
+                        item === undefined ||
+                        typeof item === 'function' ||
+                        typeof item === 'symbol'
+                    ) {
+                        return [];
+                    }
+
+                    if (typeof item === 'string') {
+                        return [[key, this.sanitizeString(item)]];
+                    }
+
+                    return [[key, this.redactNested(item, depth + 1)]];
                 }
-
-                if (typeof item === 'object') {
-                    const redactedItem = this.redactNested(item, depth + 1);
-
-                    return [key, redactedItem];
-                } else {
-                    const sanitizedItem = this.sanitizeMessage(item);
-
-                    return [key, sanitizedItem];
-                }
-            })
+            )
         );
     }
 
-    private maskPath(path: string): string {
-        return path
-            .split('/')
-            .map(segment =>
-                !segment || LoggerUrlStaticSegmentRegex.test(segment)
-                    ? segment
-                    : LoggerRedactedValue
-            )
-            .join('/');
-    }
-
-    private extractClientIP(request: IRequestApp): string {
+    private extractClientIp(request: IRequestApp): string {
         if (request.ip) {
             return request.ip;
         }
@@ -96,158 +115,116 @@ export class LoggerUtil {
             return request.socket.remoteAddress;
         }
 
-        const headers = request.headers;
-        if (headers) {
-            const forwarded = headers['x-forwarded-for'] as string;
-            if (forwarded) {
-                const firstIP = forwarded.split(',')[0].trim();
-                if (firstIP) {
-                    return firstIP;
-                }
-            }
-
-            const realIP = headers['x-real-ip'] as string;
-            if (realIP) {
-                return realIP;
-            }
-        }
-
         return 'unknown';
     }
 
-    private serializeRoute(request: IRequestApp): string {
+    private matchRoute(request: IRequestApp): string | null {
         const routePath: unknown = request.route?.path;
-        if (typeof routePath === 'string') {
+        if (typeof routePath === 'string' && !routePath.includes('*')) {
             return `${request.baseUrl}${routePath}`;
         }
 
-        return this.maskUrl(request.originalUrl ?? request.url);
+        return null;
     }
 
-    private serializeParams(
-        params: Record<string, string> | undefined
-    ): Record<string, string> {
-        return Object.fromEntries(
-            Object.keys(params ?? {}).map(key => [key, LoggerRedactedValue])
-        );
-    }
-
-    private serializeUser(request: IRequestApp): string | null {
-        return (request.user as unknown as { userId: string })?.userId ?? null;
-    }
-
-    getRequestId(request: IRequestApp): string {
-        const headers = request.headers;
-        if (!headers) {
-            return request.id as string;
-        }
-
-        for (const header of LoggerRequestIdHeaders) {
-            const value = headers[header];
-            if (value) {
-                return value as string;
-            }
-        }
-
-        return request.id as string;
+    private sanitizeString(message: string): string {
+        return stripAnsi(message)
+            .replaceAll(LoggerMessageDecorationRegex, '')
+            .replaceAll(LoggerMessageLineNumberPrefixRegex, '')
+            .replaceAll(LoggerMessageWhitespaceRegex, ' ')
+            .trim();
     }
 
     sanitizeMessage(message: unknown): unknown {
         if (typeof message === 'string') {
-            return stripAnsi(message)
-                .replaceAll(/[~→]/g, '')
-                .replaceAll(/^\s*\d+\s+/gm, '')
-                .replaceAll(/\s+/g, ' ')
-                .trim();
+            return this.sanitizeString(message);
         }
 
         return message;
     }
 
-    /**
-     * Replaces every `LoggerSensitiveFields` key at any depth with `LoggerRedactedValue`. A value
-     * nested `LoggerRedactMaxDepth` levels deep is replaced whole, so nothing past the cap is
-     * written without redaction.
-     */
-    redactValue(value: unknown): unknown {
+    /** Replaces every `LoggerSensitiveFields` key at any depth with `LoggerRedactedValue`; an object nested `LoggerRedactMaxDepth` levels deep is replaced whole, and an array is cut at `LoggerRedactMaxArrayLength` items. A `Date` becomes its ISO string, a `RegExp` and a `bigint` their string; an `undefined`, function, or symbol drops its object key and becomes `null` in an array. */
+    redactValue(value: unknown): ILoggerRedacted {
         return this.redactNested(value, 0);
     }
 
-    maskUrl(url: string): string {
-        try {
-            const parsed = new URL(url);
-            const maskedPath = this.maskPath(parsed.pathname);
-
-            return `${parsed.origin}${maskedPath}`;
-        } catch {
-            return this.maskPath(url.split('?')[0].split('#')[0]);
-        }
-    }
-
-    serializeRequest(request: IRequestApp): Record<string, unknown> {
-        const route = this.serializeRoute(request);
-        let referer: string | undefined;
+    serializeRequest(request: IRequestApp): ILoggerRequest {
+        let referer: string | null = null;
         if (request.headers.referer) {
-            referer = this.maskUrl(request.headers.referer);
-        } else {
-            referer = undefined;
+            referer = this.loggerUrlUtil.redactUrl(
+                request.headers.referer,
+                null
+            );
         }
-        const clientIp = this.extractClientIP(request);
-        const user = this.serializeUser(request);
-        const query = this.redactValue(request.query);
-        const params = this.serializeParams(request.params);
+        const clientIp = this.extractClientIp(request);
         const headers = this.redactValue(request.headers);
 
         return {
-            id: request.id,
             method: request.method,
-            route,
-            userAgent: request.headers['user-agent'],
-            contentType: request.headers?.['content-type'],
+            userAgent: request.headers['user-agent'] ?? null,
+            contentType: request.headers?.['content-type'] ?? null,
             referer,
-            remoteAddress: (request as unknown as { remoteAddress: string })
-                .remoteAddress,
-            remotePort: (request as unknown as { remotePort: number })
-                .remotePort,
             ip: clientIp,
-            user,
-            query,
-            params,
             headers,
         };
     }
 
-    serializeResponse(response: Response): Record<string, unknown> {
+    /** Reads `request.route`, so the caller runs it once the response finishes; a request still in the logger middleware carries the wildcard route, and a route path holding `*` (Nest's not-found handler) is no template. */
+    serializeRequestTarget(request: IRequestApp): ILoggerRequestTarget {
+        const template = this.matchRoute(request);
+        const originalUrl = request.originalUrl ?? request.url;
+
+        const unmatchedPath = this.loggerUrlUtil.extractPath(originalUrl);
+        const url = this.loggerUrlUtil.redactUrl(originalUrl, template);
+
+        return { route: template ?? unmatchedPath, url };
+    }
+
+    serializeResponse(response: Response): ILoggerResponse {
         const headers = this.redactValue(response.getHeaders());
 
         return {
             httpCode: response.statusCode,
-            contentLength: response.getHeader('content-length'),
-            responseTime: response.getHeader('X-Response-Time'),
+            contentLength: response.getHeader('content-length') ?? null,
+            responseTime: response.getHeader('X-Response-Time') ?? null,
             headers,
         };
     }
 
-    serializeError(error: Error): Record<string, unknown> {
-        const message = this.sanitizeMessage(error.message);
-        const defaultError = {
+    serializeError(error: Error, depth = 0): ILoggerSerializedError {
+        const message = this.sanitizeString(error.message);
+        const loggerError = error as ILoggerError;
+        const isAppError = error instanceof AppBaseException;
+        const httpStatus = isAppError
+            ? error.httpStatus
+            : (loggerError.status ?? loggerError.response?.statusCode);
+        const defaultError: ILoggerSerializedError = {
             type: error.name,
             message,
-            code: (error as unknown as { status?: number })?.status,
-            statusCode: (
-                error as unknown as { response?: { statusCode?: number } }
-            )?.response?.statusCode,
-            stack: error.stack,
+            ...(httpStatus !== undefined && { httpStatus }),
+            ...(isAppError && { statusCode: error.statusCode }),
+            ...(loggerError.code !== undefined && {
+                errorCode: loggerError.code,
+            }),
+            ...(error.stack !== undefined && { stack: error.stack }),
         };
 
         if (error instanceof HttpException) {
             const response = error.getResponse() as { _error?: unknown };
-            return {
-                ...defaultError,
-                stack: response._error
-                    ? String(response._error)
-                    : defaultError.stack,
-            };
+            if (response._error) {
+                defaultError.stack = String(response._error);
+            }
+        }
+
+        if (error.cause !== undefined && depth < LoggerRedactMaxDepth) {
+            const cause: unknown = error.cause;
+            if (cause instanceof Error) {
+                const serializedCause = this.serializeError(cause, depth + 1);
+                defaultError.cause = serializedCause;
+            } else {
+                const redactedCause = this.redactValue(cause);
+                defaultError.cause = redactedCause;
+            }
         }
 
         return defaultError;

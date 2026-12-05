@@ -7,43 +7,47 @@ import type {
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type {
-    ISession,
     ISessionList,
     ISessionRef,
 } from '@modules/session/interfaces/session.interface';
-import { Prisma } from '@generated/prisma-client/client';
 import type { Session } from '@generated/prisma-client/client';
 
 export interface ISessionRepository {
     findWithPaginationOffsetByAdmin(
         userId: string,
-        {
-            where,
-            ...others
-        }: IPaginationQueryOffsetParams<Prisma.SessionWhereInput>,
-        isRevoked?: Record<string, IPaginationEqual>
+        { where, ...others }: IPaginationQueryOffsetParams,
+        isRevoked: Record<string, IPaginationEqual> | null
     ): Promise<IResponsePaginationReturn<ISessionList>>;
     findActiveWithPaginationCursor(
         userId: string,
-        {
-            where,
-            ...others
-        }: IPaginationQueryCursorParams<Prisma.SessionWhereInput>
+        { where, ...others }: IPaginationQueryCursorParams,
+        idleSince: Date
     ): Promise<IResponsePaginationReturn<ISessionList>>;
-    findOneActive(userId: string, sessionId: string): Promise<ISession | null>;
+    findLoginById(
+        userId: string,
+        sessionId: string,
+        idleSince: Date
+    ): Promise<Session | null>;
     createInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         sessionId: string,
         deviceOwnershipId: string,
-        jti: string,
+        jtiDigest: string,
         expiredAt: Date,
         { ipAddress, userAgent, geoLocation }: IRequestLog
     ): Promise<Session>;
+    existsLiveByJtiDigest(
+        sessionId: string,
+        jtiDigest: string,
+        idleSince: Date
+    ): Promise<boolean>;
     updateJtiInTx(
         tx: IDatabaseTransactionClient,
         sessionId: string,
-        jti: string
+        oldJtiDigest: string,
+        newJtiDigest: string,
+        idleSince: Date
     ): Promise<boolean>;
     revokeInTx(
         tx: IDatabaseTransactionClient,
@@ -52,25 +56,25 @@ export interface ISessionRepository {
         revokedBy: string,
         revokedAt: Date
     ): Promise<boolean>;
-    revoke(
+    revokeLiveInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        sessionId: string,
+        revokedBy: string,
+        revokedAt: Date,
+        idleSince: Date
+    ): Promise<boolean>;
+    revokeByAdminInTx(
+        tx: IDatabaseTransactionClient,
         userId: string,
         sessionId: string,
         revokedBy: string,
         revokedAt: Date
-    ): Promise<boolean>;
-    revokeByAdmin(
-        sessionId: string,
-        revokedBy: string,
-        revokedAt: Date
-    ): Promise<boolean>;
-    revokeActiveByUser(
-        userId: string,
-        revokedBy: string,
-        revokedAt: Date
-    ): Promise<ISessionRef[]>;
+    ): Promise<ISessionList>;
     revokeActiveByUserInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
+        exceptSessionId: string | null,
         revokedBy: string,
         revokedAt: Date
     ): Promise<ISessionRef[]>;
@@ -81,4 +85,11 @@ export interface ISessionRepository {
         revokedBy: string,
         revokedAt: Date
     ): Promise<ISessionRef[]>;
+    revokeByDeviceOwnershipIdsInTx(
+        tx: IDatabaseTransactionClient,
+        deviceOwnershipIds: string[],
+        revokedBy: string,
+        revokedAt: Date
+    ): Promise<ISessionRef[]>;
+    deleteExpiredBefore(threshold: Date): Promise<number>;
 }
