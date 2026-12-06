@@ -343,7 +343,7 @@ describe('UserMobileNumberService', () => {
                 tx,
                 'user-marlin',
                 mobileNumber.id,
-                `+${mobileNumber.phoneCode}${mobileNumber.number}`
+                '+15551234'
             );
             expect(userService.touchUpdatedByInTx).toHaveBeenCalledWith(
                 tx,
@@ -542,7 +542,7 @@ describe('UserMobileNumberService', () => {
                 tx,
                 'user-marlin',
                 mobileNumber.id,
-                `+${mobileNumber.phoneCode}${mobileNumber.number}`
+                '+15551234'
             );
         });
 
@@ -628,7 +628,7 @@ describe('UserMobileNumberService', () => {
                 tx,
                 'user-marlin',
                 mobileNumber.id,
-                `+${mobileNumber.phoneCode}${mobileNumber.number}`
+                '+15551234'
             );
         });
 
@@ -1119,12 +1119,12 @@ describe('UserMobileNumberService', () => {
     });
 
     describe('getPrimaryDialableByUser', () => {
-        it('returns the plus sign, the phone code, and the number of the verified primary', async () => {
+        it('returns the phone code and the number of the verified primary', async () => {
             userMobileNumberRepository.findOnePrimaryVerifiedByUser.mockResolvedValue(
                 {
                     id: 'mobile-marlin',
                     number: '81234',
-                    phoneCode: '62',
+                    phoneCode: '+62',
                     isVerified: true,
                     isPrimary: true,
                 }
@@ -1150,11 +1150,11 @@ describe('UserMobileNumberService', () => {
     });
 
     describe('toDialableNumber', () => {
-        it('joins the plus sign, the phone code, and the number', () => {
+        it('joins the phone code and the number', () => {
             expect(
                 service.toDialableNumber({
                     ...mobileNumber,
-                    phoneCode: '62',
+                    phoneCode: '+62',
                     number: '81234',
                 })
             ).toBe('+6281234');

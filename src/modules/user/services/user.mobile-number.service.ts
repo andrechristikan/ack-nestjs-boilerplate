@@ -269,7 +269,7 @@ export class UserMobileNumberService {
         );
     }
 
-    /** The `+<phoneCode><number>` of the user's verified primary, null when there is none. */
+    /** The `<phoneCode><number>` of the user's verified primary, null when there is none. */
     async getPrimaryDialableByUser(userId: string): Promise<string | null> {
         const primary =
             await this.userMobileNumberRepository.findOnePrimaryVerifiedByUser(
@@ -282,8 +282,9 @@ export class UserMobileNumberService {
         return this.toDialableNumber(primary);
     }
 
+    /** Joins the stored phone code, which holds its leading `+`, and the number. */
     toDialableNumber({ phoneCode, number }: IUserMobileNumberSummary): string {
-        return `+${phoneCode}${number}`;
+        return `${phoneCode}${number}`;
     }
 
     /** Throws UserMobileNumberVerifiedUpdateForbiddenException when the number is verified, primary or not. */
