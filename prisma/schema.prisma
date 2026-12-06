@@ -122,18 +122,23 @@ model UserMobileNumber {
 }
 
 model UserSocial {
-  id       String            @id @default(auto()) @map("_id") @db.ObjectId
-  userId   String            @db.ObjectId
-  provider EnumUserLoginWith
-  subject  String
+  id             String                 @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String                 @db.ObjectId
+  provider       EnumUserSocialProvider
+  subject        String
+  encryptedToken String?
+  tokenClientId  String?
 
   createdAt DateTime @default(now())
   createdBy String?  @db.ObjectId
+  updatedAt DateTime @updatedAt
+  updatedBy String?  @db.ObjectId
 
   user User @relation("UserSocialUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique(fields: [provider, subject])
   @@unique(fields: [userId, provider])
+  @@index(fields: [userId, createdAt(sort: Desc), id(sort: Desc)])
   @@map("UserSocials")
 }
 
@@ -932,7 +937,6 @@ enum EnumUserSignUpFrom {
 enum EnumUserSignUpWith {
   credential
   socialGoogle
-  socialApple
   socialGithub
 }
 
@@ -944,9 +948,13 @@ enum EnumUserLoginFrom {
 enum EnumUserLoginWith {
   credential
   socialGoogle
-  socialApple
   socialGithub
   passkey
+}
+
+enum EnumUserSocialProvider {
+  socialGoogle
+  socialGithub
 }
 
 enum EnumRoleType {
@@ -1006,7 +1014,6 @@ enum EnumVerificationType {
 enum EnumUserReauthenticationAction {
   deleteSelf
   changePassword
-  mfaTotpSetup
   mfaTotpEnable
   mfaTotpDisable
   mfaBackupCodeRegenerate
@@ -1044,7 +1051,6 @@ enum EnumActivityLogAction {
   userLoginFailed
   userReauthenticationFailed
   userLoggedInWithGoogle
-  userLoggedInWithApple
   userLoggedInWithGithub
   userLoggedInWithPasskey
   userTokenRefreshed

@@ -33,23 +33,7 @@ describe('HealthAwsSesIndicator', () => {
     });
 
     describe('isHealthy', () => {
-        it('reports down as not configured when SES is not initialized', async () => {
-            awsSesService.isInitialized.mockReturnValue(false);
-            session.down.mockReturnValue({ ses: { status: 'down' } });
-
-            const result = await indicator.isHealthy(
-                EnumHealthIndicatorKey.ses
-            );
-
-            expect(result).toEqual({ ses: { status: 'down' } });
-            expect(session.down).toHaveBeenCalledWith(
-                'AWS SES is not configured'
-            );
-            expect(awsSesService.checkConnection).not.toHaveBeenCalled();
-        });
-
         it('reports up when the connection check resolves true', async () => {
-            awsSesService.isInitialized.mockReturnValue(true);
             awsSesService.checkConnection.mockResolvedValue(true);
             session.up.mockReturnValue({ ses: { status: 'up' } });
 
@@ -63,7 +47,6 @@ describe('HealthAwsSesIndicator', () => {
         });
 
         it('reports down when the connection check resolves false', async () => {
-            awsSesService.isInitialized.mockReturnValue(true);
             awsSesService.checkConnection.mockResolvedValue(false);
             session.down.mockReturnValue({ ses: { status: 'down' } });
 
@@ -78,7 +61,6 @@ describe('HealthAwsSesIndicator', () => {
         });
 
         it('reports down with a fixed message when the connection check throws an Error', async () => {
-            awsSesService.isInitialized.mockReturnValue(true);
             awsSesService.checkConnection.mockRejectedValue(
                 new Error('SES unreachable')
             );
@@ -95,7 +77,6 @@ describe('HealthAwsSesIndicator', () => {
         });
 
         it('reports down with the same fixed message when a non-Error is thrown', async () => {
-            awsSesService.isInitialized.mockReturnValue(true);
             awsSesService.checkConnection.mockRejectedValue('not-an-error');
             session.down.mockReturnValue({ ses: { status: 'down' } });
 

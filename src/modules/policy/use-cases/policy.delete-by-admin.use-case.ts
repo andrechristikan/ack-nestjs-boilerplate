@@ -42,6 +42,7 @@ export class PolicyDeleteByAdminUseCase implements IAppUseCase<
         roleId: string,
         id: string
     ): Promise<IResponseReturn<void>> {
+        // Sequential by design: a write after its checks
         await Promise.all([
             this.policyService.getOneByRoleAndId(roleId, id),
             this.roleService.getWritableByActor(roleId, {

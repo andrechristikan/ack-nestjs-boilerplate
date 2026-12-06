@@ -56,7 +56,7 @@ export class UserLoginWithPasskeyUseCase implements IAppUseCase<
         const user = await this.userAuthService.getOneForPasskeyLogin(
             passkey.userId
         );
-        // Sequential by design: a credential proof, awaited alone
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
         const { check, failure } = await this.mfaService.checkPasskeyLogin(
             user.id,
             passkey,

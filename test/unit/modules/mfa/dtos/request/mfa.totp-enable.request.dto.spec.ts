@@ -1,3 +1,4 @@
+import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaTotpEnableRequestSchema } from '@modules/mfa/dtos/request/mfa.totp-enable.request.dto';
 
 describe('MfaTotpEnableRequestSchema', () => {
@@ -66,14 +67,29 @@ describe('MfaTotpEnableRequestSchema', () => {
         expect(result).toMatchObject({ backupCode: 'ABCD1234EF' });
     });
 
-    it('rejects the discarded method field', () => {
-        const result = MfaTotpEnableRequestSchema.safeParse({
-            ...payload,
-            method: 'code',
-        });
-
-        expect(result.error?.issues).toEqual([
-            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+    it('accepts the backupCode and passkey methods and rejects the totp method', () => {
+        expect(
+            MfaTotpEnableRequestSchema.safeParse({
+                ...payload,
+                method: EnumMfaMethod.backupCode,
+            }).success
+        ).toBe(true);
+        expect(
+            MfaTotpEnableRequestSchema.safeParse({
+                ...payload,
+                method: EnumMfaMethod.passkey,
+            }).success
+        ).toBe(true);
+        expect(
+            MfaTotpEnableRequestSchema.safeParse({
+                ...payload,
+                method: EnumMfaMethod.totp,
+            }).error?.issues
+        ).toEqual([
+            expect.objectContaining({
+                path: ['method'],
+                code: 'invalid_value',
+            }),
         ]);
     });
 

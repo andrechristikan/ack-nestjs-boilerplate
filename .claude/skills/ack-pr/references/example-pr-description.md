@@ -40,7 +40,7 @@ n/a
 - [x] HTTP / endpoint:
     - `POST /api/v1/public/user/sign-up`
     - `POST /api/v1/public/user/login/social/google`
-    - `POST /api/v1/public/user/login/social/apple`
+    - `POST /api/v1/public/user/login/social/github`
     - `POST /api/v1/admin/user/create`
     - `PUT /api/v1/shared/user/profile/update`
     - `POST /api/v1/shared/user/mobile-number/add`

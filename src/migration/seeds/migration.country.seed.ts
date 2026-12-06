@@ -9,6 +9,7 @@ import type { Prisma } from '@generated/prisma-client/client';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -69,6 +70,10 @@ export class MigrationCountrySeed
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding countries failed');
         }
 
@@ -85,6 +90,10 @@ export class MigrationCountrySeed
                 where: {},
             });
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing countries failed');
         }
 

@@ -80,6 +80,7 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | `user` | `importByAdmin` | effect | medium | `UserQueue.importByAdminEffect` |
 | `user` | `exportByAdmin` | effect | medium | `UserQueue.exportByAdminEffect` |
 | `user` | `deleteSelf` | effect | high | `UserQueue.deleteSelfEffect` |
+| `user` | `revokeSocialToken` | effect | low | `UserQueue.revokeSocialTokenEffect` |
 | `userAuth` | `purgeExpired` | scheduler | low | `user.purgeExpiredCron`, in `app.timezone` |
 | `workspace` | `expireStaleInvites` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once on boot |
 | `workspace` | `expireStaleJoinRequests` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once on boot |
@@ -184,7 +185,7 @@ The queue client options: the producer `RedisQueueClient` has `enableOfflineQueu
 | `pending` | The row is written and not yet enqueued |
 | `enqueued` | The job is in the queue |
 | `completed` | The job finished, stamped with `attempts` and `completedAt` |
-| `failed` | The job ended on its last attempt or an unrecoverable error, stamped with `attempts`, `lastError`, and `failedAt` |
+| `failed` | The job ended on its last attempt or an unrecoverable error, stamped with `attempts`, `lastError`, and `failedAt`. `lastError` is the error's identifier chain: each `cause` level's `name` with its `statusCode` or its own `code`, joined by `>`, never a message (`AppUnknownException 50000 > MessageRejected`). A row the sweep reconciles holds BullMQ's `failedReason` |
 
 The sweep reads these config keys:
 

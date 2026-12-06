@@ -21,7 +21,16 @@ import {
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { MessageService } from '@common/message/services/message.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+    EnumNotificationProcess,
+    EnumNotificationQueue,
+} from '@modules/notification/enums/notification.enum';
+import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import {
     EnumActivityLogProcess,
@@ -67,6 +76,9 @@ describe('MfaDeletePasskeyUseCase', () => {
         mock<ActivityLogQueue>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const messageService: MockProxy<MessageService> = mock<MessageService>();
 
     let useCase: MfaDeletePasskeyUseCase;
 
@@ -83,6 +95,25 @@ describe('MfaDeletePasskeyUseCase', () => {
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
+        idempotencyKey: null,
+    };
+    const notifyEffect: INotificationNotifyEffect = {
+        queue: EnumNotificationQueue.notification,
+        name: EnumNotificationProcess.notify,
+        data: {
+            kind: EnumNotificationKind.changeMfa,
+            context: {
+                userId: 'user-quartz',
+                proceedBy: 'user-quartz',
+                action: EnumNotificationChangeMfaAction.passkeyDeleted,
+                actionLabel: 'a passkey was removed',
+                snapshot: null,
+                verificationId: null,
+            },
+            recipient: null,
+            notificationId: null,
+        },
+        priority: EnumQueuePriority.medium,
         idempotencyKey: null,
     };
 
@@ -111,6 +142,8 @@ describe('MfaDeletePasskeyUseCase', () => {
         );
         sessionService.revokeActiveByUserExceptInTx.mockResolvedValue([]);
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        notificationQueue.notify.mockReturnValue(notifyEffect);
+        messageService.setMessage.mockReturnValue('a passkey was removed');
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -122,6 +155,8 @@ describe('MfaDeletePasskeyUseCase', () => {
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: MessageService, useValue: messageService },
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -269,10 +304,10 @@ describe('MfaDeletePasskeyUseCase', () => {
                     return [];
                 }
             );
-            outboxService.addInTx.mockImplementation(async () => {
+            outboxService.addManyInTx.mockImplementation(async () => {
                 calls.push('entry');
 
-                return 'outbox-id';
+                return ['outbox-id'];
             });
 
             await expect(
@@ -305,7 +340,6 @@ describe('MfaDeletePasskeyUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.mfaPasskeyDelete,
                 }),
-                true,
                 factorState
             );
             expect(mfaService.getFactorState).toHaveBeenCalledBefore(
@@ -347,6 +381,23 @@ describe('MfaDeletePasskeyUseCase', () => {
                 null,
                 { action: EnumActivityLogAction.userMfaPasskeyDeleted }
             );
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'notification.changeMfaAction.passkeyDeleted'
+            );
+            expect(notificationQueue.notify).toHaveBeenCalledWith(
+                EnumNotificationKind.changeMfa,
+                {
+                    userId: 'user-quartz',
+                    proceedBy: 'user-quartz',
+                    action: EnumNotificationChangeMfaAction.passkeyDeleted,
+                    actionLabel: 'a passkey was removed',
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                entryEffect,
+                notifyEffect,
+            ]);
         });
 
         it('passes a TOTP proof to the re-authentication', async () => {
@@ -378,6 +429,38 @@ describe('MfaDeletePasskeyUseCase', () => {
                 passkeyResponse,
                 otp: '654321',
             });
+        });
+
+        it('passes the password and the passkey assertion as one proof and deletes the passkey', async () => {
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    'passkey-one',
+                    {
+                        password: 'Current-pass1',
+                        method: EnumMfaMethod.passkey,
+                        passkeyChallengeToken: 'challenge-quartz',
+                        passkeyResponse,
+                    }
+                )
+            ).resolves.toEqual({});
+
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledWith(user, {
+                action: EnumUserReauthenticationAction.mfaPasskeyDelete,
+                password: 'Current-pass1',
+                method: EnumMfaMethod.passkey,
+                code: null,
+                backupCode: null,
+                passkeyChallengeToken: 'challenge-quartz',
+                passkeyResponse,
+                otp: null,
+            });
+            expect(mfaPasskeyService.deleteInTx).toHaveBeenCalled();
         });
 
         it('leaves the work undone when the proof fails', async () => {
@@ -416,7 +499,7 @@ describe('MfaDeletePasskeyUseCase', () => {
             expect(
                 sessionService.revokeActiveByUserExceptInTx
             ).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
         it('rethrows any other failure of the transaction untouched', async () => {

@@ -225,6 +225,7 @@ describe('NotificationProcessUseCase', () => {
             const smsChannels = [
                 EnumNotificationChannel.sms,
                 EnumNotificationChannel.silent,
+                EnumNotificationChannel.inApp,
             ];
 
             beforeEach(() => {

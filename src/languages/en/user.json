@@ -3,6 +3,7 @@
     "get": "User details fetched successfully.",
     "create": "New user created successfully.",
     "profile": "User profile retrieved successfully.",
+    "socialList": "Linked social providers retrieved successfully.",
     "updateProfile": "User profile updated successfully.",
     "updateNotificationSetting": "Notification settings updated successfully.",
     "uploadPhotoProfile": "Profile photo upload request successful.",
@@ -27,7 +28,6 @@
     "loginGeneratePasskey": "Passkey login options generated successfully.",
     "loginWithPasskey": "Logged in successfully with a passkey.",
     "loginWithSocialGoogle": "Logged in successfully with Google.",
-    "loginWithSocialApple": "Logged in successfully with Apple.",
     "loginWithSocialGithub": "Logged in successfully with GitHub.",
     "verifyMfa": "Multi-factor authentication verification completed successfully.",
     "refresh": "Token refreshed successfully.",
@@ -61,6 +61,7 @@
         "importByAdmin": "Imported users by admin.",
         "exportByAdmin": "Exported users by admin.",
         "deleteSelf": "Deleted the user account on its own request.",
+        "revokeSocialToken": "Revoked the stored social provider token.",
         "auth": {
             "purgeExpired": "Purged expired verifications and forgot-password requests.",
             "error": {
@@ -73,6 +74,7 @@
             "importConflict": "The user import created no user: {reason}",
             "exportFailed": "The user export job failed.",
             "deleteSelfFailed": "The user self-deletion job failed.",
+            "revokeSocialTokenNotConfigured": "The {provider} sign-in is not configured, so its stored token cannot be revoked.",
             "outboxIdMissing": "The job carries no outbox row id."
         }
     },
@@ -89,6 +91,7 @@
         "passwordExpired": "Your password has expired.",
         "passwordAttemptMax": "Maximum password attempts exceeded.",
         "passwordNotMatch": "Passwords do not match.",
+        "passwordNotSet": "Set a password before you turn on multi-factor authentication.",
         "mobileNumberExist": "This mobile number already exists.",
         "mobileNumberInvalid": "This mobile number is invalid.",
         "mobileNumberNotFound": "Mobile number not found.",
@@ -106,7 +109,7 @@
         "photoSizeExceeded": "This photo is larger than the allowed size.",
         "credentialInvalid": "The email or password is incorrect.",
         "deleteSelfForbidden": "An administrator account cannot delete itself.",
-        "reauthenticationOtpNotAllowed": "A one-time code is not available for an account with a password or multi-factor authentication.",
+        "reauthenticationOtpNotAllowed": "A one-time code is not available for an account with multi-factor authentication.",
         "reauthenticationOtpResendLimit": "A one-time code for this action was sent recently. Please wait before requesting another.",
         "reauthenticationOtpRequired": "A one-time code is required for this action.",
         "reauthenticationOtpInvalid": "The one-time code is invalid or expired."

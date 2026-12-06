@@ -44,6 +44,7 @@ export class PolicyCreateByAdminUseCase implements IAppUseCase<
         roleId: string,
         body: PolicyRequestDto
     ): Promise<IResponseReturn<PolicyDto>> {
+        // Sequential by design: a write after its checks
         const role = await this.roleService.getWritableByActor(roleId, {
             roleId: userContext.user.roleId,
             roleType: userContext.user.role.type,

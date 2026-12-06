@@ -37,8 +37,8 @@ describe('TermPolicyContentsRequestSchema', () => {
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({ path: ['contents'], code: 'too_big' }),
             expect.objectContaining({ path: ['contents'], code: 'custom' }),
+            expect.objectContaining({ path: ['contents'], code: 'too_big' }),
         ]);
     });
 
@@ -66,8 +66,8 @@ describe('TermPolicyContentsRequestSchema', () => {
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({ path: ['contents'], code: 'too_big' }),
             expect.objectContaining({ path: ['contents'], code: 'custom' }),
+            expect.objectContaining({ path: ['contents'], code: 'too_big' }),
         ]);
     });
 });

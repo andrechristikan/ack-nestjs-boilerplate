@@ -37,7 +37,6 @@ export class WorkspaceLeaveUseCase implements IAppUseCase<
         this.workspaceMemberService.assertLeavable(member);
 
         await this.databaseService.withTransaction(async tx => {
-            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
             const left = await this.workspaceMemberService.leaveWorkspaceInTx(
                 tx,
                 member

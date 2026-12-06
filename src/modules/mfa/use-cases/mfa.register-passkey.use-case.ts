@@ -1,5 +1,6 @@
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
@@ -18,8 +19,14 @@ import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
 import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+} from '@modules/notification/enums/notification.enum';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import type { IUserContext } from '@modules/user/interfaces/user.interface';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
+import { UserPasswordService } from '@modules/user/services/user.password.service';
 import { Injectable } from '@nestjs/common';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 
@@ -39,9 +46,12 @@ export class MfaRegisterPasskeyUseCase implements IAppUseCase<
         private readonly mfaPasskeyService: MfaPasskeyService,
         private readonly mfaChallengeService: MfaChallengeService,
         private readonly userAuthService: UserAuthService,
+        private readonly userPasswordService: UserPasswordService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly databaseService: DatabaseService,
-        private readonly outboxService: OutboxService
+        private readonly outboxService: OutboxService,
+        private readonly notificationQueue: NotificationQueue,
+        private readonly messageService: MessageService
     ) {}
 
     private async getRegistration(
@@ -81,6 +91,7 @@ export class MfaRegisterPasskeyUseCase implements IAppUseCase<
             otp,
         }: MfaPasskeyRegisterRequestDto
     ): Promise<IResponseReturn<MfaPasskeyRegisterResponseDto>> {
+        this.userPasswordService.assertPasswordSet(user);
         const [registration, state] = await Promise.all([
             this.getRegistration(
                 authContext.userId,
@@ -90,7 +101,7 @@ export class MfaRegisterPasskeyUseCase implements IAppUseCase<
             this.mfaService.getFactorState(authContext.userId),
             this.mfaService.assertEnrollmentAllowed(EnumMfaMethod.passkey),
         ]);
-        // Sequential by design: a credential proof, awaited alone
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
         const input = {
             action: EnumUserReauthenticationAction.mfaPasskeyRegister,
             password: password ?? null,
@@ -125,7 +136,6 @@ export class MfaRegisterPasskeyUseCase implements IAppUseCase<
         const mfaCheck = await this.mfaService.checkReauthentication(
             user.id,
             input,
-            passwordCheck.isPasswordChecked,
             state
         );
         if (mfaCheck.failure !== null) {
@@ -148,7 +158,6 @@ export class MfaRegisterPasskeyUseCase implements IAppUseCase<
             await this.userAuthService.getReauthenticationVerificationId(
                 user,
                 input,
-                passwordCheck.isPasswordChecked,
                 mfaCheck.isEnabled
             );
 
@@ -190,7 +199,19 @@ export class MfaRegisterPasskeyUseCase implements IAppUseCase<
                 null,
                 { action: EnumActivityLogAction.userMfaPasskeyRegistered }
             );
-            await this.outboxService.addInTx(tx, entry);
+            const actionLabel = this.messageService.setMessage(
+                'notification.changeMfaAction.passkeyRegistered'
+            );
+            const effect = this.notificationQueue.notify(
+                EnumNotificationKind.changeMfa,
+                {
+                    userId: authContext.userId,
+                    proceedBy: authContext.userId,
+                    action: EnumNotificationChangeMfaAction.passkeyRegistered,
+                    actionLabel,
+                }
+            );
+            await this.outboxService.addManyInTx(tx, [entry, effect]);
 
             return { data: { passkey, backupCodes } };
         });

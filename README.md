@@ -4,7 +4,7 @@
 
 # ACK NestJs Boilerplate
 
-[ACK NestJs][ref-ack] is a [NestJs v12.x][ref-nestjs] boilerplate with JWT, Google, Apple, and GitHub sign-in, MFA (TOTP and passkeys), and RBAC. It runs Prisma on MongoDB (replica set required), uses native ESM, and stays modular with a repository layer for data access.
+[ACK NestJs][ref-ack] is a [NestJs v12.x][ref-nestjs] boilerplate with JWT, GitHub and Google sign-in, MFA (TOTP and passkeys), and RBAC. It runs Prisma on MongoDB (replica set required), uses native ESM, and stays modular with a repository layer for data access.
 
 _[Request a feature][ref-ack-issues] or [report a bug][ref-ack-issues]._
 
@@ -13,7 +13,7 @@ _[Request a feature][ref-ack-issues] or [report a bug][ref-ack-issues]._
 A good fit when you are building:
 
 - Enterprise apps: auth with roles, CASL policies, and an activity log
-- Auth services: JWT, Google, Apple, and GitHub sign-in, and MFA
+- Auth services: JWT, GitHub and Google sign-in, and MFA
 - Mobile backends: a REST API with social login, device tracking, and push notifications
 - Multi-tenant SaaS: every user belongs to a workspace, and projects stay workspace-scoped, with invites and join requests
 - Startup MVPs: auth, workspaces, notifications, and file upload already wired
@@ -41,7 +41,7 @@ A good fit when you are building:
 ## Important
 
 - MongoDB runs as a replica set because Prisma transactions need one: [Dependencies][ref-doc-dependencies].
-- AWS S3, AWS SES, Firebase, Google, Apple, and GitHub sign-in, and Sentry are optional, and a blank `.env` line leaves one unset: [Integration triggers][ref-doc-integration-triggers].
+- AWS S3 and AWS SES are required: a random value in each credential key boots the application, provided each bucket ARN has the S3 bucket ARN shape and each `EMAIL_*_ADDRESS` is an email address, and a template seed, an upload, and an email then fail until your own AWS dev account's keys are set. Firebase, GitHub and Google sign-in, and Sentry are optional, and a blank `.env` line leaves one unset: [Integration triggers][ref-doc-integration-triggers].
 - A route carries only the protection decorators it needs, in a fixed order: [Authorization][ref-doc-authorization].
 - Swagger and the settings of a deployed environment: [Production][ref-doc-production].
 
@@ -98,7 +98,7 @@ See [package.json][ref-package-json] for the full list.
 
 - Identity and auth
     - JWT access and refresh tokens with JWKS
-    - Google, Apple, and GitHub sign-in
+    - GitHub and Google sign-in
     - Sessions and devices
     - MFA: TOTP, passkeys, and backup codes
     - API keys

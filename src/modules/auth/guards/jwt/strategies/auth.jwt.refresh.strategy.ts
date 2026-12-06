@@ -5,10 +5,8 @@ import { ConfigService } from '@nestjs/config';
 import { passportJwtSecret } from 'jwks-rsa';
 import type { Algorithm } from 'jsonwebtoken';
 import type { IAuthJwtRefreshTokenPayload } from '@modules/auth/interfaces/auth.interface';
-import {
-    AuthBearerScheme,
-    AuthJwtRefreshGuardKey,
-} from '@modules/auth/constants/auth.constant';
+import { AuthJwtRefreshGuardKey } from '@modules/auth/constants/auth.constant';
+import { EnumAuthScheme } from '@modules/auth/enums/auth.enum';
 import { AuthService } from '@modules/auth/services/auth.service';
 
 @Injectable()
@@ -21,8 +19,9 @@ export class AuthJwtRefreshStrategy extends PassportStrategy(
         private readonly authService: AuthService
     ) {
         super({
-            jwtFromRequest:
-                ExtractJwt.fromAuthHeaderWithScheme(AuthBearerScheme),
+            jwtFromRequest: ExtractJwt.fromAuthHeaderWithScheme(
+                EnumAuthScheme.bearer
+            ),
             ignoreExpiration: false,
             passReqToCallback: false,
             audience: configService.get<string>('auth.jwt.audience')!,

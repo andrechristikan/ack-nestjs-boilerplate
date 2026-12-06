@@ -2,10 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
-import {
-    MfaChallengeEncryptionPurpose,
-    MfaTotpSecretEncryptionPurpose,
-} from '@modules/mfa/constants/mfa.constant';
+import { EnumMfaEncryptionPurpose } from '@modules/mfa/enums/mfa.enum';
 import { MfaTotpRepository } from '@modules/mfa/repositories/mfa.totp.repository';
 import { MfaTotpService } from '@modules/mfa/services/mfa.totp.service';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -113,7 +110,7 @@ export function buildSealedMfaTotpSecret(
     return new HelperEncryptionService().aes256Encrypt(
         plaintext,
         TestUnitKitEncryptionSecret,
-        MfaTotpSecretEncryptionPurpose,
+        EnumMfaEncryptionPurpose.totpSecret,
         userId
     );
 }
@@ -125,7 +122,7 @@ export function buildSealedMfaChallengePushToken(
     return new HelperEncryptionService().aes256Encrypt(
         plaintext,
         TestUnitKitEncryptionSecret,
-        MfaChallengeEncryptionPurpose,
+        EnumMfaEncryptionPurpose.challengeNotificationToken,
         userId
     );
 }
@@ -137,7 +134,7 @@ export function buildOpenedMfaChallengePushToken(
     return new HelperEncryptionService().aes256Decrypt(
         sealed,
         TestUnitKitEncryptionSecret,
-        MfaChallengeEncryptionPurpose,
+        EnumMfaEncryptionPurpose.challengeNotificationToken,
         userId
     );
 }

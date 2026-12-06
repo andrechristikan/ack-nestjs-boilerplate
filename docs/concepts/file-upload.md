@@ -24,7 +24,7 @@ This page explains how a file reaches the application, for a developer who adds 
 - [Request Validation][ref-doc-concept-request-validation]: the issue-to-message mapping that a CSV import reuses for each row
 - [Response][ref-doc-concept-response]: the file response that carries an export's CSV
 - [Queue][ref-doc-concept-queue]: the outbox row that deletes a replaced object after the commit
-- [Dependencies][ref-doc-dependencies-optional]: the 501 an unset S3 adapter answers to a presign
+- [Dependencies][ref-doc-dependencies-aws]: the required S3 kit, the shapes it returns, and the 503 an unreachable S3 answers
 - [Production][ref-doc-production-cloud]: the bucket policy and the lifecycle rule that expires the temporary export path
 
 ## Overview
@@ -105,7 +105,7 @@ The browser sends the bytes to S3 directly, so the API never proxies a large fil
 
 The term-policy content upload confirms the same way against the private bucket, in the create, update-content, and add-content flows. The confirm body is `{ language, key }`, and the stored size is the one S3 reports. `TermPolicyContentService.checkContent` reads, `TermPolicyUtil.isContentRejected` decides, and `deleteRejectedContentInTx` adds one delete row holding the refused keys only, so a create with several contents keeps the accepted ones. A key outside the policy path or with no uploaded object throws `TermPolicyContentKeyInvalidException`. The presign request keeps `size`, which the service checks against `termPolicy.content.maxSizeInBytes` before it signs.
 
-A presign is a credential. It travels in the response and nowhere else, and it expires after `aws.s3.presignExpiresInSeconds`. An unset S3 adapter makes `presignPutItem` return `null`, and the service throws `AwsS3NotConfiguredException` (HTTP 501).
+A presign is a credential. It travels in the response and nowhere else, and it expires after `aws.s3.presignExpiresInSeconds`. `presignPutItem` returns an `IAwsS3Presign` and throws `AwsUnavailableException` (HTTP 503) when S3 does not answer.
 
 ## Replaced object cleanup
 
@@ -124,6 +124,6 @@ Deleting an S3 object is a side effect, so it is an outbox row of the module tha
 [ref-doc-concept-response]: response.md#pagination-and-file-responses
 [ref-doc-concept-queue]: queue.md
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction
-[ref-doc-dependencies-optional]: dependencies.md#optional-adapters
+[ref-doc-dependencies-aws]: dependencies.md#required-aws-s3-and-ses
 [ref-doc-production-cloud]: ../production.md#cloud-setup
 [ref-doc-guide-file-upload]: ../guides/file-upload.md

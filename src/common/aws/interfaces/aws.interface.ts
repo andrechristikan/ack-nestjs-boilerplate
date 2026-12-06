@@ -1,5 +1,4 @@
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import type { StreamingBlobTypes } from '@smithy/types';
 
 export interface IAwsS3Urls {
     completedUrl: string;
@@ -13,11 +12,10 @@ export interface IAwsS3 extends IAwsS3Urls {
     extension: string;
     access: EnumAwsS3Accessibility;
     size: number;
-    data?: StreamingBlobTypes & {
-        transformToString?: (encode: string) => Promise<string>;
-        transformToByteArray?: () => Promise<Buffer>;
-        transformToWebStream?: () => Promise<ReadableStream<Buffer>>;
-    };
+}
+
+export interface IAwsS3Item extends IAwsS3 {
+    data: Buffer;
 }
 
 export interface IAwsS3MultipartPart {
@@ -89,7 +87,7 @@ export interface IAwsS3PutItem extends IAwsS3CreateMultiplePart {
 export interface IAwsS3ConfigBucket {
     region: string;
     bucket: string;
-    baseUrl: string | null;
+    baseUrl: string;
     access: EnumAwsS3Accessibility;
     arn: string;
     cdnUrl: string | null;

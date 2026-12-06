@@ -26,7 +26,7 @@ src/migration/
 - A seed writes its audit fields explicitly: `createdBy` on every seeded row, and `updatedBy` on every row whose model carries it, including the update branch of an upsert and every nested row, carry `MigrationUserSuperAdminId` from `src/migration/data/migration.user.data.ts`.
 - A seed's create writes `null` into each nullable column a read filters by `null` (`repository.md`).
 - A missing data prerequisite (roles, countries, term policies, seeded users) logs a `warn` and returns.
-- A seed whose integration is unset logs a `warn` and returns: it checks `isInitialized()` first (`MigrationTemplateEmailNotificationSeed.seed`, `src/migration/seeds/migration.template-email-notification.seed.ts`), and `awsS3Config` also needs `AWS_S3_IAM_PRINCIPAL_ARN`. A failed write is wrapped and thrown with no log before it: `throw new AppUnknownException(error, '<what failed>')` (`exceptions.md`, `logging.md`).
+- The `AWS_S3_*` and `AWS_SES_*` key pairs hold only what the running app calls; `awsS3Config` and `templateEmailNotification` run on a setup pair holding only the seed's actions, passed to the seed's run alone, and the app env holds no setup key. A failed write throws with no log before it, a foreign error wrapped as `new AppUnknownException(error, '<what failed>')` (`exceptions.md`, `logging.md`).
 - A transaction opens through `this.databaseService.withTransaction` with `database.seedTransactionTimeoutInMs`; hashing, key drawing, and row building happen before the callback so the transaction holds only statements.
 
 ## Outside the layering
@@ -45,7 +45,7 @@ src/migration/
 
 The `termPolicy` seed publishes version 1 of every `EnumTermPolicyType`, `publishedAt` set, each with an `en` content at key `term-policies/<type>/v1/en-<random>.hbs` (`termPolicy.uploadContentPathPattern`, `TermPolicyUtil.getContentKey`).
 
-- When `AwsS3Service.isInitialized()`, it uploads the content to the private bucket and copies it to the public one; otherwise it logs a `warn` and still writes the complete row.
+- It uploads the content to the private bucket and copies it to the public one.
 - It fails when a required type (`termsOfService`, `privacy`) is not published after the run.
 - `nest-cli.json` `assets` (`**/**/templates/*`) copies the term-policy templates to `dist/modules/term-policy/templates/`; the seed runs from `dist/migration/seeds/` and reads `join(import.meta.dirname, '../../modules/term-policy/templates', <file>)`.
 
@@ -55,7 +55,7 @@ The `termPolicy` seed publishes version 1 of every `EnumTermPolicyType`, `publis
 
 ## Idempotency and reset
 
-`seed()` is safe against a database that already holds its rows: an `upsert` on a unique key, or an existence check (`findMany` on the keys, then `createMany` of the missing rows), never a blind `create`. A seed is seed-once: an upsert `update` writes `updatedBy` only, so changed seed data reaches the database through `migration:fresh`. The `templateEmailNotification` seed is the exception: it upserts every SES template (`AwsSesService.upsertTemplate`), since an SES template is no database row and `migration:fresh` does not reach it. Prisma on MongoDB has no `skipDuplicates` on `createMany`. `remove()` resets the collections its `seed()` owns outright. `MigrationSeedBase` ends every run with `CacheService.flush()` after `seed()` or `remove()`; a seed invalidates no cache key itself.
+`seed()` is safe against a database that already holds its rows: an `upsert` on a unique key, or an existence check (`findMany` on the keys, then `createMany` of the missing rows), never a blind `create`. A seed is seed-once: an upsert `update` writes `updatedBy` only, so changed seed data reaches the database through `migration:fresh`. The `templateEmailNotification` seed is the exception: it upserts every SES template (`AwsSesService.upsertTemplates`), since an SES template is no database row and `migration:fresh` does not reach it. Prisma on MongoDB has no `skipDuplicates` on `createMany`. `remove()` resets the collections its `seed()` owns outright. `MigrationSeedBase` ends every run with `CacheService.flush()` after `seed()` or `remove()`; a seed invalidates no cache key itself.
 
 ## Off-limits
 

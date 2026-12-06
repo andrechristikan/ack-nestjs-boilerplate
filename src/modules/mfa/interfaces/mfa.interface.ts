@@ -4,7 +4,6 @@ import type {
     EnumMfaPasskeyDeviceType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
-    EnumUserReauthenticationAction,
     Mfa,
     MfaChallengeDevice,
     MfaPasskey,
@@ -35,7 +34,6 @@ export interface IMfaVerifyInput {
 }
 
 export interface IMfaReauthenticationInput {
-    action: EnumUserReauthenticationAction;
     method: EnumMfaMethod | null;
     code: string | null;
     backupCode: string | null;

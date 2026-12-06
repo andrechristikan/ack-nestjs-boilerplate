@@ -57,7 +57,7 @@ export class UserAddMobileNumberUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<IUserMobileNumber>> {
         const { user } = userContext;
         const state = await this.mfaService.getFactorState(user.id);
-        // Sequential by design: a credential proof, awaited alone
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write; a write after its checks
         const input = {
             action: EnumUserReauthenticationAction.mobileNumberAdd,
             password: password ?? null,
@@ -92,7 +92,6 @@ export class UserAddMobileNumberUseCase implements IAppUseCase<
         const mfaCheck = await this.mfaService.checkReauthentication(
             user.id,
             input,
-            passwordCheck.isPasswordChecked,
             state
         );
         if (mfaCheck.failure !== null) {
@@ -115,7 +114,6 @@ export class UserAddMobileNumberUseCase implements IAppUseCase<
             await this.userAuthService.getReauthenticationVerificationId(
                 user,
                 input,
-                passwordCheck.isPasswordChecked,
                 mfaCheck.isEnabled
             );
 

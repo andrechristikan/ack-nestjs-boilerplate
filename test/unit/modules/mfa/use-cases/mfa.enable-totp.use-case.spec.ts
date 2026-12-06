@@ -23,6 +23,7 @@ import {
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { MessageService } from '@common/message/services/message.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import {
@@ -30,6 +31,14 @@ import {
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+    EnumNotificationProcess,
+    EnumNotificationQueue,
+} from '@modules/notification/enums/notification.enum';
+import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { MfaService } from '@modules/mfa/services/mfa.service';
@@ -38,7 +47,11 @@ import { MfaAttemptMaxException } from '@modules/mfa/exceptions/mfa.attempt-max.
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
 import { MfaTotpSetupRequiredException } from '@modules/mfa/exceptions/mfa.totp-setup-required.exception';
 import { UserPasswordNotMatchException } from '@modules/user/exceptions/user.password-not-match.exception';
+import { UserReauthenticationOtpRequiredException } from '@modules/user/exceptions/user.reauthentication-otp-required.exception';
+import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import { UserPasswordNotSetException } from '@modules/user/exceptions/user.password-not-set.exception';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
+import { UserPasswordService } from '@modules/user/services/user.password.service';
 import { MfaEnableTotpUseCase } from '@modules/mfa/use-cases/mfa.enable-totp.use-case';
 import {
     buildRequestContext,
@@ -64,10 +77,15 @@ describe('MfaEnableTotpUseCase', () => {
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
     const mfaTotpService: MockProxy<MfaTotpService> = mock<MfaTotpService>();
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
+    const userPasswordService: MockProxy<UserPasswordService> =
+        mock<UserPasswordService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const messageService: MockProxy<MessageService> = mock<MessageService>();
 
     let useCase: MfaEnableTotpUseCase;
 
@@ -85,6 +103,25 @@ describe('MfaEnableTotpUseCase', () => {
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
+    const notifyEffect: INotificationNotifyEffect = {
+        queue: EnumNotificationQueue.notification,
+        name: EnumNotificationProcess.notify,
+        data: {
+            kind: EnumNotificationKind.changeMfa,
+            context: {
+                userId: 'user-nell',
+                proceedBy: 'user-nell',
+                action: EnumNotificationChangeMfaAction.totpEnabled,
+                actionLabel: 'an authenticator app was turned on',
+                snapshot: null,
+                verificationId: null,
+            },
+            recipient: null,
+            notificationId: null,
+        },
+        priority: EnumQueuePriority.medium,
+        idempotencyKey: null,
+    };
     const enableDto = { code: '654321', password: 'Current-pass1' };
 
     beforeEach(async () => {
@@ -98,9 +135,12 @@ describe('MfaEnableTotpUseCase', () => {
                 { provide: MfaService, useValue: mfaService },
                 { provide: MfaTotpService, useValue: mfaTotpService },
                 { provide: UserAuthService, useValue: userAuthService },
+                { provide: UserPasswordService, useValue: userPasswordService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: MessageService, useValue: messageService },
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -130,6 +170,35 @@ describe('MfaEnableTotpUseCase', () => {
             });
             mfaService.createBackupCodesInTx.mockResolvedValue(['CODE000001']);
             activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+            notificationQueue.notify.mockReturnValue(notifyEffect);
+            messageService.setMessage.mockReturnValue(
+                'an authenticator app was turned on'
+            );
+        });
+
+        it('rejects a user with no password before any read', async () => {
+            userPasswordService.assertPasswordSet.mockImplementation(() => {
+                throw new UserPasswordNotSetException();
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    enableDto
+                )
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.passwordNotSet,
+            });
+
+            expect(userPasswordService.assertPasswordSet).toHaveBeenCalledWith(
+                user
+            );
+            expect(mfaService.getFactorState).not.toHaveBeenCalled();
+            expect(mfaService.assertEnrollmentAllowed).not.toHaveBeenCalled();
         });
 
         it('commits the failed count in a transaction of its own, then throws, and enables nothing on a wrong setup code', async () => {
@@ -324,9 +393,6 @@ describe('MfaEnableTotpUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.mfaTotpEnable,
                 }),
-
-                true,
-
                 factorState
             );
 
@@ -410,7 +476,23 @@ describe('MfaEnableTotpUseCase', () => {
                     createdBy: 'user-nell',
                 }
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'notification.changeMfaAction.totpEnabled'
+            );
+            expect(notificationQueue.notify).toHaveBeenCalledWith(
+                EnumNotificationKind.changeMfa,
+                {
+                    userId: 'user-nell',
+                    proceedBy: 'user-nell',
+                    action: EnumNotificationChangeMfaAction.totpEnabled,
+                    actionLabel: 'an authenticator app was turned on',
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                entryEffect,
+                notifyEffect,
+            ]);
         });
 
         it('answers null backup codes when the account already holds codes', async () => {
@@ -450,7 +532,11 @@ describe('MfaEnableTotpUseCase', () => {
                 apiKeyContext,
                 authContext,
                 userContext,
-                { code: '654321', backupCode: 'ABCD1234EF' }
+                {
+                    code: '654321',
+                    method: EnumMfaMethod.backupCode,
+                    backupCode: 'ABCD1234EF',
+                }
             );
 
             expect(
@@ -463,6 +549,68 @@ describe('MfaEnableTotpUseCase', () => {
                     backupCode: 'ABCD1234EF',
                 })
             );
+        });
+
+        it('passes the passkey method and proof of the request on, never the new authenticator code', async () => {
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                {
+                    code: '654321',
+                    method: EnumMfaMethod.passkey,
+                    password: 'Current-pass1',
+                    passkeyChallengeToken: 'challenge-quartz',
+                    passkeyResponse,
+                }
+            );
+
+            expect(mfaService.checkReauthentication).toHaveBeenCalledWith(
+                'user-nell',
+                {
+                    action: EnumUserReauthenticationAction.mfaTotpEnable,
+                    password: 'Current-pass1',
+                    method: EnumMfaMethod.passkey,
+                    code: null,
+                    backupCode: null,
+                    passkeyChallengeToken: 'challenge-quartz',
+                    passkeyResponse,
+                    otp: null,
+                },
+                factorState
+            );
+            expect(mfaService.checkTotpSetupCode).toHaveBeenCalledWith(
+                'user-nell',
+                '654321'
+            );
+        });
+
+        it('throws UserReauthenticationOtpRequiredException and leaves the work undone when MFA is off and no email code is given', async () => {
+            const failure = new UserReauthenticationOtpRequiredException();
+            userAuthService.getReauthenticationVerificationId.mockRejectedValue(
+                failure
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    enableDto
+                )
+            ).rejects.toBe(failure);
+
+            expect(
+                userAuthService.getReauthenticationVerificationId
+            ).toHaveBeenCalledWith(
+                user,
+                expect.objectContaining({ otp: null }),
+                false
+            );
+            expect(mfaService.checkTotpSetupCode).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('passes the email code of the request on', async () => {

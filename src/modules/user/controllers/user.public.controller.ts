@@ -12,7 +12,6 @@ import {
     ApiKeyProtected,
 } from '@modules/api-key/decorators/api-key.decorator';
 import {
-    AuthSocialAppleProtected,
     AuthSocialContext,
     AuthSocialGithubProtected,
     AuthSocialGoogleProtected,
@@ -20,10 +19,10 @@ import {
 import { AuthTokenResponseSchema } from '@modules/auth/dtos/response/auth.token.response.dto';
 import { FeatureFlagProtected } from '@modules/feature-flag/decorators/feature-flag.decorator';
 import { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
-import { UserCreateGithubRequestSchema } from '@modules/user/dtos/request/user.create-github.request.dto';
-import type { UserCreateGithubRequestDto } from '@modules/user/dtos/request/user.create-github.request.dto';
-import { UserCreateSocialRequestSchema } from '@modules/user/dtos/request/user.create-social.request.dto';
-import type { UserCreateSocialRequestDto } from '@modules/user/dtos/request/user.create-social.request.dto';
+import { UserCreateSocialGithubRequestSchema } from '@modules/user/dtos/request/user.create-social-github.request.dto';
+import type { UserCreateSocialGithubRequestDto } from '@modules/user/dtos/request/user.create-social-github.request.dto';
+import { UserCreateSocialGoogleRequestSchema } from '@modules/user/dtos/request/user.create-social-google.request.dto';
+import type { UserCreateSocialGoogleRequestDto } from '@modules/user/dtos/request/user.create-social-google.request.dto';
 import { UserForgotPasswordResetRequestSchema } from '@modules/user/dtos/request/user.forgot-password-reset.request.dto';
 import type { UserForgotPasswordResetRequestDto } from '@modules/user/dtos/request/user.forgot-password-reset.request.dto';
 import { UserForgotPasswordRequestSchema } from '@modules/user/dtos/request/user.forgot-password.request.dto';
@@ -71,7 +70,7 @@ import {
     Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { EnumUserLoginWith } from '@generated/prisma-client/client';
+import { EnumUserSocialProvider } from '@generated/prisma-client/client';
 import type {
     IAuthSocialContext,
     IAuthToken,
@@ -132,40 +131,14 @@ export class UserPublicController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthSocialContext() authContext: IAuthSocialContext,
-        @Body({ schema: UserCreateSocialRequestSchema })
-        body: UserCreateSocialRequestDto
+        @Body({ schema: UserCreateSocialGoogleRequestSchema })
+        body: UserCreateSocialGoogleRequestDto
     ): Promise<IResponseReturn<IUserAuthOutcome>> {
         return this.userLoginWithSocialUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,
-            EnumUserLoginWith.socialGoogle,
-            body
-        );
-    }
-
-    @Doc({ summary: 'login with social apple' })
-    @Response('user.loginWithSocialApple', {
-        schema: UserLoginResponseSchema,
-    })
-    @AuthSocialAppleProtected()
-    @FeatureFlagProtected(EnumFeatureFlagKey.loginWithApple)
-    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
-    @ApiKeyProtected()
-    @HttpCode(HttpStatus.OK)
-    @Post('/login/social/apple')
-    async loginWithApple(
-        @RequestContext() requestContext: IRequestContext,
-        @ApiKeyContext() apiKeyContext: IApiKeyContext,
-        @AuthSocialContext() authContext: IAuthSocialContext,
-        @Body({ schema: UserCreateSocialRequestSchema })
-        body: UserCreateSocialRequestDto
-    ): Promise<IResponseReturn<IUserAuthOutcome>> {
-        return this.userLoginWithSocialUseCase.execute(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            EnumUserLoginWith.socialApple,
+            EnumUserSocialProvider.socialGoogle,
             body
         );
     }
@@ -184,14 +157,14 @@ export class UserPublicController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthSocialContext() authContext: IAuthSocialContext,
-        @Body({ schema: UserCreateGithubRequestSchema })
-        body: UserCreateGithubRequestDto
+        @Body({ schema: UserCreateSocialGithubRequestSchema })
+        body: UserCreateSocialGithubRequestDto
     ): Promise<IResponseReturn<IUserAuthOutcome>> {
         return this.userLoginWithSocialUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,
-            EnumUserLoginWith.socialGithub,
+            EnumUserSocialProvider.socialGithub,
             body
         );
     }

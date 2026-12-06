@@ -14,9 +14,15 @@ import {
 import { RequestUploadTimeout } from '@common/request/constants/request.constant';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
-import { Response } from '@common/response/decorators/response.decorator';
-import type { IResponseReturn } from '@common/response/interfaces/response.interface';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import {
+    Response,
+    ResponsePagination,
+} from '@common/response/decorators/response.decorator';
+import type {
+    IResponsePaginationReturn,
+    IResponseReturn,
+} from '@common/response/interfaces/response.interface';
 import {
     ApiKeyContext,
     ApiKeyProtected,
@@ -60,15 +66,20 @@ import { UserUpdateProfilePhotoRequestSchema } from '@modules/user/dtos/request/
 import { UserUpdateProfileRequestSchema } from '@modules/user/dtos/request/user.update-profile.request.dto';
 import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
 import type { UserUpdateProfileRequestDto } from '@modules/user/dtos/request/user.update-profile.request.dto';
+import { UserSocialListRequestSchema } from '@modules/user/dtos/request/user.social-list.request.dto';
+import type { UserSocialListRequestDto } from '@modules/user/dtos/request/user.social-list.request.dto';
 import { UserProfileResponseSchema } from '@modules/user/dtos/response/user.profile.response.dto';
+import { UserSocialResponseSchema } from '@modules/user/dtos/response/user.social.response.dto';
 import { UserMobileNumberResponseSchema } from '@modules/user/dtos/response/user.mobile-number.response.dto';
 import type {
     IUserContext,
     IUserMobileNumber,
     IUserProfile,
+    IUserSocialList,
 } from '@modules/user/interfaces/user.interface';
 import { UserRefreshUseCase } from '@modules/user/use-cases/user.refresh.use-case';
 import { UserGetProfileUseCase } from '@modules/user/use-cases/user.get-profile.use-case';
+import { UserGetSocialListCursorUseCase } from '@modules/user/use-cases/user.get-social-list-cursor.use-case';
 import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-profile.use-case';
 import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
@@ -92,6 +103,7 @@ import {
     Patch,
     Post,
     Put,
+    Query,
     UploadedFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -106,6 +118,7 @@ export class UserSharedController {
     constructor(
         private readonly userRefreshUseCase: UserRefreshUseCase,
         private readonly userGetProfileUseCase: UserGetProfileUseCase,
+        private readonly userGetSocialListCursorUseCase: UserGetSocialListCursorUseCase,
         private readonly userUpdateProfileUseCase: UserUpdateProfileUseCase,
         private readonly userGeneratePhotoProfilePresignUseCase: UserGeneratePhotoProfilePresignUseCase,
         private readonly userUpdatePhotoProfileUseCase: UserUpdatePhotoProfileUseCase,
@@ -158,6 +171,27 @@ export class UserSharedController {
         @UserContext() userContext: IUserContext
     ): Promise<IResponseReturn<IUserProfile>> {
         return this.userGetProfileUseCase.execute(userContext);
+    }
+
+    @Doc({
+        summary: 'get linked social providers',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
+    @ResponsePagination('user.socialList', {
+        schema: UserSocialResponseSchema,
+    })
+    @TermPolicyAcceptanceProtected()
+    @UserProtected()
+    @RequestThrottleProtected({ user: true })
+    @AuthJwtAccessProtected()
+    @ApiKeyProtected()
+    @Get('/social/list')
+    async getSocialList(
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @Query({ schema: UserSocialListRequestSchema })
+        query: UserSocialListRequestDto
+    ): Promise<IResponsePaginationReturn<IUserSocialList>> {
+        return this.userGetSocialListCursorUseCase.execute(authContext, query);
     }
 
     @Doc({ summary: 'update profile' })
@@ -348,7 +382,7 @@ export class UserSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('mobileNumberId', { schema: RequestMongoIdSchema })
+        @Param('mobileNumberId', { schema: DatabaseMongoIdSchema })
         mobileNumberId: string,
         @Body({ schema: UserUpdateMobileNumberRequestSchema })
         body: UserUpdateMobileNumberRequestDto
@@ -380,7 +414,7 @@ export class UserSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('mobileNumberId', { schema: RequestMongoIdSchema })
+        @Param('mobileNumberId', { schema: DatabaseMongoIdSchema })
         mobileNumberId: string,
         @Body({ schema: UserDeleteMobileNumberRequestSchema })
         body: UserDeleteMobileNumberRequestDto
@@ -411,7 +445,7 @@ export class UserSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('mobileNumberId', { schema: RequestMongoIdSchema })
+        @Param('mobileNumberId', { schema: DatabaseMongoIdSchema })
         mobileNumberId: string
     ): Promise<IResponseReturn<void>> {
         return this.userSendVerificationMobileNumberUseCase.execute(
@@ -437,7 +471,7 @@ export class UserSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('mobileNumberId', { schema: RequestMongoIdSchema })
+        @Param('mobileNumberId', { schema: DatabaseMongoIdSchema })
         mobileNumberId: string,
         @Body({ schema: UserVerifyMobileNumberRequestSchema })
         body: UserVerifyMobileNumberRequestDto

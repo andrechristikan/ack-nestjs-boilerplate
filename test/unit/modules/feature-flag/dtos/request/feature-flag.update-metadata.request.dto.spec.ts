@@ -111,14 +111,14 @@ describe('FeatureFlagUpdateMetadataRequestSchema', () => {
                 { tags: new Array(100).fill('a') },
                 { tags: new Array(101).fill('a') },
                 ['metadata', 'tags'],
-                'too_big',
+                'invalid_union',
             ],
             [
                 'number array length',
                 { weights: new Array(100).fill(1) },
                 { weights: new Array(101).fill(1) },
                 ['metadata', 'weights'],
-                'too_big',
+                'invalid_union',
             ],
             [
                 'key count',

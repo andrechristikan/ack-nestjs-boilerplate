@@ -36,6 +36,12 @@ Rule: `effects.md`; `eslint.md`, Boundaries.
 - A lint list of queue class names: every new kit queue edits it.
 - The reviewer alone: a breach waits for a review instead of failing the lint.
 
+### A provider token revoke is an outbox side effect
+
+Rule: `effects.md`.
+
+- A direct call in the self-delete job: it either blocks the deletion during a provider outage or loses the revoke.
+
 ### The workspace delete route queues the `softDelete` job
 
 Rule: `use-case.md`, Jobs.
@@ -134,6 +140,21 @@ Rule: `outbox.md`, Dispatch.
 - Leave a stale enqueued row: its outcome is lost from the history.
 - A dispatch-attempt counter with a `failed` stamp: the rotation already frees the head of the batch, and a row only a removed queue or a refused job option produces is not a normal case.
 
+### A failed row's `lastError` holds the error's identifier chain, never a message
+
+Rule: `outbox.md`, Processing.
+
+- The translated message plus the root cause's message: the provider's message text (SES's `MessageRejected` text) names the recipient address, which `Outbox.data` keeps encrypted, in a plain, readable column.
+- The translated message alone: `Internal server error` names no cause.
+- The raw `error.message`: an `AppBaseException`'s message is its i18n path or a description and names no cause chain.
+
+### The sweep stamps a reconciled row with BullMQ's `failedReason`
+
+Rule: `outbox.md`, Dispatch.
+
+- Reading the identifier chain back from the job's last `Job failed` log line: it ties the sweep to a log line's wording and to `keepLogs`.
+- Putting the chain in the thrown error's message: it means replacing the thrown instance, and `onFailed` reads `isFatal` from the `QueueException` instance (`source instanceof QueueException`).
+
 ### A hopeless job failure is a `QueueUnrecoverableException` the processor base turns into `UnrecoverableError`
 
 Rule: `queue.md`, Processors; `exceptions.md`, The hierarchy.
@@ -196,6 +217,13 @@ Rule: `effects.md`, Payloads; `security.md`, Contact values.
 - Plain in `Notification.metadata`: a database reader sees the value, and every sensitive value is sealed wherever it is stored.
 - Dropped from the metadata: the in-app text fills its placeholder from the metadata, so the list could not render it.
 - The full value in the list: a leaked response or a glance at the screen would give it away.
+
+### Every notification kind records an in-app row
+
+Rule: `notification.md`, Fan-out and send.
+
+- Security alerts and verification notices sent by email or push only: the app keeps no history of them to list and filter.
+- An in-app row only for kinds without a secret: the in-app text names no code, link, or password, and the list censors the sealed fields.
 
 ### A notification setting is one stored row per channel and type, created at registration
 

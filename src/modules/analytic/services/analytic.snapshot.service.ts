@@ -60,7 +60,7 @@ export class AnalyticSnapshotService {
         const startedAt = this.helperDateService.now();
         const batchSize = this.writeBatchSize;
 
-        // Sequential by design: side effects whose order is part of the contract (the header after its items, the delete after the header write); a fan-out over an unbounded collection: bounded chunks in turn, each concurrent
+        // Sequential by design: side effects whose order is part of the contract; a fan-out over an unbounded collection: bounded chunks in turn, each concurrent
         for (
             let offset = 0;
             offset < result.items.length;

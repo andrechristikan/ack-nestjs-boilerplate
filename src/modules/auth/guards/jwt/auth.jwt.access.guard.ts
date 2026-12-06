@@ -11,12 +11,14 @@ import {
 import { AuthService } from '@modules/auth/services/auth.service';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
 import { RequestStoreService } from '@common/request/services/request.store.service';
+import { SentryService } from '@common/sentry/services/sentry.service';
 
 @Injectable()
 export class AuthJwtAccessGuard extends AuthGuard(AuthJwtAccessGuardKey) {
     constructor(
         private readonly authService: AuthService,
-        private readonly requestStoreService: RequestStoreService
+        private readonly requestStoreService: RequestStoreService,
+        private readonly sentryService: SentryService
     ) {
         super();
     }
@@ -46,6 +48,7 @@ export class AuthJwtAccessGuard extends AuthGuard(AuthJwtAccessGuardKey) {
             RequestActorStoreKey,
             authContext.userId
         );
+        this.sentryService.setUser(authContext.userId);
 
         return authContext as T;
     }

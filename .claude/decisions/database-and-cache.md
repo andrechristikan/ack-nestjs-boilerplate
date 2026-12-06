@@ -179,6 +179,15 @@ Rule: `concurrency.md`, Together and alone.
 
 - Every independent call in one `Promise.all`: a refused request would still run the S3 reads to save a millisecond on the accepted one.
 
+### Calls under a provider rate limit run in turn in the kit service holding the client
+
+Rule: `concurrency.md`, Sequential by design.
+
+- Raising `aws.ses.maxAttempts`: the SDK backoff (500 ms × 2^i) is too short to spread 21 calls at one per second, so a probe made 61 attempts and 2 succeeded, and a retry of a timed-out `SendTemplatedEmail` risks a double send.
+- Calls in turn with no pause: 18 of 21 still throttled.
+- A pause in the caller's loop: the pause then lives in two places, and every caller repeats it.
+- The caller's `Promise.all` with a queue the adapter keeps in process memory: more code in the kit for one seed, and state held in one process.
+
 ## Cache and Redis
 
 ### The cache and BullMQ run on separate Redis instances
@@ -262,7 +271,7 @@ Rule: `guards.md`, Guards.
 - A `none` relation filter on the acceptances: its `$lookup` may scan every acceptance of a policy.
 - A cache of the published policies: a key, an effect, and an invalidation job for one small indexed read.
 
-## Outages
+## Outages and exceptions
 
 ### Each kit owns one unavailable exception, shared by its clients
 
@@ -270,6 +279,13 @@ Rule: `exceptions.md`, The hierarchy and Who throws.
 
 - One exception per client: S3 and SES share the `aws` kit, so two classes would carry two status codes and two messages for one answer.
 - One application-wide exception: the response stops naming the dependency.
+
+### A caught error is wrapped once; our own exception passes through
+
+Rule: `exceptions.md`, The hierarchy.
+
+- Wrapping at every catch: a catch that wraps our own exception stacks the same class level on level, and a 503 `DatabaseUnavailableException` or `AwsUnavailableException` wrapped in `AppUnknownException` answers 500.
+- Leaving each catch to choose: a reader of a log or a filter cannot tell from the code which catches wrap.
 
 ### Every 5xx and every warning an outage causes is logged, and every 5xx reported, with no window
 

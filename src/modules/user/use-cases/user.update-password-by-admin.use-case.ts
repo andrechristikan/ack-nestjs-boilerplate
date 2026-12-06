@@ -58,8 +58,6 @@ export class UserUpdatePasswordByAdminUseCase implements IAppUseCase<
         userContext: IUserContext,
         userId: string
     ): Promise<IResponseReturn<void>> {
-        this.userService.assertEmailDeliverable();
-
         this.userService.assertNotSelf(userId, authContext.userId);
 
         // Sequential by design: a cheap check before the expensive or external work it guards

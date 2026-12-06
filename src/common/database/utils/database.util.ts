@@ -3,11 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@generated/prisma-client/client';
 import { ObjectId } from 'bson';
 import {
-    DatabaseRawQueryFailedCode,
     DatabaseServerSelectionTimeoutMessage,
-    DatabaseUniqueConstraintCode,
     DatabaseUrlCensoredValue,
 } from '@common/database/constants/database.constant';
+import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
 import type { IDatabaseScalarField } from '@common/database/interfaces/database.interface';
 
 @Injectable()
@@ -76,7 +75,7 @@ export class DatabaseUtil {
     isUniqueCollision(error: unknown, field: IDatabaseScalarField): boolean {
         if (
             !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-            error.code !== DatabaseUniqueConstraintCode
+            error.code !== EnumDatabasePrismaErrorCode.uniqueConstraint
         ) {
             return false;
         }
@@ -94,7 +93,7 @@ export class DatabaseUtil {
     isUnavailableError(error: unknown): boolean {
         return (
             error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === DatabaseRawQueryFailedCode &&
+            error.code === EnumDatabasePrismaErrorCode.rawQueryFailed &&
             error.message.includes(DatabaseServerSelectionTimeoutMessage)
         );
     }

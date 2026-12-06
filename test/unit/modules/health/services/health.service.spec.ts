@@ -9,13 +9,12 @@ import type {
     HealthCheckResult,
     HealthIndicatorResult,
 } from '@nestjs/terminus';
-import { HealthAppleIndicator } from '@modules/health/indicators/health.apple.indicator';
+import { HealthGithubIndicator } from '@modules/health/indicators/health.github.indicator';
 import { HealthAwsS3BucketIndicator } from '@modules/health/indicators/health.aws-s3-bucket.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
 import { HealthDatabaseIndicator } from '@modules/health/indicators/health.database.indicator';
 import { HealthService } from '@modules/health/services/health.service';
 import { HealthFirebaseIndicator } from '@modules/health/indicators/health.firebase.indicator';
-import { HealthGithubIndicator } from '@modules/health/indicators/health.github.indicator';
 import { HealthGoogleIndicator } from '@modules/health/indicators/health.google.indicator';
 import { HealthInstanceIndicator } from '@modules/health/indicators/health.instance.indicator';
 import { HealthJwksIndicator } from '@modules/health/indicators/health.jwks.indicator';
@@ -42,8 +41,6 @@ describe('HealthService', () => {
         mock<HealthFirebaseIndicator>();
     const googleIndicator: MockProxy<HealthGoogleIndicator> =
         mock<HealthGoogleIndicator>();
-    const appleIndicator: MockProxy<HealthAppleIndicator> =
-        mock<HealthAppleIndicator>();
     const githubIndicator: MockProxy<HealthGithubIndicator> =
         mock<HealthGithubIndicator>();
     const jwksIndicator: MockProxy<HealthJwksIndicator> =
@@ -83,7 +80,6 @@ describe('HealthService', () => {
                     useValue: firebaseIndicator,
                 },
                 { provide: HealthGoogleIndicator, useValue: googleIndicator },
-                { provide: HealthAppleIndicator, useValue: appleIndicator },
                 { provide: HealthGithubIndicator, useValue: githubIndicator },
                 { provide: HealthJwksIndicator, useValue: jwksIndicator },
                 { provide: HealthQueueIndicator, useValue: queueIndicator },
@@ -173,7 +169,7 @@ describe('HealthService', () => {
     });
 
     describe('checkThirdParty', () => {
-        it('checks the sentry, firebase, google, apple, github, and jwks indicators', async () => {
+        it('checks the sentry, firebase, google, github, and jwks indicators', async () => {
             let checks: Array<() => Promise<HealthIndicatorResult>> = [];
             health.check.mockImplementation(async passedChecks => {
                 checks = passedChecks as Array<
@@ -191,9 +187,6 @@ describe('HealthService', () => {
             googleIndicator.isHealthy.mockResolvedValue({
                 google: { status: 'up' },
             });
-            appleIndicator.isHealthy.mockResolvedValue({
-                apple: { status: 'up' },
-            });
             githubIndicator.isHealthy.mockResolvedValue({
                 github: { status: 'up' },
             });
@@ -207,7 +200,7 @@ describe('HealthService', () => {
             const result = await service.checkThirdParty();
 
             expect(result).toBe(healthCheckResult);
-            expect(checks).toHaveLength(7);
+            expect(checks).toHaveLength(6);
 
             await checks[0]!();
             expect(sentryIndicator.isHealthy).toHaveBeenCalledWith('sentry');
@@ -221,17 +214,14 @@ describe('HealthService', () => {
             expect(googleIndicator.isHealthy).toHaveBeenCalledWith('google');
 
             await checks[3]!();
-            expect(appleIndicator.isHealthy).toHaveBeenCalledWith('apple');
-
-            await checks[4]!();
             expect(githubIndicator.isHealthy).toHaveBeenCalledWith('github');
 
-            await checks[5]!();
+            await checks[4]!();
             expect(jwksIndicator.isHealthyAccessToken).toHaveBeenCalledWith(
                 'jwksAccessToken'
             );
 
-            await checks[6]!();
+            await checks[5]!();
             expect(jwksIndicator.isHealthyRefreshToken).toHaveBeenCalledWith(
                 'jwksRefreshToken'
             );

@@ -98,7 +98,6 @@ This guide shows how to add a notification kind that a use case or service produ
 
     The producer calls nothing else: the outbox enqueues the row after the commit ([Queue][ref-doc-concept-queue]).
 
-    - A request whose purpose is the email (a sign-up, a forgot password, an invite) calls `assertEmailDeliverable` on its own module's service as the first statement that can throw (`UserService`, `WorkspaceInviteService`, or `TermPolicyService`, and `UserImportService.assertExportByAdminDeliverable` for the export). The assert throws `AwsSesNotConfiguredException` (501) before any read while SES is unset.
     - A producer passes `snapshot` only for a flow that revokes the user's sessions in the same transaction. The use case reads the tokens with `DeviceService.getNotificationTokens` before its transaction opens, builds the snapshot with `NotificationUtil.sealSnapshot(user, tokens)`, and passes it as the context's `snapshot` field (`INotificationSnapshot`). `notify` copies it into the row ([Recipient and snapshot][ref-doc-concept-notification-recipient]).
 
 7. Add the email template when `email` is a pending channel:

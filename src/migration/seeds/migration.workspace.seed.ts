@@ -17,6 +17,7 @@ import {
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -123,6 +124,10 @@ export class MigrationWorkspaceSeed
                     'slug'
                 );
                 if (!isSlugCollision) {
+                    if (error instanceof AppBaseException) {
+                        throw error;
+                    }
+
                     throw new AppUnknownException(
                         error,
                         'Creating the default workspace failed'
@@ -188,6 +193,10 @@ export class MigrationWorkspaceSeed
                 })
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding workspaces failed');
         }
 
@@ -325,6 +334,10 @@ export class MigrationWorkspaceSeed
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing workspaces failed');
         }
 

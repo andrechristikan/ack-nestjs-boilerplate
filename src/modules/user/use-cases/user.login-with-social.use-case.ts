@@ -6,7 +6,7 @@ import type { IResponseReturn } from '@common/response/interfaces/response.inter
 import {
     EnumMfaChallengePurpose,
     EnumUserLoginFrom,
-    EnumUserLoginWith,
+    EnumUserSocialProvider,
 } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IAuthSocialContext } from '@modules/auth/interfaces/auth.interface';
@@ -39,7 +39,6 @@ import type {
     IUser,
     IUserAuthOutcome,
     IUserLoginSocial,
-    IUserSocialLoginProvider,
 } from '@modules/user/interfaces/user.interface';
 import type { IUserAuthSignUp } from '@modules/user/interfaces/user.auth.interface';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
@@ -61,7 +60,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         IRequestContext,
         IApiKeyContext,
         IAuthSocialContext,
-        IUserSocialLoginProvider,
+        EnumUserSocialProvider,
         UserCreateSocialRequestDto,
     ],
     IResponseReturn<IUserAuthOutcome>
@@ -107,11 +106,11 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
     private async signUpWithSocial(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
+        authContext: IAuthSocialContext,
         normalizedEmail: string,
-        loginWith: IUserSocialLoginProvider,
+        loginWith: EnumUserSocialProvider,
         loginSocial: IUserLoginSocial,
-        loginAt: Date,
-        subject: string
+        loginAt: Date
     ): Promise<IUserAuthSignUp> {
         const acceptedTermPolicyTypes =
             this.userCreateUtil.buildAcceptedTermPolicyTypes(
@@ -167,6 +166,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
             try {
                 return await this.databaseService.withTransaction(
                     async tx => {
+                        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
                         const user = await this.userService.createInTx(
                             tx,
                             input
@@ -228,7 +228,9 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                                 tx,
                                 input.userId,
                                 loginWith,
-                                subject,
+                                authContext.subject,
+                                authContext.token,
+                                authContext.tokenClientId,
                                 input.userId
                             ),
                             membership,
@@ -301,12 +303,13 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
     private async resolveLoginOutcome(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
+        authContext: IAuthSocialContext,
         user: IUser,
         device: IDeviceIdentity,
         loginFrom: EnumUserLoginFrom,
-        loginWith: EnumUserLoginWith,
+        loginWith: EnumUserSocialProvider,
         loginAt: Date,
-        subject: string | null
+        isLinked: boolean
     ): Promise<IUserAuthOutcome> {
         const { lastWorkspaceChangedAt } = user;
         // Sequential by design: a write after its checks
@@ -342,13 +345,23 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                         user
                     );
                 }
-                let linking = Promise.resolve();
-                if (subject !== null) {
+                let linking: Promise<void>;
+                if (isLinked) {
+                    linking = this.userSocialService.updateTokenInTx(
+                        tx,
+                        user.id,
+                        loginWith,
+                        authContext.token,
+                        authContext.tokenClientId
+                    );
+                } else {
                     linking = this.userSocialService.linkInTx(
                         tx,
                         user.id,
                         loginWith,
-                        subject,
+                        authContext.subject,
+                        authContext.token,
+                        authContext.tokenClientId,
                         user.id
                     );
                 }
@@ -409,7 +422,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthSocialContext,
-        loginWith: IUserSocialLoginProvider,
+        loginWith: EnumUserSocialProvider,
         {
             from,
             device,
@@ -446,12 +459,13 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
             const outcome = await this.resolveLoginOutcome(
                 requestContext,
                 apiKeyContext,
+                authContext,
                 linkedUser,
                 deviceIdentity,
                 from,
                 loginWith,
                 loginAt,
-                null
+                true
             );
 
             return { data: outcome };
@@ -469,11 +483,11 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
             const { user, tokens } = await this.signUpWithSocial(
                 requestContext,
                 apiKeyContext,
+                authContext,
                 normalizedEmail,
                 loginWith,
                 loginSocial,
-                loginAt,
-                authContext.subject
+                loginAt
             );
 
             return {
@@ -491,12 +505,13 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         const outcome = await this.resolveLoginOutcome(
             requestContext,
             apiKeyContext,
+            authContext,
             user,
             deviceIdentity,
             from,
             loginWith,
             loginAt,
-            authContext.subject
+            false
         );
 
         return { data: outcome };

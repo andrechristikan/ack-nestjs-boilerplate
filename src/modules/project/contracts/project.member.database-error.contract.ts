@@ -1,11 +1,11 @@
 import { Prisma } from '@generated/prisma-client/client';
-import { DatabaseUniqueConstraintCode } from '@common/database/constants/database.constant';
+import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
 import type { IDatabaseErrorContract } from '@common/database/interfaces/database.interface';
 import { ProjectMemberAlreadyAssignedException } from '@modules/project/exceptions/project.member-already-assigned.exception';
 
 /** @public */
 export const ProjectMemberDatabaseErrorContract = {
-    [DatabaseUniqueConstraintCode]: {
+    [EnumDatabasePrismaErrorCode.uniqueConstraint]: {
         [Prisma.ProjectMemberScalarFieldEnum.userId]:
             ProjectMemberAlreadyAssignedException,
     },

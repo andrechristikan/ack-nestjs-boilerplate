@@ -90,7 +90,7 @@ if printf '%s' "$cmd" | grep -qE "(^|[[:space:]'\"=>])(\./|${root_re}/)?(src|tes
     source_redirect="(^|[^=-])>>?[[:space:]]*${source_path}"
     source_tool="${at_command_start}((tee|truncate)(${source_arg})*[[:space:]]+|dd(${source_arg})*[[:space:]]+of=)${source_path}"
     source_cp="${at_command_start}cp(${source_arg})*[[:space:]]+${source_path}[^[:space:];&|)]*[[:space:]]*([;&|)]|$)"
-    source_inplace_flag="(sed|perl)(${source_arg})*[[:space:]]+(-[A-Za-z]*i|--in-place)"
+    source_inplace_flag="(sed|perl)(${source_arg})*[[:space:]]+(-[A-Za-z0-9]*i|--in-place)"
     source_inplace="${at_command_start}${source_inplace_flag}([^;&|'\"]|'[^']*'|\"[^\"]*\")*[[:space:]]${source_path}"
     source_bulk="(${at_command_start}xargs(${source_arg})*|[[:space:]]-exec(dir)?)[[:space:]]+${source_inplace_flag}"
     source_interpreter="${at_command_start}(python3?|node|perl|ruby)"

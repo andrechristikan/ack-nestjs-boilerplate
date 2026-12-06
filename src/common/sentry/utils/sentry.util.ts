@@ -1,12 +1,12 @@
-import {
-    SentryFormKeySeparatorRegex,
-    SentryRequestTargetRegex,
-} from '@common/sentry/constants/sentry.constant';
+import { SentryRequestTargetRegex } from '@common/sentry/constants/sentry.constant';
+import type { ISentryStreamedSpan } from '@common/sentry/interfaces/sentry.interface';
 import type { Breadcrumb, Event, Log, RequestEventData } from '@sentry/nestjs';
 import {
     LoggerRedactedValue,
     LoggerSensitiveFields,
     LoggerSentryBodyKeys,
+    LoggerSentryClientIpHeaders,
+    LoggerSentryFragmentKeys,
     LoggerSentryHeaderKeyPrefixes,
     LoggerSentryQueryKeys,
     LoggerSentryRedactMaxDepth,
@@ -22,30 +22,42 @@ export class SentryUtil {
 
     constructor(private readonly loggerUrlUtil: LoggerUrlUtil) {}
 
-    private maskName(name: string): string {
+    private readTemplate(name: string | null): string | null {
+        if (name === null) {
+            return null;
+        }
+
         const separator = name.indexOf(' ');
         if (separator === -1) {
-            return name;
+            return null;
         }
 
         const target = name.slice(separator + 1);
-        if (!SentryRequestTargetRegex.test(target)) {
+
+        return SentryRequestTargetRegex.test(target) ? target : null;
+    }
+
+    private maskName(name: string): string {
+        const target = this.readTemplate(name);
+        if (target === null) {
             return name;
         }
 
-        const maskedTarget = this.loggerUrlUtil.maskUrl(target);
+        const redactedTarget = this.loggerUrlUtil.redactUrl(target, null);
 
-        return `${name.slice(0, separator)} ${maskedTarget}`;
+        return `${name.slice(0, name.indexOf(' '))} ${redactedTarget}`;
+    }
+
+    private redactQueryPairs(pairs: [string, string][]): [string, string][] {
+        return pairs.map(([key, value]) => {
+            const isSensitive = this.loggerUrlUtil.isSensitiveFormKey(key);
+
+            return [key, isSensitive ? LoggerRedactedValue : value];
+        });
     }
 
     private isSensitiveKey(key: string): boolean {
         return this.sensitiveFields.has(key.toLowerCase());
-    }
-
-    private isSensitiveFormKey(key: string): boolean {
-        return key
-            .split(SentryFormKeySeparatorRegex)
-            .some(segment => this.isSensitiveKey(segment));
     }
 
     private isSensitiveHeaderAttribute(key: string): boolean {
@@ -58,7 +70,12 @@ export class SentryUtil {
 
         const header = key.slice(prefix.length).split('.')[0]!;
 
-        return this.isSensitiveKey(header.replaceAll('_', '-'));
+        const name = header.replaceAll('_', '-');
+
+        const isSensitive = this.isSensitiveKey(name);
+        const isClientIp = LoggerSentryClientIpHeaders.has(name.toLowerCase());
+
+        return isSensitive || isClientIp;
     }
 
     private redactRecord(
@@ -99,7 +116,7 @@ export class SentryUtil {
     private redactFormBody(body: string): string {
         const pairs: string[] = [];
         for (const [key, value] of new URLSearchParams(body)) {
-            const isSensitive = this.isSensitiveFormKey(key);
+            const isSensitive = this.loggerUrlUtil.isSensitiveFormKey(key);
             const encodedValue = isSensitive
                 ? LoggerRedactedValue
                 : encodeURIComponent(value);
@@ -144,14 +161,23 @@ export class SentryUtil {
             return;
         }
 
+        const route = data['http.route'];
+        const template = typeof route === 'string' ? route : null;
         for (const key of LoggerSentryUrlKeys) {
             const value = data[key];
             if (typeof value === 'string') {
-                data[key] = this.loggerUrlUtil.maskUrl(value);
+                data[key] = this.loggerUrlUtil.redactUrl(value, template);
             }
         }
 
         for (const key of LoggerSentryQueryKeys) {
+            const value = data[key];
+            if (typeof value === 'string') {
+                data[key] = this.loggerUrlUtil.redactQuery(value);
+            }
+        }
+
+        for (const key of LoggerSentryFragmentKeys) {
             delete data[key];
         }
 
@@ -169,16 +195,27 @@ export class SentryUtil {
         }
     }
 
-    private scrubRequest(request: RequestEventData | null): void {
+    private scrubRequest(
+        request: RequestEventData | null,
+        template: string | null
+    ): void {
         if (!request) {
             return;
         }
 
         if (request.url) {
-            request.url = this.loggerUrlUtil.maskUrl(request.url);
+            request.url = this.loggerUrlUtil.redactUrl(request.url, template);
         }
 
-        delete request.query_string;
+        const query = request.query_string;
+        if (typeof query === 'string') {
+            request.query_string = this.loggerUrlUtil.redactQuery(query);
+        } else if (Array.isArray(query)) {
+            request.query_string = this.redactQueryPairs(query);
+        } else if (query) {
+            const pairs = this.redactQueryPairs(Object.entries(query));
+            request.query_string = Object.fromEntries(pairs);
+        }
 
         const headers = request.headers ?? {};
         for (const key of Object.keys(headers)) {
@@ -199,18 +236,12 @@ export class SentryUtil {
     }
 
     scrubEvent<T extends Event>(event: T): T {
-        this.scrubRequest(event.request ?? null);
+        const template = this.readTemplate(event.transaction ?? null);
+        this.scrubRequest(event.request ?? null, template);
         if (event.transaction) {
             event.transaction = this.maskName(event.transaction);
         }
         this.scrubData(event.contexts?.trace?.data ?? null);
-
-        for (const span of event.spans ?? []) {
-            if (span.description) {
-                span.description = this.maskName(span.description);
-            }
-            this.scrubData(span.data);
-        }
 
         for (const breadcrumb of event.breadcrumbs ?? []) {
             this.scrubData(breadcrumb.data ?? null);
@@ -229,6 +260,13 @@ export class SentryUtil {
         }
 
         return event;
+    }
+
+    scrubSpan(span: ISentryStreamedSpan): ISentryStreamedSpan {
+        span.name = this.maskName(span.name);
+        this.scrubData(span.attributes);
+
+        return span;
     }
 
     scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {

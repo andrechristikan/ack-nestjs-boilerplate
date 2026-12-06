@@ -27,6 +27,7 @@ import type {
     IResponseFileInterceptorOptions,
     IResponseOptions,
 } from '@common/response/interfaces/response.interface';
+import { EnumRequestContentType } from '@common/request/enums/request.enum';
 
 /** @public */
 export function Response(
@@ -56,7 +57,7 @@ export function Response(
         > = [
             UseInterceptors(ResponseInterceptor),
             SetMetadata(ResponseMessagePathMetaKey, messagePath),
-            ApiProduces('application/json'),
+            ApiProduces(EnumRequestContentType.json),
             DocErrors(
                 {
                     httpStatus,
@@ -89,7 +90,7 @@ export function ResponsePagination(
         UseInterceptors(ResponsePaginationInterceptor),
         SetMetadata(ResponseMessagePathMetaKey, messagePath),
         SetMetadata(ResponseSchemaMetaKey, options.schema),
-        ApiProduces('application/json'),
+        ApiProduces(EnumRequestContentType.json),
         DocErrors(
             {
                 httpStatus: HttpStatus.OK,

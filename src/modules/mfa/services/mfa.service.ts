@@ -8,7 +8,6 @@ import type { IRequestContext } from '@common/request/interfaces/request.interfa
 import {
     EnumActivityLogAction,
     EnumMfaChallengePurpose,
-    EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
 import type { Mfa, MfaPasskey } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
@@ -16,6 +15,7 @@ import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interfa
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaAttemptMaxException } from '@modules/mfa/exceptions/mfa.attempt-max.exception';
+import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
 import { MfaMethodRequiredException } from '@modules/mfa/exceptions/mfa.method-required.exception';
 import { MfaMethodUnavailableException } from '@modules/mfa/exceptions/mfa.method-unavailable.exception';
@@ -486,21 +486,34 @@ export class MfaService {
         );
     }
 
-    /** Checks the MFA part of a re-authentication and writes nothing: both passkey fields present make one passkey proof against the reauthentication challenge the whole proof, answering its token; otherwise a code or backup code is checked when MFA is on, except for mfaTotpEnable after a password check. A mismatch answers the failure; a missing method, an unavailable method, and a lock throw as check does. */
+    /** Checks the MFA part of a re-authentication and writes nothing: while MFA is off it answers disabled with no check and no challenge read; while MFA is on it checks the one method given: a passkey assertion against the reauthentication challenge its token names, answering the token with the check, a TOTP code, or a backup code. A mismatch answers the failure; a passkey method with no token throws an invalid challenge, and a missing method, an unavailable method, and a lock throw as check does. */
     async checkReauthentication(
         userId: string,
         {
-            action,
             method,
             code,
             backupCode,
             passkeyChallengeToken,
             passkeyResponse,
         }: IMfaReauthenticationInput,
-        isPasswordChecked: boolean,
         state: IMfaFactorState
     ): Promise<IMfaReauthenticationResult> {
-        if (passkeyChallengeToken !== null && passkeyResponse !== null) {
+        // Sequential by design: a credential proof, awaited alone
+        const isEnabled = await this.isEnabled(state);
+        if (!isEnabled) {
+            return {
+                isEnabled,
+                check: null,
+                failure: null,
+                passkeyChallengeToken: null,
+            };
+        }
+
+        if (method === EnumMfaMethod.passkey) {
+            if (passkeyChallengeToken === null) {
+                throw new MfaChallengeInvalidException();
+            }
+
             const webAuthnChallenge =
                 await this.mfaChallengeService.getWebAuthnChallengeForUser(
                     passkeyChallengeToken,
@@ -518,34 +531,13 @@ export class MfaService {
                 webAuthnChallenge,
                 state
             );
-            if (failure !== null) {
-                return {
-                    isEnabled: true,
-                    check: null,
-                    failure,
-                    passkeyChallengeToken: null,
-                };
-            }
 
-            return {
-                isEnabled: true,
-                check,
-                failure: null,
-                passkeyChallengeToken,
-            };
-        }
-
-        const isEnabled = await this.isEnabled(state);
-        const requiresMfa =
-            isEnabled &&
-            (action !== EnumUserReauthenticationAction.mfaTotpEnable ||
-                !isPasswordChecked);
-        if (!requiresMfa) {
             return {
                 isEnabled,
-                check: null,
-                failure: null,
-                passkeyChallengeToken: null,
+                check,
+                failure,
+                passkeyChallengeToken:
+                    failure === null ? passkeyChallengeToken : null,
             };
         }
 
@@ -568,6 +560,7 @@ export class MfaService {
         { check, passkeyChallengeToken }: IMfaReauthenticationResult
     ): Promise<void> {
         if (passkeyChallengeToken !== null) {
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
             await this.mfaChallengeService.consumeInTx(
                 tx,
                 passkeyChallengeToken,
@@ -634,14 +627,13 @@ export class MfaService {
         return { totpStep, pendingSecret, failure: null };
     }
 
-    /** Resets the counter and the lock, then stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes; an absent hash or a guard miss throws MfaInvalidException. */
+    /** Stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes, then resets the counter and the lock; a missing passkey throws MfaPasskeyInvalidException, and an absent backup-code hash, a missing row, a backup-code guard miss, or a replayed TOTP step throws MfaInvalidException, before the reset. */
     async completeInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         { totpStep, backupCodeHash, passkey }: IMfaCheck
     ): Promise<void> {
-        await this.mfaRepository.resetAttemptInTx(tx, userId, userId);
-
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         if (passkey !== null) {
             await this.mfaPasskeyService.markUsedInTx(
                 tx,
@@ -649,17 +641,9 @@ export class MfaService {
                 passkey.counter,
                 userId
             );
-
-            return;
-        }
-
-        if (totpStep !== null) {
+        } else if (totpStep !== null) {
             await this.mfaTotpService.markUsedInTx(tx, userId, totpStep);
-
-            return;
-        }
-
-        if (backupCodeHash !== null) {
+        } else if (backupCodeHash !== null) {
             const mfa = await this.mfaRepository.findOneByUserIdInTx(
                 tx,
                 userId
@@ -686,6 +670,8 @@ export class MfaService {
                 throw new MfaInvalidException();
             }
         }
+
+        await this.mfaRepository.resetAttemptInTx(tx, userId, userId);
     }
 
     /** Claims the live challenge of the token and purpose, then completes the check, both on the given tx. */
@@ -696,6 +682,7 @@ export class MfaService {
         purpose: EnumMfaChallengePurpose,
         check: IMfaCheck
     ): Promise<void> {
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         await this.mfaChallengeService.consumeInTx(
             tx,
             challengeToken,

@@ -4,7 +4,7 @@ import {
     RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import { Response } from '@common/response/decorators/response.decorator';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import {
@@ -62,7 +62,7 @@ export class MfaAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('userId', { schema: RequestMongoIdSchema })
+        @Param('userId', { schema: DatabaseMongoIdSchema })
         userId: string
     ): Promise<IResponseReturn<void>> {
         return this.mfaResetByAdminUseCase.execute(

@@ -45,4 +45,13 @@ export class SentryService {
             this.logger.error(error, 'Failed to send log to Sentry');
         }
     }
+
+    /** Sets the user id alone on the current isolation scope, so every event the request captures afterward carries it. */
+    setUser(userId: string): void {
+        try {
+            Sentry.getIsolationScope().setUser({ id: userId });
+        } catch (error: unknown) {
+            this.logger.error(error, 'Failed to set the Sentry user');
+        }
+    }
 }

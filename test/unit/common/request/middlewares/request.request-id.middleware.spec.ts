@@ -5,14 +5,13 @@ import { v7 as uuid } from 'uuid';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
-    RequestCorrelationIdHeaderName,
     RequestCorrelationIdStoreKey,
-    RequestIdHeaderName,
     RequestIdStoreKey,
 } from '@common/request/constants/request.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import { RequestRequestIdMiddleware } from '@common/request/middlewares/request.request-id.middleware';
 import { RequestStoreService } from '@common/request/services/request.store.service';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 vi.mock('uuid', () => ({
     v7: vi.fn(),
@@ -61,9 +60,9 @@ describe('RequestRequestIdMiddleware', () => {
             middleware.use(req, res, next);
 
             expect(req.id).toBe('id-1');
-            expect(req.headers[RequestIdHeaderName]).toBe('id-1');
+            expect(req.headers[EnumRequestHeader.id]).toBe('id-1');
             expect(req.correlationId).toBe('id-2');
-            expect(req.headers[RequestCorrelationIdHeaderName]).toBe('id-2');
+            expect(req.headers[EnumRequestHeader.correlationId]).toBe('id-2');
             expect(requestStoreService.set).toHaveBeenCalledWith(
                 RequestIdStoreKey,
                 'id-1'
@@ -96,13 +95,13 @@ describe('RequestRequestIdMiddleware', () => {
 
         it('keeps a valid inbound request id', () => {
             const req = {
-                headers: { [RequestIdHeaderName]: 'client.ID_1-2' },
+                headers: { [EnumRequestHeader.id]: 'client.ID_1-2' },
             } as unknown as IRequestApp;
 
             middleware.use(req, res, next);
 
             expect(req.id).toBe('client.ID_1-2');
-            expect(req.headers[RequestIdHeaderName]).toBe('client.ID_1-2');
+            expect(req.headers[EnumRequestHeader.id]).toBe('client.ID_1-2');
             expect(requestStoreService.set).toHaveBeenCalledWith(
                 RequestIdStoreKey,
                 'client.ID_1-2'
@@ -114,7 +113,7 @@ describe('RequestRequestIdMiddleware', () => {
         it('keeps an inbound request id of 128 characters', () => {
             const requestId = 'a'.repeat(128);
             const req = {
-                headers: { [RequestIdHeaderName]: requestId },
+                headers: { [EnumRequestHeader.id]: requestId },
             } as unknown as IRequestApp;
 
             middleware.use(req, res, next);
@@ -128,13 +127,13 @@ describe('RequestRequestIdMiddleware', () => {
             'replaces the invalid inbound request id %j',
             inbound => {
                 const req = {
-                    headers: { [RequestIdHeaderName]: inbound },
+                    headers: { [EnumRequestHeader.id]: inbound },
                 } as unknown as IRequestApp;
 
                 middleware.use(req, res, next);
 
                 expect(req.id).toBe('id-1');
-                expect(req.headers[RequestIdHeaderName]).toBe('id-1');
+                expect(req.headers[EnumRequestHeader.id]).toBe('id-1');
                 expect(requestStoreService.set).toHaveBeenCalledWith(
                     RequestIdStoreKey,
                     'id-1'
@@ -145,13 +144,13 @@ describe('RequestRequestIdMiddleware', () => {
 
         it('keeps a valid inbound correlation id', () => {
             const req = {
-                headers: { [RequestCorrelationIdHeaderName]: 'abc.DEF_1-2' },
+                headers: { [EnumRequestHeader.correlationId]: 'abc.DEF_1-2' },
             } as unknown as IRequestApp;
 
             middleware.use(req, res, next);
 
             expect(req.correlationId).toBe('abc.DEF_1-2');
-            expect(req.headers[RequestCorrelationIdHeaderName]).toBe(
+            expect(req.headers[EnumRequestHeader.correlationId]).toBe(
                 'abc.DEF_1-2'
             );
             expect(requestStoreService.set).toHaveBeenCalledWith(
@@ -165,7 +164,7 @@ describe('RequestRequestIdMiddleware', () => {
         it('keeps an inbound correlation id of 128 characters', () => {
             const correlationId = 'a'.repeat(128);
             const req = {
-                headers: { [RequestCorrelationIdHeaderName]: correlationId },
+                headers: { [EnumRequestHeader.correlationId]: correlationId },
             } as unknown as IRequestApp;
 
             middleware.use(req, res, next);
@@ -179,13 +178,13 @@ describe('RequestRequestIdMiddleware', () => {
             'replaces the invalid inbound correlation id %j',
             inbound => {
                 const req = {
-                    headers: { [RequestCorrelationIdHeaderName]: inbound },
+                    headers: { [EnumRequestHeader.correlationId]: inbound },
                 } as unknown as IRequestApp;
 
                 middleware.use(req, res, next);
 
                 expect(req.correlationId).toBe('id-2');
-                expect(req.headers[RequestCorrelationIdHeaderName]).toBe(
+                expect(req.headers[EnumRequestHeader.correlationId]).toBe(
                     'id-2'
                 );
                 expect(requestStoreService.set).toHaveBeenCalledWith(

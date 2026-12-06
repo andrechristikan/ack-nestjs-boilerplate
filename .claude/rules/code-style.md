@@ -21,7 +21,7 @@ A lint rule that cannot hold everywhere is the owner's to remove, for every file
 
 ## Composed strings
 
-A config string with placeholders is a `{token}` pattern (`naming.md`): one token is `String.prototype.replace` with a function replacement whenever the value is not a literal in the same file (the string form expands `$&` and `$1`); two or more tokens go through one pass of `HelperStringService.fillPattern` (`helper.string.service.ts`). Under `test/`, a value composed inside one method is a template literal.
+A config string with placeholders is a `{token}` pattern (`naming.md`): one token is `String.prototype.replace` with a function replacement whenever the value is not a literal in the same file (the string form expands `$&` and `$1`); two or more tokens go through one pass of `HelperStringService.fillPattern` (`helper.string.service.ts`).
 
 ## Functions and parameters
 
@@ -35,9 +35,9 @@ Contexts run in the `http.md` order.
 
 ## Literal strings
 
-- Project-declared strings: `enum.md`, Literal unions.
-- A literal a third-party contract defines keeps that contract's type: BullMQ `backoff.type: 'exponential'` and the `'failed'` worker event, redis `'PX'`, `'XX'`, `'OK'`, Prisma log levels, `PromiseSettledResult.status`. So does the key list of a utility type under `interfaces/` (`Pick<ApiKey, 'id' | 'name'>`).
-- A log context line is a literal English sentence (`this.logger.error(error, 'Queue job failed')`, `injectable.md`, Logger). Queue text that leaves through `IQueueResponse`, `QueueException`, or a side-effect description is i18n (`queue.md`, Messages).
+- A string literal naming a contract (a metadata, store, or guard key, a header name, a provider URL or error code, a token of a format this project parses), or at two sites or more in `src/`, is a constant in the owning `<module>.constant.ts`, or a member of an enum in its `<module>.enum.ts` (the next bullet), in the module or the kit sub-tree wrapping the dependency; a value an adopter tunes is config, never a constant, unless read at decoration or schema-definition time or before Nest exists (`config.md`, Layers).
+- Two string constants or more of one kind (media types, header names) are members of one enum in the owning module's or kit sub-tree's `<module>.enum.ts`, not sibling constants; a metadata, store, or guard key and a cursor scope stay constants (`naming.md`); a list read only for membership stays a `ReadonlySet` (Collections).
+- Stays literal: a non-contract literal at one site, and at any number of sites: a syntax character of a format this project does not define (`'/'`, `'?'`, `'&'`, `'#'`, `'='`, `'@'`, `'.'`, `':'`, `'-'`, `'..'`), where a separator of a format it defines is a token, a constant (`PaginationFilterValueSeparator`); a protocol (`'https:'`) and a port (`'443'`); a library union member (`'fulfilled'`, Redis `'ready'` and `'OK'`, a Nest `ContextType`); a `typeof` comparison; `''`; a `src/configs/` value (a default, a boolean read's `'true'`, `config.md`); a route's path, param name, and `version` (`@Get('/list')`, `@Param('userId')`); an analytic pipeline field path (`'$userId'`); a zod issue `path` field name; a sentence a person reads (a log line, `injectable.md`, Logger; a health `down` reason; an `Error` message); an i18n key; a `ConfigService.get` path; `.meta()` text; a type's key list; `test/`.
 - A regex holds the allowed characters and format, never the length of the whole value: that length is `.min()`, `.max()`, or `.length()` on the schema, or a `length` comparison against a constant where no schema reads the value (`RequestIdMaxLength`). A quantifier on part of a value (an email TLD, an ARN account id) is format.
 
 ## Collections
@@ -55,7 +55,7 @@ Contexts run in the `http.md` order.
 
 ## Types and comments
 
-Import a shape that already has a name; a hand-written copy or structural subset is a mirror that drifts. Zero copy-paste logic (the `config.md` optional-env ternary and a queue factory's option block (`queue.md`) excepted), one source per config value, connection, and constant; repeated declarative data (a doc error entry list, a decorator stack on a route) and a call repeated at two sites are not copy-paste logic; a body repeated is, and logic stays single-source (two subjects whose rule can change apart keep their own copy, `service.md`, Methods); duplication still beats the wrong abstraction. No helper taking a function parameter to share a loop: share the predicate, repeat the loop. Sentry scope data rides in `SentryService.captureException(exception, captureContext)`.
+Import a shape that already has a name; a hand-written copy or structural subset is a mirror that drifts. Zero copy-paste logic (the `config.md` optional-env ternary and a queue factory's option block (`queue.md`) excepted), one source per config value, connection, and constant; repeated declarative data (a doc error entry list, a decorator stack on a route) and a call repeated at two sites are not copy-paste logic; a body repeated is, and logic stays single-source (two subjects whose rule can change apart keep their own copy, `service.md`, Methods); duplication still beats the wrong abstraction. No helper taking a function parameter to share a loop: share the predicate, repeat the loop. Sentry scope data rides in `SentryService.captureException(exception, captureContext)`, the request user set by `SentryService.setUser` aside (`logging.md`).
 
 No signature declares `asserts x is T` or `asserts x`. An assert that narrows a nullable input returns the narrowed value, `(value: T | null): T`, and the caller uses the return; a plain assert returns `void`.
 

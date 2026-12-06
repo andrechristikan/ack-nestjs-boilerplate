@@ -26,6 +26,7 @@ import {
     EnumUserLoginWith,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
+    EnumUserSocialProvider,
     EnumVerificationType,
     EnumWorkspaceInviteStatus,
     EnumWorkspaceMemberRole,
@@ -196,7 +197,9 @@ describe('UserLoginWithSocialUseCase', () => {
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthSocialContext(
         'bramble@example.com',
-        'subject-bramble'
+        'subject-bramble',
+        'token-bramble',
+        'client-bramble'
     );
     const entryEffect: IActivityLogCreateManyEffect = {
         queue: EnumActivityLogQueue.activityLog,
@@ -506,13 +509,13 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({ data: tokenOutcome });
 
             expect(userSocialService.getUserIdBySubject).toHaveBeenCalledWith(
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 'subject-bramble'
             );
             expect(
@@ -527,6 +530,16 @@ describe('UserLoginWithSocialUseCase', () => {
             ).not.toHaveBeenCalled();
             expect(userSocialService.assertLinkable).not.toHaveBeenCalled();
             expect(userSocialService.linkInTx).not.toHaveBeenCalled();
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                EnumUserSocialProvider.socialGoogle,
+                'token-bramble',
+                'client-bramble'
+            );
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledBefore(
+                userAuthService.createTokenAndSessionInTx
+            );
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).toHaveBeenCalledWith(
@@ -536,7 +549,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 baseUser,
                 upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 now,
                 false,
                 false
@@ -547,6 +560,73 @@ describe('UserLoginWithSocialUseCase', () => {
                 deviceIdentity,
                 now
             );
+        });
+
+        it('hands a null token of a linked login to updateTokenInTx', async () => {
+            const nullTokenContext = buildAuthSocialContext(
+                'bramble@example.com',
+                'subject-bramble',
+                null,
+                'client-bramble'
+            );
+            userSocialService.getUserIdBySubject.mockResolvedValue(
+                'user-bramble'
+            );
+            userAuthService.getOneForSocialLoginById.mockResolvedValue(
+                baseUser
+            );
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                nullTokenContext,
+                EnumUserSocialProvider.socialGoogle,
+                dto
+            );
+
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                EnumUserSocialProvider.socialGoogle,
+                null,
+                'client-bramble'
+            );
+        });
+
+        it('writes the token of a linked MFA user in the login transaction before the challenge', async () => {
+            userSocialService.getUserIdBySubject.mockResolvedValue(
+                'user-bramble'
+            );
+            userAuthService.getOneForSocialLoginById.mockResolvedValue(
+                baseUser
+            );
+            mfaService.isEnabled.mockResolvedValue(true);
+            mfaService.getLoginMethods.mockResolvedValue(mfaChallenge.methods);
+            mfaPasskeyService.getAssertionOptions.mockResolvedValue(
+                passkeyOptions
+            );
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                EnumUserSocialProvider.socialGoogle,
+                dto
+            );
+
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                EnumUserSocialProvider.socialGoogle,
+                'token-bramble',
+                'client-bramble'
+            );
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledBefore(
+                mfaChallengeService.createInTx
+            );
+            expect(
+                userAuthService.createTokenAndSessionInTx
+            ).not.toHaveBeenCalled();
         });
 
         it('commits the new user, the social welcome effect, the created entries, and the session on one tx', async () => {
@@ -564,7 +644,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({ data: tokenOutcome });
@@ -575,12 +655,12 @@ describe('UserLoginWithSocialUseCase', () => {
             );
             expect(
                 userRegistrationService.isSocialSignUpAllowed
-            ).toHaveBeenCalledWith(null, EnumUserLoginWith.socialGoogle);
+            ).toHaveBeenCalledWith(null, EnumUserSocialProvider.socialGoogle);
             expect(
                 userRegistrationService.buildSocialCreate
             ).toHaveBeenCalledWith(
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
                 { roleId: 'role-bramble', workspaceContext: personalContext },
                 {
@@ -628,7 +708,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 committedUser,
                 upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 now,
                 true,
                 false
@@ -656,7 +736,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({ data: tokenOutcome });
@@ -668,7 +748,10 @@ describe('UserLoginWithSocialUseCase', () => {
             );
             expect(
                 userRegistrationService.isSocialSignUpAllowed
-            ).toHaveBeenCalledWith(baseUser, EnumUserLoginWith.socialGoogle);
+            ).toHaveBeenCalledWith(
+                baseUser,
+                EnumUserSocialProvider.socialGoogle
+            );
             expect(
                 userAuthService.assertSocialLoginAllowed
             ).toHaveBeenCalledWith(baseUser);
@@ -690,7 +773,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 baseUser,
                 upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 now,
                 false,
                 false
@@ -714,15 +797,17 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialApple,
+                EnumUserSocialProvider.socialGithub,
                 dto
             );
 
             expect(userSocialService.linkInTx).toHaveBeenCalledWith(
                 tx,
                 'user-bramble',
-                EnumUserLoginWith.socialApple,
+                EnumUserSocialProvider.socialGithub,
                 'subject-bramble',
+                'token-bramble',
+                'client-bramble',
                 'user-bramble'
             );
             expect(userService.createInTx).toHaveBeenCalledBefore(
@@ -745,22 +830,25 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({ data: tokenOutcome });
 
             expect(userSocialService.assertLinkable).toHaveBeenCalledWith(
                 'user-bramble',
-                EnumUserLoginWith.socialGoogle
+                EnumUserSocialProvider.socialGoogle
             );
             expect(userSocialService.linkInTx).toHaveBeenCalledWith(
                 tx,
                 'user-bramble',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 'subject-bramble',
+                'token-bramble',
+                'client-bramble',
                 'user-bramble'
             );
+            expect(userSocialService.updateTokenInTx).not.toHaveBeenCalled();
             expect(userSocialService.assertLinkable).toHaveBeenCalledBefore(
                 databaseService.withTransaction
             );
@@ -786,7 +874,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toBe(failure);
@@ -810,7 +898,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toBe(failure);
@@ -840,7 +928,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({
@@ -887,32 +975,18 @@ describe('UserLoginWithSocialUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('checks the sign-up gate with the apple provider for an apple sign-in', async () => {
-            await useCase.execute(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                EnumUserLoginWith.socialApple,
-                dto
-            );
-
-            expect(
-                userRegistrationService.isSocialSignUpAllowed
-            ).toHaveBeenCalledWith(null, EnumUserLoginWith.socialApple);
-        });
-
         it('checks the sign-up gate with the github provider for a github sign-in', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGithub,
+                EnumUserSocialProvider.socialGithub,
                 dto
             );
 
             expect(
                 userRegistrationService.isSocialSignUpAllowed
-            ).toHaveBeenCalledWith(null, EnumUserLoginWith.socialGithub);
+            ).toHaveBeenCalledWith(null, EnumUserSocialProvider.socialGithub);
         });
 
         it('creates a new invited user, joins the workspace, and issues tokens', async () => {
@@ -926,7 +1000,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     {
                         ...dto,
                         inviteToken: 'invite-bramble',
@@ -968,7 +1042,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     {
                         ...dto,
                         inviteToken: 'invite-bramble',
@@ -1012,7 +1086,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 dtoWithoutName
             );
 
@@ -1020,7 +1094,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 userRegistrationService.buildSocialCreate
             ).toHaveBeenCalledWith(
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 expect.objectContaining({
                     name: null,
                     inviteToken: 'invite-bramble',
@@ -1046,7 +1120,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     {
                         ...dto,
                         inviteToken: 'stale-token',
@@ -1072,7 +1146,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     {
                         ...dto,
                         inviteToken: 'raw-token',
@@ -1094,7 +1168,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 { ...authContext, email: ' Bramble@Example.COM ' },
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 { ...dto, inviteToken: 'invite-bramble' }
             );
 
@@ -1114,7 +1188,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 dto
             );
 
@@ -1141,7 +1215,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toMatchObject({
@@ -1161,7 +1235,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toMatchObject({
@@ -1189,7 +1263,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 dto
             );
 
@@ -1212,7 +1286,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 baseUser,
                 upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 now,
                 false,
                 false
@@ -1246,7 +1320,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 dto
             );
             await vi.advanceTimersByTimeAsync(0);
@@ -1275,7 +1349,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 baseUser,
                 upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 now,
                 false,
                 false
@@ -1306,7 +1380,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 dto
             );
 
@@ -1346,7 +1420,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toBe(failure);
@@ -1364,7 +1438,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toMatchObject({
@@ -1402,11 +1476,11 @@ describe('UserLoginWithSocialUseCase', () => {
             await useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                now,
-                'subject-bramble'
+                now
             );
 
             expect(mfaService.createManyInTx).toHaveBeenCalledTimes(1);
@@ -1447,11 +1521,11 @@ describe('UserLoginWithSocialUseCase', () => {
             await useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                now,
-                'subject-bramble'
+                now
             );
 
             expect(
@@ -1539,7 +1613,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 committedUser,
                 upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 now,
                 true,
                 false
@@ -1568,11 +1642,11 @@ describe('UserLoginWithSocialUseCase', () => {
             const running = useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                now,
-                'subject-bramble'
+                now
             );
             await vi.advanceTimersByTimeAsync(0);
 
@@ -1611,11 +1685,11 @@ describe('UserLoginWithSocialUseCase', () => {
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).resolves.toEqual({ user: committedUser, tokens });
         });
@@ -1633,11 +1707,11 @@ describe('UserLoginWithSocialUseCase', () => {
             await useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                now,
-                'subject-bramble'
+                now
             );
 
             expect(
@@ -1657,11 +1731,11 @@ describe('UserLoginWithSocialUseCase', () => {
             await useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 { ...social, inviteToken: null },
-                now,
-                'subject-bramble'
+                now
             );
 
             expect(
@@ -1681,11 +1755,11 @@ describe('UserLoginWithSocialUseCase', () => {
             const running = useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                now,
-                'subject-bramble'
+                now
             );
 
             expect(roleService.getByName).toHaveBeenCalled();
@@ -1713,11 +1787,11 @@ describe('UserLoginWithSocialUseCase', () => {
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).rejects.toBe(failure);
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
@@ -1734,11 +1808,11 @@ describe('UserLoginWithSocialUseCase', () => {
             await useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                now,
-                'subject-bramble'
+                now
             );
 
             expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
@@ -1763,11 +1837,11 @@ describe('UserLoginWithSocialUseCase', () => {
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).rejects.toMatchObject({
                 constructor: AppUnknownException,
@@ -1784,11 +1858,11 @@ describe('UserLoginWithSocialUseCase', () => {
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).rejects.toBe(collision);
             expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
@@ -1802,11 +1876,11 @@ describe('UserLoginWithSocialUseCase', () => {
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).rejects.toBe(processed);
         });
@@ -1820,11 +1894,11 @@ describe('UserLoginWithSocialUseCase', () => {
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).rejects.toMatchObject({
                 module: 'app',
@@ -1841,11 +1915,11 @@ describe('UserLoginWithSocialUseCase', () => {
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).rejects.toMatchObject({
                 module: 'app',

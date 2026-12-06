@@ -19,8 +19,10 @@ import type {
 import { EnumFileExtensionDocument } from '@common/file/enums/file.enum';
 import { FileExceedMaxDataExportException } from '@common/file/exceptions/file.exceed-max-data-export.exception';
 import { FileExceedMaxSizeExportException } from '@common/file/exceptions/file.exceed-max-size-export.exception';
+import { ResponseFileMediaTypes } from '@common/response/constants/response.constant';
 import { ResponseMetadataService } from '@common/response/services/response.metadata.service';
 import { ResponseFileDataInvalidException } from '@common/response/exceptions/response.file-data-invalid.exception';
+import { EnumRequestContentType } from '@common/request/enums/request.enum';
 
 /** Takes config keys, not values: it runs at decoration time, before config resolves. */
 export function ResponseFileInterceptor(
@@ -161,10 +163,13 @@ export function ResponseFileInterceptor(
                         const mimeFromFilename =
                             this.fileService.extractMimeFromFilename(filename);
                         const mime =
-                            mimeFromFilename === 'text/csv'
+                            mimeFromFilename ===
+                            ResponseFileMediaTypes[
+                                EnumFileExtensionDocument.csv
+                            ]
                                 ? 'text/csv; charset=utf-8'
                                 : (mimeFromFilename ??
-                                  'application/octet-stream');
+                                  EnumRequestContentType.octetStream);
 
                         const metadata = this.responseMetadataService.create();
                         this.responseMetadataService.setHeaders(

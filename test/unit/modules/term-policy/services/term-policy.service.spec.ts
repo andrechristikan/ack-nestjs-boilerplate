@@ -12,11 +12,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
 import { AwsS3Service } from '@common/aws/services/aws.s3.service';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
-import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type {
@@ -76,7 +72,6 @@ describe('TermPolicyService', () => {
     const termPolicyRepository: MockProxy<TermPolicyRepository> =
         mock<TermPolicyRepository>();
     const awsS3Service: MockProxy<AwsS3Service> = mock<AwsS3Service>();
-    const awsSesService: MockProxy<AwsSesService> = mock<AwsSesService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
@@ -199,7 +194,6 @@ describe('TermPolicyService', () => {
     });
 
     beforeEach(async () => {
-        awsS3Service.isInitialized.mockReturnValue(true);
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
         databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
@@ -217,7 +211,6 @@ describe('TermPolicyService', () => {
                     useValue: termPolicyRepository,
                 },
                 { provide: AwsS3Service, useValue: awsS3Service },
-                { provide: AwsSesService, useValue: awsSesService },
                 TermPolicyUtil,
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
@@ -240,22 +233,6 @@ describe('TermPolicyService', () => {
         }).compile();
 
         service = module.get(TermPolicyService);
-    });
-
-    describe('assertEmailDeliverable', () => {
-        it('throws AwsSesNotConfiguredException when SES is not initialized', () => {
-            awsSesService.isInitialized.mockReturnValue(false);
-
-            expect(() => service.assertEmailDeliverable()).toThrow(
-                AwsSesNotConfiguredException
-            );
-        });
-
-        it('returns when SES is initialized', () => {
-            awsSesService.isInitialized.mockReturnValue(true);
-
-            expect(() => service.assertEmailDeliverable()).not.toThrow();
-        });
     });
 
     describe('getListByAdmin', () => {
@@ -436,21 +413,6 @@ describe('TermPolicyService', () => {
                 constructor: TermPolicyContentKeyInvalidException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
-            });
-            expect(
-                termPolicyContentService.checkContent
-            ).not.toHaveBeenCalled();
-        });
-
-        it('throws AwsS3NotConfiguredException when S3 is not initialized', async () => {
-            awsS3Service.isInitialized.mockReturnValue(false);
-
-            await expect(
-                service.prepareCreateByAdmin(create)
-            ).rejects.toMatchObject({
-                constructor: AwsS3NotConfiguredException,
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
             });
             expect(
                 termPolicyContentService.checkContent
@@ -766,19 +728,6 @@ describe('TermPolicyService', () => {
                 constructor: TermPolicyContentEmptyException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentEmpty,
-            });
-            expect(awsS3Service.copyItems).not.toHaveBeenCalled();
-        });
-
-        it('throws AwsS3NotConfiguredException when S3 is not initialized', async () => {
-            awsS3Service.isInitialized.mockReturnValue(false);
-
-            await expect(
-                service.preparePublishByAdmin('term-policy-1')
-            ).rejects.toMatchObject({
-                constructor: AwsS3NotConfiguredException,
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
             });
             expect(awsS3Service.copyItems).not.toHaveBeenCalled();
         });

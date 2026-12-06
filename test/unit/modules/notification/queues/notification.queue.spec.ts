@@ -11,6 +11,7 @@ import {
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
 import {
+    EnumNotificationChangeMfaAction,
     EnumNotificationKind,
     EnumNotificationLoginLockedMethod,
     EnumNotificationProcess,
@@ -172,6 +173,37 @@ describe('NotificationQueue', () => {
                     'user-id'
                 )
             ).toBe('482913');
+        });
+
+        it('returns the change MFA effect with the context and no idempotency key', () => {
+            const context = {
+                userId: 'user-id',
+                proceedBy: 'user-id',
+                action: EnumNotificationChangeMfaAction.totpEnabled,
+                actionLabel: 'an authenticator app was turned on',
+            };
+
+            const result = queue.notify(
+                EnumNotificationKind.changeMfa,
+                context
+            );
+
+            expect(result).toEqual({
+                queue: EnumNotificationQueue.notification,
+                name: EnumNotificationProcess.notify,
+                data: {
+                    kind: EnumNotificationKind.changeMfa,
+                    context: {
+                        ...context,
+                        snapshot: null,
+                        verificationId: null,
+                    },
+                    recipient: null,
+                    notificationId: null,
+                },
+                priority: EnumQueuePriority.medium,
+                idempotencyKey: null,
+            });
         });
 
         it('returns the login locked effect with the context and no idempotency key', () => {

@@ -36,13 +36,13 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `50500` | `role`             | `role`            | `50500`–`50507` | 8       |
 | `50600` | `feature-flag`     | `featureFlag`     | `50600`–`50603` | 4       |
 | `50700` | `api-key`          | `apiKey`          | `50700`–`50708` | 9       |
-| `50800` | `auth`             | `auth`            | `50800`–`50815` | 16      |
+| `50800` | `auth`             | `auth`            | `50800`–`50813` | 14      |
 | `50900` | `country`          | `country`         | `50900`         | 1       |
-| `51000` | `user`             | `user`            | `51000`–`51032` | 33      |
+| `51000` | `user`             | `user`            | `51000`–`51033` | 34      |
 | `51100` | `policy`           | `policy`          | `51100`–`51104` | 5       |
 | `51200` | `notification`     | `notification`    | `51200`–`51204` | 5       |
 | `51300` | `device`           | `device`          | `51300`         | 1       |
-| `51400` | `aws`              | `aws`             | `51400`–`51408` | 9       |
+| `51400` | `aws`              | `aws`             | `51400`–`51406` | 7       |
 | `51500` | `term-policy`      | `termPolicy`      | `51500`–`51513` | 14      |
 | `51600` | `workspace`        | `workspace`       | `51600`–`51626` | 27      |
 | `51700` | `project`          | `project`         | `51700`–`51707` | 8       |
@@ -67,7 +67,7 @@ A hundred from `50000` up that no block's range touches is free: `51800`, `52300
 - A member that lists two message paths is raised by two exception classes that share one code.
 - The `request` block holds the rejections of the request kit. `envNotAllowed` answers 404 like an unknown route, `contextMissing` marks a route whose guard or middleware did not write the value a reader asked for, and `payloadTooLarge` and `unsupportedMediaType` come from the body parser.
 - The exception column names the class that carries the member.
-- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `aws.s3NotConfigured`, `aws.sesNotConfigured`, `auth.socialGoogleNotConfigured`, `auth.socialAppleNotConfigured`, and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
+- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `aws.s3NotConfigured`, `aws.sesNotConfigured`, `auth.socialGoogleNotConfigured`, and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
 - An exception that fails the boot or a decorator, and a job failure, carry no status code.
 
 ## Module tables
@@ -176,20 +176,18 @@ The `module` field is `apiKey`.
 | --- | --- | --- | --- | --- | --- |
 | `jwtAccessTokenInvalid` | `50800` | `AuthJwtAccessTokenInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.accessTokenUnauthorized` | The access token is unauthorized. |
 | `jwtRefreshTokenInvalid` | `50801` | `AuthJwtRefreshTokenInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.refreshTokenUnauthorized` | The refresh token is unauthorized. |
-| `socialGoogleRequired` | `50802` | `AuthSocialGoogleRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleRequired` | Google login is required for this action. |
+| `socialGoogleRequired` | `50802` | `AuthSocialGoogleRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleRequired` | The Google sign-in body needs code, redirectUri, codeVerifier (43 to 128 characters), and nonce. |
 | `socialGoogleInvalid` | `50803` | `AuthSocialGoogleInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleInvalid` | There was an error with Google login. |
-| `socialAppleRequired` | `50804` | `AuthSocialAppleRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialAppleRequired` | Apple login is required for this action. |
-| `socialAppleInvalid` | `50805` | `AuthSocialAppleInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialAppleInvalid` | There was an error with Apple login. |
-| `socialGoogleNotConfigured` | `50806` | `AuthSocialGoogleNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGoogleNotConfigured` | Google login is not configured. |
-| `socialAppleNotConfigured` | `50807` | `AuthSocialAppleNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialAppleNotConfigured` | Apple login is not configured. |
-| `providerUnavailable` | `50808` | `AuthProviderUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `auth.error.providerUnavailable` | The sign-in provider is temporarily unavailable. Please try again shortly. |
-| `jwtGuardMissing` | `50809` | `AuthJwtGuardMissingException` | 401 (`UNAUTHORIZED`) | `auth.error.jwtGuardMissing` | Your session could not be verified. Please sign in again. |
-| `passwordContextWord` | `50810` | `AuthPasswordContextWordException` | 400 (`BAD_REQUEST`) | `auth.error.passwordContextWord` | The password must not contain the application name, your email name, username, or name. |
-| `passwordCommon` | `50811` | `AuthPasswordCommonException` | 400 (`BAD_REQUEST`) | `auth.error.passwordCommon` | The password is too common. Choose a different one. |
-| `socialNonceInvalid` | `50812` | `AuthSocialNonceInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialNonceInvalid` | The sign-in nonce is missing, expired, or already used. |
-| `socialGithubRequired` | `50813` | `AuthSocialGithubRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubRequired` | GitHub login is required for this action. |
-| `socialGithubInvalid` | `50814` | `AuthSocialGithubInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubInvalid` | There was an error with GitHub login. |
-| `socialGithubNotConfigured` | `50815` | `AuthSocialGithubNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGithubNotConfigured` | GitHub login is not configured. |
+| `socialGoogleNotConfigured` | `50804` | `AuthSocialGoogleNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGoogleNotConfigured` | Google login is not configured. |
+| `providerUnavailable` | `50805` | `AuthProviderUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `auth.error.providerUnavailable` | The sign-in provider is temporarily unavailable. Please try again shortly. |
+| `jwtGuardMissing` | `50806` | `AuthJwtGuardMissingException` | 401 (`UNAUTHORIZED`) | `auth.error.jwtGuardMissing` | Your session could not be verified. Please sign in again. |
+| `passwordContextWord` | `50807` | `AuthPasswordContextWordException` | 400 (`BAD_REQUEST`) | `auth.error.passwordContextWord` | The password must not contain the application name, your email name, username, or name. |
+| `passwordCommon` | `50808` | `AuthPasswordCommonException` | 400 (`BAD_REQUEST`) | `auth.error.passwordCommon` | The password is too common. Choose a different one. |
+| `socialNonceInvalid` | `50809` | `AuthSocialNonceInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialNonceInvalid` | The sign-in nonce is missing, expired, or already used. |
+| `socialGithubRequired` | `50810` | `AuthSocialGithubRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubRequired` | The GitHub sign-in body needs code, redirectUri, codeVerifier (43 to 128 characters), and nonce. |
+| `socialGithubInvalid` | `50811` | `AuthSocialGithubInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubInvalid` | There was an error with GitHub login. |
+| `socialGithubNotConfigured` | `50812` | `AuthSocialGithubNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGithubNotConfigured` | GitHub login is not configured. |
+| `socialGithubEmailUnverified` | `50813` | `AuthSocialGithubEmailUnverifiedException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubEmailUnverified` | Your GitHub primary email is not verified. Verify it at GitHub, then sign in again. |
 
 ### `country`
 
@@ -228,12 +226,13 @@ The `module` field is `apiKey`.
 | `photoSizeExceeded` | `51024` | `UserPhotoSizeExceededException` | 400 (`BAD_REQUEST`) | `user.error.photoSizeExceeded` | This photo is larger than the allowed size. |
 | `credentialInvalid` | `51025` | `UserCredentialInvalidException` | 401 (`UNAUTHORIZED`) | `user.error.credentialInvalid` | The email or password is incorrect. |
 | `deleteSelfForbidden` | `51026` | `UserDeleteSelfForbiddenException` | 403 (`FORBIDDEN`) | `user.error.deleteSelfForbidden` | An administrator account cannot delete itself. |
-| `reauthenticationOtpNotAllowed` | `51027` | `UserReauthenticationOtpNotAllowedException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpNotAllowed` | A one-time code is not available for an account with a password or multi-factor authentication. |
+| `reauthenticationOtpNotAllowed` | `51027` | `UserReauthenticationOtpNotAllowedException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpNotAllowed` | A one-time code is not available for an account with multi-factor authentication. |
 | `reauthenticationOtpResendLimit` | `51028` | `UserReauthenticationOtpResendLimitException` | 429 (`TOO_MANY_REQUESTS`) | `user.error.reauthenticationOtpResendLimit` | A one-time code for this action was sent recently. Please wait before requesting another. |
 | `reauthenticationOtpRequired` | `51029` | `UserReauthenticationOtpRequiredException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpRequired` | A one-time code is required for this action. |
 | `reauthenticationOtpInvalid` | `51030` | `UserReauthenticationOtpInvalidException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpInvalid` | The one-time code is invalid or expired. |
 | `photoContentInvalid` | `51031` | `UserPhotoContentInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `user.error.photoContentInvalid` | This photo is not a valid image. |
 | `mobileNumberAlreadyVerified` | `51032` | `UserMobileNumberAlreadyVerifiedException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberAlreadyVerified` | This mobile number has already been verified. |
+| `passwordNotSet` | `51033` | `UserPasswordNotSetException` | 400 (`BAD_REQUEST`) | `user.error.passwordNotSet` | Set a password before you turn on multi-factor authentication. |
 
 ### `policy`
 
@@ -271,9 +270,7 @@ The `module` field is `apiKey`.
 | `s3MaxPartNumberExceeded` | `51403` | `AwsS3MaxPartNumberExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3MaxPartNumberExceeded` | The multipart upload exceeds the maximum number of parts. |
 | `s3IterationLimitExceeded` | `51404` | `AwsS3IterationLimitExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3IterationLimitExceeded` | The storage operation exceeded its iteration limit. |
 | `sesTemplateBodyRequired` | `51405` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | An email template needs an HTML or plain-text body. |
-| `s3NotConfigured` | `51406` | `AwsS3NotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `aws.error.s3NotConfigured` | File storage is not configured. |
-| `sesNotConfigured` | `51407` | `AwsSesNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `aws.error.sesNotConfigured` | Email delivery is not configured. |
-| `unavailable` | `51408` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | The service is temporarily unavailable. Please try again later. |
+| `unavailable` | `51406` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | The service is temporarily unavailable. Please try again later. |
 
 ### `term-policy`
 

@@ -96,6 +96,7 @@ describe('WorkspaceJoinRequestService', () => {
         'frontend.baseUrl': 'https://app.example.com',
         'workspace.joinRequest.reviewLinkPattern':
             '{frontendBaseUrl}/workspace/join-requests/{joinRequestId}',
+        'workspace.joinRequest.noncePattern': '{workspaceId}:{userId}',
     };
     const pendingNonce =
         '142c7b295b36db200eb70c0cc7d75dbb12543a1f7c1891a243d30f556265a0d1';

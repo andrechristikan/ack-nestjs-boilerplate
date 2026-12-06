@@ -41,7 +41,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 - [I18n][ref-doc-concept-i18n]: language resolution and message paths
 - [API Documentation][ref-doc-concept-api-documentation]: how the OpenAPI document is built from the route decorators and schemas
 - [Pagination][ref-doc-concept-pagination]: offset and cursor lists, cursor sealing, and ordering presets
-- [Authentication][ref-doc-concept-authentication]: login methods, password checks, tokens and JWKS, refresh rotation, logout, the social nonce, and the GitHub code exchange
+- [Authentication][ref-doc-concept-authentication]: login methods, password checks, tokens and JWKS, refresh rotation, logout, and the social nonce
 - [Session][ref-doc-concept-session]: the session row, the login entry, revocation, and the per-request check
 - [API Key][ref-doc-concept-api-key]: default and system keys, the cached lookup, and the soft delete
 - [MFA][ref-doc-concept-mfa]: TOTP, passkeys, backup codes, the login challenge, re-authentication, and the attempt lock
@@ -71,7 +71,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 - [Pagination][ref-doc-guide-pagination]: build an offset or cursor list route
 - [Route Protection][ref-doc-guide-route-protection]: stack the key, JWT, role, policy, term-policy, workspace, and flag decorators
 - [Role][ref-doc-guide-role]: create a role and its policies and assign it
-- [Social Sign-In][ref-doc-guide-social-sign-in]: configure Google, Apple, and GitHub and call the login routes
+- [Social Sign-In][ref-doc-guide-social-sign-in]: configure GitHub and Google and call the login routes
 - [Passkeys][ref-doc-guide-passkeys]: register a passkey and sign in with it
 - [Status Code][ref-doc-guide-status-code]: allocate a code, write the exception, and add its message
 - [I18n][ref-doc-guide-i18n]: add a message or a language

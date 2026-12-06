@@ -14,12 +14,9 @@ import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queu
 import { UserReauthenticationOtpNotAllowedException } from '@modules/user/exceptions/user.reauthentication-otp-not-allowed.exception';
 import { UserReauthenticationOtpResendLimitException } from '@modules/user/exceptions/user.reauthentication-otp-resend-limit.exception';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
 import type { IMfaFactorState } from '@modules/mfa/interfaces/mfa.interface';
 import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { MfaService } from '@modules/mfa/services/mfa.service';
-import { UserService } from '@modules/user/services/user.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { UserSendReauthenticationOtpUseCase } from '@modules/user/use-cases/user.send-reauthentication-otp.use-case';
@@ -34,7 +31,6 @@ import {
 
 describe('UserSendReauthenticationOtpUseCase', () => {
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
-    const userService: MockProxy<UserService> = mock<UserService>();
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
@@ -66,7 +62,6 @@ describe('UserSendReauthenticationOtpUseCase', () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserSendReauthenticationOtpUseCase,
-                { provide: UserService, useValue: userService },
                 { provide: UserAuthService, useValue: userAuthService },
                 { provide: MfaService, useValue: mfaService },
                 {
@@ -82,33 +77,7 @@ describe('UserSendReauthenticationOtpUseCase', () => {
     });
 
     describe('execute', () => {
-        it('answers AwsSesNotConfiguredException before any check when SES is unset', async () => {
-            userService.assertEmailDeliverable.mockImplementation(() => {
-                throw new AwsSesNotConfiguredException();
-            });
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    dto
-                )
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesNotConfigured,
-            });
-            expect(
-                userAuthService.assertReauthenticationOtpAllowed
-            ).not.toHaveBeenCalled();
-            expect(
-                userVerificationService.assertReauthenticationResendable
-            ).not.toHaveBeenCalled();
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
-        });
-
-        it('throws not allowed for an account with a stronger proof and writes nothing', async () => {
+        it('throws not allowed for an account with MFA on and writes nothing', async () => {
             mfaService.isEnabled.mockResolvedValue(true);
             userAuthService.assertReauthenticationOtpAllowed.mockImplementation(
                 () => {
@@ -132,7 +101,7 @@ describe('UserSendReauthenticationOtpUseCase', () => {
 
             expect(
                 userAuthService.assertReauthenticationOtpAllowed
-            ).toHaveBeenCalledWith(user, true);
+            ).toHaveBeenCalledWith(true);
             expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
             expect(mfaService.getFactorState).toHaveBeenCalledWith(
                 'user-swift'
@@ -165,7 +134,7 @@ describe('UserSendReauthenticationOtpUseCase', () => {
 
             expect(
                 userAuthService.assertReauthenticationOtpAllowed
-            ).toHaveBeenCalledWith(user, false);
+            ).toHaveBeenCalledWith(false);
         });
 
         it('throws the resend limit inside the window of the action and writes nothing', async () => {

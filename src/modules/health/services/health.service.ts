@@ -1,7 +1,6 @@
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumHealthIndicatorKey } from '@modules/health/enums/health.enum';
-import { HealthAppleIndicator } from '@modules/health/indicators/health.apple.indicator';
 import { HealthAwsS3BucketIndicator } from '@modules/health/indicators/health.aws-s3-bucket.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
 import { HealthDatabaseIndicator } from '@modules/health/indicators/health.database.indicator';
@@ -32,7 +31,6 @@ export class HealthService {
         private readonly healthSentryIndicator: HealthSentryIndicator,
         private readonly healthFirebaseIndicator: HealthFirebaseIndicator,
         private readonly healthGoogleIndicator: HealthGoogleIndicator,
-        private readonly healthAppleIndicator: HealthAppleIndicator,
         private readonly healthGithubIndicator: HealthGithubIndicator,
         private readonly healthJwksIndicator: HealthJwksIndicator,
         private readonly healthQueueIndicator: HealthQueueIndicator
@@ -141,10 +139,6 @@ export class HealthService {
             () =>
                 this.healthGoogleIndicator.isHealthy(
                     EnumHealthIndicatorKey.google
-                ),
-            () =>
-                this.healthAppleIndicator.isHealthy(
-                    EnumHealthIndicatorKey.apple
                 ),
             () =>
                 this.healthGithubIndicator.isHealthy(

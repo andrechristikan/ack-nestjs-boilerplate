@@ -1,9 +1,8 @@
 import {
-    HelperStringAlphanumericCharacters,
     HelperStringLeadingSlashesRegex,
     HelperStringPatternTokenRegex,
-    HelperStringUppercaseAlphanumericCharacters,
 } from '@common/helper/constants/helper.constant';
+import { EnumHelperStringCharacters } from '@common/helper/enums/helper.enum';
 import { HelperPatternTokenMissingException } from '@common/helper/exceptions/helper.pattern-token-missing.exception';
 import { Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
@@ -29,12 +28,12 @@ export class HelperStringService {
     }
 
     random(length: number): string {
-        return this.randomFrom(HelperStringAlphanumericCharacters, length);
+        return this.randomFrom(EnumHelperStringCharacters.alphanumeric, length);
     }
 
     randomUppercase(length: number): string {
         return this.randomFrom(
-            HelperStringUppercaseAlphanumericCharacters,
+            EnumHelperStringCharacters.uppercaseAlphanumeric,
             length
         );
     }

@@ -2,9 +2,9 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import type { TokenPayload } from 'google-auth-library';
-import type { VerifyAppleIdTokenResponse } from 'verify-apple-id-token';
 import { AuthService } from '@modules/auth/services/auth.service';
+import { AuthSocialGithubService } from '@modules/auth/services/auth.social.github.service';
+import { AuthSocialGoogleService } from '@modules/auth/services/auth.social.google.service';
 import { AuthSocialService } from '@modules/auth/services/auth.social.service';
 import { AuthJwtAccessTokenInvalidException } from '@modules/auth/exceptions/auth.jwt-access-token-invalid.exception';
 import { AuthJwtRefreshTokenInvalidException } from '@modules/auth/exceptions/auth.jwt-refresh-token-invalid.exception';
@@ -14,13 +14,11 @@ import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import type {
     IAuthJwtAccessTokenPayload,
     IAuthJwtRefreshTokenPayload,
+    IAuthSocialVerified,
 } from '@modules/auth/interfaces/auth.interface';
 import { AuthSocialNonceInvalidException } from '@modules/auth/exceptions/auth.social-nonce-invalid.exception';
-import { AuthSocialAppleInvalidException } from '@modules/auth/exceptions/auth.social-apple-invalid.exception';
+import { AuthSocialGithubInvalidException } from '@modules/auth/exceptions/auth.social-github-invalid.exception';
 import { AuthSocialGoogleInvalidException } from '@modules/auth/exceptions/auth.social-google-invalid.exception';
-import { AuthSocialAppleNotConfiguredException } from '@modules/auth/exceptions/auth.social-apple-not-configured.exception';
-import { AuthSocialGithubNotConfiguredException } from '@modules/auth/exceptions/auth.social-github-not-configured.exception';
-import { AuthSocialGoogleNotConfiguredException } from '@modules/auth/exceptions/auth.social-google-not-configured.exception';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
 import { EnumSessionStatusCodeError } from '@modules/session/enums/session.status-code.enum';
 import {
@@ -31,6 +29,10 @@ import {
 describe('AuthService', () => {
     const authSocialService: MockProxy<AuthSocialService> =
         mock<AuthSocialService>();
+    const authSocialGithubService: MockProxy<AuthSocialGithubService> =
+        mock<AuthSocialGithubService>();
+    const authSocialGoogleService: MockProxy<AuthSocialGoogleService> =
+        mock<AuthSocialGoogleService>();
     let service: AuthService;
 
     const accessPayload: IAuthJwtAccessTokenPayload = {
@@ -61,6 +63,14 @@ describe('AuthService', () => {
             providers: [
                 AuthService,
                 { provide: AuthSocialService, useValue: authSocialService },
+                {
+                    provide: AuthSocialGithubService,
+                    useValue: authSocialGithubService,
+                },
+                {
+                    provide: AuthSocialGoogleService,
+                    useValue: authSocialGoogleService,
+                },
             ],
         }).compile();
         service = module.get(AuthService);
@@ -314,370 +324,121 @@ describe('AuthService', () => {
         });
     });
 
-    describe('validateOauthApple', () => {
-        it('passes the nonce claim of the verified payload to consumeNonce', async () => {
-            authSocialService.verifyApple.mockResolvedValue({
+    describe('validateOauthGoogle', () => {
+        const verified: IAuthSocialVerified = {
+            subject: 'subject-jane',
+            email: 'jane@example.com',
+            emailVerified: true,
+            token: '1//refresh',
+            tokenClientId: 'google-client-id',
+        };
+        const dto = {
+            code: 'code-jane',
+            redirectUri: 'https://app.example.com/callback',
+            codeVerifier: 'a'.repeat(43),
+            nonce: 'plain-nonce',
+        };
+
+        it('returns the mapped social context and spends the body nonce after verify resolved', async () => {
+            authSocialGoogleService.verify.mockResolvedValue(verified);
+
+            const result = await service.validateOauthGoogle(dto);
+
+            expect(result).toEqual({
                 email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-                nonce: 'plain-nonce',
-            } as VerifyAppleIdTokenResponse);
-
-            await service.validateOauthApple('id-token');
-
+                emailVerified: true,
+                subject: 'subject-jane',
+                token: '1//refresh',
+                tokenClientId: 'google-client-id',
+            });
+            expect(authSocialGoogleService.verify).toHaveBeenCalledWith(dto);
             expect(authSocialService.consumeNonce).toHaveBeenCalledWith(
                 'plain-nonce'
             );
         });
 
-        it('passes null to consumeNonce when the payload has no nonce', async () => {
-            authSocialService.verifyApple.mockResolvedValue({
-                email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-            } as VerifyAppleIdTokenResponse);
+        it('rethrows a verify rejection unwrapped and spends no nonce', async () => {
+            const invalid = new AuthSocialGoogleInvalidException('bad code');
+            authSocialGoogleService.verify.mockRejectedValue(invalid);
 
-            await service.validateOauthApple('id-token');
+            const rejection = service.validateOauthGoogle(dto);
 
-            expect(authSocialService.consumeNonce).toHaveBeenCalledWith(null);
+            await expect(rejection).rejects.toBe(invalid);
+            expect(authSocialService.consumeNonce).not.toHaveBeenCalled();
         });
 
         it('rethrows AuthSocialNonceInvalidException unwrapped', async () => {
             const invalid = new AuthSocialNonceInvalidException();
-            authSocialService.verifyApple.mockResolvedValue({
-                email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-            } as VerifyAppleIdTokenResponse);
+            authSocialGoogleService.verify.mockResolvedValue(verified);
             authSocialService.consumeNonce.mockRejectedValue(invalid);
 
-            const rejection = service.validateOauthApple('id-token');
+            const rejection = service.validateOauthGoogle(dto);
 
             await expect(rejection).rejects.toBe(invalid);
         });
 
         it('rethrows an unknown consumeNonce error unwrapped', async () => {
             const failure = new Error('database down');
-            authSocialService.verifyApple.mockResolvedValue({
-                email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-            } as VerifyAppleIdTokenResponse);
+            authSocialGoogleService.verify.mockResolvedValue(verified);
             authSocialService.consumeNonce.mockRejectedValue(failure);
 
-            const rejection = service.validateOauthApple('id-token');
+            const rejection = service.validateOauthGoogle(dto);
 
             await expect(rejection).rejects.toBe(failure);
-        });
-
-        it('does not call consumeNonce when verification fails', async () => {
-            authSocialService.verifyApple.mockRejectedValue(
-                new Error('bad token')
-            );
-
-            await expect(
-                service.validateOauthApple('id-token')
-            ).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialAppleInvalid,
-            });
-
-            expect(authSocialService.consumeNonce).not.toHaveBeenCalled();
-        });
-
-        it('throws AuthSocialAppleInvalidException and spends no nonce when the payload has no sub', async () => {
-            authSocialService.verifyApple.mockResolvedValue({
-                email: 'jane@example.com',
-                email_verified: true,
-                nonce: 'plain-nonce',
-            } as VerifyAppleIdTokenResponse);
-
-            await expect(
-                service.validateOauthApple('id-token')
-            ).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialAppleInvalid,
-                rawError: 'Apple token payload does not contain sub',
-            });
-
-            expect(authSocialService.consumeNonce).not.toHaveBeenCalled();
-        });
-
-        it('returns the mapped social payload', async () => {
-            const applePayload = {
-                email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-            } as VerifyAppleIdTokenResponse;
-            authSocialService.verifyApple.mockResolvedValue(applePayload);
-
-            const result = await service.validateOauthApple('id-token');
-
-            expect(result).toEqual({
-                email: 'jane@example.com',
-                emailVerified: true,
-                subject: 'subject-jane',
-            });
-            expect(authSocialService.verifyApple).toHaveBeenCalledWith(
-                'id-token'
-            );
-        });
-
-        it('rethrows AuthSocialAppleNotConfiguredException unwrapped', async () => {
-            const notConfigured = new AuthSocialAppleNotConfiguredException();
-            authSocialService.verifyApple.mockRejectedValue(notConfigured);
-
-            const rejection = service.validateOauthApple('id-token');
-
-            await expect(rejection).rejects.toBe(notConfigured);
-        });
-
-        it('rethrows AuthSocialAppleInvalidException unwrapped', async () => {
-            const invalid = new AuthSocialAppleInvalidException(
-                'Apple token payload does not contain email'
-            );
-            authSocialService.verifyApple.mockRejectedValue(invalid);
-
-            const rejection = service.validateOauthApple('id-token');
-
-            await expect(rejection).rejects.toBe(invalid);
-        });
-
-        it('throws AuthProviderUnavailableException when the Apple endpoint is unreachable', async () => {
-            const cause = Object.assign(new Error('network down'), {
-                code: 'ECONNREFUSED',
-            });
-            authSocialService.verifyApple.mockRejectedValue(cause);
-
-            const rejection = service.validateOauthApple('id-token');
-
-            await expect(rejection).rejects.toMatchObject({
-                constructor: AuthProviderUnavailableException,
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.providerUnavailable,
-                rawError: cause,
-            });
-        });
-
-        it('wraps a verification failure in AuthSocialAppleInvalidException', async () => {
-            const cause = new Error('apple verification failed');
-            authSocialService.verifyApple.mockRejectedValue(cause);
-
-            const rejection = service.validateOauthApple('id-token');
-
-            await expect(rejection).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialAppleInvalid,
-                rawError: cause,
-            });
         });
     });
 
     describe('validateOauthGithub', () => {
-        it('returns the verified email and the account subject as the social context', async () => {
-            authSocialService.verifyGithub.mockResolvedValue({
-                email: 'jane@example.com',
-                subject: '583231',
-            });
+        const verified: IAuthSocialVerified = {
+            subject: '583231',
+            email: 'jane@example.com',
+            emailVerified: true,
+            token: 'gho_token',
+            tokenClientId: 'github-client-id',
+        };
+        const dto = {
+            code: 'code-jane',
+            redirectUri: 'https://app.example.com/callback',
+            codeVerifier: 'a'.repeat(43),
+            nonce: 'plain-nonce',
+        };
 
-            const result = await service.validateOauthGithub(
-                'github-code',
-                'https://app.example.com/callback',
-                'verifier'
-            );
+        it('returns the mapped social context and spends the body nonce after verify resolved', async () => {
+            authSocialGithubService.verify.mockResolvedValue(verified);
+
+            const result = await service.validateOauthGithub(dto);
 
             expect(result).toEqual({
                 email: 'jane@example.com',
                 emailVerified: true,
                 subject: '583231',
+                token: 'gho_token',
+                tokenClientId: 'github-client-id',
             });
-            expect(authSocialService.verifyGithub).toHaveBeenCalledWith(
-                'github-code',
-                'https://app.example.com/callback',
-                'verifier'
-            );
-        });
-
-        it('rethrows a verification failure unwrapped', async () => {
-            const failure = new AuthSocialGithubNotConfiguredException();
-            authSocialService.verifyGithub.mockRejectedValue(failure);
-
-            const rejection = service.validateOauthGithub(
-                'github-code',
-                'https://app.example.com/callback',
-                'verifier'
-            );
-
-            await expect(rejection).rejects.toBe(failure);
-        });
-    });
-
-    describe('validateOauthGoogle', () => {
-        it('passes the nonce claim of the verified payload to consumeNonce', async () => {
-            authSocialService.verifyGoogle.mockResolvedValue({
-                email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-                nonce: 'plain-nonce',
-            } as TokenPayload);
-
-            await service.validateOauthGoogle('id-token');
-
+            expect(authSocialGithubService.verify).toHaveBeenCalledWith(dto);
             expect(authSocialService.consumeNonce).toHaveBeenCalledWith(
                 'plain-nonce'
             );
         });
 
-        it('passes null to consumeNonce when the payload has no nonce', async () => {
-            authSocialService.verifyGoogle.mockResolvedValue({
-                email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-            } as TokenPayload);
+        it('rethrows a verify rejection unwrapped and spends no nonce', async () => {
+            const invalid = new AuthSocialGithubInvalidException('bad code');
+            authSocialGithubService.verify.mockRejectedValue(invalid);
 
-            await service.validateOauthGoogle('id-token');
+            const rejection = service.validateOauthGithub(dto);
 
-            expect(authSocialService.consumeNonce).toHaveBeenCalledWith(null);
+            await expect(rejection).rejects.toBe(invalid);
+            expect(authSocialService.consumeNonce).not.toHaveBeenCalled();
         });
 
         it('rethrows AuthSocialNonceInvalidException unwrapped', async () => {
             const invalid = new AuthSocialNonceInvalidException();
-            authSocialService.verifyGoogle.mockResolvedValue({
-                email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-            } as TokenPayload);
+            authSocialGithubService.verify.mockResolvedValue(verified);
             authSocialService.consumeNonce.mockRejectedValue(invalid);
 
-            const rejection = service.validateOauthGoogle('id-token');
+            const rejection = service.validateOauthGithub(dto);
 
             await expect(rejection).rejects.toBe(invalid);
-        });
-
-        it('rethrows an unknown consumeNonce error unwrapped', async () => {
-            const failure = new Error('database down');
-            authSocialService.verifyGoogle.mockResolvedValue({
-                email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-            } as TokenPayload);
-            authSocialService.consumeNonce.mockRejectedValue(failure);
-
-            const rejection = service.validateOauthGoogle('id-token');
-
-            await expect(rejection).rejects.toBe(failure);
-        });
-
-        it('does not call consumeNonce when verification fails', async () => {
-            authSocialService.verifyGoogle.mockRejectedValue(
-                new Error('bad token')
-            );
-
-            await expect(
-                service.validateOauthGoogle('id-token')
-            ).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialGoogleInvalid,
-            });
-
-            expect(authSocialService.consumeNonce).not.toHaveBeenCalled();
-        });
-
-        it('throws AuthSocialGoogleInvalidException and spends no nonce when the payload has no sub', async () => {
-            authSocialService.verifyGoogle.mockResolvedValue({
-                email: 'jane@example.com',
-                email_verified: true,
-                nonce: 'plain-nonce',
-            } as TokenPayload);
-
-            await expect(
-                service.validateOauthGoogle('id-token')
-            ).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialGoogleInvalid,
-                rawError: 'Google token payload does not contain sub',
-            });
-
-            expect(authSocialService.consumeNonce).not.toHaveBeenCalled();
-        });
-
-        it('returns the mapped social payload', async () => {
-            const googlePayload = {
-                email: 'jane@example.com',
-                email_verified: true,
-                sub: 'subject-jane',
-            } as TokenPayload;
-            authSocialService.verifyGoogle.mockResolvedValue(googlePayload);
-
-            const result = await service.validateOauthGoogle('id-token');
-
-            expect(result).toEqual({
-                email: 'jane@example.com',
-                emailVerified: true,
-                subject: 'subject-jane',
-            });
-        });
-
-        it('defaults email and emailVerified when the payload omits them', async () => {
-            const googlePayload = { sub: 'subject-jane' } as TokenPayload;
-            authSocialService.verifyGoogle.mockResolvedValue(googlePayload);
-
-            const result = await service.validateOauthGoogle('id-token');
-
-            expect(result).toEqual({
-                email: '',
-                emailVerified: false,
-                subject: 'subject-jane',
-            });
-        });
-
-        it('rethrows AuthSocialGoogleNotConfiguredException unwrapped', async () => {
-            const notConfigured = new AuthSocialGoogleNotConfiguredException();
-            authSocialService.verifyGoogle.mockRejectedValue(notConfigured);
-
-            const rejection = service.validateOauthGoogle('id-token');
-
-            await expect(rejection).rejects.toBe(notConfigured);
-        });
-
-        it('rethrows AuthSocialGoogleInvalidException unwrapped', async () => {
-            const invalid = new AuthSocialGoogleInvalidException(
-                'Google token payload does not contain email'
-            );
-            authSocialService.verifyGoogle.mockRejectedValue(invalid);
-
-            const rejection = service.validateOauthGoogle('id-token');
-
-            await expect(rejection).rejects.toBe(invalid);
-        });
-
-        it('throws AuthProviderUnavailableException when the Google endpoint is unreachable', async () => {
-            const cause = Object.assign(new Error('network down'), {
-                code: 'ECONNREFUSED',
-            });
-            authSocialService.verifyGoogle.mockRejectedValue(cause);
-
-            const rejection = service.validateOauthGoogle('id-token');
-
-            await expect(rejection).rejects.toMatchObject({
-                constructor: AuthProviderUnavailableException,
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.providerUnavailable,
-                rawError: cause,
-            });
-        });
-
-        it('wraps a verification failure in AuthSocialGoogleInvalidException', async () => {
-            const cause = new Error('google verification failed');
-            authSocialService.verifyGoogle.mockRejectedValue(cause);
-
-            const rejection = service.validateOauthGoogle('id-token');
-
-            await expect(rejection).rejects.toMatchObject({
-                module: 'auth',
-                statusCode: EnumAuthStatusCodeError.socialGoogleInvalid,
-                rawError: cause,
-            });
         });
     });
 

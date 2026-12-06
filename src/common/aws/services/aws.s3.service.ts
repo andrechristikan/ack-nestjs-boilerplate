@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -6,7 +6,6 @@ import {
     CompleteMultipartUploadCommand,
     CopyObjectCommand,
     CreateMultipartUploadCommand,
-    DeleteBucketPolicyCommand,
     DeleteObjectCommand,
     DeleteObjectsCommand,
     ExpirationStatus,
@@ -15,6 +14,7 @@ import {
     HeadObjectCommand,
     ListBucketsCommand,
     ListObjectsV2Command,
+    NoSuchKey,
     NotFound,
     ObjectOwnership,
     PutBucketCorsCommand,
@@ -36,15 +36,12 @@ import type {
     CopyObjectCommandOutput,
     CreateMultipartUploadCommandInput,
     CreateMultipartUploadCommandOutput,
-    DeleteBucketPolicyCommandInput,
-    DeleteBucketPolicyCommandOutput,
     DeleteObjectCommandInput,
     DeleteObjectCommandOutput,
     DeleteObjectsCommandInput,
     DeleteObjectsCommandOutput,
     GetObjectCommandInput,
     GetObjectCommandOutput,
-    GetObjectOutput,
     HeadBucketCommandInput,
     HeadBucketCommandOutput,
     HeadObjectCommandInput,
@@ -83,6 +80,7 @@ import type {
     IAwsS3DeleteDirOptions,
     IAwsS3FileInfo,
     IAwsS3GetItemsOptions,
+    IAwsS3Item,
     IAwsS3Multipart,
     IAwsS3MultipartPart,
     IAwsS3Options,
@@ -97,7 +95,6 @@ import type {
 } from '@common/aws/interfaces/aws.interface';
 import { AwsS3MaxPartNumber } from '@common/aws/constants/aws.constant';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import type { AwsS3PresignPartRequestDto } from '@common/aws/dtos/request/aws.s3-presign-part.request.dto';
@@ -110,14 +107,13 @@ import { AwsS3KeyInvalidException } from '@common/aws/exceptions/aws.s3-key-inva
 import { AwsS3MaxPartNumberExceededException } from '@common/aws/exceptions/aws.s3-max-part-number-exceeded.exception';
 import { AwsS3ObjectExistException } from '@common/aws/exceptions/aws.s3-object-exist.exception';
 import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
+import { EnumRequestContentType } from '@common/request/enums/request.enum';
 
 @Injectable()
 export class AwsS3Service implements OnModuleInit {
-    private readonly logger: Logger = new Logger(AwsS3Service.name);
-
-    private readonly accessKeyId: string | null;
-    private readonly secretAccessKey: string | null;
-    private readonly region: string | null;
+    private readonly accessKeyId: string;
+    private readonly secretAccessKey: string;
+    private readonly region: string;
     private readonly endpoint: string | null;
     private readonly maxAttempts: number;
     private readonly timeoutInMs: number;
@@ -135,7 +131,6 @@ export class AwsS3Service implements OnModuleInit {
     private readonly objectUrlPattern: string;
     private readonly cdnUrlPattern: string;
 
-    private readonly iamPrincipalArn: string | null;
     private readonly allowedOrigins: string[];
 
     private readonly config: IAwsS3ConfigBuckets;
@@ -147,16 +142,12 @@ export class AwsS3Service implements OnModuleInit {
         private readonly fileService: FileService,
         private readonly helperStringService: HelperStringService
     ) {
-        const accessKeyId = this.configService.get<string | null>(
-            'aws.s3.accessKeyId'
-        );
-        this.accessKeyId = accessKeyId ?? null;
-        const secretAccessKey = this.configService.get<string | null>(
+        this.accessKeyId =
+            this.configService.get<string>('aws.s3.accessKeyId')!;
+        this.secretAccessKey = this.configService.get<string>(
             'aws.s3.secretAccessKey'
-        );
-        this.secretAccessKey = secretAccessKey ?? null;
-        const region = this.configService.get<string | null>('aws.s3.region');
-        this.region = region ?? null;
+        )!;
+        this.region = this.configService.get<string>('aws.s3.region')!;
         const endpoint = this.configService.get<string | null>(
             'aws.s3.endpoint'
         );
@@ -222,10 +213,6 @@ export class AwsS3Service implements OnModuleInit {
             'aws.s3.cdnUrlPattern'
         )!;
 
-        const iamPrincipalArn = this.configService.get<string | null>(
-            'aws.s3.iamPrincipalArn'
-        );
-        this.iamPrincipalArn = iamPrincipalArn ?? null;
         this.allowedOrigins = this.configService.get<string[]>(
             'request.cors.allowedOrigins'
         )!;
@@ -242,26 +229,17 @@ export class AwsS3Service implements OnModuleInit {
             this.fileService.extractExtensionFromFilename(filename);
         const mimeFromFilename =
             this.fileService.extractMimeFromFilename(filename);
-        const mime = mimeFromFilename ?? 'application/octet-stream';
+        const mime = mimeFromFilename ?? EnumRequestContentType.octetStream;
 
         return { pathWithFilename, filename, extension, mime };
     }
 
-    private buildBaseUrl(bucket: string | null): string | null {
-        if (!bucket || (!this.endpoint && !this.region)) {
-            return null;
-        }
-
-        const baseUrl = this.helperStringService.fillPattern(
-            this.baseUrlPattern,
-            {
-                endpoint: this.endpoint ?? '',
-                bucket,
-                region: this.region ?? '',
-            }
-        );
-
-        return baseUrl;
+    private buildBaseUrl(bucket: string): string {
+        return this.helperStringService.fillPattern(this.baseUrlPattern, {
+            endpoint: this.endpoint ?? '',
+            bucket,
+            region: this.region,
+        });
     }
 
     private getConfig(access: EnumAwsS3Accessibility): IAwsS3ConfigBucket {
@@ -270,11 +248,13 @@ export class AwsS3Service implements OnModuleInit {
 
     private toException(
         error: unknown
-    ): S3ServiceException | AwsUnavailableException {
+    ): AppUnknownException | AwsUnavailableException {
         const isClientFault =
             error instanceof S3ServiceException && error.$fault === 'client';
 
-        return isClientFault ? error : new AwsUnavailableException(error);
+        return isClientFault
+            ? new AppUnknownException(error)
+            : new AwsUnavailableException(error);
     }
 
     private async sendCommand<
@@ -296,6 +276,41 @@ export class AwsS3Service implements OnModuleInit {
         }
     }
 
+    private async sendCommandOrNull<
+        TInput extends ServiceInputTypes,
+        TOutput extends ServiceOutputTypes,
+    >(
+        command: Command<
+            ServiceInputTypes,
+            TInput,
+            ServiceOutputTypes,
+            TOutput,
+            S3ClientResolvedConfig
+        >
+    ): Promise<TOutput | null> {
+        try {
+            return await this.s3Client.send<TInput, TOutput>(command);
+        } catch (error: unknown) {
+            if (error instanceof NotFound || error instanceof NoSuchKey) {
+                return null;
+            }
+
+            throw this.toException(error);
+        }
+    }
+
+    private async readBody(item: GetObjectCommandOutput): Promise<Buffer> {
+        if (!item.Body) {
+            return Buffer.alloc(0);
+        }
+
+        try {
+            return Buffer.from(await item.Body.transformToByteArray());
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
     private async assertObjectAbsent(
         bucket: string,
         key: string
@@ -305,27 +320,17 @@ export class AwsS3Service implements OnModuleInit {
             Key: key,
         });
 
-        try {
-            await this.sendCommand<
-                HeadObjectCommandInput,
-                HeadObjectCommandOutput
-            >(headCommand);
-
+        const head = await this.sendCommandOrNull<
+            HeadObjectCommandInput,
+            HeadObjectCommandOutput
+        >(headCommand);
+        if (head !== null) {
             throw new AwsS3ObjectExistException();
-        } catch (error: unknown) {
-            if (error instanceof AppBaseException) {
-                throw error;
-            }
-
-            if (!(error instanceof NotFound)) {
-                throw new AppUnknownException(error);
-            }
         }
     }
 
     private buildUrls(config: IAwsS3ConfigBucket, key: string): IAwsS3Urls {
-        const { cdnUrl } = config;
-        const baseUrl = config.baseUrl ?? '';
+        const { cdnUrl, baseUrl } = config;
         const completedUrl = this.helperStringService.fillPattern(
             this.objectUrlPattern,
             { baseUrl, key }
@@ -346,7 +351,7 @@ export class AwsS3Service implements OnModuleInit {
         };
     }
 
-    private async copyItemInitialized(
+    async copyItem(
         source: IAwsS3,
         destination: string,
         options: IAwsS3CopyItemOptions
@@ -398,14 +403,6 @@ export class AwsS3Service implements OnModuleInit {
     }
 
     onModuleInit(): void {
-        if (!this.accessKeyId || !this.secretAccessKey || !this.region) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         this.s3Client = new S3Client({
             credentials: {
                 accessKeyId: this.accessKeyId,
@@ -423,20 +420,7 @@ export class AwsS3Service implements OnModuleInit {
         });
     }
 
-    isInitialized(): boolean {
-        return !!this.s3Client;
-    }
-
     async checkConnection(): Promise<boolean> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return false;
-        }
-
         try {
             await this.sendCommand(new ListBucketsCommand({}));
             return true;
@@ -445,41 +429,27 @@ export class AwsS3Service implements OnModuleInit {
         }
     }
 
+    /** Probes the bucket; `false` when the bucket is missing. */
     async checkBucket(options: IAwsS3Options): Promise<boolean> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return false;
-        }
-
         const config = this.getConfig(options.access);
 
         const command: HeadBucketCommand = new HeadBucketCommand({
             Bucket: config.bucket,
         });
 
-        await this.sendCommand<HeadBucketCommandInput, HeadBucketCommandOutput>(
-            command
-        );
-        return true;
+        const bucket = await this.sendCommandOrNull<
+            HeadBucketCommandInput,
+            HeadBucketCommandOutput
+        >(command);
+
+        return bucket !== null;
     }
 
+    /** Reads the object's metadata; `null` when the object is missing. */
     async checkItem(
         key: string,
         options: IAwsS3Options
     ): Promise<IAwsS3 | null> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return null;
-        }
-
         if (key.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
@@ -491,10 +461,14 @@ export class AwsS3Service implements OnModuleInit {
             Bucket: config.bucket,
             Key: key,
         });
-        const item = await this.sendCommand<
+        const item = await this.sendCommandOrNull<
             HeadObjectCommandInput,
             HeadObjectCommandOutput
         >(headCommand);
+        if (item === null) {
+            return null;
+        }
+
         const { extension, mime } = this.getFileInfoFromKey(key);
         const { completedUrl, cdnUrl } = this.buildUrls(config, key);
 
@@ -514,15 +488,6 @@ export class AwsS3Service implements OnModuleInit {
         path: string,
         options: IAwsS3GetItemsOptions
     ): Promise<IAwsS3[]> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return [];
-        }
-
         if (path.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
@@ -550,27 +515,28 @@ export class AwsS3Service implements OnModuleInit {
             >(command);
 
             if (listItems.Contents) {
-                const mappedItems = listItems.Contents.map((item: _Object) => {
-                    const { extension, mime } = this.getFileInfoFromKey(
-                        item.Key!
-                    );
-                    const { completedUrl, cdnUrl } = this.buildUrls(
-                        config,
-                        item.Key!
-                    );
+                const mappedItems = listItems.Contents.map(
+                    (item: _Object): IAwsS3 => {
+                        const { extension, mime } = this.getFileInfoFromKey(
+                            item.Key!
+                        );
+                        const { completedUrl, cdnUrl } = this.buildUrls(
+                            config,
+                            item.Key!
+                        );
 
-                    return {
-                        bucket: config.bucket,
-                        key: item.Key!,
-                        completedUrl,
-                        cdnUrl,
-                        baseUrl: config.baseUrl,
-                        extension,
-                        size: item.Size ?? 0,
-                        mime,
-                        access: accessibility,
-                    };
-                });
+                        return {
+                            bucket: config.bucket,
+                            key: item.Key!,
+                            completedUrl,
+                            cdnUrl,
+                            extension,
+                            size: item.Size ?? 0,
+                            mime,
+                            access: accessibility,
+                        };
+                    }
+                );
 
                 allItems.push(...mappedItems);
             }
@@ -584,21 +550,12 @@ export class AwsS3Service implements OnModuleInit {
         return allItems;
     }
 
-    /** Reads the first `length` bytes of an object; `null` when S3 is not configured. */
+    /** Reads the first `length` bytes of an object; `null` when the object is missing. */
     async getItemBytes(
         key: string,
         length: number,
         options: IAwsS3Options
     ): Promise<Buffer | null> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return null;
-        }
-
         if (key.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
@@ -609,26 +566,22 @@ export class AwsS3Service implements OnModuleInit {
             Key: key,
             Range: `bytes=0-${length - 1}`,
         });
-        const item: GetObjectCommandOutput = await this.sendCommand<
+        const item = await this.sendCommandOrNull<
             GetObjectCommandInput,
             GetObjectCommandOutput
         >(command);
-
-        return item.Body
-            ? Buffer.from(await item.Body.transformToByteArray())
-            : Buffer.alloc(0);
-    }
-
-    async getItem(key: string, options: IAwsS3Options): Promise<IAwsS3 | null> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
+        if (item === null) {
             return null;
         }
 
+        return this.readBody(item);
+    }
+
+    /** Reads the object with its body; `null` when the object is missing. */
+    async getItem(
+        key: string,
+        options: IAwsS3Options
+    ): Promise<IAwsS3Item | null> {
         if (key.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
@@ -639,13 +592,17 @@ export class AwsS3Service implements OnModuleInit {
             Bucket: config.bucket,
             Key: key,
         });
-        const item: GetObjectOutput = await this.sendCommand<
+        const item = await this.sendCommandOrNull<
             GetObjectCommandInput,
             GetObjectCommandOutput
         >(command);
+        if (item === null) {
+            return null;
+        }
+
         const { extension, mime } = this.getFileInfoFromKey(key);
         const { completedUrl, cdnUrl } = this.buildUrls(config, key);
-        const body = item.Body ?? null;
+        const data = await this.readBody(item);
 
         return {
             bucket: config.bucket,
@@ -653,7 +610,7 @@ export class AwsS3Service implements OnModuleInit {
             completedUrl,
             cdnUrl,
             extension,
-            ...(body !== null && { data: body }),
+            data,
             size: item.ContentLength ?? 0,
             mime,
             access: accessibility,
@@ -663,16 +620,7 @@ export class AwsS3Service implements OnModuleInit {
     async putItem(
         file: IAwsS3PutItem,
         options: IAwsS3PutItemOptions
-    ): Promise<IAwsS3 | null> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return null;
-        }
-
+    ): Promise<IAwsS3> {
         if (file.key.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
@@ -688,7 +636,7 @@ export class AwsS3Service implements OnModuleInit {
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
-        // Sequential by design: a write after its checks
+        // Sequential by design: a cheap check before the expensive or external work it guards; a write after its checks
         if (!options.forceUpdate) {
             await this.assertObjectAbsent(config.bucket, file.key);
         }
@@ -723,15 +671,6 @@ export class AwsS3Service implements OnModuleInit {
     }
 
     async deleteItem(key: string, options: IAwsS3Options): Promise<void> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         if (key.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
@@ -749,15 +688,6 @@ export class AwsS3Service implements OnModuleInit {
     }
 
     async deleteItems(keys: string[], options: IAwsS3Options): Promise<void> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         if (keys.some(e => e.startsWith('/'))) {
             throw new AwsS3KeyInvalidException();
         }
@@ -780,16 +710,7 @@ export class AwsS3Service implements OnModuleInit {
     async deleteDir(
         path: string,
         options: IAwsS3DeleteDirOptions
-    ): Promise<void | _Object[]> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
+    ): Promise<void> {
         if (path.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
@@ -846,16 +767,7 @@ export class AwsS3Service implements OnModuleInit {
         file: IAwsS3CreateMultiplePart,
         maxPartNumber: number,
         options: IAwsS3PutItemOptions
-    ): Promise<IAwsS3Multipart | null> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return null;
-        }
-
+    ): Promise<IAwsS3Multipart> {
         if (file.key.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         } else if (maxPartNumber > AwsS3MaxPartNumber) {
@@ -865,7 +777,7 @@ export class AwsS3Service implements OnModuleInit {
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
-        // Sequential by design: a write after its checks
+        // Sequential by design: a cheap check before the expensive or external work it guards; a write after its checks
         if (!options.forceUpdate) {
             await this.assertObjectAbsent(config.bucket, file.key);
         }
@@ -909,15 +821,6 @@ export class AwsS3Service implements OnModuleInit {
         file: Buffer,
         options: IAwsS3Options
     ): Promise<IAwsS3Multipart> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return multipart;
-        }
-
         const config = this.getConfig(options.access);
 
         const uploadPartCommand: UploadPartCommand = new UploadPartCommand({
@@ -951,15 +854,6 @@ export class AwsS3Service implements OnModuleInit {
         parts: IAwsS3MultipartPart[],
         options: IAwsS3Options
     ): Promise<void> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         const config = this.getConfig(options.access);
 
         const completeMultipartCommand: CompleteMultipartUploadCommand =
@@ -990,15 +884,6 @@ export class AwsS3Service implements OnModuleInit {
         uploadId: string,
         options: IAwsS3Options
     ): Promise<void> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         const config = this.getConfig(options.access);
 
         const abortMultipartCommand: AbortMultipartUploadCommand =
@@ -1019,16 +904,7 @@ export class AwsS3Service implements OnModuleInit {
     async presignGetItem(
         key: string,
         options: IAwsS3PresignGetItemOptions
-    ): Promise<IAwsS3Presign | null> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return null;
-        }
-
+    ): Promise<IAwsS3Presign> {
         if (key.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
@@ -1059,23 +935,14 @@ export class AwsS3Service implements OnModuleInit {
     async presignPutItem(
         { key, size }: AwsS3PresignRequestDto,
         options: IAwsS3PresignPutItemOptions
-    ): Promise<IAwsS3Presign | null> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return null;
-        }
-
+    ): Promise<IAwsS3Presign> {
         if (key.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
 
         const config = this.getConfig(options.access);
 
-        // Sequential by design: a write after its checks
+        // Sequential by design: a cheap check before the expensive or external work it guards
         if (!options.forceUpdate) {
             await this.assertObjectAbsent(config.bucket, key);
         }
@@ -1107,16 +974,7 @@ export class AwsS3Service implements OnModuleInit {
     async presignPutItemPart(
         { key, size, uploadId, partNumber }: AwsS3PresignPartRequestDto,
         options: IAwsS3PresignPutItemPartOptions
-    ): Promise<IAwsS3PresignPart | null> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return null;
-        }
-
+    ): Promise<IAwsS3PresignPart> {
         if (key.startsWith('/')) {
             throw new AwsS3KeyInvalidException();
         }
@@ -1177,43 +1035,11 @@ export class AwsS3Service implements OnModuleInit {
         };
     }
 
-    async copyItem(
-        source: IAwsS3,
-        destination: string,
-        options: IAwsS3CopyItemOptions
-    ): Promise<IAwsS3 | null> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return null;
-        }
-
-        const copiedItem = this.copyItemInitialized(
-            source,
-            destination,
-            options
-        );
-
-        return copiedItem;
-    }
-
     async copyItems(
         sources: IAwsS3[],
         destination: string,
         options: IAwsS3Options
     ): Promise<IAwsS3[]> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return [];
-        }
-
         if (sources.some(e => e.key.startsWith('/'))) {
             throw new AwsS3KeyInvalidException();
         }
@@ -1224,7 +1050,7 @@ export class AwsS3Service implements OnModuleInit {
 
         return Promise.all(
             sources.map(source =>
-                this.copyItemInitialized(source, destination, {
+                this.copyItem(source, destination, {
                     accessTo: options.access,
                     accessFrom: source.access,
                 })
@@ -1235,15 +1061,6 @@ export class AwsS3Service implements OnModuleInit {
     async settingBucketExpiredObjectLifecycle(
         options: IAwsS3Options
     ): Promise<void> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         const config = this.getConfig(options.access);
 
         const command: PutBucketLifecycleConfigurationCommand =
@@ -1286,77 +1103,48 @@ export class AwsS3Service implements OnModuleInit {
     }
 
     async settingBucketPolicy(options: IAwsS3Options): Promise<void> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
-        if (accessibility === EnumAwsS3Accessibility.public) {
-            const resourceObject: string = `${config.arn}/*`;
-            const resources: string[] = [config.arn, resourceObject];
+        const resourceObject: string = `${config.arn}/*`;
+        const denyInsecureTransport = {
+            Sid: 'DenyInsecureTransport',
+            Effect: 'Deny',
+            Principal: '*',
+            Action: 's3:*',
+            Resource: [config.arn, resourceObject],
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } },
+        };
+        const statements =
+            accessibility === EnumAwsS3Accessibility.public
+                ? [
+                      {
+                          Sid: 'PublicRead',
+                          Effect: 'Allow',
+                          Principal: '*',
+                          Action: 's3:GetObject',
+                          Resource: resourceObject,
+                      },
+                      denyInsecureTransport,
+                  ]
+                : [denyInsecureTransport];
 
-            const bucketPolicy = {
+        const command: PutBucketPolicyCommand = new PutBucketPolicyCommand({
+            Bucket: config.bucket,
+            ChecksumAlgorithm: 'SHA256',
+            Policy: JSON.stringify({
                 Version: '2012-10-17',
-                Statement: [
-                    {
-                        Sid: 'PublicReadForSpecificFolder',
-                        Effect: 'Allow',
-                        Principal: '*',
-                        Action: 's3:GetObject',
-                        Resource: resources,
-                    },
-                    {
-                        Sid: 'IAMUserFullAccess',
-                        Effect: 'Allow',
-                        Principal: {
-                            AWS: this.iamPrincipalArn,
-                        },
-                        Action: 's3:*',
-                        Resource: resources,
-                    },
-                ],
-            };
+                Statement: statements,
+            }),
+        });
 
-            const command: PutBucketPolicyCommand = new PutBucketPolicyCommand({
-                Bucket: config.bucket,
-                ChecksumAlgorithm: 'SHA256',
-                Policy: JSON.stringify(bucketPolicy),
-            });
-
-            await this.sendCommand<
-                PutBucketPolicyCommandInput,
-                PutBucketPolicyCommandOutput
-            >(command);
-        } else {
-            const command: DeleteBucketPolicyCommand =
-                new DeleteBucketPolicyCommand({
-                    Bucket: config.bucket,
-                });
-
-            await this.sendCommand<
-                DeleteBucketPolicyCommandInput,
-                DeleteBucketPolicyCommandOutput
-            >(command);
-        }
+        await this.sendCommand<
+            PutBucketPolicyCommandInput,
+            PutBucketPolicyCommandOutput
+        >(command);
     }
 
     async settingCorsConfiguration(options: IAwsS3Options): Promise<void> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
@@ -1429,15 +1217,6 @@ export class AwsS3Service implements OnModuleInit {
     async settingDisableAclConfiguration(
         options: IAwsS3Options
     ): Promise<void> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 
@@ -1463,15 +1242,6 @@ export class AwsS3Service implements OnModuleInit {
     async settingBlockPublicAccessConfiguration(
         options: IAwsS3Options
     ): Promise<void> {
-        const isInitialized = this.isInitialized();
-        if (!isInitialized) {
-            this.logger.warn(
-                'AWS S3 credentials not configured. S3 functionalities will be disabled.'
-            );
-
-            return;
-        }
-
         const accessibility = options.access;
         const config = this.getConfig(accessibility);
 

@@ -8,8 +8,6 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
-import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -100,7 +98,6 @@ describe('WorkspaceInviteService', () => {
         mock<ActivityLogQueue>();
     let databaseUtil: DatabaseUtil;
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const awsSesService: MockProxy<AwsSesService> = mock<AwsSesService>();
     const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
     let helperStringService: HelperStringService;
 
@@ -113,6 +110,7 @@ describe('WorkspaceInviteService', () => {
             '{frontendBaseUrl}/workspace/invites?inviteToken={token}',
         'workspace.invite.signUpLinkPattern':
             '{frontendBaseUrl}/sign-up/{token}',
+        'workspace.invite.noncePattern': '{workspaceId}:{email}',
         'message.availableLanguages': ['en'],
     };
 
@@ -297,7 +295,6 @@ describe('WorkspaceInviteService', () => {
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
                 ...TestUnitKitProviders,
                 { provide: OutboxService, useValue: outboxService },
-                { provide: AwsSesService, useValue: awsSesService },
                 {
                     provide: ConfigService,
                     useValue: buildConfigService({
@@ -315,22 +312,6 @@ describe('WorkspaceInviteService', () => {
 
     afterAll(() => {
         vi.useRealTimers();
-    });
-
-    describe('assertEmailDeliverable', () => {
-        it('throws AwsSesNotConfiguredException when SES is not initialized', () => {
-            awsSesService.isInitialized.mockReturnValue(false);
-
-            expect(() => service.assertEmailDeliverable()).toThrow(
-                AwsSesNotConfiguredException
-            );
-        });
-
-        it('returns when SES is initialized', () => {
-            awsSesService.isInitialized.mockReturnValue(true);
-
-            expect(() => service.assertEmailDeliverable()).not.toThrow();
-        });
     });
 
     describe('validateInviteToken', () => {

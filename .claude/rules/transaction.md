@@ -14,7 +14,7 @@ Statements, audit stamping, and the schema: `repository.md`. The kit: `database.
 ## Access
 
 - Inject `DatabaseService` (`src/common/database/services/database.service.ts`), never `PrismaClient`. It exposes `client`, the audited extended Prisma client, `withTransaction`, `beforeCommit`, and `afterCommit` (`database.md`).
-- `DatabaseUtil` (`src/common/database/utils/database.util.ts`) holds the kit's pure database helpers. `src/common/database/constants/database.constant.ts` names only the Prisma error codes a contract keys on and the outage signal (`DatabaseRawQueryFailedCode`, `DatabaseServerSelectionTimeoutMessage`); a code literal outside that file is the defect. Services and use cases pass `string` ids; the ObjectId dialect stays in the repository.
+- `DatabaseUtil` (`src/common/database/utils/database.util.ts`) holds the kit's pure database helpers. The Prisma error codes are `EnumDatabasePrismaErrorCode` members (`src/common/database/enums/database.enum.ts`) and the outage signal lives in `src/common/database/constants/database.constant.ts` (`DatabaseServerSelectionTimeoutMessage`); a code literal outside `database.enum.ts` is the defect. Services and use cases pass `string` ids; the ObjectId dialect stays in the repository.
 
 ## Queries
 

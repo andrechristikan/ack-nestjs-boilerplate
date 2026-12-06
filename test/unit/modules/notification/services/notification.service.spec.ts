@@ -247,6 +247,7 @@ describe('NotificationService', () => {
                 EnumNotificationChannel.email,
                 EnumNotificationChannel.push,
                 EnumNotificationChannel.silent,
+                EnumNotificationChannel.inApp,
             ];
 
             const result = service.toSnapshotRecipientRecord(

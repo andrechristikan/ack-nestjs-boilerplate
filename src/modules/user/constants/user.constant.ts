@@ -12,7 +12,19 @@ export const UserContextStoreKey = 'UserContextStoreKey';
 export const UserGuardIsVerifiedMetaKey = 'UserGuardIsVerifiedMetaKey';
 
 /** @public */
-export const UserImportEncryptionPurpose = 'user.import';
+export const UserSocialTokenSelect = {
+    provider: true,
+    encryptedToken: true,
+    tokenClientId: true,
+} satisfies Prisma.UserSocialSelect;
+
+/** @public */
+export const UserSocialListSelect = {
+    id: true,
+    provider: true,
+    createdAt: true,
+    updatedAt: true,
+} satisfies Prisma.UserSocialSelect;
 
 /** @public */
 export const UserUsernameRegex = /^[a-zA-Z0-9-_]+$/;
@@ -154,7 +166,6 @@ export const UserAdminNearLockoutSelect = {
 export const UserLoginAnalyticActions: EnumActivityLogAction[] = [
     EnumActivityLogAction.userLoggedInWithCredential,
     EnumActivityLogAction.userLoggedInWithGoogle,
-    EnumActivityLogAction.userLoggedInWithApple,
     EnumActivityLogAction.userLoggedInWithGithub,
     EnumActivityLogAction.userLoggedInWithPasskey,
 ];
@@ -198,9 +209,6 @@ export const UserPasswordMinLength = 8;
 
 /** @public */
 export const UserPasswordMaxLength = 64;
-
-/** @public */
-export const UserDigitsRegex = /^[0-9]+$/;
 
 /** @public */
 export const UserBackupCodeRegex = /^[A-Z0-9]+$/;

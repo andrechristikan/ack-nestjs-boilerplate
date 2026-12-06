@@ -17,15 +17,6 @@ const FeatureFlagData: Prisma.FeatureFlagCreateInput[] = [
         },
     },
     {
-        key: EnumFeatureFlagKey.loginWithApple,
-        description: 'Enable login with Apple',
-        isEnable: true,
-        rolloutPercent: 100,
-        metadata: {
-            [EnumFeatureFlagMetadataKey.signUpAllowed]: true,
-        },
-    },
-    {
         key: EnumFeatureFlagKey.loginWithGithub,
         description: 'Enable login with GitHub',
         isEnable: true,

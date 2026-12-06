@@ -89,21 +89,19 @@ function buildValidEnv(): Record<string, string> {
         MFA_PASSKEY_ORIGINS: 'http://localhost:3000',
 
         AUTH_SOCIAL_GOOGLE_CLIENT_ID: 'google-client',
-        AUTH_SOCIAL_APPLE_CLIENT_IDS: 'apple-client, apple-sign-in-client',
+        AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: 'google-secret',
         AUTH_SOCIAL_GITHUB_CLIENT_ID: 'github-client',
         AUTH_SOCIAL_GITHUB_CLIENT_SECRET: 'github-secret',
-        AUTH_SOCIAL_GITHUB_TOKEN_URL:
-            'https://github.example.com/login/oauth/access_token',
-        AUTH_SOCIAL_GITHUB_API_URL: 'https://api.github.example.com',
 
         AWS_S3_ACCESS_KEY_ID: 's3-key',
         AWS_S3_SECRET_ACCESS_KEY: 's3-secret',
-        AWS_S3_IAM_PRINCIPAL_ARN: 'arn:aws:iam::123456789012:user/s3',
         AWS_S3_REGION: 'us-east-1',
         AWS_S3_ENDPOINT: 'http://localhost:4566',
         AWS_S3_PUBLIC_BUCKET: 'public-bucket',
+        AWS_S3_PUBLIC_ARN: 'arn:aws:s3:::public-bucket',
         AWS_S3_PUBLIC_CDN_URL: 'https://public.cdn.example.com',
         AWS_S3_PRIVATE_BUCKET: 'private-bucket',
+        AWS_S3_PRIVATE_ARN: 'arn:aws:s3:::private-bucket',
         AWS_S3_PRIVATE_CDN_URL: 'https://private.cdn.example.com',
 
         AWS_SES_ACCESS_KEY_ID: 'ses-key',
@@ -118,7 +116,7 @@ function buildValidEnv(): Record<string, string> {
 
         SENTRY_DSN: 'https://key@sentry.example.com/1',
         SENTRY_TRACES_SAMPLE_RATE: '0.3',
-        SENTRY_PROFILES_SAMPLE_RATE: '0.3',
+        SENTRY_PROFILE_SESSION_SAMPLE_RATE: '0.3',
 
         FIREBASE_PROJECT_ID: 'firebase-project',
         FIREBASE_CLIENT_EMAIL_ADDRESS: 'firebase@example.com',

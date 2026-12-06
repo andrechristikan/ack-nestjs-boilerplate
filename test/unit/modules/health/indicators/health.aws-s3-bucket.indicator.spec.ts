@@ -34,27 +34,7 @@ describe('HealthAwsS3BucketIndicator', () => {
     });
 
     describe('isHealthy', () => {
-        it('reports down as not configured when S3 is not initialized', async () => {
-            awsS3Service.isInitialized.mockReturnValue(false);
-            session.down.mockReturnValue({
-                s3PublicBucket: { status: 'down' },
-            });
-
-            const result = await indicator.isHealthy(
-                EnumHealthIndicatorKey.s3PublicBucket,
-                EnumAwsS3Accessibility.public
-            );
-
-            expect(result).toEqual({ s3PublicBucket: { status: 'down' } });
-            expect(session.down).toHaveBeenCalledWith(
-                'AWS S3 is not configured'
-            );
-            expect(awsS3Service.checkBucket).not.toHaveBeenCalled();
-            expect(session.up).not.toHaveBeenCalled();
-        });
-
         it('reports up when the bucket check resolves', async () => {
-            awsS3Service.isInitialized.mockReturnValue(true);
             awsS3Service.checkBucket.mockResolvedValue(true);
             session.up.mockReturnValue({ s3PublicBucket: { status: 'up' } });
 
@@ -73,8 +53,25 @@ describe('HealthAwsS3BucketIndicator', () => {
             expect(session.up).toHaveBeenCalledWith();
         });
 
+        it('reports down as not found when the bucket check resolves false', async () => {
+            awsS3Service.checkBucket.mockResolvedValue(false);
+            session.down.mockReturnValue({
+                s3PublicBucket: { status: 'down' },
+            });
+
+            const result = await indicator.isHealthy(
+                EnumHealthIndicatorKey.s3PublicBucket,
+                EnumAwsS3Accessibility.public
+            );
+
+            expect(result).toEqual({ s3PublicBucket: { status: 'down' } });
+            expect(session.down).toHaveBeenCalledWith(
+                'AWS S3 bucket not found'
+            );
+            expect(session.up).not.toHaveBeenCalled();
+        });
+
         it('reports down with a fixed message when the bucket check throws an Error', async () => {
-            awsS3Service.isInitialized.mockReturnValue(true);
             awsS3Service.checkBucket.mockRejectedValue(
                 new Error('bucket unreachable')
             );
@@ -94,7 +91,6 @@ describe('HealthAwsS3BucketIndicator', () => {
         });
 
         it('reports down with the same fixed message when a non-Error is thrown', async () => {
-            awsS3Service.isInitialized.mockReturnValue(true);
             awsS3Service.checkBucket.mockRejectedValue('not-an-error');
             session.down.mockReturnValue({
                 s3PrivateBucket: { status: 'down' },

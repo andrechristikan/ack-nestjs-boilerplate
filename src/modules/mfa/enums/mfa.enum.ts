@@ -14,3 +14,9 @@ export enum EnumMfaMethod {
     backupCode = 'backupCode',
     passkey = 'passkey',
 }
+
+/** @public */
+export enum EnumMfaEncryptionPurpose {
+    challengeNotificationToken = 'mfa.challenge.notificationToken',
+    totpSecret = 'mfa.totp.secret',
+}

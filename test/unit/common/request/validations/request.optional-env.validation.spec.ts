@@ -2,7 +2,6 @@ import { z } from 'zod';
 import {
     RequestOptionalEnvEmailSchema,
     RequestOptionalEnvSchema,
-    RequestOptionalEnvSesIdentityArnSchema,
     RequestOptionalEnvStringSchema,
     RequestOptionalEnvUrlNoTrailingSlashSchema,
     RequestOptionalEnvUrlSchema,
@@ -82,28 +81,6 @@ describe('request.optional-env.validation', () => {
             expect(
                 RequestOptionalEnvEmailSchema.parse('NoReply@Mail.com')
             ).toBe('NoReply@Mail.com');
-        });
-    });
-
-    describe('RequestOptionalEnvSesIdentityArnSchema', () => {
-        it('parses an empty string to null', () => {
-            expect(RequestOptionalEnvSesIdentityArnSchema.parse('')).toBeNull();
-        });
-
-        it('parses an SES identity ARN', () => {
-            const arn =
-                'arn:aws:ses:us-east-1:123456789012:identity/example.com';
-
-            expect(RequestOptionalEnvSesIdentityArnSchema.parse(arn)).toBe(arn);
-        });
-
-        it('rejects a value that is not an SES identity ARN', () => {
-            expect(
-                RequestOptionalEnvSesIdentityArnSchema.safeParse('example.com')
-                    .error?.issues
-            ).toEqual([
-                expect.objectContaining({ path: [], code: 'invalid_format' }),
-            ]);
         });
     });
 

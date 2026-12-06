@@ -35,8 +35,6 @@ import { PasswordHistoryService } from '@modules/password-history/services/passw
 import { RoleService } from '@modules/role/services/role.service';
 import { SessionService } from '@modules/session/services/session.service';
 import type { ISessionRef } from '@modules/session/interfaces/session.interface';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
 import { UserService } from '@modules/user/services/user.service';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
 import { UserUtil } from '@modules/user/utils/user.util';
@@ -192,28 +190,6 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 password,
                 passwordString: 'temp-password',
             });
-        });
-
-        it('answers AwsSesNotConfiguredException before the self check and any read when SES is unset', async () => {
-            userService.assertEmailDeliverable.mockImplementation(() => {
-                throw new AwsSesNotConfiguredException();
-            });
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    'user-linden'
-                )
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesNotConfigured,
-            });
-            expect(userService.assertNotSelf).not.toHaveBeenCalled();
-            expect(userService.getOneWithRole).not.toHaveBeenCalled();
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('gates the actor rank, writes the password, history, and revoke on one transaction, and adds both entries and the notification on it', async () => {

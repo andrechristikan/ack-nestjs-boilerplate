@@ -74,17 +74,12 @@ export const ActivityLogActionContract: IActivityLogActionContracts = {
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
-    [EnumActivityLogAction.userLoggedInWithApple]: {
+    [EnumActivityLogAction.userLoggedInWithGithub]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
     [EnumActivityLogAction.userLoggedInWithPasskey]: {
-        user: EnumActivityLogUser.target,
-        workspace: EnumActivityLogWorkspace.none,
-        metadata: ActivityLogEmptyMetadataSchema,
-    },
-    [EnumActivityLogAction.userLoggedInWithGithub]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,

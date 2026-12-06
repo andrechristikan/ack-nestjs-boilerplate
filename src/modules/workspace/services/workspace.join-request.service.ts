@@ -26,7 +26,6 @@ import { NotificationQueue } from '@modules/notification/queues/notification.que
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { WorkspaceJoinRequestNoncePattern } from '@modules/workspace/constants/workspace.constant';
 import { WorkspaceJoinRequestAlreadyMemberException } from '@modules/workspace/exceptions/workspace.join-request-already-member.exception';
 import { WorkspaceJoinRequestAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.join-request-already-processed.exception';
 import { WorkspaceJoinRequestNotFoundException } from '@modules/workspace/exceptions/workspace.join-request-not-found.exception';
@@ -52,6 +51,7 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 export class WorkspaceJoinRequestService {
     private readonly baseUrl: string;
     private readonly reviewLinkPattern: string;
+    private readonly noncePattern: string;
 
     constructor(
         private readonly workspaceJoinRequestRepository: WorkspaceJoinRequestRepository,
@@ -71,6 +71,9 @@ export class WorkspaceJoinRequestService {
         this.baseUrl = this.configService.get<string>('frontend.baseUrl')!;
         this.reviewLinkPattern = this.configService.get<string>(
             'workspace.joinRequest.reviewLinkPattern'
+        )!;
+        this.noncePattern = this.configService.get<string>(
+            'workspace.joinRequest.noncePattern'
         )!;
     }
 
@@ -160,11 +163,11 @@ export class WorkspaceJoinRequestService {
         authContext: IAuthJwtAccessContext,
         { workspaceId }: IWorkspaceJoinRequestCreate
     ): Promise<IWorkspaceJoinRequestPrepared> {
-        const noncePattern = this.helperStringService.fillPattern(
-            WorkspaceJoinRequestNoncePattern,
+        const nonceInput = this.helperStringService.fillPattern(
+            this.noncePattern,
             { workspaceId, userId: authContext.userId }
         );
-        const nonce = this.helperHashService.sha256Hash(noncePattern);
+        const nonce = this.helperHashService.sha256Hash(nonceInput);
         const expiresInDays = await this.featureFlagService.getMetadataNumber(
             EnumFeatureFlagKey.workspace,
             EnumFeatureFlagMetadataKey.joinRequestExpiresInDays
@@ -277,7 +280,6 @@ export class WorkspaceJoinRequestService {
         const reviewerId = authContext.userId;
         const reviewedAt = this.helperDateService.now();
 
-        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         const accepted = await this.workspaceJoinRequestRepository.acceptInTx(
             tx,
             joinRequest.id,

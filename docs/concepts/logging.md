@@ -66,8 +66,7 @@ Every log line a request causes carries `requestId`, `correlationId`, and `userI
 The access log is one completion line per request, written only when `logger.accessLogEnabled` is on.
 
 - `logger.excludedRoutes` skips the liveness route, the health routes, `/metrics`, `/favicon.ico`, the Swagger prefix, and `/`. `LoggerUrlUtil.matchesPatterns` compares the path in lower case. A pattern matches exactly, as a prefix when it ends in `*`, or as a glob when it holds an inner `*`.
-- The request serializer logs the method, the user agent, the content type, the client IP, and the referer as its origin and path, with its query dropped and its dynamic path segments replaced by `[REDACTED]`. The route is the route template when the router matched one, and otherwise the URL with every dynamic path segment replaced by `[REDACTED]`.
-- Query, headers, and the values of the route params are redacted. A request or response body is never logged.
+- The request serializer logs the method, the user agent, the content type, the client IP, the referer, and redacted headers. The completion line also carries a top-level `route`, the matched route template or else the unmatched path, and `url`, the request URL with the value of a sensitive route param or query key replaced by `[REDACTED]` and the fragment dropped ([URL redaction][ref-doc-reference-logging-url]). The `req` object holds no URL, query, or params. A request or response body is never logged.
 - The response serializer logs the status code, the content length, the response time, and redacted headers.
 
 The exception filters add the failures. `AppGeneralFilter` and `AppHttpFilter` log one `error` line for every 5xx and report it to Sentry. `AppGeneralFilter`, `AppHttpFilter`, and `AppValidationFilter` log one `warn` line for a 401, 403, 413, 415, 422, or 429 refusal, and no filter logs any other 4xx ([Error Handling][ref-doc-concept-error-handling]).
@@ -76,12 +75,12 @@ The exception filters add the failures. `AppGeneralFilter` and `AppHttpFilter` l
 
 `LoggerSensitiveFields` (`src/common/logger/constants/logger.constant.ts`) is the one list of sensitive keys, and every credential key the application adds joins it. Two mechanisms redact by that list:
 
-1. Pino's `redact` option takes each key under each container path (`req`, `res`, `request`, and `response`, each with `headers`, `query`, `params`, or `body` where it applies) and writes `[REDACTED]` in place. No serializer emits a body, so the `body` paths have nothing to match.
-2. `LoggerUtil.redactValue` redacts the same keys, case-insensitively, in the extra data of a record and in the request and response serializers. It goes five levels deep (`LoggerRedactMaxDepth`), counting from the value handed to it. An object at the fifth level is replaced whole with `[REDACTED]`, an array is cut after ten items with a marker holding its length, and a `Buffer` becomes `{ buffer: '[BUFFER]' }`.
+1. Pino's `redact` option takes each key under each container path (`req`, `res`, `request`, and `response`, each with `headers`, `query`, `params`, or `body` where it applies) and writes `[REDACTED]` in place. No serializer emits a body, query, or params, so those paths have nothing to match.
+2. `LoggerUtil.redactValue` redacts the same keys, case-insensitively, in the extra data of a record and in the request and response headers. It goes five levels deep (`logger.redactMaxDepth`), counting from the value handed to it. An object at the fifth level is replaced whole with `[REDACTED]`, an array is cut after ten items with a marker holding its length, and a `Buffer` becomes `{ buffer: '[BUFFER]' }`.
 
 `LoggerUtil.sanitizeMessage` is a separate step that uses no key list. It cleans a message string: it removes ANSI sequences, the decoration characters `~` and `→`, line numbers at the start of a line, and runs of whitespace. It runs on the record's message, on the error message, and on each string value inside `redactValue`.
 
-An error is serialized to `type`, `message`, `code`, `statusCode`, and `stack`, plus its `cause` chain. The chain stops at five levels, with the same constant and its own counter, and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`.
+An error is serialized once, by the `err` serializer (`LoggerUtil.serializeError`), to `type`, `message`, `httpStatus`, `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), and `stack`, plus its `cause` chain. Each level leaves out a field the error does not carry, and no `code` key is written. The chain stops at five levels, with the same config key and its own counter, and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`.
 
 The same constants feed the Sentry scrub, so a key added once is redacted in both places ([Sentry][ref-doc-concept-sentry-scrubbing]).
 
@@ -107,6 +106,7 @@ This is `src/main.ts`. `src/migration.ts` is the same file with `bootstrapMigrat
 
 [ref-doc-reference-logging]: ../reference/logging.md
 [ref-doc-reference-logging-fields]: ../reference/logging.md#log-record-fields
+[ref-doc-reference-logging-url]: ../reference/logging.md#url-redaction
 [ref-doc-concept-sentry]: sentry.md
 [ref-doc-concept-sentry-scrubbing]: sentry.md#scrubbing
 [ref-doc-reference-middleware]: ../reference/middleware.md

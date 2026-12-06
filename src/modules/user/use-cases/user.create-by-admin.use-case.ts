@@ -87,6 +87,7 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
             try {
                 await this.databaseService.withTransaction(
                     async tx => {
+                        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
                         await this.userService.createManyInTx(tx, inputs);
                         await Promise.all([
                             this.mfaService.createManyInTx(tx, inputs),
@@ -158,8 +159,6 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
         userContext: IUserContext,
         { countryId, email, name, roleId, username }: UserCreateRequestDto
     ): Promise<IResponseReturn<DatabaseIdResponseDto>> {
-        this.userService.assertEmailDeliverable();
-
         const [role, emailExist, usernameCheck] = await Promise.all([
             this.roleService.getById(roleId),
             this.userService.existsByEmail(email),

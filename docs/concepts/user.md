@@ -59,7 +59,7 @@ stateDiagram-v2
 
 ## Sign-up and personal workspace
 
-Sign-up (`UserSignUpUseCase`) is behind the `signUp` flag and needs SES, because it sends a verification email. With SES unset the request answers `AwsSesNotConfiguredException` (501).
+Sign-up (`UserSignUpUseCase`) is behind the `signUp` flag. It queues a verification email as an outbox row in its transaction.
 
 The body carries the email, the username, the password, the country, the client kind, the two optional consents `cookies` and `marketing`, an optional display name, and an optional invite token. Before the transaction opens, one parallel batch checks:
 
@@ -106,16 +106,16 @@ A password is hashed with Argon2id and checked by `AuthPasswordService` ([Passwo
 - A password the user sets never expires. Only a temporary password an admin issued expires, `auth.password.temporaryExpiresInMs` after issue. An expired password answers `UserPasswordExpiredException` (403, `51010`) on a credential login and at the user guard, until the user resets it. A social login skips the check.
 - Every password write marks the user's unused reset requests used, so an older reset link cannot overwrite the new password.
 
-Change password (`UserChangePasswordUseCase`) is a re-authenticated action. The new password passes the policy and the history check, the write adds a history row, every session but the caller's is revoked, and the `userPasswordChanged` entry and a notification join the transaction. An account with no password, such as a social sign-up, sets its first password through the same flow.
+Change password (`UserChangePasswordUseCase`) is a re-authenticated action. The new password passes the policy and the history check, the write adds a history row, every session but the caller's is revoked, and the `userPasswordChanged` entry and a notification join the transaction. An account with no password, such as a social sign-up, sets its first password through the same flow, with the email code and no current password, and so can enroll MFA afterward ([Reauthentication][ref-doc-concept-mfa-reauthentication]). An account that holds a password sends it once: the same `password` field is the re-authentication password and the current password.
 
 Forgot and reset are public:
 
-1. Forgot and reset sit behind the `changePassword` flag and its `forgotAllowed` metadata, and forgot needs SES. Forgot answers 200 in every account state, so the answer says nothing about whether an account exists. It sends only to an active account outside `forgotPassword.resendInMinutes`. A new request replaces the user's unused ones.
+1. Forgot and reset sit behind the `changePassword` flag and its `forgotAllowed` metadata. Forgot answers 200 in every account state, so the answer says nothing about whether an account exists. It sends only to an active account outside `forgotPassword.resendInMinutes`. A new request replaces the user's unused ones.
 2. The email link holds a token of `forgotPassword.tokenLength` characters. The row stores only its SHA-256 hash and expires after `forgotPassword.expiresInMinutes`.
 3. Reset takes the token and the new password, runs the password policy and the history check, and answers `51016` for an unknown token. An account with MFA on also proves one factor, so inbox access alone cannot take over the account. A passkey proof comes from a `resetPassword` challenge the client asks for first.
 4. One transaction marks the request used, writes the password and its history row, revokes every session, and adds the `userPasswordReset` entry and a notification. A used or expired token answers `51016`.
 
-An admin issues a password in two places. A created or imported user gets a random temporary password of `auth.password.temporaryLength` characters, which reaches only the account's inbox. An admin password update issues a new temporary password and revokes every session of the target. Admin create, import, admin password update, and export each need SES and answer `AwsSesNotConfiguredException` (501) before any read. Export also needs S3 and checks it first, answering `AwsS3NotConfiguredException` (501).
+An admin issues a password in two places. A created or imported user gets a random temporary password of `auth.password.temporaryLength` characters, which reaches only the account's inbox. An admin password update issues a new temporary password and revokes every session of the target. Admin create, import, admin password update, and export each queue their email as an outbox row.
 
 ## Status and lockout
 
@@ -145,7 +145,7 @@ A user deletes their own account through a re-authenticated action. An `admin` o
 1. The use case validates, then consumes the re-authentication proof and adds the `deleteSelf` outbox row in one transaction. It answers with no data, and the account and its sessions stay live until the job commits.
 2. The job runs one transaction. It soft-deletes the workspaces the user owns alone, cancels the user's join requests, revokes the invites addressed to the email, and removes the user's workspace and project memberships, social links, MFA rows, and password history, and soft-deletes the user's mobile numbers the same way as the delete route.
 3. The same transaction revokes every session, revokes every device ownership and clears its push token, and rewrites `email` and `username` to `deleted.<id>`, a value no sign-up accepts. That frees both for a new registration. It clears the credential and personal columns, sets the status `inactive`, and soft-deletes the row.
-4. It adds the photo delete row, the `userAllSessionsRevoked`, `userSelfDeleted`, and `workspaceDeleted` entries. After the commit it soft-deletes the projects of the deleted workspaces in chunks, which is why self-deletion is a job.
+4. It adds the photo delete row, one `revokeSocialToken` row on the `user` queue for each social link that holds a provider token ([Social sign-in][ref-doc-concept-authentication-social]), the `userAllSessionsRevoked`, `userSelfDeleted`, and `workspaceDeleted` entries. After the commit it soft-deletes the projects of the deleted workspaces in chunks, which is why self-deletion is a job.
 
 A daily job, `purgeExpired` on the `userAuth` queue, deletes the verification rows and the forgot-password rows that have expired (`UserPasswordService.purgeExpiredForgotPasswords`). Its cron is `user.purgeExpiredCron`. The session, MFA challenge, and password history rows are purged by the `session`, `mfa`, and `passwordHistory` queues ([Lifecycle and revocation][ref-doc-concept-session-lifecycle]).
 
@@ -160,6 +160,7 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 <!-- REFERENCES -->
 
 [ref-doc-concept-authentication]: authentication.md
+[ref-doc-concept-authentication-social]: authentication.md#social-sign-in-and-its-nonce
 [ref-doc-concept-authentication-password]: authentication.md#password-checks
 [ref-doc-concept-session]: session.md
 [ref-doc-concept-session-lifecycle]: session.md#lifecycle-and-revocation

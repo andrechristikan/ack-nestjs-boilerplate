@@ -10,7 +10,47 @@ export interface ILoggerDebugInfo {
 
 export interface ILoggerError extends Error {
     status?: number;
+    code?: string | number;
     response?: { statusCode?: number };
+}
+
+export type ILoggerRedacted =
+    | string
+    | number
+    | boolean
+    | null
+    | ILoggerRedacted[]
+    | { [key: string]: ILoggerRedacted };
+
+export interface ILoggerRequest {
+    method: string;
+    userAgent: string | null;
+    contentType: string | null;
+    referer: string | null;
+    ip: string;
+    headers: ILoggerRedacted;
+}
+
+export interface ILoggerRequestTarget {
+    route: string;
+    url: string;
+}
+
+export interface ILoggerResponse {
+    httpCode: number;
+    contentLength: number | string | string[] | null;
+    responseTime: number | string | string[] | null;
+    headers: ILoggerRedacted;
+}
+
+export interface ILoggerSerializedError {
+    type: string;
+    message: string;
+    httpStatus?: number;
+    statusCode?: number;
+    errorCode?: string | number;
+    stack?: string;
+    cause?: ILoggerSerializedError | ILoggerRedacted;
 }
 
 export interface ILoggerMixin {

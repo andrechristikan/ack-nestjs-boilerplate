@@ -6,7 +6,7 @@ import {
     RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import {
     Response,
     ResponsePagination,
@@ -115,7 +115,7 @@ export class NotificationSharedController {
     @Patch('/update/:notificationId/read')
     async markAsRead(
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('notificationId', { schema: RequestMongoIdSchema })
+        @Param('notificationId', { schema: DatabaseMongoIdSchema })
         notificationId: string
     ): Promise<IResponseReturn<void>> {
         return this.notificationMarkAsReadUseCase.execute(

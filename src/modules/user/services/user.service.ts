@@ -1,6 +1,4 @@
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
-import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
@@ -75,7 +73,6 @@ export class UserService {
         private readonly userUtil: UserUtil,
         private readonly userVerificationUtil: UserVerificationUtil,
         private readonly userCreateUtil: UserCreateUtil,
-        private readonly awsSesService: AwsSesService,
         private readonly authPasswordService: AuthPasswordService,
         private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService,
@@ -123,13 +120,6 @@ export class UserService {
 
     private gatesPasswordExpiryOn(loginWith: EnumUserLoginWith): boolean {
         return loginWith === EnumUserLoginWith.credential;
-    }
-
-    assertEmailDeliverable(): void {
-        const isSesInitialized = this.awsSesService.isInitialized();
-        if (!isSesInitialized) {
-            throw new AwsSesNotConfiguredException();
-        }
     }
 
     async validateUserGuard(

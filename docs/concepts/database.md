@@ -54,7 +54,7 @@ flowchart TB
 - `DatabaseClientFactory` extends `PrismaClient`. Its constructor passes `datasourceUrl` from `DatabaseUtil.buildClientUrl(database.url)`, which appends `serverSelectionTimeoutMS` and `connectTimeoutMS` from `database.serverSelectionTimeoutInMs` and `database.connectTimeoutInMs`.
 - `DatabaseClientFactory.create()` returns the extended client, typed `IDatabaseClient`: the one client the application uses. It chains two extensions on the base client, the audit extension first and the unavailable extension second. The module provides the result once, under the `DatabaseClient` token.
 - `DatabaseService` holds that client as `client` and exposes `withTransaction`, `beforeCommit`, and `afterCommit`. It does not extend `PrismaClient` and exposes no model delegate.
-- At boot `onModuleInit` registers the query log handlers, then runs `$connect()` and `$runCommandRaw({ ping: 1 })`. A failure of either throws `AppUnknownException`, so the application does not boot while MongoDB is unreachable. A failed `$disconnect` at shutdown is logged and the shutdown continues.
+- At boot `onModuleInit` registers the query log handlers, then runs `$connect()` and `$runCommandRaw({ ping: 1 })`. A `DatabaseUnavailableException` from either passes through, and any other failure throws `AppUnknownException`, so the application does not boot while MongoDB is unreachable. A failed `$disconnect` at shutdown is logged and the shutdown continues.
 - A query that takes `database.slowQueryThresholdInMs` or longer logs one `warn` with its model, action, and duration, and never the query text or parameters. A faster query logs at `verbose` only while `database.debugEnabled` is on, and the Prisma `error`, `warn`, and `info` events log only then too. The handlers attach to `DatabaseClientFactory`, the base client, because the extended client has no `$on`.
 
 The unavailable extension wraps every operation, on `client` and on a `tx` alike.
@@ -120,14 +120,14 @@ A slug, or a short reference, that sits behind a unique index can collide with a
 
 A repository whose write catches extends `DatabaseRepositoryBase` and declares an error contract.
 
-- The contract is a constant that `satisfies IDatabaseErrorContract`. It maps `DatabaseRecordNotFoundCode` (`P2025`) to an exception class, and `DatabaseUniqueConstraintCode` (`P2002`) to a map from a model field to an exception class.
+- The contract is a constant that `satisfies IDatabaseErrorContract`. It maps `EnumDatabasePrismaErrorCode.recordNotFound` (`P2025`) to an exception class, and `EnumDatabasePrismaErrorCode.uniqueConstraint` (`P2002`) to a map from a model field to an exception class.
 - `toException(error)` returns and never throws. It passes an `AppBaseException` through, then returns a new instance of the class the contract names for the error code or the collided field, and otherwise an `AppUnknownException` carrying the error.
 - A contract names a generated field that a retry loop acts on, or a business answer that no fail-fast read gives. Every other database error, a race included, answers 500.
 - A repository with nothing to name uses `DatabaseEmptyErrorContract`. `WorkspaceDatabaseErrorContract` (`src/modules/workspace/contracts/workspace.database-error.contract.ts`) maps a slug collision to `WorkspaceSlugAlreadyExistsException`:
 
     ```typescript
     export const WorkspaceDatabaseErrorContract = {
-        [DatabaseUniqueConstraintCode]: {
+        [EnumDatabasePrismaErrorCode.uniqueConstraint]: {
             [Prisma.WorkspaceScalarFieldEnum.slug]:
                 WorkspaceSlugAlreadyExistsException,
         },

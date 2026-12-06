@@ -15,9 +15,6 @@ import type { IDatabaseTransactionClient } from '@common/database/interfaces/dat
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
-import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import type { UserSendEmailVerificationRequestDto } from '@modules/user/dtos/request/user.send-email-verification.request.dto';
 import { UserSendVerificationEmailUseCase } from '@modules/user/use-cases/user.send-verification-email.use-case';
@@ -30,7 +27,6 @@ import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.a
 describe('UserSendVerificationEmailUseCase', () => {
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
-    const userService: MockProxy<UserService> = mock<UserService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
@@ -89,7 +85,6 @@ describe('UserSendVerificationEmailUseCase', () => {
                     provide: UserVerificationService,
                     useValue: userVerificationService,
                 },
-                { provide: UserService, useValue: userService },
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
@@ -102,23 +97,6 @@ describe('UserSendVerificationEmailUseCase', () => {
         const dto: UserSendEmailVerificationRequestDto = {
             email: 'wren@example.com',
         };
-
-        it('answers AwsSesNotConfiguredException before any account read when SES is unset', async () => {
-            userService.assertEmailDeliverable.mockImplementation(() => {
-                throw new AwsSesNotConfiguredException();
-            });
-
-            await expect(
-                useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesNotConfigured,
-            });
-            expect(
-                userVerificationService.getOneForResendByEmail
-            ).not.toHaveBeenCalled();
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
-        });
 
         it('opens one transaction holding sendEmailInTx then the userVerificationEmailSent entry and answers empty', async () => {
             const result = await useCase.execute(

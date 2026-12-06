@@ -7,7 +7,7 @@ import {
     RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import {
     Response,
     ResponsePagination,
@@ -97,7 +97,7 @@ export class SessionSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('sessionId', { schema: RequestMongoIdSchema })
+        @Param('sessionId', { schema: DatabaseMongoIdSchema })
         sessionId: string,
         @Body({ schema: SessionRevokeRequestSchema })
         body: SessionRevokeRequestDto

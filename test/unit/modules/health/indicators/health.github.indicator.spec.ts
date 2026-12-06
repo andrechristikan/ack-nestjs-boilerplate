@@ -15,69 +15,47 @@ describe('HealthGithubIndicator', () => {
     });
 
     describe('isHealthy', () => {
-        it('reports down as not configured when neither GitHub key is set', async () => {
-            const configService = buildConfigService({});
-            const indicator = await createHealthGithubIndicator(
-                configService,
-                healthIndicatorService
-            );
-            session.down.mockReturnValue({ github: { status: 'down' } });
+        it.each([
+            [
+                'the client id is null',
+                { clientId: null, clientSecret: 'github-client-secret' },
+            ],
+            [
+                'the client secret is null',
+                { clientId: 'github-client-id', clientSecret: null },
+            ],
+            ['both keys are null', { clientId: null, clientSecret: null }],
+        ])(
+            'reports down as not configured when %s',
+            async (_label, { clientId, clientSecret }) => {
+                const configService = buildConfigService({
+                    'auth.social.github.clientId': clientId,
+                    'auth.social.github.clientSecret': clientSecret,
+                });
+                const indicator = await createHealthGithubIndicator(
+                    configService,
+                    healthIndicatorService
+                );
+                session.down.mockReturnValue({ github: { status: 'down' } });
 
-            const result = await indicator.isHealthy(
-                EnumHealthIndicatorKey.github
-            );
+                const result = await indicator.isHealthy(
+                    EnumHealthIndicatorKey.github
+                );
 
-            expect(result).toEqual({ github: { status: 'down' } });
-            expect(healthIndicatorService.check).toHaveBeenCalledWith('github');
-            expect(session.down).toHaveBeenCalledWith(
-                'GitHub is not configured'
-            );
-        });
+                expect(result).toEqual({ github: { status: 'down' } });
+                expect(healthIndicatorService.check).toHaveBeenCalledWith(
+                    'github'
+                );
+                expect(session.down).toHaveBeenCalledWith(
+                    'GitHub is not configured'
+                );
+            }
+        );
 
-        it('reports down as not configured when only the GitHub client id is set', async () => {
+        it('reports up when both keys are set', async () => {
             const configService = buildConfigService({
-                'auth.social.github.clientId': 'client',
-            });
-            const indicator = await createHealthGithubIndicator(
-                configService,
-                healthIndicatorService
-            );
-            session.down.mockReturnValue({ github: { status: 'down' } });
-
-            const result = await indicator.isHealthy(
-                EnumHealthIndicatorKey.github
-            );
-
-            expect(result).toEqual({ github: { status: 'down' } });
-            expect(session.down).toHaveBeenCalledWith(
-                'GitHub is not configured'
-            );
-        });
-
-        it('reports down as not configured when only the GitHub client secret is set', async () => {
-            const configService = buildConfigService({
-                'auth.social.github.clientSecret': 'secret',
-            });
-            const indicator = await createHealthGithubIndicator(
-                configService,
-                healthIndicatorService
-            );
-            session.down.mockReturnValue({ github: { status: 'down' } });
-
-            const result = await indicator.isHealthy(
-                EnumHealthIndicatorKey.github
-            );
-
-            expect(result).toEqual({ github: { status: 'down' } });
-            expect(session.down).toHaveBeenCalledWith(
-                'GitHub is not configured'
-            );
-        });
-
-        it('reports up when the GitHub client id and client secret are set', async () => {
-            const configService = buildConfigService({
-                'auth.social.github.clientId': 'client',
-                'auth.social.github.clientSecret': 'secret',
+                'auth.social.github.clientId': 'github-client-id',
+                'auth.social.github.clientSecret': 'github-client-secret',
             });
             const indicator = await createHealthGithubIndicator(
                 configService,

@@ -84,7 +84,7 @@ This guide shows how to write the request and response schemas of a route and bi
     });
     ```
 
-4. For a check too detailed for a chained method, such as an email or an id, import a shared validation from `src/common/request/validations/` or add one to the module's `validations/` folder. A validation file exports schema constants only.
+4. For a check too detailed for a chained method, such as an email or an id, import a validation from the `validations/` folder of the module that owns the value it checks, such as `DatabaseMongoIdSchema` for an id, or from `src/common/request/validations/` for a shape no other module owns, such as an email. A new validation goes in the owner's `validations/` folder, with its regex in that module's `<module>.constant.ts`. A validation file exports schema constants only.
 5. Create the response schema in `src/modules/<module>/dtos/<module>.dto.ts` where both directions share it, or in `src/modules/<module>/dtos/response/<module>.<noun>.response.dto.ts` for one only the response uses. Compose it from a base, and declare only the fields the audience of the route may read. A field left out never leaves the API. This is the role schema, the one step 7 binds (`src/modules/role/dtos/role.dto.ts`):
 
     ```typescript
@@ -108,10 +108,10 @@ This guide shows how to write the request and response schemas of a route and bi
     import { Body, Controller, Param, Post, Query } from '@nestjs/common';
     import { Doc } from '@common/doc/decorators/doc.decorator';
     import { Response } from '@common/response/decorators/response.decorator';
-    import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+    import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
     ```
 
-    `RequestMongoIdSchema` is the kit's schema for a 24-character hex id.
+    `DatabaseMongoIdSchema` is the database kit's schema for a 24-character hex id.
 
 7. Bind the schemas in the controller. The body and each path param take a `{ schema }`, and the success decorator takes the response schema and the message path. This is the create route of a role (`src/modules/role/controllers/role.admin.controller.ts`), with its guard decorators as they stand:
 
@@ -147,7 +147,7 @@ This guide shows how to write the request and response schemas of a route and bi
     }
     ```
 
-8. Bind a path param to a named schema with `@Param('roleId', { schema: RequestMongoIdSchema })`. A route with no payload takes `@Response('<message path>')` with no schema and returns `Promise<IResponseReturn<void>>`, as the delete route of the same controller does.
+8. Bind a path param to a named schema with `@Param('roleId', { schema: DatabaseMongoIdSchema })`. A route with no payload takes `@Response('<message path>')` with no schema and returns `Promise<IResponseReturn<void>>`, as the delete route of the same controller does.
 9. Bind a query the same way, with `@Query({ schema })`: the pipe validates it with the strict rule of a body. A query that is not a list is a strict object of its own fields. This is the export route of the user admin controller, whose schema picks three fields of the list schema (`src/modules/user/controllers/user.admin.controller.ts`):
 
     ```typescript

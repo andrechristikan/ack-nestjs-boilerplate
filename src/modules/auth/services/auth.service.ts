@@ -7,10 +7,8 @@ import {
 } from '@modules/auth/constants/auth.constant';
 import { AuthJwtAccessTokenInvalidException } from '@modules/auth/exceptions/auth.jwt-access-token-invalid.exception';
 import { AuthJwtRefreshTokenInvalidException } from '@modules/auth/exceptions/auth.jwt-refresh-token-invalid.exception';
-import { AuthSocialAppleNotConfiguredException } from '@modules/auth/exceptions/auth.social-apple-not-configured.exception';
-import { AuthSocialAppleInvalidException } from '@modules/auth/exceptions/auth.social-apple-invalid.exception';
-import { AuthSocialGoogleNotConfiguredException } from '@modules/auth/exceptions/auth.social-google-not-configured.exception';
-import { AuthSocialGoogleInvalidException } from '@modules/auth/exceptions/auth.social-google-invalid.exception';
+import type { AuthSocialGithubRequestDto } from '@modules/auth/dtos/request/auth.social-github.request.dto';
+import type { AuthSocialGoogleRequestDto } from '@modules/auth/dtos/request/auth.social-google.request.dto';
 import { AuthProviderUnavailableException } from '@modules/auth/exceptions/auth.provider-unavailable.exception';
 import type {
     IAuthJwtAccessTokenPayload,
@@ -18,15 +16,19 @@ import type {
     IAuthJwtRefreshTokenPayload,
     IAuthSocialContext,
 } from '@modules/auth/interfaces/auth.interface';
+import { AuthSocialGithubService } from '@modules/auth/services/auth.social.github.service';
+import { AuthSocialGoogleService } from '@modules/auth/services/auth.social.google.service';
 import { AuthSocialService } from '@modules/auth/services/auth.social.service';
 import { SessionRevokedException } from '@modules/session/exceptions/session.revoked.exception';
 import { Injectable } from '@nestjs/common';
-import type { TokenPayload } from 'google-auth-library';
-import type { VerifyAppleIdTokenResponse } from 'verify-apple-id-token';
 
 @Injectable()
 export class AuthService {
-    constructor(private readonly authSocialService: AuthSocialService) {}
+    constructor(
+        private readonly authSocialService: AuthSocialService,
+        private readonly authSocialGithubService: AuthSocialGithubService,
+        private readonly authSocialGoogleService: AuthSocialGoogleService
+    ) {}
 
     private isTokenPayloadValid<
         T extends { sub?: string; jti?: string; sessionId: string },
@@ -87,56 +89,6 @@ export class AuthService {
         const unavailable = this.toProviderUnavailableException(info);
         if (unavailable instanceof AppBaseException) {
             throw unavailable;
-        }
-    }
-
-    private async verifyApplePayload(
-        idToken: string
-    ): Promise<VerifyAppleIdTokenResponse> {
-        try {
-            const payload = await this.authSocialService.verifyApple(idToken);
-            if (!payload.sub) {
-                throw new AuthSocialAppleInvalidException(
-                    'Apple token payload does not contain sub'
-                );
-            }
-
-            return payload;
-        } catch (err: unknown) {
-            if (
-                err instanceof AuthSocialAppleNotConfiguredException ||
-                err instanceof AuthSocialAppleInvalidException
-            ) {
-                throw err;
-            }
-
-            const unavailable = this.toProviderUnavailableException(err);
-
-            throw unavailable ?? new AuthSocialAppleInvalidException(err);
-        }
-    }
-
-    private async verifyGooglePayload(idToken: string): Promise<TokenPayload> {
-        try {
-            const payload = await this.authSocialService.verifyGoogle(idToken);
-            if (!payload.sub) {
-                throw new AuthSocialGoogleInvalidException(
-                    'Google token payload does not contain sub'
-                );
-            }
-
-            return payload;
-        } catch (err: unknown) {
-            if (
-                err instanceof AuthSocialGoogleNotConfiguredException ||
-                err instanceof AuthSocialGoogleInvalidException
-            ) {
-                throw err;
-            }
-
-            const unavailable = this.toProviderUnavailableException(err);
-
-            throw unavailable ?? new AuthSocialGoogleInvalidException(err);
         }
     }
 
@@ -201,41 +153,35 @@ export class AuthService {
         return user;
     }
 
-    async validateOauthApple(idToken: string): Promise<IAuthSocialContext> {
-        const payload = await this.verifyApplePayload(idToken);
-
-        await this.authSocialService.consumeNonce(payload.nonce ?? null);
-
-        return {
-            email: payload.email,
-            emailVerified: payload.email_verified,
-            subject: payload.sub,
-        };
-    }
-
-    async validateOauthGoogle(idToken: string): Promise<IAuthSocialContext> {
-        const payload = await this.verifyGooglePayload(idToken);
-
-        await this.authSocialService.consumeNonce(payload.nonce ?? null);
-
-        return {
-            email: payload.email ?? '',
-            emailVerified: payload.email_verified ?? false,
-            subject: payload.sub,
-        };
-    }
-
     async validateOauthGithub(
-        code: string,
-        redirectUri: string,
-        codeVerifier: string
+        dto: AuthSocialGithubRequestDto
     ): Promise<IAuthSocialContext> {
-        const { email, subject } = await this.authSocialService.verifyGithub(
-            code,
-            redirectUri,
-            codeVerifier
-        );
+        const verified = await this.authSocialGithubService.verify(dto);
 
-        return { email, emailVerified: true, subject };
+        await this.authSocialService.consumeNonce(dto.nonce);
+
+        return {
+            email: verified.email,
+            emailVerified: verified.emailVerified,
+            subject: verified.subject,
+            token: verified.token,
+            tokenClientId: verified.tokenClientId,
+        };
+    }
+
+    async validateOauthGoogle(
+        dto: AuthSocialGoogleRequestDto
+    ): Promise<IAuthSocialContext> {
+        const verified = await this.authSocialGoogleService.verify(dto);
+
+        await this.authSocialService.consumeNonce(dto.nonce);
+
+        return {
+            email: verified.email,
+            emailVerified: verified.emailVerified,
+            subject: verified.subject,
+            token: verified.token,
+            tokenClientId: verified.tokenClientId,
+        };
     }
 }

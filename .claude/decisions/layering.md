@@ -114,12 +114,24 @@ Rule: `layering.md`, Roles and Levels.
 - Kit-owned copies a feature extends (`IUser extends IRequestUser`): the kit then holds feature shapes.
 - A generic bound at every call site: every annotation repeats one binding.
 
+### A provider family is one service per provider behind a typed map in its facade
+
+Rule: `login.md`.
+
+- One service branching on the provider: every provider's differences share one class, where the typed map makes a missing provider a compile error.
+- An `implements` header interface: `layering.md`, Roles, allows none on a service, and the map's type already checks each adapter.
+- One body schema for every provider: it makes each provider's required field optional.
+
 ### Outbound HTTP goes through `@nestjs/http-client`
 
 Rule: `injectable.md`, NestJS idiomatic.
 
 - Global `fetch`: no injectable seam to double in a spec, and no client-wide timeout or redirect policy.
 - `axios` or `@nestjs/axios`: each adds axios as a dependency where the NestJS client runs on native `fetch` with none.
+- `@octokit/oauth-methods`: its `exchangeWebFlowCode` sends no `code_verifier`, so GitHub's PKCE exchange is not covered.
+- `arctic`: it calls its own `fetch`, so `HttpClient`'s timeout and `redirect: 'error'` do not apply.
+- `passport-github2`: a Passport redirect strategy built on a session the API does not keep.
+- `simple-oauth2`: it sends its requests through `@hapi/wreck`, so `HttpClient`'s timeout and redirect policy do not apply.
 
 ### A seed writes through `DatabaseService`
 
@@ -278,3 +290,13 @@ Rule: `injectable.md`, Logger.
 
 - Message-first with the error as an extra argument: nestjs-pino drops the error.
 - Every level object-first: it changes call sites that carry no error.
+
+### An error logs `httpStatus`, `statusCode`, and `errorCode`, never `code`
+
+Rule: `logging.md`.
+
+- `statusCode` as the HTTP status in the log: one word would carry two meanings between the log and the response.
+- Exempting `err` from Sentry's `scrubLog`: an error field holding a credential would reach Sentry in clear.
+- Splitting `LoggerSensitiveFields` into a general list and a body list: the one list of sensitive keys becomes two.
+- Dropping `'code'` from the list: a TOTP or backup code would reach Sentry in clear.
+- Reading the AWS SDK's `$metadata.httpStatusCode`: the logger then carries an SDK field.

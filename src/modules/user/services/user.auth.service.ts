@@ -18,6 +18,7 @@ import type { UserAgent } from '@generated/prisma-client/client';
 import { AuthJwtService } from '@modules/auth/services/auth.jwt.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { UserUtil } from '@modules/user/utils/user.util';
+import { UserSocialLoginContract } from '@modules/user/contracts/user.social-login.contract';
 import type { IDeviceLoginUpsert } from '@modules/device/interfaces/device.interface';
 import { SessionService } from '@modules/session/services/session.service';
 import { UserCredentialInvalidException } from '@modules/user/exceptions/user.credential-invalid.exception';
@@ -80,19 +81,14 @@ export class UserAuthService {
     private resolveLoginActivityLogAction(
         loginWith: EnumUserLoginWith
     ): EnumActivityLogAction {
-        switch (loginWith) {
-            case EnumUserLoginWith.socialApple:
-                return EnumActivityLogAction.userLoggedInWithApple;
-            case EnumUserLoginWith.socialGoogle:
-                return EnumActivityLogAction.userLoggedInWithGoogle;
-            case EnumUserLoginWith.socialGithub:
-                return EnumActivityLogAction.userLoggedInWithGithub;
-            case EnumUserLoginWith.passkey:
-                return EnumActivityLogAction.userLoggedInWithPasskey;
-            case EnumUserLoginWith.credential:
-            default:
-                return EnumActivityLogAction.userLoggedInWithCredential;
+        if (loginWith === EnumUserLoginWith.passkey) {
+            return EnumActivityLogAction.userLoggedInWithPasskey;
         }
+        if (loginWith === EnumUserLoginWith.credential) {
+            return EnumActivityLogAction.userLoggedInWithCredential;
+        }
+
+        return UserSocialLoginContract[loginWith].loginAction;
     }
 
     private async checkPassword(
@@ -141,27 +137,18 @@ export class UserAuthService {
         );
     }
 
-    /** Throws when the account holds a password or has MFA on, the stronger proofs the email code never replaces. */
-    assertReauthenticationOtpAllowed(user: IUser, isMfaEnabled: boolean): void {
-        const credential = this.userPasswordService.getCredential(user);
-        if (credential !== null || isMfaEnabled) {
+    /** Throws when the account has MFA on, the stronger proof the email code never replaces. */
+    assertReauthenticationOtpAllowed(isMfaEnabled: boolean): void {
+        if (isMfaEnabled) {
             throw new UserReauthenticationOtpNotAllowedException();
         }
     }
 
-    /** Checks the current password of a re-authentication and writes nothing; unchecked with no limit when both passkey fields are present or the account holds no password, the attempt limit on a mismatch, and a lock or an expired password throws. */
+    /** Checks the current password of a re-authentication and writes nothing; unchecked with no limit when the account holds no password, otherwise checked with the attempt limit on a mismatch, a missing password counting as one, and a lock or an expired password throws. */
     async checkReauthenticationPassword(
         user: IUser,
-        {
-            password,
-            passkeyChallengeToken,
-            passkeyResponse,
-        }: IUserReauthenticationInput
+        { password }: IUserReauthenticationInput
     ): Promise<IUserReauthenticationPasswordResult> {
-        if (passkeyChallengeToken !== null && passkeyResponse !== null) {
-            return { isPasswordChecked: false, limit: null };
-        }
-
         const credential = this.userPasswordService.getCredential(user);
         if (credential === null) {
             return { isPasswordChecked: false, limit: null };
@@ -213,14 +200,13 @@ export class UserAuthService {
         throw new UserPasswordNotMatchException();
     }
 
-    /** Answers the id of the active email code of the action for an account with neither a checked password nor MFA, throwing when no code is given or it is invalid; null for any other account, reading nothing. */
+    /** Answers the id of the active email code of the action while MFA is off, throwing when no code is given or it is invalid; null while MFA is on, reading nothing. */
     async getReauthenticationVerificationId(
         user: IUser,
         { action, otp }: IUserReauthenticationInput,
-        isPasswordChecked: boolean,
         isMfaEnabled: boolean
     ): Promise<string | null> {
-        if (isPasswordChecked || isMfaEnabled) {
+        if (isMfaEnabled) {
             return null;
         }
 
@@ -238,7 +224,7 @@ export class UserAuthService {
         return verification.id;
     }
 
-    /** Completes the proofs checked by the user part on the caller's transaction: the password counter reset, skipped when the caller's own User write carries it, and the email code marked used, throwing when it was used first. */
+    /** Completes the proofs checked by the user part on the caller's transaction: the email code marked used, throwing when it was used first, then the password counter reset, skipped when the caller's own User write carries it. */
     async completeReauthenticationInTx(
         tx: IDatabaseTransactionClient,
         authContext: IAuthJwtAccessContext,
@@ -246,13 +232,8 @@ export class UserAuthService {
         verificationId: string | null,
         isPasswordResetCarried: boolean
     ): Promise<void> {
-        if (isPasswordChecked && !isPasswordResetCarried) {
-            await this.userPasswordService.resetPasswordAttemptInTx(
-                tx,
-                authContext.userId
-            );
-        }
         if (verificationId !== null) {
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
             const isMarkedUsed =
                 await this.userVerificationService.markReauthenticationUsedInTx(
                     tx,
@@ -262,6 +243,12 @@ export class UserAuthService {
             if (!isMarkedUsed) {
                 throw new UserReauthenticationOtpInvalidException();
             }
+        }
+        if (isPasswordChecked && !isPasswordResetCarried) {
+            await this.userPasswordService.resetPasswordAttemptInTx(
+                tx,
+                authContext.userId
+            );
         }
     }
 

@@ -13,6 +13,7 @@ import {
     EnumUserLoginWith,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
+    EnumUserSocialProvider,
     EnumVerificationType,
 } from '@generated/prisma-client/client';
 import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
@@ -135,7 +136,7 @@ describe('UserRegistrationService', () => {
         it('returns true when no user holds the email and the flag allows sign-up', async () => {
             const result = await service.isSocialSignUpAllowed(
                 null,
-                EnumUserLoginWith.socialGoogle
+                EnumUserSocialProvider.socialGoogle
             );
 
             expect(result).toBe(true);
@@ -148,7 +149,7 @@ describe('UserRegistrationService', () => {
         it('returns false when a user holds the email', async () => {
             const result = await service.isSocialSignUpAllowed(
                 createdUser,
-                EnumUserLoginWith.socialGoogle
+                EnumUserSocialProvider.socialGoogle
             );
 
             expect(result).toBe(false);
@@ -159,20 +160,22 @@ describe('UserRegistrationService', () => {
 
             const result = await service.isSocialSignUpAllowed(
                 null,
-                EnumUserLoginWith.socialApple
+                EnumUserSocialProvider.socialGoogle
             );
 
             expect(result).toBe(false);
             expect(featureFlagService.isMetadataAllowed).toHaveBeenCalledWith(
-                EnumFeatureFlagKey.loginWithApple,
+                EnumFeatureFlagKey.loginWithGoogle,
                 EnumFeatureFlagMetadataKey.signUpAllowed
             );
         });
 
-        it('reads the GitHub flag for a GitHub sign-in', async () => {
+        it('asks for the loginWithGithub flag for a GitHub sign-up', async () => {
+            featureFlagService.isMetadataAllowed.mockResolvedValue(true);
+
             const result = await service.isSocialSignUpAllowed(
                 null,
-                EnumUserLoginWith.socialGithub
+                EnumUserSocialProvider.socialGithub
             );
 
             expect(result).toBe(true);
@@ -192,7 +195,7 @@ describe('UserRegistrationService', () => {
             await expect(
                 service.isSocialSignUpAllowed(
                     null,
-                    EnumUserLoginWith.socialGoogle
+                    EnumUserSocialProvider.socialGoogle
                 )
             ).rejects.toBeInstanceOf(FeatureFlagNotConfiguredException);
         });
@@ -375,7 +378,7 @@ describe('UserRegistrationService', () => {
         it('stores the email trimmed and lowercased', () => {
             const result = service.buildSocialCreate(
                 '  Ochre@Example.COM ',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 socialInput,
                 resolved,
                 login
@@ -387,7 +390,7 @@ describe('UserRegistrationService', () => {
         it('builds a Google social create input from the resolved ids, verified at creation time', () => {
             const result = service.buildSocialCreate(
                 'ochre@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 socialInput,
                 resolved,
                 login
@@ -418,17 +421,17 @@ describe('UserRegistrationService', () => {
             expect(result).not.toHaveProperty('termPolicy');
         });
 
-        it('builds an Apple social create input with no optional term policy accepted', () => {
+        it('builds a Google social create input with no optional term policy accepted', () => {
             const result = service.buildSocialCreate(
                 'ochre@example.com',
-                EnumUserLoginWith.socialApple,
+                EnumUserSocialProvider.socialGoogle,
                 { ...socialInput, cookies: false, marketing: false },
                 resolved,
                 login
             );
 
             expect(result).toMatchObject({
-                signUpWith: EnumUserSignUpWith.socialApple,
+                signUpWith: EnumUserSignUpWith.socialGoogle,
                 acceptedTermPolicyTypes: [
                     EnumTermPolicyType.termsOfService,
                     EnumTermPolicyType.privacy,
@@ -436,11 +439,11 @@ describe('UserRegistrationService', () => {
             });
         });
 
-        it('builds a GitHub social create input signed up with GitHub', () => {
+        it('builds a GitHub social create input carrying socialGithub', () => {
             const result = service.buildSocialCreate(
                 'ochre@example.com',
-                EnumUserLoginWith.socialGithub,
-                socialInput,
+                EnumUserSocialProvider.socialGithub,
+                { ...socialInput, cookies: false, marketing: false },
                 resolved,
                 login
             );
@@ -453,7 +456,7 @@ describe('UserRegistrationService', () => {
         it('keeps a null name and accepts marketing when no name is given', () => {
             const result = service.buildSocialCreate(
                 'ochre@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 { ...socialInput, name: null, marketing: true },
                 resolved,
                 login

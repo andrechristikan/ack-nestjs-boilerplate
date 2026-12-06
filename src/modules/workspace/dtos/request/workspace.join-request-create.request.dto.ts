@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 
 /** @public */
 export const WorkspaceJoinRequestCreateRequestSchema = z.strictObject({
-    workspaceId: RequestMongoIdSchema.meta({
+    workspaceId: DatabaseMongoIdSchema.meta({
         description:
             'Workspace to request joining; must be isPublic and not soft-deleted',
         example: faker.database.mongodbObjectId(),

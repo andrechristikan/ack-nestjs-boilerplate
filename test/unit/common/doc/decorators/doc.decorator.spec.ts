@@ -7,12 +7,8 @@ import { EnumRedisStatusCodeError } from '@common/redis/enums/redis.status-code.
 import { Doc, DocErrors } from '@common/doc/decorators/doc.decorator';
 import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { DocResponseEntryMetaKey } from '@common/doc/constants/doc.constant';
-import {
-    RequestCorrelationIdHeaderName,
-    RequestCustomLangHeaderName,
-    RequestIdHeaderName,
-} from '@common/request/constants/request.constant';
 import { getHeaderParameterNames } from '@test/unit/helpers/test.unit.decorator.helper';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 const ApiResponseMetaKey = 'swagger/apiResponse';
 const ApiOperationMetaKey = 'swagger/apiOperation';
@@ -303,9 +299,9 @@ describe('doc.decorator', () => {
                 descriptor.value
             ) as { name: string; in: string }[];
             expect(getHeaderParameterNames(headers)).toEqual([
-                RequestCustomLangHeaderName,
-                RequestIdHeaderName,
-                RequestCorrelationIdHeaderName,
+                EnumRequestHeader.customLang,
+                EnumRequestHeader.id,
+                EnumRequestHeader.correlationId,
             ]);
 
             const stored = Reflect.getMetadata(
@@ -370,31 +366,6 @@ describe('doc.decorator', () => {
                         httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
                         statusCode: EnumAwsStatusCodeError.unavailable,
                         messagePath: 'aws.error.unavailable',
-                    }),
-                ])
-            );
-        });
-
-        it('documents the unset S3 and SES integration errors as 501', () => {
-            const descriptor: IMethodDescriptor = { value: vi.fn() };
-
-            Doc()({}, 'exampleMethod', descriptor);
-
-            const stored = Reflect.getMetadata(
-                DocResponseEntryMetaKey,
-                descriptor.value
-            ) as IDocResponseEntry[];
-            expect(stored).toEqual(
-                expect.arrayContaining([
-                    expect.objectContaining({
-                        httpStatus: HttpStatus.NOT_IMPLEMENTED,
-                        statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-                        messagePath: 'aws.error.s3NotConfigured',
-                    }),
-                    expect.objectContaining({
-                        httpStatus: HttpStatus.NOT_IMPLEMENTED,
-                        statusCode: EnumAwsStatusCodeError.sesNotConfigured,
-                        messagePath: 'aws.error.sesNotConfigured',
                     }),
                 ])
             );

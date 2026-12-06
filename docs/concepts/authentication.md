@@ -1,6 +1,6 @@
 ---
 title: Authentication
-description: How a caller proves who they are, from the three sign-in methods and the password checks to the signed tokens, refresh rotation, logout, the social sign-in nonce, and the GitHub code exchange.
+description: How a caller proves who they are, from the three sign-in methods and the password checks to the signed tokens, refresh rotation, logout, and the social sign-in nonce.
 ---
 
 # Authentication
@@ -26,7 +26,7 @@ This page explains how the application identifies a signed-in caller, for a deve
 - [Device][ref-doc-concept-device]: the device upsert that every login runs
 - [API Key][ref-doc-concept-api-key]: the key that identifies the calling application
 - [Authorization][ref-doc-concept-authorization]: what a signed-in caller may reach
-- [Social Sign-In Guide][ref-doc-guide-social-sign-in]: configure Google, Apple, and GitHub
+- [Social Sign-In Guide][ref-doc-guide-social-sign-in]: configure GitHub and Google, and the client flow
 - [Passkeys Guide][ref-doc-guide-passkeys]: register and use a passkey
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the JWT guards and the contexts they write
 - [Dependencies][ref-doc-dependencies-token-providers]: how an unreachable JWKS endpoint or provider answers
@@ -44,7 +44,7 @@ sequenceDiagram
     participant J as JWKS server
     participant DB as MongoDB
 
-    C->>A: Sign in with a password, a passkey, a social ID token, or a GitHub code
+    C->>A: Sign in with a password, a passkey, or a social authorization code
     A->>DB: Check the credential and write the session row
     A-->>C: Access token and refresh token
     C->>A: Request with the access token
@@ -68,9 +68,8 @@ Each method has its own route and its own seeded feature flag. A disabled flag a
 
 - Password: flag `loginWithCredential`. The caller sends an email and a password.
 - Passkey: flag `loginWithPasskey`. The caller sends a WebAuthn assertion.
-- Google: flag `loginWithGoogle`. The caller sends a Google ID token.
-- Apple: flag `loginWithApple`. The caller sends an Apple ID token.
-- GitHub: flag `loginWithGithub`. The caller sends an authorization code, its redirect URI, and the PKCE code verifier.
+- GitHub: flag `loginWithGithub`. The caller sends a GitHub authorization code with its PKCE verifier and a nonce.
+- Google: flag `loginWithGoogle`. The caller sends a Google authorization code with its PKCE verifier and a nonce.
 
 Every first-factor login route also takes the request's device (a fingerprint, a platform, an optional name and push token) and the client kind (`website` or `mobile`).
 
@@ -114,8 +113,8 @@ The token pair is signed after those writes, so the `deviceOwnershipId` claim is
 A password enters the system at sign-up, a change, and a reset. `AuthPasswordService` checks and hashes it.
 
 - The request schema accepts 8 to 64 characters of any composition.
-- `assertAllowed` rejects a password that contains a context word with `AuthPasswordContextWordException` (400, `50810`). The context words are the application name, the email name, the username, and the display name, each split on every run of non-alphanumeric characters. A word counts when it has at least `auth.password.contextWordMinLength` characters, and the match ignores case.
-- It then rejects a password found in the `CommonPassword` collection with `AuthPasswordCommonException` (400, `50811`). The lookup lowercases the password, and the collection is seeded ([Seeded rows][ref-doc-reference-database-seeded]).
+- `assertAllowed` rejects a password that contains a context word with `AuthPasswordContextWordException` (400, `50807`). The context words are the application name, the email name, the username, and the display name, each split on every run of non-alphanumeric characters. A word counts when it has at least `auth.password.contextWordMinLength` characters, and the match ignores case.
+- It then rejects a password found in the `CommonPassword` collection with `AuthPasswordCommonException` (400, `50808`). The lookup lowercases the password, and the collection is seeded ([Seeded rows][ref-doc-reference-database-seeded]).
 - An admin-generated password skips both checks.
 - Hashing is Argon2id (`HelperHashService.argon2Hash`). The hash is the only stored form. The history, the temporary password, and the reset flows are in [User][ref-doc-concept-user-password].
 
@@ -133,7 +132,7 @@ The Passport strategies verify a signature against the JWKS endpoint of the toke
 
 - Each strategy caches the keys for `auth.jwks.cacheMaxAgeInMs` and fetches at most `auth.jwks.requestsPerMinute` times per minute.
 - A token the strategy cannot verify, or one with no `sub`, `sessionId`, or `jti`, answers `AuthJwtAccessTokenInvalidException` (401, `50800`) or `AuthJwtRefreshTokenInvalidException` (401, `50801`).
-- An unreachable JWKS endpoint answers `AuthProviderUnavailableException` (503, `50808`). `AuthService` recognizes a JWKS client error, a failed Google certificate fetch, and the network error codes `ECONNREFUSED`, `ECONNRESET`, `ENOTFOUND`, `ETIMEDOUT`, `EAI_AGAIN`, `EHOSTUNREACH`, and `ENETUNREACH`.
+- An unreachable JWKS endpoint answers `AuthProviderUnavailableException` (503, `50805`). `AuthService` recognizes a JWKS client error, a failed Google certificate fetch, and the network error codes `ECONNREFUSED`, `ECONNRESET`, `ENOTFOUND`, `ETIMEDOUT`, `EAI_AGAIN`, `EHOSTUNREACH`, and `ENETUNREACH`.
 - The access strategy then asks the session whether the token's jti digest is live. A session that is not live, or one whose digest still differs after the entry is reloaded once, answers `SessionRevokedException` (401, `50401`), and a Redis failure answers 503 ([Per-request check][ref-doc-concept-session-check]).
 
 `AuthJwtAccessGuard` and `AuthJwtRefreshGuard` write the signed-in context of the request, `userId`, `sessionId`, `deviceOwnershipId`, and `loginWith`, to the request store. They write the acting user id there too, which the logger, the audit stamps, and the per-user throttle read. The refresh context also holds the raw refresh token: [Request store][ref-doc-reference-decorators-store].
@@ -161,24 +160,33 @@ A client that retries a lost response with the old refresh token presents a repl
 
 ## Social sign-in and its nonce
 
-For Google and Apple, the client asks a public route for a nonce, puts it into the provider's ID token request, and sends the ID token as the bearer of the login route. The nonce stops a captured or reused ID token from signing in again. GitHub follows its own code exchange, described after the nonce rules.
+GitHub and Google sign-in is an OAuth authorization-code exchange that the API completes itself. The provider redirects the user to the frontend's `redirectUri`, never to the API, so the API serves no callback route. The frontend posts the `code` it received, the `redirectUri`, the PKCE `codeVerifier`, the `nonce`, and sign-in's required fields to the provider's login route, and the answer is tokens or an MFA challenge. The API does the exchange itself so the client secret stays on the API and the identity comes from the provider's own answer, never from a claim the client makes.
 
-- `AuthSocialService.createNonce` draws a nonce of `auth.social.nonce.length` characters, stores only its SHA-256 hash with an expiry of `auth.social.nonce.expiresInMs`, and answers the plain nonce once. The same call deletes the expired rows, and no job purges them.
-- The guard (`AuthSocialGoogleGuard`, `AuthSocialAppleGuard`) splits the `Authorization` header on the `Bearer` scheme. A missing or malformed header answers `AuthSocialGoogleRequiredException` (401, `50802`) or `AuthSocialAppleRequiredException` (401, `50804`).
-- Google verification uses `OAuth2Client.verifyIdToken` with the audience set to `AUTH_SOCIAL_GOOGLE_CLIENT_ID`, so a token minted for another client id fails. Apple verification checks the token against every id in `AUTH_SOCIAL_APPLE_CLIENT_IDS`. Both need a `sub`, an email, and a verified email.
-- A provider with no client id answers 501 after the header check and before any verification (`50806`, `50807`). An unreachable provider endpoint answers `AuthProviderUnavailableException` (503, `50808`). Any other failure answers `AuthSocialGoogleInvalidException` or `AuthSocialAppleInvalidException` (401, `50803`, `50805`).
-- The guard spends the nonce only after the token verifies, so a forged token cannot burn a client's nonce. It hashes the token's `nonce` claim and runs one `deleteMany` on the hash with a live expiry, so one of two concurrent requests wins. A missing, unknown, expired, or used nonce answers `AuthSocialNonceInvalidException` (401, `50812`), and a login that fails later still spent the nonce.
-- The guard writes the verified `email`, `emailVerified`, and `subject` to the request store.
+- `AuthSocialService.createNonce` draws a nonce of `auth.social.nonce.length` characters, stores only its SHA-256 hash with an expiry of `auth.social.nonce.expiresInMs`, and answers the plain nonce once. The same call deletes the expired rows, and no job purges them. The client sends the nonce to the provider's authorize page: GitHub carries it as the OAuth `state`, Google as the `nonce`.
+- The guard (`AuthSocialGithubGuard`, `AuthSocialGoogleGuard`) picks `code`, `redirectUri`, `codeVerifier`, and `nonce` from the body and parses them with the provider's request schema. A missing or malformed field answers `AuthSocialGithubRequiredException` (401, `50810`) or `AuthSocialGoogleRequiredException` (401, `50802`) before any provider call. The verifier is 43 to 128 characters of `A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, and `~`.
+- Each provider is one adapter service in the auth module (`AuthSocialGithubService`, `AuthSocialGoogleService`) behind a typed map in `AuthSocialService`. Both adapters verify the code and revoke a grant, and both return the same shape: the subject, the email, whether it is verified, the provider token, and the client id the token was issued to.
+- A provider with no client id and client secret answers 501 before any call that sends its credentials (`AuthSocialGoogleNotConfiguredException`, `50804`; `AuthSocialGithubNotConfiguredException`, `50812`).
+- A network error, a timeout, a provider 5xx, or a provider rate limit answers `AuthProviderUnavailableException` (503, `50805`). Every provider call is bounded by `auth.social.timeoutInMs`.
+- A bad, expired, or reused code, a `redirectUri` the provider rejects, or a refused identity answers `AuthSocialGithubInvalidException` (401, `50811`) or `AuthSocialGoogleInvalidException` (401, `50803`). A wrong client secret or an unparsable provider body answers 500 through `AppUnknownException`.
 
-GitHub signs in through an OAuth authorization-code exchange with PKCE, done server-side, so it carries no ID token, no `Authorization` header, and no nonce:
+The client sends an S256 `code_challenge` to the provider's authorize page and the `codeVerifier` to the login route, so the provider accepts the code only with the verifier of the client that started the flow. Each adapter then exchanges the code:
 
-- The client sends `code`, `redirectUri`, and `codeVerifier` in the JSON body. `AuthSocialGithubGuard` validates them against `AuthSocialGithubRequestSchema`, and a body that fails answers `AuthSocialGithubRequiredException` (401, `50813`).
-- `AuthSocialService.verifyGithub` answers `AuthSocialGithubNotConfiguredException` (501, `50815`) while `AUTH_SOCIAL_GITHUB_CLIENT_ID` or `AUTH_SOCIAL_GITHUB_CLIENT_SECRET` is unset.
-- It posts the code, the redirect URI, the code verifier, and the OAuth app credentials to `auth.social.github.tokenUrl`, then reads `GET /user` and `GET /user/emails` from `auth.social.github.apiUrl` with the access token, both calls together.
-- The `subject` is the GitHub numeric user id as a string, and the email is the primary verified one. `AuthService.validateOauthGithub` reports `emailVerified` as `true`.
-- A rejected code, a redirect URI mismatch, a code verifier that does not match the authorization request's challenge, an account with no primary verified email, and a rejected API read answer `AuthSocialGithubInvalidException` (401, `50814`).
-- A GitHub 5xx, a rate limit (403 or 429 with `retry-after` or `x-ratelimit-remaining: 0`), and a network failure answer `AuthProviderUnavailableException` (503, `50808`).
-- Each call goes through the `HttpClient` that `AuthModule` registers, with redirects refused and the `auth.social.github.timeoutInMs` timeout.
+- GitHub: the adapter posts the code and the verifier to the GitHub token endpoint with the client id and secret, then reads the user id from `GET /user` and the email from `GET /user/emails`. The subject is the GitHub user id, and the email is the primary one, which must be verified. An account with no primary verified email answers `AuthSocialGithubEmailUnverifiedException` (401, `50813`). It serves github.com only.
+- Google: the adapter posts the code, the verifier, and the client secret to Google's token endpoint, verifies the returned `id_token` with `OAuth2Client.verifyIdToken` and the audience `AUTH_SOCIAL_GOOGLE_CLIENT_ID`, and needs a `sub`, an email, and a verified email. The token's `nonce` claim is matched against the body's nonce, and a mismatch answers `AuthSocialNonceInvalidException` (401, `50809`).
+
+The nonce is spent after the provider accepts the code:
+
+- `AuthService` deletes the nonce row after the adapter's `verify` resolves, with one `deleteMany` on the hash with a live expiry, so one of two concurrent requests wins. A forged code cannot burn a client's nonce, and a login that fails later still spent it.
+- A missing, unknown, expired, or used nonce answers `AuthSocialNonceInvalidException` (401, `50809`). The nonce route is public, so the row binds a nonce to no browser or provider; it makes each nonce single-use and short-lived. The login CSRF defense sits at the client: it compares the returned `state` to the value it sent (GitHub's `state` is the nonce), and Google's `id_token` carries the `nonce` claim that the adapter matches to the body.
+- The guard writes the verified `email`, `emailVerified`, `subject`, the provider token, and its client id to the request store.
+
+The provider token is stored for revocation:
+
+- `UserSocial` keeps the provider's longest-lived revocable token (Google: the refresh token, GitHub: the access token) encrypted so a database read alone yields no live provider token. The key derives from `APP_ENCRYPTION_SECRET` and a purpose fixed for social tokens, and the user id is bound as authenticated data, so a sealed token decrypts only for that purpose and that user. It sits beside the client id it was issued to. A response never carries it, and the linked-provider list shows only `provider`, `createdAt`, and `updatedAt`.
+- A sign-in on a linked account overwrites the stored token when the provider returned one, and revokes nothing, because a provider revoke ends the whole grant (Google's revoke ends every token of the grant, and GitHub's grant delete does the same), so revoking the old token would end the one just stored. Google returns a refresh token on the first authorization only, so a later Google sign-in keeps the stored one.
+- A token the exchange returned for a sign-in that is then refused is discarded: no `UserSocial` write and no revoke.
+- Self-deletion revokes the grant because the account is gone. It removes the links and adds one `revokeSocialToken` job per stored token to the `user` queue, in the deletion transaction ([Self-deletion and purge][ref-doc-concept-user-delete]). The job decrypts the token and revokes the grant: GitHub `DELETE /applications/{clientId}/grant`, Google `oauth2.googleapis.com/revoke`. An answer that says the grant is already gone completes the job (GitHub 404 or 422, Google 400), and a provider outage fails the job for a retry while the deletion stands. A provider unset by then ends the job without a retry.
+- Logout and every other session revoke leave the provider grant alone.
 
 `UserLoginWithSocialUseCase` resolves the user from that context:
 
@@ -204,6 +212,7 @@ The flow then joins the shared login path: an MFA challenge when the user has a 
 [ref-doc-concept-user-password]: user.md#password-reset-and-history
 [ref-doc-concept-user-lockout]: user.md#status-and-lockout
 [ref-doc-concept-user-sign-up]: user.md#sign-up-and-personal-workspace
+[ref-doc-concept-user-delete]: user.md#self-deletion-and-purge
 [ref-doc-concept-device]: device.md
 [ref-doc-concept-device-one-user]: device.md#one-signed-in-user-per-device
 [ref-doc-concept-api-key]: api-key.md

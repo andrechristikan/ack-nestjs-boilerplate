@@ -47,6 +47,8 @@ export const TestUnitKitConfigValues: Record<string, unknown> = {
         saltLength: 16,
         tagLength: 32,
     },
+    'logger.redactMaxDepth': 5,
+    'logger.redactMaxArrayLength': 10,
     'database.serverSelectionTimeoutInMs': 5000,
     'database.connectTimeoutInMs': 5000,
 };

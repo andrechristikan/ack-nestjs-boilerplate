@@ -52,7 +52,6 @@ export class WorkspaceRemoveMemberUseCase implements IAppUseCase<
         );
 
         await this.databaseService.withTransaction(async tx => {
-            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
             const removed = await this.workspaceMemberService.removeMemberInTx(
                 tx,
                 target

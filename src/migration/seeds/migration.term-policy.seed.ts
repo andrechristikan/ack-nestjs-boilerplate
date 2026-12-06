@@ -1,4 +1,5 @@
 import { CacheService } from '@common/cache/services/cache.service';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
@@ -98,26 +99,10 @@ export class MigrationTermPolicySeed
             { extension: EnumFileExtensionTemplate.hbs }
         );
 
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            const presign = this.awsS3Service.mapPresign(
-                { key, size: file.length },
-                { access: EnumAwsS3Accessibility.public }
-            );
-
-            return { language: EnumMessageLanguage.en, ...presign };
-        }
-
         const privateItem = await this.awsS3Service.putItem(
             { file, key, size: file.length },
             { forceUpdate: true, access: EnumAwsS3Accessibility.private }
         );
-        if (!privateItem) {
-            throw new AppUnknownException(
-                null,
-                `Uploading the ${type} term policy template failed`
-            );
-        }
 
         const publicPath = this.termPolicyUtil.getContentPublicPath(
             type,
@@ -131,12 +116,6 @@ export class MigrationTermPolicySeed
                 accessTo: EnumAwsS3Accessibility.public,
             }
         );
-        if (!publicItem) {
-            throw new AppUnknownException(
-                null,
-                `Copying the ${type} term policy template failed`
-            );
-        }
 
         return { language: EnumMessageLanguage.en, ...publicItem };
     }
@@ -147,13 +126,6 @@ export class MigrationTermPolicySeed
             { count: this.termPolicies.length },
             'Found term policies to seed'
         );
-
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            this.logger.warn(
-                'AWS S3 is not configured. Seeding term policies without uploading their content.'
-            );
-        }
 
         try {
             const keys = this.termPolicies.map(({ type, version }) => ({
@@ -230,7 +202,7 @@ export class MigrationTermPolicySeed
                 );
             }
         } catch (error: unknown) {
-            if (error instanceof AppUnknownException) {
+            if (error instanceof AppBaseException) {
                 throw error;
             }
 
@@ -258,6 +230,10 @@ export class MigrationTermPolicySeed
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Removing term policies failed'

@@ -16,6 +16,7 @@ export enum EnumUserProcess {
     importByAdmin = 'importByAdmin',
     exportByAdmin = 'exportByAdmin',
     deleteSelf = 'deleteSelf',
+    revokeSocialToken = 'revokeSocialToken',
 }
 
 /** @public */
@@ -27,4 +28,15 @@ export enum EnumUserAuthProcess {
 export enum EnumUserOrderBy {
     latest = 'latest',
     name = 'name',
+}
+
+/** @public */
+export enum EnumUserSocialCursorOrderBy {
+    latest = 'latest',
+}
+
+/** @public */
+export enum EnumUserEncryptionPurpose {
+    import = 'user.import',
+    socialToken = 'user.social.token',
 }

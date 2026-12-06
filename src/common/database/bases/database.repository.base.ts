@@ -1,10 +1,7 @@
 import { Prisma } from '@generated/prisma-client/client';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
-import {
-    DatabaseRecordNotFoundCode,
-    DatabaseUniqueConstraintCode,
-} from '@common/database/constants/database.constant';
+import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
 import type {
     IDatabaseErrorContract,
     IDatabaseScalarField,
@@ -21,17 +18,18 @@ export abstract class DatabaseRepositoryBase {
             return error;
         }
 
-        const recordNotFound = this.errorContract[DatabaseRecordNotFoundCode];
+        const recordNotFound =
+            this.errorContract[EnumDatabasePrismaErrorCode.recordNotFound];
         if (
             recordNotFound &&
             error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === DatabaseRecordNotFoundCode
+            error.code === EnumDatabasePrismaErrorCode.recordNotFound
         ) {
             return new recordNotFound();
         }
 
         const uniqueConstraint =
-            this.errorContract[DatabaseUniqueConstraintCode];
+            this.errorContract[EnumDatabasePrismaErrorCode.uniqueConstraint];
         if (uniqueConstraint) {
             const fields = Object.keys(
                 uniqueConstraint

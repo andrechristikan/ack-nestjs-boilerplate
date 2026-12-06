@@ -12,6 +12,10 @@ describe('QueueException', () => {
             expect(exception.cause).toBeUndefined();
         });
 
+        it('names itself after its class', () => {
+            expect(new QueueException('x').name).toBe('QueueException');
+        });
+
         it('sets isFatal to true when given true', () => {
             const exception = new QueueException('job failed', true);
 

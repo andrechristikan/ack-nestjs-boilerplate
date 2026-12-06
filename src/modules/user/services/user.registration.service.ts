@@ -3,6 +3,7 @@ import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
     EnumUserSignUpWith,
+    EnumUserSocialProvider,
     EnumVerificationType,
 } from '@generated/prisma-client/client';
 import type { IActivityLogInput } from '@modules/activity-log/interfaces/activity-log.interface';
@@ -19,7 +20,6 @@ import type {
     IUserRegistration,
     IUserRegistrationPrepared,
     IUserRegistrationResolved,
-    IUserSocialLoginProvider,
 } from '@modules/user/interfaces/user.interface';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserUtil } from '@modules/user/utils/user.util';
@@ -41,7 +41,7 @@ export class UserRegistrationService {
     /** False when the email already has a user row, or the provider flag is off or its signUpAllowed sub-key is not true. */
     async isSocialSignUpAllowed(
         existing: IUser | null,
-        loginWith: IUserSocialLoginProvider
+        loginWith: EnumUserSocialProvider
     ): Promise<boolean> {
         const signUpAllowed = await this.featureFlagService.isMetadataAllowed(
             UserSocialLoginContract[loginWith].featureFlagKey,
@@ -112,7 +112,7 @@ export class UserRegistrationService {
 
     buildSocialCreate(
         email: string,
-        loginWith: IUserSocialLoginProvider,
+        loginWith: EnumUserSocialProvider,
         {
             from,
             username,

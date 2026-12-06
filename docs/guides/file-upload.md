@@ -26,7 +26,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
 ## Prerequisites
 
 - The feature module exists ([Module Guide][ref-doc-guide-module]).
-- For a presigned upload or a stored object, S3 is configured: `AWS_S3_*` keys and a bucket ([Dependencies][ref-doc-dependencies-optional]). An unset adapter makes the flow answer 501.
+- For a presigned upload or a stored object, the S3 keys and both buckets hold the values of a real AWS account: the application boots with any value, and an upload fails until the keys are real ([Dependencies][ref-doc-dependencies-aws]).
 - The uploadable extension is in `EnumFileExtension` (`src/common/file/enums/file.enum.ts`), the union of the per-kind enums such as `EnumFileExtensionImage` and `EnumFileExtensionDocument`. A new extension adds its member to the per-kind enum and its row to `FileExtensionContract` (`src/common/file/contracts/file.extension.contract.ts`), where the row lists the signatures `file-type` reports for it, or `[]` for a text type.
 
 ## Steps
@@ -61,7 +61,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
     ```
 
 3. Pass the `IFile` to the use case whole. Validate nothing else in the controller and never read `file.buffer` there.
-4. Store the file in a service. Build the key with `FileService.createRandomFilename({ path, extension, randomLength })`, where `extension` is the validated extension of `file.originalname` (`FileService.extractExtensionFromFilename`) and `randomLength` is optional and defaults to 10. Call `AwsS3Service.putItem({ key, size, file }, { access })`, where `file` is the buffer (`file.buffer`) and `size` is `file.size`, and pass an explicit `EnumAwsS3Accessibility` as `access`. With `forceUpdate` unset or `false` in the options, the call refuses a key that already holds an object. Throw `AwsS3NotConfiguredException` when the call returns `null`. When `access` is in doubt, use `private`.
+4. Store the file in a service. Build the key with `FileService.createRandomFilename({ path, extension, randomLength })`, where `extension` is the validated extension of `file.originalname` (`FileService.extractExtensionFromFilename`) and `randomLength` is optional and defaults to 10. Call `AwsS3Service.putItem({ key, size, file }, { access })`, where `file` is the buffer (`file.buffer`) and `size` is `file.size`, and pass an explicit `EnumAwsS3Accessibility` as `access`. With `forceUpdate` unset or `false` in the options, the call refuses a key that already holds an object. The call returns the `IAwsS3` of the stored object. When `access` is in doubt, use `private`.
 5. When the upload replaces an object, add the delete row in the same transaction as the write that stores the new key ([Queue Guide][ref-doc-guide-queue]).
 
 ### Add a CSV import
@@ -93,7 +93,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
 
 ### Add a presigned upload
 
-1. Add a route that returns a presign. The service refuses a size above the module's limit, builds a random key under a path the user owns, and calls `AwsS3Service.presignPutItem({ key, size }, { forceUpdate, access })`. With `forceUpdate` unset or `false`, the call refuses a key that already holds an object, and `true` allows an overwrite. It throws `AwsS3NotConfiguredException` when the result is `null` (`UserProfileService.generatePhotoProfilePresign`).
+1. Add a route that returns a presign. The service refuses a size above the module's limit, builds a random key under a path the user owns, and calls `AwsS3Service.presignPutItem({ key, size }, { forceUpdate, access })`. With `forceUpdate` unset or `false`, the call refuses a key that already holds an object, and `true` allows an overwrite. (`UserProfileService.generatePhotoProfilePresign`).
 2. Return the `IAwsS3Presign` the call gives. The client PUTs to `presignUrl` with exactly the returned `mime` as its content type.
 3. Add a route that confirms the key. Both presign routes bind a request schema with `@Body({ schema })` and use no file decorator or pipe. The confirm body holds the key and no size. The service verifies, before any write:
     1. The key sits under the owner's path (a private check inside `UserProfileService.checkPhotoProfile`), or it throws the module's own 400 (`UserPhotoKeyInvalidException`).
@@ -123,7 +123,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
 
 [ref-doc-concept-file-upload]: ../concepts/file-upload.md
 [ref-doc-reference-file-upload]: ../reference/file-upload.md
-[ref-doc-dependencies-optional]: ../concepts/dependencies.md#optional-adapters
+[ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-aws-s3-and-ses
 [ref-doc-guide-schema]: schema.md
 [ref-doc-guide-queue]: queue.md
 [ref-doc-guide-module]: module.md

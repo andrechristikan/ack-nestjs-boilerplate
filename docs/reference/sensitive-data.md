@@ -57,12 +57,12 @@ Data:
 | TOTP pending secret | `MfaTotp.pendingSecret` | sealed the same way |
 | Backup code | `Mfa.backupCodes` | argon2id hash of each code |
 | Access and refresh token | none | not stored |
-| GitHub authorization code, PKCE code verifier, and GitHub access token | `code` and `codeVerifier` of the GitHub login body; the access token exists in memory during verification | not stored |
 | Session `jti` | `Session.jtiDigest`, and `jtiDigest` in the session login cache entry | SHA-256 digest |
 | Email verification link token and one-time code | `Verification.token` | SHA-256 digest |
 | Password reset token | `ForgotPassword.token` | SHA-256 digest |
 | Workspace invite token | `WorkspaceInvite.token` | SHA-256 digest |
 | Social sign-in nonce | `AuthSocialNonce.nonceHash` | SHA-256 digest |
+| Social provider token | `UserSocial.encryptedToken`, and `encryptedToken` in the `revokeSocialToken` payload | sealed under `APP_ENCRYPTION_SECRET`, purpose `user.social.token`, context the user id |
 | MFA challenge token | `MfaChallenge.tokenHash` | SHA-256 digest |
 | API key secret | `ApiKey.hash`, the digest of `<key>:<secret>`, also in the API key cache entry | SHA-256 digest; `ApiKey.key` is stored plain |
 | Encryption roots and JWT private keys | `APP_ENCRYPTION_SECRET`, `MFA_TOTP_ENCRYPTION_SECRET`, `AUTH_JWT_ACCESS_TOKEN_PRIVATE_KEY`, `AUTH_JWT_REFRESH_TOKEN_PRIVATE_KEY` | environment variables and Vault; no row holds them |
@@ -82,7 +82,7 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
     - A raw nonce or backup code is in no payload, and the raw refresh token lives in the request context of the refresh route only.
 - In logs:
     - A credential is never written to a log line or an error message, and a Sentry event is scrubbed with the same key list.
-    - The redacted keys cover the password, token, secret, nonce, one-time code, GitHub authorization code and code verifier, backup code, challenge token, invite token, access and refresh token, private key, and API key names ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
+    - The redacted keys cover the password, token, secret, nonce, authorization code, PKCE code verifier, one-time code, backup code, challenge token, invite token, access and refresh token, private key, and API key names ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
     - The names of a digest field (`jtiDigest`, `tokenHash`, `nonceHash`, `hash`) are not on the list.
 - In responses:
     - A credential is returned only in the response that issues it, and no response returns a stored digest or hash.
@@ -106,6 +106,7 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
     - An `ApiKey` row stays after an admin deletes it: the delete is a soft delete, and the row keeps `key` and `hash`.
     - The sealed values in `Notification.metadata` have no purge.
     - The `outbox` queue's daily `scrubExpired` job (`outbox.scrubExpiredCron`) empties `Outbox.data` and `lastError` of a `completed` or `failed` row `outbox.retentionInMs` after its last update and sets `scrubbedAt`. The row stays.
+    - A failed row's `lastError`, and the `Job failed` job-log line, hold the error's identifier chain only: each `cause` level's `name` with its `statusCode` or its own `code`, joined by `>`, such as `AppUnknownException 50000 > MessageRejected`. They hold no message, so no recipient address or provider text reaches the column. A row the sweep reconciles holds BullMQ's `failedReason`.
 - Integrity:
     - A sealed value carries the AES-256-GCM authentication tag and binds its context. A value sealed for another id fails to open with `HelperDecryptFailedException`, and the job that reads it stops without a retry.
     - An undecryptable TOTP secret answers `MfaTotpSecretUnavailableException`.
@@ -146,7 +147,7 @@ Data:
     - When `logger.accessLogEnabled` is on ([logger][ref-doc-reference-configuration-logger]), the access log records the client IP and the user agent: `req.ip` (the forwarded address under `trust proxy`, else the socket address) and the `User-Agent` header, as received, with `userId` in the record.
     - Who reads the logs and how long they are kept belong to the log sink ([Observability][ref-doc-production-observability]).
     - Redaction matches a whole key name, case-insensitive. The redacted keys cover `location`, `gps`, `coordinates`, `latitude`, and `longitude`. A field named `email`, `ipAddress`, or `notificationToken` is not redacted, so its value reaches a log line, and the `extra` and `contexts` of a Sentry event, as it is ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
-    - `sendDefaultPii` is off in Sentry, so Sentry attaches neither the user nor the client IP itself, and no code sets a Sentry user.
+    - `dataCollection` sets `userInfo` and `cookies` to `false` in Sentry, so Sentry attaches neither the user nor the client IP itself. The span header attributes the SDK copies from the request redact the client-IP headers (`x-forwarded-for`, `x-real-ip`, and the others in `LoggerSentryClientIpHeaders`), so the client IP stays out of spans too. The JWT access and refresh guards set the Sentry user to its id alone (`{ id }`); a public route, an API-key route, and a job set none ([Sentry][ref-doc-concept-sentry-user]).
 - In responses:
     - An email address and a mobile number are censored in every response body outside the `/admin` scope with `HelperStringService.censorEmail` and `censorMobileNumber`: the profile and the mobile number routes. The admin user routes answer them whole. A membership is the exception for an email: a workspace `owner` or `admin` reads it whole on the workspace member list and the invite routes, and a project `admin` or a workspace `owner` or `admin` reads it whole on the project member list. The member lists censor it for every other caller.
     - The access token returned at sign-in and refresh carries no email and the `username` whole, because its payload is signed and not encrypted ([Encoded-only data](#encoded-only-data)).
@@ -156,7 +157,7 @@ Data:
     - The request log of an activity entry is whole for the entry's actor and for an admin. The shared activity-log scope answers `null` for another actor's entry ([Activity log entry][ref-doc-reference-field-access-activity-log]).
     - A push token is in no response: `DeviceOwnershipResponseSchema` carries `notificationProvider` and no token, and the device carries no fingerprint.
 - Retention:
-    - Self-deletion rewrites `email` and `username` to `deleted.<id>`. It clears `password` and the password fields, `name`, `gender`, `photo`, `lastIpAddress`, and the last-login fields, and deletes the user's `PasswordHistory` rows. It soft-deletes the mobile numbers, rewriting each `number` to `deleted-{id}`, deletes the social links, and revokes every session and device ownership ([Self-deletion and purge][ref-doc-concept-user-deletion]).
+    - Self-deletion rewrites `email` and `username` to `deleted.<id>`. It clears `password` and the password fields, `name`, `gender`, `photo`, `lastIpAddress`, and the last-login fields, and deletes the user's `PasswordHistory` rows. It soft-deletes the mobile numbers, rewriting each `number` to `deleted-{id}`, deletes the social links, queues a revoke of each stored provider token at its provider, and revokes every session and device ownership ([Self-deletion and purge][ref-doc-concept-user-deletion]).
     - The `activityLog` queue's daily `purgeExpired` job (`activityLog.purgeExpiredCron`) deletes `ActivityLog` rows `activityLog.retentionInMs` after `createdAt`, and the request log goes with them ([activityLog][ref-doc-reference-configuration-activity-log]).
     - A push token is cleared (`notificationToken` and `notificationProvider` set to `null`) when its ownership is revoked by a device removal or self-deletion, by a failed send's token cleanup, and by the daily `cleanupStaleTokens` job (`notification.push.cleanupStaleTokensCron`) on an ownership idle longer than `notification.push.staleTokenThresholdInMs` ([notification][ref-doc-reference-configuration-notification]). The `DeviceOwnership` row has no purge.
     - The export CSV is deleted by the bucket lifecycle rule that the `awsS3Config` seed sets through `AwsS3Service.settingBucketExpiredObjectLifecycle`: it deletes every object under `aws.s3.temporaryPath` after `aws.s3.temporaryExpiresInDays`, and the export lives there ([aws][ref-doc-reference-configuration-aws]).
@@ -194,6 +195,7 @@ TLS on client traffic and on the dependency connections is a deployment setting:
 [ref-doc-concept-security-cryptography]: ../concepts/security.md#cryptography-used
 [ref-doc-reference-logging-redacted-keys]: logging.md#redacted-keys
 [ref-doc-concept-sentry-scrubbing]: ../concepts/sentry.md#scrubbing
+[ref-doc-concept-sentry-user]: ../concepts/sentry.md#sentry-user
 [ref-doc-reference-configuration]: configuration.md
 [ref-doc-reference-configuration-session]: configuration.md#session
 [ref-doc-reference-configuration-activity-log]: configuration.md#activitylog

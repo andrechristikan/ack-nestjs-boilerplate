@@ -55,8 +55,9 @@ export class MfaResetByAdminUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<void>> {
         this.userService.assertNotSelf(userId, authContext.userId);
 
-        const [target] = await Promise.all([
+        const [target, tokens] = await Promise.all([
             this.userService.getOneWithRole(userId),
+            this.deviceService.getNotificationTokens(userId),
             this.mfaService.assertHasFactor(userId),
         ]);
         this.roleService.assertActorOutranks(
@@ -65,7 +66,6 @@ export class MfaResetByAdminUseCase implements IAppUseCase<
         );
         this.userService.assertUnblocked(target);
 
-        const tokens = await this.deviceService.getNotificationTokens(userId);
         const snapshot = this.notificationUtil.sealSnapshot(target, tokens);
 
         const now = this.helperDateService.now();

@@ -44,6 +44,7 @@ export enum EnumNotificationKind {
     forgotPassword = 'forgotPassword',
     resetPassword = 'resetPassword',
     resetMfaByAdmin = 'resetMfaByAdmin',
+    changeMfa = 'changeMfa',
     loginLocked = 'loginLocked',
     newDeviceLogin = 'newDeviceLogin',
     publishTermPolicy = 'publishTermPolicy',
@@ -66,6 +67,15 @@ export enum EnumNotificationProcessResultStatus {
 export enum EnumNotificationLoginLockedMethod {
     password = 'password',
     mfa = 'mfa',
+}
+
+/** @public */
+export enum EnumNotificationChangeMfaAction {
+    totpEnabled = 'totpEnabled',
+    totpDisabled = 'totpDisabled',
+    passkeyRegistered = 'passkeyRegistered',
+    passkeyDeleted = 'passkeyDeleted',
+    backupCodesRegenerated = 'backupCodesRegenerated',
 }
 
 /** @public */

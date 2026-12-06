@@ -12,9 +12,6 @@ export const NotificationRefSelect = {
 } satisfies Prisma.NotificationSelect;
 
 /** @public */
-export const NotificationTemplateLabelWordRegex = /[A-Z]/g;
-
-/** @public */
 export const NotificationProcessResultStatusColor: INotificationProcessResultStatusColor =
     {
         [EnumNotificationProcessResultStatus.success]: '#2e7d32',

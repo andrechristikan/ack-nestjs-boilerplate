@@ -63,8 +63,6 @@ export class WorkspaceCreateInviteUseCase implements IAppUseCase<
             expiryDuration,
         }: WorkspaceInviteCreateRequestDto
     ): Promise<IResponseReturn<IWorkspaceInviteList>> {
-        this.workspaceInviteService.assertEmailDeliverable();
-
         const create: IWorkspaceInviteCreate = {
             email,
             workspaceRole,
@@ -91,6 +89,7 @@ export class WorkspaceCreateInviteUseCase implements IAppUseCase<
         ]);
         this.workspaceInviteService.assertCreatable(create, project);
         if (existingUser) {
+            // Sequential by design: a write after its checks
             await this.workspaceInviteService.assertInviteeNotMember(
                 workspaceContext.workspace.id,
                 existingUser.id

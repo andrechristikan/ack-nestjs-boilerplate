@@ -6,11 +6,11 @@ import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import { HelperArrayService } from '@common/helper/services/helper.array.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import {
-    RequestCustomLangHeaderName,
     RequestCustomLanguageListSeparatorRegex,
     RequestCustomLanguageSubtagSeparatorRegex,
     RequestLanguageStoreKey,
 } from '@common/request/constants/request.constant';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 @Injectable()
 export class RequestCustomLanguageMiddleware implements NestMiddleware {
@@ -53,7 +53,7 @@ export class RequestCustomLanguageMiddleware implements NestMiddleware {
         let customLang: string = this.defaultLanguage;
 
         const reqLanguages: string = req.headers[
-            RequestCustomLangHeaderName
+            EnumRequestHeader.customLang
         ] as string;
         if (reqLanguages) {
             const normalized = this.normalizeLanguage(reqLanguages);
@@ -65,7 +65,7 @@ export class RequestCustomLanguageMiddleware implements NestMiddleware {
         }
 
         this.requestStoreService.set(RequestLanguageStoreKey, customLang);
-        req.headers[RequestCustomLangHeaderName] = customLang;
+        req.headers[EnumRequestHeader.customLang] = customLang;
 
         next();
     }

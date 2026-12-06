@@ -5,6 +5,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { AuthJwtAccessGuard } from '@modules/auth/guards/jwt/auth.jwt.access.guard';
 import { AuthService } from '@modules/auth/services/auth.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
+import { SentryService } from '@common/sentry/services/sentry.service';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
 import { AuthJwtAccessContextStoreKey } from '@modules/auth/constants/auth.constant';
 import { AuthJwtAccessTokenInvalidException } from '@modules/auth/exceptions/auth.jwt-access-token-invalid.exception';
@@ -22,6 +23,7 @@ describe('AuthJwtAccessGuard', () => {
     const authService: MockProxy<AuthService> = mock<AuthService>();
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
+    const sentryService: MockProxy<SentryService> = mock<SentryService>();
     let guard: AuthJwtAccessGuard;
 
     const payload: IAuthJwtAccessTokenPayload = {
@@ -51,6 +53,7 @@ describe('AuthJwtAccessGuard', () => {
                     provide: RequestStoreService,
                     useValue: requestStoreService,
                 },
+                { provide: SentryService, useValue: sentryService },
             ],
         }).compile();
         guard = module.get(AuthJwtAccessGuard);
@@ -78,6 +81,14 @@ describe('AuthJwtAccessGuard', () => {
                 RequestActorStoreKey,
                 'user-1'
             );
+        });
+
+        it('sets the Sentry user to the actor id', () => {
+            authService.validateJwtAccessGuard.mockReturnValue(payload);
+
+            guard.handleRequest(null, payload, undefined);
+
+            expect(sentryService.setUser).toHaveBeenCalledWith('user-1');
         });
 
         it('hands the service null for the false user Passport reports on a failed authentication', () => {
@@ -123,6 +134,7 @@ describe('AuthJwtAccessGuard', () => {
                 statusCode: EnumAuthStatusCodeError.jwtAccessTokenInvalid,
             });
             expect(requestStoreService.set).not.toHaveBeenCalled();
+            expect(sentryService.setUser).not.toHaveBeenCalled();
         });
     });
 });

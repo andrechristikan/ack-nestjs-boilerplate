@@ -14,7 +14,7 @@ This page lists the facts of the log output, for a developer who reads a log rec
 - [Output targets](#output-targets)
 - [Log record fields](#log-record-fields)
 - [Request and response fields](#request-and-response-fields)
-- [Masked route segments](#masked-route-segments)
+- [URL redaction](#url-redaction)
 - [Redacted keys](#redacted-keys)
 - [Redaction limits](#redaction-limits)
 - [Access-log exclusions](#access-log-exclusions)
@@ -64,9 +64,11 @@ A record is one object with these fields, in this order:
 | `service` | object | `name` (`app.name`), `environment` (`app.env`), and `version` (`app.version`) |
 | `additionalData` | object | The extra data of the call, redacted by `LoggerUtil.redactValue`. Present only when the call passed some |
 | `debug` | object | Outside production: `memory.rss` and `memory.heapUsed` in MB, `uptime` in seconds, `pid`, and `hostname` |
-| `err` | object | A serialized error: `type`, `message`, `code` (the HTTP status of the error), `statusCode`, `stack`, and `cause`. The redacted keys do not apply to this object, except to a `cause` that is not an `Error` |
+| `err` | object | A serialized error: `type` (the class name), `message`, `httpStatus` (the HTTP status), `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), `stack`, and `cause`, each level leaving out a field the error does not carry. The redacted keys do not apply to this object, except to a `cause` that is not an `Error` |
 | `res` | object | The response, on the access-log line |
 | `req` | object | The request, on the access-log line |
+| `route` | string | The matched route template, or the unmatched path, on the access-log line ([URL redaction](#url-redaction)) |
+| `url` | string | The request URL after redaction, on the access-log line |
 
 ## Request and response fields
 
@@ -75,13 +77,10 @@ A record is one object with these fields, in this order:
 | Field | Holds |
 | --- | --- |
 | `method` | The HTTP method |
-| `route` | The route template, or the URL with each dynamic segment replaced by `[REDACTED]` ([Masked route segments](#masked-route-segments)) |
 | `userAgent` | The `user-agent` header |
 | `contentType` | The `content-type` header |
-| `referer` | The `referer` header reduced to its origin and its path with the dynamic segments replaced by `[REDACTED]`, or `null`. The key `referer` redacts the `referer` header inside `headers` and `query`, and this top-level field keeps the replaced URL |
+| `referer` | The `referer` header as a URL with its sensitive query values replaced by `[REDACTED]` and its fragment dropped, or `null` ([URL redaction](#url-redaction)). The key `referer` redacts the `referer` header inside `headers`, and this top-level field keeps the redacted URL |
 | `ip` | `request.ip`, the socket address, or `unknown` |
-| `query` | The query, redacted |
-| `params` | Each route param name with the value `[REDACTED]` |
 | `headers` | The headers, redacted |
 
 `res`, on the access-log line:
@@ -93,18 +92,43 @@ A record is one object with these fields, in this order:
 | `responseTime` | The `X-Response-Time` header, in milliseconds with the `ms` suffix |
 | `headers` | The response headers, redacted |
 
-## Masked route segments
+## URL redaction
 
-`LoggerUrlUtil.maskUrl` keeps the static segments of a path, replaces every other segment with `[REDACTED]`, and drops the query string and the fragment. `LoggerUrlStaticSegmentRegex` decides:
+`LoggerUrlUtil.redactUrl(url, template)` redacts a URL by the route template of the request. The access-log line, the Sentry scrubbers, and the `referer` field share it. The query and fragment rows apply with or without a template.
 
-| Segment | Result |
+| Part | Result |
 | --- | --- |
-| `:name`, a route placeholder of letters | kept |
-| `v` and digits, such as `v1` | kept |
-| lower-case letters and dashes, optionally after leading digits, such as `users`, `sign-up`, `2fa` | kept |
-| digits only, such as `123` | replaced |
-| any segment with an upper-case letter, `_`, `.`, or another character | replaced |
-| an empty segment | kept |
+| Path segment whose template segment is `:name` with `name` in `LoggerSensitiveFields` (case-insensitive) | `[REDACTED]` |
+| Any other path segment | kept |
+| Path with no template (`null`), or with a segment count that differs from the template | every segment kept |
+| Query pair with an `=` whose key has a sensitive segment, such as `user[password]` | the key kept, the value `[REDACTED]` |
+| Any other query pair, including a pair with no `=` | kept, in order |
+| Fragment | dropped |
+| Origin of an absolute URL (`scheme://host`) | kept |
+
+The segment counts of the path and the template are compared after one trailing slash is removed from each, and the slash is put back on the output. A query key is URL-decoded, then split at `[`, `]`, and `.`, and each segment is compared case-insensitively, so `user%5Bpassword%5D` matches.
+
+The template is the route Express matched, `request.baseUrl` plus `request.route.path`. A request that matched no route, or only Nest's wildcard not-found handler (a route path holding `*`), has no template.
+
+`LoggerUrlUtil.redactQuery(query)` applies the query rule to a query string alone, and `extractPath(url)` returns the URL up to its first `?` or `#`.
+
+The access-log line of a request carries two top-level fields, written once the response finishes so the router has matched:
+
+| Field | Holds |
+| --- | --- |
+| `route` | The matched route template, or the unmatched path (the original URL without query or fragment, unredacted) |
+| `url` | `redactUrl` of the original URL with the template |
+
+The `req` object holds neither field, and no `query` or `params`.
+
+In Sentry each item takes its template from its own data: `http.route` in span attributes, in `contexts.trace.data`, or in breadcrumb data, and the method-prefixed `transaction` name of an event (`GET /api/...`, read when the target starts with `/`, `http://`, or `https://`) for `request.url`. A URL with no template keeps every segment. These cases have none:
+
+- most breadcrumbs and every outgoing call
+- a `referer` header
+- an unmatched path
+- an event with no `transaction`, or one that is not a `METHOD /path` name
+
+The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`, `from`, `url.full`, `url.path`, `http.url`, `http.target`, and `http.request.header.referer` (`LoggerSentryUrlKeys`). They apply `redactQuery` to `url.query`, `http.query`, and `request.query_string`, and delete `url.fragment` and `http.fragment`. A header attribute (`http.request.header.<name>` and the other `LoggerSentryHeaderKeyPrefixes`) is redacted when its header name is in `LoggerSensitiveFields` or in `LoggerSentryClientIpHeaders`: `x-client-ip`, `x-forwarded-for`, `fly-client-ip`, `cf-connecting-ip`, `fastly-client-ip`, `true-client-ip`, `x-real-ip`, `x-cluster-client-ip`, `x-forwarded`, `forwarded-for`, `forwarded`, and `x-vercel-forwarded-for`. The client-IP list is not part of `LoggerSensitiveFields`, so the access log keeps the client IP. A transaction or span name is redacted with no template, so its path stays as written ([Sentry][ref-doc-concept-sentry-scrubbing]).
 
 ## Redacted keys
 
@@ -121,7 +145,7 @@ Pino's `redact` option takes each key under these container paths. A key with a 
 | `request` | `request.body`, `request.headers`, `request.query`, `request.params` |
 | `response` | `response.body`, `response.headers` |
 
-The record has `req` and `res` and no body, so the `body`, `request`, and `response` paths match no field of the tables above.
+The record has `req` and `res`, with no body, query, or params, so the `body`, `query`, `params`, `request`, and `response` paths match no field of the tables above.
 
 ## Redaction limits
 
@@ -129,8 +153,8 @@ Depth counts from the value handed to `LoggerUtil.redactValue`, which is depth 0
 
 | Limit | Value | Applies to |
 | --- | --- | --- |
-| `LoggerRedactMaxDepth` | 5 | `LoggerUtil.redactValue`: an object at depth 5 is replaced whole with `[REDACTED]` |
-| `LoggerRedactMaxArrayLength` | 10 | `LoggerUtil.redactValue`: an array is cut after 10 items, and one final item `{ truncated: '...[TRUNCATED] - total length <n>' }` holds the total length |
+| `logger.redactMaxDepth` | 5 | `LoggerUtil.redactValue`: an object at depth 5 is replaced whole with `[REDACTED]` |
+| `logger.redactMaxArrayLength` | 10 | `LoggerUtil.redactValue`: an array is cut after 10 items, and one final item `{ truncated: '...[TRUNCATED] - total length <n>' }` holds the total length |
 | `LoggerSentryRedactMaxDepth` | 10 | The Sentry scrub of events, contexts, and bodies |
 | Buffer | `{ buffer: '[BUFFER]' }` | `LoggerUtil.redactValue` |
 | Error cause depth | 5 | `LoggerUtil.serializeError`, counted by its own counter from the error: a cause past depth 5 is left out of `cause` |
@@ -161,5 +185,6 @@ The list follows the global prefix (`app.globalPrefix`, `/api`) and the Swagger 
 
 [ref-doc-concept-logging]: ../concepts/logging.md
 [ref-doc-concept-sentry]: ../concepts/sentry.md
+[ref-doc-concept-sentry-scrubbing]: ../concepts/sentry.md#scrubbing
 [ref-doc-reference-middleware]: middleware.md
 [ref-doc-reference-configuration-logger]: configuration.md#logger

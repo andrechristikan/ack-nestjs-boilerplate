@@ -1,4 +1,5 @@
 import { CacheService } from '@common/cache/services/cache.service';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { DatabaseService } from '@common/database/services/database.service';
 import { HelperArrayService } from '@common/helper/services/helper.array.service';
@@ -83,6 +84,10 @@ export class MigrationCommonPasswordSeed
                 );
             }
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Seeding common passwords failed'
@@ -102,6 +107,10 @@ export class MigrationCommonPasswordSeed
                 where: {},
             });
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Removing common passwords failed'

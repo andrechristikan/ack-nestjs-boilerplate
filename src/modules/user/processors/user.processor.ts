@@ -4,11 +4,13 @@ import type {
     IUserDeleteSelfPayload,
     IUserExportByAdminPayload,
     IUserImportByAdminEncryptedPayload,
+    IUserRevokeSocialTokenEncryptedPayload,
 } from '@modules/user/interfaces/user.interface';
 import { UserProcessDeletePhotoUseCase } from '@modules/user/use-cases/user.process-delete-photo.use-case';
 import { UserProcessDeleteSelfUseCase } from '@modules/user/use-cases/user.process-delete-self.use-case';
 import { UserProcessExportByAdminUseCase } from '@modules/user/use-cases/user.process-export-by-admin.use-case';
 import { UserProcessImportByAdminUseCase } from '@modules/user/use-cases/user.process-import-by-admin.use-case';
+import { UserProcessRevokeSocialTokenUseCase } from '@modules/user/use-cases/user.process-revoke-social-token.use-case';
 import { Job } from 'bullmq';
 import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
@@ -21,7 +23,8 @@ export class UserProcessor extends QueueProcessorBase {
         private readonly userProcessDeletePhotoUseCase: UserProcessDeletePhotoUseCase,
         private readonly userProcessImportByAdminUseCase: UserProcessImportByAdminUseCase,
         private readonly userProcessExportByAdminUseCase: UserProcessExportByAdminUseCase,
-        private readonly userProcessDeleteSelfUseCase: UserProcessDeleteSelfUseCase
+        private readonly userProcessDeleteSelfUseCase: UserProcessDeleteSelfUseCase,
+        private readonly userProcessRevokeSocialTokenUseCase: UserProcessRevokeSocialTokenUseCase
     ) {
         super();
     }
@@ -59,6 +62,10 @@ export class UserProcessor extends QueueProcessorBase {
             case EnumUserProcess.deleteSelf:
                 return await this.userProcessDeleteSelfUseCase.execute(
                     data as IUserDeleteSelfPayload
+                );
+            case EnumUserProcess.revokeSocialToken:
+                return await this.userProcessRevokeSocialTokenUseCase.execute(
+                    data as IUserRevokeSocialTokenEncryptedPayload
                 );
             default:
                 this.throwUnknownProcess(

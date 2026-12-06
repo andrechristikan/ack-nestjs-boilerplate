@@ -62,7 +62,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 | `TermPolicyUserAcceptance` | `TermPolicyUserAcceptances` | A user's acceptance of one policy version |
 | `User` | `Users` | User accounts |
 | `UserMobileNumber` | `UserMobileNumbers` | A user's mobile numbers and their verification state; a deleted number is rewritten to `deleted-{id}` |
-| `UserSocial` | `UserSocials` | The social provider and subject linked to a user |
+| `UserSocial` | `UserSocials` | The social provider and subject linked to a user, with the sealed provider token and the client id it was issued to |
 | `Verification` | `Verifications` | Email, mobile number, and reauthentication verification tokens |
 | `Workspace` | `Workspaces` | Workspaces |
 | `WorkspaceInvite` | `WorkspaceInvites` | Workspace invitations |
@@ -161,15 +161,15 @@ The device a passkey or login challenge was issued for. Used by `MfaChallenge.de
 | --- | --- | --- |
 | `apiKey` | two keys | none |
 | `country` | one country | one country |
-| `featureFlag` | nine flags | nine flags |
+| `featureFlag` | eight flags | eight flags |
 | `role` | three roles | three roles |
 | `policy` | the admin role's policies | the admin role's policies |
 | `termPolicy` | four term policies | four term policies |
 | `user` | three users with a published password | three users with a random password |
 | `workspace` | one personal workspace per user | one personal workspace per user |
 | `commonPassword` | the common-password list | the common-password list |
-| `awsS3Config` | S3 bucket policies when S3 is configured, no database row | the same |
-| `templateEmailNotification` | SES email templates when SES is configured, no database row | the same |
+| `awsS3Config` | S3 bucket policies, no database row | the same |
+| `templateEmailNotification` | SES email templates, no database row | the same |
 
 `pnpm migration:seed` runs the first nine seeds in the order `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, `user`, `workspace`, `commonPassword`. `awsS3Config` and `templateEmailNotification` run by their own command ([Seed Guide][ref-doc-guide-seed]).
 
@@ -195,7 +195,6 @@ Every flag is enabled with a rollout of 100 in every environment.
 | Key | Description | Metadata |
 | --- | --- | --- |
 | `loginWithGoogle` | `Enable login with Google` | `signUpAllowed`: `true` |
-| `loginWithApple` | `Enable login with Apple` | `signUpAllowed`: `true` |
 | `loginWithGithub` | `Enable login with GitHub` | `signUpAllowed`: `true` |
 | `loginWithCredential` | `Enable login with Credential` | `passwordMaxAttempts`: `5`, `passwordLockDurationInMinutes`: `15` |
 | `loginWithPasskey` | `Enable login with passkey` | none |
@@ -235,7 +234,7 @@ The `policy` seed writes one row per `EnumPolicySubject` for the `admin` role, e
 
 - Each missing row is created with a `publishedAt` stamp and one `en` entry in `contents`.
 - The bodies are Handlebars templates in `src/modules/term-policy/templates/`, one per type: `term-policy.term.en.hbs`, `term-policy.privacy.en.hbs`, `term-policy.cookies.en.hbs`, and `term-policy.marketing.en.hbs`.
-- With S3 configured the seed uploads each body to the private bucket, copies it to the public path, and stores the item. Without S3 it logs a warning, stores the mapped presign data, and uploads nothing.
+- The seed uploads each body to the private bucket, copies it to the public path, and stores the item. It fails while the S3 keys are not those of a real AWS account.
 - The seed has no prerequisite. It fails when a required type (`termsOfService`, `privacy`) is not published afterward.
 
 ### user
@@ -281,8 +280,9 @@ The data file holds the first 3000 entries of the National Cyber Security Centre
 
 The seed sets the policies of the public and the private bucket and writes no database row.
 
-- `AwsS3Service` applies the bucket policies of the public and the private bucket and the public bucket's ACL setting.
-- Missing dependency: the seed logs a warning and skips when S3 is not configured or `AWS_S3_IAM_PRINCIPAL_ARN` is unset.
+- `AwsS3Service` sets block public access, disabled ACLs, the bucket policy, CORS, and the lifecycle rule on each bucket.
+- The public bucket's policy holds `PublicRead` and `DenyInsecureTransport`, and the private bucket's holds `DenyInsecureTransport` alone.
+- The seed has no skip condition. It runs on an S3 setup key pair passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys].
 - Its `remove()` removes nothing.
 
 ### templateEmailNotification
@@ -290,8 +290,9 @@ The seed sets the policies of the public and the private bucket and writes no da
 The seed upserts the SES email template of each notification kind and writes no database row.
 
 - The seed updates every template and creates the ones SES lacks, so a changed template syncs with `--type seed` alone.
-- Missing dependency: the seed logs a warning and skips when SES is not configured.
-- Its `remove()` deletes the SES template of each notification kind.
+- The seed sends the requests of all 21 kinds in turn, `aws.ses.templateIntervalInMs` apart, under the SES limit of one template request per second.
+- The seed always runs against SES and fails while the SES keys are not those of a real AWS account.
+- Its `remove()` deletes the SES template of each notification kind, the requests in turn.
 
 ## Rows removed by `remove`
 
@@ -315,5 +316,6 @@ The seed upserts the SES email template of each notification kind and writes no 
 
 [ref-doc-concept-database]: ../concepts/database.md
 [ref-doc-guide-seed]: ../guides/seed.md
+[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-reference-commands]: commands.md#database-and-seeds
 [ref-doc-reference-configuration-database]: configuration.md#database

@@ -1,4 +1,4 @@
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import {
     RequestContext,
@@ -32,8 +32,6 @@ import { MfaTotpDisableRequestSchema } from '@modules/mfa/dtos/request/mfa.totp-
 import type { MfaTotpDisableRequestDto } from '@modules/mfa/dtos/request/mfa.totp-disable.request.dto';
 import { MfaTotpEnableRequestSchema } from '@modules/mfa/dtos/request/mfa.totp-enable.request.dto';
 import type { MfaTotpEnableRequestDto } from '@modules/mfa/dtos/request/mfa.totp-enable.request.dto';
-import { MfaTotpSetupRequestSchema } from '@modules/mfa/dtos/request/mfa.totp-setup.request.dto';
-import type { MfaTotpSetupRequestDto } from '@modules/mfa/dtos/request/mfa.totp-setup.request.dto';
 import { MfaBackupCodesResponseSchema } from '@modules/mfa/dtos/response/mfa.backup-codes.response.dto';
 import type { MfaBackupCodesResponseDto } from '@modules/mfa/dtos/response/mfa.backup-codes.response.dto';
 import { MfaPasskeyReauthenticationGenerateResponseSchema } from '@modules/mfa/dtos/response/mfa.passkey-reauthentication-generate.response.dto';
@@ -109,8 +107,7 @@ export class MfaSharedController {
     }
 
     @Doc({
-        summary:
-            'start authenticator app setup with the current proof and receive the secret',
+        summary: 'start authenticator app setup and receive the secret',
     })
     @Response('mfa.totp.setup', { schema: MfaTotpSetupResponseSchema })
     @TermPolicyAcceptanceProtected()
@@ -128,16 +125,13 @@ export class MfaSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @UserContext() userContext: IUserContext,
-        @Body({ schema: MfaTotpSetupRequestSchema })
-        body: MfaTotpSetupRequestDto
+        @UserContext() userContext: IUserContext
     ): Promise<IResponseReturn<IMfaTotpSetup>> {
         return this.mfaSetupTotpUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,
-            userContext,
-            body
+            userContext
         );
     }
 
@@ -337,7 +331,7 @@ export class MfaSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('passkeyId', { schema: RequestMongoIdSchema })
+        @Param('passkeyId', { schema: DatabaseMongoIdSchema })
         passkeyId: string,
         @Body({ schema: MfaPasskeyUpdateRequestSchema })
         body: MfaPasskeyUpdateRequestDto
@@ -369,7 +363,7 @@ export class MfaSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('passkeyId', { schema: RequestMongoIdSchema })
+        @Param('passkeyId', { schema: DatabaseMongoIdSchema })
         passkeyId: string,
         @Body({ schema: MfaPasskeyDeleteRequestSchema })
         body: MfaPasskeyDeleteRequestDto

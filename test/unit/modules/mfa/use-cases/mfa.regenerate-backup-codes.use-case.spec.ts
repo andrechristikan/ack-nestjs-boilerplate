@@ -27,7 +27,16 @@ import { MfaNotEnabledException } from '@modules/mfa/exceptions/mfa.not-enabled.
 import type { IMfaReauthenticationResult } from '@modules/mfa/interfaces/mfa.interface';
 import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { MfaService } from '@modules/mfa/services/mfa.service';
+import { MessageService } from '@common/message/services/message.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+    EnumNotificationProcess,
+    EnumNotificationQueue,
+} from '@modules/notification/enums/notification.enum';
+import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import {
     EnumActivityLogProcess,
@@ -64,6 +73,9 @@ describe('MfaRegenerateBackupCodesUseCase', () => {
         mock<ActivityLogQueue>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const messageService: MockProxy<MessageService> = mock<MessageService>();
 
     let useCase: MfaRegenerateBackupCodesUseCase;
 
@@ -79,6 +91,25 @@ describe('MfaRegenerateBackupCodesUseCase', () => {
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
+        idempotencyKey: null,
+    };
+    const notifyEffect: INotificationNotifyEffect = {
+        queue: EnumNotificationQueue.notification,
+        name: EnumNotificationProcess.notify,
+        data: {
+            kind: EnumNotificationKind.changeMfa,
+            context: {
+                userId: 'user-marten',
+                proceedBy: 'user-marten',
+                action: EnumNotificationChangeMfaAction.backupCodesRegenerated,
+                actionLabel: 'new backup codes were generated',
+                snapshot: null,
+                verificationId: null,
+            },
+            recipient: null,
+            notificationId: null,
+        },
+        priority: EnumQueuePriority.medium,
         idempotencyKey: null,
     };
     const mfaVerified: IMfaReauthenticationResult = {
@@ -106,6 +137,10 @@ describe('MfaRegenerateBackupCodesUseCase', () => {
             null
         );
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        notificationQueue.notify.mockReturnValue(notifyEffect);
+        messageService.setMessage.mockReturnValue(
+            'new backup codes were generated'
+        );
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -120,6 +155,8 @@ describe('MfaRegenerateBackupCodesUseCase', () => {
                 },
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: MessageService, useValue: messageService },
             ],
         }).compile();
         useCase = module.get(MfaRegenerateBackupCodesUseCase);
@@ -261,7 +298,6 @@ describe('MfaRegenerateBackupCodesUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.mfaBackupCodeRegenerate,
                 }),
-                true,
                 factorState
             );
             expect(mfaService.getFactorState).toHaveBeenCalledBefore(
@@ -308,7 +344,23 @@ describe('MfaRegenerateBackupCodesUseCase', () => {
                 null,
                 { action: EnumActivityLogAction.userMfaBackupCodesRegenerated }
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'notification.changeMfaAction.backupCodesRegenerated'
+            );
+            expect(notificationQueue.notify).toHaveBeenCalledWith(
+                EnumNotificationKind.changeMfa,
+                {
+                    userId: 'user-marten',
+                    proceedBy: 'user-marten',
+                    action: EnumNotificationChangeMfaAction.backupCodesRegenerated,
+                    actionLabel: 'new backup codes were generated',
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                entryEffect,
+                notifyEffect,
+            ]);
         });
 
         it('passes a backup code and null for every omitted field', async () => {

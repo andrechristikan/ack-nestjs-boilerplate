@@ -47,7 +47,7 @@ flowchart TB
 ```
 
 - A MongoDB write and a Redis enqueue cannot commit together, so the effect rides the transaction as a row, and the enqueue waits for the commit. A job never runs against a write that is uncommitted or rolled back.
-- A side effect is one of a closed list: a notification, an activity entry, a cache invalidation or session purge, and an S3 object delete. A route can also hand its whole action to a job.
+- A side effect is one of a closed list: a notification, an activity entry, a cache invalidation or session purge, an S3 object delete, and a social provider token revoke. A route can also hand its whole action to a job.
 - Every effect is an `Outbox` row written in the transaction of the write that causes it. After the commit the row is dispatched to its BullMQ queue, and a processor runs it through a use case. When the use case succeeds, the processor base stamps the row `completed`.
 - A flow never leaves part of its own writes to a queued job. What it queues is a side effect, and a job that pages an unbounded collection is one flow in its processor use case.
 - The outbox is the one mechanism for a job a write causes. A scheduler is the one job with no row, because a clock triggers it. Every `apis` instance serves HTTP and runs the workers, so any instance takes any job.
@@ -104,7 +104,7 @@ The module that owns a job owns its queue and its queue class.
 A processor is the entry of a job and holds no logic.
 
 - `@QueueProcessor(Enum<Module>Queue.<member>, options?)` marks the class, which extends `QueueProcessorBase`. Each worker runs one job at a time, and the email and push processors add a limiter that matches their provider's rate.
-- `QueueProcessorBase.process(job)` writes job log lines (never `job.data`), loads the `Outbox` row of a job that carries an `outboxId`, and calls `handle(job, data, outboxId)` with the row's data. A job scheduler tick carries no `outboxId` and passes `job.data` and `null`.
+- `QueueProcessorBase.process(job)` writes job log lines (never `job.data`), loads the `Outbox` row of a job that carries an `outboxId`, and calls `handle(job, data, outboxId)` with the row's data. A job scheduler tick carries no `outboxId` and passes `job.data` and `null`. A failed job stamps its row `failed` with `lastError`, and writes the `Job failed` job-log line with the same string: the error's identifier chain, each `cause` level's `name` with its `statusCode` or its own `code`, joined by `>`, never a message (`AppUnknownException 50000 > MessageRejected`). A row the sweep reconciles holds BullMQ's `failedReason`.
 - A subclass switches on `job.name` against the module's process enum and awaits one use case's `execute`. The use case runs the whole job as one flow, calling each module's services itself, and returns an `IQueueResponse` with a message built from `<module>.queue.*`.
 - An unknown job name throws a fatal `QueueException` from `throwUnknownProcess`. A payload the processor rejects throws `UnrecoverableError` from `throwUnrecoverable`.
 - A kit processor (`CacheProcessor`, `OutboxProcessor`) awaits its kit service, not a use case.

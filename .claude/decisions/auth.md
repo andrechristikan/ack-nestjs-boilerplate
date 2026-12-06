@@ -80,7 +80,7 @@ Rule: `login.md`, and `cache.md` for the two stores.
 - Writing the nonce to both stores: two sources of truth have to be kept equal.
 - A scheduled purge job: the delete on use and the sweep on issue leave no row for a job to purge.
 - Spending it inside the login transaction: a login refused before the transaction leaves the token usable again.
-- No nonce: a stolen ID token signs in again until it expires.
+- No nonce: the API cannot tell a sign-in it started from a code injected into another browser, so a login CSRF signs that browser in to the attacker's account.
 
 ### The social login body requires sign-up's required fields
 
@@ -88,25 +88,74 @@ Rule: `login.md`.
 
 - Sign-up fields optional, with a typed 400 when a first sign-in lacks them: the social body derives from the normal sign-up API, the one with a password, and takes its fields as that API does; and the body's validity would turn on database state, so a request that passes validation could still fail.
 
-### Apple sign-in takes one client id list
+### Every social sign-in is an authorization-code exchange done by the API
 
-Rule: `config.md`, Names.
+Rule: `login.md`.
 
-- Two keys named for the Services ID and the Bundle ID: the code merges both into one audience list and treats them alike.
+- The client's ID token sent as a bearer: it binds the sign-in to the session only through the nonce, and it yields no provider token to revoke when the account is deleted.
+
+### GitHub and Google require PKCE
+
+Rule: `login.md`.
+
+- A hashed nonce for Google: PKCE already binds the code.
+
+### The provider token is stored sealed on `UserSocial`; a sign-in that overwrites it revokes nothing, self-delete revokes the grant, and a refused sign-in's token is neither stored nor revoked
+
+Rule: `login.md`; `security.md`, Credentials.
+
+- Storing no token and asking for a sign-in with every linked provider at deletion: the deletion then waits on one more provider sign-in per link, which the user can abandon with the grant left in place.
+- Revoking on logout or any session revoke: the next sign-in shows the consent page again, and the revoke cuts the grant other devices still use.
+- `prompt=consent` on every Google sign-in: every sign-in shows the consent page, and each returns a new refresh token against Google's cap of 100 per account per client.
+- Revoking the overwritten token: revoking one Google refresh token ends the user's whole grant for the client, the new token included.
+- Revoking the overwritten token for GitHub alone, which documents a single-token revoke: the one revoke job then takes two shapes, one per provider.
+- Keeping the first token and discarding the new one: after the user removes the app at the provider and consents again, the stored token is dead, so self-delete's revoke misses the live grant.
+- Revoking a refused sign-in's token: every failed sign-in gains an outbox write for a token that never left the API's memory and that each provider's token cap bounds (GitHub ten per user, app, and scope; Google 100 per account and client).
+
+### A provider revoke answered as already gone completes its job
+
+Rule: `login.md`.
+
+- GitHub 404 as a failure: GitHub answers 404 for an app the user removed at GitHub and for a token evicted at its ten-token cap, so each such job would retry and reach Sentry, while a wrong client secret already answers 500 at the next sign-in's exchange.
+
+### GitHub sign-in serves github.com only
+
+Rule: `login.md`.
+
+- GitHub Enterprise Server URL keys: each Enterprise Server is a self-hosted deployment with its own API, token, and grant URLs, so the boilerplate would carry keys for a deployment it has none of.
+
+### An unverified GitHub primary email answers `AuthSocialGithubEmailUnverifiedException`
+
+Rule: `login.md`.
+
+- The generic `AuthSocialGithubInvalidException`: the client cannot tell the user to verify the email at GitHub.
+
+### The social code exchange runs in the provider's guard
+
+Rule: `login.md`; `guards.md`, Guards.
+
+- The exchange in the use case after body validation: it gives the providers a second shape and changes `execute`.
+
+### Social sign-in covers GitHub and Google
+
+Rule: `login.md`.
+
+- Sign in with Apple: proving it needs a paid Apple Developer Program account, so its code would ship unproven; an iOS app that App Store guideline 4.8 binds adds it itself.
 
 ## Re-authentication
 
-### Every sensitive flow re-authenticates fully, with an action-bound email code for an account with nothing else
+### A re-authentication proves the password when set, the email code while MFA is off, and one MFA method while MFA is on
 
 Rule: `credential-policy.md`, Re-authentication.
 
 - MFA alone when it is on: a stolen code alone would change the account.
 - A rule per flow: the flows drift apart.
 - The session alone for an account with no password and MFA off: a stolen or unlocked device could change the account.
-- The email code replacing the password: the weaker proof would stand in for a stronger one the user holds.
+- The email code alone for an account holding a password: ASVS 6.2.3 asks for the current password on a password change, and the weaker proof would stand in for a stronger one the user holds.
+- The password alone while MFA is off: a stolen session plus a leaked password changes the account with no signal to the inbox.
+- A passkey assertion standing for the whole proof: a session on an unlocked device holding a synced passkey would change credentials with no password.
 - One code and one window for every action: a two-step flow waits, and a code for one action could serve another.
 - A time-boxed re-authenticated session: it adds session state and drops the one-use code.
-- A passkey standing for the code only: a passkey with user verification proves possession and the user at once, so a password beside it adds nothing.
 - Burning the email code on a wrong attempt: no other one-time code in the project burns, and the strict route throttle already bounds guessing.
 
 ### A failed re-authentication password records `userReauthenticationFailed`
@@ -116,13 +165,19 @@ Rule: `credential-policy.md`, Re-authentication.
 - Reusing `userLoginFailed`: the name is wrong for an action that is no login, and the analytic failed-login card would count it.
 - No entry below the lock threshold: a failed authentication attempt would leave no record, where ASVS 16.3.1 asks for one.
 
-### TOTP enable proves an enrolled factor when no password was checked
+### TOTP setup takes no re-authentication
 
 Rule: `credential-policy.md`, Re-authentication.
 
-- The session alone: a stolen or unlocked device could confirm its holder's authenticator on a passwordless account with a passkey.
-- A password required before enrollment: a social account would gain a phishable password and a forgot-password path.
-- A password or an email code alone when MFA is on: whoever holds the session and the password, or the inbox, could add a passkey that signs in alone.
+- A proof on both setup and enable: two proofs for one enrollment, while the pending secret turns nothing on until enable proves itself.
+
+### Enrolling an MFA factor requires a password
+
+Rule: `mfa.md`; `credential-policy.md`, Re-authentication.
+
+- Enrolling without a password: an MFA account with no password re-authenticates on one factor alone.
+- TOTP enable skipping the MFA proof after a password check: session and password would add a factor without the enrolled ones.
+- A password required for TOTP only: a passkey-only account would have no password for the re-authentication.
 
 ## Verification
 
@@ -196,6 +251,12 @@ Rule: `mfa.md`.
 
 - An SMS code on a verified number: a text message is open to SIM swap and interception, and no provider is chosen.
 
+### The email code is no MFA method
+
+Rule: `mfa.md`.
+
+- Email as an MFA method in login and re-authentication: NIST SP 800-63B-4 §3.1.3.1 bars email for out-of-band authentication, and for a Google account the inbox is the same account the first factor proved.
+
 ### Several factors enrolled, one picked per challenge
 
 Rule: `mfa.md`.
@@ -255,6 +316,17 @@ Rule: `login.md`.
 
 - TOTP or a backup code only: a passkey-only user could not reset.
 - No MFA on the reset: a stolen inbox alone would take the account.
+
+### A factor change sends a mandatory `changeMfa` notification by email and push, recorded in-app
+
+Rule: `mfa.md`; `notification.md`, Fan-out and send.
+
+- The activity entry alone: the owner never learns a factor changed.
+- Email alone: the signed-in devices and the in-app history miss it.
+- A push snapshot read before the revoke: a removal signs the other devices out in the same transaction, and the email and the in-app row reach the owner.
+- A kind per action: five templates for one alert.
+- An opt-out: a security alert is not optional.
+- An `MfaService` method building the effect: `service.md`, Methods, keeps an `<action>Effect` builder in a queue class.
 
 ## Attempts and locks
 

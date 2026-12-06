@@ -3,7 +3,6 @@ import { HttpClient } from '@nestjs/http-client';
 import { HealthIndicatorService } from '@nestjs/terminus';
 import { Test } from '@nestjs/testing';
 import type { MockProxy } from 'vitest-mock-extended';
-import { HealthAppleIndicator } from '@modules/health/indicators/health.apple.indicator';
 import { HealthGithubIndicator } from '@modules/health/indicators/health.github.indicator';
 import { HealthGoogleIndicator } from '@modules/health/indicators/health.google.indicator';
 import { HealthSentryIndicator } from '@modules/health/indicators/health.sentry.indicator';
@@ -25,24 +24,6 @@ export async function createHealthGoogleIndicator(
     }).compile();
 
     return module.get(HealthGoogleIndicator);
-}
-
-export async function createHealthAppleIndicator(
-    configService: MockProxy<ConfigService>,
-    healthIndicatorService: MockProxy<HealthIndicatorService>
-): Promise<HealthAppleIndicator> {
-    const module = await Test.createTestingModule({
-        providers: [
-            HealthAppleIndicator,
-            { provide: ConfigService, useValue: configService },
-            {
-                provide: HealthIndicatorService,
-                useValue: healthIndicatorService,
-            },
-        ],
-    }).compile();
-
-    return module.get(HealthAppleIndicator);
 }
 
 export async function createHealthGithubIndicator(

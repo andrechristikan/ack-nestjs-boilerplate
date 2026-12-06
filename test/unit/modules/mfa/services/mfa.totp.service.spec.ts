@@ -1,14 +1,14 @@
 import { TestUnitKitEncryptionSecret } from '@test/unit/helpers/test.unit.kit.helper';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { HelperEncryptionSecretInvalidException } from '@common/helper/exceptions/helper.encryption-secret-invalid.exception';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { EnumHelperStatusCodeError } from '@common/helper/enums/helper.status-code.enum';
 import { SentryService } from '@common/sentry/services/sentry.service';
 import type { MfaTotp } from '@generated/prisma-client/client';
+import { EnumMfaEncryptionPurpose } from '@modules/mfa/enums/mfa.enum';
 import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
-import { MfaTotpSecretEncryptionPurpose } from '@modules/mfa/constants/mfa.constant';
 import { MfaTotpRepository } from '@modules/mfa/repositories/mfa.totp.repository';
 import {
     createMfaTotpService,
@@ -219,7 +219,7 @@ describe('MfaTotpService', () => {
                 helperEncryptionService.aes256Decrypt(
                     stored,
                     TestUnitKitEncryptionSecret,
-                    MfaTotpSecretEncryptionPurpose,
+                    EnumMfaEncryptionPurpose.totpSecret,
                     'user-quartz'
                 )
             ).toBe(result.secret);
@@ -365,7 +365,7 @@ describe('MfaTotpService', () => {
             );
         });
 
-        it('wraps any other decrypt error in AppUnknownException', async () => {
+        it('rethrows any other decrypt error unchanged', async () => {
             const invalidSecretService = await createMfaTotpService(
                 mfaTotpRepository,
                 sentryService,
@@ -380,12 +380,10 @@ describe('MfaTotpService', () => {
                 )
             ).toThrowError(
                 expect.objectContaining({
-                    constructor: AppUnknownException,
-                    rawError: expect.objectContaining({
-                        module: 'helper',
-                        statusCode:
-                            EnumHelperStatusCodeError.encryptionSecretInvalid,
-                    }),
+                    constructor: HelperEncryptionSecretInvalidException,
+                    module: 'helper',
+                    statusCode:
+                        EnumHelperStatusCodeError.encryptionSecretInvalid,
                 })
             );
             expect(sentryService.captureException).not.toHaveBeenCalled();

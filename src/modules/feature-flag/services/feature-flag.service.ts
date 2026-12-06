@@ -73,7 +73,6 @@ export class FeatureFlagService {
             if (newValueType !== oldValueType) {
                 return false;
             } else if (
-                (newVal ?? null) === null ||
                 newVal === '' ||
                 (Array.isArray(newVal) && newVal.length === 0)
             ) {

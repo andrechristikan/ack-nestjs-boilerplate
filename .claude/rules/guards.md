@@ -42,6 +42,7 @@ Nest runs guards bottom-up: the decorator nearest the method executes first, so 
 ## Guards
 
 - A guard reads transport inputs and delegates to a service.
+- A social guard picks its provider's fields from the body and parses them with its `AuthSocial<Provider>RequestSchema`: a failed parse throws the provider's Required exception and calls nothing. The pipe parses the whole body after the guard.
 - The workspace and project guards read the database on every request; no cache sits in front of a membership read.
 - `UserGuard` reads the user with its role and policies in one call (`UserWithRoleInclude`), with no cache in front.
 - `TermPolicyGuard` reads the latest published policies with the caller's acceptances in one call, with no cache in front.
@@ -57,7 +58,7 @@ Nest runs guards bottom-up: the decorator nearest the method executes first, so 
 | `IApiKeyContext` | `apiKey` | `ApiKeyXApiKeyGuard` |
 | `IAuthJwtAccessContext` | `userId`, `sessionId`, `deviceOwnershipId`, `loginWith` | `AuthJwtAccessGuard` |
 | `IAuthJwtRefreshContext` | the access fields and `token` | `AuthJwtRefreshGuard` |
-| `IAuthSocialContext` | `email`, `emailVerified`, `subject` | `AuthSocialGoogleGuard`, `AuthSocialAppleGuard` |
+| `IAuthSocialContext` | `subject`, `email`, `emailVerified`, the provider `token`, `tokenClientId` | `AuthSocialGithubGuard`, `AuthSocialGoogleGuard` |
 | `IUserContext` | `user`, the row with its role | `UserGuard` |
 | `IWorkspaceContext` | `workspaceId`, `workspace`, `workspaceMember` | `WorkspaceGuard` |
 | `IProjectContext` | `project`, `projectMember` | `ProjectGuard` |

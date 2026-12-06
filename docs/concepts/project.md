@@ -98,7 +98,7 @@ The peer rule answers `ProjectMemberPeerForbiddenException` (403) when the calle
 ## Slug
 
 - Creation always generates the slug. The use case draws `project.slugMaxAttempts` candidates, each `project.slugPrefix` followed by random lower-case letters and digits, the whole slug `project.slugMaxLength` characters long, and tries one per transaction. A collision (`ProjectSlugAlreadyExistsException`) moves to the next candidate, and running out answers `AppUnknownException` ([Generated unique values][ref-doc-concept-database-generated]).
-- A client chooses a slug through the slug update route only. The slug matches `ProjectSlugRegex` (`src/modules/project/constants/project.constant.ts`: lower-case letters, digits, and `-`) and fits `project.slugMaxLength`, else `ProjectSlugInvalidException`. A collision answers `ProjectSlugAlreadyExistsException` with no retry.
+- A client chooses a slug through the slug update route only. The slug matches `HelperStringSlugRegex` (`src/common/helper/constants/helper.constant.ts`: lower-case letters, digits, and `-`) and fits `project.slugMaxLength`, else `ProjectSlugInvalidException`. A collision answers `ProjectSlugAlreadyExistsException` with no retry.
 - The slug is unique per workspace. A soft delete rewrites it to `project.deletedSlugPattern` (`deleted-{id}`), so a deleted project frees its slug.
 
 ## Soft delete

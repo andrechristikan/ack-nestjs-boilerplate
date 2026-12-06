@@ -4,8 +4,8 @@ import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { MigrationSeedBase } from '@migration/bases/migration.seed.base';
 import type { IMigrationSeed } from '@migration/interfaces/migration.seed.interface';
 import { Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -19,19 +19,11 @@ export class MigrationAwsS3ConfigSeed
 {
     private readonly logger = new Logger(MigrationAwsS3ConfigSeed.name);
 
-    private readonly iamPrincipalArn: string | null;
-
     constructor(
         protected override readonly cacheService: CacheService,
-        private readonly awsS3Service: AwsS3Service,
-        private readonly configService: ConfigService
+        private readonly awsS3Service: AwsS3Service
     ) {
         super(cacheService);
-
-        const iamPrincipalArn = this.configService.get<string | null>(
-            'aws.s3.iamPrincipalArn'
-        );
-        this.iamPrincipalArn = iamPrincipalArn ?? null;
     }
 
     private async setPrivateBucketPolicies(): Promise<void> {
@@ -90,29 +82,16 @@ export class MigrationAwsS3ConfigSeed
     async seed(): Promise<void> {
         this.logger.log('Seeding AWS S3 Policies...');
 
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            this.logger.warn(
-                'AWS S3 is not configured. Skipping AWS S3 policy seed.'
-            );
-
-            return;
-        }
-
-        if (!this.iamPrincipalArn) {
-            this.logger.warn(
-                'AWS_S3_IAM_PRINCIPAL_ARN is not set. Skipping AWS S3 policy seed.'
-            );
-
-            return;
-        }
-
         try {
             await Promise.all([
                 this.setPublicBucketPolicies(),
                 this.setPrivateBucketPolicies(),
             ]);
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Seeding AWS S3 config failed'

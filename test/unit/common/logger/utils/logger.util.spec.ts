@@ -1,20 +1,21 @@
 import { HttpException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { Response } from 'express';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { LoggerUtil } from '@common/logger/utils/logger.util';
 import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { EnumLoggerSeverity } from '@common/logger/enums/logger.enum';
-import {
-    LoggerRedactedValue,
-    LoggerRedactMaxArrayLength,
-    LoggerRedactMaxDepth,
-} from '@common/logger/constants/logger.constant';
+import { LoggerRedactedValue } from '@common/logger/constants/logger.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('LoggerUtil', () => {
+    const redactMaxDepth = 5;
+    const redactMaxArrayLength = 10;
     const baseRequest = {
         id: 'req-1',
         method: 'GET',
@@ -33,7 +34,17 @@ describe('LoggerUtil', () => {
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
-            providers: [LoggerUtil, LoggerUrlUtil],
+            providers: [
+                LoggerUtil,
+                LoggerUrlUtil,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        'logger.redactMaxDepth': redactMaxDepth,
+                        'logger.redactMaxArrayLength': redactMaxArrayLength,
+                    }),
+                },
+            ],
         }).compile();
 
         util = module.get(LoggerUtil);
@@ -85,39 +96,90 @@ describe('LoggerUtil', () => {
                 passkeyChallengeToken: LoggerRedactedValue,
             });
         });
+
+        it('returns a Date as its ISO string', () => {
+            const result = util.redactValue({
+                at: new Date('2026-01-01T00:00:00.000Z'),
+            });
+
+            expect(result).toStrictEqual({ at: '2026-01-01T00:00:00.000Z' });
+        });
+
+        it('returns a RegExp and a bigint as their string', () => {
+            const result = util.redactValue({ pattern: /abc/g, big: 10n });
+
+            expect(result).toStrictEqual({ pattern: '/abc/g', big: '10' });
+        });
+
+        it('drops an undefined, function, or symbol object key', () => {
+            const result = util.redactValue({
+                kept: 1,
+                missing: undefined,
+                handler: vi.fn(),
+                tag: Symbol('tag'),
+            });
+
+            expect(result).toStrictEqual({ kept: 1 });
+        });
+
+        it('writes null for an undefined, function, or symbol array item', () => {
+            const result = util.redactValue([
+                1,
+                undefined,
+                vi.fn(),
+                Symbol('tag'),
+            ]);
+
+            expect(result).toStrictEqual([1, null, null, null]);
+        });
     });
 
     describe('serializeRequest', () => {
-        it('shapes the request with a masked referer when present', () => {
+        it('writes null for a missing user agent and content type', () => {
+            const request = {
+                ...baseRequest,
+                headers: {},
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequest(request);
+
+            expect(result.userAgent).toBeNull();
+            expect(result.contentType).toBeNull();
+        });
+
+        it('shapes the request with a referer under the rule and no route, url, query, or params', () => {
             const request = {
                 ...baseRequest,
                 id: 'req-3',
                 method: 'POST',
                 baseUrl: '/api',
-                route: { path: '/user' },
+                route: { path: '/user/:userId' },
+                originalUrl:
+                    '/api/user/507f1f77bcf86cd799439011?page=2&token=abc#top',
                 headers: {
                     referer:
-                        'https://host.com/api/user/507f1f77bcf86cd799439011',
+                        'https://host.com/api/user/507f1f77bcf86cd799439011?token=abc#top',
                     'user-agent': 'agent',
                     'content-type': 'application/json',
                 },
-                query: { search: 'x' },
-                params: { id: '1' },
+                query: { page: '2', token: 'abc' },
+                params: { userId: '507f1f77bcf86cd799439011' },
             } as unknown as IRequestApp;
 
             const result = util.serializeRequest(request);
 
             expect(result).not.toHaveProperty('id');
             expect(result).not.toHaveProperty('user');
+            expect(result).not.toHaveProperty('route');
+            expect(result).not.toHaveProperty('url');
+            expect(result).not.toHaveProperty('query');
+            expect(result).not.toHaveProperty('params');
             expect(result).toMatchObject({
                 method: 'POST',
-                route: '/api/user',
                 userAgent: 'agent',
                 contentType: 'application/json',
-                referer: `https://host.com/api/user/${LoggerRedactedValue}`,
+                referer: `https://host.com/api/user/507f1f77bcf86cd799439011?token=${LoggerRedactedValue}`,
                 ip: '1.2.3.4',
-                query: { search: 'x' },
-                params: { id: LoggerRedactedValue },
             });
         });
 
@@ -133,7 +195,97 @@ describe('LoggerUtil', () => {
         });
     });
 
+    describe('serializeRequestTarget', () => {
+        it('returns the route template and the url under the rule', () => {
+            const request = {
+                ...baseRequest,
+                baseUrl: '/api',
+                route: { path: '/user/:userId' },
+                originalUrl:
+                    '/api/user/507f1f77bcf86cd799439011?page=2&token=abc#top',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result).toEqual({
+                route: '/api/user/:userId',
+                url: `/api/user/507f1f77bcf86cd799439011?page=2&token=${LoggerRedactedValue}`,
+            });
+        });
+
+        it('redacts a sensitive path param of the url by the route template', () => {
+            const request = {
+                ...baseRequest,
+                baseUrl: '/api',
+                route: { path: '/reset/:token' },
+                originalUrl: '/api/reset/abc123',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result.route).toBe('/api/reset/:token');
+            expect(result.url).toBe(`/api/reset/${LoggerRedactedValue}`);
+        });
+
+        it('returns the unmatched path as the route and keeps every segment of the url', () => {
+            const request = {
+                ...baseRequest,
+                route: undefined,
+                originalUrl: '/api/user/507f1f77bcf86cd799439011?page=2#top',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result.route).toBe('/api/user/507f1f77bcf86cd799439011');
+            expect(result.url).toBe(
+                '/api/user/507f1f77bcf86cd799439011?page=2'
+            );
+        });
+
+        it('returns the original path as the route when the matched route is a wildcard', () => {
+            const request = {
+                ...baseRequest,
+                baseUrl: '/api',
+                route: { path: '*path' },
+                originalUrl: '/api/v1/nope/507f1f77bcf86cd799439011?page=2',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result.route).toBe('/api/v1/nope/507f1f77bcf86cd799439011');
+            expect(result.url).toBe(
+                '/api/v1/nope/507f1f77bcf86cd799439011?page=2'
+            );
+        });
+
+        it('falls back to request.url when originalUrl is absent', () => {
+            const request = {
+                ...baseRequest,
+                route: undefined,
+                originalUrl: undefined,
+                url: '/api/user/507f1f77bcf86cd799439011',
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequestTarget(request);
+
+            expect(result.route).toBe('/api/user/507f1f77bcf86cd799439011');
+            expect(result.url).toBe('/api/user/507f1f77bcf86cd799439011');
+        });
+    });
+
     describe('serializeResponse', () => {
+        it('writes null for an unset content length and response time', () => {
+            const response: MockProxy<Response> = mock<Response>();
+            response.statusCode = 204;
+            response.getHeaders.mockReturnValue({});
+            response.getHeader.mockReturnValue(undefined);
+
+            const result = util.serializeResponse(response);
+
+            expect(result.contentLength).toBeNull();
+            expect(result.responseTime).toBeNull();
+        });
+
         it('shapes the response headers and metadata', () => {
             const response: MockProxy<Response> = mock<Response>();
             response.statusCode = 201;
@@ -164,7 +316,7 @@ describe('LoggerUtil', () => {
     });
 
     describe('serializeError', () => {
-        it('shapes a plain error', () => {
+        it('shapes a plain error and leaves out the fields it does not carry', () => {
             const error = new Error('boom');
 
             const result = util.serializeError(error);
@@ -172,23 +324,92 @@ describe('LoggerUtil', () => {
             expect(result).toMatchObject({
                 type: 'Error',
                 message: 'boom',
-                code: undefined,
-                statusCode: undefined,
                 stack: error.stack,
             });
+            expect(result).not.toHaveProperty('httpStatus');
+            expect(result).not.toHaveProperty('statusCode');
+            expect(result).not.toHaveProperty('errorCode');
+            expect(result).not.toHaveProperty('code');
         });
 
-        it('reads a status and response statusCode when present', () => {
-            const error = new Error('boom') as Error & {
-                status?: number;
-                response?: { statusCode?: number };
-            };
-            error.status = 500;
-            error.response = { statusCode: 500 };
+        it('reads the status as httpStatus and the own code as errorCode', () => {
+            const error = Object.assign(new Error('boom'), {
+                status: 500,
+                code: 'P2002',
+            });
 
             const result = util.serializeError(error);
 
-            expect(result).toMatchObject({ code: 500, statusCode: 500 });
+            expect(result).toMatchObject({
+                httpStatus: 500,
+                errorCode: 'P2002',
+            });
+            expect(result).not.toHaveProperty('statusCode');
+            expect(result).not.toHaveProperty('code');
+        });
+
+        it('reads the HTTP status and the five-digit code of an AppBaseException', () => {
+            const error = new AppUnknownException(new Error('x'));
+
+            const result = util.serializeError(error);
+
+            expect(result).toMatchObject({
+                type: 'AppUnknownException',
+                httpStatus: 500,
+                statusCode: 50000,
+            });
+            expect(result).not.toHaveProperty('errorCode');
+        });
+
+        it('reads the own code of a foreign cause as errorCode without a statusCode', () => {
+            const cause = Object.assign(new Error('db'), { code: 'P2002' });
+            const error = new AppUnknownException(cause);
+
+            const result = util.serializeError(error);
+
+            expect(result.cause).toMatchObject({
+                type: 'Error',
+                errorCode: 'P2002',
+            });
+            expect(result.cause).not.toHaveProperty('statusCode');
+            expect(result.cause).not.toHaveProperty('code');
+        });
+
+        it('falls back to the response statusCode as httpStatus when no status is present', () => {
+            const error = Object.assign(new Error('boom'), {
+                response: { statusCode: 502 },
+            });
+
+            const result = util.serializeError(error);
+
+            expect(result).toMatchObject({ httpStatus: 502 });
+            expect(result).not.toHaveProperty('statusCode');
+        });
+
+        it('prefers the status over the response statusCode as httpStatus', () => {
+            const error = Object.assign(new Error('boom'), {
+                status: 500,
+                response: { statusCode: 502 },
+            });
+
+            const result = util.serializeError(error);
+
+            expect(result).toMatchObject({ httpStatus: 500 });
+        });
+
+        it('puts httpStatus and statusCode before stack for an AppBaseException', () => {
+            const error = new AppUnknownException(new Error('x'));
+
+            const keys = Object.keys(util.serializeError(error));
+
+            expect(keys.indexOf('httpStatus')).toBeGreaterThan(-1);
+            expect(keys.indexOf('statusCode')).toBeGreaterThan(-1);
+            expect(keys.indexOf('httpStatus')).toBeLessThan(
+                keys.indexOf('stack')
+            );
+            expect(keys.indexOf('statusCode')).toBeLessThan(
+                keys.indexOf('stack')
+            );
         });
 
         it('replaces the stack with the response _error for an HttpException carrying one', () => {
@@ -234,19 +455,19 @@ describe('LoggerUtil', () => {
             );
         });
 
-        it('stops at LoggerRedactMaxDepth', () => {
+        it('stops at logger.redactMaxDepth', () => {
             const error = new Error('loop');
             error.cause = error;
 
             const result = util.serializeError(error);
 
             let depth = 0;
-            let current: Record<string, unknown> = result;
+            let current: Record<string, unknown> = { ...result };
             while (current.cause) {
                 current = current.cause as Record<string, unknown>;
                 depth += 1;
             }
-            expect(depth).toBe(LoggerRedactMaxDepth);
+            expect(depth).toBe(redactMaxDepth);
         });
     });
 
@@ -297,20 +518,32 @@ describe('LoggerUtil', () => {
             expect(util['redactNested']('plain', 0)).toBe('plain');
         });
 
-        it('returns a Date instance unchanged', () => {
+        it('returns a Date instance as its ISO string', () => {
             const date = new Date('2026-01-01T00:00:00.000Z');
 
-            expect(util['redactNested'](date, 0)).toBe(date);
+            expect(util['redactNested'](date, 0)).toBe(
+                '2026-01-01T00:00:00.000Z'
+            );
         });
 
-        it('returns a RegExp instance unchanged', () => {
-            const regex = /abc/;
+        it('returns a RegExp instance as its string', () => {
+            expect(util['redactNested'](/abc/, 0)).toBe('/abc/');
+        });
 
-            expect(util['redactNested'](regex, 0)).toBe(regex);
+        it('returns a bigint as its string', () => {
+            expect(util['redactNested'](10n, 0)).toBe('10');
+        });
+
+        it('returns null for an undefined, function, or symbol value', () => {
+            expect(util['redactNested'](undefined, 0)).toBeNull();
+            expect(util['redactNested'](vi.fn(), 0)).toBeNull();
+            expect(util['redactNested'](Symbol('tag'), 0)).toBeNull();
         });
 
         it('replaces a value whole once the max depth is reached', () => {
-            expect(util['redactNested']({ a: 1 }, 5)).toBe(LoggerRedactedValue);
+            expect(util['redactNested']({ a: 1 }, redactMaxDepth)).toBe(
+                LoggerRedactedValue
+            );
         });
 
         it('replaces a Buffer with a marker', () => {
@@ -328,11 +561,11 @@ describe('LoggerUtil', () => {
 
             const result = util['redactNested'](input, 0) as unknown[];
 
-            expect(result).toHaveLength(LoggerRedactMaxArrayLength + 1);
-            expect(result.slice(0, LoggerRedactMaxArrayLength)).toEqual(
-                input.slice(0, LoggerRedactMaxArrayLength)
+            expect(result).toHaveLength(redactMaxArrayLength + 1);
+            expect(result.slice(0, redactMaxArrayLength)).toEqual(
+                input.slice(0, redactMaxArrayLength)
             );
-            expect(result[LoggerRedactMaxArrayLength]).toEqual({
+            expect(result[redactMaxArrayLength]).toEqual({
                 truncated: `...[TRUNCATED] - total length ${input.length}`,
             });
         });
@@ -419,7 +652,7 @@ describe('LoggerUtil', () => {
         });
     });
 
-    describe('serializeRoute', () => {
+    describe('matchRoute', () => {
         it('joins the base url and the matched route path', () => {
             const request = {
                 ...baseRequest,
@@ -427,45 +660,35 @@ describe('LoggerUtil', () => {
                 route: { path: '/user/:id' },
             } as unknown as IRequestApp;
 
-            expect(util['serializeRoute'](request)).toBe('/api/user/:id');
+            expect(util['matchRoute'](request)).toBe('/api/user/:id');
         });
 
-        it('masks the original url when no route matched', () => {
+        it('returns null when no route matched', () => {
             const request = {
                 ...baseRequest,
                 route: undefined,
-                originalUrl: '/api/user/507f1f77bcf86cd799439011',
             } as unknown as IRequestApp;
 
-            expect(util['serializeRoute'](request)).toBe(
-                `/api/user/${LoggerRedactedValue}`
-            );
+            expect(util['matchRoute'](request)).toBeNull();
         });
 
-        it('falls back to request.url when originalUrl is absent', () => {
+        it('returns null when the route path holds a wildcard', () => {
             const request = {
                 ...baseRequest,
-                route: undefined,
-                originalUrl: undefined,
-                url: '/api/user/507f1f77bcf86cd799439011',
+                baseUrl: '/api',
+                route: { path: '*path' },
             } as unknown as IRequestApp;
 
-            expect(util['serializeRoute'](request)).toBe(
-                `/api/user/${LoggerRedactedValue}`
-            );
-        });
-    });
-
-    describe('serializeParams', () => {
-        it('redacts every param value', () => {
-            expect(util['serializeParams']({ id: '1', slug: 'x' })).toEqual({
-                id: LoggerRedactedValue,
-                slug: LoggerRedactedValue,
-            });
+            expect(util['matchRoute'](request)).toBeNull();
         });
 
-        it('returns an empty object when params is null', () => {
-            expect(util['serializeParams'](null)).toEqual({});
+        it('returns null when the route path is not a string', () => {
+            const request = {
+                ...baseRequest,
+                route: { path: /user/ },
+            } as unknown as IRequestApp;
+
+            expect(util['matchRoute'](request)).toBeNull();
         });
     });
 });

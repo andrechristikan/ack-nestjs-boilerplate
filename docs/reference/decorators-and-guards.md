@@ -45,7 +45,7 @@ Nest runs the guards of a method bottom-up: the decorator nearest the method run
 | 7 | `@ProjectProtected(...)` | `ProjectGuard` |
 | 8 | `@WorkspaceProtected(...)` | `WorkspaceGuard` |
 | 9 | `@UserProtected()` | `UserGuard` |
-| 10a | `@AuthSocialGoogleProtected()`, `@AuthSocialAppleProtected()`, `@AuthSocialGithubProtected()` | `AuthSocialGoogleGuard`, `AuthSocialAppleGuard`, `AuthSocialGithubGuard`, directly above `@FeatureFlagProtected(...)` on a social login route |
+| 10a | `@AuthSocialGithubProtected()`, `@AuthSocialGoogleProtected()` | `AuthSocialGithubGuard`, `AuthSocialGoogleGuard`, directly above `@FeatureFlagProtected(...)` on a social login route |
 | 10 | `@FeatureFlagProtected(...)` | `FeatureFlagGuard` |
 | 11 | `@RequestThrottleProtected({ user: true })` | `RequestThrottleUserGuard` |
 | 12 | `@AuthJwtAccessProtected()`, `@AuthJwtRefreshProtected()` | `AuthJwtAccessGuard`, or `AuthJwtRefreshGuard` on the refresh route only |
@@ -59,7 +59,7 @@ Guards therefore run in this order: the API key, the JWT, the per-user throttle,
 Placement rules:
 
 - A guard that reads what another guard writes sits above it in source, so it runs after it.
-- `@FeatureFlagProtected()` sits above the JWT decorator so it runs after the JWT guard and reads the acting user id. A social login guard sits above the flag, so the flag answers before the provider token or the GitHub code is verified.
+- `@FeatureFlagProtected()` sits above the JWT decorator so it runs after the JWT guard and reads the acting user id. A social login guard sits above the flag, so the flag answers before the authorization code is exchanged.
 - `@RequestThrottleProtected` mounts the per-user guard directly above `@AuthJwtAccessProtected()`, so it runs right after the JWT guard. It takes `{ user: true, route? }` on a JWT-protected route, and `{ route }` only on a `/public` or `/system` route, where it sits directly above the key decorator. The global `RequestThrottleRouteGuard` reads the route tier and runs before every route guard.
 - `@RequestEnvProtected(...envs)` reads no store entry, so its slot only decides which rejection a caller sees first.
 - A `@Post` whose action creates the row its path names (`/create`, `/sign-up`, `/mobile-number/add`) keeps the default 201. Every other `@Post` carries `@HttpCode(HttpStatus.OK)`, one that adds an embedded element included.
@@ -86,7 +86,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Arguments: none.
 - Reads: the `Authorization: Bearer` access token and its session ([Per-request check][ref-doc-concept-session-check]).
 - Writes: `AuthJwtAccessContextStoreKey`, an `IAuthJwtAccessContext` (`userId`, `sessionId`, `deviceOwnershipId`, `loginWith`), and `RequestActorStoreKey`, the user id.
-- Rejects: `AuthJwtAccessTokenInvalidException` (401, `50800`), `SessionRevokedException` (401, `50401`), and `AuthProviderUnavailableException` (503, `50808`) for an unreachable JWKS endpoint.
+- Rejects: `AuthJwtAccessTokenInvalidException` (401, `50800`), `SessionRevokedException` (401, `50401`), and `AuthProviderUnavailableException` (503, `50805`) for an unreachable JWKS endpoint.
 - Empty entry: none.
 
 ### `@AuthJwtRefreshProtected()`
@@ -95,29 +95,16 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Arguments: none.
 - Reads: the `Authorization: Bearer` refresh token.
 - Writes: `AuthJwtRefreshContextStoreKey`, an `IAuthJwtRefreshContext` (the access fields and the raw `token`), and `RequestActorStoreKey`.
-- Rejects: `AuthJwtRefreshTokenInvalidException` (401, `50801`) and `AuthProviderUnavailableException` (503, `50808`).
+- Rejects: `AuthJwtRefreshTokenInvalidException` (401, `50801`) and `AuthProviderUnavailableException` (503, `50805`).
 - Empty entry: none.
 
-### `@AuthSocialGoogleProtected()` and `@AuthSocialAppleProtected()`
+### `@AuthSocialGithubProtected()` and `@AuthSocialGoogleProtected()`
 
-- Guards: `AuthSocialGoogleGuard`, `AuthSocialAppleGuard`.
+- Guards: `AuthSocialGithubGuard`, `AuthSocialGoogleGuard`.
 - Arguments: none.
-- Reads: the `Authorization: Bearer` provider ID token.
-- Writes: `AuthSocialContextStoreKey`, an `IAuthSocialContext` (`email`, `emailVerified`, `subject`).
-- Rejects: `AuthSocialGoogleRequiredException` (401, `50802`), `AuthSocialAppleRequiredException` (401, `50804`), `AuthSocialGoogleInvalidException` (401, `50803`), `AuthSocialAppleInvalidException` (401, `50805`), `AuthSocialGoogleNotConfiguredException` (501, `50806`), `AuthSocialAppleNotConfiguredException` (501, `50807`), `AuthProviderUnavailableException` (503, `50808`), and `AuthSocialNonceInvalidException` (401, `50812`).
-- Empty entry: none.
-
-### `@AuthSocialGithubProtected()`
-
-- Guard: `AuthSocialGithubGuard`.
-- Arguments: none.
-- Reads: the JSON body keys `code`, `redirectUri`, and `codeVerifier` (`AuthSocialGithubRequestSchema`). The guard reads no `Authorization` header and no nonce.
-- Writes: `AuthSocialContextStoreKey`, an `IAuthSocialContext` (`email`, `emailVerified`, `subject`).
-- Rejects:
-    - `AuthSocialGithubRequiredException` (401, `50813`): the body fails the schema.
-    - `AuthSocialGithubInvalidException` (401, `50814`): GitHub rejects the code, the redirect URI, or the code verifier, refuses an API read, or the account has no verified primary email.
-    - `AuthSocialGithubNotConfiguredException` (501, `50815`): the client id or the client secret is unset.
-    - `AuthProviderUnavailableException` (503, `50808`): GitHub is unreachable, answers 5xx, or rate limits the call.
+- Reads: the body fields `code`, `redirectUri`, `codeVerifier`, and `nonce`. The guard exchanges the code at the provider, then spends the nonce.
+- Writes: `AuthSocialContextStoreKey`, an `IAuthSocialContext` (`email`, `emailVerified`, `subject`, `token`, `tokenClientId`).
+- Rejects: `AuthSocialGoogleRequiredException` (401, `50802`), `AuthSocialGoogleInvalidException` (401, `50803`), `AuthSocialGoogleNotConfiguredException` (501, `50804`), `AuthProviderUnavailableException` (503, `50805`), `AuthSocialNonceInvalidException` (401, `50809`), `AuthSocialGithubRequiredException` (401, `50810`), `AuthSocialGithubInvalidException` (401, `50811`), `AuthSocialGithubNotConfiguredException` (501, `50812`), and `AuthSocialGithubEmailUnverifiedException` (401, `50813`).
 - Empty entry: none.
 
 ### `@RequestThrottleProtected(options)`
@@ -145,7 +132,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Reads: the access context, else the refresh context. It then loads the user with its role and policies in one call.
 - Writes: `UserContextStoreKey`, an `IUserContext` that holds the `user` row with its role and the role's policies.
 - Rejects: `UserAccountNotFoundException` (401, `51019`), `UserBlockedForbiddenException` (403, `51008`), `UserInactiveForbiddenException` (403, `51007`), `UserPasswordExpiredException` (403, `51010`) on a credential login, and `UserEmailNotVerifiedException` (403, `51015`).
-- Empty entry: `AuthJwtGuardMissingException` (401, `50809`).
+- Empty entry: `AuthJwtGuardMissingException` (401, `50806`).
 
 ### `@WorkspaceProtected(...roles)`
 
@@ -223,7 +210,7 @@ Each guard checks, at request time, the entry a guard running earlier wrote. An 
 | Guard | Reads | Throws when the entry is empty |
 | --- | --- | --- |
 | `ApiKeyXApiKeyTypeGuard` | the API key context | `ApiKeyGuardMissingException` (401, `50707`) |
-| `UserGuard` | the access or refresh context | `AuthJwtGuardMissingException` (401, `50809`) |
+| `UserGuard` | the access or refresh context | `AuthJwtGuardMissingException` (401, `50806`) |
 | `RoleGuard` | the user context | `UserGuardMissingException` (401, `51022`) |
 | `PolicyGuard` | the user context, then the policies | `UserGuardMissingException`, then `PolicyGuardMissingException` (403, `51103`) |
 | `TermPolicyGuard` | the user context | `UserGuardMissingException` |

@@ -5,8 +5,8 @@ import { AuthSocialGithubInvalidException } from '@modules/auth/exceptions/auth.
 
 describe('AuthSocialGithubInvalidException', () => {
     describe('constructor', () => {
-        it('declares the auth module contract for a failed GitHub exchange', () => {
-            const rawError = new Error('github exchange failed');
+        it('declares the auth module contract for a failed GitHub sign-in', () => {
+            const rawError = new Error('github verification failed');
 
             const exception = new AuthSocialGithubInvalidException(rawError);
 

@@ -33,8 +33,6 @@ import { RoleNotFoundException } from '@modules/role/exceptions/role.not-found.e
 import { EnumRoleStatusCodeError } from '@modules/role/enums/role.status-code.enum';
 import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-forbidden.exception';
 import type { IRole } from '@modules/role/interfaces/role.interface';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
 import { UserService } from '@modules/user/services/user.service';
 import type { UserCreateRequestDto } from '@modules/user/dtos/request/user.create.request.dto';
 import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
@@ -280,28 +278,6 @@ describe('UserCreateByAdminUseCase', () => {
             userRegistrationService.buildCreateByAdminStages.mockReturnValue([
                 stageInput,
             ]);
-        });
-
-        it('answers AwsSesNotConfiguredException before any read when SES is unset', async () => {
-            userService.assertEmailDeliverable.mockImplementation(() => {
-                throw new AwsSesNotConfiguredException();
-            });
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    dto
-                )
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesNotConfigured,
-            });
-            expect(roleService.getById).not.toHaveBeenCalled();
-            expect(userService.existsByEmail).not.toHaveBeenCalled();
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('commits once, reads and records no term policy, and adds the entries and the welcome effect with the generated password on the same tx', async () => {

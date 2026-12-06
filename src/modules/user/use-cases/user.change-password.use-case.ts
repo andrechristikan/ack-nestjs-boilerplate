@@ -73,7 +73,7 @@ export class UserChangePasswordUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<void>> {
         const { user } = userContext;
         const state = await this.mfaService.getFactorState(user.id);
-        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write; a cheap check before the expensive or external work it guards
         const input = {
             action: EnumUserReauthenticationAction.changePassword,
             password: currentPassword ?? null,
@@ -108,7 +108,6 @@ export class UserChangePasswordUseCase implements IAppUseCase<
         const mfaCheck = await this.mfaService.checkReauthentication(
             user.id,
             input,
-            passwordCheck.isPasswordChecked,
             state
         );
         if (mfaCheck.failure !== null) {
@@ -131,7 +130,6 @@ export class UserChangePasswordUseCase implements IAppUseCase<
             await this.userAuthService.getReauthenticationVerificationId(
                 user,
                 input,
-                passwordCheck.isPasswordChecked,
                 mfaCheck.isEnabled
             );
 

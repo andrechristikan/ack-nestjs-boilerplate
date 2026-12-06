@@ -15,7 +15,6 @@ import {
     EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { Country, UserPhoto } from '@generated/prisma-client/client';
-import { NotFound } from '@aws-sdk/client-s3';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import type {
@@ -23,7 +22,6 @@ import type {
     IAwsS3Presign,
 } from '@common/aws/interfaces/aws.interface';
 import { AwsS3Service } from '@common/aws/services/aws.s3.service';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
 import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
 import type { IFile } from '@common/file/interfaces/file.interface';
@@ -263,23 +261,6 @@ describe('UserProfileService', () => {
             });
             expect(awsS3Service.presignPutItem).not.toHaveBeenCalled();
         });
-
-        it('throws AwsS3NotConfiguredException when S3 answers null', async () => {
-            fileService.createRandomFilename.mockReturnValue(
-                'photo-profile/user-persimmon/random.png'
-            );
-            awsS3Service.presignPutItem.mockResolvedValue(null);
-
-            const call = service.generatePhotoProfilePresign(profile.id, {
-                extension: EnumFileExtensionImage.png,
-                size: 2048,
-            });
-
-            await expect(call).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-            });
-        });
     });
 
     describe('checkPhotoProfile', () => {
@@ -331,15 +312,15 @@ describe('UserProfileService', () => {
             );
         });
 
-        it('throws AwsS3NotConfiguredException when the head read returns null', async () => {
+        it('throws UserPhotoKeyInvalidException when the head read returns null', async () => {
             awsS3Service.checkItem.mockResolvedValue(aws);
             awsS3Service.getItemBytes.mockResolvedValue(null);
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
             ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.photoKeyInvalid,
             });
         });
 
@@ -396,9 +377,8 @@ describe('UserProfileService', () => {
         });
 
         it('throws UserPhotoKeyInvalidException when the object was never uploaded', async () => {
-            awsS3Service.checkItem.mockRejectedValue(
-                new NotFound({ message: 'missing', $metadata: {} })
-            );
+            awsS3Service.checkItem.mockResolvedValue(null);
+            awsS3Service.getItemBytes.mockResolvedValue(null);
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
@@ -426,17 +406,6 @@ describe('UserProfileService', () => {
                 expect(awsS3Service.checkItem).not.toHaveBeenCalled();
             }
         );
-
-        it('throws AwsS3NotConfiguredException when S3 is not initialized', async () => {
-            awsS3Service.checkItem.mockResolvedValue(null);
-
-            await expect(
-                service.checkPhotoProfile(authContext, { key: aws.key })
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-            });
-        });
 
         it('rethrows an AppBaseException raised while checking', async () => {
             const error = new UserNotFoundException();
@@ -766,21 +735,6 @@ describe('UserProfileService', () => {
                 statusCode: EnumFileStatusCodeError.extensionInvalid,
             });
             expect(awsS3Service.putItem).not.toHaveBeenCalled();
-        });
-
-        it('throws AwsS3NotConfiguredException when S3 answers null', async () => {
-            fileService.extractExtensionFromFilename.mockReturnValue(
-                EnumFileExtensionImage.png
-            );
-            fileService.createRandomFilename.mockReturnValue(aws.key);
-            awsS3Service.putItem.mockResolvedValue(null);
-
-            await expect(
-                service.prepareUploadPhotoProfile(authContext, file)
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-            });
         });
 
         it('rethrows an AppBaseException raised during upload', async () => {

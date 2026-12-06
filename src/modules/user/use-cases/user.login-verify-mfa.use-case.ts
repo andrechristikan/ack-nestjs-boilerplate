@@ -52,6 +52,7 @@ export class UserLoginVerifyMfaUseCase implements IAppUseCase<
             this.userAuthService.getOneForMfaLogin(userId),
             this.mfaService.getFactorState(userId),
         ]);
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
         await this.mfaService.assertEnabled(state);
         const { check, failure } = await this.mfaService.check(
             user.id,

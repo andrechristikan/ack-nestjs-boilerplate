@@ -1,4 +1,6 @@
 import { registerAs } from '@nestjs/config';
+import { AwsS3ChinaRegionPrefix } from '@common/aws/constants/aws.constant';
+import { EnumAwsS3Domain } from '@common/aws/enums/aws.enum';
 import ms from 'ms';
 
 export interface IConfigAws {
@@ -13,33 +15,33 @@ export interface IConfigAws {
         timeoutInMs: number;
         deleteDirMaxIterations: number;
         listMaxKeys: number;
-        region: string | null;
+        region: string;
         endpoint: string | null;
         baseUrlPattern: string;
         objectUrlPattern: string;
         cdnUrlPattern: string;
-        accessKeyId: string | null;
-        secretAccessKey: string | null;
-        iamPrincipalArn: string | null;
+        accessKeyId: string;
+        secretAccessKey: string;
         public: {
-            bucket: string | null;
-            arn: string | null;
+            bucket: string;
+            arn: string;
             cdnUrl: string | null;
         };
         private: {
-            bucket: string | null;
-            arn: string | null;
+            bucket: string;
+            arn: string;
             cdnUrl: string | null;
         };
     };
     ses: {
-        accessKeyId: string | null;
-        secretAccessKey: string | null;
+        accessKeyId: string;
+        secretAccessKey: string;
         identityArn: string | null;
-        region: string | null;
+        region: string;
         endpoint: string | null;
         maxAttempts: number;
         timeoutInMs: number;
+        templateIntervalInMs: number;
     };
 }
 
@@ -48,22 +50,20 @@ export default registerAs('aws', (): IConfigAws => {
         process.env.AWS_S3_ENDPOINT === ''
             ? null
             : (process.env.AWS_S3_ENDPOINT ?? null);
-    const publicBucket =
-        process.env.AWS_S3_PUBLIC_BUCKET === ''
-            ? null
-            : (process.env.AWS_S3_PUBLIC_BUCKET ?? null);
     const publicCdnUrl =
         process.env.AWS_S3_PUBLIC_CDN_URL === ''
             ? null
             : (process.env.AWS_S3_PUBLIC_CDN_URL ?? null);
-    const privateBucket =
-        process.env.AWS_S3_PRIVATE_BUCKET === ''
-            ? null
-            : (process.env.AWS_S3_PRIVATE_BUCKET ?? null);
     const privateCdnUrl =
         process.env.AWS_S3_PRIVATE_CDN_URL === ''
             ? null
             : (process.env.AWS_S3_PRIVATE_CDN_URL ?? null);
+
+    const s3Domain = process.env.AWS_S3_REGION!.startsWith(
+        AwsS3ChinaRegionPrefix
+    )
+        ? EnumAwsS3Domain.china
+        : EnumAwsS3Domain.global;
 
     return {
         s3: {
@@ -77,68 +77,41 @@ export default registerAs('aws', (): IConfigAws => {
             timeoutInMs: ms('30s'),
             deleteDirMaxIterations: 100,
             listMaxKeys: 100,
-            region:
-                process.env.AWS_S3_REGION === ''
-                    ? null
-                    : (process.env.AWS_S3_REGION ?? null),
+            region: process.env.AWS_S3_REGION!,
             endpoint: s3Endpoint,
             baseUrlPattern: s3Endpoint
                 ? '{endpoint}/{bucket}'
-                : 'https://{bucket}.s3.{region}.amazonaws.com',
+                : `https://{bucket}.s3.{region}.${s3Domain}`,
             objectUrlPattern: '{baseUrl}/{key}',
             cdnUrlPattern: '{cdnUrl}/{key}',
-            accessKeyId:
-                process.env.AWS_S3_ACCESS_KEY_ID === ''
-                    ? null
-                    : (process.env.AWS_S3_ACCESS_KEY_ID ?? null),
-            secretAccessKey:
-                process.env.AWS_S3_SECRET_ACCESS_KEY === ''
-                    ? null
-                    : (process.env.AWS_S3_SECRET_ACCESS_KEY ?? null),
-            iamPrincipalArn:
-                process.env.AWS_S3_IAM_PRINCIPAL_ARN === ''
-                    ? null
-                    : (process.env.AWS_S3_IAM_PRINCIPAL_ARN ?? null),
+            accessKeyId: process.env.AWS_S3_ACCESS_KEY_ID!,
+            secretAccessKey: process.env.AWS_S3_SECRET_ACCESS_KEY!,
             public: {
-                bucket: publicBucket,
-                arn:
-                    publicBucket !== null
-                        ? `arn:aws:s3:::${publicBucket}`
-                        : null,
+                bucket: process.env.AWS_S3_PUBLIC_BUCKET!,
+                arn: process.env.AWS_S3_PUBLIC_ARN!,
                 cdnUrl: publicCdnUrl,
             },
             private: {
-                bucket: privateBucket,
-                arn:
-                    privateBucket !== null
-                        ? `arn:aws:s3:::${privateBucket}`
-                        : null,
+                bucket: process.env.AWS_S3_PRIVATE_BUCKET!,
+                arn: process.env.AWS_S3_PRIVATE_ARN!,
                 cdnUrl: privateCdnUrl,
             },
         },
         ses: {
-            accessKeyId:
-                process.env.AWS_SES_ACCESS_KEY_ID === ''
-                    ? null
-                    : (process.env.AWS_SES_ACCESS_KEY_ID ?? null),
-            secretAccessKey:
-                process.env.AWS_SES_SECRET_ACCESS_KEY === ''
-                    ? null
-                    : (process.env.AWS_SES_SECRET_ACCESS_KEY ?? null),
+            accessKeyId: process.env.AWS_SES_ACCESS_KEY_ID!,
+            secretAccessKey: process.env.AWS_SES_SECRET_ACCESS_KEY!,
             identityArn:
                 process.env.AWS_SES_IDENTITY_ARN === ''
                     ? null
                     : (process.env.AWS_SES_IDENTITY_ARN ?? null),
-            region:
-                process.env.AWS_SES_REGION === ''
-                    ? null
-                    : (process.env.AWS_SES_REGION ?? null),
+            region: process.env.AWS_SES_REGION!,
             endpoint:
                 process.env.AWS_SES_ENDPOINT === ''
                     ? null
                     : (process.env.AWS_SES_ENDPOINT ?? null),
             maxAttempts: 1,
             timeoutInMs: ms('30s'),
+            templateIntervalInMs: ms('1s'),
         },
     };
 });

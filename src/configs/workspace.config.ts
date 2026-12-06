@@ -18,10 +18,12 @@ export interface IConfigWorkspace {
         expireChunkSize: number;
         linkPattern: string;
         signUpLinkPattern: string;
+        noncePattern: string;
         expirySweepCron: string;
     };
     joinRequest: {
         reviewLinkPattern: string;
+        noncePattern: string;
         expireChunkSize: number;
     };
     queue: {
@@ -50,11 +52,13 @@ export default registerAs('workspace', (): IConfigWorkspace => ({
         expireChunkSize: 100,
         linkPattern: '{frontendBaseUrl}/workspace/invites?inviteToken={token}',
         signUpLinkPattern: '{frontendBaseUrl}/sign-up?inviteToken={token}',
+        noncePattern: '{workspaceId}:{email}',
         expirySweepCron: '0 * * * *',
     },
     joinRequest: {
         reviewLinkPattern:
             '{frontendBaseUrl}/workspace/join-requests/{joinRequestId}',
+        noncePattern: '{workspaceId}:{userId}',
         expireChunkSize: 100,
     },
     queue: {

@@ -13,15 +13,12 @@ export class HealthGithubIndicator {
         private readonly configService: ConfigService,
         private readonly healthIndicatorService: HealthIndicatorService
     ) {
-        const clientId = this.configService.get<string | null>(
+        this.clientId = this.configService.get<string | null>(
             'auth.social.github.clientId'
-        );
-        const clientSecret = this.configService.get<string | null>(
+        )!;
+        this.clientSecret = this.configService.get<string | null>(
             'auth.social.github.clientSecret'
-        );
-
-        this.clientId = clientId ?? null;
-        this.clientSecret = clientSecret ?? null;
+        )!;
     }
 
     async isHealthy(

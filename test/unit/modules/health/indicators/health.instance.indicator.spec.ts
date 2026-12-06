@@ -43,14 +43,16 @@ describe('HealthInstanceIndicator', () => {
     describe('isHealthyMemoryRss', () => {
         it('checks the resident set size against the configured threshold', async () => {
             memoryHealthIndicator.checkRSS.mockResolvedValue({
-                memoryRss: { status: 'up' },
+                memoryRss: { status: 'up', responseTime: 1 },
             });
 
             const result = await indicator.isHealthyMemoryRss(
                 EnumHealthIndicatorKey.memoryRss
             );
 
-            expect(result).toEqual({ memoryRss: { status: 'up' } });
+            expect(result).toEqual({
+                memoryRss: { status: 'up', responseTime: 1 },
+            });
             expect(memoryHealthIndicator.checkRSS).toHaveBeenCalledWith(
                 'memoryRss',
                 314572800
@@ -61,14 +63,16 @@ describe('HealthInstanceIndicator', () => {
     describe('isHealthyMemoryHeap', () => {
         it('checks the used heap against the configured threshold', async () => {
             memoryHealthIndicator.checkHeap.mockResolvedValue({
-                memoryHeap: { status: 'up' },
+                memoryHeap: { status: 'up', responseTime: 1 },
             });
 
             const result = await indicator.isHealthyMemoryHeap(
                 EnumHealthIndicatorKey.memoryHeap
             );
 
-            expect(result).toEqual({ memoryHeap: { status: 'up' } });
+            expect(result).toEqual({
+                memoryHeap: { status: 'up', responseTime: 1 },
+            });
             expect(memoryHealthIndicator.checkHeap).toHaveBeenCalledWith(
                 'memoryHeap',
                 157286400
@@ -79,14 +83,16 @@ describe('HealthInstanceIndicator', () => {
     describe('isHealthyStorage', () => {
         it('checks disk usage of the configured path against the configured threshold', async () => {
             diskHealthIndicator.checkStorage.mockResolvedValue({
-                storage: { status: 'up' },
+                storage: { status: 'up', responseTime: 1 },
             });
 
             const result = await indicator.isHealthyStorage(
                 EnumHealthIndicatorKey.storage
             );
 
-            expect(result).toEqual({ storage: { status: 'up' } });
+            expect(result).toEqual({
+                storage: { status: 'up', responseTime: 1 },
+            });
             expect(diskHealthIndicator.checkStorage).toHaveBeenCalledWith(
                 'storage',
                 { thresholdPercent: 0.9, path: '/' }

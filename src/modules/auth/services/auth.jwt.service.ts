@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Algorithm } from 'jsonwebtoken';
 import { JwtService } from '@nestjs/jwt';
 import type { JwtSignOptions } from '@nestjs/jwt';
-import { AuthBearerScheme } from '@modules/auth/constants/auth.constant';
+import { EnumAuthScheme } from '@modules/auth/enums/auth.enum';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
     IAuthAccessTokenGenerate,
@@ -155,7 +155,7 @@ export class AuthJwtService {
         expiresIn: number
     ): IAuthToken {
         return {
-            tokenType: AuthBearerScheme,
+            tokenType: EnumAuthScheme.bearer,
             roleType: user.role.type,
             expiresIn,
             accessToken,

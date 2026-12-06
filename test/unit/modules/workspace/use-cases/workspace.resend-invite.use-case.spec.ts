@@ -5,8 +5,6 @@ import {
     TestUnitKitProviders,
 } from '@test/unit/helpers/test.unit.kit.helper';
 import { ConfigService } from '@nestjs/config';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
-import { AwsSesNotConfiguredException } from '@common/aws/exceptions/aws.ses-not-configured.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
@@ -177,34 +175,6 @@ describe('WorkspaceResendInviteUseCase', () => {
                 tokenData
             );
             workspaceInviteService.resendInviteInTx.mockResolvedValue(invite);
-        });
-
-        it('answers AwsSesNotConfiguredException before any read, write, or transaction when SES is unset', async () => {
-            workspaceInviteService.assertEmailDeliverable.mockImplementation(
-                () => {
-                    throw new AwsSesNotConfiguredException();
-                }
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    workspaceContext,
-                    'invite-1',
-                    body
-                )
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesNotConfigured,
-            });
-            expect(
-                workspaceInviteService.getResendableById
-            ).not.toHaveBeenCalled();
-            expect(userService.getOneActiveByEmail).not.toHaveBeenCalled();
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('reads the pending invite, then rotates with the notice and the context for an invitee with no account', async () => {

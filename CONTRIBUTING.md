@@ -62,8 +62,10 @@ ESLint (`eslint.config.mjs`):
 
 - A flat configuration with the typescript-eslint recommended rules, `eslint-plugin-security` with every recommended rule at `error` but `detect-object-injection`, and `eslint-plugin-boundaries`, which enforces the layer matrix of [Architecture][ref-doc-architecture].
 - Inline directive comments are refused (`noInlineConfig`), and so are inline comments.
-- `any`, a missing explicit return type, a missing explicit module boundary type, `.forEach`, a literal `undefined` as a return value, and a relative import (use a path alias) are errors.
+- `any`, a missing explicit return type, a missing explicit module boundary type, `.forEach`, a literal `undefined` as a return value, a `?? undefined` operand or a ternary branch, a module-level function, and a relative import (use a path alias) are errors.
 - `new Date()` is refused in favor of `HelperDateService`, and `process.env` in favor of `ConfigService`. Only `src/configs/`, `src/bootstrap.ts`, and `src/instrument.ts` read `process.env`.
+- The global `parseInt`, `parseFloat`, `isNaN`, and `isFinite` are refused in favor of their `Number` forms. A bare `throw new Error` is refused in favor of a typed exception, and a `forwardRef` import and a bare `crypto` import (use `node:crypto`) are errors.
+- Layer syntax rules refuse `databaseService.client` outside repositories, seeds, and health indicators, `$transaction` in favor of `DatabaseService.withTransaction`, `withTransaction` outside use cases in `src/modules/`, BullMQ `Queue` method calls outside queue classes, and `request.user` reads.
 - A naming convention applies to every identifier kind: an `I` prefix on interfaces, an `Enum` prefix on enums, and PascalCase types.
 - `test/` carries its own restrictions: no `fn.mock.*` access, no class declaration, and no `@ts-expect-error`, `@ts-ignore`, or `@ts-nocheck`.
 
@@ -156,6 +158,8 @@ Types:
 | `revert`   | Revert a previous commit                   |
 
 The list above is the complete `type-enum` in `.commitlintrc`. Any other type is rejected by the `commit-msg` hook.
+
+The header is at most 120 characters.
 
 Examples:
 

@@ -8,24 +8,17 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import {
-    RequestCorrelationIdHeaderName,
     RequestCorrelationIdStoreKey,
-    RequestCustomLangHeaderName,
-    RequestIdHeaderName,
     RequestIdStoreKey,
     RequestLanguageStoreKey,
     RequestVersionStoreKey,
 } from '@common/request/constants/request.constant';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
-import {
-    ResponseRepoVersionHeaderName,
-    ResponseTimestampHeaderName,
-    ResponseTimezoneHeaderName,
-    ResponseVersionHeaderName,
-} from '@common/response/constants/response.constant';
 import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 import { ResponseMetadataService } from '@common/response/services/response.metadata.service';
 import type { ResponseMetadataDto } from '@common/response/dtos/response.metadata.dto';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 
 describe('ResponseMetadataService', () => {
     const requestStoreService: MockProxy<RequestStoreService> =
@@ -173,37 +166,37 @@ describe('ResponseMetadataService', () => {
 
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 1,
-                RequestCustomLangHeaderName,
+                EnumRequestHeader.customLang,
                 metadata.language
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 2,
-                ResponseTimestampHeaderName,
+                EnumResponseHeader.timestamp,
                 metadata.timestamp
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 3,
-                ResponseTimezoneHeaderName,
+                EnumResponseHeader.timezone,
                 metadata.timezone
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 4,
-                ResponseVersionHeaderName,
+                EnumResponseHeader.version,
                 metadata.version
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 5,
-                ResponseRepoVersionHeaderName,
+                EnumResponseHeader.repoVersion,
                 metadata.repoVersion
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 6,
-                RequestIdHeaderName,
+                EnumRequestHeader.id,
                 metadata.requestId
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 7,
-                RequestCorrelationIdHeaderName,
+                EnumRequestHeader.correlationId,
                 metadata.correlationId
             );
             expect(response.setHeader).toHaveBeenCalledTimes(7);
@@ -224,11 +217,11 @@ describe('ResponseMetadataService', () => {
             service.setHeaders(response, metadata);
 
             expect(response.setHeader).not.toHaveBeenCalledWith(
-                RequestIdHeaderName,
+                EnumRequestHeader.id,
                 expect.anything()
             );
             expect(response.setHeader).not.toHaveBeenCalledWith(
-                RequestCorrelationIdHeaderName,
+                EnumRequestHeader.correlationId,
                 expect.anything()
             );
             expect(response.setHeader).toHaveBeenCalledTimes(5);

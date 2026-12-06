@@ -130,6 +130,16 @@ describe('DatabaseService', () => {
                 message: 'Connecting to the database failed',
             });
         });
+
+        it('rejects with the same instance when the ping throws DatabaseUnavailableException', async () => {
+            const unavailable = new DatabaseUnavailableException(
+                new Error('Server selection timeout')
+            );
+            client.$connect.mockResolvedValue(undefined);
+            client.$runCommandRaw.mockRejectedValue(unavailable);
+
+            await expect(service.onModuleInit()).rejects.toBe(unavailable);
+        });
     });
 
     describe('onModuleDestroy', () => {

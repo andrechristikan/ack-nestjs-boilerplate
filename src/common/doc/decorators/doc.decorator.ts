@@ -13,12 +13,8 @@ import {
     DocGlobalErrors,
     DocResponseEntryMetaKey,
 } from '@common/doc/constants/doc.constant';
-import {
-    RequestCorrelationIdHeaderName,
-    RequestCustomLangHeaderName,
-    RequestIdHeaderName,
-} from '@common/request/constants/request.constant';
 import { faker } from '@faker-js/faker';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 /** @public */
 export function DocErrors(...entries: IDocResponseEntry[]): MethodDecorator {
@@ -148,7 +144,7 @@ export function Doc(options?: IDocOptions): MethodDecorator {
         }),
         ApiHeaders([
             {
-                name: RequestCustomLangHeaderName,
+                name: EnumRequestHeader.customLang,
                 description: 'Custom language header',
                 required: false,
                 schema: {
@@ -158,7 +154,7 @@ export function Doc(options?: IDocOptions): MethodDecorator {
                 },
             },
             {
-                name: RequestIdHeaderName,
+                name: EnumRequestHeader.id,
                 description:
                     'Request identifier; a valid value is kept, otherwise the server generates one',
                 required: false,
@@ -168,7 +164,7 @@ export function Doc(options?: IDocOptions): MethodDecorator {
                 },
             },
             {
-                name: RequestCorrelationIdHeaderName,
+                name: EnumRequestHeader.correlationId,
                 description:
                     'Correlation identifier for tracking requests across services',
                 required: false,

@@ -936,6 +936,7 @@ export default [
             'generated/*',
             '.superpowers/*',
             '.scratch/*',
+            '.claude/worktrees/*',
             'logs/*',
             'keys/*',
             '.warmup/*',

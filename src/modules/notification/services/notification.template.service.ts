@@ -1,4 +1,4 @@
-import { NotificationTemplateLabelWordRegex } from '@modules/notification/constants/notification.constant';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
@@ -13,13 +13,6 @@ import { join } from 'path';
 @Injectable()
 export class NotificationTemplateService {
     constructor(private readonly awsSesService: AwsSesService) {}
-
-    private toTemplateLabel(name: INotificationTemplateName): string {
-        return name.replace(
-            NotificationTemplateLabelWordRegex,
-            letter => ` ${letter.toLowerCase()}`
-        );
-    }
 
     private getTemplateEmail(
         name: INotificationTemplateName
@@ -156,6 +149,17 @@ export class NotificationTemplateService {
                         'utf8'
                     ),
                 };
+            case EnumNotificationKind.changeMfa:
+                return {
+                    subject: 'Multi-factor Authentication Changed',
+                    htmlBody: readFileSync(
+                        join(
+                            templateDir,
+                            'notification.change-mfa.template.hbs'
+                        ),
+                        'utf8'
+                    ),
+                };
             case EnumNotificationKind.loginLocked:
                 return {
                     subject: 'Login Locked',
@@ -247,32 +251,44 @@ export class NotificationTemplateService {
         }
     }
 
-    async emailUpsert(name: INotificationTemplateName): Promise<void> {
+    async emailUpsertAll(names: INotificationTemplateName[]): Promise<void> {
         try {
-            const template = this.getTemplateEmail(name);
+            const templates = names.map(name => {
+                const template = this.getTemplateEmail(name);
 
-            await this.awsSesService.upsertTemplate({
-                name,
-                subject: template.subject,
-                htmlBody: template.htmlBody,
+                return {
+                    name,
+                    subject: template.subject,
+                    htmlBody: template.htmlBody,
+                };
             });
+
+            await this.awsSesService.upsertTemplates(templates);
         } catch (err: unknown) {
-            const label = this.toTemplateLabel(name);
+            if (err instanceof AppBaseException) {
+                throw err;
+            }
+
             throw new AppUnknownException(
                 err,
-                `Failed to upsert ${label} template`
+                'Failed to upsert email templates'
             );
         }
     }
 
-    async emailDelete(name: INotificationTemplateName): Promise<void> {
+    async emailDeleteAll(names: INotificationTemplateName[]): Promise<void> {
         try {
-            await this.awsSesService.deleteTemplate({ name });
+            await this.awsSesService.deleteTemplates(
+                names.map(name => ({ name }))
+            );
         } catch (err: unknown) {
-            const label = this.toTemplateLabel(name);
+            if (err instanceof AppBaseException) {
+                throw err;
+            }
+
             throw new AppUnknownException(
                 err,
-                `Failed to delete ${label} template`
+                'Failed to delete email templates'
             );
         }
     }

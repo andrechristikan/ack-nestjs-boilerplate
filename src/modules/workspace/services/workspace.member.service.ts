@@ -95,6 +95,7 @@ export class WorkspaceMemberService {
         ownerMember: WorkspaceMember,
         targetMember: WorkspaceMember
     ): Promise<IWorkspaceTransfer> {
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         const promoted =
             await this.workspaceMemberRepository.promoteToOwnerInTx(
                 tx,

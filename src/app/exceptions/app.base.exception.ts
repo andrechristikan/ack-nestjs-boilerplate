@@ -22,6 +22,7 @@ export abstract class AppBaseException extends Error {
     ) {
         super(messagePath);
 
+        this.name = new.target.name;
         this.messageProperties = options?.messageProperties ?? null;
         this.metadata = options?.metadata ?? null;
         this.rawError = options?.rawError ?? null;

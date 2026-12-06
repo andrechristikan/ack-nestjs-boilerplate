@@ -1,5 +1,5 @@
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type { SendTemplatedEmailCommandOutput } from '@aws-sdk/client-ses';
+import type { IAwsSesSendResult } from '@common/aws/interfaces/aws.ses.interface';
 import type {
     EnumNotificationEmailProcess,
     EnumNotificationProcess,
@@ -22,6 +22,7 @@ import {
     Prisma,
 } from '@generated/prisma-client/client';
 import {
+    EnumNotificationChangeMfaAction,
     EnumNotificationKeyPattern,
     EnumNotificationKind,
     EnumNotificationLoginLockedMethod,
@@ -162,6 +163,11 @@ export interface INotificationLoginLockedContext extends INotificationContextBas
     lockedUntil: string;
 }
 
+export interface INotificationChangeMfaContext extends INotificationContextBase {
+    action: EnumNotificationChangeMfaAction;
+    actionLabel: string;
+}
+
 export interface INotificationContextMap {
     [EnumNotificationKind.welcome]: INotificationContextBase;
     [EnumNotificationKind.welcomeSocial]: INotificationContextBase;
@@ -176,6 +182,7 @@ export interface INotificationContextMap {
     [EnumNotificationKind.forgotPassword]: INotificationVerificationLinkContext;
     [EnumNotificationKind.resetPassword]: INotificationSnapshotContext;
     [EnumNotificationKind.resetMfaByAdmin]: INotificationSnapshotContext;
+    [EnumNotificationKind.changeMfa]: INotificationChangeMfaContext;
     [EnumNotificationKind.loginLocked]: INotificationLoginLockedContext;
     [EnumNotificationKind.newDeviceLogin]: INotificationNewDeviceLoginContext;
     [EnumNotificationKind.publishTermPolicy]: INotificationTermPolicyContext;
@@ -418,9 +425,9 @@ export interface INotificationSmsSendEffect extends IOutboxEffect {
 }
 
 export interface INotificationEmailSendQueueResponse extends IQueueResponse {
-    result: SendTemplatedEmailCommandOutput | null;
+    result: IAwsSesSendResult | null;
 }
 
 export interface INotificationEmailSendUnregisteredQueueResponse extends IQueueResponse {
-    result: SendTemplatedEmailCommandOutput | null;
+    result: IAwsSesSendResult;
 }

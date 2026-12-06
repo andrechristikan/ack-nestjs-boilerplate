@@ -28,6 +28,15 @@ import {
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { MessageService } from '@common/message/services/message.service';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+    EnumNotificationProcess,
+    EnumNotificationQueue,
+} from '@modules/notification/enums/notification.enum';
+import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import type { ISessionRef } from '@modules/session/interfaces/session.interface';
 import { MfaAttemptMaxException } from '@modules/mfa/exceptions/mfa.attempt-max.exception';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
@@ -70,6 +79,9 @@ describe('MfaDisableTotpUseCase', () => {
         mock<ActivityLogQueue>();
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
     const mfaTotpService: MockProxy<MfaTotpService> = mock<MfaTotpService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const messageService: MockProxy<MessageService> = mock<MessageService>();
 
     let useCase: MfaDisableTotpUseCase;
 
@@ -84,6 +96,25 @@ describe('MfaDisableTotpUseCase', () => {
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
+        idempotencyKey: null,
+    };
+    const notifyEffect: INotificationNotifyEffect = {
+        queue: EnumNotificationQueue.notification,
+        name: EnumNotificationProcess.notify,
+        data: {
+            kind: EnumNotificationKind.changeMfa,
+            context: {
+                userId: 'user-marten',
+                proceedBy: 'user-marten',
+                action: EnumNotificationChangeMfaAction.totpDisabled,
+                actionLabel: 'the authenticator app was turned off',
+                snapshot: null,
+                verificationId: null,
+            },
+            recipient: null,
+            notificationId: null,
+        },
+        priority: EnumQueuePriority.medium,
         idempotencyKey: null,
     };
     const revoked: ISessionRef[] = [{ id: 'session-one', userId: 'user-1' }];
@@ -112,6 +143,10 @@ describe('MfaDisableTotpUseCase', () => {
 
     beforeEach(async () => {
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        notificationQueue.notify.mockReturnValue(notifyEffect);
+        messageService.setMessage.mockReturnValue(
+            'the authenticator app was turned off'
+        );
         databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
@@ -140,6 +175,8 @@ describe('MfaDisableTotpUseCase', () => {
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: MessageService, useValue: messageService },
             ],
         }).compile();
         useCase = module.get(MfaDisableTotpUseCase);
@@ -286,10 +323,10 @@ describe('MfaDisableTotpUseCase', () => {
                     return revoked;
                 }
             );
-            outboxService.addInTx.mockImplementation(async () => {
-                calls.push('addInTx');
+            outboxService.addManyInTx.mockImplementation(async () => {
+                calls.push('addManyInTx');
 
-                return 'outbox-id';
+                return ['outbox-id'];
             });
 
             await expect(
@@ -334,7 +371,6 @@ describe('MfaDisableTotpUseCase', () => {
                 expect.objectContaining({
                     action: EnumUserReauthenticationAction.mfaTotpDisable,
                 }),
-                true,
                 factorState
             );
             expect(mfaService.getFactorState).toHaveBeenCalledBefore(
@@ -372,7 +408,23 @@ describe('MfaDisableTotpUseCase', () => {
                 null,
                 { action: EnumActivityLogAction.userMfaTotpDisabled }
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'notification.changeMfaAction.totpDisabled'
+            );
+            expect(notificationQueue.notify).toHaveBeenCalledWith(
+                EnumNotificationKind.changeMfa,
+                {
+                    userId: 'user-marten',
+                    proceedBy: 'user-marten',
+                    action: EnumNotificationChangeMfaAction.totpDisabled,
+                    actionLabel: 'the authenticator app was turned off',
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                entryEffect,
+                notifyEffect,
+            ]);
             expect(calls).toEqual([
                 'assert',
                 'begin',
@@ -380,7 +432,7 @@ describe('MfaDisableTotpUseCase', () => {
                 'disableInTx',
                 'clearBackupCodes',
                 'revokeSessions',
-                'addInTx',
+                'addManyInTx',
                 'commit',
             ]);
         });
@@ -409,6 +461,36 @@ describe('MfaDisableTotpUseCase', () => {
                 passkeyResponse: null,
                 otp: null,
             });
+        });
+
+        it('passes the password and the totp code as one proof and disables the totp', async () => {
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    {
+                        password: 'Current-pass1',
+                        method: EnumMfaMethod.totp,
+                        code: '123456',
+                    }
+                )
+            ).resolves.toEqual({});
+
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledWith(user, {
+                action: EnumUserReauthenticationAction.mfaTotpDisable,
+                password: 'Current-pass1',
+                method: EnumMfaMethod.totp,
+                code: '123456',
+                backupCode: null,
+                passkeyChallengeToken: null,
+                passkeyResponse: null,
+                otp: null,
+            });
+            expect(mfaTotpService.disableInTx).toHaveBeenCalled();
         });
 
         it('passes the email code of the request on', async () => {
@@ -523,7 +605,7 @@ describe('MfaDisableTotpUseCase', () => {
             ).rejects.toBe(failure);
 
             expect(mfaTotpService.disableInTx).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
         it('rethrows any other failure of the transaction untouched', async () => {

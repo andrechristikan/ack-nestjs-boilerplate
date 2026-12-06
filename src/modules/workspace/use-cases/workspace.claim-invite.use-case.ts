@@ -53,6 +53,7 @@ export class WorkspaceClaimInviteUseCase implements IAppUseCase<
             userContext.user.email
         );
 
+        // Sequential by design: a write after its checks
         await this.workspaceInviteService.assertInviteeNotMember(
             invite.workspaceId,
             userId

@@ -97,29 +97,15 @@ export class UserProcessExportByAdminUseCase implements IAppUseCase<
         });
         const options = { access: EnumAwsS3Accessibility.private };
 
-        const stored = await this.awsS3Service.putItem(
+        await this.awsS3Service.putItem(
             { key, file, size: file.byteLength },
             { ...options, forceUpdate: true }
         );
-        if (stored === null) {
-            const message = this.messageService.setMessage(
-                'user.queue.error.exportFailed'
-            );
-
-            throw new QueueException(message, true);
-        }
 
         const presign = await this.awsS3Service.presignGetItem(key, {
             ...options,
             expiredInSeconds: this.presignExpiresInSeconds,
         });
-        if (presign === null) {
-            const message = this.messageService.setMessage(
-                'user.queue.error.exportFailed'
-            );
-
-            throw new QueueException(message, true);
-        }
 
         const now = this.helperDateService.now();
         const duration = this.helperDateService.createDuration({

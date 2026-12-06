@@ -3,18 +3,22 @@ import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
+import {
+    EnumUserEncryptionPurpose,
+    EnumUserProcess,
+    EnumUserQueue,
+} from '@modules/user/enums/user.enum';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumAwsS3Accessibility,
+    EnumUserSocialProvider,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
 import { buildRequestContext } from '@test/unit/helpers/test.unit.request.helper';
 import { ConfigService } from '@nestjs/config';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
-import { UserImportEncryptionPurpose } from '@modules/user/constants/user.constant';
 import { TestUnitKitEncryptionSecret } from '@test/unit/helpers/test.unit.kit.helper';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
@@ -109,7 +113,7 @@ describe('UserQueue', () => {
                 helperEncryptionService.aes256Decrypt(
                     effect.data.rows[0]!.encryptedEmail,
                     TestUnitKitEncryptionSecret,
-                    UserImportEncryptionPurpose,
+                    EnumUserEncryptionPurpose.import,
                     'admin-bramble'
                 )
             ).toBe('bramble@example.com');
@@ -143,6 +147,30 @@ describe('UserQueue', () => {
                     exported: null,
                 },
                 priority: EnumQueuePriority.medium,
+                idempotencyKey: null,
+            });
+        });
+    });
+
+    describe('revokeSocialTokenEffect', () => {
+        it('returns the low-priority revokeSocialToken effect carrying the stored ciphertext as given and no business key', () => {
+            const effect = queue.revokeSocialTokenEffect(
+                'user-bramble',
+                EnumUserSocialProvider.socialGithub,
+                'client-bramble',
+                'sealed-bramble'
+            );
+
+            expect(effect).toEqual({
+                queue: EnumUserQueue.user,
+                name: EnumUserProcess.revokeSocialToken,
+                data: {
+                    userId: 'user-bramble',
+                    provider: EnumUserSocialProvider.socialGithub,
+                    tokenClientId: 'client-bramble',
+                    encryptedToken: 'sealed-bramble',
+                },
+                priority: EnumQueuePriority.low,
                 idempotencyKey: null,
             });
         });

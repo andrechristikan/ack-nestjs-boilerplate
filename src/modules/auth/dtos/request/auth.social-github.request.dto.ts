@@ -1,25 +1,32 @@
 import { z } from 'zod';
-import { AuthSocialGithubCodeVerifierRegex } from '@modules/auth/constants/auth.constant';
+import { AuthSocialCodeVerifierRegex } from '@modules/auth/constants/auth.constant';
 
 /** @public */
 export const AuthSocialGithubRequestSchema = z.strictObject({
-    code: z.string().trim().min(1).max(255).meta({
-        description: 'authorization code GitHub returned to the redirect URI',
-        example: 'a1b2c3d4e5f6a7b8c9d0',
+    code: z.string().min(1).max(255).meta({
+        description: 'Authorization code GitHub returned to the redirect URI',
+        example: 'b8f3c1d2e4a5f6071829',
     }),
     redirectUri: z.url().max(2048).meta({
-        description: 'redirect URI used in the GitHub authorization request',
+        description:
+            'Redirect URI of the authorize request, the one registered on the GitHub OAuth app',
         example: 'https://app.example.com/auth/github/callback',
     }),
     codeVerifier: z
         .string()
         .min(43)
         .max(128)
-        .regex(AuthSocialGithubCodeVerifierRegex)
+        .regex(AuthSocialCodeVerifierRegex)
         .meta({
-            description: 'PKCE code verifier (RFC 7636) of the authorization',
+            description:
+                'PKCE code verifier whose S256 challenge the authorize request carried',
             example: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
         }),
+    nonce: z.string().min(1).max(128).meta({
+        description:
+            'Nonce from the social nonce route, sent to GitHub as the OAuth state',
+        example: 'qG3vN8xLk2mZpW9tYc4RfH7bJd5sAe1u',
+    }),
 });
 
 /** @public */

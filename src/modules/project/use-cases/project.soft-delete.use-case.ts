@@ -45,6 +45,7 @@ export class ProjectSoftDeleteUseCase implements IAppUseCase<
         const actorId = authContext.userId;
         const deletedAt = this.helperDateService.now();
         await this.databaseService.withTransaction(async tx => {
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
             const softDeleted = await this.projectService.softDeleteProjectInTx(
                 tx,
                 project,

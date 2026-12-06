@@ -1,5 +1,7 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
     CreateTemplateCommand,
+    DeleteTemplateCommand,
     MessageRejected,
     SESClient,
     SESServiceException,
@@ -25,6 +27,8 @@ vi.mock('@aws-sdk/client-ses', async importOriginal => {
     return { ...actual, SESClient: vi.fn() };
 });
 
+vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
+
 describe('AwsSesService', () => {
     const send = vi.fn();
 
@@ -36,6 +40,7 @@ describe('AwsSesService', () => {
         'aws.ses.endpoint': null,
         'aws.ses.maxAttempts': 1,
         'aws.ses.timeoutInMs': 30000,
+        'aws.ses.templateIntervalInMs': 1000,
     };
 
     const messageRejectedError = new MessageRejected({
@@ -48,6 +53,12 @@ describe('AwsSesService', () => {
         $metadata: {},
         message: 'Service unavailable',
     });
+    const throttlingError = new SESServiceException({
+        name: 'Throttling',
+        $fault: 'client',
+        $metadata: {},
+        message: 'Rate exceeded',
+    });
     const networkError = Object.assign(new Error('connect ECONNREFUSED'), {
         code: 'ECONNREFUSED',
     });
@@ -59,45 +70,11 @@ describe('AwsSesService', () => {
     });
 
     describe('onModuleInit', () => {
-        it('does not create a client when the key is missing', async () => {
-            const service = await createAwsSesService(configValues, {
-                'aws.ses.accessKeyId': null,
-            });
-
-            service.onModuleInit();
-
-            expect(service.isInitialized()).toBe(false);
-            expect(SESClient).not.toHaveBeenCalled();
-        });
-
-        it('does not create a client when the secret is missing', async () => {
-            const service = await createAwsSesService(configValues, {
-                'aws.ses.secretAccessKey': null,
-            });
-
-            service.onModuleInit();
-
-            expect(service.isInitialized()).toBe(false);
-            expect(SESClient).not.toHaveBeenCalled();
-        });
-
-        it('does not create a client when the region is missing', async () => {
-            const service = await createAwsSesService(configValues, {
-                'aws.ses.region': null,
-            });
-
-            service.onModuleInit();
-
-            expect(service.isInitialized()).toBe(false);
-            expect(SESClient).not.toHaveBeenCalled();
-        });
-
-        it('creates a client when every credential is present', async () => {
+        it('creates the client with the configured credentials and region', async () => {
             const service = await createAwsSesService(configValues, {});
 
             service.onModuleInit();
 
-            expect(service.isInitialized()).toBe(true);
             expect(SESClient).toHaveBeenCalledWith({
                 credentials: {
                     accessKeyId: 'ses-key',
@@ -132,30 +109,7 @@ describe('AwsSesService', () => {
         });
     });
 
-    describe('isInitialized', () => {
-        it('is false before onModuleInit runs', async () => {
-            const service = await createAwsSesService(configValues, {});
-
-            expect(service.isInitialized()).toBe(false);
-        });
-
-        it('is true after onModuleInit creates the client', async () => {
-            const service = await createInitializedAwsSesService(
-                configValues,
-                {}
-            );
-
-            expect(service.isInitialized()).toBe(true);
-        });
-    });
-
     describe('checkConnection', () => {
-        it('returns false when not initialized', async () => {
-            const service = await createAwsSesService(configValues, {});
-
-            await expect(service.checkConnection()).resolves.toBe(false);
-        });
-
         it('returns true when the client answers', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
@@ -188,28 +142,45 @@ describe('AwsSesService', () => {
     });
 
     describe('listTemplates', () => {
-        it('returns an empty result when not initialized', async () => {
-            const service = await createAwsSesService(configValues, {});
-
-            await expect(service.listTemplates(null)).resolves.toEqual({
-                TemplatesMetadata: [],
-                $metadata: {},
-            });
-        });
-
-        it('lists templates from the client', async () => {
+        it('lists the template names and the next token from the client', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
             send.mockResolvedValueOnce({
-                TemplatesMetadata: [{ Name: 'welcome' }],
-                $metadata: {},
+                TemplatesMetadata: [{ Name: 'welcome' }, {}],
+                NextToken: 'page-2',
             });
 
             await expect(service.listTemplates('next-token')).resolves.toEqual({
-                TemplatesMetadata: [{ Name: 'welcome' }],
-                $metadata: {},
+                names: ['welcome'],
+                nextToken: 'page-2',
+            });
+        });
+
+        it('lists no name and no token when the client answers none', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockResolvedValueOnce({});
+
+            await expect(service.listTemplates(null)).resolves.toEqual({
+                names: [],
+                nextToken: null,
+            });
+        });
+
+        it('throws AppUnknownException carrying a client fault', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(throttlingError);
+
+            await expect(service.listTemplates(null)).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: throttlingError,
             });
         });
 
@@ -218,7 +189,7 @@ describe('AwsSesService', () => {
                 configValues,
                 {}
             );
-            send.mockResolvedValueOnce({ $metadata: {} });
+            send.mockResolvedValueOnce({});
 
             await service.listTemplates(null);
 
@@ -232,7 +203,7 @@ describe('AwsSesService', () => {
                 configValues,
                 {}
             );
-            send.mockResolvedValueOnce({ $metadata: {} });
+            send.mockResolvedValueOnce({});
 
             await service.listTemplates('token');
 
@@ -245,29 +216,92 @@ describe('AwsSesService', () => {
     });
 
     describe('getTemplate', () => {
-        it('returns an empty result when not initialized', async () => {
-            const service = await createAwsSesService(configValues, {});
-
-            await expect(
-                service.getTemplate({ name: 'welcome' })
-            ).resolves.toEqual({ $metadata: {}, Template: undefined });
-        });
-
-        it('gets the template from the client', async () => {
+        it('returns the template the client holds', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
             send.mockResolvedValueOnce({
-                $metadata: {},
-                Template: { TemplateName: 'welcome' },
+                Template: {
+                    TemplateName: 'welcome',
+                    SubjectPart: 'Welcome',
+                    HtmlPart: '<p>Welcome</p>',
+                },
             });
 
             await expect(
                 service.getTemplate({ name: 'welcome' })
             ).resolves.toEqual({
-                $metadata: {},
-                Template: { TemplateName: 'welcome' },
+                name: 'welcome',
+                subject: 'Welcome',
+                htmlBody: '<p>Welcome</p>',
+                plainTextBody: null,
+            });
+        });
+
+        it('returns null for each part the template lacks', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockResolvedValueOnce({
+                Template: {
+                    TemplateName: 'welcome',
+                    TextPart: 'Welcome',
+                },
+            });
+
+            await expect(
+                service.getTemplate({ name: 'welcome' })
+            ).resolves.toEqual({
+                name: 'welcome',
+                subject: null,
+                htmlBody: null,
+                plainTextBody: 'Welcome',
+            });
+        });
+
+        it('returns null when the client answers no template', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockResolvedValueOnce({});
+
+            await expect(
+                service.getTemplate({ name: 'welcome' })
+            ).resolves.toBeNull();
+        });
+
+        it('returns null when SES reports the template missing', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(
+                new TemplateDoesNotExistException({
+                    $metadata: {},
+                    message: 'Template does not exist',
+                })
+            );
+
+            await expect(
+                service.getTemplate({ name: 'welcome' })
+            ).resolves.toBeNull();
+        });
+
+        it('throws AppUnknownException carrying a client fault', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(throttlingError);
+
+            await expect(
+                service.getTemplate({ name: 'welcome' })
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: throttlingError,
             });
         });
     });
@@ -290,15 +324,6 @@ describe('AwsSesService', () => {
         const templateMissingError = new TemplateDoesNotExistException({
             $metadata: {},
             message: 'Template does not exist',
-        });
-
-        it('sends nothing when not initialized', async () => {
-            const service = await createAwsSesService(configValues, {});
-
-            await expect(
-                service.upsertTemplate(template)
-            ).resolves.toBeUndefined();
-            expect(send).not.toHaveBeenCalled();
         });
 
         it('throws when both bodies are missing', async () => {
@@ -324,12 +349,13 @@ describe('AwsSesService', () => {
                 configValues,
                 {}
             );
-            send.mockResolvedValueOnce({ $metadata: {} });
+            send.mockResolvedValueOnce({});
 
             await expect(
                 service.upsertTemplate(template)
             ).resolves.toBeUndefined();
 
+            expect(sleep).not.toHaveBeenCalled();
             expect(send).toHaveBeenCalledTimes(1);
             expect(send).toHaveBeenCalledWith(
                 expect.any(UpdateTemplateCommand)
@@ -342,18 +368,19 @@ describe('AwsSesService', () => {
             );
         });
 
-        it('sends the create with the same template when the update finds no template', async () => {
+        it('sends the create with the same template and no pause when the update finds no template', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
             send.mockRejectedValueOnce(templateMissingError);
-            send.mockResolvedValueOnce({ $metadata: {} });
+            send.mockResolvedValueOnce({});
 
             await expect(
                 service.upsertTemplate(template)
             ).resolves.toBeUndefined();
 
+            expect(sleep).not.toHaveBeenCalled();
             expect(send).toHaveBeenCalledTimes(2);
             expect(send).toHaveBeenNthCalledWith(
                 1,
@@ -400,27 +427,282 @@ describe('AwsSesService', () => {
             ).rejects.toBeInstanceOf(AwsUnavailableException);
             expect(send).toHaveBeenCalledTimes(1);
         });
-    });
 
-    describe('deleteTemplate', () => {
-        it('returns an empty result when not initialized', async () => {
-            const service = await createAwsSesService(configValues, {});
-
-            await expect(
-                service.deleteTemplate({ name: 'welcome' })
-            ).resolves.toEqual({ $metadata: {} });
-        });
-
-        it('deletes the template', async () => {
+        it('rejects with one AppUnknownException carrying the SDK error when the update is throttled', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
-            send.mockResolvedValueOnce({ $metadata: {} });
+            send.mockRejectedValueOnce(throttlingError);
+
+            const promise = service.upsertTemplate(template);
+
+            await expect(promise).rejects.toBeInstanceOf(AppUnknownException);
+            await expect(promise).rejects.toMatchObject({
+                rawError: throttlingError,
+            });
+            expect(send).toHaveBeenCalledTimes(1);
+        });
+
+        it('rejects with one AppUnknownException carrying the SDK error when the create is throttled', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(templateMissingError);
+            send.mockRejectedValueOnce(throttlingError);
+
+            await expect(
+                service.upsertTemplate(template)
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: throttlingError,
+            });
+        });
+    });
+
+    describe('upsertTemplates', () => {
+        const welcome: IAwsSesTemplate = {
+            name: 'welcome',
+            subject: 'Welcome',
+            htmlBody: '<p>Welcome</p>',
+            plainTextBody: 'Welcome',
+        };
+        const goodbye: IAwsSesTemplate = {
+            name: 'goodbye',
+            subject: 'Goodbye',
+            htmlBody: '<p>Goodbye</p>',
+            plainTextBody: 'Goodbye',
+        };
+        const templateMissingError = new TemplateDoesNotExistException({
+            $metadata: {},
+            message: 'Template does not exist',
+        });
+
+        it('throws before any send when a template has no body', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+
+            await expect(
+                service.upsertTemplates([
+                    welcome,
+                    { name: 'goodbye', subject: 'Goodbye' },
+                ])
+            ).rejects.toMatchObject({
+                module: 'aws',
+                statusCode: EnumAwsStatusCodeError.sesTemplateBodyRequired,
+            });
+            expect(send).not.toHaveBeenCalled();
+        });
+
+        it('sends in turn and pauses templateIntervalInMs before every request but the first', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            const order: string[] = [];
+            send.mockImplementation((command: unknown) => {
+                if (command instanceof UpdateTemplateCommand) {
+                    const templateName = command.input.Template?.TemplateName;
+                    order.push(`update:${templateName}`);
+
+                    return templateName === 'welcome'
+                        ? Promise.reject(templateMissingError)
+                        : Promise.resolve({});
+                }
+
+                order.push('create');
+
+                return Promise.resolve({});
+            });
+            vi.mocked(sleep).mockImplementation(() => {
+                order.push('sleep');
+
+                return Promise.resolve(undefined);
+            });
+
+            await expect(
+                service.upsertTemplates([welcome, goodbye])
+            ).resolves.toBeUndefined();
+
+            expect(order).toEqual([
+                'update:welcome',
+                'sleep',
+                'create',
+                'sleep',
+                'update:goodbye',
+            ]);
+            expect(sleep).toHaveBeenCalledTimes(2);
+            expect(sleep).toHaveBeenNthCalledWith(1, 1000);
+            expect(sleep).toHaveBeenNthCalledWith(2, 1000);
+        });
+
+        it('sends the create with the same template when the update finds no template', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(templateMissingError);
+            send.mockResolvedValueOnce({});
+
+            await service.upsertTemplates([welcome]);
+
+            expect(sleep).toHaveBeenCalledTimes(1);
+            expect(send).toHaveBeenNthCalledWith(
+                2,
+                expect.any(CreateTemplateCommand)
+            );
+            expect(send).toHaveBeenNthCalledWith(
+                2,
+                expect.objectContaining({
+                    input: {
+                        Template: {
+                            TemplateName: 'welcome',
+                            SubjectPart: 'Welcome',
+                            HtmlPart: '<p>Welcome</p>',
+                            TextPart: 'Welcome',
+                        },
+                    },
+                })
+            );
+        });
+
+        it('rejects and sends no further template when an update fails for another reason', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(messageRejectedError);
+
+            await expect(
+                service.upsertTemplates([welcome, goodbye])
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: messageRejectedError,
+            });
+            expect(send).toHaveBeenCalledTimes(1);
+        });
+
+        it('rejects with one AppUnknownException carrying the SDK error when a create is throttled', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(templateMissingError);
+            send.mockRejectedValueOnce(throttlingError);
+
+            const promise = service.upsertTemplates([welcome, goodbye]);
+
+            await expect(promise).rejects.toBeInstanceOf(AppUnknownException);
+            await expect(promise).rejects.toMatchObject({
+                rawError: throttlingError,
+            });
+            expect(send).toHaveBeenCalledTimes(2);
+        });
+
+        it('rejects with the unavailable exception when an update hits a server fault', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(serverFaultError);
+
+            await expect(
+                service.upsertTemplates([welcome, goodbye])
+            ).rejects.toBeInstanceOf(AwsUnavailableException);
+            expect(send).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('deleteTemplate', () => {
+        it('deletes the template and returns nothing', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockResolvedValueOnce({});
 
             await expect(
                 service.deleteTemplate({ name: 'welcome' })
-            ).resolves.toEqual({ $metadata: {} });
+            ).resolves.toBeUndefined();
+            expect(send).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    input: { TemplateName: 'welcome' },
+                })
+            );
+            expect(sleep).not.toHaveBeenCalled();
+        });
+
+        it('throws AppUnknownException carrying a client fault', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(throttlingError);
+
+            await expect(
+                service.deleteTemplate({ name: 'welcome' })
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: throttlingError,
+            });
+        });
+    });
+
+    describe('deleteTemplates', () => {
+        it('deletes in turn and pauses templateIntervalInMs between deletes only', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            const order: string[] = [];
+            send.mockImplementation((command: unknown) => {
+                if (command instanceof DeleteTemplateCommand) {
+                    order.push(`delete:${command.input.TemplateName}`);
+                }
+
+                return Promise.resolve({});
+            });
+            vi.mocked(sleep).mockImplementation(() => {
+                order.push('sleep');
+
+                return Promise.resolve(undefined);
+            });
+
+            await expect(
+                service.deleteTemplates([
+                    { name: 'welcome' },
+                    { name: 'goodbye' },
+                    { name: 'reset' },
+                ])
+            ).resolves.toBeUndefined();
+
+            expect(order).toEqual([
+                'delete:welcome',
+                'sleep',
+                'delete:goodbye',
+                'sleep',
+                'delete:reset',
+            ]);
+            expect(sleep).toHaveBeenCalledWith(1000);
+        });
+
+        it('rejects with the unavailable exception and deletes no further template on a server fault', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(serverFaultError);
+
+            await expect(
+                service.deleteTemplates([
+                    { name: 'welcome' },
+                    { name: 'reset' },
+                ])
+            ).rejects.toBeInstanceOf(AwsUnavailableException);
+            expect(send).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -432,21 +714,12 @@ describe('AwsSesService', () => {
             recipients: ['jane@example.com'],
         };
 
-        it('returns an empty result when not initialized', async () => {
-            const service = await createAwsSesService(configValues, {});
-
-            await expect(service.send(payload)).resolves.toEqual({
-                MessageId: undefined,
-                $metadata: {},
-            });
-        });
-
         it('sends with the given reply-to, cc and bcc', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
-            send.mockResolvedValueOnce({ MessageId: 'id-1', $metadata: {} });
+            send.mockResolvedValueOnce({ MessageId: 'id-1' });
 
             await expect(
                 service.send({
@@ -455,7 +728,19 @@ describe('AwsSesService', () => {
                     cc: ['cc@example.com'],
                     bcc: ['bcc@example.com'],
                 })
-            ).resolves.toEqual({ MessageId: 'id-1', $metadata: {} });
+            ).resolves.toEqual({ messageId: 'id-1' });
+        });
+
+        it('returns a null message id when SES answers none', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockResolvedValueOnce({});
+
+            await expect(service.send(payload)).resolves.toEqual({
+                messageId: null,
+            });
         });
 
         it('defaults reply-to, cc, bcc and template data when absent', async () => {
@@ -463,7 +748,7 @@ describe('AwsSesService', () => {
                 configValues,
                 {}
             );
-            send.mockResolvedValueOnce({ MessageId: 'id-2', $metadata: {} });
+            send.mockResolvedValueOnce({ MessageId: 'id-2' });
 
             await service.send({
                 templateName: 'welcome',
@@ -483,7 +768,7 @@ describe('AwsSesService', () => {
             const service = await createInitializedAwsSesService(configValues, {
                 'aws.ses.identityArn': 'arn:aws:ses:us-east-1:1:identity/a.com',
             });
-            send.mockResolvedValueOnce({ MessageId: 'id-3', $metadata: {} });
+            send.mockResolvedValueOnce({ MessageId: 'id-3' });
 
             await service.send(payload);
 
@@ -501,7 +786,7 @@ describe('AwsSesService', () => {
                 configValues,
                 {}
             );
-            send.mockResolvedValueOnce({ MessageId: 'id-4', $metadata: {} });
+            send.mockResolvedValueOnce({ MessageId: 'id-4' });
 
             await service.send(payload);
 
@@ -514,16 +799,17 @@ describe('AwsSesService', () => {
             );
         });
 
-        it('rejects with the same instance on a client fault', async () => {
+        it('throws AppUnknownException carrying a client fault', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
             send.mockRejectedValueOnce(messageRejectedError);
 
-            await expect(service.send(payload)).rejects.toBe(
-                messageRejectedError
-            );
+            await expect(service.send(payload)).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: messageRejectedError,
+            });
         });
 
         it('throws AwsUnavailableException carrying a server fault', async () => {
@@ -572,23 +858,17 @@ describe('AwsSesService', () => {
             ],
         };
 
-        it('returns an empty result when not initialized', async () => {
-            const service = await createAwsSesService(configValues, {});
-
-            await expect(service.sendBulk(payload)).resolves.toEqual({
-                Status: [],
-                $metadata: {},
-            });
-        });
-
         it('sends bulk with the given reply-to, cc and bcc', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
             send.mockResolvedValueOnce({
-                Status: [{ Status: 'Success' }],
-                $metadata: {},
+                Status: [
+                    { Status: 'Success' },
+                    { Status: 'MessageRejected' },
+                    {},
+                ],
             });
 
             await expect(
@@ -598,9 +878,18 @@ describe('AwsSesService', () => {
                     cc: ['cc@example.com'],
                     bcc: ['bcc@example.com'],
                 })
-            ).resolves.toEqual({
-                Status: [{ Status: 'Success' }],
-                $metadata: {},
+            ).resolves.toEqual({ outcomes: [true, false, null] });
+        });
+
+        it('returns no outcome when the client answers no status', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockResolvedValueOnce({});
+
+            await expect(service.sendBulk(payload)).resolves.toEqual({
+                outcomes: [],
             });
         });
 
@@ -609,7 +898,7 @@ describe('AwsSesService', () => {
                 configValues,
                 {}
             );
-            send.mockResolvedValueOnce({ Status: [], $metadata: {} });
+            send.mockResolvedValueOnce({ Status: [] });
 
             await service.sendBulk({
                 templateName: 'welcome',
@@ -635,7 +924,7 @@ describe('AwsSesService', () => {
             const service = await createInitializedAwsSesService(configValues, {
                 'aws.ses.identityArn': 'arn:aws:ses:us-east-1:1:identity/a.com',
             });
-            send.mockResolvedValueOnce({ Status: [], $metadata: {} });
+            send.mockResolvedValueOnce({ Status: [] });
 
             await service.sendBulk(payload);
 
@@ -653,7 +942,7 @@ describe('AwsSesService', () => {
                 configValues,
                 {}
             );
-            send.mockResolvedValueOnce({ Status: [], $metadata: {} });
+            send.mockResolvedValueOnce({ Status: [] });
 
             await service.sendBulk(payload);
 
@@ -666,16 +955,17 @@ describe('AwsSesService', () => {
             );
         });
 
-        it('rejects with the same instance on a client fault', async () => {
+        it('throws AppUnknownException carrying a client fault', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
             send.mockRejectedValueOnce(messageRejectedError);
 
-            await expect(service.sendBulk(payload)).rejects.toBe(
-                messageRejectedError
-            );
+            await expect(service.sendBulk(payload)).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: messageRejectedError,
+            });
         });
 
         it('throws AwsUnavailableException carrying a server fault', async () => {

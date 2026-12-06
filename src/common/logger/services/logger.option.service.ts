@@ -1,6 +1,6 @@
 import { Injectable, RequestMethod } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Params } from 'nestjs-pino';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
@@ -22,6 +22,9 @@ import type { Response } from 'express';
 import type {
     ILoggerDebugInfo,
     ILoggerMixin,
+    ILoggerRequest,
+    ILoggerResponse,
+    ILoggerSerializedError,
     ILoggerTransport,
 } from '@common/logger/interfaces/logger.interface';
 import { EnumLoggerLevel } from '@common/logger/enums/logger.enum';
@@ -144,6 +147,7 @@ export class LoggerOptionService {
                 msg,
                 message,
                 context,
+                requestTarget,
                 ...additionalData
             } = obj;
 
@@ -184,7 +188,7 @@ export class LoggerOptionService {
 
             const caughtError = error ?? err ?? null;
             if (caughtError !== null) {
-                log.err = this.loggerUtil.serializeError(caughtError as Error);
+                log.err = caughtError;
             }
 
             if (res) {
@@ -193,6 +197,10 @@ export class LoggerOptionService {
 
             if (req) {
                 log.req = req;
+            }
+
+            if (requestTarget) {
+                Object.assign(log, requestTarget);
             }
 
             return log;
@@ -212,9 +220,9 @@ export class LoggerOptionService {
     }
 
     private createSerializers(): {
-        req: (request: IRequestApp) => Record<string, unknown>;
-        res: (response: Response) => Record<string, unknown>;
-        err: (error: Error) => Record<string, unknown>;
+        req: (request: IRequestApp) => ILoggerRequest;
+        res: (response: Response) => ILoggerResponse;
+        err: (error: Error) => ILoggerSerializedError;
     } {
         return {
             req: (request: IRequestApp) =>
@@ -276,6 +284,20 @@ export class LoggerOptionService {
         };
     }
 
+    private createRequestTargetObject(): (
+        request: IncomingMessage,
+        _response: ServerResponse,
+        value: object
+    ) => object {
+        return (request, _response, value) => {
+            const requestTarget = this.loggerUtil.serializeRequestTarget(
+                request as IRequestApp
+            );
+
+            return { ...value, requestTarget };
+        };
+    }
+
     async createOptions(): Promise<Params> {
         const logFormatter = this.createLogFormatter();
         const mixin = this.createMixin();
@@ -283,6 +305,7 @@ export class LoggerOptionService {
         const redactionConfig = this.createRedactionConfig();
         const serializers = this.createSerializers();
         const autoLoggingConfig = this.createAutoLoggingConfig();
+        const requestTargetObject = this.createRequestTargetObject();
 
         return {
             forRoutes: [{ path: '{*wildcard}', method: RequestMethod.ALL }],
@@ -300,6 +323,9 @@ export class LoggerOptionService {
                 redact: redactionConfig,
                 serializers,
                 autoLogging: autoLoggingConfig,
+                customSuccessObject: requestTargetObject,
+                customErrorObject: (request, response, _error, value) =>
+                    requestTargetObject(request, response, value),
             },
         };
     }

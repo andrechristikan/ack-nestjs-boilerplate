@@ -2,10 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { Prisma } from '@generated/prisma-client/client';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import {
-    DatabaseRecordNotFoundCode,
-    DatabaseUniqueConstraintCode,
-} from '@common/database/constants/database.constant';
+import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
 import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
 import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
@@ -20,8 +17,8 @@ import {
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 const NamedErrorContract = {
-    [DatabaseRecordNotFoundCode]: WorkspaceNotFoundException,
-    [DatabaseUniqueConstraintCode]: {
+    [EnumDatabasePrismaErrorCode.recordNotFound]: WorkspaceNotFoundException,
+    [EnumDatabasePrismaErrorCode.uniqueConstraint]: {
         [Prisma.WorkspaceScalarFieldEnum.slug]:
             WorkspaceSlugAlreadyExistsException,
     },

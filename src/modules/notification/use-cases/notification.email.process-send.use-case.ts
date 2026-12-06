@@ -1,6 +1,5 @@
-import type { SendTemplatedEmailCommandOutput } from '@aws-sdk/client-ses';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
-import { AwsSesService } from '@common/aws/services/aws.ses.service';
+import type { IAwsSesSendResult } from '@common/aws/interfaces/aws.ses.interface';
 import { MessageService } from '@common/message/services/message.service';
 import type { INotificationEmailSendQueueResponse } from '@modules/notification/interfaces/notification.interface';
 import { EnumNotificationStep } from '@modules/notification/enums/notification.enum';
@@ -16,7 +15,6 @@ export class NotificationEmailProcessSendUseCase implements IAppUseCase<
     INotificationEmailSendQueueResponse
 > {
     constructor(
-        private readonly awsSesService: AwsSesService,
         private readonly notificationEmailDeliveryService: NotificationEmailDeliveryService,
         private readonly notificationUtil: NotificationUtil,
         private readonly outboxService: OutboxService,
@@ -36,18 +34,10 @@ export class NotificationEmailProcessSendUseCase implements IAppUseCase<
             context,
             completedSteps,
         } = payload;
-        const isInitialized = this.awsSesService.isInitialized();
-        if (!isInitialized) {
-            const message = this.messageService.setMessage(
-                'notification.queue.email.error.sesNotInitialized'
-            );
 
-            return { message, result: null };
-        }
-
-        let result: SendTemplatedEmailCommandOutput | null = null;
+        let result: IAwsSesSendResult | null = null;
         if (!completedSteps.includes(EnumNotificationStep.sendEmail)) {
-            // Sequential by design: side effects whose order is part of the contract (processedAt before the SES call, the step recorded after its success, sentAt last)
+            // Sequential by design: side effects whose order is part of the contract
             await this.notificationEmailDeliveryService.stampProcessed(
                 notificationId,
                 context.proceedBy

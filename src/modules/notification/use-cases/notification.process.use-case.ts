@@ -46,7 +46,6 @@ export class NotificationProcessUseCase implements IAppUseCase<
                 snapshot
             );
         } else if (recipient === null) {
-            // Sequential by design: a write after its checks
             const [user, settings, tokens] = await Promise.all([
                 this.userService.getOneActive(context.userId),
                 this.notificationService.getListUserSetting(context.userId),
@@ -95,6 +94,7 @@ export class NotificationProcessUseCase implements IAppUseCase<
 
         if (recorded.recipient === null || notificationId === null) {
             notificationId ??= this.databaseUtil.createId();
+            // Sequential by design: side effects whose order is part of the contract
             await this.outboxService.replaceData(outboxId, {
                 ...payload,
                 recipient,

@@ -55,8 +55,6 @@ export class WorkspaceResendInviteUseCase implements IAppUseCase<
         workspaceInviteId: string,
         { expiryDuration }: WorkspaceInviteResendRequestDto
     ): Promise<IResponseReturn<IWorkspaceInviteList>> {
-        this.workspaceInviteService.assertEmailDeliverable();
-
         const [existing, expiresInDays] = await Promise.all([
             this.workspaceInviteService.getResendableById(
                 workspaceInviteId,

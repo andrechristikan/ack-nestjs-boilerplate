@@ -52,9 +52,8 @@ Password and JWT:
 
 Social sign-in:
 
-- Google and Apple ID tokens sign a user in. The token carries a nonce the API issued, and an unset provider answers 501.
-- GitHub signs a user in through an OAuth authorization code with PKCE that the API exchanges with GitHub itself, and an unset GitHub integration answers 501.
-- Needed when users sign in with a Google, Apple, or GitHub account.
+- GitHub and Google sign a user in through an authorization-code exchange the API completes with PKCE and a nonce it issued. A user lists the linked providers, self-deletion revokes each stored provider token, and an unset provider answers 501.
+- Needed when users sign in with a GitHub or Google account.
 - Pages: [Authentication][ref-doc-concept-authentication], [Social Sign-In Guide][ref-doc-guide-social-sign-in].
 
 Sessions:
@@ -71,7 +70,7 @@ API keys:
 
 MFA:
 
-- A user enrolls TOTP, passkeys, or both, and holds backup codes. A login challenge, a password reset, and a re-authentication each ask for one proof, and failed attempts lock the factor for a while.
+- A user with a password enrolls TOTP, passkeys, or both, and holds backup codes. A login challenge and a password reset each ask for one proof, a re-authentication asks for the password plus one proof, and failed attempts lock the factor for a while. Each factor change sends the owner a security alert.
 - A passkey alone can sign a user in when the `loginWithPasskey` flag allows it.
 - Needed when an account needs a second proof at login, at a password reset, or before a sensitive action.
 - Pages: [MFA][ref-doc-concept-mfa], [Passkeys Guide][ref-doc-guide-passkeys].
@@ -127,7 +126,7 @@ Projects:
 
 Notifications and email:
 
-- A notification goes out over email, push, in-app, and silent channels, filtered by each user's settings per type and channel. The silent channel records the notification and delivers nothing to the user. Email uses SES templates and push uses Firebase.
+- A notification goes out over email, push, in-app, and silent channels, filtered by each user's settings per type and channel, and the in-app list holds every kind. The silent channel records the notification and delivers nothing to the user. Email uses SES templates and push uses Firebase.
 - A notification is an outbox row written with the action that causes it, and BullMQ jobs deliver it step by step so a retry skips finished steps.
 - Needed when a user must hear about an event by email, push, or inside the app.
 - Pages: [Notification][ref-doc-concept-notification], [Notification Guide][ref-doc-guide-notification], [Email Template Guide][ref-doc-guide-email-template], [Notification Reference][ref-doc-reference-notification].
@@ -158,7 +157,7 @@ i18n:
 
 Health:
 
-- Four system routes report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, Apple, GitHub, the JWKS endpoints, and the instance itself.
+- Four system routes report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
 - Needed when an operator checks that the dependencies and the instance are healthy.
 - Pages: [Health checks][ref-doc-dependencies-health].
 

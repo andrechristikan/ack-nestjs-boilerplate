@@ -6,13 +6,11 @@ import type { MockProxy } from 'vitest-mock-extended';
 import type { NextFunction, Response } from 'express';
 import { HelperArrayService } from '@common/helper/services/helper.array.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
-import {
-    RequestCustomLangHeaderName,
-    RequestLanguageStoreKey,
-} from '@common/request/constants/request.constant';
+import { RequestLanguageStoreKey } from '@common/request/constants/request.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import { RequestCustomLanguageMiddleware } from '@common/request/middlewares/request.custom-language.middleware';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 describe('RequestCustomLanguageMiddleware', () => {
     let configService: MockProxy<ConfigService>;
@@ -50,7 +48,7 @@ describe('RequestCustomLanguageMiddleware', () => {
     describe('use', () => {
         it('stores and echoes back a supported custom language header', async () => {
             const req = {
-                headers: { [RequestCustomLangHeaderName]: 'id' },
+                headers: { [EnumRequestHeader.customLang]: 'id' },
             } as unknown as IRequestApp;
 
             await middleware.use(req, res, next);
@@ -58,7 +56,7 @@ describe('RequestCustomLanguageMiddleware', () => {
                 RequestLanguageStoreKey,
                 'id'
             );
-            expect(req.headers[RequestCustomLangHeaderName]).toBe('id');
+            expect(req.headers[EnumRequestHeader.customLang]).toBe('id');
             expect(next).toHaveBeenCalledTimes(1);
         });
 
@@ -71,7 +69,7 @@ describe('RequestCustomLanguageMiddleware', () => {
             'checks the primary subtag of the custom language header %s against the supported languages',
             async (header, primary) => {
                 const req = {
-                    headers: { [RequestCustomLangHeaderName]: header },
+                    headers: { [EnumRequestHeader.customLang]: header },
                 } as unknown as IRequestApp;
 
                 await middleware.use(req, res, next);
@@ -79,13 +77,13 @@ describe('RequestCustomLanguageMiddleware', () => {
                     RequestLanguageStoreKey,
                     primary
                 );
-                expect(req.headers[RequestCustomLangHeaderName]).toBe(primary);
+                expect(req.headers[EnumRequestHeader.customLang]).toBe(primary);
             }
         );
 
         it('falls back to the default language for an unsupported custom language header', async () => {
             const req = {
-                headers: { [RequestCustomLangHeaderName]: 'fr' },
+                headers: { [EnumRequestHeader.customLang]: 'fr' },
             } as unknown as IRequestApp;
 
             await middleware.use(req, res, next);
@@ -94,7 +92,7 @@ describe('RequestCustomLanguageMiddleware', () => {
                 RequestLanguageStoreKey,
                 'en'
             );
-            expect(req.headers[RequestCustomLangHeaderName]).toBe('en');
+            expect(req.headers[EnumRequestHeader.customLang]).toBe('en');
         });
 
         it('falls back to the default language when no custom language header is present', async () => {
@@ -106,7 +104,7 @@ describe('RequestCustomLanguageMiddleware', () => {
                 RequestLanguageStoreKey,
                 'en'
             );
-            expect(req.headers[RequestCustomLangHeaderName]).toBe('en');
+            expect(req.headers[EnumRequestHeader.customLang]).toBe('en');
         });
     });
 

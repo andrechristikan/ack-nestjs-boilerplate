@@ -75,7 +75,7 @@ Each part of a route has one source.
 - The errors every request can raise come from `@Doc`, and the errors of one flow come from `DocErrors` through the `errors` option of `@Doc`.
 
 - A hand-written schema object beside a zod schema is a mirror that drifts, so the schema is the only source of a field.
-- The security schemes are `accessToken`, `refreshToken`, `google`, `apple`, and `xApiKey`. Each name is a module constant shared by the decorator and `src/swagger.ts`, and the API key scheme reads the `x-api-key` header. The GitHub login route declares no scheme, because its credentials travel in the body.
+- The security schemes are `accessToken`, `refreshToken`, and `xApiKey`. Each name is a module constant shared by the decorator and `src/swagger.ts`, and the API key scheme reads the `x-api-key` header.
 - `@ResponsePagination` publishes no query parameters. The list schema on `@Query` does.
 
 ## Error kits
@@ -87,7 +87,7 @@ One error has one source, decided by where its exception lives and what raises i
 - An error raised by a guard or an auth strategy of a module belongs to the matching `*Protected` or auth decorator.
 - An error raised by one flow and required in the document belongs to `DocErrors`, through `@Doc({ errors })`.
 
-- `DocGlobalErrors` holds the failures any route can answer: the unknown error, the request timeout, the validation error, the rate limit, the helper encryption errors, the missing schema and context errors, and the 503 and 501 answers of the kits (`src/common/doc/constants/doc.constant.ts`).
+- `DocGlobalErrors` holds the failures any route can answer: the unknown error, the request timeout, the validation error, the rate limit, the helper encryption errors, the missing schema and context errors, and the 503 answers of the kits (Redis, database, AWS) (`src/common/doc/constants/doc.constant.ts`).
 - A decorator that mounts a different guard per argument takes one constant per branch.
 - A `@Global()` module changes nothing here: its errors reach the document through a guard that gates them or through `DocErrors`.
 - When several entries share an HTTP status, the response carries one shared envelope schema and a named example per message path, so the document shows each code of that status. Entries repeated across decorators are merged by `httpStatus`, `statusCode`, and message path.

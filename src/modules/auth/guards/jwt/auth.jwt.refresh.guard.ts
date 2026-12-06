@@ -15,12 +15,14 @@ import { AuthService } from '@modules/auth/services/auth.service';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import { RequestStoreService } from '@common/request/services/request.store.service';
+import { SentryService } from '@common/sentry/services/sentry.service';
 
 @Injectable()
 export class AuthJwtRefreshGuard extends AuthGuard(AuthJwtRefreshGuardKey) {
     constructor(
         private readonly authService: AuthService,
-        private readonly requestStoreService: RequestStoreService
+        private readonly requestStoreService: RequestStoreService,
+        private readonly sentryService: SentryService
     ) {
         super();
     }
@@ -59,6 +61,7 @@ export class AuthJwtRefreshGuard extends AuthGuard(AuthJwtRefreshGuardKey) {
             RequestActorStoreKey,
             accessContext.userId
         );
+        this.sentryService.setUser(accessContext.userId);
 
         return accessContext as T;
     }
