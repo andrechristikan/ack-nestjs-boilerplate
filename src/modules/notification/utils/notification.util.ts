@@ -215,17 +215,27 @@ export class NotificationUtil {
         );
     }
 
-    /** The username with the address and each distinct token encrypted against the user id. */
+    /** The username with the address, each distinct token, and the mobile number, `null` when none is given, encrypted against the user id. */
     sealSnapshot(
         { id, email, username }: IUserRecipient,
-        tokens: string[]
+        tokens: string[],
+        mobileNumber: string | null
     ): INotificationSnapshot {
         const encryptedEmail = this.encryptPayload(email, id);
         const encryptedTokens = [...new Set(tokens)].map(token =>
             this.encryptPayload(token, id)
         );
+        let encryptedMobileNumber: string | null = null;
+        if (mobileNumber !== null) {
+            encryptedMobileNumber = this.encryptPayload(mobileNumber, id);
+        }
 
-        return { username, encryptedEmail, encryptedTokens };
+        return {
+            username,
+            encryptedEmail,
+            encryptedTokens,
+            encryptedMobileNumber,
+        };
     }
 
     /** The context with each secret field renamed `encrypted<Field>` and encrypted against the encryption context; a `null` secret stays `null` under that name. */

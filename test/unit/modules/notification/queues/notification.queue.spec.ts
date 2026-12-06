@@ -96,6 +96,7 @@ describe('NotificationQueue', () => {
                 username: 'name',
                 encryptedEmail: 'encrypted-email',
                 encryptedTokens: ['encrypted-token'],
+                encryptedMobileNumber: null,
             };
 
             const result = queue.notifyEffect(

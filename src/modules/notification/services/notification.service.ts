@@ -153,21 +153,13 @@ export class NotificationService {
         mobileNumber: string | null,
         channels: EnumNotificationChannel[]
     ): INotificationRecipientRecord {
-        const snapshot = this.notificationUtil.sealSnapshot(user, tokens);
-        let encryptedMobileNumber: string | null = null;
-        if (mobileNumber !== null) {
-            encryptedMobileNumber = this.notificationUtil.encryptPayload(
-                mobileNumber,
-                user.id
-            );
-        }
+        const snapshot = this.notificationUtil.sealSnapshot(
+            user,
+            tokens,
+            mobileNumber
+        );
 
-        return {
-            userId: user.id,
-            ...snapshot,
-            encryptedMobileNumber,
-            channels,
-        };
+        return { userId: user.id, ...snapshot, channels };
     }
 
     /** The recipient a snapshot yields, with every channel the kind lists and the user's settings ignored. */
@@ -178,7 +170,7 @@ export class NotificationService {
     ): INotificationRecipientRecord {
         const channels = this.notificationUtil.resolveChannels(kind, []);
 
-        return { userId, ...snapshot, encryptedMobileNumber: null, channels };
+        return { userId, ...snapshot, channels };
     }
 
     /** Creates the notification on the caller's transaction, with no existence read when `isFresh` and skipping a row already created when not, and adds its channel rows: email when the channels hold it, push when they hold it and the recipient has tokens, sms when they hold it and the recipient has a number. */

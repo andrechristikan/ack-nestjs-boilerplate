@@ -1,11 +1,15 @@
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import { MessageService } from '@common/message/services/message.service';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import { EnumNotificationStep } from '@modules/notification/enums/notification.enum';
+import {
+    EnumNotificationSmsProcess,
+    EnumNotificationStep,
+} from '@modules/notification/enums/notification.enum';
 import type { INotificationSmsSendPayload } from '@modules/notification/interfaces/notification.interface';
 import { NotificationSmsDeliveryService } from '@modules/notification/services/notification.sms.delivery.service';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
@@ -17,7 +21,8 @@ export class NotificationSmsProcessSendUseCase implements IAppUseCase<
         private readonly notificationSmsDeliveryService: NotificationSmsDeliveryService,
         private readonly notificationUtil: NotificationUtil,
         private readonly outboxService: OutboxService,
-        private readonly messageService: MessageService
+        private readonly messageService: MessageService,
+        private readonly userVerificationService: UserVerificationService
     ) {}
 
     async execute(
@@ -33,7 +38,31 @@ export class NotificationSmsProcessSendUseCase implements IAppUseCase<
             context,
             completedSteps,
         } = payload;
+        const isAvailable = this.notificationSmsDeliveryService.isAvailable();
+        if (!isAvailable) {
+            const message = this.messageService.setMessage(
+                'notification.queue.sms.error.snsNotInitialized',
+                { properties: { process: EnumNotificationSmsProcess.send } }
+            );
+
+            return { message };
+        }
+
         if (!completedSteps.includes(EnumNotificationStep.sendSms)) {
+            if (context.verificationId !== null) {
+                const activeNumber =
+                    await this.userVerificationService.getOneActiveMobileRecipient(
+                        context.verificationId
+                    );
+                if (activeNumber === null) {
+                    const message = this.messageService.setMessage(
+                        'notification.queue.sms.error.verificationInactive'
+                    );
+
+                    return { message };
+                }
+            }
+
             // Sequential by design: side effects whose order is part of the contract
             await this.notificationSmsDeliveryService.stampProcessed(
                 notificationId,
@@ -57,11 +86,7 @@ export class NotificationSmsProcessSendUseCase implements IAppUseCase<
                 `notification.sms.${kind}`,
                 { properties: templateData }
             );
-            await this.notificationSmsDeliveryService.send(
-                kind,
-                mobileNumber,
-                body
-            );
+            await this.notificationSmsDeliveryService.send(mobileNumber, body);
             await this.outboxService.replaceData(outboxId, {
                 ...payload,
                 completedSteps: [EnumNotificationStep.sendSms],

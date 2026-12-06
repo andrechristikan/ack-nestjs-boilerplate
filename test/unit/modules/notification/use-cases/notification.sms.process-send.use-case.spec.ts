@@ -10,12 +10,14 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { MessageService } from '@common/message/services/message.service';
 import {
     EnumNotificationKind,
+    EnumNotificationSmsProcess,
     EnumNotificationStep,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationSmsSendPayload } from '@modules/notification/interfaces/notification.interface';
 import { NotificationSmsDeliveryService } from '@modules/notification/services/notification.sms.delivery.service';
 import { NotificationSmsProcessSendUseCase } from '@modules/notification/use-cases/notification.sms.process-send.use-case';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { buildSealedNotificationPayload } from '@test/unit/helpers/test.unit.notification-push.helper';
 
@@ -24,6 +26,8 @@ describe('NotificationSmsProcessSendUseCase', () => {
         mock<NotificationSmsDeliveryService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
+    const userVerificationService: MockProxy<UserVerificationService> =
+        mock<UserVerificationService>();
     let useCase: NotificationSmsProcessSendUseCase;
 
     const data: INotificationSmsSendPayload = {
@@ -49,6 +53,10 @@ describe('NotificationSmsProcessSendUseCase', () => {
 
     beforeEach(async () => {
         messageService.setMessage.mockImplementation((path: string) => path);
+        notificationSmsDeliveryService.isAvailable.mockReturnValue(true);
+        userVerificationService.getOneActiveMobileRecipient.mockResolvedValue(
+            '+6281234567890'
+        );
         const module = await Test.createTestingModule({
             providers: [
                 NotificationSmsProcessSendUseCase,
@@ -58,6 +66,10 @@ describe('NotificationSmsProcessSendUseCase', () => {
                     useValue: notificationSmsDeliveryService,
                 },
                 { provide: OutboxService, useValue: outboxService },
+                {
+                    provide: UserVerificationService,
+                    useValue: userVerificationService,
+                },
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -120,7 +132,6 @@ describe('NotificationSmsProcessSendUseCase', () => {
                 1
             );
             expect(notificationSmsDeliveryService.send).toHaveBeenCalledWith(
-                EnumNotificationKind.verificationMobileNumber,
                 '+6281234567890',
                 'sms body'
             );
@@ -136,6 +147,73 @@ describe('NotificationSmsProcessSendUseCase', () => {
             ).toHaveBeenCalledWith('notification-id', 'user-id');
             expect(result).toEqual({
                 message: 'notification.queue.sms.send',
+            });
+        });
+
+        it('sends a security alert to the number with no verification read', async () => {
+            messageService.setMessage.mockImplementation((path: string) =>
+                path === 'notification.sms.newDeviceLogin' ? 'alert body' : path
+            );
+
+            await useCase.execute('outbox-id', {
+                ...data,
+                kind: EnumNotificationKind.newDeviceLogin,
+                context: { ...data.context, verificationId: null },
+            });
+
+            expect(
+                userVerificationService.getOneActiveMobileRecipient
+            ).not.toHaveBeenCalled();
+            expect(notificationSmsDeliveryService.send).toHaveBeenCalledWith(
+                '+6281234567890',
+                'alert body'
+            );
+        });
+
+        it('completes as skipped with no send when the verification row is inactive', async () => {
+            userVerificationService.getOneActiveMobileRecipient.mockResolvedValue(
+                null
+            );
+
+            const result = await useCase.execute('outbox-id', data);
+
+            expect(
+                userVerificationService.getOneActiveMobileRecipient
+            ).toHaveBeenCalledWith('verification-id');
+            expect(
+                notificationSmsDeliveryService.stampProcessed
+            ).not.toHaveBeenCalled();
+            expect(notificationSmsDeliveryService.send).not.toHaveBeenCalled();
+            expect(
+                notificationSmsDeliveryService.stampSent
+            ).not.toHaveBeenCalled();
+            expect(result).toEqual({
+                message: 'notification.queue.sms.error.verificationInactive',
+            });
+        });
+
+        it('skips the SMS and stamps nothing when SNS is not configured', async () => {
+            notificationSmsDeliveryService.isAvailable.mockReturnValue(false);
+
+            const result = await useCase.execute('outbox-id', data);
+
+            expect(
+                userVerificationService.getOneActiveMobileRecipient
+            ).not.toHaveBeenCalled();
+            expect(
+                notificationSmsDeliveryService.stampProcessed
+            ).not.toHaveBeenCalled();
+            expect(notificationSmsDeliveryService.send).not.toHaveBeenCalled();
+            expect(outboxService.replaceData).not.toHaveBeenCalled();
+            expect(
+                notificationSmsDeliveryService.stampSent
+            ).not.toHaveBeenCalled();
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'notification.queue.sms.error.snsNotInitialized',
+                { properties: { process: EnumNotificationSmsProcess.send } }
+            );
+            expect(result).toEqual({
+                message: 'notification.queue.sms.error.snsNotInitialized',
             });
         });
 

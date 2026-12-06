@@ -8,6 +8,7 @@ import { NotificationService } from '@modules/notification/services/notification
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { EnumNotificationChannel } from '@generated/prisma-client/client';
@@ -21,6 +22,7 @@ export class NotificationProcessUseCase implements IAppUseCase<
     constructor(
         private readonly userService: UserService,
         private readonly userVerificationService: UserVerificationService,
+        private readonly userMobileNumberService: UserMobileNumberService,
         private readonly deviceService: DeviceService,
         private readonly notificationService: NotificationService,
         private readonly notificationUtil: NotificationUtil,
@@ -73,14 +75,17 @@ export class NotificationProcessUseCase implements IAppUseCase<
                 return { message };
             }
 
+            const hasSms = channels.includes(EnumNotificationChannel.sms);
             let mobileNumber: string | null = null;
-            if (
-                channels.includes(EnumNotificationChannel.sms) &&
-                context.verificationId !== null
-            ) {
+            if (hasSms && context.verificationId !== null) {
                 mobileNumber =
                     await this.userVerificationService.getOneActiveMobileRecipient(
                         context.verificationId
+                    );
+            } else if (hasSms) {
+                mobileNumber =
+                    await this.userMobileNumberService.getPrimaryDialableByUser(
+                        context.userId
                     );
             }
 

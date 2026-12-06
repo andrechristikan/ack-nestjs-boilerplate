@@ -34,6 +34,7 @@ import { NotificationProcessUseCase } from '@modules/notification/use-cases/noti
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 
@@ -41,6 +42,8 @@ describe('NotificationProcessUseCase', () => {
     const userService: MockProxy<UserService> = mock<UserService>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
+    const userMobileNumberService: MockProxy<UserMobileNumberService> =
+        mock<UserMobileNumberService>();
     const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
@@ -137,6 +140,10 @@ describe('NotificationProcessUseCase', () => {
             providers: [
                 NotificationProcessUseCase,
                 { provide: UserService, useValue: userService },
+                {
+                    provide: UserMobileNumberService,
+                    useValue: userMobileNumberService,
+                },
                 {
                     provide: UserVerificationService,
                     useValue: userVerificationService,
@@ -286,9 +293,16 @@ describe('NotificationProcessUseCase', () => {
                 expect(
                     notificationService.toRecipientRecord
                 ).toHaveBeenCalledWith(user, [], null, smsChannels);
+                expect(
+                    userMobileNumberService.getPrimaryDialableByUser
+                ).not.toHaveBeenCalled();
             });
 
-            it('reads no number and passes a null number when the context holds no verificationId', async () => {
+            it('reads the primary number of a context with no verificationId, never the verification row', async () => {
+                userMobileNumberService.getPrimaryDialableByUser.mockResolvedValue(
+                    '+6281234567890'
+                );
+
                 await useCase.execute('outbox-id', {
                     ...smsData,
                     context: { ...smsData.context, verificationId: null },
@@ -298,8 +312,11 @@ describe('NotificationProcessUseCase', () => {
                     userVerificationService.getOneActiveMobileRecipient
                 ).not.toHaveBeenCalled();
                 expect(
+                    userMobileNumberService.getPrimaryDialableByUser
+                ).toHaveBeenCalledWith('user-id');
+                expect(
                     notificationService.toRecipientRecord
-                ).toHaveBeenCalledWith(user, [], null, smsChannels);
+                ).toHaveBeenCalledWith(user, [], '+6281234567890', smsChannels);
             });
 
             it('reads no number on a later attempt', async () => {
@@ -312,6 +329,131 @@ describe('NotificationProcessUseCase', () => {
                 expect(
                     userVerificationService.getOneActiveMobileRecipient
                 ).not.toHaveBeenCalled();
+                expect(
+                    userMobileNumberService.getPrimaryDialableByUser
+                ).not.toHaveBeenCalled();
+            });
+        });
+
+        describe('a security alert kind', () => {
+            const alertData: INotificationNotifyPayload = {
+                kind: EnumNotificationKind.newDeviceLogin,
+                context: {
+                    userId: 'user-id',
+                    proceedBy: 'user-id',
+                    loginFrom: 'web',
+                    loginWith: 'credential',
+                    device: 'phone',
+                    city: 'Jakarta',
+                    loginAt: '2024-01-01T00:00:00.000Z',
+                    browser: 'Chrome',
+                    deviceDetail: 'Pixel',
+                    snapshot: null,
+                    verificationId: null,
+                } as unknown as INotificationNotifyPayload['context'],
+                recipient: null,
+                notificationId: null,
+            };
+            const alertChannels = [
+                EnumNotificationChannel.email,
+                EnumNotificationChannel.push,
+                EnumNotificationChannel.sms,
+                EnumNotificationChannel.silent,
+                EnumNotificationChannel.inApp,
+            ];
+
+            beforeEach(() => {
+                userService.getOneActive.mockResolvedValue(user);
+                notificationService.getListUserSetting.mockResolvedValue([]);
+                deviceService.getNotificationTokens.mockResolvedValue([]);
+                vi.spyOn(databaseUtil, 'createId').mockReturnValue(
+                    'notification-id'
+                );
+            });
+
+            it('records an sms recipient carrying the primary number', async () => {
+                userMobileNumberService.getPrimaryDialableByUser.mockResolvedValue(
+                    '+6281234567890'
+                );
+                const smsRecipient: INotificationRecipientRecord = {
+                    ...recipient,
+                    encryptedMobileNumber: 'encrypted-number',
+                    channels: alertChannels,
+                };
+                notificationService.toRecipientRecord.mockReturnValue(
+                    smsRecipient
+                );
+
+                await useCase.execute('outbox-id', alertData);
+
+                expect(
+                    userMobileNumberService.getPrimaryDialableByUser
+                ).toHaveBeenCalledWith('user-id');
+                expect(
+                    userVerificationService.getOneActiveMobileRecipient
+                ).not.toHaveBeenCalled();
+                expect(
+                    notificationService.toRecipientRecord
+                ).toHaveBeenCalledWith(
+                    user,
+                    [],
+                    '+6281234567890',
+                    alertChannels
+                );
+                expect(outboxService.replaceData).toHaveBeenCalledWith(
+                    'outbox-id',
+                    {
+                        ...alertData,
+                        recipient: smsRecipient,
+                        notificationId: 'notification-id',
+                    }
+                );
+            });
+
+            it('records no number when the user has no primary', async () => {
+                userMobileNumberService.getPrimaryDialableByUser.mockResolvedValue(
+                    null
+                );
+
+                await useCase.execute('outbox-id', alertData);
+
+                expect(
+                    notificationService.toRecipientRecord
+                ).toHaveBeenCalledWith(user, [], null, alertChannels);
+            });
+
+            it('takes the recipient from the snapshot without resolving a number', async () => {
+                const snapshot: INotificationSnapshot = {
+                    username: 'invitee',
+                    encryptedEmail: 'encrypted-email',
+                    encryptedTokens: ['encrypted-token'],
+                    encryptedMobileNumber: 'encrypted-number',
+                };
+                notificationService.toSnapshotRecipientRecord.mockReturnValue({
+                    ...recipient,
+                    encryptedMobileNumber: 'encrypted-number',
+                    channels: alertChannels,
+                });
+
+                await useCase.execute('outbox-id', {
+                    ...alertData,
+                    kind: EnumNotificationKind.resetMfaByAdmin,
+                    context: { ...alertData.context, snapshot },
+                });
+
+                expect(
+                    notificationService.toSnapshotRecipientRecord
+                ).toHaveBeenCalledWith(
+                    EnumNotificationKind.resetMfaByAdmin,
+                    'user-id',
+                    snapshot
+                );
+                expect(
+                    userMobileNumberService.getPrimaryDialableByUser
+                ).not.toHaveBeenCalled();
+                expect(
+                    userVerificationService.getOneActiveMobileRecipient
+                ).not.toHaveBeenCalled();
             });
         });
 
@@ -320,6 +462,7 @@ describe('NotificationProcessUseCase', () => {
                 username: 'invitee',
                 encryptedEmail: 'encrypted-email',
                 encryptedTokens: ['encrypted-token'],
+                encryptedMobileNumber: null,
             };
             const snapshotData: INotificationNotifyPayload = {
                 kind: EnumNotificationKind.resetPassword,
@@ -348,6 +491,9 @@ describe('NotificationProcessUseCase', () => {
                 'user-id',
                 snapshot
             );
+            expect(
+                userMobileNumberService.getPrimaryDialableByUser
+            ).not.toHaveBeenCalled();
             expect(userService.getOneActive).not.toHaveBeenCalled();
             expect(deviceService.getNotificationTokens).not.toHaveBeenCalled();
             expect(
@@ -435,6 +581,7 @@ describe('NotificationProcessUseCase', () => {
                         username: 'invitee',
                         encryptedEmail: 'encrypted-email',
                         encryptedTokens: ['encrypted-token'],
+                        encryptedMobileNumber: null,
                     },
                     verificationId: null,
                 },

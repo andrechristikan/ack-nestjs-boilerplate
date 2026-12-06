@@ -72,7 +72,11 @@ export class UserUpdatePasswordByAdminUseCase implements IAppUseCase<
             this.userPasswordService.createTemporaryPassword(),
             this.deviceService.getNotificationTokens(userId),
         ]);
-        const snapshot = this.notificationUtil.sealSnapshot(target, tokens);
+        const snapshot = this.notificationUtil.sealSnapshot(
+            target,
+            tokens,
+            null
+        );
         const passwordCreatedAt = this.helperDateService.formatToIso(
             password.passwordCreated
         );

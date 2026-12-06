@@ -57,6 +57,7 @@ export type INotificationSnapshot = {
     username: string;
     encryptedEmail: string;
     encryptedTokens: string[];
+    encryptedMobileNumber: string | null;
 };
 
 export interface INotificationSnapshotContext extends INotificationContextBase {

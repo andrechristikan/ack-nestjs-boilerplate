@@ -128,6 +128,7 @@ describe('UserResetPasswordUseCase', () => {
         username: 'lindenFrost',
         encryptedEmail: 'cipher(linden@example.com)',
         encryptedTokens: ['cipher(token-one)'],
+        encryptedMobileNumber: null,
     };
     const notifyEffect: INotificationNotifyEffect = {
         queue: EnumNotificationQueue.notification,
@@ -374,9 +375,11 @@ describe('UserResetPasswordUseCase', () => {
             expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
                 'user-linden'
             );
-            expect(sealSnapshot).toHaveBeenCalledWith(resetRow.user, [
-                'token-one',
-            ]);
+            expect(sealSnapshot).toHaveBeenCalledWith(
+                resetRow.user,
+                ['token-one'],
+                null
+            );
             expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetPassword,
                 {

@@ -12,6 +12,7 @@ import { NotificationQueue } from '@modules/notification/queues/notification.que
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import { RoleService } from '@modules/role/services/role.service';
 import { SessionService } from '@modules/session/services/session.service';
+import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserService } from '@modules/user/services/user.service';
 import { UserUtil } from '@modules/user/utils/user.util';
 import { Injectable } from '@nestjs/common';
@@ -34,6 +35,7 @@ export class MfaResetByAdminUseCase implements IAppUseCase<
     constructor(
         private readonly mfaService: MfaService,
         private readonly userService: UserService,
+        private readonly userMobileNumberService: UserMobileNumberService,
         private readonly roleService: RoleService,
         private readonly sessionService: SessionService,
         private readonly deviceService: DeviceService,
@@ -55,9 +57,10 @@ export class MfaResetByAdminUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<void>> {
         this.userService.assertNotSelf(userId, authContext.userId);
 
-        const [target, tokens] = await Promise.all([
+        const [target, tokens, mobileNumber] = await Promise.all([
             this.userService.getOneWithRole(userId),
             this.deviceService.getNotificationTokens(userId),
+            this.userMobileNumberService.getPrimaryDialableByUser(userId),
             this.mfaService.assertHasFactor(userId),
         ]);
         this.roleService.assertActorOutranks(
@@ -66,7 +69,11 @@ export class MfaResetByAdminUseCase implements IAppUseCase<
         );
         this.userService.assertUnblocked(target);
 
-        const snapshot = this.notificationUtil.sealSnapshot(target, tokens);
+        const snapshot = this.notificationUtil.sealSnapshot(
+            target,
+            tokens,
+            mobileNumber
+        );
 
         const now = this.helperDateService.now();
         await this.databaseService.withTransaction(async tx => {
