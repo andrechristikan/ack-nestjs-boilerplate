@@ -84,7 +84,7 @@ Every schema follows these conventions.
 - Response:
     - `UserSchema` holds `id`, the audit fields, `name`, `username`, `isVerified`, `verifiedAt`, `email`, `roleId`, `role`, `passwordExpired`, `passwordCreated`, `passwordAttempt`, `signUpAt`, `signUpFrom`, `signUpWith`, `status`, `countryId`, `gender`, `lastLoginAt`, `lastIpAddress`, `lastLoginFrom`, `lastLoginWith`, and `photo`.
     - The admin list answers `UserListResponseSchema`: `UserSchema` without `passwordExpired`, `passwordCreated`, `passwordAttempt`, `signUpAt`, `signUpFrom`, `signUpWith`, `gender`, `lastLoginAt`, `lastIpAddress`, `lastLoginFrom`, and `lastLoginWith`.
-    - The admin detail and the account holder's profile answer `UserProfileResponseSchema`: `UserSchema` plus `country` and `mobileNumbers`.
+    - The admin detail and the account holder's profile answer `UserProfileResponseSchema`: `UserSchema` plus `country` and `mobileNumbers`. Each mobile number answers `UserMobileNumberResponseSchema`: the audit fields, `number`, `phoneCode`, `isPrimary`, `isVerified`, `verifiedAt` (`null` while unverified), and `country`.
     - The admin list and detail answer `email` whole, and the detail answers each mobile `number` whole. The account holder's profile censors both.
     - An embedded user answers `UserRefResponseSchema`: `id`, the audit fields, `name`, `username`, and `photo`. It has no email, status, or role. A workspace or project member embeds `UserMemberResponseSchema`, the same fields plus `email`.
     - The system scope answers `badWord` and `exist` for an email, and `pattern` as well for a username.
