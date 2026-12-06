@@ -95,7 +95,7 @@ Point the app at the Compose services:
 
 **Database**
 ```bash
-DATABASE_URL=mongodb://localhost:27017/ACKNestJs?retryWrites=true&w=majority&replicaSet=rs0
+DATABASE_URL=mongodb://localhost:27017/ACKNestJs?retryWrites=true&w=majority&directConnection=true
 ```
 
 **Redis**
@@ -185,7 +185,7 @@ Health checks mark each service ready only after its check passes.
 ### Troubleshooting
 
 - **Port conflicts** - Free `27017`, `6379`, `3010`, and `3011`
-- **Host resolution** - Add `127.0.0.1 host.docker.internal` to `/etc/hosts` if needed
+- **Host resolution** - nothing to add: containers reach each other by service name
 - **Replica set still starting** - Wait a minute or two after first `up`
 - **Permissions** - Confirm Docker can create volumes and networks
 
