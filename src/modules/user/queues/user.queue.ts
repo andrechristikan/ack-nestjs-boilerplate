@@ -3,9 +3,12 @@ import { Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
-import { UserImportEncryptionPurpose } from '@modules/user/constants/user.constant';
 import { QueueBase } from '@common/queue/bases/queue.base';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
+import {
+    EnumUserEncryptionPurpose,
+    EnumUserProcess,
+    EnumUserQueue,
+} from '@modules/user/enums/user.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type {
     EnumUserSocialProvider,
@@ -65,7 +68,7 @@ export class UserQueue extends QueueBase {
                         this.helperEncryptionService.aes256Encrypt(
                             email,
                             this.encryptionSecret,
-                            UserImportEncryptionPurpose,
+                            EnumUserEncryptionPurpose.import,
                             activityLog.actorUserId
                         );
 

@@ -34,3 +34,9 @@ export enum EnumUserOrderBy {
 export enum EnumUserSocialCursorOrderBy {
     latest = 'latest',
 }
+
+/** @public */
+export enum EnumUserEncryptionPurpose {
+    import = 'user.import',
+    socialToken = 'user.social.token',
+}

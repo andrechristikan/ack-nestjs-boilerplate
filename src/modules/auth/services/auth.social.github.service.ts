@@ -8,22 +8,18 @@ import {
 import type { HttpResponse } from '@nestjs/http-client';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import {
-    AuthBasicScheme,
-    AuthBearerScheme,
     AuthSocialGithubApiMediaType,
     AuthSocialGithubApiVersion,
-    AuthSocialGithubApiVersionHeaderName,
     AuthSocialGithubClientErrorCodes,
     AuthSocialGithubEmailUnverifiedErrorCode,
     AuthSocialGithubGrantUrlPattern,
-    AuthSocialGithubJsonMediaType,
     AuthSocialGithubRateLimitExhaustedRemaining,
-    AuthSocialGithubRateLimitRemainingHeaderName,
-    AuthSocialGithubRetryAfterHeaderName,
-    AuthSocialGithubTokenUrl,
-    AuthSocialGithubUserEmailsUrl,
-    AuthSocialGithubUserUrl,
 } from '@modules/auth/constants/auth.constant';
+import {
+    EnumAuthHeader,
+    EnumAuthScheme,
+    EnumAuthSocialUrl,
+} from '@modules/auth/enums/auth.enum';
 import { AuthProviderUnavailableException } from '@modules/auth/exceptions/auth.provider-unavailable.exception';
 import { AuthSocialGithubEmailUnverifiedException } from '@modules/auth/exceptions/auth.social-github-email-unverified.exception';
 import { AuthSocialGithubInvalidException } from '@modules/auth/exceptions/auth.social-github-invalid.exception';
@@ -35,6 +31,7 @@ import type {
     IAuthSocialGithubUser,
     IAuthSocialVerified,
 } from '@modules/auth/interfaces/auth.interface';
+import { EnumRequestContentType } from '@common/request/enums/request.enum';
 
 @Injectable()
 export class AuthSocialGithubService {
@@ -65,12 +62,11 @@ export class AuthSocialGithubService {
             response.status === HttpStatus.FORBIDDEN ||
             response.status === HttpStatus.TOO_MANY_REQUESTS;
         const hasRetryAfter = response.headers.has(
-            AuthSocialGithubRetryAfterHeaderName
+            EnumAuthHeader.githubRetryAfter
         );
         const isExhausted =
-            response.headers.get(
-                AuthSocialGithubRateLimitRemainingHeaderName
-            ) === AuthSocialGithubRateLimitExhaustedRemaining;
+            response.headers.get(EnumAuthHeader.githubRateLimitRemaining) ===
+            AuthSocialGithubRateLimitExhaustedRemaining;
 
         return isLimitStatus && (hasRetryAfter || isExhausted);
     }
@@ -91,7 +87,7 @@ export class AuthSocialGithubService {
     ): Promise<HttpResponse<IAuthSocialGithubToken>> {
         try {
             return await this.httpClient.post<IAuthSocialGithubToken>(
-                AuthSocialGithubTokenUrl,
+                EnumAuthSocialUrl.githubToken,
                 {
                     body: new URLSearchParams({
                         client_id: clientId,
@@ -100,7 +96,7 @@ export class AuthSocialGithubService {
                         redirect_uri: dto.redirectUri,
                         code_verifier: dto.codeVerifier,
                     }),
-                    headers: { Accept: AuthSocialGithubJsonMediaType },
+                    headers: { Accept: EnumRequestContentType.json },
                     throwOnHttpError: false,
                 }
             );
@@ -118,9 +114,9 @@ export class AuthSocialGithubService {
         try {
             return await this.httpClient.get<T>(url, {
                 headers: {
-                    Authorization: `${AuthBearerScheme} ${token}`,
+                    [EnumAuthHeader.authorization]: `${EnumAuthScheme.bearer} ${token}`,
                     Accept: AuthSocialGithubApiMediaType,
-                    [AuthSocialGithubApiVersionHeaderName]:
+                    [EnumAuthHeader.githubApiVersion]:
                         AuthSocialGithubApiVersion,
                 },
                 throwOnHttpError: false,
@@ -182,7 +178,7 @@ export class AuthSocialGithubService {
 
     private async readSubject(token: string): Promise<string> {
         const response = await this.get<IAuthSocialGithubUser>(
-            AuthSocialGithubUserUrl,
+            EnumAuthSocialUrl.githubUser,
             token
         );
         this.assertReadable(response);
@@ -201,7 +197,7 @@ export class AuthSocialGithubService {
 
     private async readEmail(token: string): Promise<string> {
         const response = await this.get<IAuthSocialGithubEmail[]>(
-            AuthSocialGithubUserEmailsUrl,
+            EnumAuthSocialUrl.githubUserEmails,
             token
         );
         this.assertReadable(response);
@@ -246,9 +242,9 @@ export class AuthSocialGithubService {
                 ),
                 {
                     headers: {
-                        Authorization: `${AuthBasicScheme} ${basic}`,
+                        [EnumAuthHeader.authorization]: `${EnumAuthScheme.basic} ${basic}`,
                         Accept: AuthSocialGithubApiMediaType,
-                        [AuthSocialGithubApiVersionHeaderName]:
+                        [EnumAuthHeader.githubApiVersion]:
                             AuthSocialGithubApiVersion,
                     },
                     json: { access_token: token },

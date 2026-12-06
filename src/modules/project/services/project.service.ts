@@ -1,4 +1,5 @@
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { HelperStringSlugRegex } from '@common/helper/constants/helper.constant';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type {
     IPaginationEqual,
@@ -11,7 +12,6 @@ import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import type { Project, WorkspaceMember } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { ProjectSlugRegex } from '@modules/project/constants/project.constant';
 import { ProjectNotFoundException } from '@modules/project/exceptions/project.not-found.exception';
 import { ProjectSlugInvalidException } from '@modules/project/exceptions/project.slug-invalid.exception';
 import type {
@@ -54,7 +54,7 @@ export class ProjectService {
     }
 
     private isSlugAllowed(slug: string): boolean {
-        const isPatternValid = ProjectSlugRegex.test(slug);
+        const isPatternValid = HelperStringSlugRegex.test(slug);
 
         return slug.length <= this.slugMaxLength && isPatternValid;
     }

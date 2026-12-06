@@ -1,4 +1,8 @@
-import { RequestCorsOriginSchemeRegex } from '@common/request/constants/request.constant';
+import {
+    RequestCorsOriginSchemeRegex,
+    RequestCorsWildcardHostnamePrefix,
+    RequestWildcard,
+} from '@common/request/constants/request.constant';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
@@ -40,7 +44,7 @@ export class RequestCorsMiddleware implements NestMiddleware {
             return callback(null, true);
         }
 
-        const hasWildcardOrigin = this.allowedOrigins.includes('*');
+        const hasWildcardOrigin = this.allowedOrigins.includes(RequestWildcard);
         if (hasWildcardOrigin) {
             return callback(null, true);
         }
@@ -50,7 +54,7 @@ export class RequestCorsMiddleware implements NestMiddleware {
     }
 
     private shouldAllowCredentials(): boolean {
-        const hasWildcardOrigin = this.allowedOrigins.includes('*');
+        const hasWildcardOrigin = this.allowedOrigins.includes(RequestWildcard);
 
         return !hasWildcardOrigin;
     }
@@ -80,7 +84,7 @@ export class RequestCorsMiddleware implements NestMiddleware {
                 return false;
             }
 
-            if (!parsedPattern.hostname.includes('*')) {
+            if (!parsedPattern.hostname.includes(RequestWildcard)) {
                 return parsedPattern.hostname === parsedOrigin.hostname;
             }
 
@@ -158,11 +162,13 @@ export class RequestCorsMiddleware implements NestMiddleware {
         hostname: string,
         patternHostname: string
     ): boolean {
-        if (!patternHostname.startsWith('*.')) {
+        if (!patternHostname.startsWith(RequestCorsWildcardHostnamePrefix)) {
             return false;
         }
 
-        const baseDomain = patternHostname.slice(2);
+        const baseDomain = patternHostname.slice(
+            RequestCorsWildcardHostnamePrefix.length
+        );
 
         return hostname.endsWith(`.${baseDomain}`) || hostname === baseDomain;
     }

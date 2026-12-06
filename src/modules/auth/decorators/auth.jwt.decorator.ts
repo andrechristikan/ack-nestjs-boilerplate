@@ -12,12 +12,11 @@ import type {
 } from '@modules/auth/interfaces/auth.interface';
 import {
     AuthJwtAccessContextStoreKey,
-    AuthJwtAccessDocSecurityName,
     AuthJwtAccessProtectedDocErrors,
     AuthJwtRefreshContextStoreKey,
-    AuthJwtRefreshDocSecurityName,
     AuthJwtRefreshProtectedDocErrors,
 } from '@modules/auth/constants/auth.constant';
+import { EnumAuthDocSecurityName } from '@modules/auth/enums/auth.enum';
 import { DocErrors } from '@common/doc/decorators/doc.decorator';
 import { AuthJwtAccessGuard } from '@modules/auth/guards/jwt/auth.jwt.access.guard';
 import { AuthJwtRefreshGuard } from '@modules/auth/guards/jwt/auth.jwt.refresh.guard';
@@ -60,7 +59,7 @@ export const AuthJwtRefreshContext = createParamDecorator(
 export function AuthJwtAccessProtected(): MethodDecorator {
     return applyDecorators(
         UseGuards(AuthJwtAccessGuard),
-        ApiBearerAuth(AuthJwtAccessDocSecurityName),
+        ApiBearerAuth(EnumAuthDocSecurityName.jwtAccess),
         DocErrors(...AuthJwtAccessProtectedDocErrors)
     );
 }
@@ -69,7 +68,7 @@ export function AuthJwtAccessProtected(): MethodDecorator {
 export function AuthJwtRefreshProtected(): MethodDecorator {
     return applyDecorators(
         UseGuards(AuthJwtRefreshGuard),
-        ApiBearerAuth(AuthJwtRefreshDocSecurityName),
+        ApiBearerAuth(EnumAuthDocSecurityName.jwtRefresh),
         DocErrors(...AuthJwtRefreshProtectedDocErrors)
     );
 }

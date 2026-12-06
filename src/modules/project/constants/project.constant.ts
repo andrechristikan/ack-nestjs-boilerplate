@@ -7,9 +7,6 @@ import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace
 import { UserMemberSelect } from '@modules/user/constants/user.constant';
 
 /** @public */
-export const ProjectSlugRegex = /^[0-9a-z-]+$/;
-
-/** @public */
 export const ProjectRoleMetaKey = 'ProjectRoleMetaKey';
 
 /** @public */

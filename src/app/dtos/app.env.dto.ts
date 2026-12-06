@@ -4,6 +4,10 @@ import { AwsS3BucketArnSchema } from '@common/aws/validations/aws.s3-bucket-arn.
 import { AwsOptionalEnvSesIdentityArnSchema } from '@common/aws/validations/aws.ses-identity-arn.validation';
 import { HelperEncryptionSecretSchema } from '@common/helper/validations/helper.encryption-secret.validation';
 import { EnumLoggerLevel } from '@common/logger/enums/logger.enum';
+import {
+    RequestPasskeyWildcardOriginPrefix,
+    RequestWildcard,
+} from '@common/request/constants/request.constant';
 import { RequestBooleanStringSchema } from '@common/request/validations/request.boolean-string.validation';
 import { RequestEmailSchema } from '@common/request/validations/request.email.validation';
 import { RequestUrlNoTrailingSlashSchema } from '@common/request/validations/request.url-no-trailing-slash.validation';
@@ -146,7 +150,7 @@ export const AppEnvSchema = z
         if (
             env.APP_ENV === EnumAppEnvironment.production &&
             env.REQUEST_CORS_ALLOWED_ORIGINS.split(',').some(
-                origin => origin.trim() === '*'
+                origin => origin.trim() === RequestWildcard
             )
         ) {
             ctx.addIssue({
@@ -178,19 +182,23 @@ export const AppEnvSchema = z
             });
         }
         for (const origin of passkeyOrigins) {
-            const wildcardPrefix = 'https://*.';
             const androidPrefix = 'android:apk-key-hash:';
             let isAllowed = false;
-            if (origin === '*') {
+            if (origin === RequestWildcard) {
                 isAllowed = env.APP_ENV !== EnumAppEnvironment.production;
             } else if (origin.startsWith(androidPrefix)) {
                 isAllowed = origin.length > androidPrefix.length;
-            } else if (origin.startsWith(wildcardPrefix)) {
-                const domain = origin.slice(wildcardPrefix.length);
+            } else if (origin.startsWith(RequestPasskeyWildcardOriginPrefix)) {
+                const domain = origin.slice(
+                    RequestPasskeyWildcardOriginPrefix.length
+                );
                 isAllowed =
                     domain === env.MFA_PASSKEY_RP_ID ||
                     domain.endsWith(`.${env.MFA_PASSKEY_RP_ID}`);
-            } else if (!origin.includes('*') && URL.canParse(origin)) {
+            } else if (
+                !origin.includes(RequestWildcard) &&
+                URL.canParse(origin)
+            ) {
                 const url = new URL(origin);
                 isAllowed =
                     (url.protocol === 'https:' || url.protocol === 'http:') &&

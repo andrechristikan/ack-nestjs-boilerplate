@@ -26,7 +26,6 @@ import { EnumNotificationKind } from '@modules/notification/enums/notification.e
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IUserCreateWorkspaceInvite } from '@modules/user/interfaces/user.interface';
-import { WorkspaceInviteNoncePattern } from '@modules/workspace/constants/workspace.constant';
 import type { EnumWorkspaceInviteExpiry } from '@modules/workspace/enums/workspace.enum';
 import { WorkspaceInviteAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.invite-already-processed.exception';
 import { WorkspaceInviteInvalidException } from '@modules/workspace/exceptions/workspace.invite-invalid.exception';
@@ -60,6 +59,7 @@ export class WorkspaceInviteService {
     private readonly referenceRandomLength: number;
     private readonly linkPattern: string;
     private readonly signUpLinkPattern: string;
+    private readonly noncePattern: string;
 
     constructor(
         private readonly workspaceInviteRepository: WorkspaceInviteRepository,
@@ -90,6 +90,9 @@ export class WorkspaceInviteService {
         )!;
         this.signUpLinkPattern = this.configService.get<string>(
             'workspace.invite.signUpLinkPattern'
+        )!;
+        this.noncePattern = this.configService.get<string>(
+            'workspace.invite.noncePattern'
         )!;
     }
 
@@ -407,11 +410,11 @@ export class WorkspaceInviteService {
         create: IWorkspaceInviteCreate
     ): Promise<IWorkspaceInvitePrepared> {
         const workspaceInviteId = this.databaseUtil.createId();
-        const noncePattern = this.helperStringService.fillPattern(
-            WorkspaceInviteNoncePattern,
+        const nonceInput = this.helperStringService.fillPattern(
+            this.noncePattern,
             { workspaceId, email: create.email }
         );
-        const nonce = this.helperHashService.sha256Hash(noncePattern);
+        const nonce = this.helperHashService.sha256Hash(nonceInput);
         const expiresInDays = await this.resolveExpiresInDays(
             create.expiryDuration
         );

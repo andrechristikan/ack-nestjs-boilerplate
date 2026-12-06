@@ -1,9 +1,6 @@
 import { registerAs } from '@nestjs/config';
-import {
-    AwsS3ChinaDomain,
-    AwsS3ChinaRegionPrefix,
-    AwsS3GlobalDomain,
-} from '@common/aws/constants/aws.constant';
+import { AwsS3ChinaRegionPrefix } from '@common/aws/constants/aws.constant';
+import { EnumAwsS3Domain } from '@common/aws/enums/aws.enum';
 import ms from 'ms';
 
 export interface IConfigAws {
@@ -65,8 +62,8 @@ export default registerAs('aws', (): IConfigAws => {
     const s3Domain = process.env.AWS_S3_REGION!.startsWith(
         AwsS3ChinaRegionPrefix
     )
-        ? AwsS3ChinaDomain
-        : AwsS3GlobalDomain;
+        ? EnumAwsS3Domain.china
+        : EnumAwsS3Domain.global;
 
     return {
         s3: {

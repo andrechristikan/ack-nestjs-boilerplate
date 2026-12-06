@@ -12,6 +12,10 @@ import type {
     VerifiedRegistrationResponse,
 } from '@simplewebauthn/server';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import {
+    RequestPasskeyWildcardOriginPrefix,
+    RequestWildcard,
+} from '@common/request/constants/request.constant';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { MfaPasskey } from '@generated/prisma-client/client';
 import {
@@ -72,7 +76,6 @@ export class MfaPasskeyService {
     }
 
     private matchOrigin(clientDataJSON: string): string | null {
-        const wildcardPrefix = 'https://*.';
         let data: unknown;
         try {
             data = JSON.parse(
@@ -92,10 +95,10 @@ export class MfaPasskeyService {
 
         const origin = data.origin;
         const isMatched = this.origins.some(entry => {
-            if (entry === '*') {
+            if (entry === RequestWildcard) {
                 return URL.canParse(origin);
             }
-            if (!entry.startsWith(wildcardPrefix)) {
+            if (!entry.startsWith(RequestPasskeyWildcardOriginPrefix)) {
                 return entry === origin;
             }
             if (!URL.canParse(origin)) {
@@ -108,7 +111,9 @@ export class MfaPasskeyService {
                 url.protocol === 'https:' &&
                 url.port === '' &&
                 url.origin === origin &&
-                url.hostname.endsWith(`.${entry.slice(wildcardPrefix.length)}`)
+                url.hostname.endsWith(
+                    `.${entry.slice(RequestPasskeyWildcardOriginPrefix.length)}`
+                )
             );
         });
 

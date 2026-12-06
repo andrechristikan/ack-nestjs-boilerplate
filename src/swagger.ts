@@ -13,10 +13,7 @@ import {
     ApiKeyDocSecurityName,
     ApiKeyHeaderName,
 } from '@modules/api-key/constants/api-key.constant';
-import {
-    AuthJwtAccessDocSecurityName,
-    AuthJwtRefreshDocSecurityName,
-} from '@modules/auth/constants/auth.constant';
+import { EnumAuthDocSecurityName } from '@modules/auth/enums/auth.enum';
 
 export default async function (app: NestApplication): Promise<void> {
     const configService = app.get(ConfigService);
@@ -56,11 +53,11 @@ export default async function (app: NestApplication): Promise<void> {
             .addServer('/')
             .addBearerAuth(
                 { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-                AuthJwtAccessDocSecurityName
+                EnumAuthDocSecurityName.jwtAccess
             )
             .addBearerAuth(
                 { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-                AuthJwtRefreshDocSecurityName
+                EnumAuthDocSecurityName.jwtRefresh
             )
             .addApiKey(
                 { type: 'apiKey', in: 'header', name: ApiKeyHeaderName },

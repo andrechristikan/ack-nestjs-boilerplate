@@ -4,7 +4,7 @@ import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { EnumUserSocialProvider } from '@generated/prisma-client/client';
-import { UserSocialTokenEncryptionPurpose } from '@modules/user/constants/user.constant';
+import { EnumUserEncryptionPurpose } from '@modules/user/enums/user.enum';
 import { UserSocialLoginContract } from '@modules/user/contracts/user.social-login.contract';
 import type { IUserSocialList } from '@modules/user/interfaces/user.interface';
 import { UserQueue } from '@modules/user/queues/user.queue';
@@ -32,7 +32,7 @@ export class UserSocialService {
         return this.helperEncryptionService.aes256Encrypt(
             token,
             this.encryptionSecret,
-            UserSocialTokenEncryptionPurpose,
+            EnumUserEncryptionPurpose.socialToken,
             userId
         );
     }
@@ -134,7 +134,7 @@ export class UserSocialService {
         return this.helperEncryptionService.aes256Decrypt(
             encryptedToken,
             this.encryptionSecret,
-            UserSocialTokenEncryptionPurpose,
+            EnumUserEncryptionPurpose.socialToken,
             userId
         );
     }

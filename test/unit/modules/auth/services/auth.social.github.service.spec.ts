@@ -10,15 +10,11 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
 import type { AuthSocialGithubService } from '@modules/auth/services/auth.social.github.service';
+import { AuthSocialGithubApiVersion } from '@modules/auth/constants/auth.constant';
 import {
-    AuthSocialGithubApiVersion,
-    AuthSocialGithubApiVersionHeaderName,
-    AuthSocialGithubRateLimitRemainingHeaderName,
-    AuthSocialGithubRetryAfterHeaderName,
-    AuthSocialGithubTokenUrl,
-    AuthSocialGithubUserEmailsUrl,
-    AuthSocialGithubUserUrl,
-} from '@modules/auth/constants/auth.constant';
+    EnumAuthHeader,
+    EnumAuthSocialUrl,
+} from '@modules/auth/enums/auth.enum';
 import {
     buildHttpClientResponse,
     createAuthSocialGithubService,
@@ -44,7 +40,7 @@ describe('AuthSocialGithubService', () => {
             buildHttpClientResponse(
                 403,
                 { message: 'secondary rate limit' },
-                { [AuthSocialGithubRetryAfterHeaderName]: '60' }
+                { [EnumAuthHeader.githubRetryAfter]: '60' }
             ),
         ],
         [
@@ -52,7 +48,7 @@ describe('AuthSocialGithubService', () => {
             buildHttpClientResponse(
                 403,
                 { message: 'rate limit exceeded' },
-                { [AuthSocialGithubRateLimitRemainingHeaderName]: '0' }
+                { [EnumAuthHeader.githubRateLimitRemaining]: '0' }
             ),
         ],
         [
@@ -60,7 +56,7 @@ describe('AuthSocialGithubService', () => {
             buildHttpClientResponse(
                 429,
                 { message: 'too many requests' },
-                { [AuthSocialGithubRetryAfterHeaderName]: '60' }
+                { [EnumAuthHeader.githubRetryAfter]: '60' }
             ),
         ],
     ];
@@ -70,7 +66,7 @@ describe('AuthSocialGithubService', () => {
             'a network error',
             new HttpNetworkError({
                 method: 'GET',
-                url: AuthSocialGithubUserUrl,
+                url: EnumAuthSocialUrl.githubUser,
                 cause: new Error('connect ECONNREFUSED'),
             }),
         ],
@@ -78,7 +74,7 @@ describe('AuthSocialGithubService', () => {
             'a timeout',
             new HttpTimeoutError({
                 method: 'GET',
-                url: AuthSocialGithubUserUrl,
+                url: EnumAuthSocialUrl.githubUser,
                 timeoutMs: 10000,
             }),
         ],
@@ -89,7 +85,7 @@ describe('AuthSocialGithubService', () => {
             'an unparsable body',
             new HttpParseError({
                 method: 'GET',
-                url: AuthSocialGithubUserUrl,
+                url: EnumAuthSocialUrl.githubUser,
                 status: 200,
                 body: '<html>',
             }),
@@ -117,7 +113,7 @@ describe('AuthSocialGithubService', () => {
                     headers: {
                         Authorization: `Basic ${Buffer.from('github-client-id:github-client-secret').toString('base64')}`,
                         Accept: 'application/vnd.github+json',
-                        [AuthSocialGithubApiVersionHeaderName]:
+                        [EnumAuthHeader.githubApiVersion]:
                             AuthSocialGithubApiVersion,
                     },
                     json: { access_token: 'gho_token' },
@@ -437,7 +433,7 @@ describe('AuthSocialGithubService', () => {
 
                 expect(httpClient.post).toHaveBeenCalledTimes(1);
                 expect(httpClient.post).toHaveBeenCalledWith(
-                    AuthSocialGithubTokenUrl,
+                    EnumAuthSocialUrl.githubToken,
                     {
                         body: new URLSearchParams({
                             client_id: 'github-client-id',
@@ -458,16 +454,16 @@ describe('AuthSocialGithubService', () => {
                 const headers = {
                     Authorization: 'Bearer gho_token',
                     Accept: 'application/vnd.github+json',
-                    [AuthSocialGithubApiVersionHeaderName]:
+                    [EnumAuthHeader.githubApiVersion]:
                         AuthSocialGithubApiVersion,
                 };
                 expect(httpClient.get).toHaveBeenCalledTimes(2);
                 expect(httpClient.get).toHaveBeenCalledWith(
-                    AuthSocialGithubUserUrl,
+                    EnumAuthSocialUrl.githubUser,
                     { headers, throwOnHttpError: false }
                 );
                 expect(httpClient.get).toHaveBeenCalledWith(
-                    AuthSocialGithubUserEmailsUrl,
+                    EnumAuthSocialUrl.githubUserEmails,
                     { headers, throwOnHttpError: false }
                 );
             });
@@ -602,7 +598,7 @@ describe('AuthSocialGithubService', () => {
                 async (_label, error) => {
                     stubGithubReadRejection(
                         httpClient,
-                        AuthSocialGithubUserUrl,
+                        EnumAuthSocialUrl.githubUser,
                         error
                     );
 
@@ -620,7 +616,7 @@ describe('AuthSocialGithubService', () => {
                 async (_label, error) => {
                     stubGithubReadRejection(
                         httpClient,
-                        AuthSocialGithubUserEmailsUrl,
+                        EnumAuthSocialUrl.githubUserEmails,
                         error
                     );
 
@@ -638,7 +634,7 @@ describe('AuthSocialGithubService', () => {
                 async (_label, error) => {
                     stubGithubReadRejection(
                         httpClient,
-                        AuthSocialGithubUserUrl,
+                        EnumAuthSocialUrl.githubUser,
                         error
                     );
 

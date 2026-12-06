@@ -1,4 +1,4 @@
-import { MfaTotpCodeRegex } from '@modules/mfa/constants/mfa.constant';
+import { HelperNumberDigitsRegex } from '@common/helper/constants/helper.constant';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { z } from 'zod';
 import { UserReauthenticationRequestSchema } from '@modules/user/dtos/request/user.reauthentication.request.dto';
@@ -18,7 +18,7 @@ export const MfaTotpEnableRequestSchema =
             .string()
             .min(1)
             .max(32)
-            .regex(MfaTotpCodeRegex, {
+            .regex(HelperNumberDigitsRegex, {
                 error: () => 'mfa.error.codeRequired',
             })
             .meta({

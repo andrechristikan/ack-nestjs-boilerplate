@@ -4,7 +4,7 @@ import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
 import type { MfaTotp } from '@generated/prisma-client/client';
-import { MfaTotpSecretEncryptionPurpose } from '@modules/mfa/constants/mfa.constant';
+import { EnumMfaEncryptionPurpose } from '@modules/mfa/enums/mfa.enum';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
 import { MfaMethodUnavailableException } from '@modules/mfa/exceptions/mfa.method-unavailable.exception';
 import { MfaTotpAlreadyEnabledException } from '@modules/mfa/exceptions/mfa.totp-already-enabled.exception';
@@ -92,7 +92,7 @@ export class MfaTotpService {
         return this.helperEncryptionService.aes256Encrypt(
             secret,
             this.encryptionSecret,
-            MfaTotpSecretEncryptionPurpose,
+            EnumMfaEncryptionPurpose.totpSecret,
             userId
         );
     }
@@ -110,7 +110,7 @@ export class MfaTotpService {
             return this.helperEncryptionService.aes256Decrypt(
                 encryptedSecret,
                 this.encryptionSecret,
-                MfaTotpSecretEncryptionPurpose,
+                EnumMfaEncryptionPurpose.totpSecret,
                 userId
             );
         } catch (err: unknown) {

@@ -21,7 +21,7 @@ import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { RoleService } from '@modules/role/services/role.service';
-import { UserImportEncryptionPurpose } from '@modules/user/constants/user.constant';
+import { EnumUserEncryptionPurpose } from '@modules/user/enums/user.enum';
 import { UserEmailExistException } from '@modules/user/exceptions/user.email-exist.exception';
 import { UserUsernameExistException } from '@modules/user/exceptions/user.username-exist.exception';
 import type {
@@ -212,7 +212,7 @@ export class UserProcessImportByAdminUseCase implements IAppUseCase<
             const email = this.helperEncryptionService.aes256Decrypt(
                 encryptedEmail,
                 this.encryptionSecret,
-                UserImportEncryptionPurpose,
+                EnumUserEncryptionPurpose.import,
                 actorUserId
             );
 

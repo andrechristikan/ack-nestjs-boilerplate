@@ -1,10 +1,10 @@
 import { OnWorkerEvent, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Job, UnrecoverableError } from 'bullmq';
 import type { Prisma } from '@generated/prisma-client/client';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { CacheService } from '@common/cache/services/cache.service';
-import { LoggerRedactMaxDepth } from '@common/logger/constants/logger.constant';
 import type { ILoggerError } from '@common/logger/interfaces/logger.interface';
 import { MessageService } from '@common/message/services/message.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
@@ -30,10 +30,16 @@ export abstract class QueueProcessorBase extends WorkerHost {
     @Inject(OutboxService)
     protected readonly outboxService: OutboxService;
 
+    @Inject(ConfigService)
+    protected readonly configService: ConfigService;
+
     private describeFailure(error: unknown): string {
+        const redactMaxDepth = this.configService.get<number>(
+            'logger.redactMaxDepth'
+        )!;
         const levels: string[] = [];
         let current: unknown = error;
-        for (let depth = 0; depth <= LoggerRedactMaxDepth; depth++) {
+        for (let depth = 0; depth <= redactMaxDepth; depth++) {
             if (!(current instanceof Error)) {
                 levels.push(typeof current);
 

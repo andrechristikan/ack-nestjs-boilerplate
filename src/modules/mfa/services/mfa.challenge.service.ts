@@ -8,7 +8,7 @@ import {
     type MfaChallengeDevice,
 } from '@generated/prisma-client/client';
 import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
-import { MfaChallengeEncryptionPurpose } from '@modules/mfa/constants/mfa.constant';
+import { EnumMfaEncryptionPurpose } from '@modules/mfa/enums/mfa.enum';
 import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
 import type {
     IMfaChallenge,
@@ -69,7 +69,7 @@ export class MfaChallengeService {
             this.helperEncryptionService.aes256Encrypt(
                 notificationToken,
                 this.encryptionSecret,
-                MfaChallengeEncryptionPurpose,
+                EnumMfaEncryptionPurpose.challengeNotificationToken,
                 userId
             );
 
@@ -93,7 +93,7 @@ export class MfaChallengeService {
         const notificationToken = this.helperEncryptionService.aes256Decrypt(
             encryptedNotificationToken,
             this.encryptionSecret,
-            MfaChallengeEncryptionPurpose,
+            EnumMfaEncryptionPurpose.challengeNotificationToken,
             userId
         );
 

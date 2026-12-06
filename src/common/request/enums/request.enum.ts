@@ -16,3 +16,19 @@ export enum EnumRequestThrottleName {
     user = 'user',
     route = 'route',
 }
+
+/** @public */
+export enum EnumRequestContentType {
+    json = 'application/json',
+    formUrlEncoded = 'application/x-www-form-urlencoded',
+    octetStream = 'application/octet-stream',
+}
+
+/** @public */
+export enum EnumRequestHeader {
+    customLang = 'x-custom-lang',
+    correlationId = 'x-correlation-id',
+    id = 'x-request-id',
+    rateLimit = 'X-RateLimit',
+    cacheControl = 'Cache-Control',
+}

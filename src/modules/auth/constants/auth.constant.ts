@@ -10,12 +10,6 @@ export const AuthJwtAccessGuardKey = 'AuthJwtAccessGuardKey';
 export const AuthJwtRefreshGuardKey = 'AuthJwtRefreshGuardKey';
 
 /** @public */
-export const AuthJwtAccessDocSecurityName = 'accessToken';
-
-/** @public */
-export const AuthJwtRefreshDocSecurityName = 'refreshToken';
-
-/** @public */
 export const AuthJwtAccessContextStoreKey = 'AuthJwtAccessContextStoreKey';
 
 /** @public */
@@ -41,15 +35,6 @@ export const AuthJwksErrorName = 'JwksError';
 /** @public */
 export const AuthGoogleCertificateErrorPrefix =
     'Failed to retrieve verification certificates';
-
-/** @public */
-export const AuthHeaderName = 'Authorization';
-
-/** @public */
-export const AuthBearerScheme = 'Bearer';
-
-/** @public */
-export const AuthBasicScheme = 'Basic';
 
 /** @public */
 export const AuthJwtAccessProtectedDocErrors: IDocResponseEntry[] = [
@@ -148,32 +133,11 @@ export const AuthSocialGithubProtectedDocErrors: IDocResponseEntry[] = [
 ];
 
 /** @public */
-export const AuthSocialGithubTokenUrl =
-    'https://github.com/login/oauth/access_token';
-
-/** @public */
-export const AuthSocialGithubUserUrl = 'https://api.github.com/user';
-
-/** @public */
-export const AuthSocialGithubUserEmailsUrl =
-    'https://api.github.com/user/emails';
-
-/** @public */
 export const AuthSocialGithubGrantUrlPattern =
     'https://api.github.com/applications/{clientId}/grant';
 
 /** @public */
 export const AuthSocialGithubApiVersion = '2026-03-10';
-
-/** @public */
-export const AuthSocialGithubApiVersionHeaderName = 'X-GitHub-Api-Version';
-
-/** @public */
-export const AuthSocialGithubRetryAfterHeaderName = 'retry-after';
-
-/** @public */
-export const AuthSocialGithubRateLimitRemainingHeaderName =
-    'x-ratelimit-remaining';
 
 /** @public */
 export const AuthSocialGithubRateLimitExhaustedRemaining = '0';
@@ -185,19 +149,10 @@ export const AuthSocialGithubClientErrorCodes: ReadonlySet<string> = new Set([
 ]);
 
 /** @public */
-export const AuthSocialGithubJsonMediaType = 'application/json';
-
-/** @public */
 export const AuthSocialGithubApiMediaType = 'application/vnd.github+json';
 
 /** @public */
 export const AuthSocialGithubEmailUnverifiedErrorCode = 'unverified_user_email';
-
-/** @public */
-export const AuthSocialGoogleTokenUrl = 'https://oauth2.googleapis.com/token';
-
-/** @public */
-export const AuthSocialGoogleRevokeUrl = 'https://oauth2.googleapis.com/revoke';
 
 /** @public */
 export const AuthSocialGoogleClientErrorCodes: ReadonlySet<string> = new Set([

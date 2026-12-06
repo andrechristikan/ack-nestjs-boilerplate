@@ -14,9 +14,6 @@ import {
 export const WorkspaceIdHeaderName = 'x-workspace-id';
 
 /** @public */
-export const WorkspaceSlugRegex = /^[0-9a-z-]+$/;
-
-/** @public */
 export const WorkspaceRoleMetaKey = 'WorkspaceRoleMetaKey';
 
 /** @public */
@@ -24,12 +21,6 @@ export const WorkspaceIdStoreKey = 'WorkspaceIdStoreKey';
 
 /** @public */
 export const WorkspaceContextStoreKey = 'WorkspaceContextStoreKey';
-
-/** @public */
-export const WorkspaceInviteNoncePattern = '{workspaceId}:{email}';
-
-/** @public */
-export const WorkspaceJoinRequestNoncePattern = '{workspaceId}:{userId}';
 
 /** @public */
 export const WorkspaceInvitePreviewInclude = {

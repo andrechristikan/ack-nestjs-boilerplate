@@ -4,8 +4,10 @@ import { EnumRequestTimezone } from '@common/request/enums/request.enum';
 import AppConfig from '@configs/app.config';
 import AuthConfig from '@configs/auth.config';
 import AwsConfig from '@configs/aws.config';
+import LoggerConfig from '@configs/logger.config';
 import MessageConfig from '@configs/message.config';
 import SentryConfig from '@configs/sentry.config';
+import WorkspaceConfig from '@configs/workspace.config';
 import {
     expectEnvKeyAtPath,
     sortedRowKeys,
@@ -446,6 +448,15 @@ describe('config factories', () => {
         });
     });
 
+    describe('logger', () => {
+        it('holds the redaction limits as config values', () => {
+            const config = LoggerConfig();
+
+            expect(config.redactMaxDepth).toBe(5);
+            expect(config.redactMaxArrayLength).toBe(10);
+        });
+    });
+
     describe('message', () => {
         it('holds the default language as a config value', () => {
             const config = MessageConfig();
@@ -467,6 +478,17 @@ describe('config factories', () => {
             expect(config.maxBreadcrumbs).toBe(30);
             expect(config.normalizeDepth).toBe(3);
             expect(config.maxValueLength).toBe(1000);
+        });
+    });
+
+    describe('workspace', () => {
+        it('holds the invite and join-request nonce patterns as config values', () => {
+            const config = WorkspaceConfig();
+
+            expect(config.invite.noncePattern).toBe('{workspaceId}:{email}');
+            expect(config.joinRequest.noncePattern).toBe(
+                '{workspaceId}:{userId}'
+            );
         });
     });
 

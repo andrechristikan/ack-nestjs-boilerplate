@@ -5,15 +5,6 @@ export const DatabaseClient = Symbol('DatabaseClient');
 export const DatabaseQueryTargetRegex = /^db\.(\w+)\.(\w+)\(/;
 
 /** @public */
-export const DatabaseUniqueConstraintCode = 'P2002';
-
-/** @public */
-export const DatabaseRecordNotFoundCode = 'P2025';
-
-/** @public */
-export const DatabaseRawQueryFailedCode = 'P2010';
-
-/** @public */
 export const DatabaseServerSelectionTimeoutMessage = 'Server selection timeout';
 
 /** @public */

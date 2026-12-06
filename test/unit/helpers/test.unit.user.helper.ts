@@ -10,7 +10,7 @@ import type {
     IUserReauthenticationPasswordResult,
 } from '@modules/user/interfaces/user.interface';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
-import { UserImportEncryptionPurpose } from '@modules/user/constants/user.constant';
+import { EnumUserEncryptionPurpose } from '@modules/user/enums/user.enum';
 import {
     TestUnitKitConfigValues,
     TestUnitKitEncryptionSecret,
@@ -70,7 +70,7 @@ export function buildSealedImportRows(
             encryptedEmail: helperEncryptionService.aes256Encrypt(
                 email,
                 TestUnitKitEncryptionSecret,
-                UserImportEncryptionPurpose,
+                EnumUserEncryptionPurpose.import,
                 actorUserId
             ),
         });

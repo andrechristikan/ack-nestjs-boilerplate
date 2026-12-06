@@ -15,9 +15,8 @@ import {
     AuthProviderNetworkErrorCodes,
     AuthSocialAuthorizationCodeGrantType,
     AuthSocialGoogleClientErrorCodes,
-    AuthSocialGoogleRevokeUrl,
-    AuthSocialGoogleTokenUrl,
 } from '@modules/auth/constants/auth.constant';
+import { EnumAuthSocialUrl } from '@modules/auth/enums/auth.enum';
 import type { AuthSocialGoogleRequestDto } from '@modules/auth/dtos/request/auth.social-google.request.dto';
 import { AuthProviderUnavailableException } from '@modules/auth/exceptions/auth.provider-unavailable.exception';
 import { AuthSocialGoogleInvalidException } from '@modules/auth/exceptions/auth.social-google-invalid.exception';
@@ -178,7 +177,7 @@ export class AuthSocialGoogleService {
         const google = this.assertConfigured();
 
         const tokenResponse = await this.post<IAuthSocialProviderToken>(
-            AuthSocialGoogleTokenUrl,
+            EnumAuthSocialUrl.googleToken,
             new URLSearchParams({
                 client_id: google.clientId,
                 client_secret: google.clientSecret,
@@ -236,7 +235,7 @@ export class AuthSocialGoogleService {
     /** Resolves when Google revoked the token or no longer holds it (200, 400). */
     async revoke(_tokenClientId: string, token: string): Promise<void> {
         const response = await this.post<unknown>(
-            AuthSocialGoogleRevokeUrl,
+            EnumAuthSocialUrl.googleRevoke,
             new URLSearchParams({ token })
         );
         this.assertAvailable(response);

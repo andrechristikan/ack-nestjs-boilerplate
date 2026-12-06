@@ -1,4 +1,4 @@
-import { UserDigitsRegex } from '@modules/user/constants/user.constant';
+import { HelperNumberDigitsRegex } from '@common/helper/constants/helper.constant';
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
 import { UserCreateRequestSchema } from '@modules/user/dtos/request/user.create.request.dto';
@@ -14,7 +14,7 @@ export const UserAddMobileNumberRequestSchema = UserCreateRequestSchema.pick({
             .string()
             .min(8)
             .max(22)
-            .regex(UserDigitsRegex)
+            .regex(HelperNumberDigitsRegex)
             .meta({
                 description: 'Mobile number without the country phone code',
                 example: `8${faker.string.fromCharacters('1234567890', {
@@ -22,10 +22,15 @@ export const UserAddMobileNumberRequestSchema = UserCreateRequestSchema.pick({
                     max: 11,
                 })}`,
             }),
-        phoneCode: z.string().min(1).max(6).regex(UserDigitsRegex).meta({
-            description: 'Country calling code of the mobile number',
-            example: '62',
-        }),
+        phoneCode: z
+            .string()
+            .min(1)
+            .max(6)
+            .regex(HelperNumberDigitsRegex)
+            .meta({
+                description: 'Country calling code of the mobile number',
+                example: '62',
+            }),
     });
 
 /** @public */

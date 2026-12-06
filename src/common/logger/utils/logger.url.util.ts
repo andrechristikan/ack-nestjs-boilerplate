@@ -6,6 +6,7 @@ import {
     LoggerUrlOriginRegex,
     LoggerUrlParamRegex,
 } from '@common/logger/constants/logger.constant';
+import { RequestWildcard } from '@common/request/constants/request.constant';
 
 @Injectable()
 export class LoggerUrlUtil {
@@ -14,7 +15,7 @@ export class LoggerUrlUtil {
     );
 
     private matchesGlob(path: string, pattern: string): boolean {
-        const segments = pattern.split('*');
+        const segments = pattern.split(RequestWildcard);
         const head = segments[0]!;
         const tail = segments[segments.length - 1]!;
         if (
@@ -161,15 +162,15 @@ export class LoggerUrlUtil {
                 return true;
             }
 
-            if (!pattern.includes('*')) {
+            if (!pattern.includes(RequestWildcard)) {
                 return false;
             }
 
-            if (normalizedPattern === '*') {
+            if (normalizedPattern === RequestWildcard) {
                 return true;
             }
 
-            if (normalizedPattern.endsWith('*')) {
+            if (normalizedPattern.endsWith(RequestWildcard)) {
                 const basePattern = normalizedPattern.slice(0, -1);
 
                 if (basePattern.endsWith('/')) {

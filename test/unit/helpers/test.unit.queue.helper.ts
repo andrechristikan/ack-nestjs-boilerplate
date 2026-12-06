@@ -1,3 +1,4 @@
+import type { ConfigService } from '@nestjs/config';
 import type { Job, JobSchedulerJson, Queue } from 'bullmq';
 import { EnumOutboxStatus } from '@generated/prisma-client/client';
 import type { Outbox } from '@generated/prisma-client/client';
@@ -31,7 +32,8 @@ export function buildQueueProcessor(
     sentryService: SentryService,
     messageService: MessageService,
     cacheService: CacheService,
-    outboxService: OutboxService
+    outboxService: OutboxService,
+    configService: ConfigService
 ): IQueueProcessorDoubles {
     const handle = vi.fn();
     const processor = Object.assign(Reflect.construct(QueueProcessorBase, []), {
@@ -39,6 +41,7 @@ export function buildQueueProcessor(
         messageService,
         cacheService,
         outboxService,
+        configService,
         handle,
     });
 

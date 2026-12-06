@@ -12,12 +12,6 @@ export const UserContextStoreKey = 'UserContextStoreKey';
 export const UserGuardIsVerifiedMetaKey = 'UserGuardIsVerifiedMetaKey';
 
 /** @public */
-export const UserImportEncryptionPurpose = 'user.import';
-
-/** @public */
-export const UserSocialTokenEncryptionPurpose = 'user.social.token';
-
-/** @public */
 export const UserSocialTokenSelect = {
     provider: true,
     encryptedToken: true,
@@ -215,9 +209,6 @@ export const UserPasswordMinLength = 8;
 
 /** @public */
 export const UserPasswordMaxLength = 64;
-
-/** @public */
-export const UserDigitsRegex = /^[0-9]+$/;
 
 /** @public */
 export const UserBackupCodeRegex = /^[A-Z0-9]+$/;

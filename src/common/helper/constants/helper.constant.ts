@@ -1,14 +1,6 @@
 import type { CipherGCMTypes } from 'node:crypto';
 
 /** @public */
-export const HelperStringAlphanumericCharacters =
-    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-
-/** @public */
-export const HelperStringUppercaseAlphanumericCharacters =
-    'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-
-/** @public */
 export const HelperEncryptionAlgorithm: CipherGCMTypes = 'aes-256-gcm';
 
 /** @public */
@@ -43,7 +35,13 @@ export const HelperHashArgon2PhcRegex =
 export const HelperEncryptionPemLineRegex = /.{1,64}/g;
 
 /** @public */
-export const HelperEncryptionSecretRegex = /^[A-Za-z0-9_-]+$/;
+export const HelperStringBase64UrlRegex = /^[A-Za-z0-9_-]+$/;
+
+/** @public */
+export const HelperStringSlugRegex = /^[0-9a-z-]+$/;
+
+/** @public */
+export const HelperNumberDigitsRegex = /^[0-9]+$/;
 
 /** @public */
 export const HelperHashBase64PaddingRegex = /=+$/;

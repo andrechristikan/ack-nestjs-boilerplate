@@ -3,10 +3,6 @@ export const AwsS3MaxPartNumber = 10000;
 
 /** @public */
 export const AwsS3ChinaRegionPrefix = 'cn-';
-/** @public */
-export const AwsS3ChinaDomain = 'amazonaws.com.cn';
-/** @public */
-export const AwsS3GlobalDomain = 'amazonaws.com';
 
 /** @public */
 export const AwsSesRateLimitPerDuration = 10;

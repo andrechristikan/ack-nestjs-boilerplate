@@ -9,10 +9,7 @@ import type { TokenPayload } from 'google-auth-library';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import {
-    AuthSocialGoogleRevokeUrl,
-    AuthSocialGoogleTokenUrl,
-} from '@modules/auth/constants/auth.constant';
+import { EnumAuthSocialUrl } from '@modules/auth/enums/auth.enum';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
 import type { AuthSocialGoogleService } from '@modules/auth/services/auth.social.google.service';
 import {
@@ -65,7 +62,7 @@ describe('AuthSocialGoogleService', () => {
             'a network error',
             new HttpNetworkError({
                 method: 'POST',
-                url: AuthSocialGoogleTokenUrl,
+                url: EnumAuthSocialUrl.googleToken,
                 cause: new Error('connect ECONNREFUSED'),
             }),
         ],
@@ -73,7 +70,7 @@ describe('AuthSocialGoogleService', () => {
             'a timeout',
             new HttpTimeoutError({
                 method: 'POST',
-                url: AuthSocialGoogleTokenUrl,
+                url: EnumAuthSocialUrl.googleToken,
                 timeoutMs: 10000,
             }),
         ],
@@ -84,7 +81,7 @@ describe('AuthSocialGoogleService', () => {
             'an unparsable body',
             new HttpParseError({
                 method: 'POST',
-                url: AuthSocialGoogleTokenUrl,
+                url: EnumAuthSocialUrl.googleToken,
                 status: 200,
                 body: '<html>',
             }),
@@ -114,7 +111,7 @@ describe('AuthSocialGoogleService', () => {
 
             expect(httpClient.post).toHaveBeenCalledTimes(1);
             expect(httpClient.post).toHaveBeenCalledWith(
-                AuthSocialGoogleTokenUrl,
+                EnumAuthSocialUrl.googleToken,
                 {
                     body: new URLSearchParams({
                         client_id: 'google-client-id',
@@ -430,7 +427,7 @@ describe('AuthSocialGoogleService', () => {
 
             expect(httpClient.post).toHaveBeenCalledTimes(1);
             expect(httpClient.post).toHaveBeenCalledWith(
-                AuthSocialGoogleRevokeUrl,
+                EnumAuthSocialUrl.googleRevoke,
                 {
                     body: new URLSearchParams({ token: '1//refresh' }),
                     throwOnHttpError: false,

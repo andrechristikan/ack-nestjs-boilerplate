@@ -116,12 +116,6 @@ export const LoggerSentryClientIpHeaders: ReadonlySet<string> = new Set([
 export const LoggerSentryRedactMaxDepth = 10;
 
 /** @public */
-export const LoggerRedactMaxDepth = 5;
-
-/** @public */
-export const LoggerRedactMaxArrayLength = 10;
-
-/** @public */
 export const LoggerUrlEncodedPairRegex = /^[^&=\s"{}]+=[^&\s"{}]*$/;
 
 /** @public */

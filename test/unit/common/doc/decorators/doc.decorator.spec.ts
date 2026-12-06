@@ -7,12 +7,8 @@ import { EnumRedisStatusCodeError } from '@common/redis/enums/redis.status-code.
 import { Doc, DocErrors } from '@common/doc/decorators/doc.decorator';
 import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { DocResponseEntryMetaKey } from '@common/doc/constants/doc.constant';
-import {
-    RequestCorrelationIdHeaderName,
-    RequestCustomLangHeaderName,
-    RequestIdHeaderName,
-} from '@common/request/constants/request.constant';
 import { getHeaderParameterNames } from '@test/unit/helpers/test.unit.decorator.helper';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 const ApiResponseMetaKey = 'swagger/apiResponse';
 const ApiOperationMetaKey = 'swagger/apiOperation';
@@ -303,9 +299,9 @@ describe('doc.decorator', () => {
                 descriptor.value
             ) as { name: string; in: string }[];
             expect(getHeaderParameterNames(headers)).toEqual([
-                RequestCustomLangHeaderName,
-                RequestIdHeaderName,
-                RequestCorrelationIdHeaderName,
+                EnumRequestHeader.customLang,
+                EnumRequestHeader.id,
+                EnumRequestHeader.correlationId,
             ]);
 
             const stored = Reflect.getMetadata(

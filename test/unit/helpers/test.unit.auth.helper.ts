@@ -7,7 +7,7 @@ import type { Mock } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
-import { AuthSocialGithubUserUrl } from '@modules/auth/constants/auth.constant';
+import { EnumAuthSocialUrl } from '@modules/auth/enums/auth.enum';
 import { AuthSocialNonceRepository } from '@modules/auth/repositories/auth.social-nonce.repository';
 import { AuthSocialGithubService } from '@modules/auth/services/auth.social.github.service';
 import { AuthSocialGoogleService } from '@modules/auth/services/auth.social.google.service';
@@ -128,7 +128,7 @@ export function stubGithubReads(
     emailsResponse: HttpResponse
 ): void {
     httpClient.get.mockImplementation((async (url: string) =>
-        url === AuthSocialGithubUserUrl
+        url === EnumAuthSocialUrl.githubUser
             ? userResponse
             : emailsResponse) as never);
 }
@@ -143,7 +143,7 @@ export function stubGithubReadRejection(
             throw error;
         }
 
-        return url === AuthSocialGithubUserUrl
+        return url === EnumAuthSocialUrl.githubUser
             ? buildHttpClientResponse(200, { id: 583231 })
             : buildHttpClientResponse(200, [
                   {

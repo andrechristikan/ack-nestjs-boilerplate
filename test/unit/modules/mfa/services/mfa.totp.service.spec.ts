@@ -7,8 +7,8 @@ import { HelperEncryptionService } from '@common/helper/services/helper.encrypti
 import { EnumHelperStatusCodeError } from '@common/helper/enums/helper.status-code.enum';
 import { SentryService } from '@common/sentry/services/sentry.service';
 import type { MfaTotp } from '@generated/prisma-client/client';
+import { EnumMfaEncryptionPurpose } from '@modules/mfa/enums/mfa.enum';
 import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
-import { MfaTotpSecretEncryptionPurpose } from '@modules/mfa/constants/mfa.constant';
 import { MfaTotpRepository } from '@modules/mfa/repositories/mfa.totp.repository';
 import {
     createMfaTotpService,
@@ -219,7 +219,7 @@ describe('MfaTotpService', () => {
                 helperEncryptionService.aes256Decrypt(
                     stored,
                     TestUnitKitEncryptionSecret,
-                    MfaTotpSecretEncryptionPurpose,
+                    EnumMfaEncryptionPurpose.totpSecret,
                     'user-quartz'
                 )
             ).toBe(result.secret);

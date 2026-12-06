@@ -1,12 +1,6 @@
 import type { Prisma } from '@generated/prisma-client/client';
 
 /** @public */
-export const MfaChallengeEncryptionPurpose = 'mfa.challenge.notificationToken';
-
-/** @public */
-export const MfaTotpSecretEncryptionPurpose = 'mfa.totp.secret';
-
-/** @public */
 export const MfaPasskeySelect = {
     id: true,
     name: true,
@@ -29,9 +23,3 @@ export const MfaRefSelect = {
     userId: true,
     attempt: true,
 } satisfies Prisma.MfaSelect;
-
-/** @public */
-export const MfaTotpCodeRegex = /^[0-9]+$/;
-
-/** @public */
-export const MfaPasskeyBase64UrlRegex = /^[A-Za-z0-9_-]+$/;

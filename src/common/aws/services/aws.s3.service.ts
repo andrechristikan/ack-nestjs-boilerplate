@@ -107,6 +107,7 @@ import { AwsS3KeyInvalidException } from '@common/aws/exceptions/aws.s3-key-inva
 import { AwsS3MaxPartNumberExceededException } from '@common/aws/exceptions/aws.s3-max-part-number-exceeded.exception';
 import { AwsS3ObjectExistException } from '@common/aws/exceptions/aws.s3-object-exist.exception';
 import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
+import { EnumRequestContentType } from '@common/request/enums/request.enum';
 
 @Injectable()
 export class AwsS3Service implements OnModuleInit {
@@ -228,7 +229,7 @@ export class AwsS3Service implements OnModuleInit {
             this.fileService.extractExtensionFromFilename(filename);
         const mimeFromFilename =
             this.fileService.extractMimeFromFilename(filename);
-        const mime = mimeFromFilename ?? 'application/octet-stream';
+        const mime = mimeFromFilename ?? EnumRequestContentType.octetStream;
 
         return { pathWithFilename, filename, extension, mime };
     }

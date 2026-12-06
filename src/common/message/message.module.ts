@@ -5,7 +5,7 @@ import { HeaderResolver, I18nJsonLoader, I18nModule } from 'nestjs-i18n';
 import { ConfigService } from '@nestjs/config';
 import { MessageService } from '@common/message/services/message.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
-import { RequestCustomLangHeaderName } from '@common/request/constants/request.constant';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 /** Shared module: MessageService for every service, filter, and interceptor translating a message key. */
 @Global()
@@ -23,7 +23,7 @@ export class MessageModule {
                     loader: I18nJsonLoader,
                     inject: [ConfigService],
                     resolvers: [
-                        new HeaderResolver([RequestCustomLangHeaderName]),
+                        new HeaderResolver([EnumRequestHeader.customLang]),
                     ],
                     useFactory: (configService: ConfigService) => ({
                         fallbackLanguage: configService.get<string>(

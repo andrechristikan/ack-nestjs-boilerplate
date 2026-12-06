@@ -4,7 +4,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { ConfigService } from '@nestjs/config';
-import { DatabaseUniqueConstraintCode } from '@common/database/constants/database.constant';
+import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     TestUnitKitConfigValues,
@@ -310,7 +310,7 @@ describe('RoleService', () => {
             const collision = new Prisma.PrismaClientKnownRequestError(
                 'name collision',
                 {
-                    code: DatabaseUniqueConstraintCode,
+                    code: EnumDatabasePrismaErrorCode.uniqueConstraint,
                     clientVersion: 'test',
                     meta: { target: ['name'] },
                 }

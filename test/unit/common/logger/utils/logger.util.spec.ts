@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -8,14 +9,13 @@ import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { LoggerUtil } from '@common/logger/utils/logger.util';
 import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { EnumLoggerSeverity } from '@common/logger/enums/logger.enum';
-import {
-    LoggerRedactedValue,
-    LoggerRedactMaxArrayLength,
-    LoggerRedactMaxDepth,
-} from '@common/logger/constants/logger.constant';
+import { LoggerRedactedValue } from '@common/logger/constants/logger.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('LoggerUtil', () => {
+    const redactMaxDepth = 5;
+    const redactMaxArrayLength = 10;
     const baseRequest = {
         id: 'req-1',
         method: 'GET',
@@ -34,7 +34,17 @@ describe('LoggerUtil', () => {
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
-            providers: [LoggerUtil, LoggerUrlUtil],
+            providers: [
+                LoggerUtil,
+                LoggerUrlUtil,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        'logger.redactMaxDepth': redactMaxDepth,
+                        'logger.redactMaxArrayLength': redactMaxArrayLength,
+                    }),
+                },
+            ],
         }).compile();
 
         util = module.get(LoggerUtil);
@@ -445,7 +455,7 @@ describe('LoggerUtil', () => {
             );
         });
 
-        it('stops at LoggerRedactMaxDepth', () => {
+        it('stops at logger.redactMaxDepth', () => {
             const error = new Error('loop');
             error.cause = error;
 
@@ -457,7 +467,7 @@ describe('LoggerUtil', () => {
                 current = current.cause as Record<string, unknown>;
                 depth += 1;
             }
-            expect(depth).toBe(LoggerRedactMaxDepth);
+            expect(depth).toBe(redactMaxDepth);
         });
     });
 
@@ -531,7 +541,9 @@ describe('LoggerUtil', () => {
         });
 
         it('replaces a value whole once the max depth is reached', () => {
-            expect(util['redactNested']({ a: 1 }, 5)).toBe(LoggerRedactedValue);
+            expect(util['redactNested']({ a: 1 }, redactMaxDepth)).toBe(
+                LoggerRedactedValue
+            );
         });
 
         it('replaces a Buffer with a marker', () => {
@@ -549,11 +561,11 @@ describe('LoggerUtil', () => {
 
             const result = util['redactNested'](input, 0) as unknown[];
 
-            expect(result).toHaveLength(LoggerRedactMaxArrayLength + 1);
-            expect(result.slice(0, LoggerRedactMaxArrayLength)).toEqual(
-                input.slice(0, LoggerRedactMaxArrayLength)
+            expect(result).toHaveLength(redactMaxArrayLength + 1);
+            expect(result.slice(0, redactMaxArrayLength)).toEqual(
+                input.slice(0, redactMaxArrayLength)
             );
-            expect(result[LoggerRedactMaxArrayLength]).toEqual({
+            expect(result[redactMaxArrayLength]).toEqual({
                 truncated: `...[TRUNCATED] - total length ${input.length}`,
             });
         });

@@ -3,7 +3,11 @@ import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
+import {
+    EnumUserEncryptionPurpose,
+    EnumUserProcess,
+    EnumUserQueue,
+} from '@modules/user/enums/user.enum';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
@@ -15,7 +19,6 @@ import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/
 import { buildRequestContext } from '@test/unit/helpers/test.unit.request.helper';
 import { ConfigService } from '@nestjs/config';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
-import { UserImportEncryptionPurpose } from '@modules/user/constants/user.constant';
 import { TestUnitKitEncryptionSecret } from '@test/unit/helpers/test.unit.kit.helper';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
@@ -110,7 +113,7 @@ describe('UserQueue', () => {
                 helperEncryptionService.aes256Decrypt(
                     effect.data.rows[0]!.encryptedEmail,
                     TestUnitKitEncryptionSecret,
-                    UserImportEncryptionPurpose,
+                    EnumUserEncryptionPurpose.import,
                     'admin-bramble'
                 )
             ).toBe('bramble@example.com');

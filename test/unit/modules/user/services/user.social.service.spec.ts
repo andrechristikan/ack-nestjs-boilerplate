@@ -12,8 +12,11 @@ import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { EnumUserSocialProvider } from '@generated/prisma-client/client';
 import type { UserSocial } from '@generated/prisma-client/client';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
-import { UserSocialTokenEncryptionPurpose } from '@modules/user/constants/user.constant';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
+import {
+    EnumUserEncryptionPurpose,
+    EnumUserProcess,
+    EnumUserQueue,
+} from '@modules/user/enums/user.enum';
 import type {
     IUserRevokeSocialTokenEffect,
     IUserSocialCreate,
@@ -194,7 +197,7 @@ describe('UserSocialService', () => {
                 helperEncryptionService.aes256Decrypt(
                     created[0]!.encryptedToken!,
                     TestUnitKitEncryptionSecret,
-                    UserSocialTokenEncryptionPurpose,
+                    EnumUserEncryptionPurpose.socialToken,
                     'user-bramble'
                 )
             ).toBe('refresh-token-bramble');
@@ -256,7 +259,7 @@ describe('UserSocialService', () => {
                 helperEncryptionService.aes256Decrypt(
                     sealed[0]!,
                     TestUnitKitEncryptionSecret,
-                    UserSocialTokenEncryptionPurpose,
+                    EnumUserEncryptionPurpose.socialToken,
                     'user-bramble'
                 )
             ).toBe('new-token-bramble');

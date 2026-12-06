@@ -110,6 +110,7 @@ describe('WorkspaceInviteService', () => {
             '{frontendBaseUrl}/workspace/invites?inviteToken={token}',
         'workspace.invite.signUpLinkPattern':
             '{frontendBaseUrl}/sign-up/{token}',
+        'workspace.invite.noncePattern': '{workspaceId}:{email}',
         'message.availableLanguages': ['en'],
     };
 

@@ -15,6 +15,7 @@ import { QueueException } from '@common/queue/exceptions/queue.exception';
 import { QueueUnrecoverableException } from '@common/queue/exceptions/queue.unrecoverable.exception';
 import { HelperDecryptFailedException } from '@common/helper/exceptions/helper.decrypt-failed.exception';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     buildProcessorJob,
     buildQueueProcessor,
@@ -36,7 +37,8 @@ describe('QueueProcessorBase', () => {
             sentryService,
             messageService,
             cacheService,
-            outboxService
+            outboxService,
+            buildConfigService({ 'logger.redactMaxDepth': 5 })
         ));
     });
 

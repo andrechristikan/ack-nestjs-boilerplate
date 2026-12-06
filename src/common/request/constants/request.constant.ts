@@ -43,21 +43,6 @@ export const RequestLogStoreKey = 'RequestLogStoreKey';
 /** @public */
 export const RequestActorStoreKey = 'RequestActorStoreKey';
 /** @public */
-export const RequestCustomLangHeaderName = 'x-custom-lang';
-
-/** @public */
-export const RequestCorrelationIdHeaderName = 'x-correlation-id';
-
-/** @public */
-export const RequestIdHeaderName = 'x-request-id';
-
-/** @public */
-export const RequestThrottleHeaderName = 'X-RateLimit';
-
-/** @public */
-export const RequestHelmetCacheControlHeaderName = 'Cache-Control';
-
-/** @public */
 export const RequestHelmetCacheControlHeaderValue = 'no-store';
 
 /** @public */
@@ -108,3 +93,12 @@ export const RequestEmailTldRegex = /^[a-zA-Z]{2,}$/;
 
 /** @public */
 export const RequestEmailLocalPartRegex = /^[a-zA-Z0-9-_.]+$/;
+
+/** @public */
+export const RequestWildcard = '*';
+
+/** @public */
+export const RequestCorsWildcardHostnamePrefix = '*.';
+
+/** @public */
+export const RequestPasskeyWildcardOriginPrefix = 'https://*.';

@@ -1,4 +1,5 @@
 import { HttpException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import stripAnsi from 'strip-ansi';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
@@ -6,13 +7,12 @@ import {
     LoggerMessageDecorationRegex,
     LoggerMessageLineNumberPrefixRegex,
     LoggerMessageWhitespaceRegex,
-    LoggerRedactMaxArrayLength,
-    LoggerRedactMaxDepth,
     LoggerRedactedValue,
     LoggerSensitiveFields,
 } from '@common/logger/constants/logger.constant';
 import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { EnumLoggerSeverity } from '@common/logger/enums/logger.enum';
+import { RequestWildcard } from '@common/request/constants/request.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import type {
     ILoggerError,
@@ -29,7 +29,20 @@ export class LoggerUtil {
         LoggerSensitiveFields.map(field => field.toLowerCase())
     );
 
-    constructor(private readonly loggerUrlUtil: LoggerUrlUtil) {}
+    private readonly redactMaxDepth: number;
+    private readonly redactMaxArrayLength: number;
+
+    constructor(
+        private readonly loggerUrlUtil: LoggerUrlUtil,
+        private readonly configService: ConfigService
+    ) {
+        this.redactMaxDepth = this.configService.get<number>(
+            'logger.redactMaxDepth'
+        )!;
+        this.redactMaxArrayLength = this.configService.get<number>(
+            'logger.redactMaxArrayLength'
+        )!;
+    }
 
     private redactNested(value: unknown, depth: number): ILoggerRedacted {
         if (typeof value === 'bigint') {
@@ -56,7 +69,7 @@ export class LoggerUtil {
             return String(value);
         }
 
-        if (depth >= LoggerRedactMaxDepth) {
+        if (depth >= this.redactMaxDepth) {
             return LoggerRedactedValue;
         }
 
@@ -66,10 +79,10 @@ export class LoggerUtil {
 
         if (Array.isArray(value)) {
             const items = value
-                .slice(0, LoggerRedactMaxArrayLength)
+                .slice(0, this.redactMaxArrayLength)
                 .map(item => this.redactNested(item, depth + 1));
 
-            if (value.length > LoggerRedactMaxArrayLength) {
+            if (value.length > this.redactMaxArrayLength) {
                 items.push({
                     truncated: `...[TRUNCATED] - total length ${value.length}`,
                 });
@@ -120,7 +133,10 @@ export class LoggerUtil {
 
     private matchRoute(request: IRequestApp): string | null {
         const routePath: unknown = request.route?.path;
-        if (typeof routePath === 'string' && !routePath.includes('*')) {
+        if (
+            typeof routePath === 'string' &&
+            !routePath.includes(RequestWildcard)
+        ) {
             return `${request.baseUrl}${routePath}`;
         }
 
@@ -143,7 +159,7 @@ export class LoggerUtil {
         return message;
     }
 
-    /** Replaces every `LoggerSensitiveFields` key at any depth with `LoggerRedactedValue`; an object nested `LoggerRedactMaxDepth` levels deep is replaced whole, and an array is cut at `LoggerRedactMaxArrayLength` items. A `Date` becomes its ISO string, a `RegExp` and a `bigint` their string; an `undefined`, function, or symbol drops its object key and becomes `null` in an array. */
+    /** Replaces every `LoggerSensitiveFields` key at any depth with `LoggerRedactedValue`; an object nested `logger.redactMaxDepth` levels deep is replaced whole, and an array is cut at `logger.redactMaxArrayLength` items. A `Date` becomes its ISO string, a `RegExp` and a `bigint` their string; an `undefined`, function, or symbol drops its object key and becomes `null` in an array. */
     redactValue(value: unknown): ILoggerRedacted {
         return this.redactNested(value, 0);
     }
@@ -216,7 +232,7 @@ export class LoggerUtil {
             }
         }
 
-        if (error.cause !== undefined && depth < LoggerRedactMaxDepth) {
+        if (error.cause !== undefined && depth < this.redactMaxDepth) {
             const cause: unknown = error.cause;
             if (cause instanceof Error) {
                 const serializedCause = this.serializeError(cause, depth + 1);
