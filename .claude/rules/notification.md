@@ -7,14 +7,14 @@ paths:
 
 # Notifications
 
-Three channels, email (`AwsSesService`), push (`FirebaseService`), and sms (`NotificationSmsDeliveryService`, the pending adapter of `layering.md`), each with its own queue and processor beside the main `EnumNotificationQueue.notification`. A request never sends inline. Every notification job is an outbox row, deduplicated by its `jobId` (`effects.md`, Effects).
+Three channels, email (`AwsSesService`), push (`FirebaseService`), and sms (`AwsSnsService`), each with its own queue and processor beside the main `EnumNotificationQueue.notification`. A request never sends inline. Every notification job is an outbox row, deduplicated by its `jobId` (`effects.md`, Effects).
 
 Producing a notification, its key, and the `snapshot`: `notify.md`.
 
 ## Recipient
 
 - A `null` id, a job with no row, is an `UnrecoverableError` in the processor; a push step whose delivery row is missing throws `NotificationPushDeliveryNotFoundException`.
-- `NotificationProcessUseCase` resolves the recipient on the first attempt: user, address, settings, and live-session tokens through `UserService`, `NotificationService`, and `DeviceService`; a missing or inactive user writes no row and sends nothing. A kind whose channels hold `sms` takes the number from its verification row (`UserVerificationService.getOneActiveMobileRecipient`); a used or expired row gives none. It encrypts them and records them through `OutboxService.replaceData`; a later attempt reuses the recorded recipient.
+- `NotificationProcessUseCase` resolves the recipient on the first attempt, a `snapshot` kind aside (`notify.md`): user, address, settings, and live-session tokens through `UserService`, `NotificationService`, and `DeviceService`; a missing or inactive user writes no row and sends nothing. A kind whose channels hold `sms` takes the number from its verification row when its context names one (`UserVerificationService.getOneActiveMobileRecipient`; a used or expired row gives none), and any other kind the user's verified primary number (`UserMobileNumberService.getPrimaryDialableByUser`), never every verified number: one number per job. It encrypts them and records them through `OutboxService.replaceData`; a later attempt reuses the recorded recipient.
 - A user's notification settings are one stored row per channel and type, created with the user by each creating use case (`NotificationService.createDefaultsManyInTx`); an update changes that row, never stores an override of a default.
 - Channels are `NotificationUtil.resolveChannels`: the contract's channels minus those the user disabled for a toggleable, non-mandatory type. Only `silent` left writes no row and sends nothing.
 
