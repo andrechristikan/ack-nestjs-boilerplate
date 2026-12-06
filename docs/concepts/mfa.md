@@ -116,7 +116,7 @@ A password reset follows the same shape with a `resetPassword` challenge when th
 
 ## Reauthentication
 
-A sensitive action asks for a fresh proof before it runs. The twelve actions are `deleteSelf`, `changePassword`, `mfaTotpEnable`, `mfaTotpDisable`, `mfaBackupCodeRegenerate`, `mfaPasskeyRegister`, `mfaPasskeyDelete`, `mobileNumberAdd`, `mobileNumberUpdate`, `mobileNumberDelete`, `sessionRevoke`, and `deviceRemove`. TOTP setup and logout of the caller's own session ask for none. The proof means an access token alone cannot change a credential, a factor, or a session.
+A sensitive action asks for a fresh proof before it runs. The thirteen actions are `deleteSelf`, `changePassword`, `mfaTotpEnable`, `mfaTotpDisable`, `mfaBackupCodeRegenerate`, `mfaPasskeyRegister`, `mfaPasskeyDelete`, `mobileNumberAdd`, `mobileNumberUpdate`, `mobileNumberDelete`, `mobileNumberPrimaryUpdate`, `sessionRevoke`, and `deviceRemove`. TOTP setup and logout of the caller's own session ask for none. The proof means an access token alone cannot change a credential, a factor, or a session.
 
 The proof is keyed on the MFA state of the account:
 

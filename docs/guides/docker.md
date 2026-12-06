@@ -25,7 +25,7 @@ This guide shows how to run the API in the `apis` container, the other way to ru
 ## Prerequisites
 
 - Steps 1 to 3 of the tutorial are done: [Clone and install][ref-doc-installation-clone], [Create .env.docker][ref-doc-installation-env-docker], and [Generate keys and .env][ref-doc-installation-keys].
-- `.env` holds the six AWS keys of step 3, because the container validates the same `.env` as a host run.
+- `.env` holds the six required AWS keys of step 3, because the container validates the same `.env` as a host run.
 - No API runs on the host, and host port `3000` is free. `DOCKER_APIS_PORT` in `.env.docker` moves the published port, and the check URLs and `MFA_PASSKEY_ORIGINS` then take that port.
 
 ## Steps

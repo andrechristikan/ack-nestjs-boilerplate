@@ -63,7 +63,7 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 | --- | --- | --- |
 | `email` | SES, through the `notificationEmail` queue | `processedAt` before the send, `sentAt` after it |
 | `push` | Firebase, through the `notificationPush` queue | `processedAt` before the first send, `sentAt` once no token awaits a retry. `failureTokenCount` stores the number of tokens Firebase rejected as invalid; the email and sms stamps write 0 |
-| `sms` | A stub adapter with no provider, through the `notificationSms` queue: it logs the kind and the masked number and sends nothing | `processedAt` before the adapter call, `sentAt` after it, as for email |
+| `sms` | SNS, through the `notificationSms` queue | `processedAt` before the send, `sentAt` after it, as for email |
 | `inApp` | The in-app list of the user | Both stamped at creation |
 | `silent` | No external delivery: the record only | Both stamped at creation |
 
@@ -85,10 +85,10 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 | `changePassword` | `securityAlert` | `critical` | email | silent, inApp | no |
 | `forgotPassword` | `securityAlert` | `critical` | email, push | silent, inApp | no |
 | `resetPassword` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
-| `resetMfaByAdmin` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
+| `resetMfaByAdmin` | `securityAlert` | `critical` | email, push, sms | silent, inApp | yes |
 | `changeMfa` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
 | `loginLocked` | `securityAlert` | `critical` | email | silent, inApp | yes |
-| `newDeviceLogin` | `securityAlert` | `critical` | email, push | silent, inApp | no |
+| `newDeviceLogin` | `securityAlert` | `critical` | email, push, sms | silent, inApp | no |
 | `publishTermPolicy` | `transactional` | `normal` | email | silent, inApp | no |
 | `userAcceptTermPolicy` | `transactional` | `normal` | none | silent, inApp | no |
 | `processResult` | `transactional` | `normal` | email | silent, inApp | no |
@@ -97,7 +97,7 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 | `workspaceJoinAccepted` | `userActivity` | `normal` | email, push | silent, inApp | no |
 | `workspaceJoinRejected` | `userActivity` | `normal` | email, push | silent, inApp | no |
 
-- A kind whose channels hold `email` sends the SES template of its name. `verificationMobileNumber` sends SMS and has no template. `userAcceptTermPolicy` has no pending channel and no template.
+- A kind whose channels hold `email` sends the SES template of its name. A kind whose channels hold `sms` (`verificationMobileNumber`, `resetMfaByAdmin`, and `newDeviceLogin`) sends the body of the message `notification.sms.<kind>` and has no template. The two alerts go to the user's primary mobile number only. A user with none gets no SMS job, and the `sms` delivery row stays pending. `verificationMobileNumber` goes to the number being verified. `userAcceptTermPolicy` has no pending channel and no template.
 - The invite to an address with no account is not a kind of its own: it sends the `workspaceInvite` template through `NotificationEmailQueue.notifyUnregisteredInviteEffect`.
 
 ## Email templates

@@ -87,7 +87,10 @@ Social sign-up writes the same rows without a password, a password history row, 
 - A verified email sets `isVerified`, adds the `verifiedEmail` notification, and writes the `userEmailVerified` entry in one transaction.
 - Resending the email answers 200 in every account state and sends only to an active, unverified account outside `verification.resendInMinutes`. The answer says nothing about whether an account exists. A credential login that matches an unverified account sends the same email and answers `UserEmailNotVerifiedException` (403, `51015`) whether or not the email went out.
 - An admin-created or imported user is verified at create. A social login verifies an unverified account in place.
-- A mobile number is added after a re-authentication. Its phone code belongs to the phone codes of the country the request names (`UserMobileNumberInvalidException`, 400, `51012`), and the user does not already hold the same number (`UserMobileNumberExistException`, 409, `51018`). Verification sends a code of `verification.otpLength` digits, and a send inside the resend window (`verification.resendInMinutes`) answers 200 and sends nothing. A wrong, expired, or used code answers `UserTokenInvalidException` (400, `51016`), a verified number `UserMobileNumberAlreadyVerifiedException` (400, `51032`), and an unknown number `UserMobileNumberNotFoundException` (404, `51004`). Updating the number or its phone code clears the verification and marks its unused codes used.
+- A mobile number is added after a re-authentication. Its phone code belongs to the phone codes of the country the request names (`UserMobileNumberInvalidException`, 400, `51012`), and the user does not already hold the same number (`UserMobileNumberExistException`, 409, `51018`). The add sends a code of `verification.otpLength` digits to the number in the same transaction, as a `verificationMobileNumber` notification.
+- A user holds at most `mobileNumberMaxPerUser` live numbers, verified or not, and a live number is one that is not soft-deleted. `mobileNumberMaxPerUser` is a metadata key of the `mobileNumber` feature flag (default `3`, bounds 1 to 10). The cap keeps an account from collecting stale numbers. An add at the cap answers `UserMobileNumberCapReachedException` (400, `51034`). The same flag gates every mobile number route: while it is off, each answers `FeatureFlagDisabledException` (404) and the stored numbers stay.
+- A resend of the code through the send route inside the resend window (`verification.resendInMinutes`) answers 200 and sends nothing. A wrong, expired, or used code answers `UserTokenInvalidException` (400, `51016`), a verified number `UserMobileNumberAlreadyVerifiedException` (400, `51032`), and an unknown number `UserMobileNumberNotFoundException` (404, `51004`).
+- Updating an unverified number or its phone code marks its unused codes used, and sends a new code at once. The resend window does not apply, because a changed destination is a new number. An update that leaves both unchanged sends nothing.
 
 ## Profile
 
@@ -96,8 +99,15 @@ Social sign-up writes the same rows without a password, a password history row, 
 - The profile photo uses the presigned upload: the client asks for a presign, puts the bytes in S3, and confirms the key. The service reads the object's size and first bytes from S3, deletes an object it refuses, and queues the delete of a replaced photo ([Presigned upload][ref-doc-concept-file-upload-presign]). A multipart route also exists. A size above `user.photo.maxSizeInBytes` answers `UserPhotoSizeExceededException` (400, `51024`), a key that is not the caller's or names no object `UserPhotoKeyInvalidException` (400, `51023`), and bytes that do not match the extension `UserPhotoContentInvalidException` (415, `51031`).
 - Every response that carries a user's photo returns its `size` in bytes beside the key, the URLs, the MIME type, the extension, and the access.
 - Removing the photo clears it on the user and queues the delete of the stored object ([Profile photo removal][ref-doc-concept-file-upload-removal]).
-- Adding, changing, and deleting a mobile number are re-authenticated actions ([Reauthentication][ref-doc-concept-mfa-reauthentication]).
+- Adding, changing, deleting, and choosing the primary of a mobile number are re-authenticated actions ([Reauthentication][ref-doc-concept-mfa-reauthentication]).
 - Deleting a mobile number soft-deletes the row: `deletedAt` and `deletedBy` are set, `number` is rewritten to `user.deletedMobileNumberPattern` (`deleted-{id}`), and the number's unused verification codes are marked used. The unique key frees the old number, so the user can add it again. Every read of a number filters `deletedAt: null`. The route answers no data.
+- Several numbers can be verified, and exactly one verified number is the primary. The primary receives the security alerts by SMS, and every number response carries `isPrimary`:
+    - The first number a user verifies becomes the primary. A later verification leaves the primary as it is.
+    - `PATCH /shared/user/mobile-number/:mobileNumberId/primary/update` picks another verified number, after a re-authentication. An unverified number answers `UserMobileNumberNotVerifiedException` (400, `51035`), and choosing the current primary again succeeds and changes nothing. The route writes the `userMobileNumberPrimaryUpdated` entry and answers no data.
+    - Deleting the primary hands it to the remaining verified number with the smallest `verifiedAt`, and a user with no verified number left has no primary. Deleting a number that is not the primary leaves the primary as it is.
+    - A verified number is read-only, primary or not. Any update of it answers `UserMobileNumberVerifiedUpdateForbiddenException` (403, `51036`). An unverified number stays editable. To change a verified number, the user adds and verifies a new one, sets it as the primary if wanted, then deletes the old one.
+    - Verify, delete, and set-primary each write the user row before any mobile number statement, so two concurrent ones of one user conflict and the second one answers 500.
+- SNS is optional ([Optional adapters][ref-doc-concept-dependencies-optional]). While its keys are unset, add, an update that changes the destination, and `verification/send` answer `AwsSnsNotConfiguredException` (501, `51407`) before any write, even inside the resend window.
 - The email is not editable. The profile read returns the censored email and the account's own mobile numbers, censored too.
 
 ## Password, reset, and history
@@ -190,6 +200,7 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 [ref-doc-concept-authentication]: authentication.md
 [ref-doc-concept-authentication-social]: authentication.md#social-sign-in-and-its-nonce
 [ref-doc-concept-authentication-password]: authentication.md#password-checks
+[ref-doc-concept-dependencies-optional]: dependencies.md#optional-adapters
 [ref-doc-concept-session]: session.md
 [ref-doc-concept-session-lifecycle]: session.md#lifecycle-and-revocation
 [ref-doc-concept-mfa]: mfa.md

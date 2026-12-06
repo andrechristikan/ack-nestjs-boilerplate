@@ -24,7 +24,7 @@ This page lists the seeded flags and the rules of their values, for a developer 
 
 ## Seeded flags
 
-The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same eight flags in every environment. Each is enabled with a `rolloutPercent` of 100 and an empty allow-list (`targetUserIds`). A sub-key reads its value from the row at runtime. The seeded row holds each number, no config key repeats it, and the admin metadata update changes it on the row.
+The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same nine flags in every environment. Each is enabled with a `rolloutPercent` of 100 and an empty allow-list (`targetUserIds`). A sub-key reads its value from the row at runtime. The seeded row holds each number, no config key repeats it, and the admin metadata update changes it on the row.
 
 ### `loginWithGoogle`
 
@@ -99,6 +99,17 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
     | `joinRequestExpiresInDays` | `7` | integer 1 to 30 | Join request lifetime | `WorkspaceJoinRequestService` |
 
 - Gates: every `/user` and `/public` route of the workspace and project modules, the workspace analytic routes of the user scope, and the shared workspace activity-log list. Admin routes carry no flag.
+
+### `mobileNumber`
+
+- Description: `Enable the user mobile number routes`.
+- Sub-keys:
+
+    | Sub-key | Seeded | Bounds | Meaning | Read by |
+    | --- | --- | --- | --- | --- |
+    | `mobileNumberMaxPerUser` | `3` | integer 1 to 10 | Live mobile numbers a user may hold, verified or not | `UserMobileNumberService` |
+
+- Gates: every mobile number route of the shared scope: add, update, delete, send verification, verify, and set primary. Off, each answers `FeatureFlagDisabledException` (404) and the stored numbers stay.
 
 ## Metadata rules
 
