@@ -1,10 +1,12 @@
 #!/bin/bash
 set -eu
 # Single-node replica set for local Prisma transactions. Starts mongod, initiates
-# rs0 once on a fresh volume, then stays as PID 1. Member host is
-# host.docker.internal so the host machine and containers share the same RS URI.
+# rs0 once on a fresh volume, then stays as PID 1. The member host is the compose
+# service name, so the advertised address resolves inside the network; clients use
+# directConnection=true and ignore it. A volume created before this change keeps
+# its old member host until the replica set is re-initiated.
 RS_ID="${RS_ID:-rs0}"
-RS_HOST="${RS_HOST:-host.docker.internal:27017}"
+RS_HOST="${RS_HOST:-mongo:27017}"
 MONGO_PORT="${MONGO_PORT:-27017}"
 
 mongod --bind_ip_all --replSet "$RS_ID" --port "$MONGO_PORT" &

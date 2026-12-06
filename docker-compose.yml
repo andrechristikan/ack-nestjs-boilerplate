@@ -12,6 +12,14 @@ services:
             - ./src:/app/src
             - ./prisma:/app/prisma
             - ./.env:/app/.env
+        environment:
+            # .env keeps localhost so the app can run on the host; inside the
+            # network the same services are reached by their service names.
+            DATABASE_URL: mongodb://mongo:27017/ACKNestJs?retryWrites=true&w=majority&directConnection=true
+            CACHE_REDIS_URL: redis://redis:6379/0
+            QUEUE_REDIS_URL: redis://redis:6379/1
+            AUTH_JWT_ACCESS_TOKEN_JWKS_URI: http://jwks-server/.well-known/access-jwks.json
+            AUTH_JWT_REFRESH_TOKEN_JWKS_URI: http://jwks-server/.well-known/refresh-jwks.json
         restart: on-failure
         networks:
             - app-network
@@ -175,8 +183,6 @@ services:
             - mongo_data:/data/db
             - ./ci/mongo/entrypoint.sh:/entrypoint.sh:ro
         entrypoint: ['/bin/bash', '/entrypoint.sh']
-        extra_hosts:
-            - 'host.docker.internal:host-gateway'
         deploy:
             resources:
                 limits:
