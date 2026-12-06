@@ -13,7 +13,7 @@ An outbound HTTP call goes through `HttpClient` from `@nestjs/http-client`, neve
 
 ## Constructors and fields
 
-- Every constructor parameter is a parameter property, never plain, never `public`; `QueueWorkerBase` alone takes plain parameters, because BullMQ's `Worker` holds public `name` and `opts` and `@nestjs/bullmq` constructs it positionally. `QueueProcessorBase` alone takes property injection, `@Inject(<Class>) protected readonly <field>: <Class>` for its four kit services.
+- Every constructor parameter is a parameter property, never plain, never `public`; `QueueWorkerBase` alone takes plain parameters, because BullMQ's `Worker` holds public `name` and `opts` and `@nestjs/bullmq` constructs it positionally. `QueueProcessorBase` alone takes property injection, `@Inject(<Class>) protected readonly <field>: <Class>` for its five kit services, `ConfigService` the fifth.
 - In an exception (`*.exception.ts`), each is bare `readonly` (`constructor(readonly period: number)`), and `override readonly` where it redeclares a base member (`constructor(override readonly rawError: unknown = null)` in `ActivityLogContractInvalidException`).
 - Elsewhere, `private readonly` by default; `protected readonly` for a value forwarded to `super(...)` or a member a subclass reads (`configService` on the two JWT strategies), and `protected override readonly` where it redeclares a base member (`queue` on a `QueueBase` subclass, `options`, `storageService`, and `reflector` on `RequestThrottleDefaultGuard`).
 - Values forwarded to `super(...)` come first, in `super`'s order, then the injected collaborators.
@@ -26,7 +26,7 @@ An outbound HTTP call goes through `HttpClient` from `@nestjs/http-client`, neve
 
 ## Config
 
-- A `ConfigService.get<T>('namespace.key')` read names `T` and runs once, into a `private readonly` constructor field. A module `useFactory`, a queue options factory, a `super(...)` argument, `bootstrap.ts`, `configure.ts`, and `swagger.ts` read where they build.
+- A `ConfigService.get<T>('namespace.key')` read names `T` and runs once, into a `private readonly` constructor field. A module `useFactory`, a queue options factory, a `super(...)` argument, `bootstrap.ts`, `configure.ts`, and `swagger.ts` read where they build; `QueueProcessorBase`, having no constructor, reads where it uses the value.
 - A field or a local holding a config value takes its name from the path, and no other word:
     - the last segment, whole (`cacheTtlInMs` for `auth.xApiKey.cacheTtlInMs`);
     - an earlier segment only where the bare last segment is a generic word that names no subject on its own (`name`, `url`, `env`, `length`, `count`, `prefix`, `role`, `user`: `appName` for `app.name`, `throttleUser` for `request.throttle.user`), or where the class holds the same key of two connections or integrations (`cacheUrl` and `queueUrl` for `redis.cache.url` and `redis.queue.url`, `s3Public` for `aws.s3.public`); sibling objects repeating key names are flattened (`config.md`, Names);

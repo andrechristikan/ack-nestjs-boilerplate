@@ -6,7 +6,7 @@ paths:
 
 # Enums
 
-A string value equals its key; diverge only when the wire value genuinely differs from the code name. Three families take numeric values: status-code enums (5-digit, sequential from the module block, `exception-class.md`), ordered scales where the order is the meaning (`EnumQueuePriority.high = 1`), and quantities where the number is the value (`EnumWorkspaceInviteExpiry.sevenDays = 7`, `EnumWorkspaceInviteExpiry`, `src/modules/workspace/enums/workspace.enum.ts`).
+A string value equals its key unless it is a wire, stored, or provider-fixed value (a header name, a media type, a URL, a domain, a provider error code such as `P2002`, a character set, an auth scheme, a doc security name, an encryption purpose). Three families take numeric values: status-code enums (5-digit, sequential from the module block, `exception-class.md`), ordered scales where the order is the meaning (`EnumQueuePriority.high = 1`), and quantities where the number is the value (`EnumWorkspaceInviteExpiry.sevenDays = 7`, `EnumWorkspaceInviteExpiry`, `src/modules/workspace/enums/workspace.enum.ts`).
 
 ## One file per module
 
@@ -25,6 +25,7 @@ One file per module: `naming.md`, Files. An enum lives with the module that owns
 ## Literal unions
 
 - A string naming a process, step, channel, kind, state, field, operator, or key this project declares is an enum member, never a literal.
+- A `{placeholder}` pattern the project fills is never a member, a URL whose host and path the provider fixes aside: `config.md`, Files.
 - A string-literal union on a signature this project owns (an audit field name, a filter operator) is an enum in `enums/<module>.enum.ts` of the owning module or `src/common/` sub-tree, and the signature takes the enum.
 - A third-party value: `code-style.md`, Literal strings.
 

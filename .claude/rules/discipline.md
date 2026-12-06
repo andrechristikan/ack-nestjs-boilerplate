@@ -21,7 +21,7 @@ They bind every flow and outrank the smaller diff. The rule named states each in
 - Every instance is interchangeable: no state another instance needs lives in process memory or on local disk; shared state is in MongoDB or Redis, and a recurring job is a BullMQ job scheduler (`queue.md`, Enqueuing).
 - A row a guard loaded is taken from its context, whole, and never read again: its guard read it on this request, so it is fresh (`guards.md`, Contexts).
 - A status-code block never holds a gap (`exception-class.md`).
-- A string literal the code compares, switches on, sends out, or writes twice is a named constant or an enum member, a third-party value included (`code-style.md`, Literal strings).
+- A literal naming a contract, or written twice, is a constant, and two or more of one kind are one enum; a syntax character, a protocol, a port, and a library's type stay literal; one value and meaning has one source; a tuned value is config in `src/configs/` unless read at decoration or schema-definition time or before Nest exists (`code-style.md`, Literal strings).
 - Behavior is built test-first (Checks).
 - The code follows the rule (Boilerplate stance).
 

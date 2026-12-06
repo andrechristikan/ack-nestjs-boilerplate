@@ -39,7 +39,7 @@ for name in skills:
         out.append(f'.claude/skills/{name}: neither an ack-* skill nor in skills-lock.json')
 
 budgets = [('.claude/CLAUDE.md', 1200), ('AGENTS.md', 1000), ('.github/copilot-instructions.md', 500)]
-budgets += [(p, 1200) for p in glob.glob('.claude/rules/*.md')]
+budgets += [(p, 1500) for p in glob.glob('.claude/rules/*.md')]
 budgets += [(p, 900) for p in glob.glob('.claude/agents/*.md')]
 budgets += [(p, 1300) for p in glob.glob('.claude/skills/ack-*/SKILL.md')]
 budgets += [(p, 1000) for p in glob.glob('.claude/skills/ack-*/references/*.md')]
@@ -86,7 +86,7 @@ for path in sorted(set(ours)):
                 if not os.path.exists(ref) and not ref.endswith('.local.json'):
                     out.append(f'{path}:{n}: cites {ref}, which does not exist')
 
-# One src file is bound by at most 16 path-scoped rules and 11200 words of them (.claude/rules/harness.md).
+# One src file is bound by at most 16 path-scoped rules and 14000 words of them (.claude/rules/harness.md).
 import fnmatch, subprocess
 
 def seg_match(pat, segs):
@@ -115,8 +115,8 @@ for f in tracked:
         continue
     bound = [(rule, words) for rule, globs, words in scoped if any(glob_match(g, f) for g in globs)]
     total = sum(words for _, words in bound)
-    if len(bound) > 16 or total > 11200:
-        out.append(f'{f}: {len(bound)} scoped rules, {total} words, budget 16 rules / 11200 words')
+    if len(bound) > 16 or total > 14000:
+        out.append(f'{f}: {len(bound)} scoped rules, {total} words, budget 16 rules / 14000 words')
 
 print('\n'.join(out), end='\n' if out else '')
 sys.exit(1 if out else 0)

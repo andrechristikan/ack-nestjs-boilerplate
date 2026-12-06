@@ -156,6 +156,12 @@ Rule: `feature-flag.md`, Rollout and targeting.
 - Refusing a deleted user's id: a status update that sends the stored list back answers 404 with no id named.
 - Removing the target rows in the account deletion job: a new service method, a repository method, and a cache invalidation for a row that gates nothing.
 
+### A `{placeholder}` pattern the project fills is config
+
+Rule: `config.md`, Files.
+
+- Nonce patterns as enum members (`EnumWorkspaceNoncePattern`) or constants (`WorkspaceInviteNoncePattern`): a filled pattern lives in config alone, so one place holds every format.
+
 ### `DATABASE_DEBUG_ENABLED` is refused in production
 
 Rule: `config.md`.
