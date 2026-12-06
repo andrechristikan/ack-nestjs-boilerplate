@@ -23,6 +23,9 @@ export const HealthAwsResponseSchema = HealthResponseSchema.extend({
             ses: {
                 status: EnumHealthIndicatorStatus.up,
             },
+            sns: {
+                status: EnumHealthIndicatorStatus.up,
+            },
         },
     }),
     error: HealthResponseSchema.shape.error.meta({
@@ -37,6 +40,9 @@ export const HealthAwsResponseSchema = HealthResponseSchema.extend({
             ses: {
                 status: EnumHealthIndicatorStatus.down,
             },
+            sns: {
+                status: EnumHealthIndicatorStatus.down,
+            },
         },
     }),
     details: HealthResponseSchema.shape.details.meta({
@@ -49,6 +55,9 @@ export const HealthAwsResponseSchema = HealthResponseSchema.extend({
                 status: EnumHealthIndicatorStatus.up,
             },
             ses: {
+                status: EnumHealthIndicatorStatus.up,
+            },
+            sns: {
                 status: EnumHealthIndicatorStatus.up,
             },
         },

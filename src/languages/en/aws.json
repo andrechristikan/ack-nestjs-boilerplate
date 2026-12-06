@@ -6,6 +6,7 @@
         "s3MaxPartNumberExceeded": "The multipart upload exceeds the maximum number of parts.",
         "s3IterationLimitExceeded": "The storage operation exceeded its iteration limit.",
         "sesTemplateBodyRequired": "An email template needs an HTML or plain-text body.",
-        "unavailable": "The service is temporarily unavailable. Please try again later."
+        "unavailable": "The service is temporarily unavailable. Please try again later.",
+        "snsNotConfigured": "SMS delivery is not configured."
     }
 }

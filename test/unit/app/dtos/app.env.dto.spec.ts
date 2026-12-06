@@ -147,6 +147,11 @@ describe('AppEnvSchema', () => {
                 AWS_S3_PRIVATE_CDN_URL: null,
                 AWS_SES_IDENTITY_ARN: null,
                 AWS_SES_ENDPOINT: null,
+                AWS_SNS_ACCESS_KEY_ID: null,
+                AWS_SNS_SECRET_ACCESS_KEY: null,
+                AWS_SNS_REGION: null,
+                AWS_SNS_ENDPOINT: null,
+                AWS_SNS_SENDER_ID: null,
                 SENTRY_DSN: null,
                 FIREBASE_PROJECT_ID: null,
                 FIREBASE_CLIENT_EMAIL_ADDRESS: null,
@@ -489,6 +494,11 @@ describe('AppEnvSchema', () => {
             'AWS_S3_PRIVATE_CDN_URL',
             'AWS_SES_IDENTITY_ARN',
             'AWS_SES_ENDPOINT',
+            'AWS_SNS_ACCESS_KEY_ID',
+            'AWS_SNS_SECRET_ACCESS_KEY',
+            'AWS_SNS_REGION',
+            'AWS_SNS_ENDPOINT',
+            'AWS_SNS_SENDER_ID',
             'SENTRY_DSN',
             'FIREBASE_PROJECT_ID',
             'FIREBASE_CLIENT_EMAIL_ADDRESS',
@@ -635,6 +645,8 @@ describe('AppEnvSchema', () => {
                 AWS_SES_IDENTITY_ARN:
                     'arn:aws:ses:us-east-1:123456789012:identity/example.com',
                 AWS_SES_ENDPOINT: 'http://localhost:4566',
+                AWS_SNS_ENDPOINT: 'http://localhost:4566',
+                AWS_SNS_SENDER_ID: 'ACK',
             });
 
             expect(result.success).toBe(true);
@@ -777,6 +789,63 @@ describe('AppEnvSchema', () => {
                 FIREBASE_PROJECT_ID: '',
                 FIREBASE_CLIENT_EMAIL_ADDRESS: '',
                 FIREBASE_PRIVATE_KEY: '',
+            });
+
+            expect(result.success).toBe(true);
+        });
+    });
+
+    describe('SNS refinement', () => {
+        const snsComplete = {
+            AWS_SNS_ACCESS_KEY_ID: 'sns-key',
+            AWS_SNS_SECRET_ACCESS_KEY: 'sns-secret',
+            AWS_SNS_REGION: 'ap-southeast-1',
+        };
+        const snsKeys = Object.keys(snsComplete);
+
+        it('accepts no SNS key', () => {
+            const result = AppEnvSchema.safeParse(validEnv);
+
+            expect(result.success).toBe(true);
+        });
+
+        it('accepts all three keys together', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                ...snsComplete,
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        for (const trigger of snsKeys) {
+            it(`requires the other two keys when only ${trigger} is set`, () => {
+                const result = AppEnvSchema.safeParse({
+                    ...validEnv,
+                    [trigger]: snsComplete[trigger as keyof typeof snsComplete],
+                });
+
+                const expected = [];
+                for (const key of omitKey(snsKeys, trigger)) {
+                    expected.push(
+                        expect.objectContaining({
+                            code: 'custom',
+                            path: [key],
+                            message: `${key} is required when an SNS key is set`,
+                        })
+                    );
+                }
+
+                expect(result.error?.issues).toEqual(expected);
+            });
+        }
+
+        it('does not trigger on empty keys', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AWS_SNS_ACCESS_KEY_ID: '',
+                AWS_SNS_SECRET_ACCESS_KEY: '',
+                AWS_SNS_REGION: '',
             });
 
             expect(result.success).toBe(true);
@@ -1042,6 +1111,60 @@ describe('AppEnvSchema', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
                 AWS_SES_ENDPOINT: '',
+            });
+
+            expect(result.success).toBe(true);
+        });
+    });
+
+    describe('AWS_SNS_ENDPOINT', () => {
+        it('parses a URL', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AWS_SNS_ENDPOINT: 'http://localhost:4566',
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        it('rejects a value that is not a URL', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AWS_SNS_ENDPOINT: 'not a url',
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['AWS_SNS_ENDPOINT'],
+                    code: 'invalid_format',
+                }),
+            ]);
+        });
+
+        it('rejects a URL with a trailing slash', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AWS_SNS_ENDPOINT: 'http://localhost:4566/',
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['AWS_SNS_ENDPOINT'],
+                    code: 'custom',
+                }),
+            ]);
+        });
+
+        it('parses when absent', () => {
+            const result = AppEnvSchema.safeParse(validEnv);
+
+            expect(result.success).toBe(true);
+        });
+
+        it('parses an empty value', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                AWS_SNS_ENDPOINT: '',
             });
 
             expect(result.success).toBe(true);

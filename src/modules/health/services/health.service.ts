@@ -3,6 +3,7 @@ import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumHealthIndicatorKey } from '@modules/health/enums/health.enum';
 import { HealthAwsS3BucketIndicator } from '@modules/health/indicators/health.aws-s3-bucket.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
+import { HealthAwsSnsIndicator } from '@modules/health/indicators/health.aws-sns.indicator';
 import { HealthDatabaseIndicator } from '@modules/health/indicators/health.database.indicator';
 import { HealthFirebaseIndicator } from '@modules/health/indicators/health.firebase.indicator';
 import { HealthGithubIndicator } from '@modules/health/indicators/health.github.indicator';
@@ -26,6 +27,7 @@ export class HealthService {
         private readonly healthInstanceIndicator: HealthInstanceIndicator,
         private readonly healthAwsS3BucketIndicator: HealthAwsS3BucketIndicator,
         private readonly healthAwsSesIndicator: HealthAwsSesIndicator,
+        private readonly healthAwsSnsIndicator: HealthAwsSnsIndicator,
         private readonly healthDatabaseIndicator: HealthDatabaseIndicator,
         private readonly healthRedisIndicator: HealthRedisIndicator,
         private readonly healthSentryIndicator: HealthSentryIndicator,
@@ -105,6 +107,10 @@ export class HealthService {
             () =>
                 this.healthAwsSesIndicator.isHealthy(
                     EnumHealthIndicatorKey.ses
+                ),
+            () =>
+                this.healthAwsSnsIndicator.isHealthy(
+                    EnumHealthIndicatorKey.sns
                 ),
         ]);
     }
