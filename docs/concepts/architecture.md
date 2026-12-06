@@ -30,7 +30,7 @@ This page explains how the application is organized, for a developer who reads t
 
 ## Overview
 
-The diagram shows the layers one flow passes through and the import levels, lowest first.
+The diagram shows the layers one flow passes through and the four import levels, each importing only the levels below it.
 
 ```mermaid
 flowchart TB
@@ -41,10 +41,10 @@ flowchart TB
         S --> R["Repository"]
         R --> D["DatabaseService"]
     end
-    subgraph LEVELS["Import levels, lowest first"]
-        L1["1 Kit: src/common, src/app"] --- L2["2 Global feature modules"]
-        L2 --- L3["3 Other feature modules"]
-        L3 --- L4["4 Use cases, controllers, processors"]
+    subgraph LEVELS["Import levels, highest first"]
+        L4["4 Use cases, controllers, processors"] -->|imports| L3["3 Other feature modules"]
+        L3 -->|imports| L2["2 Global feature modules"]
+        L2 -->|imports| L1["1 Kit: src/common, src/app"]
     end
     PATH ~~~ LEVELS
 ```

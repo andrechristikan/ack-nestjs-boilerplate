@@ -37,10 +37,10 @@ sequenceDiagram
     participant DB as MongoDB
 
     C->>A: Log in with a device fingerprint
-    A->>DB: One transaction: upsert the Device and the user's DeviceOwnership, revoke the other users' unrevoked sessions on the device, create the session
+    A->>DB: One transaction: upsert the Device<br/>and the user's DeviceOwnership,<br/>revoke other users' sessions on the device,<br/>create the session
     A-->>C: Access token and refresh token
     C->>A: Remove a device ownership, with a re-authentication
-    A->>DB: One transaction: revoke the ownership's sessions, mark the ownership revoked, clear its push token
+    A->>DB: One transaction: revoke the<br/>ownership's sessions, mark the<br/>ownership revoked, clear its push token
     A-->>C: 200
 ```
 

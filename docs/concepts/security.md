@@ -41,12 +41,12 @@ flowchart TB
     REQ["Request"] --> MW["Middleware chain<br/>Helmet headers, CORS"]
     MW --> DEFAULT["RequestThrottleDefaultGuard<br/>per client IP, every route"]
     DEFAULT --> ROUTE["RequestThrottleRouteGuard<br/>strict, moderate, relaxed"]
-    ROUTE --> RG["Route guards<br/>RequestThrottleUserGuard per authenticated user, after the JWT guard<br/>RequestEnvGuard where the route names environments"]
+    ROUTE --> RG["Route guards<br/>RequestThrottleUserGuard,<br/>per user after the JWT guard<br/>RequestEnvGuard,<br/>where a route names environments"]
     RG --> TI["RequestTimeoutInterceptor<br/>408 past request.timeoutInMs"]
     TI --> HD["Handler"]
     DEFAULT --> STORE["RequestThrottleStorageService"]
     ROUTE --> STORE
-    RG --> STORE
+    RG -->|user counter| STORE
     STORE --> REDIS[("Cache Redis<br/>sliding window counters")]
     DEFAULT -.->|limit breached| BLOCK["429 with Retry-After"]
     ROUTE -.->|limit breached| BLOCK

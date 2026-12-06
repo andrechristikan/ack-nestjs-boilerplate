@@ -41,11 +41,11 @@ sequenceDiagram
     participant PR as ActivityLogProcessor
     participant DB as MongoDB
 
-    UC->>AQ: ask for the entry effect with the request contexts
-    AQ-->>UC: the effect, built and validated against the contract
-    UC->>DB: one transaction commits the audited write and the entry's outbox row
-    AQ->>PR: after the commit, the outbox enqueues the createMany job on the activityLog queue
-    PR->>DB: through its use case, insert the rows whose id is absent
+    UC->>AQ: ask for the entry effect
+    AQ-->>UC: the effect, validated by the contract
+    UC->>DB: commit the write and the outbox row
+    AQ->>PR: after the commit, enqueue createMany
+    PR->>DB: insert the rows whose id is absent
 ```
 
 - An entry is an outbox row added in the transaction of the write it records. The action and its entry commit together or not at all, and a worker writes the row afterward ([Queue][ref-doc-concept-queue-outbox]).

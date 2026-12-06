@@ -42,7 +42,7 @@ flowchart TB
     GeneralFilter --> RESOLVE{"AppBaseException?"}
     RESOLVE -->|yes| SELF["Renders as itself"]
     RESOLVE -->|no| UNKNOWN["Wrapped in AppUnknownException, 500"]
-    ImportFilter --> BUILD["MessageService and ResponseMetadataService<br/>message, metadata, headers"]
+    ImportFilter --> BUILD["MessageService and<br/>ResponseMetadataService<br/>message, metadata, headers"]
     ValidationFilter --> BUILD
     HttpFilter --> BUILD
     SELF --> BUILD

@@ -35,11 +35,10 @@ flowchart TB
     ER["Exception reporters<br/>HTTP filters, QueueProcessorBase,<br/>MfaTotpService"] --> SS["SentryService"]
     BF["Boot failure handler"]
     LG["Pino log line"] --> PI["Pino integration"]
-    TR["Sampled span"]
+    TR["Sampled span"] --> BT["beforeSendSpan<br/>scrub"]
     SS --> BS["beforeSend<br/>drop and scrub"]
     BF --> BS
     PI --> BL["beforeSendLog<br/>scrub"]
-    TR --> BT["beforeSendSpan<br/>scrub"]
     BS --> SE[("Sentry")]
     BL --> SE
     BT --> SE

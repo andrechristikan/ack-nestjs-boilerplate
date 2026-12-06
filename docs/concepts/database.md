@@ -38,7 +38,7 @@ flowchart TB
     UC["Use case<br/>opens the transaction"] --> SV["Service"]
     SV --> RP["Repository"]
     RP --> DS["DatabaseService"]
-    DS --> CL["Extended Prisma client<br/>audit extension stamps createdBy, updatedBy<br/>unavailable extension turns an outage into 503"]
+    DS --> CL["Extended Prisma client<br/>audit extension stamps<br/>createdBy and updatedBy<br/>unavailable extension turns<br/>an outage into 503"]
     CL --> DB[("MongoDB replica set")]
 ```
 

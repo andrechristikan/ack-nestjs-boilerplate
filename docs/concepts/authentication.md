@@ -44,13 +44,13 @@ sequenceDiagram
     participant J as JWKS server
     participant DB as MongoDB
 
-    C->>A: Sign in with a password, a passkey, or a social authorization code
+    C->>A: Sign in with a password, a passkey,<br/>or a social authorization code
     A->>DB: Check the credential and write the session row
     A-->>C: Access token and refresh token
     C->>A: Request with the access token
-    A->>J: Fetch the public keys of the token kind, cached
+    A->>J: Fetch the public keys<br/>of the token kind, cached
     J-->>A: Public keys
-    A->>A: Verify signature, audience, issuer, and expiry, then check the session
+    A->>A: Verify signature, audience,<br/>issuer, and expiry, then check the session
     A-->>C: Response
     C->>A: Refresh with the refresh token
     A->>DB: Rotate the jti of the session row

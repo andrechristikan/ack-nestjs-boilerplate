@@ -40,13 +40,13 @@ sequenceDiagram
     participant A as API
     participant DB as MongoDB
 
-    C->>A: First factor: password or social authorization code
+    C->>A: First factor: password<br/>or social authorization code
     A->>DB: Create the MfaChallenge row
-    A-->>C: challengeToken and the methods the user can answer with
-    C->>A: Verify with a TOTP code, a passkey assertion, or a backup code
-    A->>DB: One transaction: claim the challenge, complete the check, create the session
+    A-->>C: challengeToken and the methods<br/>the user can answer with
+    C->>A: Verify with a TOTP code,<br/>a passkey assertion, or a backup code
+    A->>DB: One transaction: claim the challenge,<br/>complete the check, create the session
     A-->>C: Access token and refresh token
-    C->>A: Sensitive action with a fresh proof: the password plus one MFA method, or the email code while MFA is off
+    C->>A: Sensitive action with a fresh proof:<br/>password plus one MFA method,<br/>or the email code while MFA is off
     A->>DB: One transaction: complete the proof, run the action
     A-->>C: Response
 ```

@@ -29,19 +29,17 @@ This page explains the `analytic` module, for a developer who adds a metric, cha
 
 ## Overview
 
-The diagram shows how a metric reaches a route: the area services answer it live from the read-only repositories, read it through the cache, or the `AnalyticQueue` refresh job has `AnalyticProcessRefreshSnapshotUseCase` collect each generated signal from the area services into a snapshot.
+The diagram shows how a route reaches a metric. An area service answers it live from the read-only repositories, reads it through the cache, or loads it from a snapshot. The `AnalyticQueue` refresh job has `AnalyticProcessRefreshSnapshotUseCase` collect each generated signal from the area services into that snapshot.
 
 ```mermaid
 flowchart TB
-    ML["Owner-module data<br/>and activity-log rows"] --> RP["Analytic repositories<br/>one statement per metric"]
+    RT["Admin and workspace routes"] --> SV["Analytic area services"]
     QS["AnalyticQueue<br/>refresh scheduler"] --> PR["AnalyticProcessRefreshSnapshotUseCase"]
-    RP --> SV["Analytic area services"]
     PR -->|each signal| SV
-    SV -->|summaries, counts, groups| CH["AnalyticCache<br/>cache Redis"]
-    SV -->|snapshot write| SN[("Snapshot header<br/>and items")]
-    CH --> RT["Admin and workspace routes"]
-    SV -->|other paged lists| RT
-    SN --> RT
+    SV <-->|summaries, counts, groups| CH["AnalyticCache<br/>cache Redis"]
+    SV -->|live statements| RP["Analytic repositories<br/>one statement per metric"]
+    SV <-->|snapshot write and read| SN[("Snapshot header<br/>and items")]
+    RP --> ML["Owner-module data<br/>and activity-log rows"]
 ```
 
 - Analytic exposes read-only metrics. A platform admin gets dashboard numbers, anomaly and fraud reports, and risk scores across the platform. A workspace admin gets the summary, the invite funnel, the join outcomes, and the member roles of the workspace named in `x-workspace-id`. The member roles are the live count of that workspace's members per role, apart from the `workspaceMembership` snapshot, the member counts per workspace across the platform.

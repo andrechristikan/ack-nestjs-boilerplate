@@ -26,12 +26,12 @@ This page summarizes every feature and points to its pages, for a reader who dec
 The diagram shows the four domain groups, each built on the kit.
 
 ```mermaid
-flowchart TB
-    IDENTITY["Identity and auth<br/>password and JWT, social sign-in, sessions,<br/>API keys, MFA, devices, users"]
+flowchart LR
+    IDENTITY["Identity and auth<br/>password and JWT, social sign-in,<br/>sessions, API keys, MFA,<br/>devices, users"]
     ACCESS["Access control<br/>roles and policies, term policy,<br/>feature flags"]
     WORKSPACE["Workspace and project<br/>workspaces, projects"]
-    PLATFORM["Platform<br/>notifications and email, file upload,<br/>activity log, analytic, i18n, health, country data"]
-    KIT["Kit<br/>configuration and secrets, database, cache, queue and outbox,<br/>request and response, errors,<br/>logging and Sentry, pagination, API docs"]
+    PLATFORM["Platform<br/>notifications and email, file upload,<br/>activity log, analytic, i18n,<br/>health, country data"]
+    KIT["Kit<br/>configuration and secrets, database,<br/>cache, queue and outbox,<br/>request and response, errors,<br/>logging and Sentry, pagination,<br/>API docs"]
     IDENTITY --> KIT
     ACCESS --> KIT
     WORKSPACE --> KIT

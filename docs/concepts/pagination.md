@@ -32,7 +32,7 @@ The diagram shows how a list query becomes a page and the metadata that describe
 
 ```mermaid
 flowchart TB
-    QUERY["List query<br/>page or cursor, perPage, search, orderBy, filters"] --> SCHEMA["Strict list schema<br/>RequestSchemaValidationPipe"]
+    QUERY["List query<br/>page or cursor, perPage,<br/>search, orderBy, filters"] --> SCHEMA["Strict list schema<br/>RequestSchemaValidationPipe"]
     SCHEMA --> UC["List use case"]
     UC -->|query| QueryUtil["PaginationQueryUtil<br/>and PaginationFilterUtil"]
     QueryUtil -->|params and storePatch| UC

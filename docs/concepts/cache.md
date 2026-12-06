@@ -34,7 +34,7 @@ flowchart TB
     SV["Service"] -->|"builds key, reads TTL"| CC["Cache class<br/>key patterns and TTLs"]
     SV -->|"readThrough with key, TTL, loader"| CS["CacheService"]
     CS -->|"entries with a TTL"| RD[("Cache Redis")]
-    CS -->|"on a miss"| LD["Loader<br/>repository read or private service method"]
+    CS -->|"on a miss"| LD["Loader<br/>repository read or<br/>private service method"]
     LD --> DB[("MongoDB")]
     CP["CacheProcessor<br/>invalidate job, see Queue"] --> CS
 ```

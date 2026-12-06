@@ -29,14 +29,14 @@ This page explains what a session is and how the application ends one, for a dev
 
 ## Overview
 
-The diagram shows how a login, a refresh, and a revoke write the session row and how the access guard reads the login entry.
+The diagram shows how a login, a refresh, and a revoke write the session row, how the session queue purges the login entry after a revoke, and how the access guard reads the login entry.
 
 ```mermaid
 flowchart TB
     LG["Login"] -->|creates| DB[("MongoDB<br/>Session row")]
     RF["Refresh"] -->|rotates the digest| DB
-    RV["Revoke"] -->|marks revoked, adds an outbox row| DB
-    DB --> QU["session queue"]
+    RV["Revoke"] -->|marks revoked| DB
+    DB -->|outbox row, after commit| QU["session queue"]
     QU -->|purgeLogins job| CE[("Cache Redis<br/>login entry")]
     RQ["Request"] --> GD["Access guard"]
     GD --> CE

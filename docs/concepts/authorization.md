@@ -39,7 +39,7 @@ The diagram shows the guards after the JWT guard: a workspace route takes the wo
 
 ```mermaid
 flowchart TB
-    RQ["Request past the API key, JWT, throttle, and feature flag guards"] --> UG["UserGuard<br/>loads user, role, policies"]
+    RQ["Request past the API key, JWT,<br/>throttle, and feature flag guards"] --> UG["UserGuard<br/>loads user, role, policies"]
     UG -->|workspace route| WG["WorkspaceGuard<br/>workspace and member"]
     WG -->|project route| PJ["ProjectGuard<br/>project and project member"]
     UG -->|admin route| RG["RoleGuard<br/>role type check"]
