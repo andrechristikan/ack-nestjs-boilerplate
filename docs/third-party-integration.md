@@ -211,7 +211,7 @@ For cache implementation, see [Cache][ref-doc-cache]. For queue details, see [Qu
 
 **Environment Variables:**
 ```dotenv
-DATABASE_URL=mongodb://localhost:27017/ACKNestJs?retryWrites=true&w=majority&replicaSet=rs0
+DATABASE_URL=mongodb://localhost:27017/ACKNestJs?retryWrites=true&w=majority&directConnection=true
 DATABASE_DEBUG=true
 ```
 

@@ -101,7 +101,7 @@ URL_VERSIONING_ENABLE=true
 URL_VERSION=1
 
 # Database (Compose replica set locally; Atlas without Docker)
-DATABASE_URL=mongodb://localhost:27017/ACKNestJs?retryWrites=true&w=majority&replicaSet=rs0
+DATABASE_URL=mongodb://localhost:27017/ACKNestJs?retryWrites=true&w=majority&directConnection=true
 DATABASE_DEBUG=true
 
 # JWT Authentication
@@ -357,7 +357,7 @@ URL_VERSION=1
 MongoDB connection string. Must target a **replica set** (Prisma transactions need one). Docker Compose is the recommended local path; without Docker use [MongoDB Atlas][ref-mongodb-atlas] (or any MongoDB 8+ replica set). Setup: [Installation][ref-doc-installation].
 ```bash
 # Local Compose replica set (recommended)
-DATABASE_URL=mongodb://localhost:27017/ACKNestJs?retryWrites=true&w=majority&replicaSet=rs0
+DATABASE_URL=mongodb://localhost:27017/ACKNestJs?retryWrites=true&w=majority&directConnection=true
 
 # MongoDB Atlas (replica set via mongodb+srv)
 # DATABASE_URL=mongodb+srv://username:password@cluster.mongodb.net/ACKNestJs
