@@ -1,4 +1,4 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
+import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import { WorkspaceMemberResponseSchema } from '@modules/workspace/dtos/response/workspace.member.response.dto';
 
@@ -15,14 +15,10 @@ describe('WorkspaceMemberResponseSchema', () => {
         name: 'Jane Doe',
         username: 'jane',
         photo: {
-            bucket: 'BUCKET',
             key: 'photos/jane.jpg',
-            cdnUrl: 'https://cdn.example.com/photos/jane.jpg',
-            completedUrl: 'https://cdn.example.com/photos/jane.jpg',
-            mime: 'image/jpeg',
-            extension: 'jpg',
-            access: EnumAwsS3Accessibility.public,
-            size: 1024,
+            visibility: EnumStorageVisibility.public,
+            contentType: 'image/jpeg',
+            url: 'https://cdn.example.com/photos/jane.jpg',
         },
     };
 

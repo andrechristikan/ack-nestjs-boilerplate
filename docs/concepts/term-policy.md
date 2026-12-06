@@ -167,7 +167,7 @@ Every signed-in route carries the acceptance guard except four, so a user with p
 [ref-doc-concept-file-upload-presign]: file-upload.md#presigned-upload
 [ref-doc-concept-queue]: queue.md
 [ref-doc-concept-queue-dedupe]: queue.md#job-ids-and-dedupe
-[ref-doc-concept-dependencies]: dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-dependencies]: dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-notification]: notification.md
 [ref-doc-notification-publication]: notification.md#term-policy-publication
 [ref-doc-guide-route-protection]: ../guides/route-protection.md

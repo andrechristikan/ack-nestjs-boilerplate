@@ -1,26 +1,26 @@
-import { getQueueToken } from '@nestjs/bullmq';
-import { Test } from '@nestjs/testing';
-import type { Queue } from 'bullmq';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
+import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
+import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import {
+    EnumStorageVisibility,
+    EnumUserSocialProvider,
+    EnumUserStatus,
+} from '@generated/prisma-client/client';
+import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
 import {
     EnumUserEncryptionPurpose,
     EnumUserProcess,
     EnumUserQueue,
 } from '@modules/user/enums/user.enum';
 import { UserQueue } from '@modules/user/queues/user.queue';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import {
-    EnumAwsS3Accessibility,
-    EnumUserSocialProvider,
-    EnumUserStatus,
-} from '@generated/prisma-client/client';
-import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
-import { buildRequestContext } from '@test/unit/helpers/test.unit.request.helper';
+import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
-import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
-import { TestUnitKitEncryptionSecret } from '@test/unit/helpers/test.unit.kit.helper';
+import { Test } from '@nestjs/testing';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitKitEncryptionSecret } from '@test/unit/helpers/test.unit.kit.helper';
+import { buildRequestContext } from '@test/unit/helpers/test.unit.request.helper';
+import type { Queue } from 'bullmq';
+import type { MockProxy } from 'vitest-mock-extended';
+import { mock } from 'vitest-mock-extended';
 
 describe('UserQueue', () => {
     const userQueue: MockProxy<Queue> = mock<Queue>();
@@ -50,14 +50,11 @@ describe('UserQueue', () => {
     describe('deletePhotoEffect', () => {
         it('returns the low-priority deletePhoto effect carrying the user, key, and access and no business key', () => {
             const effect = queue.deletePhotoEffect('user-persimmon', {
-                bucket: 'bucket',
                 key: 'photo-profile/user-persimmon/previous.png',
-                cdnUrl: null,
-                completedUrl: 'https://cdn.example.com/previous.png',
-                mime: 'image/png',
-                extension: 'png',
-                access: EnumAwsS3Accessibility.public,
+                visibility: EnumStorageVisibility.public,
+                contentType: 'image/png',
                 size: 1024,
+                etag: null,
             });
 
             expect(effect).toEqual({
@@ -66,7 +63,7 @@ describe('UserQueue', () => {
                 data: {
                     userId: 'user-persimmon',
                     key: 'photo-profile/user-persimmon/previous.png',
-                    access: EnumAwsS3Accessibility.public,
+                    visibility: EnumStorageVisibility.public,
                 },
                 priority: EnumQueuePriority.low,
                 idempotencyKey: null,

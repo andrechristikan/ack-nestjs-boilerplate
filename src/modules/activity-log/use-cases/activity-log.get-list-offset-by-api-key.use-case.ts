@@ -1,9 +1,10 @@
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
+import type { IActivityLogResponse } from '@modules/activity-log/interfaces/activity-log.interface';
 import { PaginationStoreKey } from '@common/pagination/constants/pagination.constant';
 import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.util';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { ActivityLogAdminListRequestDto } from '@modules/activity-log/dtos/request/activity-log.admin-list.request.dto';
-import type { IActivityLog } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
 import { Injectable } from '@nestjs/common';
 import { ActivityLogOrderBy } from '@modules/activity-log/constants/activity-log.list.constant';
@@ -13,18 +14,19 @@ import { EnumActivityLogOrderBy } from '@modules/activity-log/enums/activity-log
 @Injectable()
 export class ActivityLogGetListOffsetByApiKeyUseCase implements IAppUseCase<
     [string, ActivityLogAdminListRequestDto],
-    IResponsePaginationReturn<IActivityLog>
+    IResponsePaginationReturn<IActivityLogResponse>
 > {
     constructor(
         private readonly activityLogService: ActivityLogService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
-        private readonly requestStoreService: RequestStoreService
+        private readonly requestStoreService: RequestStoreService,
+        private readonly objectStorageService: ObjectStorageService
     ) {}
 
     async execute(
         apiKeyId: string,
         query: ActivityLogAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<IActivityLog>> {
+    ): Promise<IResponsePaginationReturn<IActivityLogResponse>> {
         const { params, storePatch } = this.paginationQueryUtil.offset(query, {
             orderBy: ActivityLogOrderBy,
             defaultOrderBy: EnumActivityLogOrderBy.latest,
@@ -37,9 +39,13 @@ export class ActivityLogGetListOffsetByApiKeyUseCase implements IAppUseCase<
                 params
             );
 
-        return {
-            data,
-            ...others,
-        };
+        const responseData = data.map(entry => {
+            const photo = this.objectStorageService.toAssetResponse(
+                entry.user.photo
+            );
+            return { ...entry, user: { ...entry.user, photo } };
+        });
+
+        return { data: responseData, ...others };
     }
 }

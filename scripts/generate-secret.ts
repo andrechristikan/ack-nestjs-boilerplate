@@ -3,13 +3,14 @@ import fs from 'fs';
 import path from 'path';
 
 const EncryptionSecretLengthInBytes = 48;
+const StorageSigningKeyLengthInBytes = 32;
 const MongoKeyfileLengthInBytes = 756;
 
 const Usage = `
-Usage: node scripts/generate-secret.ts <all|jwt|encryption|mongo> [--direct-insert]
+Usage: node scripts/generate-secret.ts <all|jwt|encryption|storage|mongo> [--direct-insert]
 
 Commands:
-  all           Run jwt, encryption, then mongo, with the same --direct-insert choice for each.
+  all           Run jwt, encryption, storage, then mongo, with the same --direct-insert choice for each.
   jwt           Generate the JWT keys (ES256 for access tokens, ES512 for refresh tokens) and JWKS:
                 1. Save the key pairs to ./keys as PEM files (always)
                 2. Create separate access/refresh JWKS files in ./keys (always)
@@ -20,6 +21,8 @@ Commands:
                 1. Write both to ./keys/encryption-secret.env (always)
                 2. Update .env with both secrets (only with --direct-insert)
                 Never touches the JWT key files, the JWKS files or the JWT variables.
+  storage       Generate STORAGE_LOCAL_SIGNING_KEYS in ./keys/storage-secret.env;
+                --direct-insert also writes it into .env.
   mongo         Generate the MongoDB replica-set keyfile (756 random bytes, base64):
                 1. Write it to ./keys/mongo-keyfile, mode 0400 (always); an existing file is replaced
                 2. --direct-insert does nothing: the keyfile never goes into .env
@@ -56,6 +59,7 @@ class SecretGenerator {
     private readonly refreshTokenPrivateKeyPath: string;
     private readonly refreshTokenPublicKeyPath: string;
     private readonly encryptionSecretPath: string;
+    private readonly storageSecretPath: string;
     private readonly mongoKeyfilePath: string;
 
     constructor(keyDir: string) {
@@ -85,6 +89,7 @@ class SecretGenerator {
             this.keyDir,
             'encryption-secret.env'
         );
+        this.storageSecretPath = path.join(this.keyDir, 'storage-secret.env');
         this.mongoKeyfilePath = path.join(this.keyDir, 'mongo-keyfile');
     }
 
@@ -466,6 +471,69 @@ class SecretGenerator {
     }
 
     /**
+     * Generates the local storage signing key into its secrets file, prints the
+     * path, and when `updateEnv` is true upserts `STORAGE_LOCAL_SIGNING_KEYS`
+     * into `.env` (`--direct-insert`). The value is never printed.
+     */
+    generateStorageSigningKey(updateEnv: boolean): void {
+        try {
+            this.ensureDir(this.keyDir);
+
+            console.log('Generating storage signing key...');
+            const signingKey = crypto
+                .randomBytes(StorageSigningKeyLengthInBytes)
+                .toString('base64url');
+
+            fs.writeFileSync(
+                this.storageSecretPath,
+                [`STORAGE_LOCAL_SIGNING_KEYS=${signingKey}`, ''].join('\n'),
+                { mode: 0o600 }
+            );
+
+            try {
+                fs.chmodSync(this.storageSecretPath, 0o600);
+            } catch {
+                console.warn(
+                    `Could not set permissions for ${this.storageSecretPath}`
+                );
+            }
+
+            if (updateEnv) {
+                this.upsertEnv([
+                    { key: 'STORAGE_LOCAL_SIGNING_KEYS', value: signingKey },
+                ]);
+            }
+
+            console.log('✅ Storage signing key generated successfully!');
+            console.log('');
+            console.log(
+                '📁 File written (open it — the key is NOT printed, for security):'
+            );
+            console.log(
+                `   • Storage signing key: ${this.storageSecretPath} (STORAGE_LOCAL_SIGNING_KEYS)`
+            );
+            console.log('');
+            if (updateEnv) {
+                console.log(
+                    '✅ .env updated with the storage signing key (--direct-insert). Ready for application use.'
+                );
+                console.warn(
+                    '⚠️  --direct-insert replaced the signing key list: signed local URLs already issued stop verifying.'
+                );
+            } else {
+                console.log(
+                    `⏭️  .env not updated (default). Copy the line from ${this.storageSecretPath} into .env, or run with --direct-insert to write it into .env automatically.`
+                );
+            }
+        } catch (err) {
+            console.error(
+                `Failed to generate the storage signing key: ${err instanceof Error ? err.message : String(err)}`
+            );
+            process.exit(1);
+        }
+    }
+
+    /**
      * Upserts the given variables into `.env`, creating it from `.env.example`
      * when absent with every `<placeholder>` value written empty, and keeps it at mode 600: it holds the private keys and
      * encryption roots, so only its owner reads it. Variables not named are left as they are.
@@ -528,11 +596,14 @@ function main(): void {
     if (command === 'all') {
         generator.generateJwtKeys(useDirectInsert);
         generator.generateEncryptionSecrets(useDirectInsert);
+        generator.generateStorageSigningKey(useDirectInsert);
         generator.generateMongoKeyfile();
     } else if (command === 'jwt') {
         generator.generateJwtKeys(useDirectInsert);
     } else if (command === 'encryption') {
         generator.generateEncryptionSecrets(useDirectInsert);
+    } else if (command === 'storage') {
+        generator.generateStorageSigningKey(useDirectInsert);
     } else if (command === 'mongo') {
         generator.generateMongoKeyfile();
     } else {

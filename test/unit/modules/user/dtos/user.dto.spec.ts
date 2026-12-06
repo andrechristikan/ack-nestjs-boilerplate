@@ -2,6 +2,7 @@ import {
     EnumPolicyAction,
     EnumPolicySubject,
     EnumRoleType,
+    EnumStorageVisibility,
     EnumUserGender,
     EnumUserLoginFrom,
     EnumUserLoginWith,
@@ -9,7 +10,6 @@ import {
     EnumUserSignUpWith,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { UserSchema } from '@modules/user/dtos/user.dto';
 
 describe('UserSchema', () => {
@@ -36,14 +36,10 @@ describe('UserSchema', () => {
     };
 
     const photo = {
-        bucket: 'user-bucket',
         key: 'users/user-1/profile/photo.jpg',
-        cdnUrl: 'https://cdn.example.com/photo.jpg',
-        completedUrl: 'https://cdn.example.com/photo.jpg',
-        mime: 'image/jpeg',
-        extension: 'jpg',
-        access: EnumAwsS3Accessibility.public,
-        size: 1024,
+        visibility: EnumStorageVisibility.public,
+        contentType: 'image/jpeg',
+        url: 'https://cdn.example.com/photo.jpg',
     };
 
     const row = {
@@ -143,12 +139,5 @@ describe('UserSchema', () => {
 
         expect(result).toEqual(row);
         expect(result).not.toHaveProperty('password');
-    });
-
-    it('returns the photo size', () => {
-        const result = UserSchema.parse(row);
-
-        expect(result).toEqual(row);
-        expect(result.photo?.size).toBe(1024);
     });
 });

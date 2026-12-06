@@ -1,8 +1,8 @@
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
+import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import type {
     IPaginationIn,
     IPaginationQueryCursorParams,
@@ -25,11 +25,9 @@ import { TermPolicyStatusInvalidException } from '@modules/term-policy/exception
 import type { TermPolicyContentRequestDto } from '@modules/term-policy/dtos/request/term-policy.content.request.dto';
 import type {
     ITermPolicyContent,
-    ITermPolicyContentUpload,
     ITermPolicyCreate,
     ITermPolicyCreatePrepared,
     ITermPolicyPublishPrepared,
-    ITermPolicyRef,
 } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
@@ -48,7 +46,7 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 export class TermPolicyService {
     constructor(
         private readonly termPolicyRepository: TermPolicyRepository,
-        private readonly awsS3Service: AwsS3Service,
+        private readonly objectStorageService: ObjectStorageService,
         private readonly termPolicyUtil: TermPolicyUtil,
         private readonly helperArrayService: HelperArrayService,
         private readonly outboxService: OutboxService,
@@ -78,22 +76,6 @@ export class TermPolicyService {
         return reason instanceof AppBaseException
             ? reason
             : new AppUnknownException(reason);
-    }
-
-    private mapPublicContentKeys(
-        { type, version }: ITermPolicyRef,
-        contents: ITermPolicyContent[]
-    ): ITermPolicyContentUpload[] {
-        const destination = this.termPolicyUtil.getContentPublicPath(
-            type,
-            version
-        );
-
-        return contents.map(({ language, size, key }) => ({
-            language,
-            size,
-            key: `${destination}/${key.slice(key.lastIndexOf('/') + 1)}`,
-        }));
     }
 
     async getListByAdmin(
@@ -137,10 +119,11 @@ export class TermPolicyService {
             throw new TermPolicyLanguageDuplicateException();
         }
 
-        for (const { key } of contents) {
+        for (const { key, language } of contents) {
             const isInPath = this.termPolicyUtil.isContentKeyInPath(
                 type,
                 version,
+                language,
                 key
             );
             if (!isInPath) {
@@ -201,9 +184,14 @@ export class TermPolicyService {
     }
 
     async deleteContentKeys(keys: string[]): Promise<void> {
-        await this.awsS3Service.deleteItems(keys, {
-            access: EnumAwsS3Accessibility.private,
-        });
+        await Promise.all(
+            keys.map(key =>
+                this.objectStorageService.delete({
+                    key,
+                    visibility: EnumStorageVisibility.public,
+                })
+            )
+        );
     }
 
     async deleteByAdminInTx(
@@ -271,25 +259,7 @@ export class TermPolicyService {
             throw new TermPolicyStatusInvalidException();
         }
 
-        const destination = this.termPolicyUtil.getContentPublicPath(
-            termPolicy.type,
-            termPolicy.version
-        );
-        const publicKeys = this.mapPublicContentKeys(termPolicy, contents);
-        const publicContents: ITermPolicyContent[] = publicKeys.map(
-            ({ language, key, size }: ITermPolicyContentUpload) => {
-                const presign = this.awsS3Service.mapPresign(
-                    { key, size },
-                    { access: EnumAwsS3Accessibility.public }
-                );
-
-                return { language, ...presign };
-            }
-        );
-
-        await this.awsS3Service.copyItems(contents, destination, {
-            access: EnumAwsS3Accessibility.public,
-        });
+        const publicContents = contents;
 
         return { termPolicy, publicContents };
     }

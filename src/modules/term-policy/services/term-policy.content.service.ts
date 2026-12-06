@@ -1,15 +1,16 @@
+import { TermPolicyContentType } from '@modules/term-policy/constants/term-policy.constant';
+import { StorageObjectNotFoundException } from '@common/storage/exceptions/storage.object-not-found.exception';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
+import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import type {
-    IAwsS3,
-    IAwsS3Presign,
-} from '@common/aws/interfaces/aws.interface';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
-import { EnumFileExtensionTemplate } from '@common/file/enums/file.enum';
+    IStorageSignedDownload,
+    IStorageSignedUpload,
+    IStoredAsset,
+} from '@common/storage/interfaces/storage.interface';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
-import { FileService } from '@common/file/services/file.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
@@ -48,13 +49,12 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 export class TermPolicyContentService {
     constructor(
         private readonly termPolicyRepository: TermPolicyRepository,
-        private readonly awsS3Service: AwsS3Service,
+        private readonly objectStorageService: ObjectStorageService,
         private readonly termPolicyUtil: TermPolicyUtil,
         private readonly outboxService: OutboxService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly termPolicyQueue: TermPolicyQueue,
-        private readonly helperDateService: HelperDateService,
-        private readonly fileService: FileService
+        private readonly helperDateService: HelperDateService
     ) {}
 
     private getContentByLanguage(
@@ -64,10 +64,15 @@ export class TermPolicyContentService {
         return contents.find(c => c.language === language) ?? null;
     }
 
-    private assertKeyPath({ type, version }: TermPolicy, key: string): void {
+    private assertKeyPath(
+        { type, version }: TermPolicy,
+        language: EnumMessageLanguage,
+        key: string
+    ): void {
         const isInPath = this.termPolicyUtil.isContentKeyInPath(
             type,
             version,
+            language,
             key
         );
         if (!isInPath) {
@@ -87,39 +92,43 @@ export class TermPolicyContentService {
         return termPolicy;
     }
 
-    /** Reads the uploaded object's size and first bytes and returns the verdicts with the content carrying the size S3 reports; throws `TermPolicyContentKeyInvalidException` for a missing object; writes nothing. */
+    /** Reads the uploaded object's size and first bytes and returns the verdicts with the content carrying the size the storage provider reports; throws `TermPolicyContentKeyInvalidException` for a missing object; writes nothing. */
     async checkContent({
         language,
         key,
     }: ITermPolicyContentConfirm): Promise<ITermPolicyContentCheck> {
         try {
-            const [aws, head]: [IAwsS3 | null, Buffer | null] =
-                await Promise.all([
-                    this.awsS3Service.checkItem(key, {
-                        access: EnumAwsS3Accessibility.private,
-                    }),
-                    this.awsS3Service.getItemBytes(key, FileSniffSizeInBytes, {
-                        access: EnumAwsS3Accessibility.private,
-                    }),
-                ]);
-            if (!aws || !head) {
-                throw new TermPolicyContentKeyInvalidException();
-            }
-
+            const [asset, head]: [IStoredAsset, Buffer] = await Promise.all([
+                this.objectStorageService.stat({
+                    key,
+                    visibility: EnumStorageVisibility.public,
+                }),
+                this.objectStorageService.readBytes(
+                    { key, visibility: EnumStorageVisibility.public },
+                    FileSniffSizeInBytes
+                ),
+            ]);
             const isSizeAllowed = this.termPolicyUtil.isContentSizeAllowed(
-                aws.size
+                asset.size
             );
-            const isContentValid = await this.fileService.isContentOfExtension(
-                head,
-                EnumFileExtensionTemplate.hbs
-            );
+            const contentType =
+                this.termPolicyUtil.detectTemplateContentType(head);
+            const isContentValid = contentType !== null;
 
             return {
                 isSizeAllowed,
                 isContentValid,
-                content: { language, ...aws },
+                content: {
+                    language,
+                    ...asset,
+                    contentType: contentType ?? asset.contentType,
+                },
             };
         } catch (err: unknown) {
+            if (err instanceof StorageObjectNotFoundException) {
+                throw new TermPolicyContentKeyInvalidException();
+            }
+
             if (err instanceof AppBaseException) {
                 throw err;
             }
@@ -159,7 +168,7 @@ export class TermPolicyContentService {
         size,
         type,
         version,
-    }: ITermPolicyContentPresign): Promise<IAwsS3Presign> {
+    }: ITermPolicyContentPresign): Promise<IStorageSignedUpload> {
         const isSizeAllowed = this.termPolicyUtil.isContentSizeAllowed(size);
         if (!isSizeAllowed) {
             throw new TermPolicyContentSizeExceededException();
@@ -175,25 +184,15 @@ export class TermPolicyContentService {
             throw new TermPolicyStatusInvalidException();
         }
 
-        const key: string = this.termPolicyUtil.getContentKey(
+        const scopePrefix = this.termPolicyUtil.getContentScopePrefix(
             type,
             version,
-            language,
-            {
-                extension: EnumFileExtensionTemplate.hbs,
-            }
+            language
         );
-
-        return this.awsS3Service.presignPutItem(
-            {
-                key,
-                size,
-            },
-            {
-                forceUpdate: true,
-                access: EnumAwsS3Accessibility.private,
-            }
-        );
+        return this.objectStorageService.createSignedUpload(scopePrefix, {
+            contentType: TermPolicyContentType,
+            size,
+        });
     }
 
     /** Returns the verdicts on the uploaded object beside the content; throws no size or content refusal, the caller deletes the refused object first. */
@@ -203,7 +202,7 @@ export class TermPolicyContentService {
     ): Promise<ITermPolicyContentUploadPrepared<ITermPolicyContent>> {
         // Sequential by design: a cheap check before the expensive or external work it guards
         const termPolicy = await this.getDraftById(termPolicyId);
-        this.assertKeyPath(termPolicy, key);
+        this.assertKeyPath(termPolicy, language, key);
         const contents = this.termPolicyUtil.toContents(termPolicy.contents);
         if (contents instanceof TermPolicyContentInvalidException) {
             throw contents;
@@ -278,7 +277,7 @@ export class TermPolicyContentService {
     ): Promise<ITermPolicyContentUploadPrepared<null>> {
         // Sequential by design: a cheap check before the expensive or external work it guards
         const termPolicy = await this.getDraftById(termPolicyId);
-        this.assertKeyPath(termPolicy, key);
+        this.assertKeyPath(termPolicy, language, key);
         const contents = this.termPolicyUtil.toContents(termPolicy.contents);
         if (contents instanceof TermPolicyContentInvalidException) {
             throw contents;
@@ -395,7 +394,7 @@ export class TermPolicyContentService {
     async getContentByAdmin(
         termPolicyId: string,
         language: EnumMessageLanguage
-    ): Promise<IAwsS3Presign> {
+    ): Promise<IStorageSignedDownload> {
         const termPolicy =
             await this.termPolicyRepository.findOneById(termPolicyId);
         if (!termPolicy) {
@@ -411,8 +410,6 @@ export class TermPolicyContentService {
             throw new TermPolicyContentNotFoundException();
         }
 
-        return this.awsS3Service.presignGetItem(existContent.key, {
-            access: existContent.access,
-        });
+        return this.objectStorageService.signedDownload(existContent, {});
     }
 }

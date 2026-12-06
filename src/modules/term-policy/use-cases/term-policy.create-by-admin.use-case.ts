@@ -1,9 +1,11 @@
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import { TermPolicyResponseSchema } from '@modules/term-policy/dtos/response/term-policy.response.dto';
+import type { TermPolicyResponseDto } from '@modules/term-policy/dtos/response/term-policy.response.dto';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
 import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
@@ -21,9 +23,10 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
         IAuthJwtAccessContext,
         TermPolicyCreateRequestDto,
     ],
-    IResponseReturn<TermPolicy>
+    IResponseReturn<TermPolicyResponseDto>
 > {
     constructor(
+        private readonly objectStorageService: ObjectStorageService,
         private readonly termPolicyService: TermPolicyService,
         private readonly termPolicyContentService: TermPolicyContentService,
         private readonly termPolicyUtil: TermPolicyUtil,
@@ -36,7 +39,7 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         body: TermPolicyCreateRequestDto
-    ): Promise<IResponseReturn<TermPolicy>> {
+    ): Promise<IResponseReturn<TermPolicyResponseDto>> {
         const termPolicyId = this.databaseUtil.createId();
 
         const { checks, readFailure } =
@@ -69,6 +72,15 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
             )
         );
 
-        return { data: created };
+        return {
+            data: TermPolicyResponseSchema.parse({
+                ...created,
+                contents: created.contents.map(content => {
+                    const asset =
+                        this.objectStorageService.toAssetResponse(content);
+                    return { ...asset, language: content.language };
+                }),
+            }),
+        };
     }
 }

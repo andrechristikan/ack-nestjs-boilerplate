@@ -129,7 +129,7 @@ One script writes the first three. Run it once per environment before the first 
 
 ## Variables set by hand
 
-The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the S3 and SES credentials, buckets, bucket ARNs, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
+The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the S3 and SES credentials, buckets, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
 
 - `APP_ENV`: `production`, `staging`, or `development`.
 - `APP_HTTP_HOST`: `0.0.0.0` in a container. With `localhost` the application listens on the container's loopback and the published port resets connections.
@@ -225,7 +225,7 @@ Facts about the image:
     - The `apiKey` seed writes keys for `local` only, and `MigrationApiKeyData` (`src/migration/data/migration.api-key.data.ts`) holds an empty list for every other environment. Every public route but the liveness route needs `x-api-key`, so add the keys for your environment there before seeding. The data shape is in [Add a seed][ref-doc-guide-seed-add].
     - The `user` seed writes the superadmin, admin, and user accounts, and outside `local` it gives each new account a random password (`src/migration/data/migration.user.data.ts` holds `password: null`). The seed prints `<email> <password>` for each new account once, under `Generated user passwords, shown once:`. The first administrator signs in as `superadmin@mail.com` with that password, so keep the seed output. A rerun prints nothing for an account that exists.
     - Edit the files in the checkout, seed, then restore them with `git checkout -- src/migration/data`. The edited values hold secrets and are never committed.
-- `awsS3Config` and `templateEmailNotification` are separate commands that run in the same container with the closing `pnpm migration:seed` replaced by the command, on a setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
+- `templateEmailNotification` is a separate command that run in the same container with the closing `pnpm migration:seed` replaced by the command, on a setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
 
 ## Deploy the application
 
@@ -451,16 +451,9 @@ Each AWS service runs on its own key pair with the permissions the running appli
 
 ### S3 buckets
 
-- `AWS_S3_REGION` is the buckets' region, and `AWS_S3_PUBLIC_BUCKET` and `AWS_S3_PRIVATE_BUCKET` are their names.
-- `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` are the buckets' ARNs, such as `arn:aws:s3:::example-public-bucket`, set by hand and never derived from the bucket names.
-- `pnpm migration awsS3Config --type seed` applies five settings to the public and the private bucket: block public access, disabled ACLs, the bucket policy, CORS, and a lifecycle rule that deletes incomplete multipart uploads and the objects under the temporary path. It has no skip condition and runs on the setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
-- On the public bucket, block public access finishes before the bucket policy applies. It sets `BlockPublicAcls` and `IgnorePublicAcls` to `true` and `BlockPublicPolicy` and `RestrictPublicBuckets` to `false`, so the public policy can apply. The bucket policy has two statements:
-    - `PublicRead` allows `s3:GetObject` to every principal on the objects of `AWS_S3_PUBLIC_ARN`.
-    - `DenyInsecureTransport` denies `s3:*` to every principal on the bucket and its objects while `aws:SecureTransport` is `false`.
-- On the public bucket, CORS allows `GET` and `HEAD` from any origin and `PUT`, `POST`, and `DELETE` from `REQUEST_CORS_ALLOWED_ORIGINS`.
-- On the private bucket, block public access sets all four flags (`BlockPublicAcls`, `IgnorePublicAcls`, `BlockPublicPolicy`, `RestrictPublicBuckets`) to `true`, and the bucket policy holds `DenyInsecureTransport` alone, on `AWS_S3_PRIVATE_ARN` and its objects. CORS allows its methods from `REQUEST_CORS_ALLOWED_ORIGINS` only.
-- `PublicRead` lets every principal, the running application included, read public objects. Every other access of the application comes from its identity policy, because no bucket policy grants it anything: [Runtime IAM policies](#runtime-iam-policies).
-- `--type remove` does nothing for this command.
+Set `STORAGE_DRIVER=s3`, the `STORAGE_S3_*` credentials, region, and public and private bucket names. Set `STORAGE_PUBLIC_BASE_URL` to the public object or CDN base URL. A compatible endpoint and path-style addressing are supported. Provision the buckets, public-read policy, private access restrictions, browser PUT CORS, encryption, and lifecycle settings through deployment infrastructure; no bucket seed runs.
+
+For local storage, set `STORAGE_DRIVER=local` and an absolute `STORAGE_LOCAL_ROOT_PATH`. Mount the same durable shared filesystem at this path on every API and seed instance, and grant the runtime user read/write access. Share `STORAGE_LOCAL_SIGNING_KEYS` and `STORAGE_PUBLIC_BASE_URL` across instances. A container's writable layer, a per-host volume in a multi-host deployment, or `/tmp` cannot hold this state. Add a writable shared bind mount to `ci/docker-compose.yml` when selecting local mode; its read-only root filesystem otherwise prevents writes. The root contains separate `public/` and `private/` directories. The local Compose file mounts `.storage/` at `/app/.storage` for development.
 
 ### SES identity and templates
 
@@ -470,7 +463,7 @@ Each AWS service runs on its own key pair with the permissions the running appli
 
 ### Runtime IAM policies
 
-The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the identity behind `AWS_SES_ACCESS_KEY_ID` holds the SES actions below. Each action maps from the commands the running application sends in `AwsS3Service` and `AwsSesService`.
+The identity behind `STORAGE_S3_ACCESS_KEY_ID` holds the S3 actions below, and the identity behind `AWS_SES_ACCESS_KEY_ID` holds the SES actions below. Each action maps from the commands the running application sends in the storage driver and `AwsSesService`.
 
 | S3 action | Resource | Commands that need it |
 | --- | --- | --- |
@@ -493,11 +486,10 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
 
 ### Setup keys for the seeds
 
-`awsS3Config` changes bucket settings and `templateEmailNotification` changes SES templates, which the running application never changes. Each runs on a setup key pair that lives in its own file, passed to the one-off seed container and deleted after the run. `.env` stays unchanged, so a running `apis` container never reads the setup pair. `pnpm migration:seed` and its `termPolicy` upload run on the runtime pair.
+`templateEmailNotification` changes SES templates using a setup key pair passed to the one-off seed container. `.env` stays unchanged, so the running application keeps its runtime permissions. The term-policy seed writes through the selected storage driver with runtime storage permissions.
 
 | Seed | Variables in the setup file | Setup actions |
 | --- | --- | --- |
-| `awsS3Config` | `AWS_S3_ACCESS_KEY_ID` and `AWS_S3_SECRET_ACCESS_KEY` | `s3:PutBucketPublicAccessBlock`, `s3:PutBucketOwnershipControls`, `s3:PutBucketPolicy`, `s3:PutBucketCORS`, and `s3:PutLifecycleConfiguration`, on both buckets |
 | `templateEmailNotification` | `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` | `ses:CreateTemplate` and `ses:UpdateTemplate` for `--type seed`, `ses:DeleteTemplate` for `--type remove` |
 
 1. Create an IAM identity with the setup actions of the seed and an access key for it.
@@ -518,7 +510,7 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
       -e PATH=/tmp/bin:/usr/local/bin:/usr/bin:/bin \
       -v "$PWD":/app -w /app \
       node:26-alpine \
-      sh -c 'npm install -g --prefix /tmp corepack && corepack enable --install-directory /tmp/bin && pnpm install --frozen-lockfile --ignore-scripts && pnpm generate && pnpm migration:build && pnpm migration awsS3Config --type seed'
+      sh -c 'npm install -g --prefix /tmp corepack && corepack enable --install-directory /tmp/bin && pnpm install --frozen-lockfile --ignore-scripts && pnpm generate && pnpm migration:build && pnpm migration templateEmailNotification --type seed'
     ```
 
 4. Delete the setup file:

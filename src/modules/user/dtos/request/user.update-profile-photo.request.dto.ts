@@ -1,10 +1,10 @@
+import { StorageSignedUploadCompleteRequestSchema } from '@common/storage/dtos/request/storage.signed-upload-complete.request.dto';
 import { z } from 'zod';
-import { AwsS3PresignRequestSchema } from '@common/aws/dtos/request/aws.s3-presign.request.dto';
 
 /** @public */
 export const UserUpdateProfilePhotoRequestSchema =
-    AwsS3PresignRequestSchema.pick({ key: true }).extend({
-        key: AwsS3PresignRequestSchema.shape.key.meta({
+    StorageSignedUploadCompleteRequestSchema.extend({
+        key: StorageSignedUploadCompleteRequestSchema.shape.key.meta({
             description:
                 'Key of the uploaded profile photo, as returned by the presign step',
         }),

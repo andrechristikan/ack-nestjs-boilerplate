@@ -1,6 +1,6 @@
 ---
 title: File Upload
-description: How the application accepts a file through multipart upload, a CSV import, or a presigned S3 upload, validates the content, writes a CSV export to S3 as a job, and cleans up replaced, removed, and temporary objects.
+description: How the application accepts a file through multipart upload, a CSV import, or a signed object upload, and how it validates the content and cleans up replaced objects.
 ---
 
 # File Upload
@@ -23,38 +23,30 @@ This page explains how a file reaches the application, how a CSV export leaves i
 - [File Upload Guide][ref-doc-guide-file-upload]: the steps that add the multipart upload, CSV import, and presigned flow this page describes
 - [File Upload Reference][ref-doc-reference-file-upload]: the decorators, pipes, extensions, and presign options the transport and presign sections name, with their errors
 - [Request Validation][ref-doc-concept-request-validation]: the issue-to-message mapping that a CSV import reuses for each row
-- [Response][ref-doc-concept-response]: the `@ResponseFile` response a route uses to return a CSV inline
+- [Response][ref-doc-concept-response]: the file response that carries an export's CSV
 - [Notification][ref-doc-concept-notification]: the `processResult` kind that carries the export link to the admin
 - [User][ref-doc-concept-user]: the profile and self-deletion flows that store and remove the profile photo
-- [Queue][ref-doc-concept-queue]: the outbox row that deletes a replaced or removed object after the commit
-- [Dependencies][ref-doc-dependencies-aws]: the required S3 kit, the shapes it returns, and the 503 an unreachable S3 answers
-- [Production][ref-doc-production-cloud]: the bucket policy and the lifecycle rule that expires the temporary export path
+- [Queue][ref-doc-concept-queue]: the outbox row that deletes a replaced object after the commit
+- [Dependencies][ref-doc-dependencies-aws]: the storage and SES kits and their unavailable responses
+- [Production][ref-doc-production-cloud]: the shared local root or S3-compatible buckets
 
 ## Overview
 
-The diagram shows the two ways a file arrives, through the API as a multipart upload or straight to S3 with a presigned URL, and the two jobs a use case queues through the outbox that write to or delete from S3.
+The diagram shows multipart uploads through the API and signed uploads through the configured storage driver.
 
 ```mermaid
 flowchart TB
-    CL["Client"] -->|multipart| UP["Upload decorators<br/>multer, FileUploadErrorInterceptor"]
-    CL -->|presign, then confirm the key| UC["Feature use case<br/>and service"]
-    CL -->|PUT with the presigned URL| S3[("S3 bucket")]
-    UP --> PI["File pipes<br/>required, extension,<br/>CSV parse, CSV validation"]
-    PI --> UC
-    PI --> FS["FileService<br/>signature sniff, CSV parse"]
-    UC --> FS
-    UC --> AS["AwsS3Service<br/>put, presign, metadata,<br/>first bytes, delete"]
-    UC -->|outbox row in the transaction, enqueued after the commit| EJ["Export job<br/>CSV build, put, presign"]
-    UC -->|outbox row in the transaction, enqueued after the commit| DJ["Delete job<br/>S3 delete"]
-    EJ --> FS
-    EJ --> AS
-    DJ --> AS
-    AS --> S3
+    Client -->|multipart| FileKit["File decorators and pipes"]
+    Client -->|request and complete signed upload| Feature["Feature use case and service"]
+    FileKit --> Feature
+    Feature --> Storage["ObjectStorageService"]
+    Storage --> Disk["Public and private disks"]
+    Client -->|signed PUT| Disk
+    Disk --> Local["Shared local root"]
+    Disk --> S3["S3-compatible buckets"]
 ```
 
-- The kit has three parts: `FileService`, the decorators and pipes under `src/common/file/`, and `AwsS3Service` under `src/common/aws/`. A feature uses them and never builds an S3 client of its own.
-- A file reaches the application one of two ways. A multipart upload sends the bytes through the API, which validates them and a feature stores them in S3 through `AwsS3Service.putItem`. A presigned upload sends the bytes from the client straight to S3, and the API only signs the request and checks the result.
-- A CSV import is a multipart upload whose parsed rows go through a validation pipe. It parses the file and stores nothing.
+`StorageDiskFactory` creates public and private disks through `@nestjs/storage`. `ObjectStorageService` owns keys, content verification, signing, reads, writes, and deletion. Features store provider-neutral references containing the key and visibility. The driver is selected once at startup.
 
 ## Multipart transport
 
@@ -143,38 +135,14 @@ A route that returns a CSV in its own response carries `@ResponseFile`: `Respons
 
 ## Presigned upload
 
-The browser sends the bytes to S3 directly, so the API never proxies a large file. The profile photo is the reference flow, and the term-policy content upload uses the same mechanism against the private bucket.
+The profile photo and term-policy content flows request a signed upload, upload the bytes, and then complete the request with its key.
 
-1. The client asks for a presign with an extension and a size. The service refuses a size above `user.photo.maxSizeInBytes`, builds a random key under `users/{userId}/profile/` (`user.uploadPhotoProfilePathPattern`), and calls `AwsS3Service.presignPutItem` for the public bucket. The signed request is valid for `aws.s3.presignExpiresInSeconds`.
+1. The feature chooses a scope prefix, visibility, content type, and size limit. `ObjectStorageService.createSignedUpload` creates a random key under that prefix and returns `key`, `url`, `method`, `headers`, and `expiresAt`.
+2. The client sends the raw bytes to `url` using the returned method and headers unchanged. The upload expires after `storage.signedUpload.expiresInMs` (two minutes). With the local driver the PUT streams through the local storage controller; with S3 it goes directly to the provider.
+3. The completion request sends the key. `verifyUpload` checks its scope, the actual object size, and the detected content type before a feature stores the reference. A refused upload is removed through the feature's outbox cleanup flow.
+4. A public response contains `{ key, visibility, contentType, url }`. A private asset has `url: null`; an authorized request receives a signed download that expires after `storage.signedDownload.expiresInMs` (five minutes).
 
-    `UserProfileService.generatePhotoProfilePresign` in `src/modules/user/services/user.profile.service.ts` makes the presign call of the profile photo. `forceUpdate: true` skips the absent-object HEAD check that `presignPutItem` otherwise runs against S3, which throws `AwsS3ObjectExistException` for a key that already holds an object:
-
-    ```typescript
-    return this.awsS3Service.presignPutItem(
-        {
-            key,
-            size,
-        },
-        {
-            forceUpdate: true,
-            access: EnumAwsS3Accessibility.public,
-        }
-    );
-    ```
-
-2. The response carries the key, the mime type, the extension, the presigned URL, and the expiry. The signature covers `content-type`, `content-length`, and `host`, so the client PUTs with `content-type` set to exactly the returned mime type and a body of the size the presign names. The presigned request sets no encryption header, so S3 encrypts the object at rest with the bucket default.
-3. The client PUTs the bytes to S3 and then sends the key to the API.
-4. The confirm request carries the key. The service checks the key and the object before it stores the photo on the user, and the reads write nothing:
-    - The key must sit under the user's own profile path, or the request answers 400 with `UserPhotoKeyInvalidException`. A key with no uploaded object answers the same.
-    - It reads the object's metadata (`checkItem`) and its first bytes (`getItemBytes`, `FileSniffSizeInBytes` long) in parallel. The size is the one S3 reports, never one the request states.
-    - It checks the size first, then the first bytes against the extension with `FileService.isContentOfExtension`.
-    - An object refused for its size or its content, public or private, gets a delete row in a transaction that holds that row alone, the one write before the refusal, because the client has already put the object in the bucket. Then the request answers 400 with `UserPhotoSizeExceededException` or 415 with `UserPhotoContentInvalidException`.
-    - `UserProfileService.checkPhotoProfile` reads, `isPhotoProfileRejected` decides, `deleteRejectedPhotoInTx` adds the row, and `UserUpdatePhotoProfileUseCase` sequences them.
-5. One transaction (`UserProfileService.replacePhotoProfileInTx`) stores the photo on the user, adds the activity entry, and adds the delete row of the previous photo ([Object cleanup](#object-cleanup)). The stored photo carries `size` in bytes: the one S3 reports for a presigned upload, and the byte length of the uploaded file for the multipart route.
-
-The term-policy content upload confirms the same way against the private bucket, in the create, update-content, and add-content flows. The confirm body is `{ language, key }`, and the stored size is the one S3 reports. `TermPolicyContentService.checkContent` reads, `TermPolicyUtil.isContentRejected` decides, and `deleteRejectedContentInTx` adds one delete row holding the refused keys only, so a create with several contents keeps the accepted ones. A key outside the policy path or with no uploaded object throws `TermPolicyContentKeyInvalidException`. The presign request carries `size`, which the service checks against `termPolicy.content.maxSizeInBytes` before it signs.
-
-A presign is a credential. It travels in the response and nowhere else, and it expires after `aws.s3.presignExpiresInSeconds`, the default a caller overrides with `expiredInSeconds`. `presignPutItem` returns an `IAwsS3Presign` and throws `AwsUnavailableException` (HTTP 503) when S3 does not answer.
+A signed URL is a credential. Local upload and download URLs use the shared signing-key list; the first key signs and the remaining keys permit rotation. Every API instance needs the same root, signing keys, and public base URL. A local signed PUT bypasses JSON body parsing so the driver receives the original stream.
 
 ## Profile photo removal
 
@@ -187,14 +155,13 @@ A signed-in user removes their profile photo through a route that takes no body 
 
 ## Object cleanup
 
-Deleting an S3 object is a side effect, so it is an outbox row of the module that owns the object ([Queue][ref-doc-concept-queue-outbox]).
+Deleting a stored object is a side effect, so it is an outbox row of the module that owns the object ([Queue][ref-doc-concept-queue-outbox]).
 
 - S3 sits outside the database transaction, so the object goes only once the write that frees it commits: the row is written in that transaction, and the queue class enqueues it after the commit. A rolled-back removal keeps both the photo field and the object.
 - The row joins the transaction of the database write that replaces or deletes the object. When no other write happens, as for a presigned object refused for its size or its content, the use case opens a transaction for the delete row alone.
-- A profile photo is deleted this way when a new photo replaces it, when the user removes it, and when the self-deletion job deletes the account ([Self-deletion and purge][ref-doc-concept-user-self-deletion]). A replaced or deleted term-policy content object likewise. `UserQueue.deletePhotoEffect` and `TermPolicyQueue.deleteContentEffect` build the rows, and their processors call the S3 delete.
-- `UserProfileService.deleteOwnedPhotoInTx` adds the photo delete for the three flows that delete a stored photo: the replacement through `deletePreviousPhotoInTx` of the same service, the removal through `UserDeletePhotoProfileUseCase`, and the self-deletion through `UserProcessDeleteSelfUseCase`. A refused upload is not one of them: it adds its row through `UserProfileService.deleteRejectedPhotoInTx`, which checks no path.
-- It adds the row only for a key under the user's own profile path (`UserProfileService.isPhotoProfileKeyOwned`), so a delete never reaches an object outside that path, and it adds nothing for a null photo.
-- An export file needs no delete row. It sits under the `aws.s3.temporaryPath` prefix in the private bucket, and one bucket lifecycle rule expires everything under that path after `aws.s3.temporaryExpiresInDays`.
+- A profile photo is deleted this way when a new photo replaces it, when the user removes it, and when the self-deletion job deletes the account ([Self-deletion and purge][ref-doc-concept-user-self-deletion]), and a replaced or deleted term-policy content object likewise. `UserQueue.deletePhotoEffect` and `TermPolicyQueue.deleteContentEffect` build the rows, and their processors call the storage delete.
+- A service adds a photo delete only for a key under the user's own profile path (`UserProfileService.isPhotoProfileKeyOwned`).
+- User export jobs write CSV objects to private storage and return expiring download URLs. Configure export-object retention in the storage backend; URL expiry does not remove the object.
 
 <!-- REFERENCES -->
 
@@ -207,6 +174,6 @@ Deleting an S3 object is a side effect, so it is an outbox row of the module tha
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction
 [ref-doc-concept-user]: user.md
 [ref-doc-concept-user-self-deletion]: user.md#self-deletion-and-purge
-[ref-doc-dependencies-aws]: dependencies.md#required-aws-s3-and-ses
+[ref-doc-dependencies-aws]: dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-production-cloud]: ../production.md#cloud-setup
 [ref-doc-guide-file-upload]: ../guides/file-upload.md

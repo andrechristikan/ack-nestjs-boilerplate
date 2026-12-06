@@ -1,5 +1,5 @@
-import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { LoggerRedactedValue } from '@common/logger/constants/logger.constant';
+import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 
 describe('LoggerUrlUtil', () => {
     let util: LoggerUrlUtil;
@@ -19,6 +19,16 @@ describe('LoggerUrlUtil', () => {
 
             expect(result).toBe(
                 `/api/v1/user/${id}?page=2&token=${LoggerRedactedValue}&filter[token]=${LoggerRedactedValue}`
+            );
+        });
+
+        it('redacts local and S3 signed transfer credentials in query strings', () => {
+            const result = util.redactUrl(
+                '/api/storage/upload?key=photo.png&signature=secret&X-Amz-Signature=signed&X-Amz-Credential=identity&X-Amz-Security-Token=session',
+                null
+            );
+            expect(result).toBe(
+                `/api/storage/upload?key=photo.png&signature=${LoggerRedactedValue}&X-Amz-Signature=${LoggerRedactedValue}&X-Amz-Credential=${LoggerRedactedValue}&X-Amz-Security-Token=${LoggerRedactedValue}`
             );
         });
 

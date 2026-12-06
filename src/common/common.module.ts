@@ -1,3 +1,4 @@
+import { StorageMainModule } from '@common/storage/storage.module';
 import { Module } from '@nestjs/common';
 import { MessageModule } from '@common/message/message.module';
 import { HelperModule } from '@common/helper/helper.module';
@@ -49,6 +50,7 @@ import { AppEnvSchema } from '@app/dtos/app.env.dto';
         HelperModule.forRoot(),
         PaginationModule.forRoot(),
         FileModule.forRoot(),
+        StorageMainModule.forRoot(),
 
         ApiKeyModule.forRoot(),
         AuthModule.forRoot(),

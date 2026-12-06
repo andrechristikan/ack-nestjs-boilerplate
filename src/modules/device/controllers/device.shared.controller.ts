@@ -29,7 +29,7 @@ import type { DeviceRefreshRequestDto } from '@modules/device/dtos/request/devic
 import { DeviceRemoveRequestSchema } from '@modules/device/dtos/request/device.remove.request.dto';
 import type { DeviceRemoveRequestDto } from '@modules/device/dtos/request/device.remove.request.dto';
 import { DeviceOwnershipResponseSchema } from '@modules/device/dtos/response/device.ownership.response.dto';
-import type { IDeviceOwnershipDetail } from '@modules/device/interfaces/device.interface';
+import type { DeviceOwnershipResponseDto } from '@modules/device/dtos/response/device.ownership.response.dto';
 import { DeviceGetListCursorUseCase } from '@modules/device/use-cases/device.get-list-cursor.use-case';
 import { DeviceRefreshUseCase } from '@modules/device/use-cases/device.refresh.use-case';
 import { DeviceRemoveUseCase } from '@modules/device/use-cases/device.remove.use-case';
@@ -82,7 +82,7 @@ export class DeviceSharedController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @Query({ schema: DeviceSharedListRequestSchema })
         query: DeviceSharedListRequestDto
-    ): Promise<IResponsePaginationReturn<IDeviceOwnershipDetail>> {
+    ): Promise<IResponsePaginationReturn<DeviceOwnershipResponseDto>> {
         return this.deviceGetListCursorUseCase.execute(authContext, query);
     }
 

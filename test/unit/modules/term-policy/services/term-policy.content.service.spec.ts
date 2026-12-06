@@ -1,3 +1,4 @@
+import { StorageObjectNotFoundException } from '@common/storage/exceptions/storage.object-not-found.exception';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -10,16 +11,14 @@ import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
+import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import type {
-    IAwsS3,
-    IAwsS3Presign,
-} from '@common/aws/interfaces/aws.interface';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
+    IStoredAsset,
+    IStorageSignedUpload,
+} from '@common/storage/interfaces/storage.interface';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
-import { FileService } from '@common/file/services/file.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
@@ -34,7 +33,6 @@ import {
 } from '@modules/activity-log/enums/activity-log.enum';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { EnumFileExtensionTemplate } from '@common/file/enums/file.enum';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     EnumActivityLogAction,
@@ -70,7 +68,8 @@ import {
 describe('TermPolicyContentService', () => {
     const termPolicyRepository: MockProxy<TermPolicyRepository> =
         mock<TermPolicyRepository>();
-    const awsS3Service: MockProxy<AwsS3Service> = mock<AwsS3Service>();
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
@@ -79,11 +78,10 @@ describe('TermPolicyContentService', () => {
     const deleteEffect: ITermPolicyDeleteContentEffect = {
         queue: EnumTermPolicyQueue.termPolicy,
         name: EnumTermPolicyProcess.deleteContent,
-        data: { keys: ['term-policies/privacy/v1/en-1.hbs'] },
+        data: { keys: ['term-policies/privacy/v1/en/1.hbs'] },
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
-    const fileService: MockProxy<FileService> = mock<FileService>();
     const head = Buffer.from('{{title}}');
     const tx = {} as IDatabaseTransactionClient;
     const requestContext: IRequestContext = {
@@ -120,25 +118,19 @@ describe('TermPolicyContentService', () => {
 
     const existingContent: ITermPolicyContent = {
         language: EnumMessageLanguage.en,
-        bucket: 'sample-bucket',
-        key: 'term-policies/privacy/v1/en.hbs',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        access: EnumAwsS3Accessibility.private,
+        key: 'term-policies/privacy/v1/en/asset.hbs',
         size: 1024,
+        visibility: EnumStorageVisibility.public,
+        contentType: 'text/plain',
+        etag: null,
     };
 
-    const uploadedItem: IAwsS3 = {
-        bucket: 'sample-bucket',
-        key: 'term-policies/privacy/v1/en-2.hbs',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/en-2.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        access: EnumAwsS3Accessibility.private,
+    const uploadedItem: IStoredAsset = {
+        key: 'term-policies/privacy/v1/en/2.hbs',
         size: 2048,
+        visibility: EnumStorageVisibility.public,
+        contentType: 'text/x-handlebars-template',
+        etag: null,
     };
 
     const draftTermPolicy: TermPolicy = {
@@ -188,7 +180,6 @@ describe('TermPolicyContentService', () => {
     const contentMaxSizeInBytes = 4096;
 
     let service: TermPolicyContentService;
-    let helperStringService: HelperStringService;
 
     beforeAll(() => {
         vi.useFakeTimers();
@@ -200,9 +191,8 @@ describe('TermPolicyContentService', () => {
     });
 
     beforeEach(async () => {
-        awsS3Service.getItemBytes.mockResolvedValue(head);
-        awsS3Service.checkItem.mockResolvedValue(uploadedItem);
-        fileService.isContentOfExtension.mockResolvedValue(true);
+        objectStorageService.readBytes.mockResolvedValue(head);
+        objectStorageService.stat.mockResolvedValue(uploadedItem);
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
         termPolicyQueue.deleteContentEffect.mockReturnValue(deleteEffect);
         databaseService.withTransaction.mockImplementation(
@@ -216,13 +206,15 @@ describe('TermPolicyContentService', () => {
                     provide: TermPolicyRepository,
                     useValue: termPolicyRepository,
                 },
-                { provide: AwsS3Service, useValue: awsS3Service },
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 TermPolicyUtil,
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: TermPolicyQueue, useValue: termPolicyQueue },
-                { provide: FileService, useValue: fileService },
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -230,18 +222,14 @@ describe('TermPolicyContentService', () => {
                         ...TestUnitKitConfigValues,
                         'termPolicy.uploadContentPathPattern':
                             'term-policies/{type}/v{version}',
-                        'termPolicy.contentPublicPathPattern':
-                            'public/term-policies/{type}/v{version}',
                         'termPolicy.content.maxSizeInBytes':
                             contentMaxSizeInBytes,
-                        'termPolicy.contentKeyRandomLength': 20,
                     }),
                 },
             ],
         }).compile();
 
         service = module.get(TermPolicyContentService);
-        helperStringService = module.get(HelperStringService);
     });
 
     describe('checkContent', () => {
@@ -250,7 +238,18 @@ describe('TermPolicyContentService', () => {
             key: uploadedItem.key,
         };
 
-        it('returns the verdicts and the content carrying the size S3 reports', async () => {
+        it('stores the detected template content type rather than the upload declaration', async () => {
+            objectStorageService.stat.mockResolvedValue({
+                ...uploadedItem,
+                contentType: 'application/octet-stream',
+            });
+            const result = await service.checkContent(confirm);
+            expect(result.content.contentType).toBe(
+                'text/x-handlebars-template'
+            );
+        });
+
+        it('returns the verdicts and the content carrying the size the storage provider reports', async () => {
             const result = await service.checkContent(confirm);
 
             expect(result).toEqual({
@@ -258,22 +257,18 @@ describe('TermPolicyContentService', () => {
                 isContentValid: true,
                 content: { language: EnumMessageLanguage.en, ...uploadedItem },
             });
-            expect(awsS3Service.checkItem).toHaveBeenCalledWith(confirm.key, {
-                access: EnumAwsS3Accessibility.private,
+            expect(objectStorageService.stat).toHaveBeenCalledWith({
+                key: confirm.key,
+                visibility: EnumStorageVisibility.public,
             });
-            expect(awsS3Service.getItemBytes).toHaveBeenCalledWith(
-                confirm.key,
-                FileSniffSizeInBytes,
-                { access: EnumAwsS3Accessibility.private }
-            );
-            expect(fileService.isContentOfExtension).toHaveBeenCalledWith(
-                head,
-                EnumFileExtensionTemplate.hbs
+            expect(objectStorageService.readBytes).toHaveBeenCalledWith(
+                { key: confirm.key, visibility: EnumStorageVisibility.public },
+                FileSniffSizeInBytes
             );
         });
 
         it('returns isSizeAllowed false when the object is over the configured maximum', async () => {
-            awsS3Service.checkItem.mockResolvedValue({
+            objectStorageService.stat.mockResolvedValue({
                 ...uploadedItem,
                 size: contentMaxSizeInBytes + 1,
             });
@@ -285,42 +280,44 @@ describe('TermPolicyContentService', () => {
         });
 
         it('returns isContentValid false when the head is not a text template', async () => {
-            fileService.isContentOfExtension.mockResolvedValue(false);
+            objectStorageService.readBytes.mockResolvedValue(Buffer.from([0]));
 
             const result = await service.checkContent(confirm);
 
             expect(result.isContentValid).toBe(false);
         });
 
-        it('throws TermPolicyContentKeyInvalidException when checkItem answers null', async () => {
-            awsS3Service.checkItem.mockResolvedValue(null);
+        it('throws TermPolicyContentKeyInvalidException when stat reports a missing object', async () => {
+            objectStorageService.stat.mockRejectedValue(
+                new StorageObjectNotFoundException()
+            );
 
             await expect(service.checkContent(confirm)).rejects.toMatchObject({
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
             });
-            expect(fileService.isContentOfExtension).not.toHaveBeenCalled();
         });
 
-        it('throws TermPolicyContentKeyInvalidException when getItemBytes answers null', async () => {
-            awsS3Service.getItemBytes.mockResolvedValue(null);
+        it('throws TermPolicyContentKeyInvalidException when reading reports a missing object', async () => {
+            objectStorageService.readBytes.mockRejectedValue(
+                new StorageObjectNotFoundException()
+            );
 
             await expect(service.checkContent(confirm)).rejects.toMatchObject({
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
             });
-            expect(fileService.isContentOfExtension).not.toHaveBeenCalled();
         });
 
         it('passes an AppBaseException through', async () => {
             const error = new TermPolicyNotFoundException();
-            awsS3Service.checkItem.mockRejectedValue(error);
+            objectStorageService.stat.mockRejectedValue(error);
 
             await expect(service.checkContent(confirm)).rejects.toBe(error);
         });
 
         it('wraps any other error in AppUnknownException', async () => {
-            awsS3Service.checkItem.mockRejectedValue(new Error('boom'));
+            objectStorageService.stat.mockRejectedValue(new Error('boom'));
 
             await expect(service.checkContent(confirm)).rejects.toMatchObject({
                 module: 'app',
@@ -437,22 +434,23 @@ describe('TermPolicyContentService', () => {
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentSizeExceeded,
             });
-            expect(awsS3Service.presignPutItem).not.toHaveBeenCalled();
+            expect(
+                objectStorageService.createSignedUpload
+            ).not.toHaveBeenCalled();
         });
 
         it('presigns a size at the configured maximum', async () => {
             termPolicyRepository.findStatusByVersionAndType.mockResolvedValue(
                 null
             );
-            vi.spyOn(helperStringService, 'random').mockReturnValue('abc123');
-            const presign: IAwsS3Presign = {
-                key: 'term-policies/privacy/v1/en-abc123.hbs',
-                mime: 'text/plain',
-                extension: 'hbs',
-                presignUrl: 'https://s3.example.com/presign',
-                expiredInSeconds: 900,
+            const presign: IStorageSignedUpload = {
+                key: 'term-policies/privacy/v1/en/abc123.hbs',
+                url: 'https://s3.example.com/presign',
+                method: 'PUT',
+                headers: {},
+                expiresAt: new Date('2026-01-01T00:15:00.000Z'),
             };
-            awsS3Service.presignPutItem.mockResolvedValue(presign);
+            objectStorageService.createSignedUpload.mockResolvedValue(presign);
 
             const result = await service.generateContentPresignByAdmin({
                 language: EnumMessageLanguage.en,
@@ -486,15 +484,14 @@ describe('TermPolicyContentService', () => {
             termPolicyRepository.findStatusByVersionAndType.mockResolvedValue(
                 null
             );
-            vi.spyOn(helperStringService, 'random').mockReturnValue('abc123');
-            const presign: IAwsS3Presign = {
-                key: 'term-policies/privacy/v1/en-abc123.hbs',
-                mime: 'text/plain',
-                extension: 'hbs',
-                presignUrl: 'https://s3.example.com/presign',
-                expiredInSeconds: 900,
+            const presign: IStorageSignedUpload = {
+                key: 'term-policies/privacy/v1/en/abc123.hbs',
+                url: 'https://s3.example.com/presign',
+                method: 'PUT',
+                headers: {},
+                expiresAt: new Date('2026-01-01T00:15:00.000Z'),
             };
-            awsS3Service.presignPutItem.mockResolvedValue(presign);
+            objectStorageService.createSignedUpload.mockResolvedValue(presign);
 
             const result = await service.generateContentPresignByAdmin({
                 language: EnumMessageLanguage.en,
@@ -504,17 +501,19 @@ describe('TermPolicyContentService', () => {
             });
 
             expect(result).toBe(presign);
-            expect(awsS3Service.presignPutItem).toHaveBeenCalledWith(
-                { key: 'term-policies/privacy/v1/en-abc123.hbs', size: 1024 },
-                { forceUpdate: true, access: EnumAwsS3Accessibility.private }
-            );
+            expect(
+                objectStorageService.createSignedUpload
+            ).toHaveBeenCalledWith('term-policies/privacy/v1/en/', {
+                contentType: 'text/x-handlebars-template',
+                size: 1024,
+            });
         });
     });
 
     describe('prepareUpdateContentByAdmin', () => {
         const content: ITermPolicyContentConfirm = {
             language: EnumMessageLanguage.en,
-            key: 'term-policies/privacy/v1/en-2.hbs',
+            key: 'term-policies/privacy/v1/en/2.hbs',
         };
 
         beforeEach(() => {
@@ -558,7 +557,7 @@ describe('TermPolicyContentService', () => {
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
             });
-            expect(awsS3Service.checkItem).not.toHaveBeenCalled();
+            expect(objectStorageService.stat).not.toHaveBeenCalled();
         });
 
         it('throws TermPolicyContentInvalidException when the stored contents are invalid', async () => {
@@ -587,11 +586,13 @@ describe('TermPolicyContentService', () => {
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
             });
-            expect(awsS3Service.checkItem).not.toHaveBeenCalled();
+            expect(objectStorageService.stat).not.toHaveBeenCalled();
         });
 
         it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
-            awsS3Service.checkItem.mockResolvedValue(null);
+            objectStorageService.stat.mockRejectedValue(
+                new StorageObjectNotFoundException()
+            );
 
             await expect(
                 service.prepareUpdateContentByAdmin('term-policy-1', content)
@@ -601,7 +602,7 @@ describe('TermPolicyContentService', () => {
             });
         });
 
-        it('returns the draft, its contents, the existing content, the content carrying the size S3 reports, and the verdicts', async () => {
+        it('returns the draft, its contents, the existing content, the content carrying the size the storage provider reports, and the verdicts', async () => {
             const result = await service.prepareUpdateContentByAdmin(
                 'term-policy-1',
                 content
@@ -626,7 +627,7 @@ describe('TermPolicyContentService', () => {
         });
 
         it('returns the refused verdicts for an oversize object without throwing', async () => {
-            awsS3Service.checkItem.mockResolvedValue({
+            objectStorageService.stat.mockResolvedValue({
                 ...uploadedItem,
                 size: contentMaxSizeInBytes + 1,
             });
@@ -648,7 +649,7 @@ describe('TermPolicyContentService', () => {
     describe('updateContentByAdminInTx', () => {
         const replacingContent: ITermPolicyContent = {
             ...existingContent,
-            key: 'term-policies/privacy/v1/en-2.hbs',
+            key: 'term-policies/privacy/v1/en/2.hbs',
         };
         const replacing: ITermPolicyContentUploadPrepared<ITermPolicyContent> =
             {
@@ -780,7 +781,7 @@ describe('TermPolicyContentService', () => {
     describe('prepareAddContentByAdmin', () => {
         const content: ITermPolicyContentConfirm = {
             language: EnumMessageLanguage.en,
-            key: 'term-policies/privacy/v1/en-2.hbs',
+            key: 'term-policies/privacy/v1/en/2.hbs',
         };
 
         beforeEach(() => {
@@ -841,7 +842,9 @@ describe('TermPolicyContentService', () => {
         });
 
         it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
-            awsS3Service.checkItem.mockResolvedValue(null);
+            objectStorageService.stat.mockRejectedValue(
+                new StorageObjectNotFoundException()
+            );
 
             await expect(
                 service.prepareAddContentByAdmin('term-policy-1', content)
@@ -852,7 +855,7 @@ describe('TermPolicyContentService', () => {
         });
 
         it('returns the refused verdicts for content that is not a text template without throwing', async () => {
-            fileService.isContentOfExtension.mockResolvedValue(false);
+            objectStorageService.readBytes.mockResolvedValue(Buffer.from([0]));
 
             const result = await service.prepareAddContentByAdmin(
                 'term-policy-1',
@@ -867,7 +870,7 @@ describe('TermPolicyContentService', () => {
             ]);
         });
 
-        it('returns the draft, its contents, a null existing content, the content carrying the size S3 reports, and the verdicts', async () => {
+        it('returns the draft, its contents, a null existing content, the content carrying the size the storage provider reports, and the verdicts', async () => {
             const result = await service.prepareAddContentByAdmin(
                 'term-policy-1',
                 content
@@ -895,7 +898,7 @@ describe('TermPolicyContentService', () => {
     describe('addContentByAdminInTx', () => {
         const addingContent: ITermPolicyContent = {
             ...existingContent,
-            key: 'term-policies/privacy/v1/en-2.hbs',
+            key: 'term-policies/privacy/v1/en/2.hbs',
         };
         const adding: ITermPolicyContentUploadPrepared<null> = {
             termPolicy: emptyDraftTermPolicy,
@@ -1207,14 +1210,11 @@ describe('TermPolicyContentService', () => {
 
         it('returns the presign for the existing content', async () => {
             termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            const presign: IAwsS3Presign = {
-                key: existingContent.key,
-                mime: existingContent.mime,
-                extension: existingContent.extension,
-                presignUrl: 'https://s3.example.com/get-presign',
-                expiredInSeconds: 900,
+            const presign = {
+                url: 'https://storage.example.com/content',
+                expiresAt: new Date('2026-01-01T00:15:00.000Z'),
             };
-            awsS3Service.presignGetItem.mockResolvedValue(presign);
+            objectStorageService.signedDownload.mockResolvedValue(presign);
 
             const result = await service.getContentByAdmin(
                 'term-policy-1',
@@ -1222,9 +1222,9 @@ describe('TermPolicyContentService', () => {
             );
 
             expect(result).toBe(presign);
-            expect(awsS3Service.presignGetItem).toHaveBeenCalledWith(
-                existingContent.key,
-                { access: existingContent.access }
+            expect(objectStorageService.signedDownload).toHaveBeenCalledWith(
+                existingContent,
+                {}
             );
         });
     });

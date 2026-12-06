@@ -1,28 +1,28 @@
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import type { UserPhoto } from '@generated/prisma-client/client';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
+import type { UserPhoto } from '@generated/prisma-client/client';
+import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserPhotoContentInvalidException } from '@modules/user/exceptions/user.photo-content-invalid.exception';
 import { UserPhotoKeyInvalidException } from '@modules/user/exceptions/user.photo-key-invalid.exception';
 import { UserPhotoSizeExceededException } from '@modules/user/exceptions/user.photo-size-exceeded.exception';
 import type { IUserPhotoProfileCheck } from '@modules/user/interfaces/user.interface';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
-import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import {
-    buildUser,
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
+import type { MockProxy } from 'vitest-mock-extended';
+import { mock } from 'vitest-mock-extended';
 
 describe('UserUpdatePhotoProfileUseCase', () => {
     const userProfileService: MockProxy<UserProfileService> =
@@ -34,25 +34,19 @@ describe('UserUpdatePhotoProfileUseCase', () => {
     const dto: UserUpdateProfilePhotoRequestDto = {
         key: 'photo-profile/user-sable/random.png',
     };
-    const photo: IAwsS3 = {
-        bucket: 'bucket',
+    const photo: IStoredAsset = {
         key: dto.key,
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/random.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: EnumAwsS3Accessibility.public,
         size: 2048,
+        visibility: EnumStorageVisibility.public,
+        contentType: 'image/png',
+        etag: null,
     };
     const previousPhoto: UserPhoto = {
-        bucket: 'bucket',
         key: 'photo-profile/user-sable/previous.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/previous.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: EnumAwsS3Accessibility.public,
+        visibility: EnumStorageVisibility.public,
+        contentType: 'image/png',
         size: 1024,
+        etag: null,
     };
 
     const userContext = buildUserContext({

@@ -1,10 +1,12 @@
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { PaginationStoreKey } from '@common/pagination/constants/pagination.constant';
 import { PaginationFilterUtil } from '@common/pagination/utils/pagination.filter.util';
 import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.util';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { Prisma } from '@generated/prisma-client/client';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import { TermPolicyResponseSchema } from '@modules/term-policy/dtos/response/term-policy.response.dto';
+import type { TermPolicyResponseDto } from '@modules/term-policy/dtos/response/term-policy.response.dto';
 import {
     TermPolicyDefaultStatus,
     TermPolicyDefaultType,
@@ -19,9 +21,10 @@ import { EnumTermPolicyOrderBy } from '@modules/term-policy/enums/term-policy.en
 @Injectable()
 export class TermPolicyGetListByAdminUseCase implements IAppUseCase<
     [TermPolicyAdminListRequestDto],
-    IResponsePaginationReturn<TermPolicy>
+    IResponsePaginationReturn<TermPolicyResponseDto>
 > {
     constructor(
+        private readonly objectStorageService: ObjectStorageService,
         private readonly termPolicyService: TermPolicyService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
         private readonly paginationFilterUtil: PaginationFilterUtil,
@@ -30,7 +33,7 @@ export class TermPolicyGetListByAdminUseCase implements IAppUseCase<
 
     async execute(
         query: TermPolicyAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<TermPolicy>> {
+    ): Promise<IResponsePaginationReturn<TermPolicyResponseDto>> {
         const { params, storePatch } = this.paginationQueryUtil.offset(query, {
             orderBy: TermPolicyOrderBy,
             defaultOrderBy: EnumTermPolicyOrderBy.latest,
@@ -60,7 +63,16 @@ export class TermPolicyGetListByAdminUseCase implements IAppUseCase<
             status?.where
         );
         return {
-            data,
+            data: data.map(row =>
+                TermPolicyResponseSchema.parse({
+                    ...row,
+                    contents: row.contents.map(content => {
+                        const asset =
+                            this.objectStorageService.toAssetResponse(content);
+                        return { ...asset, language: content.language };
+                    }),
+                })
+            ),
             ...others,
         };
     }

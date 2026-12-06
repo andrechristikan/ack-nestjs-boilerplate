@@ -1,3 +1,4 @@
+import type { UserRefResponseDto } from '@modules/user/dtos/response/user.ref.response.dto';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 import type {
     EnumActivityLogProcess,
@@ -20,6 +21,10 @@ export interface IActivityLog extends ActivityLog {
 
 export interface IActivityLogMasked extends Omit<IActivityLog, 'userAgent'> {
     userAgent: UserAgent | null;
+}
+
+export interface IActivityLogResponse extends Omit<IActivityLogMasked, 'user'> {
+    user: UserRefResponseDto;
 }
 
 export type IActivityLogMetadata = Record<

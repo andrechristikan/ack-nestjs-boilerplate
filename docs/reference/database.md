@@ -115,34 +115,26 @@ The client description parsed from the `User-Agent` header with `ua-parser-js`. 
 
 ### UserPhoto
 
-A user's profile photo in S3. Used by `User.photo`, optional.
+A provider-neutral profile photo reference, used by optional `User.photo`.
 
-| Field | Type | Holds |
-| --- | --- | --- |
-| `bucket` | `String` | The bucket name |
-| `key` | `String` | The object key |
-| `cdnUrl` | `String?` | The CDN URL, `null` for a bucket with no CDN |
-| `completedUrl` | `String` | The full S3 URL |
-| `mime` | `String` | The MIME type, such as `image/jpeg` |
-| `extension` | `String` | The file extension, such as `jpg` |
-| `access` | `EnumAwsS3Accessibility` | `public` or `private` |
-| `size` | `Int` | The size in bytes |
+| Field         | Type                    | Holds                  |
+| ------------- | ----------------------- | ---------------------- |
+| `key`         | `String`                | Object key             |
+| `visibility`  | `EnumStorageVisibility` | `public` or `private`  |
+| `contentType` | `String`                | Verified MIME type     |
+| `size`        | `Int`                   | Verified size in bytes |
 
 ### TermPolicyContent
 
-A localized content file of a term policy, stored in S3. Used by `TermPolicy.contents`, a list.
+A localized provider-neutral file reference in `TermPolicy.contents`.
 
-| Field | Type | Holds |
-| --- | --- | --- |
-| `language` | `String` | The language code, such as `en` |
-| `bucket` | `String` | The bucket name |
-| `key` | `String` | The object key |
-| `cdnUrl` | `String?` | The CDN URL, `null` for a bucket with no CDN |
-| `completedUrl` | `String` | The full S3 URL |
-| `mime` | `String` | The MIME type, such as `text/x-handlebars-template` |
-| `extension` | `String` | The file extension, such as `hbs` |
-| `access` | `EnumAwsS3Accessibility` | `public` or `private` |
-| `size` | `Int` | The size in bytes |
+| Field         | Type                    | Holds                  |
+| ------------- | ----------------------- | ---------------------- |
+| `language`    | `String`                | Language code          |
+| `key`         | `String`                | Object key             |
+| `visibility`  | `EnumStorageVisibility` | `public` or `private`  |
+| `contentType` | `String`                | Verified MIME type     |
+| `size`        | `Int`                   | Verified size in bytes |
 
 ### MfaChallengeDevice
 
@@ -208,10 +200,9 @@ The table lists the enums of `prisma/schema.prisma` alphabetically with the mode
 | `user` | three users with a published password | three users with a random password |
 | `workspace` | one personal workspace per user | one personal workspace per user |
 | `commonPassword` | the common-password list | the common-password list |
-| `awsS3Config` | S3 bucket policies, no database row | the same |
 | `templateEmailNotification` | SES email templates, no database row | the same |
 
-`pnpm migration:seed` runs the first nine seeds in the order `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, `user`, `workspace`, `commonPassword`. `awsS3Config` and `templateEmailNotification` run by their own command ([Seed Guide][ref-doc-guide-seed]).
+`pnpm migration:seed` runs the first nine seeds in the order `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, `user`, `workspace`, `commonPassword`. `templateEmailNotification` runs by their own command ([Seed Guide][ref-doc-guide-seed]).
 
 ### apiKey
 
@@ -316,15 +307,6 @@ The activity rows of a new account:
 
 The data file holds the first 3000 entries of the National Cyber Security Centre's 100k most-used passwords list (SecLists, `Passwords/Common-Credentials`) that pass the filter: 8 to 64 characters long, lower-cased, and de-duplicated. The cut of 3000 runs after the filter. The seed has no prerequisite, inserts in batches of `database.seedBatchSize`, and skips values that exist.
 
-### awsS3Config
-
-The seed sets the policies of the public and the private bucket and writes no database row.
-
-- `AwsS3Service` sets block public access, disabled ACLs, the bucket policy, CORS, and the lifecycle rule on each bucket.
-- The public bucket's policy holds `PublicRead` and `DenyInsecureTransport`, and the private bucket's holds `DenyInsecureTransport` alone.
-- The seed has no skip condition. It runs on an S3 setup key pair passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys].
-- Its `remove()` removes nothing.
-
 ### templateEmailNotification
 
 The seed upserts the SES email template of each notification kind and writes no database row.
@@ -336,7 +318,7 @@ The seed upserts the SES email template of each notification kind and writes no 
 
 ## Rows removed by `remove`
 
-`pnpm migration:remove` runs `workspace`, then `user`, then `apiKey`, `featureFlag`, `country`, `policy`, `role`, `termPolicy`, and `commonPassword`. `workspace` runs before `user`, and the `workspace` removal reads the seeded users to find the seeded workspaces. `awsS3Config` and `templateEmailNotification` are outside it. Each seed's `remove()` deletes:
+`pnpm migration:remove` runs `workspace`, then `user`, then `apiKey`, `featureFlag`, `country`, `policy`, `role`, `termPolicy`, and `commonPassword`. `workspace` runs before `user`, and the `workspace` removal reads the seeded users to find the seeded workspaces. `templateEmailNotification` is outside it. Each seed's `remove()` deletes:
 
 | Seed | `remove()` deletes |
 | --- | --- |
@@ -350,7 +332,6 @@ The seed upserts the SES email template of each notification kind and writes no 
 | `user` | every user and every row that depends on one: `NotificationDelivery`, `TermPolicyRecipient`, `Notification`, `NotificationUserSetting`, `ProjectMember`, `WorkspaceJoinRequest`, `WorkspaceInvite`, `WorkspaceMember`, `MfaChallenge`, `MfaTotp`, `Mfa`, `Session`, `DeviceOwnership`, `Verification`, `UserMobileNumber`, `PasswordHistory`, `ForgotPassword`, `ActivityLog`, `TermPolicyUserAcceptance`, `FeatureFlagTarget`, `UserSocial`, `MfaPasskey`, and `User`, in one transaction. `Device` rows stay, and so do `Workspace` and `Project` rows, whose audit fields (`createdBy`, `updatedBy`, `deletedBy`) carry no relation to `User` |
 | `workspace` | only the seeded workspaces, found by the name `{username}'s workspace` with an owner membership of that user, and their project members, invites, join requests, projects, activity logs, and members, in one transaction |
 | `templateEmailNotification` | the SES email template of each notification kind |
-| `awsS3Config` | nothing |
 
 <!-- REFERENCES -->
 

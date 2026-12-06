@@ -9,10 +9,10 @@ import {
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
+import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type {
@@ -71,7 +71,8 @@ import {
 describe('TermPolicyService', () => {
     const termPolicyRepository: MockProxy<TermPolicyRepository> =
         mock<TermPolicyRepository>();
-    const awsS3Service: MockProxy<AwsS3Service> = mock<AwsS3Service>();
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
@@ -131,14 +132,11 @@ describe('TermPolicyService', () => {
 
     const contentEn: ITermPolicyContent = {
         language: EnumMessageLanguage.en,
-        bucket: 'sample-bucket',
-        key: 'term-policies/privacy/1/en.hbs',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        access: EnumAwsS3Accessibility.private,
+        key: 'term-policies/privacy/1/en/asset.hbs',
         size: 1024,
+        visibility: EnumStorageVisibility.public,
+        contentType: 'text/plain',
+        etag: null,
     };
 
     const draftTermPolicy: TermPolicy = {
@@ -173,13 +171,13 @@ describe('TermPolicyService', () => {
     const publicEnKey: ITermPolicyContentUpload = {
         language: EnumMessageLanguage.en,
         size: 1024,
-        key: 'public/term-policies/privacy/1/en.hbs',
+        key: 'public/term-policies/privacy/1/en/asset.hbs',
     };
 
-    const publicEnItem: IAwsS3 = {
+    const publicEnItem: IStoredAsset = {
         ...contentEn,
         key: publicEnKey.key,
-        access: EnumAwsS3Accessibility.public,
+        visibility: EnumStorageVisibility.public,
     };
 
     let service: TermPolicyService;
@@ -210,7 +208,10 @@ describe('TermPolicyService', () => {
                     provide: TermPolicyRepository,
                     useValue: termPolicyRepository,
                 },
-                { provide: AwsS3Service, useValue: awsS3Service },
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 TermPolicyUtil,
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
@@ -223,10 +224,7 @@ describe('TermPolicyService', () => {
                         ...TestUnitKitConfigValues,
                         'termPolicy.uploadContentPathPattern':
                             'term-policies/{type}/{version}',
-                        'termPolicy.contentPublicPathPattern':
-                            'public/term-policies/{type}/{version}',
                         'termPolicy.content.maxSizeInBytes': 4096,
-                        'termPolicy.contentKeyRandomLength': 20,
                     }),
                 },
             ],
@@ -350,7 +348,7 @@ describe('TermPolicyService', () => {
             contents: [
                 {
                     language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/1/en.hbs',
+                    key: 'term-policies/privacy/1/en/asset.hbs',
                 },
             ],
         };
@@ -444,7 +442,7 @@ describe('TermPolicyService', () => {
             });
         });
 
-        it('returns the checks carrying the size S3 reports and no read failure', async () => {
+        it('returns the checks carrying the size the storage provider reports and no read failure', async () => {
             const result = await service.prepareCreateByAdmin(create);
 
             expect(result).toEqual({ checks: [check], readFailure: null });
@@ -462,7 +460,7 @@ describe('TermPolicyService', () => {
             contents: [
                 {
                     language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/1/en.hbs',
+                    key: 'term-policies/privacy/1/en/asset.hbs',
                 },
             ],
         };
@@ -540,23 +538,23 @@ describe('TermPolicyService', () => {
     });
 
     describe('deleteContentKeys', () => {
-        it('deletes the private content keys', async () => {
+        it('deletes the public content keys', async () => {
             await service.deleteContentKeys([
-                'term-policies/privacy/1/en-a.hbs',
+                'term-policies/privacy/1/en/a.hbs',
             ]);
 
-            expect(awsS3Service.deleteItems).toHaveBeenCalledWith(
-                ['term-policies/privacy/1/en-a.hbs'],
-                { access: EnumAwsS3Accessibility.private }
-            );
+            expect(objectStorageService.delete).toHaveBeenCalledWith({
+                key: 'term-policies/privacy/1/en/a.hbs',
+                visibility: EnumStorageVisibility.public,
+            });
         });
 
-        it('rethrows the S3 failure', async () => {
+        it('rethrows the storage failure', async () => {
             const failure = new Error('s3 down');
-            awsS3Service.deleteItems.mockRejectedValue(failure);
+            objectStorageService.delete.mockRejectedValue(failure);
 
             const rejection = service.deleteContentKeys([
-                'term-policies/privacy/1/en-a.hbs',
+                'term-policies/privacy/1/en/a.hbs',
             ]);
 
             await expect(rejection).rejects.toBe(failure);
@@ -689,7 +687,6 @@ describe('TermPolicyService', () => {
                 draftTermPolicy
             );
             termPolicyRepository.existsNewerPublished.mockResolvedValue(false);
-            awsS3Service.mapPresign.mockReturnValue(publicEnItem);
         });
 
         it('throws TermPolicyNotFoundException when the term policy does not exist', async () => {
@@ -699,7 +696,6 @@ describe('TermPolicyService', () => {
             await expect(
                 service.preparePublishByAdmin('term-policy-1')
             ).rejects.toBe(failure);
-            expect(awsS3Service.copyItems).not.toHaveBeenCalled();
         });
 
         it('throws TermPolicyContentInvalidException when the stored contents are invalid', async () => {
@@ -714,7 +710,6 @@ describe('TermPolicyService', () => {
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentInvalid,
             });
-            expect(awsS3Service.copyItems).not.toHaveBeenCalled();
         });
 
         it('throws TermPolicyContentEmptyException when there is no content', async () => {
@@ -729,7 +724,6 @@ describe('TermPolicyService', () => {
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentEmpty,
             });
-            expect(awsS3Service.copyItems).not.toHaveBeenCalled();
         });
 
         it('throws TermPolicyStatusInvalidException when a newer version of the type is already published', async () => {
@@ -745,39 +739,16 @@ describe('TermPolicyService', () => {
             expect(
                 termPolicyRepository.existsNewerPublished
             ).toHaveBeenCalledWith(EnumTermPolicyType.privacy, 1);
-            expect(awsS3Service.copyItems).not.toHaveBeenCalled();
         });
 
-        it('copies the draft contents to the public destination after every check and returns the draft with the public contents', async () => {
+        it('returns the same public asset when publishing', async () => {
             const result = await service.preparePublishByAdmin('term-policy-1');
-
             expect(result).toEqual({
                 termPolicy: draftTermPolicy,
-                publicContents: [
-                    { ...publicEnItem, language: contentEn.language },
-                ],
+                publicContents: [contentEn],
             });
-            expect(awsS3Service.mapPresign).toHaveBeenCalledWith(
-                { key: publicEnKey.key, size: 1024 },
-                { access: EnumAwsS3Accessibility.public }
-            );
-            expect(awsS3Service.copyItems).toHaveBeenCalledWith(
-                [contentEn],
-                'public/term-policies/privacy/1',
-                { access: EnumAwsS3Accessibility.public }
-            );
-            expect(awsS3Service.copyItems).toHaveBeenCalledAfter(
-                termPolicyRepository.existsNewerPublished
-            );
-        });
-
-        it('rejects with the copy failure', async () => {
-            const copyError = new Error('copy failed');
-            awsS3Service.copyItems.mockRejectedValue(copyError);
-
-            await expect(
-                service.preparePublishByAdmin('term-policy-1')
-            ).rejects.toBe(copyError);
+            expect(objectStorageService.store).not.toHaveBeenCalled();
+            expect(objectStorageService.delete).not.toHaveBeenCalled();
         });
     });
 
@@ -941,7 +912,7 @@ describe('TermPolicyService', () => {
             const contents: TermPolicyContentRequestDto[] = [
                 {
                     language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/v1/en.hbs',
+                    key: 'term-policies/privacy/v1/en/asset.hbs',
                 },
             ];
             expect(service['validateUniqueLanguages'](contents)).toBe(true);
@@ -951,30 +922,14 @@ describe('TermPolicyService', () => {
             const contents: TermPolicyContentRequestDto[] = [
                 {
                     language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/v1/en.hbs',
+                    key: 'term-policies/privacy/v1/en/asset.hbs',
                 },
                 {
                     language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
+                    key: 'term-policies/privacy/v1/en/2.hbs',
                 },
             ];
             expect(service['validateUniqueLanguages'](contents)).toBe(false);
-        });
-    });
-
-    describe('mapPublicContentKeys', () => {
-        it('maps each content to its public key under the public path with no S3 call', () => {
-            const result = service['mapPublicContentKeys'](
-                {
-                    id: 'term-policy-1',
-                    type: EnumTermPolicyType.privacy,
-                    version: 1,
-                },
-                [contentEn]
-            );
-
-            expect(result).toEqual([publicEnKey]);
-            expect(awsS3Service.mapPresign).not.toHaveBeenCalled();
         });
     });
 });

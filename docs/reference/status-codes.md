@@ -42,7 +42,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `51100` | `policy`           | `policy`          | `51100`–`51104` | 5       |
 | `51200` | `notification`     | `notification`    | `51200`–`51204` | 5       |
 | `51300` | `device`           | `device`          | `51300`         | 1       |
-| `51400` | `aws`              | `aws`             | `51400`–`51406` | 7       |
+| `51400` | `aws`              | `aws`             | `51400`–`51401` | 2       |
 | `51500` | `term-policy`      | `termPolicy`      | `51500`–`51513` | 14      |
 | `51600` | `workspace`        | `workspace`       | `51600`–`51626` | 27      |
 | `51700` | `project`          | `project`         | `51700`–`51707` | 8       |
@@ -50,13 +50,14 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `52000` | `activity-log`     | `activityLog`     | `52000`         | 1       |
 | `52100` | `analytic`         | `analytic`        | `52100`         | 1       |
 | `52200` | `helper`           | `helper`          | `52200`–`52202` | 3       |
+| `52300` | `storage`          | `storage`         | `52300`–`52306` | 7       |
 | `52400` | `redis`            | `redis`           | `52400`         | 1       |
 | `52600` | `mfa`              | `mfa`             | `52600`–`52613` | 14      |
 | `52700` | `password-history` | `passwordHistory` | `52700`         | 1       |
 | `52800` | `database`         | `database`        | `52800`         | 1       |
 | `52900` | `firebase`         | `firebase`        | `52900`         | 1       |
 
-A hundred from `50000` up that no block's range touches is free: `51800`, `52300`, `52500`, and every hundred from `53000`. A new owner takes the lowest free hundred, which is `51800`.
+A hundred from `50000` up that no block's range touches is free: `51800`, `52500`, and every hundred from `53000`. A new owner takes the lowest free hundred, which is `51800`.
 
 ## Reading an entry
 
@@ -67,7 +68,7 @@ A hundred from `50000` up that no block's range touches is free: `51800`, `52300
 - A member that lists two message paths is raised by two exception classes that share one code.
 - The `request` block holds the rejections of the request kit. `envNotAllowed` answers 404 like an unknown route, `contextMissing` marks a route whose guard or middleware did not write the value a reader asked for, and `payloadTooLarge` and `unsupportedMediaType` come from the body parser.
 - The exception column names the class that carries the member.
-- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `auth.socialGoogleNotConfigured` and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
+- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `auth.socialGoogleNotConfigured`, and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
 - An exception that fails the boot or a decorator, and a job failure, carry no status code.
 
 ## Module tables
@@ -264,13 +265,20 @@ The `module` field is `apiKey`.
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `s3KeyInvalid` | `51400` | `AwsS3KeyInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3KeyInvalid` | The storage key is invalid. |
-| `s3FileRequired` | `51401` | `AwsS3FileRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3FileRequired` | A file is required for this storage operation. |
-| `s3ObjectExist` | `51402` | `AwsS3ObjectExistException` | 409 (`CONFLICT`) | `aws.error.s3ObjectExist` | A file already exists at this location. |
-| `s3MaxPartNumberExceeded` | `51403` | `AwsS3MaxPartNumberExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3MaxPartNumberExceeded` | The multipart upload exceeds the maximum number of parts. |
-| `s3IterationLimitExceeded` | `51404` | `AwsS3IterationLimitExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3IterationLimitExceeded` | The storage operation exceeded its iteration limit. |
-| `sesTemplateBodyRequired` | `51405` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | An email template needs an HTML or plain-text body. |
-| `unavailable` | `51406` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | The service is temporarily unavailable. Please try again later. |
+| `sesTemplateBodyRequired` | `51400` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | An email template needs an HTML or plain-text body. |
+| `unavailable` | `51401` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | The service is temporarily unavailable. Please try again later. |
+
+### `storage`
+
+| Member | Code | Exception | HTTP status | Message path | Message |
+| --- | --- | --- | --- | --- | --- |
+| `serviceUnavailable` | `52300` | `StorageServiceUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `storage.error.serviceUnavailable` | The storage service is currently unavailable. Please try again later. |
+| `objectNotFound` | `52301` | `StorageObjectNotFoundException` | 404 (`NOT_FOUND`) | `storage.error.objectNotFound` | The requested file was not found. |
+| `keyInvalid` | `52302` | `StorageKeyInvalidException` | 400 (`BAD_REQUEST`) | `storage.error.keyInvalid` | The file key is invalid. |
+| `objectConflict` | `52303` | `StorageObjectConflictException` | 409 (`CONFLICT`) | `storage.error.objectConflict` | The file key conflicts with an existing file. |
+| `contentTypeInvalid` | `52304` | `StorageContentTypeInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.contentTypeInvalid` | The file type is not allowed. |
+| `sizeInvalid` | `52305` | `StorageSizeInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.sizeInvalid` | The file size is invalid or exceeds the allowed limit. |
+| `signedRequestInvalid` | `52306` | `StorageSignedRequestInvalidException` | 403 (`FORBIDDEN`) | `storage.error.signedRequestInvalid` | The signed file link is invalid or has expired. |
 
 ### `term-policy`
 
