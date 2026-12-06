@@ -161,7 +161,7 @@ The device a passkey or login challenge was issued for. Used by `MfaChallenge.de
 | --- | --- | --- |
 | `apiKey` | two keys | none |
 | `country` | one country | one country |
-| `featureFlag` | eight flags | eight flags |
+| `featureFlag` | nine flags | nine flags |
 | `role` | three roles | three roles |
 | `policy` | the admin role's policies | the admin role's policies |
 | `termPolicy` | four term policies | four term policies |
@@ -196,6 +196,7 @@ Every flag is enabled with a rollout of 100 in every environment.
 | --- | --- | --- |
 | `loginWithGoogle` | `Enable login with Google` | `signUpAllowed`: `true` |
 | `loginWithApple` | `Enable login with Apple` | `signUpAllowed`: `true` |
+| `loginWithGithub` | `Enable login with GitHub` | `signUpAllowed`: `true` |
 | `loginWithCredential` | `Enable login with Credential` | `passwordMaxAttempts`: `5`, `passwordLockDurationInMinutes`: `15` |
 | `loginWithPasskey` | `Enable login with passkey` | none |
 | `mfa` | `Enable multi-factor authentication, per method` | `totpAllowed`: `true`, `passkeyAllowed`: `true`, `passkeyMaxPerUser`: `10`, `mfaMaxAttempts`: `5`, `mfaLockDurationInMinutes`: `15` |

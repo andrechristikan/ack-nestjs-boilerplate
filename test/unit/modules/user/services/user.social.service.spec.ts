@@ -127,6 +127,24 @@ describe('UserSocialService', () => {
                 rawError: 'Apple subject does not match the linked account',
             });
         });
+
+        it('throws the github invalid exception when the user holds a github link', async () => {
+            userSocialRepository.findOneByUserAndProvider.mockResolvedValue({
+                ...social,
+                provider: EnumUserLoginWith.socialGithub,
+            });
+
+            await expect(
+                service.assertLinkable(
+                    'user-bramble',
+                    EnumUserLoginWith.socialGithub
+                )
+            ).rejects.toMatchObject({
+                module: 'auth',
+                statusCode: EnumAuthStatusCodeError.socialGithubInvalid,
+                rawError: 'GitHub subject does not match the linked account',
+            });
+        });
     });
 
     describe('linkInTx', () => {

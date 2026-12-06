@@ -57,6 +57,11 @@ export const AppEnvSchema = z
 
         AUTH_SOCIAL_GOOGLE_CLIENT_ID: RequestOptionalEnvStringSchema,
         AUTH_SOCIAL_APPLE_CLIENT_IDS: RequestOptionalEnvStringSchema,
+        AUTH_SOCIAL_GITHUB_CLIENT_ID: RequestOptionalEnvStringSchema,
+        AUTH_SOCIAL_GITHUB_CLIENT_SECRET: RequestOptionalEnvStringSchema,
+        AUTH_SOCIAL_GITHUB_TOKEN_URL:
+            RequestOptionalEnvUrlNoTrailingSlashSchema,
+        AUTH_SOCIAL_GITHUB_API_URL: RequestOptionalEnvUrlNoTrailingSlashSchema,
 
         AWS_S3_ACCESS_KEY_ID: RequestOptionalEnvStringSchema,
         AWS_S3_SECRET_ACCESS_KEY: RequestOptionalEnvStringSchema,
@@ -130,6 +135,16 @@ export const AppEnvSchema = z
                 'EMAIL_SUPPORT_ADDRESS',
             ],
             'an AWS SES credential is set'
+        );
+
+        requireAll(
+            env.AUTH_SOCIAL_GITHUB_CLIENT_ID !== null ||
+                env.AUTH_SOCIAL_GITHUB_CLIENT_SECRET !== null,
+            [
+                'AUTH_SOCIAL_GITHUB_CLIENT_ID',
+                'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
+            ],
+            'a GitHub credential is set'
         );
 
         requireAll(

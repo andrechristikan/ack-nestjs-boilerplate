@@ -2,9 +2,13 @@ import type { TokenPayload } from 'google-auth-library';
 import type { AuthSocialService } from '@modules/auth/services/auth.social.service';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
 import type { AuthSocialNonce } from '@generated/prisma-client/client';
+import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import {
     buildAuthSocialServiceDoubles,
+    buildGithubResponse,
     createAuthSocialService,
+    expectNoGithubSecretLeak,
+    stubGithubResponses,
 } from '@test/unit/helpers/test.unit.auth.helper';
 
 const { verifyIdTokenMock, oauth2ClientMock, verifyAppleMock } = vi.hoisted(
@@ -216,6 +220,440 @@ describe('AuthSocialService', () => {
                 });
             }
         );
+    });
+
+    describe('verifyGithub', () => {
+        const code = 'github-code';
+        const redirectUri = 'https://app.example.com/callback';
+        const codeVerifier = 'v'.repeat(43);
+        const tokenUrl = 'https://github.test/login/oauth/access_token';
+        const userUrl = 'https://api.github.test/user';
+        const emailsUrl = 'https://api.github.test/user/emails';
+        const tokenResponse = buildGithubResponse({
+            access_token: 'github-access-token',
+        });
+        const userResponse = buildGithubResponse({ id: 583231 });
+        const emailsResponse = buildGithubResponse([
+            { email: 'old@example.com', primary: false, verified: true },
+            { email: 'jane@example.com', primary: true, verified: true },
+        ]);
+
+        beforeEach(() => {
+            stubGithubResponses(
+                doubles.httpClient,
+                tokenResponse,
+                userResponse,
+                emailsResponse
+            );
+        });
+
+        it('throws AuthSocialGithubNotConfiguredException before any call when the client id is null', async () => {
+            const bare = await createAuthSocialService(
+                { 'auth.social.github.clientId': null },
+                doubles
+            );
+
+            const rejection = bare.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'auth',
+                statusCode: EnumAuthStatusCodeError.socialGithubNotConfigured,
+            });
+            expect(doubles.httpClient.request).not.toHaveBeenCalled();
+        });
+
+        it('throws AuthSocialGithubNotConfiguredException when the client secret is null', async () => {
+            const bare = await createAuthSocialService(
+                { 'auth.social.github.clientSecret': null },
+                doubles
+            );
+
+            const rejection = bare.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'auth',
+                statusCode: EnumAuthStatusCodeError.socialGithubNotConfigured,
+            });
+            expect(doubles.httpClient.request).not.toHaveBeenCalled();
+        });
+
+        it('posts the code, secret, and verifier in the token request body', async () => {
+            await service.verifyGithub(code, redirectUri, codeVerifier);
+
+            expect(doubles.httpClient.request).toHaveBeenCalledWith(tokenUrl, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: new URLSearchParams({
+                    client_id: 'github-client-id',
+                    client_secret: 'github-client-secret',
+                    code,
+                    redirect_uri: redirectUri,
+                    code_verifier: codeVerifier,
+                }),
+                responseType: 'text',
+                throwOnHttpError: false,
+            });
+        });
+
+        it('reads the user and the emails with the bearer token and the API version header', async () => {
+            await service.verifyGithub(code, redirectUri, codeVerifier);
+
+            const options = {
+                method: 'GET',
+                headers: {
+                    Authorization: 'Bearer github-access-token',
+                    Accept: 'application/vnd.github+json',
+                    'X-GitHub-Api-Version': '2026-03-10',
+                },
+                responseType: 'text',
+                throwOnHttpError: false,
+            };
+            expect(doubles.httpClient.request).toHaveBeenCalledTimes(3);
+            expect(doubles.httpClient.request).toHaveBeenCalledWith(
+                userUrl,
+                options
+            );
+            expect(doubles.httpClient.request).toHaveBeenCalledWith(
+                emailsUrl,
+                options
+            );
+        });
+
+        it('returns the account id as the subject and the primary verified email', async () => {
+            const result = await service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            expect(result).toEqual({
+                email: 'jane@example.com',
+                subject: '583231',
+            });
+        });
+
+        it('throws AuthSocialGithubInvalidException when no email is primary and verified', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                tokenResponse,
+                userResponse,
+                buildGithubResponse([
+                    {
+                        email: 'jane@example.com',
+                        primary: true,
+                        verified: false,
+                    },
+                    {
+                        email: 'old@example.com',
+                        primary: false,
+                        verified: true,
+                    },
+                ])
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'auth',
+                statusCode: EnumAuthStatusCodeError.socialGithubInvalid,
+                rawError: 'GitHub account has no primary verified email',
+            });
+        });
+
+        it('throws AppUnknownException when the user response carries no numeric id', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                tokenResponse,
+                buildGithubResponse({ login: 'jane' }),
+                emailsResponse
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+                description: 'GitHub user response carries no id',
+            });
+        });
+
+        it.each([
+            'bad_verification_code',
+            'redirect_uri_mismatch',
+            'unverified_user_email',
+            'invalid_grant',
+        ])(
+            'throws AuthSocialGithubInvalidException for the %s token error',
+            async error => {
+                stubGithubResponses(
+                    doubles.httpClient,
+                    buildGithubResponse({
+                        error,
+                        error_description: 'refused',
+                    }),
+                    userResponse,
+                    emailsResponse
+                );
+
+                const rejection = service.verifyGithub(
+                    code,
+                    redirectUri,
+                    codeVerifier
+                );
+
+                await expect(rejection).rejects.toMatchObject({
+                    module: 'auth',
+                    statusCode: EnumAuthStatusCodeError.socialGithubInvalid,
+                    rawError: { error, description: 'refused' },
+                });
+                expect(doubles.httpClient.request).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        it('throws AppUnknownException with a null description for any other token error and leaks no secret', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                buildGithubResponse({ error: 'incorrect_client_credentials' }),
+                userResponse,
+                emailsResponse
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+                description:
+                    'GitHub rejected the OAuth app credentials or request',
+                rawError: {
+                    error: 'incorrect_client_credentials',
+                    description: null,
+                },
+            });
+            await expectNoGithubSecretLeak(rejection, [
+                'github-client-secret',
+                code,
+                codeVerifier,
+            ]);
+        });
+
+        it('throws AppUnknownException when the token response carries no access_token', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                buildGithubResponse({ scope: 'user:email' }),
+                userResponse,
+                emailsResponse
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+                description: 'GitHub token response carries no access_token',
+                rawError: { status: 200 },
+            });
+        });
+
+        it('throws AppUnknownException when the token body is not JSON', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                { ...tokenResponse, data: '<html>' },
+                userResponse,
+                emailsResponse
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+                description: 'GitHub token response is not JSON',
+            });
+        });
+
+        it('throws AppUnknownException when an API body is not JSON', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                tokenResponse,
+                userResponse,
+                { ...emailsResponse, data: '<html>' }
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+                description: 'GitHub API response is not JSON',
+                rawError: { path: '/user/emails', status: 200 },
+            });
+        });
+
+        it.each([401, 403, 404])(
+            'throws AuthSocialGithubInvalidException for an emails %s',
+            async status => {
+                stubGithubResponses(
+                    doubles.httpClient,
+                    tokenResponse,
+                    userResponse,
+                    buildGithubResponse({ message: 'refused' }, status)
+                );
+
+                const rejection = service.verifyGithub(
+                    code,
+                    redirectUri,
+                    codeVerifier
+                );
+
+                await expect(rejection).rejects.toMatchObject({
+                    module: 'auth',
+                    statusCode: EnumAuthStatusCodeError.socialGithubInvalid,
+                    rawError: { path: '/user/emails', status },
+                });
+            }
+        );
+
+        it('throws AppUnknownException for a user 410', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                tokenResponse,
+                buildGithubResponse({ message: 'gone' }, 410),
+                emailsResponse
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+                description: 'GitHub rejected the API request',
+                rawError: { path: '/user', status: 410 },
+            });
+        });
+
+        it('throws AuthProviderUnavailableException for a 502 token response', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                { ...tokenResponse, status: 502, data: '<html>' },
+                userResponse,
+                emailsResponse
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'auth',
+                statusCode: EnumAuthStatusCodeError.providerUnavailable,
+                rawError: { status: 502 },
+            });
+        });
+
+        it('throws AuthProviderUnavailableException for a 429 with retry-after on the token request', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                buildGithubResponse({ message: 'slow down' }, 429, {
+                    'retry-after': '60',
+                }),
+                userResponse,
+                emailsResponse
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'auth',
+                statusCode: EnumAuthStatusCodeError.providerUnavailable,
+                rawError: { status: 429 },
+            });
+        });
+
+        it('throws AuthProviderUnavailableException for a rate-limited 403 on the emails request', async () => {
+            stubGithubResponses(
+                doubles.httpClient,
+                tokenResponse,
+                userResponse,
+                buildGithubResponse({ message: 'rate limit' }, 403, {
+                    'x-ratelimit-remaining': '0',
+                })
+            );
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'auth',
+                statusCode: EnumAuthStatusCodeError.providerUnavailable,
+                rawError: { status: 403 },
+            });
+        });
+
+        it('wraps a failed request as AuthProviderUnavailableException', async () => {
+            const failure = new Error('connect ECONNREFUSED');
+            doubles.httpClient.request.mockRejectedValue(failure);
+
+            const rejection = service.verifyGithub(
+                code,
+                redirectUri,
+                codeVerifier
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'auth',
+                statusCode: EnumAuthStatusCodeError.providerUnavailable,
+                rawError: failure,
+            });
+        });
     });
 
     describe('createNonce', () => {

@@ -158,6 +158,26 @@ const AuthRows: IEnvKeyRow[] = [
         alternateValue: 'other-apple',
         derivedPaths: [],
     },
+    {
+        key: 'AUTH_SOCIAL_GITHUB_CLIENT_ID',
+        alternateValue: 'other-github',
+        derivedPaths: [],
+    },
+    {
+        key: 'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
+        alternateValue: 'other-github-secret',
+        derivedPaths: [],
+    },
+    {
+        key: 'AUTH_SOCIAL_GITHUB_TOKEN_URL',
+        alternateValue: 'https://ghe.example.com/login/oauth/access_token',
+        derivedPaths: [],
+    },
+    {
+        key: 'AUTH_SOCIAL_GITHUB_API_URL',
+        alternateValue: 'https://ghe.example.com/api/v3',
+        derivedPaths: [],
+    },
 ];
 
 const MfaRows: IEnvKeyRow[] = [
@@ -299,6 +319,18 @@ describe('config factories', () => {
 
             expect(config.social.apple.clientIds).toEqual(['a', 'b']);
             expect(blankConfig.social.apple.clientIds).toEqual([]);
+        });
+
+        it('falls back to the public GitHub URLs when the URL keys are blank', () => {
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_TOKEN_URL', '');
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_API_URL', '');
+            const config = AuthConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.social.github.tokenUrl).toBe(
+                'https://github.com/login/oauth/access_token'
+            );
+            expect(config.social.github.apiUrl).toBe('https://api.github.com');
         });
 
         it('holds both token lifetimes as config values', () => {

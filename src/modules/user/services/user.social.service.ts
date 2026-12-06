@@ -1,6 +1,7 @@
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumUserLoginWith } from '@generated/prisma-client/client';
 import { AuthSocialAppleInvalidException } from '@modules/auth/exceptions/auth.social-apple-invalid.exception';
+import { AuthSocialGithubInvalidException } from '@modules/auth/exceptions/auth.social-github-invalid.exception';
 import { AuthSocialGoogleInvalidException } from '@modules/auth/exceptions/auth.social-google-invalid.exception';
 import { UserSocialRepository } from '@modules/user/repositories/user.social.repository';
 import { Injectable } from '@nestjs/common';
@@ -36,13 +37,20 @@ export class UserSocialService {
             return;
         }
 
-        throw provider === EnumUserLoginWith.socialGoogle
-            ? new AuthSocialGoogleInvalidException(
-                  'Google subject does not match the linked account'
-              )
-            : new AuthSocialAppleInvalidException(
-                  'Apple subject does not match the linked account'
-              );
+        if (provider === EnumUserLoginWith.socialGoogle) {
+            throw new AuthSocialGoogleInvalidException(
+                'Google subject does not match the linked account'
+            );
+        }
+        if (provider === EnumUserLoginWith.socialGithub) {
+            throw new AuthSocialGithubInvalidException(
+                'GitHub subject does not match the linked account'
+            );
+        }
+
+        throw new AuthSocialAppleInvalidException(
+            'Apple subject does not match the linked account'
+        );
     }
 
     async linkInTx(

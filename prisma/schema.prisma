@@ -933,6 +933,7 @@ enum EnumUserSignUpWith {
   credential
   socialGoogle
   socialApple
+  socialGithub
 }
 
 enum EnumUserLoginFrom {
@@ -944,6 +945,7 @@ enum EnumUserLoginWith {
   credential
   socialGoogle
   socialApple
+  socialGithub
   passkey
 }
 
@@ -1043,6 +1045,7 @@ enum EnumActivityLogAction {
   userReauthenticationFailed
   userLoggedInWithGoogle
   userLoggedInWithApple
+  userLoggedInWithGithub
   userLoggedInWithPasskey
   userTokenRefreshed
   userEmailVerified

@@ -54,6 +54,7 @@ export const LoggerSensitiveFields: string[] = [
     'otpauthUrl',
     'passkeyChallengeToken',
     'code',
+    'codeVerifier',
     'pendingSecret',
     'encryptedPassword',
     'encryptedLink',

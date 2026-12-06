@@ -169,6 +169,19 @@ describe('UserRegistrationService', () => {
             );
         });
 
+        it('reads the GitHub flag for a GitHub sign-in', async () => {
+            const result = await service.isSocialSignUpAllowed(
+                null,
+                EnumUserLoginWith.socialGithub
+            );
+
+            expect(result).toBe(true);
+            expect(featureFlagService.isMetadataAllowed).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.loginWithGithub,
+                EnumFeatureFlagMetadataKey.signUpAllowed
+            );
+        });
+
         it('rejects when the flag is not configured', async () => {
             featureFlagService.isMetadataAllowed.mockRejectedValue(
                 new FeatureFlagNotConfiguredException(
@@ -423,6 +436,20 @@ describe('UserRegistrationService', () => {
             });
         });
 
+        it('builds a GitHub social create input signed up with GitHub', () => {
+            const result = service.buildSocialCreate(
+                'ochre@example.com',
+                EnumUserLoginWith.socialGithub,
+                socialInput,
+                resolved,
+                login
+            );
+
+            expect(result).toMatchObject({
+                signUpWith: EnumUserSignUpWith.socialGithub,
+            });
+        });
+
         it('keeps a null name and accepts marketing when no name is given', () => {
             const result = service.buildSocialCreate(
                 'ochre@example.com',
@@ -438,24 +465,6 @@ describe('UserRegistrationService', () => {
                     EnumTermPolicyType.marketing,
                 ]),
             });
-        });
-    });
-
-    describe('resolveSocialFeatureFlagKey', () => {
-        it('returns the google flag key for a google sign-in', () => {
-            expect(
-                service['resolveSocialFeatureFlagKey'](
-                    EnumUserLoginWith.socialGoogle
-                )
-            ).toBe(EnumFeatureFlagKey.loginWithGoogle);
-        });
-
-        it('returns the apple flag key for an apple sign-in', () => {
-            expect(
-                service['resolveSocialFeatureFlagKey'](
-                    EnumUserLoginWith.socialApple
-                )
-            ).toBe(EnumFeatureFlagKey.loginWithApple);
         });
     });
 });

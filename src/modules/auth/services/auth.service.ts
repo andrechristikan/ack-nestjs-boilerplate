@@ -224,4 +224,18 @@ export class AuthService {
             subject: payload.sub,
         };
     }
+
+    async validateOauthGithub(
+        code: string,
+        redirectUri: string,
+        codeVerifier: string
+    ): Promise<IAuthSocialContext> {
+        const { email, subject } = await this.authSocialService.verifyGithub(
+            code,
+            redirectUri,
+            codeVerifier
+        );
+
+        return { email, emailVerified: true, subject };
+    }
 }

@@ -901,6 +901,20 @@ describe('UserLoginWithSocialUseCase', () => {
             ).toHaveBeenCalledWith(null, EnumUserLoginWith.socialApple);
         });
 
+        it('checks the sign-up gate with the github provider for a github sign-in', async () => {
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                EnumUserLoginWith.socialGithub,
+                dto
+            );
+
+            expect(
+                userRegistrationService.isSocialSignUpAllowed
+            ).toHaveBeenCalledWith(null, EnumUserLoginWith.socialGithub);
+        });
+
         it('creates a new invited user, joins the workspace, and issues tokens', async () => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
             userRegistrationService.buildSocialCreate.mockReturnValue(

@@ -24,7 +24,7 @@ This page lists the seeded flags and the rules of their values, for a developer 
 
 ## Seeded flags
 
-The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same eight flags in every environment. Each is enabled with a `rolloutPercent` of 100 and an empty allow-list (`targetUserIds`). A sub-key reads its value from the row at runtime. The seeded row holds each number, no config key repeats it, and the admin metadata update changes it on the row.
+The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same nine flags in every environment. Each is enabled with a `rolloutPercent` of 100 and an empty allow-list (`targetUserIds`). A sub-key reads its value from the row at runtime. The seeded row holds each number, no config key repeats it, and the admin metadata update changes it on the row.
 
 ### `loginWithGoogle`
 
@@ -37,6 +37,12 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 - Description: `Enable login with Apple`.
 - Sub-keys: `signUpAllowed` (boolean, `true`): whether Apple sign-in may create a user. It is read by `UserRegistrationService`.
 - Gates: the Apple login route of the public scope.
+
+### `loginWithGithub`
+
+- Description: `Enable login with GitHub`.
+- Sub-keys: `signUpAllowed` (boolean, `true`): whether GitHub sign-in may create a user. It is read by `UserRegistrationService`.
+- Gates: the GitHub login route of the public scope.
 
 ### `loginWithCredential`
 

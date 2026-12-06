@@ -103,7 +103,7 @@ The base `metadata` is `ResponseMetadataSchema` (`src/common/response/dtos/respo
 | Header | Meaning |
 | --- | --- |
 | `x-api-key` | The API key and secret of the calling application, as `key:secret` |
-| `Authorization` | The bearer token of the signed-in user, or of a social provider on a social sign-in route |
+| `Authorization` | The bearer token of the signed-in user, or the ID token of Google or Apple on its social sign-in route. The GitHub route sends its credentials in the body and no `Authorization` header |
 | `x-custom-lang` | The requested language. A value outside the available languages falls back to the default |
 | `x-request-id` | An optional request id. A value of at most 128 characters from `A-Z a-z 0-9 . _ -` is kept, and any other value is replaced with a server-generated UUID v7 |
 | `x-correlation-id` | An optional correlation id, resolved by the same rule as the request id |

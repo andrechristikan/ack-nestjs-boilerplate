@@ -195,6 +195,12 @@ Config file: `src/configs/auth.config.ts`, interface `IConfigAuth`.
 | `auth.password.contextWordMinLength` | `number` | `4` |  |
 | `auth.social.google.clientId` | `string \| null` |  | `AUTH_SOCIAL_GOOGLE_CLIENT_ID` |
 | `auth.social.apple.clientIds` | `string[]` |  | `AUTH_SOCIAL_APPLE_CLIENT_IDS` |
+| `auth.social.github.clientId` | `string \| null` |  | `AUTH_SOCIAL_GITHUB_CLIENT_ID` |
+| `auth.social.github.clientSecret` | `string \| null` |  | `AUTH_SOCIAL_GITHUB_CLIENT_SECRET` |
+| `auth.social.github.tokenUrl` | `string` | `https://github.com/login/oauth/access_token` | `AUTH_SOCIAL_GITHUB_TOKEN_URL` |
+| `auth.social.github.apiUrl` | `string` | `https://api.github.com` | `AUTH_SOCIAL_GITHUB_API_URL` |
+| `auth.social.github.apiVersion` | `string` | `2026-03-10` |  |
+| `auth.social.github.timeoutInMs` | `number` | `10s` |  |
 | `auth.social.nonce.length` | `number` | `32` |  |
 | `auth.social.nonce.expiresInMs` | `number` | `5m` |  |
 | `auth.xApiKey.keyLength` | `number` | `25` |  |
@@ -694,10 +700,11 @@ Each optional integration turns on from the variables in the second column, and 
 | Firebase | any `FIREBASE_*` key | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL_ADDRESS`, `FIREBASE_PRIVATE_KEY` |
 | Google sign-in | `AUTH_SOCIAL_GOOGLE_CLIENT_ID` | nothing else |
 | Apple sign-in | `AUTH_SOCIAL_APPLE_CLIENT_IDS` | nothing else |
+| GitHub sign-in | `AUTH_SOCIAL_GITHUB_CLIENT_ID` or `AUTH_SOCIAL_GITHUB_CLIENT_SECRET` | `AUTH_SOCIAL_GITHUB_CLIENT_ID`, `AUTH_SOCIAL_GITHUB_CLIENT_SECRET` |
 | Sentry | `SENTRY_DSN` | nothing else |
 
 - A missing member of a triggered group fails boot with `<KEY> is required when <reason>`.
-- A region, bucket, CDN, endpoint, or `EMAIL_*` value set alone does not turn an integration on.
+- A region, bucket, CDN, endpoint, or `EMAIL_*` value set alone does not turn an integration on. The same holds for `AUTH_SOCIAL_GITHUB_TOKEN_URL` and `AUTH_SOCIAL_GITHUB_API_URL`: each is an absolute URL with no trailing slash, and a blank or absent value keeps the default.
 - `AWS_S3_IAM_PRINCIPAL_ARN` is read by the `awsS3Config` seed only: [Cloud setup][ref-doc-production-cloud-setup].
 - `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILES_SAMPLE_RATE` are required numbers from 0 to 1 whether or not `SENTRY_DSN` is set.
 
