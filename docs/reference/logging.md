@@ -153,8 +153,8 @@ Depth counts from the value handed to `LoggerUtil.redactValue`, which is depth 0
 
 | Limit | Value | Applies to |
 | --- | --- | --- |
-| `LoggerRedactMaxDepth` | 5 | `LoggerUtil.redactValue`: an object at depth 5 is replaced whole with `[REDACTED]` |
-| `LoggerRedactMaxArrayLength` | 10 | `LoggerUtil.redactValue`: an array is cut after 10 items, and one final item `{ truncated: '...[TRUNCATED] - total length <n>' }` holds the total length |
+| `logger.redactMaxDepth` | 5 | `LoggerUtil.redactValue`: an object at depth 5 is replaced whole with `[REDACTED]` |
+| `logger.redactMaxArrayLength` | 10 | `LoggerUtil.redactValue`: an array is cut after 10 items, and one final item `{ truncated: '...[TRUNCATED] - total length <n>' }` holds the total length |
 | `LoggerSentryRedactMaxDepth` | 10 | The Sentry scrub of events, contexts, and bodies |
 | Buffer | `{ buffer: '[BUFFER]' }` | `LoggerUtil.redactValue` |
 | Error cause depth | 5 | `LoggerUtil.serializeError`, counted by its own counter from the error: a cause past depth 5 is left out of `cause` |

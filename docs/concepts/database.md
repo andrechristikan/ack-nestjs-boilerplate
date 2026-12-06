@@ -120,14 +120,14 @@ A slug, or a short reference, that sits behind a unique index can collide with a
 
 A repository whose write catches extends `DatabaseRepositoryBase` and declares an error contract.
 
-- The contract is a constant that `satisfies IDatabaseErrorContract`. It maps `DatabaseRecordNotFoundCode` (`P2025`) to an exception class, and `DatabaseUniqueConstraintCode` (`P2002`) to a map from a model field to an exception class.
+- The contract is a constant that `satisfies IDatabaseErrorContract`. It maps `EnumDatabasePrismaErrorCode.recordNotFound` (`P2025`) to an exception class, and `EnumDatabasePrismaErrorCode.uniqueConstraint` (`P2002`) to a map from a model field to an exception class.
 - `toException(error)` returns and never throws. It passes an `AppBaseException` through, then returns a new instance of the class the contract names for the error code or the collided field, and otherwise an `AppUnknownException` carrying the error.
 - A contract names a generated field that a retry loop acts on, or a business answer that no fail-fast read gives. Every other database error, a race included, answers 500.
 - A repository with nothing to name uses `DatabaseEmptyErrorContract`. `WorkspaceDatabaseErrorContract` (`src/modules/workspace/contracts/workspace.database-error.contract.ts`) maps a slug collision to `WorkspaceSlugAlreadyExistsException`:
 
     ```typescript
     export const WorkspaceDatabaseErrorContract = {
-        [DatabaseUniqueConstraintCode]: {
+        [EnumDatabasePrismaErrorCode.uniqueConstraint]: {
             [Prisma.WorkspaceScalarFieldEnum.slug]:
                 WorkspaceSlugAlreadyExistsException,
         },

@@ -388,6 +388,8 @@ Config file: `src/configs/logger.config.ts`, interface `IConfigLogger`.
 | `logger.accessLogEnabled` | `boolean` |  | `LOGGER_ACCESS_LOG_ENABLED` |
 | `logger.excludedRoutes` | `string[]` | `/api/public/hello`, `/api/system/health`, their sub-paths, `/metrics`, `/favicon.ico`, `/docs`, `/` |  |
 | `logger.prettyEnabled` | `boolean` |  | `LOGGER_PRETTY_ENABLED` |
+| `logger.redactMaxDepth` | `number` | `5` |  |
+| `logger.redactMaxArrayLength` | `number` | `10` |  |
 
 ### message
 
@@ -677,8 +679,10 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 | `workspace.invite.expireChunkSize` | `number` | `100` |  |
 | `workspace.invite.linkPattern` | `string` | `{frontendBaseUrl}/workspace/invites?inviteToken={token}` |  |
 | `workspace.invite.signUpLinkPattern` | `string` | `{frontendBaseUrl}/sign-up?inviteToken={token}` |  |
+| `workspace.invite.noncePattern` | `string` | `{workspaceId}:{email}` |  |
 | `workspace.invite.expirySweepCron` | `string` | `0 * * * *` |  |
 | `workspace.joinRequest.reviewLinkPattern` | `string` | `{frontendBaseUrl}/workspace/join-requests/{joinRequestId}` |  |
+| `workspace.joinRequest.noncePattern` | `string` | `{workspaceId}:{userId}` |  |
 | `workspace.joinRequest.expireChunkSize` | `number` | `100` |  |
 | `workspace.queue.maxAttempts` | `number` | `3` |  |
 | `workspace.queue.keepLogs` | `number` | `20` |  |

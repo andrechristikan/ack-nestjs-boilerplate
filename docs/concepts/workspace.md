@@ -109,7 +109,7 @@ Creating an invite (`WorkspaceCreateInviteUseCase`) queues the invite email as a
 - Before the transaction one parallel batch looks up the project and the active user of the email, and draws the invite id, the nonce, and the lifetime.
 - The token is a random value of `workspace.invite.tokenLength` characters, and only its SHA-256 hash is stored. The plain token exists only in the links of the message.
 - The `reference` is `WIN-` and random characters. A collision on it retries up to `workspace.invite.referenceMaxAttempts` times, each attempt in its own transaction, and running out answers `AppUnknownException` ([Generated unique values][ref-doc-concept-database-generated]).
-- The `nonce` keeps one pending invite per address in a workspace: a pending invite holds the SHA-256 hash of `{workspaceId}:{email}`, so a second one collides (`WorkspaceInviteDuplicateException`). An invite that leaves `pending` takes the hash of its own id, which frees the pair.
+- The `nonce` keeps one pending invite per address in a workspace: a pending invite holds the SHA-256 hash of the `workspace.invite.noncePattern` value (`{workspaceId}:{email}`), so a second one collides (`WorkspaceInviteDuplicateException`). An invite that leaves `pending` takes the hash of its own id, which frees the pair.
 - The response shows the email whole. The route is for a workspace `owner` or `admin`, and the address is the one the caller typed.
 
 Each invite delivers one token as two links: the claim link from `workspace.invite.linkPattern` and the sign-up link from `workspace.invite.signUpLinkPattern`, both filled from `frontend.baseUrl`.
@@ -136,7 +136,7 @@ The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireS
 
 A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` decides. The routes are behind the `joinRequestAllowed` sub-key, and so is the public preview route, which shows a public workspace by its slug.
 
-- Create (`WorkspaceCreateJoinRequestUseCase`) takes the workspace id in the body. An unknown or deleted workspace answers `WorkspaceNotFoundException`. A private one answers `WorkspaceNotPublicException`. A caller who is a member answers `WorkspaceJoinRequestAlreadyMemberException`. A second pending request from the same user answers `WorkspaceJoinRequestDuplicateException`, through a nonce built like the invite's from `{workspaceId}:{userId}`.
+- Create (`WorkspaceCreateJoinRequestUseCase`) takes the workspace id in the body. An unknown or deleted workspace answers `WorkspaceNotFoundException`. A private one answers `WorkspaceNotPublicException`. A caller who is a member answers `WorkspaceJoinRequestAlreadyMemberException`. A second pending request from the same user answers `WorkspaceJoinRequestDuplicateException`, through a nonce built like the invite's from `workspace.joinRequest.noncePattern` (`{workspaceId}:{userId}`).
 - A request expires after the `joinRequestExpiresInDays` sub-key, and the sweep above flips it to `expired`.
 - The create transaction adds one `workspaceJoinRequest` notification per reviewer, each carrying the review link from `workspace.joinRequest.reviewLinkPattern`, and the `workspaceJoinRequested` entry. The reviewers are the `owner` and `admin` members of the workspace.
 - Accept always creates a `member`. One transaction marks the request `accepted` with the reviewer and the time, creates the member, revokes the pending invite addressed to the requester's email in that workspace, and adds the `workspaceJoinAccepted` notification and the entry pair. It does not move the requester's `lastWorkspaceId`: the requester switches by choice.
@@ -148,7 +148,7 @@ A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` d
 ## Slug
 
 - Creation always generates the slug. The use case draws `workspace.slugMaxAttempts` candidates, each `workspace.slugPrefix` followed by random lower-case letters and digits, the whole slug `workspace.slugMaxLength` characters long, and tries one per transaction. A collision on the slug (`WorkspaceSlugAlreadyExistsException`) moves to the next candidate, and running out answers `AppUnknownException` ([Generated unique values][ref-doc-concept-database-generated]).
-- A client chooses a slug through the slug update route only. The slug matches `WorkspaceSlugRegex` (`src/modules/workspace/constants/workspace.constant.ts`: lower-case letters, digits, and `-`) and fits `workspace.slugMaxLength`, else `WorkspaceSlugInvalidException`. A collision answers `WorkspaceSlugAlreadyExistsException` with no retry.
+- A client chooses a slug through the slug update route only. The slug matches `HelperStringSlugRegex` (`src/common/helper/constants/helper.constant.ts`: lower-case letters, digits, and `-`) and fits `workspace.slugMaxLength`, else `WorkspaceSlugInvalidException`. A collision answers `WorkspaceSlugAlreadyExistsException` with no retry.
 - The slug is unique across every workspace. A soft delete rewrites it to `workspace.deletedSlugPattern` (`deleted-{id}`), so a deleted workspace frees its slug.
 
 ## Soft delete
