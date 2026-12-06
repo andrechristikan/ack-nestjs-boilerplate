@@ -28,6 +28,14 @@ export const UserMobileNumberResponseSchema = DatabaseResponseSchema.omit({
         description: 'Whether the number is the primary one of the user',
         example: false,
     }),
+    isVerified: z.boolean().meta({
+        description: 'Whether the mobile number is verified',
+        example: true,
+    }),
+    verifiedAt: z.date().nullable().meta({
+        description: 'When the mobile number was verified',
+        example: faker.date.past(),
+    }),
     country: CountryResponseSchema.meta({
         description: 'Country of the mobile number',
     }),
