@@ -114,6 +114,11 @@ export const ActivityLogActionContract: IActivityLogActionContracts = {
         workspace: EnumActivityLogWorkspace.none,
         metadata: ActivityLogEmptyMetadataSchema,
     },
+    [EnumActivityLogAction.userMobileNumberPrimaryUpdated]: {
+        user: EnumActivityLogUser.payload,
+        workspace: EnumActivityLogWorkspace.none,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
     [EnumActivityLogAction.userVerificationMobileNumberSent]: {
         user: EnumActivityLogUser.payload,
         workspace: EnumActivityLogWorkspace.none,

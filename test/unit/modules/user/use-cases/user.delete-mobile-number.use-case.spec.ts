@@ -71,6 +71,7 @@ describe('UserDeleteMobileNumberUseCase', () => {
         number: '81234567890',
         isVerified: false,
         verifiedAt: null,
+        isPrimary: false,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         createdBy: null,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),

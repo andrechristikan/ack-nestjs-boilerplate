@@ -11,6 +11,7 @@ import type {
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
+import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { UserUtil } from '@modules/user/utils/user.util';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -34,6 +35,7 @@ export class UserUpdateMobileNumberUseCase implements IAppUseCase<
         private readonly userAuthService: UserAuthService,
         private readonly mfaService: MfaService,
         private readonly countryService: CountryService,
+        private readonly userVerificationService: UserVerificationService,
         private readonly databaseService: DatabaseService,
         private readonly userUtil: UserUtil
     ) {}
@@ -131,11 +133,19 @@ export class UserUpdateMobileNumberUseCase implements IAppUseCase<
                 mobileNumberId
             ),
         ]);
+        this.userMobileNumberService.assertMobileNumberUpdatable(current);
         this.userMobileNumberService.assertMobileNumberAllowed(
             country.phoneCode,
             phoneCode,
             isDuplicate
         );
+        const isChanged = this.userMobileNumberService.isDestinationChanged(
+            current,
+            { number, countryId, phoneCode }
+        );
+        if (isChanged) {
+            this.userVerificationService.assertMobileSendAvailable();
+        }
 
         const mobileNumber = await this.databaseService.withTransaction(
             async tx => {

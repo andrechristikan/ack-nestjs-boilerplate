@@ -6,6 +6,8 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
+import { AwsSnsNotConfiguredException } from '@common/aws/exceptions/aws.sns-not-configured.exception';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { UserMobileNumberAlreadyVerifiedException } from '@modules/user/exceptions/user.mobile-number-already-verified.exception';
@@ -44,6 +46,7 @@ describe('UserSendVerificationMobileNumberUseCase', () => {
         number: '81234567890',
         phoneCode: '62',
         isVerified: false,
+        isPrimary: false,
     };
 
     beforeEach(async () => {
@@ -129,6 +132,54 @@ describe('UserSendVerificationMobileNumberUseCase', () => {
                 userVerificationService.sendMobileInTx
             ).not.toHaveBeenCalled();
             expect(activityLogQueue.recordEffect).not.toHaveBeenCalled();
+        });
+
+        it('answers 501 before the transaction when SNS is unset', async () => {
+            userVerificationService.assertMobileSendAvailable.mockImplementation(
+                () => {
+                    throw new AwsSnsNotConfiguredException();
+                }
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    'mobile-swift'
+                )
+            ).rejects.toMatchObject({
+                module: 'aws',
+                statusCode: EnumAwsStatusCodeError.snsNotConfigured,
+            });
+
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(
+                userVerificationService.sendMobileInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('answers 501 when SNS is unset even inside the resend window', async () => {
+            userVerificationService.isMobileResendable.mockResolvedValue(false);
+            userVerificationService.assertMobileSendAvailable.mockImplementation(
+                () => {
+                    throw new AwsSnsNotConfiguredException();
+                }
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    'mobile-swift'
+                )
+            ).rejects.toMatchObject({
+                module: 'aws',
+                statusCode: EnumAwsStatusCodeError.snsNotConfigured,
+            });
+
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('throws UserMobileNumberNotFoundException for a number that is not the caller and writes nothing', async () => {

@@ -29,6 +29,9 @@ import {
 } from '@test/unit/helpers/test.unit.request.helper';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { AwsSnsService } from '@common/aws/services/aws.sns.service';
+import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
+import { AwsSnsNotConfiguredException } from '@common/aws/exceptions/aws.sns-not-configured.exception';
 import type {
     INotificationReauthenticationOtpContext,
     INotificationVerificationLinkContext,
@@ -64,6 +67,7 @@ describe('UserVerificationService', () => {
     const entry = buildActivityLogCreateManyEffect('activityLog');
     const notificationQueue: MockProxy<NotificationQueue> =
         mock<NotificationQueue>();
+    const awsSnsService: MockProxy<AwsSnsService> = mock<AwsSnsService>();
 
     let service: UserVerificationService;
     let helperStringService: HelperStringService;
@@ -153,6 +157,7 @@ describe('UserVerificationService', () => {
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: AwsSnsService, useValue: awsSnsService },
                 HelperHashService,
                 HelperDateService,
                 HelperNumberService,
@@ -749,6 +754,28 @@ describe('UserVerificationService', () => {
                 )
             ).rejects.toThrow('boom');
             expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('assertMobileSendAvailable', () => {
+        it('throws AwsSnsNotConfiguredException when SNS is not initialized', () => {
+            awsSnsService.isInitialized.mockReturnValue(false);
+
+            expect(() => service.assertMobileSendAvailable()).toThrow(
+                AwsSnsNotConfiguredException
+            );
+            expect(() => service.assertMobileSendAvailable()).toThrow(
+                expect.objectContaining({
+                    module: 'aws',
+                    statusCode: EnumAwsStatusCodeError.snsNotConfigured,
+                })
+            );
+        });
+
+        it('returns when SNS is initialized', () => {
+            awsSnsService.isInitialized.mockReturnValue(true);
+
+            expect(() => service.assertMobileSendAvailable()).not.toThrow();
         });
     });
 

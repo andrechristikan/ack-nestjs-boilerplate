@@ -97,6 +97,7 @@ describe('UserUtil', () => {
         number: '+6281234567890',
         isVerified: true,
         verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
+        isPrimary: false,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         createdBy: null,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),

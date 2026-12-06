@@ -7,6 +7,7 @@ import {
     FeatureFlagMetadataMaxWorkspacesPerUserSchema,
     FeatureFlagMetadataMfaLockDurationInMinutesSchema,
     FeatureFlagMetadataMfaMaxAttemptsSchema,
+    FeatureFlagMetadataMobileNumberMaxPerUserSchema,
     FeatureFlagMetadataPasskeyMaxPerUserSchema,
     FeatureFlagMetadataPasswordLockDurationInMinutesSchema,
     FeatureFlagMetadataPasswordMaxAttemptsSchema,
@@ -91,6 +92,9 @@ export const FeatureFlagUpdateMetadataRequestSchema = z
             switch (key) {
                 case EnumFeatureFlagMetadataKey.maxWorkspacesPerUser:
                     schema = FeatureFlagMetadataMaxWorkspacesPerUserSchema;
+                    break;
+                case EnumFeatureFlagMetadataKey.mobileNumberMaxPerUser:
+                    schema = FeatureFlagMetadataMobileNumberMaxPerUserSchema;
                     break;
                 case EnumFeatureFlagMetadataKey.inviteExpiresInDays:
                     schema = FeatureFlagMetadataInviteExpiresInDaysSchema;

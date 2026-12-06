@@ -41,6 +41,7 @@ export class UserSendVerificationMobileNumberUseCase implements IAppUseCase<
                 mobileNumberId
             ),
         ]);
+        this.userVerificationService.assertMobileSendAvailable();
         if (!isResendable) {
             return {};
         }

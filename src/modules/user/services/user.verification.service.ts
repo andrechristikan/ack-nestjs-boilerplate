@@ -1,3 +1,5 @@
+import { AwsSnsNotConfiguredException } from '@common/aws/exceptions/aws.sns-not-configured.exception';
+import { AwsSnsService } from '@common/aws/services/aws.sns.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { HelperNumberService } from '@common/helper/services/helper.number.service';
@@ -43,6 +45,7 @@ export class UserVerificationService {
         private readonly outboxService: OutboxService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly notificationQueue: NotificationQueue,
+        private readonly awsSnsService: AwsSnsService,
         private readonly helperHashService: HelperHashService,
         private readonly helperDateService: HelperDateService,
         private readonly helperNumberService: HelperNumberService,
@@ -323,6 +326,14 @@ export class UserVerificationService {
             }
         );
         await this.outboxService.addInTx(tx, effect);
+    }
+
+    /** Throws AwsSnsNotConfiguredException when SNS holds no credentials, so no code row is written for a send that cannot leave. */
+    assertMobileSendAvailable(): void {
+        const isInitialized = this.awsSnsService.isInitialized();
+        if (!isInitialized) {
+            throw new AwsSnsNotConfiguredException();
+        }
     }
 
     /** False while the number's latest code, used or not, was created inside the resend window. */

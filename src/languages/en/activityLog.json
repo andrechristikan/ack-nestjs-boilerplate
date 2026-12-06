@@ -28,6 +28,7 @@
     "userEmailVerified": "Your email address has been verified",
     "userVerificationEmailSent": "Verification email has been sent",
     "userMobileNumberVerified": "Your mobile number has been verified",
+    "userMobileNumberPrimaryUpdated": "Your primary mobile number has been changed",
     "userVerificationMobileNumberSent": "A mobile number verification code has been sent",
     "userReauthenticationOtpSent": "A re-authentication code has been sent",
     "userSignedUp": "You have signed up",

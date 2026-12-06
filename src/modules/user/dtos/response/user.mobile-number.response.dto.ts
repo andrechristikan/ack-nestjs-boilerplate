@@ -27,6 +27,10 @@ export const UserMobileNumberResponseSchema = DatabaseResponseSchema.omit({
             description: 'Country calling code of the mobile number',
             example: faker.location.countryCode('alpha-2'),
         }),
+    isPrimary: z.boolean().meta({
+        description: 'Whether the number is the primary one of the user',
+        example: false,
+    }),
     country: CountryResponseSchema.meta({
         description: 'Country of the mobile number',
     }),

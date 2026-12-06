@@ -16,6 +16,7 @@ import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.excepti
 import { CountryService } from '@modules/country/services/country.service';
 import { CountryNotFoundException } from '@modules/country/exceptions/country.not-found.exception';
 import { EnumCountryStatusCodeError } from '@modules/country/enums/country.status-code.enum';
+import { UserMobileNumberCapReachedException } from '@modules/user/exceptions/user.mobile-number-cap-reached.exception';
 import { UserMobileNumberExistException } from '@modules/user/exceptions/user.mobile-number-exist.exception';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserMobileNumberInvalidException } from '@modules/user/exceptions/user.mobile-number-invalid.exception';
@@ -24,6 +25,9 @@ import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
+import { UserVerificationService } from '@modules/user/services/user.verification.service';
+import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
+import { AwsSnsNotConfiguredException } from '@common/aws/exceptions/aws.sns-not-configured.exception';
 import type { IUserMobileNumber } from '@modules/user/interfaces/user.interface';
 import {
     buildUser,
@@ -59,6 +63,8 @@ describe('UserAddMobileNumberUseCase', () => {
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
     const countryService: MockProxy<CountryService> = mock<CountryService>();
+    const userVerificationService: MockProxy<UserVerificationService> =
+        mock<UserVerificationService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
 
     let useCase: UserAddMobileNumberUseCase;
@@ -78,6 +84,7 @@ describe('UserAddMobileNumberUseCase', () => {
         number: '81234567890',
         isVerified: false,
         verifiedAt: null,
+        isPrimary: false,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         createdBy: null,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -124,6 +131,7 @@ describe('UserAddMobileNumberUseCase', () => {
         );
         countryService.getOne.mockResolvedValue(mobileNumber.country);
         userMobileNumberService.existsMobileNumber.mockResolvedValue(false);
+        userMobileNumberService.assertCapAvailable.mockResolvedValue(undefined);
         userMobileNumberService.addMobileNumberInTx.mockResolvedValue(
             mobileNumber
         );
@@ -138,6 +146,10 @@ describe('UserAddMobileNumberUseCase', () => {
                 { provide: UserAuthService, useValue: userAuthService },
                 { provide: MfaService, useValue: mfaService },
                 { provide: CountryService, useValue: countryService },
+                {
+                    provide: UserVerificationService,
+                    useValue: userVerificationService,
+                },
                 { provide: DatabaseService, useValue: databaseService },
                 UserUtil,
                 ...TestUnitKitProviders,
@@ -249,6 +261,41 @@ describe('UserAddMobileNumberUseCase', () => {
             ).not.toHaveBeenCalled();
             expect(
                 mfaService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('throws UserMobileNumberCapReachedException before the synchronous assert and before any transaction opens', async () => {
+            userMobileNumberService.assertCapAvailable.mockRejectedValue(
+                new UserMobileNumberCapReachedException()
+            );
+            userMobileNumberService.assertMobileNumberAllowed.mockImplementation(
+                () => {
+                    throw new UserMobileNumberInvalidException();
+                }
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    dto
+                )
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.mobileNumberCapReached,
+            });
+
+            expect(
+                userMobileNumberService.assertCapAvailable
+            ).toHaveBeenCalledWith('user-swift');
+            expect(
+                userMobileNumberService.assertMobileNumberAllowed
+            ).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(
+                userMobileNumberService.addMobileNumberInTx
             ).not.toHaveBeenCalled();
         });
 
@@ -389,6 +436,37 @@ describe('UserAddMobileNumberUseCase', () => {
                 true
             );
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('answers 501 before the transaction when SNS is unset', async () => {
+            userVerificationService.assertMobileSendAvailable.mockImplementation(
+                () => {
+                    throw new AwsSnsNotConfiguredException();
+                }
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    dto
+                )
+            ).rejects.toMatchObject({
+                module: 'aws',
+                statusCode: EnumAwsStatusCodeError.snsNotConfigured,
+            });
+
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledBefore(
+                userVerificationService.assertMobileSendAvailable
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(
+                userMobileNumberService.addMobileNumberInTx
+            ).not.toHaveBeenCalled();
         });
 
         it('passes the MFA and email-code fields of the request on', async () => {

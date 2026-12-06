@@ -8,6 +8,7 @@ import { EnumNotificationKind } from '@modules/notification/enums/notification.e
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import type { UserVerifyMobileNumberRequestDto } from '@modules/user/dtos/request/user.verify-mobile-number.request.dto';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
+import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -28,6 +29,7 @@ export class UserVerifyMobileNumberUseCase implements IAppUseCase<
     constructor(
         private readonly userMobileNumberService: UserMobileNumberService,
         private readonly userVerificationService: UserVerificationService,
+        private readonly userService: UserService,
         private readonly notificationQueue: NotificationQueue,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly databaseService: DatabaseService,
@@ -55,15 +57,20 @@ export class UserVerifyMobileNumberUseCase implements IAppUseCase<
         ]);
 
         await this.databaseService.withTransaction(async tx => {
-            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write; side effects whose order is part of the contract
             const consumed =
                 await this.userVerificationService.markMobileUsedInTx(
                     tx,
                     verification.id,
                     userId
                 );
-
+            await this.userService.touchUpdatedByInTx(tx, userId, false);
             await this.userMobileNumberService.markVerifiedInTx(
+                tx,
+                userId,
+                mobileNumberId
+            );
+            await this.userMobileNumberService.setFirstPrimaryInTx(
                 tx,
                 userId,
                 mobileNumberId

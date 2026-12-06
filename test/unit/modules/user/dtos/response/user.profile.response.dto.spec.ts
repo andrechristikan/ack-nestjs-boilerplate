@@ -56,6 +56,7 @@ describe('UserProfileResponseSchema', () => {
         updatedBy: 'user-1',
         number: '81234567890',
         phoneCode: '62',
+        isPrimary: false,
         country,
     };
 

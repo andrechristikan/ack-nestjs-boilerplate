@@ -23,6 +23,7 @@ describe('UserMobileNumberResponseSchema', () => {
         updatedBy: 'user-1',
         number: '81234567890',
         phoneCode: '62',
+        isPrimary: true,
         country,
     };
 
@@ -30,6 +31,14 @@ describe('UserMobileNumberResponseSchema', () => {
         const result = UserMobileNumberResponseSchema.parse(row);
 
         expect(result).toEqual(row);
+    });
+
+    it('rejects a row without isPrimary', () => {
+        const { isPrimary: _isPrimary, ...rest } = row;
+
+        expect(UserMobileNumberResponseSchema.safeParse(rest).success).toBe(
+            false
+        );
     });
 
     it('strips deletedAt and deletedBy inherited from DatabaseResponseSchema', () => {

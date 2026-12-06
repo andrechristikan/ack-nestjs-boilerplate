@@ -8,6 +8,7 @@ export enum EnumFeatureFlagKey {
     changePassword = 'changePassword',
     workspace = 'workspace',
     mfa = 'mfa',
+    mobileNumber = 'mobileNumber',
 }
 
 /** @public */
@@ -26,6 +27,7 @@ export enum EnumFeatureFlagMetadataKey {
     mfaLockDurationInMinutes = 'mfaLockDurationInMinutes',
     passwordMaxAttempts = 'passwordMaxAttempts',
     passwordLockDurationInMinutes = 'passwordLockDurationInMinutes',
+    mobileNumberMaxPerUser = 'mobileNumberMaxPerUser',
 }
 
 /** @public */

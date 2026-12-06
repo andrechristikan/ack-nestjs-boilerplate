@@ -11,6 +11,19 @@ export interface IUserMobileNumberRepository {
         mobileNumberId: string
     ): Promise<IUserMobileNumberSummary | null>;
     findManyByUser(userId: string): Promise<IUserMobileNumber[]>;
+    findOnePrimaryInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string
+    ): Promise<IUserMobileNumberSummary | null>;
+    findOneEarliestVerifiedExceptInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        mobileNumberId: string
+    ): Promise<IUserMobileNumberSummary | null>;
+    findOnePrimaryVerifiedByUser(
+        userId: string
+    ): Promise<IUserMobileNumberSummary | null>;
+    countLiveByUser(userId: string): Promise<number>;
     existsMobileNumber(
         userId: string,
         { number, countryId, phoneCode }: UserAddMobileNumberRequestDto,
@@ -25,8 +38,7 @@ export interface IUserMobileNumberRepository {
         tx: IDatabaseTransactionClient,
         userId: string,
         mobileNumberId: string,
-        { number, countryId, phoneCode }: UserAddMobileNumberRequestDto,
-        isVerified: boolean
+        { number, countryId, phoneCode }: UserAddMobileNumberRequestDto
     ): Promise<IUserMobileNumber>;
     markVerifiedInTx(
         tx: IDatabaseTransactionClient,
@@ -34,12 +46,21 @@ export interface IUserMobileNumberRepository {
         mobileNumberId: string,
         verifiedAt: Date
     ): Promise<boolean>;
+    setPrimaryInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        mobileNumberId: string
+    ): Promise<boolean>;
+    clearPrimaryInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string
+    ): Promise<void>;
     softDeleteInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         mobileNumberId: string,
         deletedAt: Date
-    ): Promise<boolean>;
+    ): Promise<void>;
     softDeleteByUserInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
