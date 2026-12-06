@@ -60,7 +60,7 @@ The content goes through the presigned upload ([Presigned upload][ref-doc-concep
 2. The client PUTs the file to S3.
 3. The create, update-content, and add-content requests carry `{ language, key }` and no size. The service reads the object's size and first bytes from S3 and stores the size S3 reports.
 4. A key outside the policy path, or an object that is not in the bucket, answers `TermPolicyContentKeyInvalidException` (400, `51512`). An oversize object answers `51511`, and an object that is not a Handlebars template answers `TermPolicyContentTypeInvalidException` (415, `51513`).
-5. A create that refuses an object answers the refusal and creates no policy. Each refused object gets its delete row in a transaction that holds it alone, and the accepted objects stay in the bucket so the admin can retry with their keys.
+5. A create that refuses an object answers the refusal and creates no policy. One transaction adds a single delete row holding the keys of the refused objects only, and the accepted objects stay in the bucket so the admin can retry with their keys.
 
 Adding a language that exists answers `TermPolicyContentExistException` (409, `51507`). Updating or removing a language the draft lacks answers `TermPolicyContentNotFoundException` (404, `51506`). A replaced or removed object, and the objects of a deleted draft, get a `deleteContent` job on the `termPolicy` queue, which deletes the exact keys from the private bucket.
 

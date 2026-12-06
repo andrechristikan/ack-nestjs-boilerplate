@@ -71,7 +71,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 
 ## Relations and referential actions
 
-Prisma on MongoDB runs in `relationMode = "prisma"`, so the client emulates every referential action with extra queries. Every relation is named on both sides and declares `onDelete` and `onUpdate`. `NoAction` is not used. The parent is the referenced model and the child is the model that holds the relation scalar; `prisma/schema.prisma` is the full list of relations.
+Prisma on MongoDB emulates every referential action in the client with extra queries. Every relation is named on both sides and declares `onDelete` and `onUpdate`. `NoAction` is not used. The parent is the referenced model and the child is the model that holds the relation scalar; `prisma/schema.prisma` is the full list of relations.
 
 | Relation | `onDelete` | Meaning |
 | --- | --- | --- |

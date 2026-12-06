@@ -105,7 +105,7 @@ A `Policy` row belongs to a role and names one subject and a list of actions. A 
 
 1. A `superAdmin` passes.
 2. `PolicyAbilityFactory.createByUser` builds a CASL ability from the role's policies with `can(actions, subject)`. CASL reads `manage` as any action and `all` as any subject.
-3. `handlerPolicies` passes only when at least one policy is required and every action of every required policy is allowed. An empty required list, an empty action list, or a role with no policy rows denies. The check runs at request time because `every` over an empty list passes: the factory returns `false` for an empty required list, and a `PolicyGuard` that reads no metadata (`?? []`) fails closed beside the boot check.
+3. `handlerPolicies` passes only when at least one policy is required and every action of every required policy is allowed. An empty required list, an empty action list, or a role with no policy rows denies. The factory returns `false` for an empty required list because `every` over an empty list would pass, so a `PolicyGuard` that reads no metadata (`?? []`) fails closed beside the boot check.
 4. A denial answers `PolicyForbiddenException` (403, `51100`).
 
 A route that lists two policies needs both. The admin session routes list `user: [read]` beside the `session` actions they use.

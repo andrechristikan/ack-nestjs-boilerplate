@@ -69,7 +69,7 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
     - A boolean variable is exactly `true` or `false`, lower case.
     - `APP_ENV` takes `production`, `staging`, `development`, or `local`.
     - `LOGGER_LEVEL` takes `fatal`, `error`, `warn`, `info`, `debug`, or `trace`.
-    - A `string[]` variable is a comma-separated list. Each entry is trimmed and an empty entry is dropped. `REQUEST_CORS_ALLOWED_ORIGINS` and `MFA_PASSKEY_ORIGINS` are required and need at least one entry.
+    - A `string[]` variable is a comma-separated list. Each entry is trimmed and an empty entry is dropped. `REQUEST_CORS_ALLOWED_ORIGINS` and `MFA_PASSKEY_ORIGINS` are required, and `MFA_PASSKEY_ORIGINS` needs at least one entry.
 
 ## Namespaces
 
@@ -386,7 +386,7 @@ Config file: `src/configs/logger.config.ts`, interface `IConfigLogger`.
 | `logger.fileEnabled` | `boolean` |  | `LOGGER_FILE_ENABLED` |
 | `logger.filePath` | `string` | `/logs` |  |
 | `logger.accessLogEnabled` | `boolean` |  | `LOGGER_ACCESS_LOG_ENABLED` |
-| `logger.excludedRoutes` | `string[]` | `/api/public/hello`, `/api/system/health`, their sub-paths, `/metrics`, `/favicon.ico`, `/docs`, `/` |  |
+| `logger.excludedRoutes` | `string[]` | `/api/public/hello`, `/api/system/health`, `/metrics`, and `/docs`, each with its sub-paths, plus `/favicon.ico` and `/` |  |
 | `logger.prettyEnabled` | `boolean` |  | `LOGGER_PRETTY_ENABLED` |
 | `logger.redactMaxDepth` | `number` | `5` |  |
 | `logger.redactMaxArrayLength` | `number` | `10` |  |
@@ -535,7 +535,7 @@ Config file: `src/configs/request.config.ts`, interface `IConfigRequest`.
 | `request.timeoutInMs` | `number` | `30s` |  |
 | `request.cors.allowedMethods` | `string[]` | `GET`, `DELETE`, `PUT`, `PATCH`, `POST`, `HEAD`, `OPTIONS` |  |
 | `request.cors.allowedOrigins` | `string[]` |  | `REQUEST_CORS_ALLOWED_ORIGINS` |
-| `request.cors.allowedHeaders` | `string[]` | the standard CORS request headers plus `Authorization`, `x-api-key`, `x-workspace-id`, `x-anonymous-id`, `x-custom-lang`, `x-request-id`, `x-correlation-id`, `x-timestamp`, `x-timezone`, `x-version`, `x-repo-version` |  |
+| `request.cors.allowedHeaders` | `string[]` | the standard CORS request headers plus `Authorization`, `x-api-key`, `x-workspace-id`, `x-anonymous-id`, `x-custom-lang`, `x-request-id`, `x-correlation-id`, `x-timestamp`, `x-timezone`, `x-version`, `x-repo-version`, `X-Response-Time`, `user-agent` |  |
 | `request.cors.exposedHeaders` | `string[]` | `Retry-After`, the `X-RateLimit-*` headers, `x-custom-lang`, `x-timestamp`, `x-timezone`, `x-version`, `x-repo-version`, `x-request-id`, `x-correlation-id` |  |
 | `request.cors.maxAgeInSeconds` | `number` | `1d` |  |
 | `request.helmet.maxAgeInSeconds` | `number` | `365d` |  |
@@ -695,7 +695,7 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 AWS S3 and AWS SES are required. `AppEnvSchema` fails the boot while one of these keys is missing or empty:
 
 - `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_REGION`, `AWS_S3_PUBLIC_BUCKET`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_BUCKET`, and `AWS_S3_PRIVATE_ARN`.
-- `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` each take an S3 bucket ARN such as `arn:aws:s3:::example-bucket`. The partition may be `aws`, `aws-cn`, or `aws-us-gov`. The application reads each as given, derives none from the bucket name, and checks none against it. Only the bucket policy the `awsS3Config` seed applies reads one: each bucket's policy lists its ARN and its objects as resources.
+- `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` each take an S3 bucket ARN such as `arn:aws:s3:::example-bucket`. The partition starts with `aws`, such as `aws`, `aws-cn`, or `aws-us-gov`. The application reads each as given, derives none from the bucket name, and checks none against it. Only the bucket policy the `awsS3Config` seed applies reads one: each bucket's policy lists its ARN and its objects as resources.
 - `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`.
 - `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, each a valid email address.
 - `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` stay optional.

@@ -32,8 +32,8 @@ The diagram shows what reaches Sentry and the scrubbing hook each path passes.
 
 ```mermaid
 flowchart TB
-    ER["Exception reporters<br/>HTTP filters, QueueProcessorBase,<br/>MfaTotpService"] --> SS["SentryService<br/>captureException"]
-    BF["bootstrapFailed<br/>Sentry.captureException"]
+    ER["Exception reporters<br/>HTTP filters, QueueProcessorBase,<br/>MfaTotpService"] --> SS["SentryService"]
+    BF["Boot failure handler"]
     LG["Pino log line"] --> PI["Pino integration"]
     TR["Sampled span"]
     SS --> BS["beforeSend<br/>drop and scrub"]

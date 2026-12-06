@@ -118,7 +118,7 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
     - Add each controller to `controllers` of `src/router/http/router.http.<scope>.module.ts`, and add the module's `<Module>UseCaseModule` to its `imports`. Add the `<Module>Module` of every non-global feature whose guard the controller carries. A missing import aborts the boot with `UnknownDependenciesException`.
     - A `@Global()` module carries `@Global()` and a no-argument `forRoot()` with no `global` key. `src/common/common.module.ts` imports it once, as `SessionModule.forRoot()`.
     - A module with a queue or a processor follows the [Queue Guide][ref-doc-guide-queue], which also lists the processor registration in `src/router/processor/router.processor.module.ts`.
-7. Add the messages in `src/languages/en/<module>.json`, and one file per language directory under `src/languages/` ([I18n Guide][ref-doc-guide-i18n]).
+7. Add the messages in `src/languages/en/<module>.json`, with the module name in camelCase (`api-key` is `apiKey.json`), and one file per language directory under `src/languages/` ([I18n Guide][ref-doc-guide-i18n]).
 8. Add seed rows only when an empty database needs them ([Seed Guide][ref-doc-guide-seed]).
 
 ## Check the result

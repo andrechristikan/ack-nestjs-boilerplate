@@ -103,6 +103,7 @@ The priority `none` means the job template sets no priority. The priority `by ki
 | `forgotPassword` | medium | `notification.idempotencyKey.referencePattern` |
 | `resetPassword` | medium | none, the row id |
 | `resetMfaByAdmin` | high | none, the row id |
+| `changeMfa` | medium | none, the row id |
 | `loginLocked` | medium | none, the row id |
 | `newDeviceLogin` | high | none, the row id |
 | `publishTermPolicy` | medium | none, the row id |

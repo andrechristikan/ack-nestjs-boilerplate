@@ -98,13 +98,12 @@ After the first factor, a login outcome has one of two shapes. Both carry `lastW
 - A token outcome (`isMfaRequired: false`) carries `tokens`.
 - An MFA outcome (`isMfaRequired: true`) carries `mfa`: the `challengeToken`, its lifetime in `expiresInMs`, the `methods` the user can answer with, and the WebAuthn options when a passkey is one of them. The session starts when the verify call succeeds: [Challenge at login][ref-doc-concept-mfa-challenge].
 
-A session starts in one transaction (`UserAuthService.createTokenAndSessionInTx`), shared by every login:
+A session starts in the login's one transaction. The use case upserts the device and the user's ownership of it, then `UserAuthService.createTokenAndSessionInTx`, shared by every login, runs these steps:
 
-1. The device and the user's ownership of it are upserted.
-2. The user's earlier live sessions on that ownership are revoked, unless the ownership is new.
-3. Every live session of another user on the same device is revoked ([One signed-in user per device][ref-doc-concept-device-one-user]).
-4. The session row is written with `expiredAt` set to the login time plus the refresh token lifetime, and the last login is stamped.
-5. The login activity entry is added, and a `newDeviceLogin` notification when the ownership is new.
+1. The user's earlier unrevoked sessions on that ownership are revoked, unless the ownership is new.
+2. Every unrevoked session of another user on the same device is revoked ([One signed-in user per device][ref-doc-concept-device-one-user]).
+3. The session row is written with `expiredAt` set to the login time plus the refresh token lifetime, and the last login is stamped unless the caller already stamped it.
+4. The login activity entry is added, and a `newDeviceLogin` notification when the ownership is new.
 
 The token pair is signed after those writes, so the `deviceOwnershipId` claim is the id the transaction stored. Each revoke adds a purge row to the same transaction ([Lifecycle and revocation][ref-doc-concept-session-lifecycle]).
 
@@ -135,7 +134,7 @@ The Passport strategies verify a signature against the JWKS endpoint of the toke
 - An unreachable JWKS endpoint answers `AuthProviderUnavailableException` (503, `50805`). `AuthService` recognizes a JWKS client error, a failed Google certificate fetch, and the network error codes `ECONNREFUSED`, `ECONNRESET`, `ENOTFOUND`, `ETIMEDOUT`, `EAI_AGAIN`, `EHOSTUNREACH`, and `ENETUNREACH`.
 - The access strategy then asks the session whether the token's jti digest is live. A session that is not live, or one whose digest still differs after the entry is reloaded once, answers `SessionRevokedException` (401, `50401`), and a Redis failure answers 503 ([Per-request check][ref-doc-concept-session-check]).
 
-`AuthJwtAccessGuard` and `AuthJwtRefreshGuard` write the signed-in context of the request, `userId`, `sessionId`, `deviceOwnershipId`, and `loginWith`, to the request store. They write the acting user id there too, which the logger, the audit stamps, and the per-user throttle read. The refresh context also holds the raw refresh token: [Request store][ref-doc-reference-decorators-store].
+`AuthJwtAccessGuard` and `AuthJwtRefreshGuard` write the signed-in context of the request, `userId`, `sessionId`, `deviceOwnershipId`, and `loginWith`, to the request store. They write the acting user id there too, which the logger, the audit stamps, the per-user throttle, and the feature-flag rollout read, and they set the Sentry user. The refresh context also holds the raw refresh token: [Request store][ref-doc-reference-decorators-store].
 
 ## Refresh rotation and jti
 
@@ -182,7 +181,7 @@ The nonce is spent after the provider accepts the code:
 
 The provider token is stored for revocation:
 
-- `UserSocial` keeps the provider's longest-lived revocable token (Google: the refresh token, GitHub: the access token) encrypted so a database read alone yields no live provider token. The key derives from `APP_ENCRYPTION_SECRET` and a purpose fixed for social tokens, and the user id is bound as authenticated data, so a sealed token decrypts only for that purpose and that user. It sits beside the client id it was issued to. A response never carries it, and the linked-provider list shows only `provider`, `createdAt`, and `updatedAt`.
+- `UserSocial` keeps the provider's longest-lived revocable token (Google: the refresh token, GitHub: the access token) encrypted so a database read alone yields no live provider token. The key derives from `APP_ENCRYPTION_SECRET` and a purpose fixed for social tokens, and the user id is bound as authenticated data, so a sealed token decrypts only for that purpose and that user. It sits beside the client id it was issued to. A response never carries it, and the linked-provider list shows only `id`, `provider`, `createdAt`, and `updatedAt`.
 - A sign-in on a linked account overwrites the stored token when the provider returned one, and revokes nothing, because a provider revoke ends the whole grant (Google's revoke ends every token of the grant, and GitHub's grant delete does the same), so revoking the old token would end the one just stored. Google returns a refresh token on the first authorization only, so a later Google sign-in keeps the stored one.
 - A token the exchange returned for a sign-in that is then refused is discarded: no `UserSocial` write and no revoke.
 - Self-deletion revokes the grant because the account is gone. It removes the links and adds one `revokeSocialToken` job per stored token to the `user` queue, in the deletion transaction ([Self-deletion and purge][ref-doc-concept-user-delete]). The job decrypts the token and revokes the grant: GitHub `DELETE /applications/{clientId}/grant`, Google `oauth2.googleapis.com/revoke`. An answer that says the grant is already gone completes the job (GitHub 404 or 422, Google 400), and a provider outage fails the job for a retry while the deletion stands. A provider unset by then ends the job without a retry.

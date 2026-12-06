@@ -163,8 +163,8 @@ The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. Th
 | `FileMultipartInvalidException` | 422 | `FileUploadErrorInterceptor` |
 | `FileExceedMaxDataExportException` | 422 | `ResponseFileInterceptor` for a CSV over its cap, and an export request over the module's cap |
 | `FileExceedMaxSizeExportException` | 422 | `ResponseFileInterceptor` for a response over `file.maxSizeExportInBytes` |
-| `AwsS3ObjectExistException` | 409 | `presignPutItem` without `forceUpdate` |
-| `AwsS3KeyInvalidException` | 500 | a presign method, `mapPresign`, `checkItem`, `deleteItem`, `deleteItems`, `createMultiPart`, `copyItem`, or `copyItems` given a key with a leading `/` |
+| `AwsS3ObjectExistException` | 409 | `presignPutItem`, `putItem`, or `createMultiPart` without `forceUpdate` |
+| `AwsS3KeyInvalidException` | 500 | an `AwsS3Service` method given a key with a leading `/`, or `putItem` given a key holding `..` or `//` |
 | `AwsUnavailableException` | 503 | an S3 or SES server or network fault |
 | `AppUnknownException` | 500 | an S3 or SES client fault (`$fault: 'client'`) that is not a method's not-found answer |
 

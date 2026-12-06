@@ -82,7 +82,7 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
 
 1. Add the key to `EnumFeatureFlagMetadataKey`, camelCase, and add its value to the flag's `metadata` in the seed data. A duration key ends in its unit, the one a person types (`passwordLockDurationInMinutes`, `inviteExpiresInDays`).
 2. For a number an operator tunes, add a zod schema to `src/modules/feature-flag/validations/feature-flag.metadata.validation.ts`, named after the PascalCase sub-key with its integer bounds (`FeatureFlagMetadataMaxWorkspacesPerUserSchema`). Add its case to the `superRefine` of `FeatureFlagUpdateMetadataRequestSchema` in `src/modules/feature-flag/dtos/request/feature-flag.update-metadata.request.dto.ts`. The service checks no bound.
-3. A seed is seed-once, so a new sub-key on a stored flag reaches the database only through `pnpm migration:fresh`, which drops all data and seeds again. The admin API updates values and never adds or removes a key.
+3. A seed is seed-once, so a new sub-key on a stored flag reaches the database only when the flag row is seeded again: `pnpm migration:fresh` drops all data and seeds again, and `pnpm migration featureFlag --type remove` followed by the seed command of Add a flag resets every flag to its seeded values. The admin API updates values and never adds or removes a key.
 
 ## Check the result
 

@@ -31,7 +31,7 @@ flowchart TB
     ACCESS["Access control<br/>roles and policies, term policy,<br/>feature flags"]
     WORKSPACE["Workspace and project<br/>workspaces, projects"]
     PLATFORM["Platform<br/>notifications and email, file upload,<br/>activity log, analytic, i18n, health, country data"]
-    KIT["Kit<br/>database, cache, queue and outbox,<br/>request and response, errors,<br/>logging and Sentry, pagination, API docs"]
+    KIT["Kit<br/>configuration and secrets, database, cache, queue and outbox,<br/>request and response, errors,<br/>logging and Sentry, pagination, API docs"]
     IDENTITY --> KIT
     ACCESS --> KIT
     WORKSPACE --> KIT
@@ -126,7 +126,7 @@ Projects:
 
 Notifications and email:
 
-- A notification goes out over email, push, in-app, and silent channels, filtered by each user's settings per type and channel, and the in-app list holds every kind. The silent channel records the notification and delivers nothing to the user. Email uses SES templates and push uses Firebase.
+- A notification goes out over email, push, in-app, and silent channels, filtered by each user's settings per type and channel, and the in-app list holds every kind the user has not muted. The silent channel records the notification and delivers nothing to the user. Email uses SES templates and push uses Firebase, and an SMS adapter is a stub with no provider wired.
 - A notification is an outbox row written with the action that causes it, and BullMQ jobs deliver it step by step so a retry skips finished steps.
 - Needed when a user must hear about an event by email, push, or inside the app.
 - Pages: [Notification][ref-doc-concept-notification], [Notification Guide][ref-doc-guide-notification], [Email Template Guide][ref-doc-guide-email-template], [Notification Reference][ref-doc-reference-notification].
@@ -170,6 +170,14 @@ Country data:
 - Pages: [Architecture: modules and their domains][ref-doc-architecture-modules].
 
 ## Kit
+
+Configuration and secrets:
+
+- `AppEnvSchema` validates every environment key at boot, and a missing or malformed key stops the boot with one fatal log line. One factory per concern in `src/configs/` turns the environment and the values set in code into a typed namespace that `ConfigService` serves.
+- Vault is optional. The `vault` profile of `ci/docker-compose.yml` runs it and stores one env file per environment. `pnpm vault:push` writes an env file into Vault and `pnpm vault:pull` renders it back to a file, and both run on the host Vault runs on.
+- The application never calls Vault and reads the env file. Delivering that file to another host is the developer's or the deployment's job.
+- Needed when you add or read a setting, or keep the environment files of a deployment in Vault.
+- Pages: [Configuration][ref-doc-concept-configuration], [Configuration Reference][ref-doc-reference-configuration], [Vault][ref-doc-concept-vault], [Vault Guide][ref-doc-guide-vault].
 
 Database:
 
@@ -253,6 +261,10 @@ API docs:
 [ref-doc-reference-notification]: reference/notification.md
 [ref-doc-reference-activity-log]: reference/activity-log.md
 [ref-doc-dependencies-health]: concepts/dependencies.md#health-checks
+[ref-doc-concept-configuration]: concepts/configuration.md
+[ref-doc-reference-configuration]: reference/configuration.md
+[ref-doc-concept-vault]: concepts/vault.md
+[ref-doc-guide-vault]: guides/vault.md
 [ref-doc-concept-database]: concepts/database.md
 [ref-doc-guide-module]: guides/module.md
 [ref-doc-guide-seed]: guides/seed.md

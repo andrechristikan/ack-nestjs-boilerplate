@@ -46,7 +46,7 @@ flowchart TB
 - A session is one sign-in of one user on one device. Its row in MongoDB is the source of truth.
 - The cache Redis holds a login entry per session that the guard reads on every request, so the check does not read MongoDB each time.
 - A session ends by revocation, by its expiry, or by idling past the idle limit. A revoked session stops passing once the purge job deletes its entry.
-- A device ownership holds one live session, and a device holds one signed-in user: [Device][ref-doc-concept-device-one-user].
+- A device ownership holds one unrevoked session, and a device holds one signed-in user: [Device][ref-doc-concept-device-one-user].
 
 ## Two stores
 

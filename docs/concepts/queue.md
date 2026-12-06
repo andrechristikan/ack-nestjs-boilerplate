@@ -108,7 +108,7 @@ A processor is the entry of a job and holds no logic.
 - A subclass switches on `job.name` against the module's process enum and awaits one use case's `execute`. The use case runs the whole job as one flow, calling each module's services itself, and returns an `IQueueResponse` with a message built from `<module>.queue.*`.
 - An unknown job name throws a fatal `QueueException` from `throwUnknownProcess`. A payload the processor rejects throws `UnrecoverableError` from `throwUnrecoverable`.
 - A kit processor (`CacheProcessor`, `OutboxProcessor`) awaits its kit service, not a use case.
-- A feature processor's constructor takes its own feature's use cases only. The base injects `SentryService`, `MessageService`, `CacheService`, and `OutboxService` by property.
+- A feature processor's constructor takes its own feature's use cases only. The base injects `SentryService`, `MessageService`, `CacheService`, `OutboxService`, and `ConfigService` by property.
 
 A job may run again after a retry, a BullBoard re-run, or an operator action, so every handler decides the same way on every attempt. A handler with no per-step state that commits once records its result on its outbox row in that transaction and, on a later run, returns the recorded result and writes nothing. A handler with step state patches the row with `OutboxService.replaceDataInTx` inside the step's transaction.
 

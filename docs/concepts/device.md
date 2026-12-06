@@ -37,7 +37,7 @@ sequenceDiagram
     participant DB as MongoDB
 
     C->>A: Log in with a device fingerprint
-    A->>DB: One transaction: upsert the Device and the user's DeviceOwnership, revoke the other users' live sessions on the device, create the session
+    A->>DB: One transaction: upsert the Device and the user's DeviceOwnership, revoke the other users' unrevoked sessions on the device, create the session
     A-->>C: Access token and refresh token
     C->>A: Remove a device ownership, with a re-authentication
     A->>DB: One transaction: revoke the ownership's sessions, mark the ownership revoked, clear its push token
@@ -53,7 +53,7 @@ sequenceDiagram
 `Device` holds:
 
 - `fingerprint`, unique across the table. The client sends it on every login (32 to 128 characters of letters, digits, and `._:-`), and the login upserts the device on it. A token refresh and a device refresh identify the device from the `deviceOwnershipId` claim of the access token.
-- `name`, optional. A device refresh writes `name` and `platform` on this shared row, so every owner of the device sees the change.
+- `name`, optional. A login writes `platform` on this shared row, and `name` when the request carries one. A device refresh writes `name` and `platform` as given. Every owner of the device sees the change.
 - `platform`: `ios`, `android`, or `web`.
 - `lastActiveAt`, stamped by a login, a device refresh, and a token refresh.
 
@@ -65,7 +65,7 @@ sequenceDiagram
 
 The device list answers the ownership: `isRevoked`, `revokedAt`, `revokedBy`, `notificationProvider`, `activeSessionCount`, `isCurrentDevice`, and the nested device's `name`, `platform`, and `lastActiveAt`. Only the fingerprint and `notificationToken` never reach a response.
 
-A login on a revoked ownership reactivates the same row. A login that creates an ownership or reactivates one counts as a new device and queues the `newDeviceLogin` notification. In the steps below, "new" means created or reactivated, and a reactivated ownership holds no live session to revoke.
+A login on a revoked ownership reactivates the same row. A login that creates an ownership or reactivates one counts as a new device and queues the `newDeviceLogin` notification. In the steps below, "new" means created or reactivated, and a reactivated ownership holds no unrevoked session to revoke.
 
 The push token belongs to the ownership, so two users of one device hold separate tokens:
 
@@ -75,14 +75,14 @@ The push token belongs to the ownership, so two users of one device hold separat
 
 ## One signed-in user per device
 
-Every login (password, passkey, social, and a verified MFA challenge) runs `UserAuthService.createTokenAndSessionInTx`. Inside its transaction the login:
+Every login (password, passkey, social, and a verified MFA challenge) runs in one transaction. The use case upserts the device (`DeviceService.upsertForLoginInTx`), then `UserAuthService.createTokenAndSessionInTx` writes the session. Inside that transaction the login:
 
 1. Upserts the device and the caller's ownership, and reads the ids of every other user's non-revoked ownership of the same device.
-2. Revokes the caller's earlier live sessions on that ownership, unless the ownership is new. The caller is not an affected user: these sessions get a purge row and no activity entry.
-3. Revokes every live session on the other ownerships and groups the revoked refs by user.
+2. Revokes the caller's earlier unrevoked sessions on that ownership, unless the ownership is new. The caller is not an affected user: these sessions get a purge row and no activity entry.
+3. Revokes every unrevoked session on the other ownerships and groups the revoked refs by user.
 4. Creates the new session.
 
-For each affected user, a user whose live sessions on the device the login revoked, the transaction adds:
+For each affected user, a user whose unrevoked sessions on the device the login revoked, the transaction adds:
 
 - one purge row with that user's exact session refs
 - one `userSessionRevokedByDeviceLogin` entry, with the affected user as `userId` and the logging-in user as `createdBy`
@@ -94,13 +94,13 @@ The outcome for an affected user:
 - No notification goes to them, and the logging-in user's own login entry is unchanged.
 - No push reaches them from the commit on, because a producer selects tokens only from ownerships that hold a live session. Their push token is cleared in the login transaction when the new login carries the same token, and by the stale-token cleanup otherwise.
 
-A previous owner whose ownership holds no live session is not affected: it gets no purge row and no entry.
+A previous owner whose ownership holds no unrevoked session is not affected: it gets no purge row and no entry.
 
 ## Removing an ownership
 
 A user removes one of their own ownerships after a re-authentication. An admin removes the ownership of a user the admin outranks and asks no re-authentication. One transaction opened by the use case does the writes:
 
-1. It revokes the live sessions of that ownership and adds the purge row.
+1. It revokes the unrevoked sessions of that ownership and adds the purge row.
 2. It marks the ownership revoked with the acting user as `revokedById`, and clears its push token and provider. The row stays for the audit trail, with `lastActiveAt` at its last real activity.
 3. It adds the activity entries. A self removal writes `userDeviceRemoved`. An admin removal of another user's device writes `adminDeviceRemoved` for the admin and `userDeviceRemovedByAdmin` for the owner, and an admin removal of the admin's own device writes the first only. Each carries the count of revoked sessions.
 

@@ -165,11 +165,12 @@ Build from the repository root:
 docker build -f ci/dockerfile -t ack-nestjs-boilerplate-api .
 ```
 
-`ci/dockerfile` has three stages:
+`ci/dockerfile` has four stages:
 
+- `base` starts from the Node 26.13.x+ alpine image and enables corepack, so pnpm comes from `packageManager`.
 - `builder` installs dependencies with `--frozen-lockfile`, runs `pnpm generate`, then `pnpm build`, whose closing `pnpm typecheck` is the only type check. It then runs `chmod -R a+rX dist prisma package.json`, so `apis` and `migrate`, which run as the host owner of `.env`, read every file whatever mode the checkout gave it.
 - `migrate` extends `builder` and runs `prisma db push --skip-generate` through `node`, with no data-loss flag. Build it with `--target migrate`.
-- `main` starts from the Node 26.13.x+ alpine base, sets `NODE_ENV=production`, installs production dependencies only, copies `dist/` and `package.json`, creates the user `ec2-user`, and starts as it.
+- `main` starts from `base`, sets `NODE_ENV=production`, installs production dependencies only, copies `dist/` and `package.json`, creates the user `ec2-user`, and starts as it.
 
 Facts about the image:
 

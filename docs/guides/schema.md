@@ -37,6 +37,7 @@ This guide shows how to write the request and response schemas of a route and bi
     import { UserUsernameRegex } from '@modules/user/constants/user.constant';
     import { z } from 'zod';
 
+    /** @public */
     export const UserClaimUsernameRequestSchema = z.strictObject({
         username: z
             .string()
@@ -52,6 +53,7 @@ This guide shows how to write the request and response schemas of a route and bi
             .transform(value => value as Lowercase<string>),
     });
 
+    /** @public */
     export type UserClaimUsernameRequestDto = z.infer<
         typeof UserClaimUsernameRequestSchema
     >;

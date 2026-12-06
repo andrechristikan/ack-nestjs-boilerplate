@@ -158,7 +158,7 @@ Every use of `node:crypto` goes through the `Helper*` services in `src/common/he
 - Verification tokens, reset tokens, session `jti` digests, challenge tokens, and API key hashes are stored as SHA-256 digests, and a digest is compared with `timingSafeEqual`.
 - Every generated token, code, and secret draws from `randomBytes` or `randomInt` of `node:crypto`.
 - A value that must be read back is encrypted with AES-256-GCM, described below. A value that is only compared is stored as its digest.
-- `MFA_TOTP_ENCRYPTION_SECRET` seals the authenticator (TOTP) secrets. `APP_ENCRYPTION_SECRET` seals everything else that is encrypted: pagination cursors, notification payloads (the recipient email address, mobile number, and device tokens), the push token of an MFA challenge, and the email address of an admin import row.
+- `MFA_TOTP_ENCRYPTION_SECRET` seals the authenticator (TOTP) secrets. `APP_ENCRYPTION_SECRET` seals everything else that is encrypted: pagination cursors, notification payloads (the recipient email address, mobile number, and device tokens), the push token of an MFA challenge, the social provider token, and the email address of an admin import row.
 - An encrypted value gets its own key. `HelperEncryptionService.aes256Encrypt` derives a 32-byte key with HKDF-SHA-256 from the root secret, a random 16-byte salt, and a purpose string. It uses a random 12-byte IV and a 16-byte authentication tag, and it binds a context string as authenticated data.
 - The purpose names one use, such as `PaginationCursor`. The context is the owning id, or a fixed string where the value has no owner: a cursor token has none.
 - A root secret is 48 random bytes written as 64 base64url characters. `pnpm generate:secret:encryption` creates both.

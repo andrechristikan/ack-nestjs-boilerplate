@@ -130,7 +130,7 @@ Every schema follows these conventions.
 ### Workspace member
 
 - Audiences: a platform admin lists any workspace's members, and a member of the active workspace lists its members.
-- Response: `WorkspaceMemberResponseSchema`: `workspaceId`, `userId`, `user` (`UserMemberResponseSchema`: the reference shape plus `email`), `role`, and `joinedAt`. The member list answers `email` whole to a workspace `owner` or `admin` and censored to a workspace `member`, the caller's own row included. The admin member list answers it whole.
+- Response: `WorkspaceMemberResponseSchema`: `workspaceId`, `userId`, `user` (`UserMemberResponseSchema`: the reference shape plus `email`), `role`, `joinedAt`, and the audit fields without the delete pair. The member list answers `email` whole to a workspace `owner` or `admin` and censored to a workspace `member`, the caller's own row included. The admin member list answers it whole.
 - Request: a workspace `admin` changes a role with `WorkspaceMemberUpdateRoleRequestSchema`: `role` is `admin` or `member`, never `owner`.
 - Attribute:
     - The target is not the caller and not the workspace `owner`.
@@ -143,7 +143,7 @@ Every schema follows these conventions.
     - A workspace `admin` lists, creates, sends again, and revokes invites.
     - The holder of an invite token previews and claims it.
 - Response:
-    - A workspace `admin` receives `WorkspaceInviteResponseSchema`: `workspaceId`, `email` (whole), `workspaceRole`, `projectId`, `projectRole`, `reference`, `expiredAt`, `status`, `invitedByUserId`, `acceptedAt`, `acceptedByUserId`, and the audit fields. It has no token.
+    - A workspace `admin` receives `WorkspaceInviteResponseSchema`: `workspaceId`, `email` (whole), `workspaceRole`, `projectId`, `projectRole`, `reference`, `expiredAt`, `status`, `invitedByUserId`, `acceptedAt`, `acceptedByUserId`, and the audit fields without the delete pair. It has no token.
     - The holder of a token receives `WorkspaceInvitePreviewResponseSchema`: `workspaceName`, `inviterName`, `workspaceRole`, and `expiredAt`.
 - Request:
     - A workspace `admin` creates with `WorkspaceInviteCreateRequestSchema`: `email`, `workspaceRole` (`admin` or `member`), and optional `projectId`, `projectRole`, and `expiryDuration`.
@@ -182,7 +182,7 @@ Every schema follows these conventions.
 ### Project member
 
 - Audiences: a project member of any role lists, and a project `admin` assigns, changes, and removes.
-- Response: `ProjectMemberResponseSchema`: `projectId`, `userId`, `user` (`UserMemberResponseSchema`: the reference shape plus `email`), `role`, and `joinedAt`. The list answers `email` whole to a project `admin` and to a workspace `owner` or `admin` with any project role or none, and censored to a project `member` or `viewer` who is a workspace `member`. The assign answers it whole.
+- Response: `ProjectMemberResponseSchema`: `projectId`, `userId`, `user` (`UserMemberResponseSchema`: the reference shape plus `email`), `role`, `joinedAt`, and the audit fields without the delete pair. The list answers `email` whole to a project `admin` and to a workspace `owner` or `admin` with any project role or none, and censored to a project `member` or `viewer` who is a workspace `member`. The assign answers it whole.
 - Request: a project `admin` assigns with `ProjectMemberAssignRequestSchema` (`userId`, `role`) and changes a role with `ProjectMemberUpdateRoleRequestSchema` (`role`).
 - Attribute: a project `admin` who is not a workspace `owner` or `admin` cannot assign, change, or remove a project `admin`.
 

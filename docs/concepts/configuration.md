@@ -109,7 +109,7 @@ export default registerAs('database', (): IConfigDatabase => {
 
 ## Reading config
 
-- `process.env` is read in `src/configs/`, `src/bootstrap.ts`, and `src/instrument.ts` only. Every other file injects `ConfigService`.
+- Only `src/configs/` reads `process.env`. `src/instrument.ts` loads `.env` into it, and `src/bootstrap.ts` writes `NODE_ENV` and `TZ`. Every other file injects `ConfigService`.
 - A class reads each key once, in its constructor, into a `private readonly` field named from the key path. This excerpt is from `src/modules/feature-flag/caches/feature-flag.cache.ts`:
 
 ```typescript

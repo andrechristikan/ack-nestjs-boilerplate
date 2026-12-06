@@ -48,7 +48,7 @@ Write the decorators from the bottom of the stack up. Nest runs the decorator ne
 9. Add `@TermPolicyAcceptanceProtected()` above every guard, on every signed-in route a user must be able to use only after accepting the legal documents. Four routes leave it off: the accept route, the pending list, refresh, and logout ([Acceptance at sign-up and per request][ref-doc-concept-term-policy]).
 10. Add `@RequestEnvProtected(...envs)` where the route is limited to some environments. It reads no store entry, so its place only decides which rejection a caller sees first.
 11. Write the documentation and response decorators at the top (`@Doc`, then `@Response`, `@ResponsePagination`, or `@ResponseFile`), and `@HttpCode` and the HTTP method at the bottom.
-12. Read the guards' results in the handler with the param decorators: `@UserContext()`, `@AuthJwtAccessContext()`, `@ApiKeyContext()`, `@WorkspaceContext()`, `@ProjectContext()`, and `@RequestContext()`. Pass each context to the use case and never read it again below.
+12. Read the guards' results in the handler with the param decorators: `@UserContext()`, `@AuthJwtAccessContext()`, `@AuthJwtRefreshContext()`, `@AuthSocialContext()`, `@ApiKeyContext()`, `@WorkspaceContext()`, `@ProjectContext()`, and `@RequestContext()`. Pass each context to the use case and never read it again below.
 
 An admin route stacks the gates like this (`src/modules/session/controllers/session.admin.controller.ts`):
 

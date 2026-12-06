@@ -71,7 +71,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | --- | --- | --- |
 | `pnpm test` | `TZ=UTC vitest run --project unit` | The unit specs under `test/unit/`, with no Docker. `pnpm test <path-filter>` runs a subset |
 | `pnpm test:cov` | `TZ=UTC vitest run --project unit --coverage` | The unit specs with the 100% coverage thresholds |
-| `pnpm test:related` | `vitest related --run --project unit --passWithNoTests` | The specs related to the changed files, which `lint-staged` runs |
+| `pnpm test:related` | `TZ=UTC NODE_ENV=test vitest related --run --project unit --passWithNoTests` | The specs related to the changed files, which `lint-staged` runs |
 
 ## Database and seeds
 
