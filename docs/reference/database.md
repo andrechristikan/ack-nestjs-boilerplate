@@ -226,7 +226,7 @@ The seed writes these keys for `APP_ENV=local` only. The data file holds the bar
 
 | Name | `alpha2Code` | `alpha3Code` | `phoneCode` | Continent | Timezone |
 | --- | --- | --- | --- | --- | --- |
-| `Indonesia` | `ID` | `IDN` | `62` | `Asia` | `Asia/Jakarta` |
+| `Indonesia` | `ID` | `IDN` | `+62` | `Asia` | `Asia/Jakarta` |
 
 ### featureFlag
 

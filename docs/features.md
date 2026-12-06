@@ -170,7 +170,7 @@ Hello:
 Country data:
 
 - A seeded country table serves one public route behind the default API key. It returns countries by cursor, ordered by creation time, name, or alpha-2 code, each with its id, name, alpha-2 and alpha-3 codes, continent, timezone, and phone codes.
-- Sign-up, social sign-in, profile, and mobile number flows check that the country id the client sends names a stored country. A mobile number's phone code belongs to the list of the country the request names.
+- Sign-up, social sign-in, profile, and mobile number flows check that the country id the client sends names a stored country. A mobile number's phone code belongs to the list of the country the request names, and every phone code is stored in E.164 form with its leading plus (`+62`).
 - A user import reads the `user.default.country` alpha-2 code, resolves it to a country id, and stores that country on every imported user.
 - Needed when a client offers a country or phone code picker, or a flow stores a user's country.
 - Pages: [Architecture: modules and their domains][ref-doc-architecture-modules].
