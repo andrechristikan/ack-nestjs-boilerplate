@@ -38,11 +38,6 @@ export interface IDeviceOwnershipWithSession extends IDeviceOwnership {
     sessions: IDeviceOwnershipSessionRef[];
 }
 
-export interface IDeviceOwnershipDetail extends IDeviceOwnership {
-    activeSessionCount: number;
-    isCurrentDevice: boolean;
-}
-
 export interface IDeviceRefresh {
     name: string | null;
     platform: EnumDevicePlatform;

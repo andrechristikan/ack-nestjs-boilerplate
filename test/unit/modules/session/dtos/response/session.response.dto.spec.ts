@@ -1,16 +1,12 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
+import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { SessionResponseSchema } from '@modules/session/dtos/response/session.response.dto';
 
 describe('SessionResponseSchema', () => {
     const photo = {
-        bucket: 'BUCKET',
         key: '/uploads/photo.jpg',
-        cdnUrl: 'https://cdn.example.com/uploads/photo.jpg',
-        completedUrl: 'https://cdn.example.com/uploads/photo.jpg',
-        mime: 'image/jpeg',
-        extension: 'jpg',
-        access: EnumAwsS3Accessibility.public,
-        size: 1024,
+        visibility: EnumStorageVisibility.public,
+        contentType: 'image/jpeg',
+        url: 'https://cdn.example.com/uploads/photo.jpg',
     };
     const userRef = {
         id: 'user-1',
@@ -22,7 +18,7 @@ describe('SessionResponseSchema', () => {
         deletedBy: null,
         name: 'Ada Lovelace',
         username: 'ada',
-        photo,
+        photo: null,
     };
     const userAgent = {
         ua: 'Mozilla/5.0',
@@ -63,6 +59,28 @@ describe('SessionResponseSchema', () => {
         revokedBy: null,
     };
 
+    it('includes the photo from the user documentation example', () => {
+        expect(SessionResponseSchema.shape.user.meta()?.example).toHaveProperty(
+            'photo'
+        );
+    });
+    it('includes the photo from the revokedBy documentation example', () => {
+        expect(
+            SessionResponseSchema.shape.revokedBy.meta()?.example
+        ).toHaveProperty('photo');
+    });
+    it('preserves photos from both embedded users', () => {
+        const result = SessionResponseSchema.parse({
+            ...session,
+            user: { ...userRef, photo },
+            revokedBy: { ...userRef, photo },
+        });
+        expect(result).toEqual({
+            ...session,
+            user: { ...userRef, photo },
+            revokedBy: { ...userRef, photo },
+        });
+    });
     it('parses a session into exactly the declared fields', () => {
         const result = SessionResponseSchema.parse(session);
 

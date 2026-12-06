@@ -242,7 +242,7 @@ this.notificationEmailDeliveryService.assertSettled(
 [ref-doc-concept-device]: device.md
 [ref-doc-concept-term-policy]: term-policy.md
 [ref-doc-concept-term-policy-publish]: term-policy.md#publishing-and-the-email-fan-out
-[ref-doc-concept-dependencies]: dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-dependencies]: dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-concept-security]: security.md
 [ref-doc-concept-security-cryptography]: security.md#cryptography-used
 [ref-doc-concept-workspace-delivery]: workspace.md#invites

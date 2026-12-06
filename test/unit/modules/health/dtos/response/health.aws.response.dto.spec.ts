@@ -5,14 +5,10 @@ describe('HealthAwsResponseSchema', () => {
     const payload = {
         status: EnumHealthStatus.ok,
         info: {
-            s3PublicBucket: { status: 'up' },
-            s3PrivateBucket: { status: 'up' },
             ses: { status: 'up' },
         },
         error: {},
         details: {
-            s3PublicBucket: { status: 'up' },
-            s3PrivateBucket: { status: 'up' },
             ses: { status: 'up' },
         },
     };

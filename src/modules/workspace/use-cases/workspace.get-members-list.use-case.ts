@@ -1,3 +1,5 @@
+import type { WorkspaceMemberResponseDto } from '@modules/workspace/dtos/response/workspace.member.response.dto';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { PaginationStoreKey } from '@common/pagination/constants/pagination.constant';
 import { PaginationFilterUtil } from '@common/pagination/utils/pagination.filter.util';
 import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.util';
@@ -10,10 +12,7 @@ import {
     WorkspaceMemberUserListCursorScope,
 } from '@modules/workspace/constants/workspace.list.constant';
 import type { WorkspaceMemberListRequestDto } from '@modules/workspace/dtos/request/workspace.member-list.request.dto';
-import type {
-    IWorkspaceContext,
-    IWorkspaceMember,
-} from '@modules/workspace/interfaces/workspace.interface';
+import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -23,9 +22,10 @@ import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 @Injectable()
 export class WorkspaceGetMembersListUseCase implements IAppUseCase<
     [IWorkspaceContext, WorkspaceMemberListRequestDto],
-    IResponsePaginationReturn<IWorkspaceMember>
+    IResponsePaginationReturn<WorkspaceMemberResponseDto>
 > {
     constructor(
+        private readonly objectStorageService: ObjectStorageService,
         private readonly workspaceMemberService: WorkspaceMemberService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
         private readonly paginationFilterUtil: PaginationFilterUtil,
@@ -36,7 +36,7 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
     async execute(
         workspaceContext: IWorkspaceContext,
         query: WorkspaceMemberListRequestDto
-    ): Promise<IResponsePaginationReturn<IWorkspaceMember>> {
+    ): Promise<IResponsePaginationReturn<WorkspaceMemberResponseDto>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: WorkspaceMemberUserListCursorScope,
             orderBy: WorkspaceMemberOrderBy,
@@ -66,13 +66,14 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
             workspaceContext.workspaceMember
         );
 
-        return {
-            data: managesMembers
-                ? data
-                : data.map(member =>
-                      this.workspaceUtil.toCensoredMember(member)
-                  ),
-            ...others,
-        };
+        const members = data.map(member => {
+            const censored = this.workspaceUtil.toCensoredMember(member);
+            const exposed = managesMembers ? member : censored;
+            const photo = this.objectStorageService.toAssetResponse(
+                exposed.user.photo
+            );
+            return { ...exposed, user: { ...exposed.user, photo } };
+        });
+        return { data: members, ...others };
     }
 }

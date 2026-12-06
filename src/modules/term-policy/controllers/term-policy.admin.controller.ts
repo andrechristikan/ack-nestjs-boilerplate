@@ -1,8 +1,10 @@
+import { StorageSignedDownloadResponseSchema } from '@common/storage/dtos/response/storage.signed-download.response.dto';
+import type { IStorageSignedDownload } from '@common/storage/interfaces/storage.interface';
 import type { TermPolicyAdminListRequestDto } from '@modules/term-policy/dtos/request/term-policy.admin-list.request.dto';
 import { TermPolicyAdminListRequestSchema } from '@modules/term-policy/dtos/request/term-policy.admin-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { AwsS3PresignResponseSchema } from '@common/aws/dtos/response/aws.s3-presign.response.dto';
-import type { IAwsS3Presign } from '@common/aws/interfaces/aws.interface';
+import { StorageSignedUploadResponseSchema } from '@common/storage/dtos/response/storage.signed-upload.response.dto';
+import type { IStorageSignedUpload } from '@common/storage/interfaces/storage.interface';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     RequestContext,
@@ -67,7 +69,7 @@ import {
     EnumPolicySubject,
     EnumRoleType,
 } from '@generated/prisma-client/client';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import type { TermPolicyResponseDto } from '@modules/term-policy/dtos/response/term-policy.response.dto';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 
@@ -112,7 +114,7 @@ export class TermPolicyAdminController {
     async list(
         @Query({ schema: TermPolicyAdminListRequestSchema })
         query: TermPolicyAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<TermPolicy>> {
+    ): Promise<IResponsePaginationReturn<TermPolicyResponseDto>> {
         return this.termPolicyGetListByAdminUseCase.execute(query);
     }
 
@@ -135,7 +137,7 @@ export class TermPolicyAdminController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @Body({ schema: TermPolicyCreateRequestSchema })
         body: TermPolicyCreateRequestDto
-    ): Promise<IResponseReturn<TermPolicy>> {
+    ): Promise<IResponseReturn<TermPolicyResponseDto>> {
         return this.termPolicyCreateByAdminUseCase.execute(
             requestContext,
             apiKeyContext,
@@ -165,7 +167,7 @@ export class TermPolicyAdminController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @Param('termPolicyId', { schema: DatabaseMongoIdSchema })
         termPolicyId: string
-    ): Promise<IResponseReturn<TermPolicy>> {
+    ): Promise<IResponseReturn<TermPolicyResponseDto>> {
         return this.termPolicyDeleteByAdminUseCase.execute(
             requestContext,
             apiKeyContext,
@@ -176,7 +178,7 @@ export class TermPolicyAdminController {
 
     @Doc({ summary: 'generate presign url for term or policy content upload' })
     @Response('termPolicy.generateContentPresign', {
-        schema: AwsS3PresignResponseSchema,
+        schema: StorageSignedUploadResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -197,7 +199,7 @@ export class TermPolicyAdminController {
     async generate(
         @Body({ schema: TermPolicyContentPresignRequestSchema })
         body: TermPolicyContentPresignRequestDto
-    ): Promise<IResponseReturn<IAwsS3Presign>> {
+    ): Promise<IResponseReturn<IStorageSignedUpload>> {
         return this.termPolicyGenerateContentPresignByAdminUseCase.execute(
             body
         );
@@ -299,7 +301,7 @@ export class TermPolicyAdminController {
 
     @Doc({ summary: 'get content of a term or policy by id and language' })
     @Response('termPolicy.getContent', {
-        schema: AwsS3PresignResponseSchema,
+        schema: StorageSignedDownloadResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -317,7 +319,7 @@ export class TermPolicyAdminController {
         termPolicyId: string,
         @Param('language', { schema: MessageLanguageSchema })
         language: EnumMessageLanguage
-    ): Promise<IResponseReturn<IAwsS3Presign>> {
+    ): Promise<IResponseReturn<IStorageSignedDownload>> {
         return this.termPolicyGetContentByAdminUseCase.execute(
             termPolicyId,
             language

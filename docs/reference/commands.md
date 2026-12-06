@@ -88,12 +88,13 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | `pnpm migration:remove` | The same seeds with `--type remove`, in the order `workspace`, `user`, `apiKey`, `featureFlag`, `country`, `policy`, `role`, `termPolicy`, `commonPassword` | Removes seeded data. The `user` removal deletes every user and the rows that depend on users: sessions, activity logs, notifications, workspace members, and MFA rows |
 | `pnpm migration:fresh` | `prisma db push --force-reset && pnpm run migration:seed` | Drops all data, pushes the schema, and seeds. `migration:seed` runs `dist/migration.js`, which only `pnpm migration:build` creates, so run the build first |
 
+The storage signing-key generator is `pnpm generate:secret:storage`; append `--direct-insert` to write the generated key into `.env`. The `all` generator includes storage and MongoDB secrets.
+
 ## Seed commands
 
 - `pnpm migration <command> --type seed` runs one seed, and `--type remove` removes what it wrote.
-- The commands: `apiKey`, `awsS3Config`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, `workspace`.
-- `awsS3Config` and `templateEmailNotification` sit outside `pnpm migration:seed`.
-    - `awsS3Config` applies block public access, disabled ACLs, the bucket policy, CORS, and the lifecycle rule to the public and private buckets. It always runs, on an S3 setup key pair passed to the one-off seed container, and `--type remove` does nothing for it: [Setup keys for the seeds][ref-doc-production-setup-keys].
+- The commands: `apiKey`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, `workspace`.
+- `templateEmailNotification` sits outside `pnpm migration:seed`.
     - `templateEmailNotification` upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none. It runs on an SES setup key pair passed to the one-off seed container.
 - The `apiKey` seed writes keys for `APP_ENV=local` only.
 - A seed that throws exits with code 1 after one `FATAL [Bootstrap]` line.
@@ -140,7 +141,6 @@ Both run on the host Vault runs on, and neither defaults the environment: [Vault
 [ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-reference-configuration]: configuration.md#compose-variables
 [ref-doc-production]: ../production.md
-[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-guide-vault]: ../guides/vault.md
 [ref-doc-guide-docker]: ../guides/docker.md
 [ref-doc-concept-vault]: ../concepts/vault.md

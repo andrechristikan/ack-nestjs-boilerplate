@@ -1,25 +1,24 @@
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import type { UserPhoto } from '@generated/prisma-client/client';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
-import type { IFile } from '@common/file/interfaces/file.interface';
+import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
+import type { UserPhoto } from '@generated/prisma-client/client';
+import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserPhotoSizeExceededException } from '@modules/user/exceptions/user.photo-size-exceeded.exception';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
 import { UserUploadPhotoProfileUseCase } from '@modules/user/use-cases/user.upload-photo-profile.use-case';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import {
-    buildUser,
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
+import type { MockProxy } from 'vitest-mock-extended';
+import { mock } from 'vitest-mock-extended';
 
 describe('UserUploadPhotoProfileUseCase', () => {
     const userProfileService: MockProxy<UserProfileService> =
@@ -28,30 +27,19 @@ describe('UserUploadPhotoProfileUseCase', () => {
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const tx = {} as IDatabaseTransactionClient;
-    const file = {
-        originalname: 'photo.png',
-        size: 2048,
-        buffer: Buffer.from('binary-data'),
-    } as IFile;
-    const photo: IAwsS3 = {
-        bucket: 'bucket',
+    const photo: IStoredAsset = {
         key: 'photo-profile/user-sable/random.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/random.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: EnumAwsS3Accessibility.public,
         size: 2048,
+        visibility: EnumStorageVisibility.public,
+        contentType: 'image/png',
+        etag: null,
     };
     const previousPhoto: UserPhoto = {
-        bucket: 'bucket',
         key: 'photo-profile/user-sable/previous.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/previous.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: EnumAwsS3Accessibility.public,
+        visibility: EnumStorageVisibility.public,
+        contentType: 'image/png',
         size: 1024,
+        etag: null,
     };
 
     const userContext = buildUserContext({
@@ -89,13 +77,13 @@ describe('UserUploadPhotoProfileUseCase', () => {
                     apiKeyContext,
                     authContext,
                     userContext,
-                    file
+                    photo
                 )
             ).resolves.toEqual({});
 
             expect(
                 userProfileService.prepareUploadPhotoProfile
-            ).toHaveBeenCalledWith(authContext, file);
+            ).toHaveBeenCalledWith(authContext, photo);
             expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 userProfileService.replacePhotoProfileInTx
@@ -123,7 +111,7 @@ describe('UserUploadPhotoProfileUseCase', () => {
                     apiKeyContext,
                     authContext,
                     userContext,
-                    file
+                    photo
                 )
             ).rejects.toMatchObject({
                 module: 'user',
@@ -146,7 +134,7 @@ describe('UserUploadPhotoProfileUseCase', () => {
                     apiKeyContext,
                     authContext,
                     userContext,
-                    file
+                    photo
                 )
             ).rejects.toBe(error);
         });
@@ -165,7 +153,7 @@ describe('UserUploadPhotoProfileUseCase', () => {
                     apiKeyContext,
                     authContext,
                     userContext,
-                    file
+                    photo
                 )
             ).rejects.toMatchObject({
                 statusCode: EnumAppStatusCodeError.unknown,

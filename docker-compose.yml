@@ -11,6 +11,7 @@ services:
         ports:
             - ${DOCKER_APIS_PORT:-3000}:3000
         volumes:
+            - ./.storage:/app/.storage
             - type: bind
               source: ./src
               target: /app/src

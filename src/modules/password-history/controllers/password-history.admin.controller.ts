@@ -8,7 +8,7 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import { ApiKeyProtected } from '@modules/api-key/decorators/api-key.decorator';
 import { AuthJwtAccessProtected } from '@modules/auth/decorators/auth.jwt.decorator';
 import { PasswordHistoryResponseSchema } from '@modules/password-history/dtos/response/password-history.response.dto';
-import type { IPasswordHistoryList } from '@modules/password-history/interfaces/password-history.interface';
+import type { PasswordHistoryResponseDto } from '@modules/password-history/dtos/response/password-history.response.dto';
 import { PasswordHistoryGetListOffsetByAdminUseCase } from '@modules/password-history/use-cases/password-history.get-list-offset-by-admin.use-case';
 import { PolicyProtected } from '@modules/policy/decorators/policy.decorator';
 import { RoleProtected } from '@modules/role/decorators/role.decorator';
@@ -62,7 +62,7 @@ export class PasswordHistoryAdminController {
         userId: string,
         @Query({ schema: PasswordHistoryAdminListRequestSchema })
         query: PasswordHistoryAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<IPasswordHistoryList>> {
+    ): Promise<IResponsePaginationReturn<PasswordHistoryResponseDto>> {
         return this.passwordHistoryGetListOffsetByAdminUseCase.execute(
             userId,
             query

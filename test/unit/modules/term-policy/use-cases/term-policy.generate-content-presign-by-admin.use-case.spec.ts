@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import type { IAwsS3Presign } from '@common/aws/interfaces/aws.interface';
+import type { IStorageSignedUpload } from '@common/storage/interfaces/storage.interface';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
@@ -13,12 +13,12 @@ describe('TermPolicyGenerateContentPresignByAdminUseCase', () => {
     const termPolicyContentService: MockProxy<TermPolicyContentService> =
         mock<TermPolicyContentService>();
 
-    const presign: IAwsS3Presign = {
-        key: 'term-policies/privacy/v1/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        presignUrl: 'https://s3.example.com/presign',
-        expiredInSeconds: 900,
+    const presign: IStorageSignedUpload = {
+        key: 'term-policies/privacy/v1/en/asset.hbs',
+        url: 'https://s3.example.com/presign',
+        method: 'PUT',
+        headers: {},
+        expiresAt: new Date('2026-01-01T00:15:00.000Z'),
     };
 
     let useCase: TermPolicyGenerateContentPresignByAdminUseCase;

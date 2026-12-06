@@ -87,7 +87,7 @@ This guide shows how to change the look or the subject of a transactional email 
 <!-- REFERENCES -->
 
 [ref-doc-concept-notification-email]: ../concepts/notification.md#email-channel
-[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-reference-notification-templates]: ../reference/notification.md#email-templates
 [ref-doc-reference-configuration-integrations]: ../reference/configuration.md#integration-triggers
 [ref-doc-guide-notification]: notification.md

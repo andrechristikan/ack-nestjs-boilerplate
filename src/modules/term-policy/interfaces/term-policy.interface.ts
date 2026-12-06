@@ -5,7 +5,7 @@ import type {
     EnumTermPolicyQueue,
 } from '@modules/term-policy/enums/term-policy.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
+import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import type {
@@ -31,7 +31,7 @@ export interface ITermPolicyContentUpload {
     key: string;
 }
 
-export interface ITermPolicyContent extends Omit<IAwsS3, 'data'> {
+export interface ITermPolicyContent extends IStoredAsset {
     language: EnumMessageLanguage;
 }
 

@@ -1,14 +1,5 @@
-import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable } from '@nestjs/common';
-import { Queue } from 'bullmq';
-import { ConfigService } from '@nestjs/config';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { QueueBase } from '@common/queue/bases/queue.base';
-import {
-    EnumUserEncryptionPurpose,
-    EnumUserProcess,
-    EnumUserQueue,
-} from '@modules/user/enums/user.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type {
     EnumUserSocialProvider,
@@ -16,6 +7,11 @@ import type {
     UserPhoto,
 } from '@generated/prisma-client/client';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
+import {
+    EnumUserEncryptionPurpose,
+    EnumUserProcess,
+    EnumUserQueue,
+} from '@modules/user/enums/user.enum';
 import type {
     IUserDeletePhotoEffect,
     IUserDeleteSelfEffect,
@@ -24,6 +20,10 @@ import type {
     IUserImportByAdminEffect,
     IUserRevokeSocialTokenEffect,
 } from '@modules/user/interfaces/user.interface';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Queue } from 'bullmq';
 
 @Injectable()
 export class UserQueue extends QueueBase {
@@ -49,7 +49,7 @@ export class UserQueue extends QueueBase {
         return {
             queue: EnumUserQueue.user,
             name: EnumUserProcess.deletePhoto,
-            data: { userId, key: photo.key, access: photo.access },
+            data: { userId, key: photo.key, visibility: photo.visibility },
             priority: EnumQueuePriority.low,
             idempotencyKey: null,
         };

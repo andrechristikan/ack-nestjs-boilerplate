@@ -1,3 +1,4 @@
+import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import { ActivityLogResponseSchema } from '@modules/activity-log/dtos/response/activity-log.response.dto';
 
@@ -37,6 +38,19 @@ describe('ActivityLogResponseSchema', () => {
         metadata: null,
     };
 
+    it('preserves a resolved embedded user photo and strips storage metadata', () => {
+        const photo = {
+            key: 'users/photo.png',
+            contentType: 'image/png',
+            visibility: EnumStorageVisibility.public,
+            url: 'https://cdn.example.com/users/photo.png',
+        };
+        const result = ActivityLogResponseSchema.parse({
+            ...row,
+            user: { ...row.user, photo: { ...photo, size: 64, etag: null } },
+        });
+        expect(result).toEqual({ ...row, user: { ...row.user, photo } });
+    });
     it('parses a row into exactly the declared fields', () => {
         const result = ActivityLogResponseSchema.parse(row);
 

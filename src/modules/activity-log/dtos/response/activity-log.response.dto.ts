@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
 import { RequestGeoLocationResponseSchema } from '@common/request/dtos/response/request.geo-location.response.dto';
 import { RequestUserAgentResponseSchema } from '@common/request/dtos/response/request.user-agent.response.dto';
@@ -43,16 +42,7 @@ export const ActivityLogResponseSchema = DatabaseResponseSchema.omit({
             deletedBy: faker.database.mongodbObjectId(),
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
-            photo: {
-                bucket: faker.string.alpha({ length: 10, casing: 'upper' }),
-                key: faker.system.filePath(),
-                cdnUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                completedUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                mime: 'image/jpeg',
-                extension: 'jpg',
-                access: EnumAwsS3Accessibility.public,
-                size: 1024,
-            },
+            photo: null,
         },
     }),
     action: z.enum(EnumActivityLogAction).meta({

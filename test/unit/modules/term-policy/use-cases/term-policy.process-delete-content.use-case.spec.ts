@@ -13,7 +13,7 @@ describe('TermPolicyProcessDeleteContentUseCase', () => {
         mock<TermPolicyService>();
 
     const payload: ITermPolicyDeleteContentPayload = {
-        keys: ['term-policies/privacy/1/en-a.hbs'],
+        keys: ['term-policies/privacy/1/en/a.hbs'],
     };
 
     let useCase: TermPolicyProcessDeleteContentUseCase;
@@ -37,11 +37,11 @@ describe('TermPolicyProcessDeleteContentUseCase', () => {
             const result = await useCase.execute(payload);
 
             expect(termPolicyService.deleteContentKeys).toHaveBeenCalledWith([
-                'term-policies/privacy/1/en-a.hbs',
+                'term-policies/privacy/1/en/a.hbs',
             ]);
             expect(result).toEqual({
                 message: 'termPolicy.queue.deleteContent',
-                keys: ['term-policies/privacy/1/en-a.hbs'],
+                keys: ['term-policies/privacy/1/en/a.hbs'],
             });
         });
 

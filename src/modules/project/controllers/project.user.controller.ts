@@ -1,3 +1,4 @@
+import type { ProjectMemberResponseDto } from '@modules/project/dtos/response/project.member.response.dto';
 import type { ProjectMemberListRequestDto } from '@modules/project/dtos/request/project.member-list.request.dto';
 import { ProjectMemberListRequestSchema } from '@modules/project/dtos/request/project.member-list.request.dto';
 import type { ProjectUserListRequestDto } from '@modules/project/dtos/request/project.user-list.request.dto';
@@ -44,10 +45,7 @@ import { ProjectUpdateRequestSchema } from '@modules/project/dtos/request/projec
 import type { ProjectUpdateRequestDto } from '@modules/project/dtos/request/project.update.request.dto';
 import { ProjectMemberResponseSchema } from '@modules/project/dtos/response/project.member.response.dto';
 import { ProjectResponseSchema } from '@modules/project/dtos/response/project.response.dto';
-import type {
-    IProjectContext,
-    IProjectMember,
-} from '@modules/project/interfaces/project.interface';
+import type { IProjectContext } from '@modules/project/interfaces/project.interface';
 import {
     ProjectContext,
     ProjectProtected,
@@ -303,7 +301,7 @@ export class ProjectUserController {
         @ProjectContext() projectContext: IProjectContext,
         @Query({ schema: ProjectMemberListRequestSchema })
         query: ProjectMemberListRequestDto
-    ): Promise<IResponsePaginationReturn<IProjectMember>> {
+    ): Promise<IResponsePaginationReturn<ProjectMemberResponseDto>> {
         return this.projectGetMembersListUseCase.execute(
             workspaceContext,
             projectContext,
@@ -333,7 +331,7 @@ export class ProjectUserController {
         @ProjectContext() projectContext: IProjectContext,
         @Body({ schema: ProjectMemberAssignRequestSchema })
         body: ProjectMemberAssignRequestDto
-    ): Promise<IResponseReturn<IProjectMember>> {
+    ): Promise<IResponseReturn<ProjectMemberResponseDto>> {
         return this.projectAssignMemberUseCase.execute(
             requestContext,
             apiKeyContext,

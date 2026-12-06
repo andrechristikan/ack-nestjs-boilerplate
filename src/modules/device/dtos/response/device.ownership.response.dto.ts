@@ -1,7 +1,7 @@
+import { StorageAssetExample } from '@common/storage/constants/storage.constant';
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import {
     EnumDeviceNotificationProvider,
     EnumDevicePlatform,
@@ -66,16 +66,7 @@ export const DeviceOwnershipResponseSchema = DatabaseResponseSchema.omit({
             deletedBy: faker.database.mongodbObjectId(),
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
-            photo: {
-                bucket: faker.string.alpha({ length: 10, casing: 'upper' }),
-                key: faker.system.filePath(),
-                cdnUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                completedUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                mime: 'image/jpeg',
-                extension: 'jpg',
-                access: EnumAwsS3Accessibility.public,
-                size: 1024,
-            },
+            photo: StorageAssetExample,
         },
     }),
     activeSessionCount: z.number().meta({

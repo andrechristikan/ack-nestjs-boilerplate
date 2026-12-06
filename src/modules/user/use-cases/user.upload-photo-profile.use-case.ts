@@ -1,15 +1,15 @@
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import type { IFile } from '@common/file/interfaces/file.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
+import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
+import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
+import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 import type { IUserContext } from '@modules/user/interfaces/user.interface';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
 import { Injectable } from '@nestjs/common';
-import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
-import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
-import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 
 @Injectable()
 export class UserUploadPhotoProfileUseCase implements IAppUseCase<
@@ -18,7 +18,7 @@ export class UserUploadPhotoProfileUseCase implements IAppUseCase<
         IApiKeyContext,
         IAuthJwtAccessContext,
         IUserContext,
-        IFile,
+        IStoredAsset,
     ],
     IResponseReturn<void>
 > {
@@ -32,7 +32,7 @@ export class UserUploadPhotoProfileUseCase implements IAppUseCase<
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         { user }: IUserContext,
-        file: IFile
+        file: IStoredAsset
     ): Promise<IResponseReturn<void>> {
         const photo = await this.userProfileService.prepareUploadPhotoProfile(
             authContext,

@@ -1,3 +1,4 @@
+import { HealthCheckStorageUseCase } from '@modules/health/use-cases/health.check-storage.use-case';
 import { HealthModule } from '@modules/health/health.module';
 import { HealthCheckAwsUseCase } from '@modules/health/use-cases/health.check-aws.use-case';
 import { HealthCheckDatabaseUseCase } from '@modules/health/use-cases/health.check-database.use-case';
@@ -9,12 +10,14 @@ import { Module } from '@nestjs/common';
     controllers: [],
     providers: [
         HealthCheckAwsUseCase,
+        HealthCheckStorageUseCase,
         HealthCheckDatabaseUseCase,
         HealthCheckThirdPartyUseCase,
         HealthCheckInstanceUseCase,
     ],
     exports: [
         HealthCheckAwsUseCase,
+        HealthCheckStorageUseCase,
         HealthCheckDatabaseUseCase,
         HealthCheckThirdPartyUseCase,
         HealthCheckInstanceUseCase,

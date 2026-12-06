@@ -1,58 +1,61 @@
-import { setImmediate } from 'node:timers/promises';
-import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
-import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
+import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enum';
+import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
+import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
+import { FileService } from '@common/file/services/file.service';
+import { OutboxService } from '@common/outbox/services/outbox.service';
+import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { StorageObjectNotFoundException } from '@common/storage/exceptions/storage.object-not-found.exception';
+import type {
+    IStorageSignedUpload,
+    IStoredAsset,
+} from '@common/storage/interfaces/storage.interface';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
+import type { Country, UserPhoto } from '@generated/prisma-client/client';
 import {
     EnumActivityLogAction,
     EnumRoleType,
+    EnumStorageVisibility,
     EnumUserGender,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
-import type { Country, UserPhoto } from '@generated/prisma-client/client';
-import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import type {
-    IAwsS3,
-    IAwsS3Presign,
-} from '@common/aws/interfaces/aws.interface';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
-import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
-import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
-import type { IFile } from '@common/file/interfaces/file.interface';
-import { FileService } from '@common/file/services/file.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import type { IRoleWithPolicies } from '@modules/role/interfaces/role.interface';
+import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserNotFoundException } from '@modules/user/exceptions/user.not-found.exception';
-import type { IUserProfile } from '@modules/user/interfaces/user.interface';
-import { UserProfileService } from '@modules/user/services/user.profile.service';
-import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import type { IUserDeletePhotoEffect } from '@modules/user/interfaces/user.interface';
-import { OutboxService } from '@common/outbox/services/outbox.service';
+import type {
+    IUserDeletePhotoEffect,
+    IUserProfile,
+} from '@modules/user/interfaces/user.interface';
 import { UserQueue } from '@modules/user/queues/user.queue';
-import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    buildUser,
-    buildRequestContext,
-    buildApiKeyContext,
-    buildUserContext,
-    buildAuthJwtAccessContext,
-} from '@test/unit/helpers/test.unit.request.helper';
 import { UserRepository } from '@modules/user/repositories/user.repository';
-import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enum';
-import type { IRoleWithPolicies } from '@modules/role/interfaces/role.interface';
-import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
+import { UserProfileService } from '@modules/user/services/user.profile.service';
+import { ConfigService } from '@nestjs/config';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
+import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
+import {
+    buildApiKeyContext,
+    buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
+} from '@test/unit/helpers/test.unit.request.helper';
+import { setImmediate } from 'node:timers/promises';
+import type { MockProxy } from 'vitest-mock-extended';
+import { mock } from 'vitest-mock-extended';
 
 describe('UserProfileService', () => {
     const userRepository: MockProxy<UserRepository> = mock<UserRepository>();
-    const awsS3Service: MockProxy<AwsS3Service> = mock<AwsS3Service>();
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const fileService: MockProxy<FileService> = mock<FileService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
@@ -68,8 +71,7 @@ describe('UserProfileService', () => {
     const photoMaxSizeInBytes = 2048;
     const configValues: Record<string, unknown> = {
         ...TestUnitKitConfigValues,
-        'user.photo.filenameRandomLength': 24,
-        'user.uploadPhotoProfilePathPattern': 'photo-profile/{userId}',
+        'user.photo.scopePrefixPattern': 'photo-profile/{userId}/',
         'user.photo.maxSizeInBytes': photoMaxSizeInBytes,
     };
 
@@ -138,14 +140,11 @@ describe('UserProfileService', () => {
     };
 
     const previousPhoto: UserPhoto = {
-        bucket: 'bucket',
         key: 'photo-profile/user-persimmon/previous.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/previous.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: 'public',
+        visibility: 'public',
+        contentType: 'image/png',
         size: 1024,
+        etag: null,
     };
 
     const tx = {} as IDatabaseTransactionClient;
@@ -155,13 +154,15 @@ describe('UserProfileService', () => {
         data: {
             userId: 'user-persimmon',
             key: 'photo-profile/user-persimmon/previous.png',
-            access: 'public',
+            visibility: 'public',
         },
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
 
     beforeEach(async () => {
+        fileService.extractMimeFromFilename.mockReturnValue('image/png');
+        fileService.extractExtensionFromFilename.mockReturnValue('png');
         activityLogQueue.recordEffect.mockReturnValue(entry);
         userQueue.deletePhotoEffect.mockReturnValue(deletePhotoEffect);
 
@@ -169,7 +170,10 @@ describe('UserProfileService', () => {
             providers: [
                 UserProfileService,
                 { provide: UserRepository, useValue: userRepository },
-                { provide: AwsS3Service, useValue: awsS3Service },
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 { provide: FileService, useValue: fileService },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
@@ -216,19 +220,19 @@ describe('UserProfileService', () => {
     });
 
     describe('generatePhotoProfilePresign', () => {
-        const presign: IAwsS3Presign = {
+        const presign: IStorageSignedUpload = {
             key: 'photo-profile/user-persimmon/random.png',
-            mime: 'image/png',
-            extension: 'png',
-            presignUrl: 'https://s3.example.com/presign',
-            expiredInSeconds: 60,
+            url: 'https://s3.example.com/presign',
+            method: 'PUT',
+            headers: {},
+            expiresAt: new Date('2026-01-01T00:02:00.000Z'),
         };
 
         it('returns the presign when S3 answers', async () => {
             fileService.createRandomFilename.mockReturnValue(
                 'photo-profile/user-persimmon/random.png'
             );
-            awsS3Service.presignPutItem.mockResolvedValue(presign);
+            objectStorageService.createSignedUpload.mockResolvedValue(presign);
 
             await expect(
                 service.generatePhotoProfilePresign(profile.id, {
@@ -236,23 +240,19 @@ describe('UserProfileService', () => {
                     size: 2048,
                 })
             ).resolves.toBe(presign);
-            expect(awsS3Service.presignPutItem).toHaveBeenCalledWith(
-                {
-                    key: 'photo-profile/user-persimmon/random.png',
-                    size: 2048,
-                },
-                {
-                    forceUpdate: true,
-                    access: EnumAwsS3Accessibility.public,
-                }
-            );
+            expect(
+                objectStorageService.createSignedUpload
+            ).toHaveBeenCalledWith('photo-profile/user-persimmon/', {
+                contentType: 'image/png',
+                size: 2048,
+            });
         });
 
         it('presigns a size at the configured maximum', async () => {
             fileService.createRandomFilename.mockReturnValue(
                 'photo-profile/user-persimmon/random.png'
             );
-            awsS3Service.presignPutItem.mockResolvedValue(presign);
+            objectStorageService.createSignedUpload.mockResolvedValue(presign);
 
             await expect(
                 service.generatePhotoProfilePresign(profile.id, {
@@ -260,6 +260,26 @@ describe('UserProfileService', () => {
                     size: photoMaxSizeInBytes,
                 })
             ).resolves.toBe(presign);
+        });
+
+        it('rejects an extension without a MIME type before signing an upload', async () => {
+            fileService.extractMimeFromFilename.mockReturnValue(null);
+
+            await expect(
+                service.generatePhotoProfilePresign(profile.id, {
+                    extension: EnumFileExtensionImage.png,
+                    size: photoMaxSizeInBytes,
+                })
+            ).rejects.toMatchObject({
+                module: 'file',
+                statusCode: EnumFileStatusCodeError.extensionInvalid,
+            });
+            expect(fileService.extractMimeFromFilename).toHaveBeenCalledWith(
+                'photo.png'
+            );
+            expect(
+                objectStorageService.createSignedUpload
+            ).not.toHaveBeenCalled();
         });
 
         it('throws UserPhotoSizeExceededException above the configured maximum', async () => {
@@ -272,31 +292,30 @@ describe('UserProfileService', () => {
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.photoSizeExceeded,
             });
-            expect(awsS3Service.presignPutItem).not.toHaveBeenCalled();
+            expect(
+                objectStorageService.createSignedUpload
+            ).not.toHaveBeenCalled();
         });
     });
 
     describe('checkPhotoProfile', () => {
-        const aws: IAwsS3 = {
-            bucket: 'bucket',
+        const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
-            cdnUrl: null,
-            completedUrl: 'https://cdn.example.com/random.png',
-            mime: 'image/png',
-            extension: 'png',
-            access: EnumAwsS3Accessibility.public,
             size: 2048,
+            visibility: EnumStorageVisibility.public,
+            contentType: 'image/png',
+            etag: null,
         };
 
         const head = Buffer.from('persimmon-head');
 
         beforeEach(() => {
-            awsS3Service.getItemBytes.mockResolvedValue(head);
+            objectStorageService.readBytes.mockResolvedValue(head);
             fileService.isContentOfExtension.mockResolvedValue(true);
         });
 
         it('returns an invalid check without writing when the head is not the extension', async () => {
-            awsS3Service.checkItem.mockResolvedValue(aws);
+            objectStorageService.stat.mockResolvedValue(aws);
             fileService.isContentOfExtension.mockResolvedValue(false);
 
             await expect(
@@ -308,26 +327,27 @@ describe('UserProfileService', () => {
             });
             expect(fileService.isContentOfExtension).toHaveBeenCalledWith(
                 head,
-                aws.extension
+                'png'
             );
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
         it('reads the head with the key, the configured sniff size, and the public access', async () => {
-            awsS3Service.checkItem.mockResolvedValue(aws);
+            objectStorageService.stat.mockResolvedValue(aws);
 
             await service.checkPhotoProfile(authContext, { key: aws.key });
 
-            expect(awsS3Service.getItemBytes).toHaveBeenCalledWith(
-                aws.key,
-                FileSniffSizeInBytes,
-                { access: EnumAwsS3Accessibility.public }
+            expect(objectStorageService.readBytes).toHaveBeenCalledWith(
+                { key: aws.key, visibility: EnumStorageVisibility.public },
+                FileSniffSizeInBytes
             );
         });
 
         it('throws UserPhotoKeyInvalidException when the head read returns null', async () => {
-            awsS3Service.checkItem.mockResolvedValue(aws);
-            awsS3Service.getItemBytes.mockResolvedValue(null);
+            objectStorageService.stat.mockResolvedValue(aws);
+            objectStorageService.readBytes.mockRejectedValue(
+                new StorageObjectNotFoundException()
+            );
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
@@ -338,7 +358,7 @@ describe('UserProfileService', () => {
         });
 
         it('heads the uploaded object, returns the headed item, and never reads the user', async () => {
-            awsS3Service.checkItem.mockResolvedValue(aws);
+            objectStorageService.stat.mockResolvedValue(aws);
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
@@ -347,19 +367,20 @@ describe('UserProfileService', () => {
                 isContentValid: true,
                 photo: aws,
             });
-            expect(awsS3Service.checkItem).toHaveBeenCalledWith(aws.key, {
-                access: EnumAwsS3Accessibility.public,
+            expect(objectStorageService.stat).toHaveBeenCalledWith({
+                key: aws.key,
+                visibility: EnumStorageVisibility.public,
             });
             expect(userRepository.findOneById).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
         it('returns the size verdict of the headed object, not a client size, without throwing', async () => {
-            const oversize: IAwsS3 = {
+            const oversize: IStoredAsset = {
                 ...aws,
                 size: photoMaxSizeInBytes + 1,
             };
-            awsS3Service.checkItem.mockResolvedValue(oversize);
+            objectStorageService.stat.mockResolvedValue(oversize);
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
@@ -372,17 +393,16 @@ describe('UserProfileService', () => {
         });
 
         it('reads the head bytes while the object check is still pending', async () => {
-            const itemCheck = buildDeferred<IAwsS3>();
-            awsS3Service.checkItem.mockReturnValue(itemCheck.promise);
+            const itemCheck = buildDeferred<IStoredAsset>();
+            objectStorageService.stat.mockReturnValue(itemCheck.promise);
 
             const running = service.checkPhotoProfile(authContext, {
                 key: aws.key,
             });
 
-            expect(awsS3Service.getItemBytes).toHaveBeenCalledWith(
-                aws.key,
-                FileSniffSizeInBytes,
-                { access: EnumAwsS3Accessibility.public }
+            expect(objectStorageService.readBytes).toHaveBeenCalledWith(
+                { key: aws.key, visibility: EnumStorageVisibility.public },
+                FileSniffSizeInBytes
             );
 
             itemCheck.resolve(aws);
@@ -390,8 +410,12 @@ describe('UserProfileService', () => {
         });
 
         it('throws UserPhotoKeyInvalidException when the object was never uploaded', async () => {
-            awsS3Service.checkItem.mockResolvedValue(null);
-            awsS3Service.getItemBytes.mockResolvedValue(null);
+            objectStorageService.stat.mockRejectedValue(
+                new StorageObjectNotFoundException()
+            );
+            objectStorageService.readBytes.mockRejectedValue(
+                new StorageObjectNotFoundException()
+            );
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
@@ -416,13 +440,13 @@ describe('UserProfileService', () => {
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.photoKeyInvalid,
                 });
-                expect(awsS3Service.checkItem).not.toHaveBeenCalled();
+                expect(objectStorageService.stat).not.toHaveBeenCalled();
             }
         );
 
         it('rethrows an AppBaseException raised while checking', async () => {
             const error = new UserNotFoundException();
-            awsS3Service.checkItem.mockRejectedValue(error);
+            objectStorageService.stat.mockRejectedValue(error);
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
@@ -431,7 +455,7 @@ describe('UserProfileService', () => {
 
         it('wraps an unknown error raised while checking', async () => {
             const error = new Error('boom');
-            awsS3Service.checkItem.mockRejectedValue(error);
+            objectStorageService.stat.mockRejectedValue(error);
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
@@ -444,15 +468,12 @@ describe('UserProfileService', () => {
     });
 
     describe('assertPhotoContentValid', () => {
-        const aws: IAwsS3 = {
-            bucket: 'bucket',
+        const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
-            cdnUrl: null,
-            completedUrl: 'https://cdn.example.com/random.png',
-            mime: 'image/png',
-            extension: 'png',
-            access: EnumAwsS3Accessibility.public,
             size: 2048,
+            visibility: EnumStorageVisibility.public,
+            contentType: 'image/png',
+            etag: null,
         };
 
         it('throws UserPhotoContentInvalidException for invalid content', () => {
@@ -482,15 +503,12 @@ describe('UserProfileService', () => {
     });
 
     describe('assertPhotoSizeAllowed', () => {
-        const aws: IAwsS3 = {
-            bucket: 'bucket',
+        const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
-            cdnUrl: null,
-            completedUrl: 'https://cdn.example.com/random.png',
-            mime: 'image/png',
-            extension: 'png',
-            access: EnumAwsS3Accessibility.public,
             size: 2048,
+            visibility: EnumStorageVisibility.public,
+            contentType: 'image/png',
+            etag: null,
         };
 
         it('throws UserPhotoSizeExceededException for an oversize object', () => {
@@ -520,15 +538,12 @@ describe('UserProfileService', () => {
     });
 
     describe('isPhotoProfileRejected', () => {
-        const aws: IAwsS3 = {
-            bucket: 'bucket',
+        const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
-            cdnUrl: null,
-            completedUrl: 'https://cdn.example.com/random.png',
-            mime: 'image/png',
-            extension: 'png',
-            access: EnumAwsS3Accessibility.public,
             size: 2048,
+            visibility: EnumStorageVisibility.public,
+            contentType: 'image/png',
+            etag: null,
         };
 
         it.each([
@@ -552,15 +567,12 @@ describe('UserProfileService', () => {
 
     describe('deleteRejectedPhotoInTx', () => {
         it('adds the delete effect of the rejected photo on the given tx', async () => {
-            const aws: IAwsS3 = {
-                bucket: 'bucket',
+            const aws: IStoredAsset = {
                 key: 'photo-profile/user-persimmon/random.png',
-                cdnUrl: null,
-                completedUrl: 'https://cdn.example.com/random.png',
-                mime: 'image/png',
-                extension: 'png',
-                access: EnumAwsS3Accessibility.public,
                 size: 2048,
+                visibility: EnumStorageVisibility.public,
+                contentType: 'image/png',
+                etag: null,
             };
 
             await service.deleteRejectedPhotoInTx(tx, profile.id, aws);
@@ -577,15 +589,12 @@ describe('UserProfileService', () => {
     });
 
     describe('replacePhotoProfileInTx', () => {
-        const aws: IAwsS3 = {
-            bucket: 'bucket',
+        const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
-            cdnUrl: null,
-            completedUrl: 'https://cdn.example.com/random.png',
-            mime: 'image/png',
-            extension: 'png',
-            access: EnumAwsS3Accessibility.public,
             size: 2048,
+            visibility: EnumStorageVisibility.public,
+            contentType: 'image/png',
+            etag: null,
         };
 
         it('writes the photo and adds the previous photo delete row and the entry on the given tx when a different photo exists', async () => {
@@ -701,94 +710,56 @@ describe('UserProfileService', () => {
     });
 
     describe('prepareUploadPhotoProfile', () => {
-        const file = {
-            originalname: 'photo.png',
+        const photo: IStoredAsset = {
+            key: 'photo-profile/user-persimmon/upload.png',
+            visibility: EnumStorageVisibility.public,
+            contentType: 'image/png',
             size: 2048,
-            buffer: Buffer.from('binary-data'),
-        } as IFile;
-        const aws: IAwsS3 = {
-            bucket: 'bucket',
-            key: 'photo-profile/user-persimmon/random.png',
-            cdnUrl: null,
-            completedUrl: 'https://cdn.example.com/random.png',
-            mime: 'image/png',
-            extension: 'png',
-            access: EnumAwsS3Accessibility.public,
-            size: 2048,
+            etag: null,
         };
 
-        it('uploads the file and returns the photo without reading the user', async () => {
-            fileService.extractExtensionFromFilename.mockReturnValue(
-                EnumFileExtensionImage.png
-            );
-            fileService.createRandomFilename.mockReturnValue(aws.key);
-            awsS3Service.putItem.mockResolvedValue(aws);
-
+        it('returns the streamed asset without uploading or reading the user', async () => {
             await expect(
-                service.prepareUploadPhotoProfile(authContext, file)
-            ).resolves.toEqual(aws);
-            expect(awsS3Service.putItem).toHaveBeenCalledWith(
-                {
-                    key: aws.key,
-                    size: file.size,
-                    file: file.buffer,
-                },
-                { access: EnumAwsS3Accessibility.public }
-            );
+                service.prepareUploadPhotoProfile(authContext, photo)
+            ).resolves.toEqual(photo);
+            expect(objectStorageService.store).not.toHaveBeenCalled();
             expect(userRepository.findOneById).not.toHaveBeenCalled();
         });
 
-        it('throws FileExtensionInvalidException for an extension outside the image list', async () => {
-            fileService.extractExtensionFromFilename.mockReturnValue('exe');
-
+        it('rejects an asset outside the authenticated user scope', async () => {
             await expect(
-                service.prepareUploadPhotoProfile(authContext, file)
+                service.prepareUploadPhotoProfile(authContext, {
+                    ...photo,
+                    key: 'photo-profile/user-other/upload.png',
+                })
             ).rejects.toMatchObject({
-                module: 'file',
-                statusCode: EnumFileStatusCodeError.extensionInvalid,
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.photoKeyInvalid,
             });
-            expect(awsS3Service.putItem).not.toHaveBeenCalled();
         });
 
-        it('rethrows an AppBaseException raised during upload', async () => {
-            const error = new UserNotFoundException();
-            fileService.extractExtensionFromFilename.mockImplementation(() => {
-                throw error;
-            });
-
+        it('rejects a private asset as a profile photo', async () => {
             await expect(
-                service.prepareUploadPhotoProfile(authContext, file)
-            ).rejects.toBe(error);
-        });
-
-        it('wraps an unknown error raised during upload', async () => {
-            const error = new Error('boom');
-            fileService.extractExtensionFromFilename.mockImplementation(() => {
-                throw error;
-            });
-
-            await expect(
-                service.prepareUploadPhotoProfile(authContext, file)
+                service.prepareUploadPhotoProfile(authContext, {
+                    ...photo,
+                    visibility: EnumStorageVisibility.private,
+                })
             ).rejects.toMatchObject({
-                module: 'app',
-                statusCode: EnumAppStatusCodeError.unknown,
-                rawError: error,
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.photoKeyInvalid,
             });
         });
 
-        it('throws UserPhotoSizeExceededException and uploads nothing when file.size exceeds the configured max', async () => {
-            const oversizedFile = {
-                ...file,
-                size: photoMaxSizeInBytes + 1,
-            } as IFile;
-
+        it('rejects an asset above the photo size limit', async () => {
             await expect(
-                service.prepareUploadPhotoProfile(authContext, oversizedFile)
+                service.prepareUploadPhotoProfile(authContext, {
+                    ...photo,
+                    size: photoMaxSizeInBytes + 1,
+                })
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.photoSizeExceeded,
             });
-            expect(awsS3Service.putItem).not.toHaveBeenCalled();
         });
     });
 
@@ -858,58 +829,38 @@ describe('UserProfileService', () => {
         it('deletes the photo object in the given bucket access', async () => {
             await service.deletePhotoObject(
                 'photo-profile/user-persimmon/previous.png',
-                EnumAwsS3Accessibility.public
+                EnumStorageVisibility.public
             );
 
-            expect(awsS3Service.deleteItem).toHaveBeenCalledWith(
-                'photo-profile/user-persimmon/previous.png',
-                { access: EnumAwsS3Accessibility.public }
-            );
+            expect(objectStorageService.delete).toHaveBeenCalledWith({
+                key: 'photo-profile/user-persimmon/previous.png',
+                visibility: EnumStorageVisibility.public,
+            });
         });
 
         it('rethrows the S3 failure', async () => {
             const failure = new Error('s3 down');
-            awsS3Service.deleteItem.mockRejectedValue(failure);
+            objectStorageService.delete.mockRejectedValue(failure);
 
             const rejection = service.deletePhotoObject(
                 'photo-profile/user-persimmon/previous.png',
-                EnumAwsS3Accessibility.public
+                EnumStorageVisibility.public
             );
 
             await expect(rejection).rejects.toBe(failure);
         });
     });
 
-    describe('createRandomFilenamePhotoProfileWithPath', () => {
-        it('substitutes the userId in the configured path and delegates to the file service with the configured random length', () => {
-            fileService.createRandomFilename.mockReturnValue(
-                'photo-profile/user-persimmon/random.png'
-            );
-
-            const result = service.createRandomFilenamePhotoProfileWithPath(
-                profile.id,
-                { extension: EnumFileExtensionImage.png }
-            );
-
-            expect(result).toBe('photo-profile/user-persimmon/random.png');
-            expect(fileService.createRandomFilename).toHaveBeenCalledWith({
-                path: `photo-profile/${profile.id}`,
-                extension: EnumFileExtensionImage.png,
-                randomLength: 24,
-            });
-        });
-    });
-
-    describe('buildPhotoProfilePath', () => {
+    describe('createPhotoScopePrefix', () => {
         it('substitutes the user id in the configured path', () => {
-            expect(service['buildPhotoProfilePath']('user-marigold')).toBe(
-                'photo-profile/user-marigold'
+            expect(service['createPhotoScopePrefix']('user-marigold')).toBe(
+                'photo-profile/user-marigold/'
             );
         });
 
         it('keeps a replacement pattern in the user id literal', () => {
-            expect(service['buildPhotoProfilePath']('$&')).toBe(
-                'photo-profile/$&'
+            expect(service['createPhotoScopePrefix']('$&')).toBe(
+                'photo-profile/$&/'
             );
         });
     });
@@ -927,7 +878,7 @@ describe('UserProfileService', () => {
         it.each([
             'photo-profile/user-other/random.png',
             'photo-profile/user-marigold-sibling/random.png',
-            'photo-profile/user-marigold',
+            'photo-profile/user-marigold/',
             'term-policies/privacy/1/en.pdf',
         ])(
             'returns false when the key %s sits outside the user photo path',

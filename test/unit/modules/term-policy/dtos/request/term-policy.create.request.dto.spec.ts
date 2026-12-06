@@ -9,7 +9,7 @@ describe('TermPolicyCreateRequestSchema', () => {
         contents: [
             {
                 language: EnumMessageLanguage.en,
-                key: 'term-policies/privacy/v1/en.hbs',
+                key: 'term-policies/privacy/v1/en/asset.hbs',
             },
         ],
     };

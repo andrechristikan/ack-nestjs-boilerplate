@@ -165,7 +165,7 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 [ref-doc-request-validation-mapping]: request-validation.md#issue-to-message-mapping
 [ref-doc-i18n]: i18n.md
 [ref-doc-dependencies]: dependencies.md
-[ref-doc-dependencies-aws]: dependencies.md#required-aws-s3-and-ses
+[ref-doc-dependencies-aws]: dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-request-pipeline]: request-pipeline.md
 [ref-doc-concept-logging]: logging.md
 [ref-doc-concept-sentry]: sentry.md
