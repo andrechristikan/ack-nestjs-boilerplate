@@ -41,6 +41,7 @@ describe('UserDeletePhotoProfileUseCase', () => {
         mime: 'image/png',
         extension: 'png',
         access: EnumAwsS3Accessibility.public,
+        size: 1024,
     };
     const userWithPhotoContext = buildUserContext({
         ...buildUser('user-sable', 'user-sable@example.com'),

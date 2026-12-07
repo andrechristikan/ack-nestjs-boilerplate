@@ -57,6 +57,7 @@ describe('UserQueue', () => {
                 mime: 'image/png',
                 extension: 'png',
                 access: EnumAwsS3Accessibility.public,
+                size: 1024,
             });
 
             expect(effect).toEqual({

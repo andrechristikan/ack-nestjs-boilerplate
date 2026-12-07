@@ -145,6 +145,7 @@ describe('UserProfileService', () => {
         mime: 'image/png',
         extension: 'png',
         access: 'public',
+        size: 1024,
     };
 
     const tx = {} as IDatabaseTransactionClient;

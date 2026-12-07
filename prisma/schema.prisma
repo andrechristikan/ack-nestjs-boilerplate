@@ -1271,6 +1271,7 @@ type UserPhoto {
   mime         String
   extension    String
   access       EnumAwsS3Accessibility
+  size         Int
 }
 
 type TermPolicyContent {
