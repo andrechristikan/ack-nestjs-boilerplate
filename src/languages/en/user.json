@@ -8,6 +8,7 @@
     "updateNotificationSetting": "Notification settings updated successfully.",
     "uploadPhotoProfile": "Profile photo upload request successful.",
     "updatePhotoProfile": "Profile picture uploaded successfully.",
+    "deletePhotoProfile": "Profile photo deleted successfully.",
     "generatePhotoProfilePresign": "Presigned URL for profile photo upload generated successfully.",
     "deleteSelf": "User deletion queued successfully.",
     "addMobileNumber": "Mobile number added successfully.",

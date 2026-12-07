@@ -202,6 +202,18 @@ describe('UserProfileService', () => {
         });
     });
 
+    describe('clearPhotoProfileInTx', () => {
+        it('clears the photo on the given transaction and resolves with no value', async () => {
+            const result = await service.clearPhotoProfileInTx(tx, profile.id);
+
+            expect(result).toBeUndefined();
+            expect(userRepository.clearPhotoProfileInTx).toHaveBeenCalledWith(
+                tx,
+                profile.id
+            );
+        });
+    });
+
     describe('generatePhotoProfilePresign', () => {
         const presign: IAwsS3Presign = {
             key: 'photo-profile/user-persimmon/random.png',

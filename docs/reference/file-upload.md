@@ -1,11 +1,11 @@
 ---
 title: File Upload Reference
-description: The upload decorators, validation pipes, allowed extensions, limits, presign options, and file errors.
+description: The upload decorators, validation pipes, allowed extensions, limits, presign options, profile photo removal members, and file errors.
 ---
 
 # File Upload Reference
 
-This page lists the facts of the file kit, for a developer who looks up a decorator, a pipe, an extension, a limit, or an error.
+This page lists the facts of the file kit, for a developer who looks up a decorator, a pipe, an extension, a limit, a presign option, a profile photo removal member, or an error.
 
 ## Table of Contents
 
@@ -16,6 +16,7 @@ This page lists the facts of the file kit, for a developer who looks up a decora
 - [Limits](#limits)
 - [FileService](#fileservice)
 - [Presign](#presign)
+- [Profile photo removal](#profile-photo-removal)
 - [Errors](#errors)
 
 ## Related Documents
@@ -25,6 +26,7 @@ This page lists the facts of the file kit, for a developer who looks up a decora
 - [Status Codes][ref-doc-reference-status-codes-file]: the numeric code and message of each file error
 - [Configuration Reference][ref-doc-reference-configuration-file]: the `file` and `aws` keys
 - [Middleware][ref-doc-reference-middleware-upload]: the upload interceptors
+- [Activity Log Reference][ref-doc-reference-activity-log]: the `userPhotoProfileDeleted` action a removal writes
 
 ## Decorators
 
@@ -146,6 +148,23 @@ The request schemas are in `src/common/aws/dtos/request/`:
 
 Other `AwsS3Service` methods a flow uses: `putItem({ key, size, file }, { access, forceUpdate? })`, `checkItem(key, { access })`, which returns the `IAwsS3` of the object (`size` is its `ContentLength`) or `null` when the object is missing, `getItem(key, { access })`, which returns an `IAwsS3Item` or `null`, `getItemBytes(key, bytes, { access })`, which returns the first bytes as a `Buffer` or `null`, `checkBucket({ access })`, which returns `false` for a missing bucket, `deleteItem(key, { access })`, `copyItem(source, destination, { accessFrom, accessTo })`, which returns the `IAwsS3` of the copy, and the multipart methods `createMultiPart`, `putItemMultiPart`, `completeMultipart`, and `abortMultipart`.
 
+## Profile photo removal
+
+| Member | Takes | Result |
+| --- | --- | --- |
+| `UserDeletePhotoProfileUseCase.execute` | the request, API key, JWT, and user contexts | `{}` with HTTP 200 |
+| `UserProfileService.clearPhotoProfileInTx` | `tx`, the user id | sets `photo` to `null` on the live user row |
+| `UserProfileService.deleteOwnedPhotoInTx` | `tx`, the user id, a `UserPhoto` or `null` | adds the `deletePhoto` outbox row when the photo is not `null` and its key starts with `users/{userId}/profile/` (`user.uploadPhotoProfilePathPattern`), else adds nothing |
+| `UserQueue.deletePhotoEffect` | the user id, a `UserPhoto` | the effect on the `user` queue: job `deletePhoto`, priority low, no business key, data `{ userId, key, access }` |
+| `UserProcessDeletePhotoUseCase.execute` | the job payload | deletes the object with `AwsS3Service.deleteItem(key, { access })` through `UserProfileService.deletePhotoObject` |
+
+- `execute` opens the one transaction that `clearPhotoProfileInTx` and `deleteOwnedPhotoInTx` join.
+- The transaction also adds the activity action `userPhotoProfileDeleted` ([Activity Log Reference][ref-doc-reference-activity-log]).
+- For a user whose `photo` is `null`, `execute` returns before the transaction: no photo write, no delete row, and no activity entry.
+- Both cases answer the message `user.deletePhotoProfile`.
+- `deleteOwnedPhotoInTx` also serves a photo replacement and the self-deletion job.
+- The removal throws no exception of its own.
+
 ## Errors
 
 The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. The number and the message of each are in [Status Codes][ref-doc-reference-status-codes-file] for the `file` exceptions and [Status Codes][ref-doc-reference-status-codes-aws] for the `Aws*` ones.
@@ -176,3 +195,4 @@ The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. Th
 [ref-doc-reference-status-codes-aws]: status-codes.md#aws
 [ref-doc-reference-configuration-file]: configuration.md#file
 [ref-doc-reference-middleware-upload]: middleware.md#upload-interceptors
+[ref-doc-reference-activity-log]: activity-log.md

@@ -94,6 +94,7 @@ Social sign-up writes the same rows without a password, a password history row, 
 - Updating the profile is a full replace: the country, which must exist, the display name, which accepts `null`, and the gender.
 - A user claims a new username through its own route. The same checks as sign-up apply.
 - The profile photo uses the presigned upload: the client asks for a presign, puts the bytes in S3, and confirms the key. The service reads the object's size and first bytes from S3, deletes an object it refuses, and queues the delete of a replaced photo ([Presigned upload][ref-doc-concept-file-upload-presign]). A multipart route also exists.
+- Removing the photo clears it on the user and queues the delete of the stored object ([Profile photo removal][ref-doc-concept-file-upload-removal]).
 - Adding, changing, and deleting a mobile number are re-authenticated actions ([Reauthentication][ref-doc-concept-mfa-reauthentication]).
 - Deleting a mobile number soft-deletes the row: `deletedAt` and `deletedBy` are set, `number` is rewritten to `user.deletedMobileNumberPattern` (`deleted-{id}`), and the number's unused verification codes are marked used. The unique key frees the old number, so the user can add it again. Every read of a number filters `deletedAt: null`. The route answers no data.
 - The email is not editable. The profile read returns the censored email and the account's own mobile numbers, censored too.
@@ -174,6 +175,7 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 [ref-doc-concept-file-upload]: file-upload.md
 [ref-doc-concept-file-upload-presign]: file-upload.md#presigned-upload
 [ref-doc-concept-file-upload-csv]: file-upload.md#csv-pipe-chain
+[ref-doc-concept-file-upload-removal]: file-upload.md#profile-photo-removal
 [ref-doc-workspace]: workspace.md
 [ref-doc-concept-workspace-member-email]: workspace.md#roles-and-ownership
 [ref-doc-notification]: notification.md

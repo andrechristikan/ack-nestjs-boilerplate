@@ -212,6 +212,12 @@ Rule: `file.md`, S3 deletes.
 
 - No delete row for a size refusal, trusting the presign cap and the signed ContentLength: every presigned upload cleans up what it refuses the same way, and an object that lands through a path no cap guards would stay in the bucket.
 
+### Removing a profile photo the user does not have answers 200 and writes nothing
+
+Rule: `file.md`, S3 deletes.
+
+- A 4xx failure with its own status code: it allocates a status code and a message for a case every client handles the same way as success.
+
 ### A confirm request carries the key, never the size
 
 Rule: `file.md`, S3 presign.

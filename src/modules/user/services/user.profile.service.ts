@@ -143,6 +143,13 @@ export class UserProfileService {
         });
     }
 
+    async clearPhotoProfileInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string
+    ): Promise<void> {
+        await this.userRepository.clearPhotoProfileInTx(tx, userId);
+    }
+
     async generatePhotoProfilePresign(
         userId: string,
         { extension, size }: IUserGeneratePhotoProfile

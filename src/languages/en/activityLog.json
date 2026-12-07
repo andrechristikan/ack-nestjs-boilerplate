@@ -10,6 +10,7 @@
     "userProfileUpdated": "Your profile has been updated",
     "userNotificationSettingUpdated": "Your notification settings has been updated",
     "userPhotoProfileUpdated": "Your profile photo has been updated",
+    "userPhotoProfileDeleted": "Your profile photo has been removed",
     "userPasswordChanged": "Your password has been changed",
     "userSelfDeleted": "Your account has been deleted",
     "userMobileNumberAdded": "Your mobile number has been added",

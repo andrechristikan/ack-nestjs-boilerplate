@@ -1,11 +1,11 @@
 ---
 title: File Upload Guide
-description: Add a multipart upload route, a CSV import route, or a presigned S3 upload flow to a feature module.
+description: Add a multipart upload route, a CSV import route, a presigned S3 upload flow, or the removal of a stored object to a feature module.
 ---
 
 # File Upload Guide
 
-This guide shows how to accept a file in a feature module, for a developer who adds an upload route. The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, and `UserProfileService` for a presigned upload.
+This guide shows how to accept a file in a feature module and how to remove a stored one, for a developer who adds an upload route, an import, or a removal. The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, `UserProfileService` for a presigned upload, and `UserDeletePhotoProfileUseCase` for a removal.
 
 ## Table of Contents
 
@@ -20,7 +20,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
 - [File Upload][ref-doc-concept-file-upload]: how the transports, the pipes, and the presign flow work
 - [File Upload Reference][ref-doc-reference-file-upload]: the decorators, pipes, extensions, presign options, and errors
 - [Schema Guide][ref-doc-guide-schema]: the row schema of an import and the request schema of a presign
-- [Queue Guide][ref-doc-guide-queue]: the outbox effect that deletes a replaced object
+- [Queue Guide][ref-doc-guide-queue]: the outbox effect that deletes a replaced or removed object
 - [Module Guide][ref-doc-guide-module]: the feature module the Prerequisites require
 
 ## Prerequisites
@@ -102,6 +102,15 @@ This guide shows how to accept a file in a feature module, for a developer who a
     4. Run the object and bytes reads together, as `UserProfileService.checkPhotoProfile` does, and return the size and content verdicts without writing.
 4. Add the delete row of an object refused for its size or its content in a transaction that holds that row alone, then throw the module's refusal, the size one first (`UserPhotoSizeExceededException` 400, then `UserPhotoContentInvalidException` 415). `UserUpdatePhotoProfileUseCase` sequences `isPhotoProfileRejected`, `deleteRejectedPhotoInTx`, and the two assert methods. Add the delete row of a replaced object in the transaction that stores the new key.
 
+### Add the removal of a stored object
+
+1. Add a route with no body and no file decorator, a `@Delete` that passes the contexts the use case reads to it: `UserSharedController.deletePhotoProfile` in `src/modules/user/controllers/user.shared.controller.ts`. The user the guard loaded is `userContext.user`.
+2. Return `{}` at the top of the use case when the user holds no object, so a repeated call writes nothing. `UserDeletePhotoProfileUseCase` tests `user.photo` for `null`.
+3. Open the one transaction in the use case with `DatabaseService.withTransaction`, and run these two service calls together in one `Promise.all`:
+    1. `UserProfileService.clearPhotoProfileInTx` sets the photo field on the user row to `null`.
+    2. `UserProfileService.deleteOwnedPhotoInTx` adds the delete row of the object, only for a key under the user's own path ([Queue Guide][ref-doc-guide-queue]).
+4. After both calls, build the activity entry with `ActivityLogQueue.recordEffect` and add it with `OutboxService.addInTx`, inside the same transaction. Then return `{}`.
+
 ## Check the result
 
 1. Call the route from Swagger at `http://localhost:3000/docs`, with a valid file. The route answers 200.
@@ -111,7 +120,8 @@ This guide shows how to accept a file in a feature module, for a developer who a
     - A call with no file answers 422.
     - A CSV with an invalid row answers 422 with one entry per failing row, each with its row index.
 3. For a presigned upload, call the presign route, PUT a file with `content-type` set to the returned `mime`, and call the confirm route with the key. A valid file answers 200. A key outside the owner's path, a key with no object, and an object over the size limit answer 400, and a file whose bytes do not match its extension answers 415. A refused object disappears from the bucket when the module's delete job completes.
-4. For a stored object, open the bucket and find the key. After a replacement, the previous key disappears when the module's own delete job completes, such as `deletePhoto` or `deleteContent`.
+4. For a stored object, open the bucket and find the key. After a replacement or a removal, the replaced or removed key disappears when the module's own delete job completes, such as `deletePhoto` or `deleteContent`.
+5. For a removal, call the route for a user who holds a photo. The route answers 200, the profile read shows no photo, and the activity log holds one `userPhotoProfileDeleted` entry. A second call answers 200 and adds no entry.
 
 ## Related tasks
 

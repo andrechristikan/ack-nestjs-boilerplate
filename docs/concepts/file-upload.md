@@ -1,6 +1,6 @@
 ---
 title: File Upload
-description: How the application accepts a file through multipart upload, a CSV import, or a presigned S3 upload, and how it validates the content and cleans up replaced objects.
+description: How the application accepts a file through multipart upload, a CSV import, or a presigned S3 upload, and how it validates the content and cleans up replaced or removed objects.
 ---
 
 # File Upload
@@ -15,6 +15,7 @@ This page explains how a file reaches the application, for a developer who adds 
 - [CSV pipe chain](#csv-pipe-chain)
 - [CSV export](#csv-export)
 - [Presigned upload](#presigned-upload)
+- [Profile photo removal](#profile-photo-removal)
 - [Replaced object cleanup](#replaced-object-cleanup)
 
 ## Related Documents
@@ -23,6 +24,7 @@ This page explains how a file reaches the application, for a developer who adds 
 - [File Upload Reference][ref-doc-reference-file-upload]: the decorators, pipes, extensions, and presign options the transport and presign sections name, with their errors
 - [Request Validation][ref-doc-concept-request-validation]: the issue-to-message mapping that a CSV import reuses for each row
 - [Response][ref-doc-concept-response]: the file response that carries an export's CSV
+- [User][ref-doc-concept-user]: the profile and self-deletion flows that store and remove the profile photo
 - [Queue][ref-doc-concept-queue]: the outbox row that deletes a replaced object after the commit
 - [Dependencies][ref-doc-dependencies-aws]: the required S3 kit, the shapes it returns, and the 503 an unreachable S3 answers
 - [Production][ref-doc-production-cloud]: the bucket policy and the lifecycle rule that expires the temporary export path
@@ -101,19 +103,29 @@ The browser sends the bytes to S3 directly, so the API never proxies a large fil
     - It checks the size first, then the first bytes against the extension with `FileService.isContentOfExtension`.
     - An object refused for its size or its content, public or private, gets a delete row in a transaction that holds that row alone, because the client has already put the object in the bucket. Then the request answers 400 with `UserPhotoSizeExceededException` or 415 with `UserPhotoContentInvalidException`.
     - `UserProfileService.checkPhotoProfile` reads, `isPhotoProfileRejected` decides, `deleteRejectedPhotoInTx` adds the row, and `UserUpdatePhotoProfileUseCase` sequences them.
-5. One transaction stores the photo on the user, adds the activity entry, and adds the delete row of the previous photo ([Replaced object cleanup](#replaced-object-cleanup)).
+5. One transaction (`UserProfileService.replacePhotoProfileInTx`) stores the photo on the user, adds the activity entry, and adds the delete row of the previous photo ([Replaced object cleanup](#replaced-object-cleanup)).
 
 The term-policy content upload confirms the same way against the private bucket, in the create, update-content, and add-content flows. The confirm body is `{ language, key }`, and the stored size is the one S3 reports. `TermPolicyContentService.checkContent` reads, `TermPolicyUtil.isContentRejected` decides, and `deleteRejectedContentInTx` adds one delete row holding the refused keys only, so a create with several contents keeps the accepted ones. A key outside the policy path or with no uploaded object throws `TermPolicyContentKeyInvalidException`. The presign request keeps `size`, which the service checks against `termPolicy.content.maxSizeInBytes` before it signs.
 
 A presign is a credential. It travels in the response and nowhere else, and it expires after `aws.s3.presignExpiresInSeconds`. `presignPutItem` returns an `IAwsS3Presign` and throws `AwsUnavailableException` (HTTP 503) when S3 does not answer.
+
+## Profile photo removal
+
+A signed-in user removes their profile photo through a route that takes no body and answers 200. `UserDeletePhotoProfileUseCase` takes the photo from the user the guard already loaded and reads no user row of its own.
+
+- A user with no photo gets 200 and nothing is written, so a repeated call succeeds and changes nothing.
+- Otherwise one transaction clears the photo on the user (`UserProfileService.clearPhotoProfileInTx`), adds the delete row of the stored object, and adds the `userPhotoProfileDeleted` activity entry.
+- A photo stored under a key outside the user's own profile path is cleared on the user, and its object stays in the bucket.
+- The S3 delete runs after the commit, as the `deletePhoto` job of the `user` queue ([Replaced object cleanup](#replaced-object-cleanup)).
 
 ## Replaced object cleanup
 
 Deleting an S3 object is a side effect, so it is an outbox row of the module that owns the object ([Queue][ref-doc-concept-queue-outbox]).
 
 - The row joins the transaction of the database write that replaces or deletes the object. When no other write happens, as for a presigned object refused for its size or its content, the use case opens a transaction for the delete row alone.
-- A user's previous profile photo is deleted this way once a new one replaces it, and a replaced or deleted term-policy content object likewise. `UserQueue.deletePhotoEffect` and `TermPolicyQueue.deleteContentEffect` build the rows, and their processors call the S3 delete.
-- A service adds a photo delete only for a key under the user's own profile path (`UserProfileService.isPhotoProfileKeyOwned`).
+- A profile photo is deleted this way when a new photo replaces it, when the user removes it, and when the self-deletion job deletes the account ([Self-deletion and purge][ref-doc-concept-user-self-deletion]). A replaced or deleted term-policy content object likewise. `UserQueue.deletePhotoEffect` and `TermPolicyQueue.deleteContentEffect` build the rows, and their processors call the S3 delete.
+- `UserProfileService.deleteOwnedPhotoInTx` adds the photo delete for all three: the replacement through `deletePreviousPhotoInTx` of the same service, the removal through `UserDeletePhotoProfileUseCase`, and the self-deletion through `UserProcessDeleteSelfUseCase`.
+- It adds the row only for a key under the user's own profile path, so a delete never reaches an object outside that path, and it adds nothing for a null photo.
 - An export file needs no delete row. It sits under `<aws.s3.temporaryPath>/` in the private bucket, and one bucket lifecycle rule expires everything under that path after `aws.s3.temporaryExpiresInDays`.
 
 <!-- REFERENCES -->
@@ -124,6 +136,8 @@ Deleting an S3 object is a side effect, so it is an outbox row of the module tha
 [ref-doc-concept-response]: response.md#pagination-and-file-responses
 [ref-doc-concept-queue]: queue.md
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction
+[ref-doc-concept-user]: user.md
+[ref-doc-concept-user-self-deletion]: user.md#self-deletion-and-purge
 [ref-doc-dependencies-aws]: dependencies.md#required-aws-s3-and-ses
 [ref-doc-production-cloud]: ../production.md#cloud-setup
 [ref-doc-guide-file-upload]: ../guides/file-upload.md

@@ -90,6 +90,10 @@ export interface IUserRepository {
         userId: string,
         photo: IAwsS3
     ): Promise<User>;
+    clearPhotoProfileInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string
+    ): Promise<void>;
     deleteSelfInTx(
         tx: IDatabaseTransactionClient,
         userId: string,

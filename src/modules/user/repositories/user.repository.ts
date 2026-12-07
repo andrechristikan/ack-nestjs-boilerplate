@@ -340,6 +340,16 @@ export class UserRepository
         });
     }
 
+    async clearPhotoProfileInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string
+    ): Promise<void> {
+        await tx.user.updateMany({
+            where: { id: userId, deletedAt: null },
+            data: { photo: null },
+        });
+    }
+
     async deleteSelfInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
