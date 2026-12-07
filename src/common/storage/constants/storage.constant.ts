@@ -9,19 +9,6 @@ export const StorageObjectKeyStructureInvalidRegex =
 export const StorageObjectKeyMaxLength = 1024;
 
 /** @public */
-export const StoragePublicCacheControl = 'public, max-age=31536000, immutable';
-
-/** @public */
-export const StorageCrossOriginResourcePolicyHeaderName =
-    'Cross-Origin-Resource-Policy';
-
-/** @public */
-export const StorageCrossOriginResourcePolicy = 'cross-origin';
-
-/** @public */
-export const StorageLocalSigningEncryptionPurpose = 'StorageLocalSigning';
-
-/** @public */
 export const StorageStoredUploadStoreKey = 'StorageStoredUploadStore';
 
 /** @public */

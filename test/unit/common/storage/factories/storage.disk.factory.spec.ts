@@ -1,45 +1,23 @@
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
-import { stubStorageRealDiskConstructors } from '@test/unit/helpers/test.unit.storage.helper';
 import { stubConfigValues } from '@test/unit/helpers/test.unit.config.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { LocalDisk, S3Disk } from '@nestjs/storage';
+import { S3Disk } from '@nestjs/storage';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { StorageDiskFactory } from '@common/storage/factories/storage.disk.factory';
-import { HelperStringService } from '@common/helper/services/helper.string.service';
-import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
-import { StorageLocalSigningEncryptionPurpose } from '@common/storage/constants/storage.constant';
-import { EnumStorageDriver } from '@common/storage/enums/storage.enum';
-import { StorageInitializationFailedException } from '@common/storage/exceptions/storage.initialization-failed.exception';
 
 vi.mock('@nestjs/storage', async importOriginal => ({
     ...(await importOriginal<typeof import('@nestjs/storage')>()),
-    LocalDisk: vi.fn(),
     S3Disk: vi.fn(),
 }));
 
 describe('StorageDiskFactory', () => {
     const configService = buildConfigService({});
-    const helperStringService = new HelperStringService();
-    const helperEncryptionService = new HelperEncryptionService();
-    const derivedKey = helperEncryptionService.deriveSecret(
-        'c'.repeat(64),
-        StorageLocalSigningEncryptionPurpose
-    );
     let factory: StorageDiskFactory;
 
     const baseConfig: Record<string, unknown> = {
-        'app.globalPrefix': '/api',
-        'storage.publicBaseUrl': 'http://localhost:3000',
-        'storage.local.rootPath': './storage-data',
-        'app.encryptionSecret': 'c'.repeat(64),
-        'storage.local.publicUrlPattern':
-            '{baseUrl}{globalPrefix}/storage/public',
-        'storage.local.signedUrlPattern':
-            '{baseUrl}{globalPrefix}/storage/private',
-        'storage.local.signedUploadUrlPattern':
-            '{baseUrl}{globalPrefix}/storage/upload',
+        'storage.publicBaseUrl': 'https://ack-public.s3.amazonaws.com',
         'storage.s3.endpoint': null,
         'storage.s3.region': 'ap-southeast-3',
         'storage.s3.accessKeyId': 'access-key-id',
@@ -58,11 +36,6 @@ describe('StorageDiskFactory', () => {
             providers: [
                 StorageDiskFactory,
                 { provide: ConfigService, useValue: configService },
-                { provide: HelperStringService, useValue: helperStringService },
-                {
-                    provide: HelperEncryptionService,
-                    useValue: helperEncryptionService,
-                },
             ],
         }).compile();
 
@@ -70,130 +43,28 @@ describe('StorageDiskFactory', () => {
     });
 
     describe('createStorageOptions', () => {
-        it('preserves an application exception raised during disk initialization', () => {
-            stubConfigValues(configService, {
-                ...baseConfig,
-                'storage.driver': EnumStorageDriver.local,
-            });
-            const exception = new StorageInitializationFailedException(
-                new Error('Disk unavailable')
-            );
-            vi.mocked(LocalDisk).mockImplementationOnce(function () {
-                throw exception;
+        it('wraps a foreign error raised during disk initialization', () => {
+            stubConfigValues(configService, baseConfig);
+            const rawError = new Error('bucket is required');
+            vi.mocked(S3Disk).mockImplementationOnce(function () {
+                throw rawError;
             });
 
-            expect(() => factory.createStorageOptions()).toThrow(exception);
-            expect(LocalDisk).toHaveBeenCalledTimes(1);
-            expect(S3Disk).not.toHaveBeenCalled();
-        });
-
-        it('fails startup clearly when the public bucket is missing', async () => {
-            await stubStorageRealDiskConstructors();
-            stubConfigValues(configService, {
-                ...baseConfig,
-                'storage.driver': EnumStorageDriver.s3,
-                'storage.s3.publicBucket': null,
-            });
             expect(() => factory.createStorageOptions()).toThrow(
                 expect.objectContaining({
                     description: 'Failed to initialize storage disks',
-                    rawError: expect.objectContaining({
-                        message: expect.stringContaining('bucket'),
-                    }),
+                    rawError,
                 })
             );
-        });
-        it('fails startup clearly when the private bucket is missing', async () => {
-            await stubStorageRealDiskConstructors();
-            stubConfigValues(configService, {
-                ...baseConfig,
-                'storage.driver': EnumStorageDriver.s3,
-                'storage.s3.privateBucket': null,
-            });
-            expect(() => factory.createStorageOptions()).toThrow(
-                expect.objectContaining({
-                    description: 'Failed to initialize storage disks',
-                    rawError: expect.objectContaining({
-                        message: expect.stringContaining('bucket'),
-                    }),
-                })
-            );
-        });
-        it('fails startup clearly when the access key is missing', async () => {
-            await stubStorageRealDiskConstructors();
-            stubConfigValues(configService, {
-                ...baseConfig,
-                'storage.driver': EnumStorageDriver.s3,
-                'storage.s3.accessKeyId': null,
-            });
-            expect(() => factory.createStorageOptions()).toThrow(
-                expect.objectContaining({
-                    description: 'Failed to initialize storage disks',
-                    rawError: expect.objectContaining({
-                        message: expect.stringContaining('credentials'),
-                    }),
-                })
-            );
-        });
-        it('fails startup clearly when the secret key is missing', async () => {
-            await stubStorageRealDiskConstructors();
-            stubConfigValues(configService, {
-                ...baseConfig,
-                'storage.driver': EnumStorageDriver.s3,
-                'storage.s3.secretAccessKey': null,
-            });
-            expect(() => factory.createStorageOptions()).toThrow(
-                expect.objectContaining({
-                    description: 'Failed to initialize storage disks',
-                    rawError: expect.objectContaining({
-                        message: expect.stringContaining('credentials'),
-                    }),
-                })
-            );
-        });
-        it('builds two local disks under the root, both signing with the one derived key', () => {
-            stubConfigValues(configService, {
-                ...baseConfig,
-                'storage.driver': EnumStorageDriver.local,
-            });
-
-            const result = factory.createStorageOptions();
-
-            expect(LocalDisk).toHaveBeenCalledTimes(2);
-            expect(LocalDisk).toHaveBeenCalledWith({
-                root: 'storage-data/public',
-                publicUrl: 'http://localhost:3000/api/storage/public',
-                signedUrls: {
-                    baseUrl: 'http://localhost:3000/api/storage/upload',
-                    keys: [derivedKey],
-                },
-            });
-            expect(LocalDisk).toHaveBeenCalledWith({
-                root: 'storage-data/private',
-                signedUrls: {
-                    baseUrl: 'http://localhost:3000/api/storage/private',
-                    keys: [derivedKey],
-                },
-            });
-            expect(S3Disk).not.toHaveBeenCalled();
-            expect(result.default).toBe(EnumStorageDisk.private);
-            expect(Object.keys(result.disks ?? {}).sort()).toEqual([
-                EnumStorageDisk.private,
-                EnumStorageDisk.public,
-            ]);
         });
 
         it('builds two S3 disks with explicit credentials and the public URL on the public bucket only', () => {
-            stubConfigValues(configService, {
-                ...baseConfig,
-                'storage.driver': EnumStorageDriver.s3,
-            });
+            stubConfigValues(configService, baseConfig);
 
-            factory.createStorageOptions();
+            const result = factory.createStorageOptions();
 
             const common = {
                 region: 'ap-southeast-3',
-                endpoint: undefined,
                 forcePathStyle: false,
                 credentials: {
                     accessKeyId: 'access-key-id',
@@ -206,22 +77,22 @@ describe('StorageDiskFactory', () => {
             expect(S3Disk).toHaveBeenCalledWith({
                 ...common,
                 bucket: 'ack-public',
-                publicUrl: 'http://localhost:3000',
+                publicUrl: 'https://ack-public.s3.amazonaws.com',
             });
             expect(S3Disk).toHaveBeenCalledWith({
                 ...common,
                 bucket: 'ack-private',
             });
-            expect(LocalDisk).not.toHaveBeenCalled();
-            expect(configService.get).not.toHaveBeenCalledWith(
-                'app.encryptionSecret'
-            );
+            expect(result.default).toBe(EnumStorageDisk.private);
+            expect(Object.keys(result.disks ?? {}).sort()).toEqual([
+                EnumStorageDisk.private,
+                EnumStorageDisk.public,
+            ]);
         });
 
         it('passes the endpoint, region and path style through for an S3-compatible store', () => {
             stubConfigValues(configService, {
                 ...baseConfig,
-                'storage.driver': EnumStorageDriver.s3,
                 'storage.s3.endpoint':
                     'https://account-id.r2.cloudflarestorage.com',
                 'storage.s3.region': 'auto',

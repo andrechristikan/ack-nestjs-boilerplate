@@ -1,4 +1,4 @@
-import { Module, RequestMethod, VERSION_NEUTRAL } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -64,26 +64,8 @@ export class RequestMiddlewareModule implements NestModule {
             .apply(
                 RequestRequestIdMiddleware,
                 RequestRequestLogMiddleware,
-                RequestHelmetMiddleware
-            )
-            .forRoutes('{*wildcard}');
-        consumer
-            .apply(RequestBodyParserMiddleware)
-            .exclude(
-                {
-                    path: 'storage/upload',
-                    method: RequestMethod.PUT,
-                    version: VERSION_NEUTRAL,
-                },
-                {
-                    path: 'storage/private',
-                    method: RequestMethod.PUT,
-                    version: VERSION_NEUTRAL,
-                }
-            )
-            .forRoutes('{*wildcard}');
-        consumer
-            .apply(
+                RequestHelmetMiddleware,
+                RequestBodyParserMiddleware,
                 RequestCorsMiddleware,
                 RequestUrlVersionMiddleware,
                 RequestResponseTimeMiddleware,

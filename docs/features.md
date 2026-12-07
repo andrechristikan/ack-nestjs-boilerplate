@@ -157,7 +157,7 @@ i18n:
 
 Health:
 
-- Four system routes, behind the system API key, report MongoDB, Redis, the queue, object storage, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
+- Five system routes, behind the system API key, report MongoDB, Redis, the queue, object storage, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
 - Needed when an operator checks that the dependencies and the instance are healthy.
 - Pages: [Health checks][ref-doc-dependencies-health].
 

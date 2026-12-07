@@ -29,7 +29,7 @@ describe('ObjectStorageService', () => {
     const signedUploadExpiresInMs = 600_000;
     const signedDownloadExpiresInMs = 300_000;
     const probeTimeoutInMs = 3000;
-    const privateBaseUrl = 'https://api.example.com/api/storage/private';
+    const privateBaseUrl = 'https://ack-private.s3.us-east-1.amazonaws.com';
     const signingKey = 'local-signing-key-0123456789abcdefghij';
 
     const pngBytes = Buffer.concat([
@@ -43,7 +43,7 @@ describe('ObjectStorageService', () => {
     const publicDisk = new InMemoryDisk({
         publicUrl: 'https://cdn.example.com',
         signedUrls: {
-            baseUrl: 'https://api.example.com/api/storage/upload',
+            baseUrl: 'https://ack-public.s3.us-east-1.amazonaws.com',
             keys: [signingKey],
         },
     });

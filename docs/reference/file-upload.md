@@ -159,7 +159,7 @@ More `AwsS3Service` methods:
 
 ## Errors
 
-Storage failures use `StorageKeyInvalidException` (400), `StorageSignedRequestInvalidException` (403), `StorageSizeInvalidException` (422), `StorageObjectNotFoundException` (404), `StorageObjectConflictException` (409), and `StorageServiceUnavailableException` (503), which covers both disks.
+Storage failures use `StorageKeyInvalidException` (400), `StorageSizeInvalidException` (422), `StorageObjectNotFoundException` (404), and `StorageServiceUnavailableException` (503), which covers both disks.
 
 The file kit's and the storage adapter's exceptions all extend `AppBaseException`. The number and the message of each are in [Status Codes][ref-doc-reference-status-codes-file] for the `file` exceptions and [Status Codes][ref-doc-reference-status-codes-storage] for the storage ones.
 

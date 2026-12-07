@@ -54,14 +54,6 @@ export class HelperEncryptionService {
         return decoded.toString('base64url') === part ? decoded : null;
     }
 
-    /** Returns the same value on every instance and restart: the HKDF salt is empty. */
-    deriveSecret(secret: string, purpose: string): string {
-        const secretKey = this.decodeSecret(secret);
-        const derivedKey = this.deriveKey(secretKey, Buffer.alloc(0), purpose);
-
-        return derivedKey.toString('base64url');
-    }
-
     aes256Encrypt(
         plaintext: string,
         secret: string,

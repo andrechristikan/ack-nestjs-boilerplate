@@ -28,7 +28,7 @@ This guide shows how to accept a file in a feature module, send one out as an ex
 ## Prerequisites
 
 - The feature module exists ([Module Guide][ref-doc-guide-module]).
-- For a presigned upload or a stored object, `STORAGE_DRIVER=local` needs nothing more than the local root. With `s3`, the keys and both buckets hold the values of a real account: the application boots with any value, and an upload fails until the keys are real ([Dependencies][ref-doc-dependencies-aws]).
+- For a presigned upload or a stored object, the `STORAGE_S3_*` keys and both buckets hold the values of a real account: the application boots with any value, and an upload fails until the keys are real ([Dependencies][ref-doc-dependencies-aws]).
 - For a stored object, the module's queue class builds the delete effect and its processor deletes the object: `UserQueue.deletePhotoEffect` and the `deletePhoto` job ([Queue Guide][ref-doc-guide-queue]).
 - The uploadable extension is in `EnumFileExtension` (`src/common/file/enums/file.enum.ts`), the union of the per-kind enums such as `EnumFileExtensionImage` and `EnumFileExtensionDocument`. A new extension adds its member to the per-kind enum and its row to `FileExtensionContract` (`src/common/file/contracts/file.extension.contract.ts`), where the row lists the signatures `file-type` reports for it, or `[]` for a text type.
 
@@ -153,20 +153,20 @@ The example gives user exports a private disk named `exports`, which new exports
 
 Constraints for every disk:
 
-- Within one bucket or one local root, no two disks share a prefix or directory, and neither sits inside the other. Otherwise a public disk can serve private files.
-- With S3, the bucket exists before the disk uses it.
+- Within one bucket, no two disks share a prefix, and neither sits inside the other. Otherwise a public disk can serve private files.
+- The bucket exists before the disk uses it.
+- A bucket that takes signed uploads has a CORS rule that allows `PUT` from the client's origin.
 
 1. Add the member to `EnumStorageDisk` in `prisma/schema.prisma`, run `pnpm generate`, and apply the schema with `pnpm db:migrate`.
 2. Add the disk's bucket to `src/configs/storage.config.ts`, `AppEnvSchema` (`src/app/dtos/app.env.dto.ts`), and `.env.example`.
-3. Create the disk in `StorageDiskFactory` for both drivers. The local disk takes its own directory under `STORAGE_LOCAL_ROOT_PATH`, and its signed URL base is a `*UrlPattern` key in `storage.config.ts` whose path is the delivery route of step 5. A public disk also takes a `publicUrl`, which includes the disk's `prefix` when it has one, because `S3Disk.url()` leaves the prefix out.
+3. Create the disk in `StorageDiskFactory` as an `S3Disk` on the new bucket. A public disk also takes a `publicUrl`, which includes the disk's `prefix` when it has one, because `S3Disk.url()` leaves the prefix out.
 4. Inject the disk in `ObjectStorageService` with `@InjectDisk(EnumStorageDisk.exports)` and add it to `disks`. A disk that `isPublic` does not name is private, and its files get no public URL.
-5. Add the disk's local delivery route to `StorageLocalController`. When clients upload to it, add a signed `PUT` route and exclude that route from `RequestBodyParserMiddleware` in `RequestMiddlewareModule`.
-6. Add an `EnumHealthIndicatorKey` member for the disk and call it in `HealthService.checkStorage`.
-7. Change the feature to name the new disk in its `IStorageTarget`.
-8. Check the result: a new file lands on the new disk, a file stored before still downloads, a delete removes the file, and `/system/health/storage` reports the new disk up.
+5. Add an `EnumHealthIndicatorKey` member for the disk and call it in `HealthService.checkStorage`.
+6. Change the feature to name the new disk in its `IStorageTarget`.
+7. Check the result: a new file lands on the new disk, a file stored before still downloads, a delete removes the file, and `/system/health/storage` reports the new disk up.
 
 - A stored file stays on the disk its row names. Nothing is moved.
-- A disk on another provider (another S3 account or endpoint, or another driver than the rest) takes its own config group in place of the shared keys of steps 2 and 3, read by `StorageDiskFactory` and `StorageLocalDriverGuard`.
+- A disk on another provider (another S3 account or endpoint) takes its own config group in place of the shared keys of steps 2 and 3, read by `StorageDiskFactory`.
 
 ### Add the removal of a stored object
 
@@ -188,7 +188,7 @@ Constraints for every disk:
     - A call with no file answers 422.
     - A CSV with an invalid row answers 422 with one entry per failing row, each with its row index.
 3. For a signed upload, request the URL, upload with its returned method and headers, and complete with the key. A valid object is attached to the feature; a wrong scope, size, or content type is refused.
-4. With the local driver, find the object under its disk's directory in `STORAGE_LOCAL_ROOT_PATH`. With S3, find it in its disk's bucket. After replacement, the old object disappears when the feature's outbox job completes.
+4. Find the object in its disk's bucket. After replacement, the old object disappears when the feature's outbox job completes.
 5. For a removal, call the route for a user who holds a photo. The route answers 200, the profile read shows no photo, and the activity log holds one `userPhotoProfileDeleted` entry. A second call answers 200 and adds no entry.
 
 ## Related tasks

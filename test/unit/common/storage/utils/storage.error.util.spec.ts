@@ -6,18 +6,14 @@ import {
     StorageError,
     StorageFileNotFoundError,
     StorageInvalidKeyError,
-    StorageKeyConflictError,
     StorageServiceError,
-    StorageSignedUrlError,
 } from '@nestjs/storage';
 import { StorageErrorUtil } from '@common/storage/utils/storage.error.util';
 import { EnumStorageStatusCodeError } from '@common/storage/enums/storage.status-code.enum';
 import { StorageObjectNotFoundException } from '@common/storage/exceptions/storage.object-not-found.exception';
 import { StorageKeyInvalidException } from '@common/storage/exceptions/storage.key-invalid.exception';
 import { StorageSizeInvalidException } from '@common/storage/exceptions/storage.size-invalid.exception';
-import { StorageObjectConflictException } from '@common/storage/exceptions/storage.object-conflict.exception';
 import { StorageServiceUnavailableException } from '@common/storage/exceptions/storage.service-unavailable.exception';
-import { StorageSignedRequestInvalidException } from '@common/storage/exceptions/storage.signed-request-invalid.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 describe('StorageErrorUtil', () => {
@@ -83,38 +79,6 @@ describe('StorageErrorUtil', () => {
                     ],
                 httpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
                 messagePath: 'storage.error.sizeInvalid',
-            });
-        });
-
-        it('maps StorageKeyConflictError onto StorageObjectConflictException', () => {
-            const result = util.translate(new StorageKeyConflictError('a/b'));
-
-            expect(result).toBeInstanceOf(StorageObjectConflictException);
-            expect(result).toMatchObject({
-                module: 'storage',
-                statusCode: EnumStorageStatusCodeError.objectConflict,
-                statusCodeKey:
-                    EnumStorageStatusCodeError[
-                        EnumStorageStatusCodeError.objectConflict
-                    ],
-                httpStatus: HttpStatus.CONFLICT,
-                messagePath: 'storage.error.objectConflict',
-            });
-        });
-
-        it('maps StorageSignedUrlError onto StorageSignedRequestInvalidException', () => {
-            const result = util.translate(new StorageSignedUrlError('expired'));
-
-            expect(result).toBeInstanceOf(StorageSignedRequestInvalidException);
-            expect(result).toMatchObject({
-                module: 'storage',
-                statusCode: EnumStorageStatusCodeError.signedRequestInvalid,
-                statusCodeKey:
-                    EnumStorageStatusCodeError[
-                        EnumStorageStatusCodeError.signedRequestInvalid
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'storage.error.signedRequestInvalid',
             });
         });
 

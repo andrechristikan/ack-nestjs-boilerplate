@@ -2,22 +2,15 @@ import { extractStorageUploadFactory } from '@test/unit/helpers/test.unit.storag
 import 'reflect-metadata';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    GUARDS_METADATA,
-    INTERCEPTORS_METADATA,
-} from '@nestjs/common/constants';
+import { INTERCEPTORS_METADATA } from '@nestjs/common/constants';
 import { ClsServiceManager } from 'nestjs-cls';
 import type { ClsService } from 'nestjs-cls';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
-import {
-    StorageLocalDriverProtected,
-    StorageUploadSingle,
-} from '@common/storage/decorators/storage.decorator';
+import { StorageUploadSingle } from '@common/storage/decorators/storage.decorator';
 import {
     StorageStoredUploadStoreKey,
     StorageUploadOptionsMetaKey,
 } from '@common/storage/constants/storage.constant';
-import { StorageLocalDriverGuard } from '@common/storage/guards/storage.local-driver.guard';
 import { StorageUploadInterceptor } from '@common/storage/interceptors/storage.upload.interceptor';
 import { FileUploadErrorInterceptor } from '@common/file/interceptors/file.upload-error.interceptor';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
@@ -35,18 +28,6 @@ vi.mock('nestjs-cls', async importOriginal => ({
 }));
 
 describe('storage.decorator', () => {
-    describe('StorageLocalDriverProtected', () => {
-        it('applies the local-driver guard', () => {
-            const handler = vi.fn();
-
-            StorageLocalDriverProtected()({}, 'handler', { value: handler });
-
-            expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([
-                StorageLocalDriverGuard,
-            ]);
-        });
-    });
-
     describe('StorageUploadSingle', () => {
         it('stores the route options and runs the upload interceptor inside the file error interceptor', () => {
             const options: IStorageUploadSingleOptions = {

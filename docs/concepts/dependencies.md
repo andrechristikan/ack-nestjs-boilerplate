@@ -48,7 +48,7 @@ flowchart TB
 ```
 
 - Boot needs MongoDB and both Redis instances. A request needs MongoDB and the cache Redis while the application runs, and a queue Redis outage after boot delays background work only.
-- Object storage and AWS SES are required kits; storage selects local disks or S3-compatible buckets. Four integrations are optional: Firebase, Sentry, GitHub sign-in, and Google sign-in.
+- Object storage and AWS SES are required kits; storage uses two S3-compatible buckets. Four integrations are optional: Firebase, Sentry, GitHub sign-in, and Google sign-in.
 - Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS fetch and the GitHub and Google calls and throws its own unavailable exception.
 - A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration or kit whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
 
@@ -82,11 +82,11 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
 
 ## Required: object storage and AWS SES
 
-`ObjectStorageService` stores uploads on local disks or S3-compatible buckets. Every instance uses the same public and private disks, so a deployed environment uses the `s3` driver and its configured buckets. The `local` driver writes to one instance's filesystem and is for local development, tests, and dry runs. A storage outage answers `StorageServiceUnavailableException` (503). [File Upload](file-upload.md) explains the signed upload flow.
+`ObjectStorageService` stores uploads in two S3-compatible buckets on one provider, a public one and a private one. Every instance uses the same buckets, so no file lives on an instance's filesystem. The eight `STORAGE_*` keys are required except `STORAGE_S3_ENDPOINT`, and an empty key stops the boot. A storage outage answers `StorageServiceUnavailableException` (503). [File Upload](file-upload.md) explains the signed upload flow.
 
 `AwsSesService` handles email. Its credentials and region and both sender addresses are required; its endpoint and identity ARN are optional. The client is built without a network probe at startup. Methods return `IAwsSes*` shapes, primitives, or nothing. A missing template returns null; other SDK client faults become `AppUnknownException` (500), while server and network faults become `AwsUnavailableException` (503).
 
-The `templateEmailNotification` seed upserts SES templates on a setup identity. Template requests are paced by `aws.ses.templateIntervalInMs`. The term-policy seed writes its content through the selected object-storage driver. Bucket policy, CORS, and lifecycle settings are deployment-owned.
+The `templateEmailNotification` seed upserts SES templates on a setup identity. Template requests are paced by `aws.ses.templateIntervalInMs`. The term-policy seed writes its content to the public bucket. Bucket policy, CORS, and lifecycle settings are deployment-owned.
 
 ## Token providers
 
@@ -126,13 +126,14 @@ The variables that turn each integration on: [Integration triggers][ref-doc-refe
 
 ## Health checks
 
-Four system routes, each behind a system API key, report the state of the dependencies:
+Five system routes, each behind a system API key, report the state of the dependencies:
 
 - The database check covers MongoDB, the cache Redis, and the queue. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
-- The AWS check covers the public and private disks and SES. Storage probes each disk of the selected driver.
+- The AWS check covers SES.
+- The storage check probes the public and the private bucket.
 - The third-party check covers Sentry, Firebase, Google, GitHub, and the two JWKS endpoints.
 - The instance check compares memory and disk use with the thresholds of the `health` config.
-- The AWS, third-party, and instance checks answer 200 whatever they report.
+- The AWS, storage, third-party, and instance checks answer 200 whatever they report.
 - An unset optional integration (Sentry, Firebase, Google, or GitHub) reports `down` with the message `<name> is not configured`.
 
 `checkDatabase` in `src/modules/health/services/health.service.ts` lists the indicators of the database check:

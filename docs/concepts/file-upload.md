@@ -32,7 +32,7 @@ This page explains how a file reaches the application, how a CSV export leaves i
 
 ## Overview
 
-The diagram shows multipart uploads through the API and signed uploads through the configured storage driver.
+The diagram shows multipart uploads through the API and signed uploads straight to the buckets.
 
 ```mermaid
 flowchart TB
@@ -42,11 +42,10 @@ flowchart TB
     Feature --> Storage["ObjectStorageService"]
     Storage --> Disk["Public and private disks"]
     Client -->|signed PUT| Disk
-    Disk --> Local["Local root of one instance"]
     Disk --> S3["S3-compatible buckets"]
 ```
 
-`StorageDiskFactory` creates the `public` and `private` disks through `@nestjs/storage`. `ObjectStorageService` owns keys, signing, reads, writes, copies, and deletion. Features store provider-neutral references holding the `disk` (`EnumStorageDisk`), the `key`, the content type, the size, and the `etag`. The driver is selected once at startup: `local` is for local development, tests, and dry runs, and writes to the API's own filesystem, so several API replicas do not see each other's files. Deployed environments use `s3`.
+`StorageDiskFactory` creates the `public` and `private` disks through `@nestjs/storage`. `ObjectStorageService` owns keys, signing, reads, writes, copies, and deletion. Features store provider-neutral references holding the `disk` (`EnumStorageDisk`), the `key`, the content type, the size, and the `etag`. Both disks are S3-compatible buckets on one provider, so every API replica sees the same files. A write over 8 MB goes to the provider as a multipart upload.
 
 ## Multipart transport
 
@@ -138,11 +137,11 @@ A route that returns a CSV in its own response carries `@ResponseFile`: `Respons
 The profile photo and term-policy content flows request a signed upload, upload the bytes, and then complete the request with its key.
 
 1. The feature chooses a scope prefix, a disk, a content type, and a size limit. `ObjectStorageService.createSignedUpload` creates a random key under that prefix and returns `key`, `url`, `method`, `headers`, and `expiresAt`.
-2. The client sends the raw bytes to `url` using the returned method and headers unchanged. The upload expires after `storage.signedUpload.expiresInMs` (two minutes). With the local driver the PUT streams through the local storage controller; with S3 it goes directly to the provider.
+2. The client sends the raw bytes to `url` using the returned method and headers unchanged. The upload expires after `storage.signedUpload.expiresInMs` (two minutes). The PUT goes directly to the provider, so the bucket needs a CORS rule that allows `PUT` from the client's origin.
 3. The completion request sends the key. The feature checks the key's scope, then reads the object's size and leading bytes through `stat` and `readBytes` and checks them before it stores the reference. A refused upload is removed through the feature's outbox cleanup flow.
 4. An asset response contains `{ key, contentType, url }`. A public asset has its public `url`; a private asset has `url: null`, and an authorized request receives a signed download that expires after `storage.signedDownload.expiresInMs` (five minutes).
 
-A signed URL is a credential. The local driver signs with a key derived from `APP_ENCRYPTION_SECRET`: no setting or command creates it, and replacing that secret ends the local signed URLs already issued. The local routes `PUT storage/upload` (public disk) and `PUT storage/private` (private disk) bypass JSON body parsing so the driver receives the original stream.
+A signed URL is a credential. It allows one operation on one object until it expires, and it works only while the signing key `STORAGE_S3_ACCESS_KEY_ID` is allowed that operation.
 
 ## Profile photo removal
 
