@@ -51,21 +51,23 @@ export class MigrationFeatureFlagSeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const featureFlag of this.featureFlags) {
-                        await tx.featureFlag.upsert({
-                            where: {
-                                key: featureFlag.key,
-                            },
-                            create: {
-                                ...featureFlag,
-                                createdBy: MigrationUserSuperAdminId,
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                            update: {
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                        });
-                    }
+                    const upsertFeatureFlags = this.featureFlags.map(
+                        featureFlag =>
+                            tx.featureFlag.upsert({
+                                where: {
+                                    key: featureFlag.key,
+                                },
+                                create: {
+                                    ...featureFlag,
+                                    createdBy: MigrationUserSuperAdminId,
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                                update: {
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                            })
+                    );
+                    await Promise.all(upsertFeatureFlags);
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );

@@ -48,8 +48,8 @@ export class MigrationRoleSeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const role of this.roles) {
-                        await tx.role.upsert({
+                    const upsertRoles = this.roles.map(role =>
+                        tx.role.upsert({
                             where: {
                                 name: role.name.toLowerCase(),
                             },
@@ -64,8 +64,9 @@ export class MigrationRoleSeed
                             update: {
                                 updatedBy: MigrationUserSuperAdminId,
                             },
-                        });
-                    }
+                        })
+                    );
+                    await Promise.all(upsertRoles);
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );

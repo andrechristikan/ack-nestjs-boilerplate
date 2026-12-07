@@ -248,7 +248,7 @@ export class MigrationUserSeed
 
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const row of rows) {
+                    const upsertUsers = rows.map(row => {
                         const {
                             passwordCreated,
                             passwordHash,
@@ -257,7 +257,7 @@ export class MigrationUserSeed
                         const { reference, token, type, action } =
                             row.verification;
 
-                        await tx.user.upsert({
+                        return tx.user.upsert({
                             where: {
                                 email: row.email,
                             },
@@ -352,7 +352,8 @@ export class MigrationUserSeed
                                 updatedBy: MigrationUserSuperAdminId,
                             },
                         });
-                    }
+                    });
+                    await Promise.all(upsertUsers);
 
                     if (adminCreateRows.length > 0) {
                         await tx.activityLog.createMany({

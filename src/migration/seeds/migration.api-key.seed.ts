@@ -68,28 +68,30 @@ export class MigrationApiKeySeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const row of rows) {
-                        await tx.apiKey.upsert({
-                            where: {
-                                key: row.key,
-                            },
-                            create: {
-                                hash: row.hash,
-                                key: row.key,
-                                type: row.type,
-                                name: row.name,
-                                isActive: true,
-                                startAt: null,
-                                endAt: null,
-                                deletedAt: null,
-                                createdBy: MigrationUserSuperAdminId,
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                            update: {
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                        });
-                    }
+                    await Promise.all(
+                        rows.map(row =>
+                            tx.apiKey.upsert({
+                                where: {
+                                    key: row.key,
+                                },
+                                create: {
+                                    hash: row.hash,
+                                    key: row.key,
+                                    type: row.type,
+                                    name: row.name,
+                                    isActive: true,
+                                    startAt: null,
+                                    endAt: null,
+                                    deletedAt: null,
+                                    createdBy: MigrationUserSuperAdminId,
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                                update: {
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                            })
+                        )
+                    );
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );

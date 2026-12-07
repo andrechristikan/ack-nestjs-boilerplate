@@ -79,24 +79,26 @@ export class MigrationPolicySeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const row of rows) {
-                        await tx.policy.upsert({
-                            where: {
-                                roleId_subject: {
-                                    roleId: row.roleId,
-                                    subject: row.subject,
+                    await Promise.all(
+                        rows.map(row =>
+                            tx.policy.upsert({
+                                where: {
+                                    roleId_subject: {
+                                        roleId: row.roleId,
+                                        subject: row.subject,
+                                    },
                                 },
-                            },
-                            create: {
-                                ...row,
-                                createdBy: MigrationUserSuperAdminId,
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                            update: {
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                        });
-                    }
+                                create: {
+                                    ...row,
+                                    createdBy: MigrationUserSuperAdminId,
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                                update: {
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                            })
+                        )
+                    );
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );

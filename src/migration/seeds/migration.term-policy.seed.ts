@@ -162,23 +162,25 @@ export class MigrationTermPolicySeed
 
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const { type, version, contents } of rows) {
-                        await tx.termPolicy.upsert({
-                            where: { type_version: { type, version } },
-                            create: {
-                                type,
-                                version,
-                                contents,
-                                status: EnumTermPolicyStatus.published,
-                                publishedAt,
-                                createdBy: MigrationUserSuperAdminId,
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                            update: {
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                        });
-                    }
+                    await Promise.all(
+                        rows.map(({ type, version, contents }) =>
+                            tx.termPolicy.upsert({
+                                where: { type_version: { type, version } },
+                                create: {
+                                    type,
+                                    version,
+                                    contents,
+                                    status: EnumTermPolicyStatus.published,
+                                    publishedAt,
+                                    createdBy: MigrationUserSuperAdminId,
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                                update: {
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                            })
+                        )
+                    );
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );

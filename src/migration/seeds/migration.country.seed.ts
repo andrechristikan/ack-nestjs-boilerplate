@@ -51,8 +51,8 @@ export class MigrationCountrySeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const country of this.countries) {
-                        await tx.country.upsert({
+                    const upsertCountries = this.countries.map(country =>
+                        tx.country.upsert({
                             where: {
                                 alpha2Code: country.alpha2Code,
                             },
@@ -64,8 +64,9 @@ export class MigrationCountrySeed
                             update: {
                                 updatedBy: MigrationUserSuperAdminId,
                             },
-                        });
-                    }
+                        })
+                    );
+                    await Promise.all(upsertCountries);
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
