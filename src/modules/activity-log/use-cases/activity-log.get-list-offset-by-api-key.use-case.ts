@@ -1,5 +1,6 @@
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
-import type { IActivityLogResponse } from '@modules/activity-log/interfaces/activity-log.interface';
+import type { ActivityLogMetadataResponseDto } from '@modules/activity-log/dtos/response/activity-log.metadata.response.dto';
+import type { ActivityLogResponseDto } from '@modules/activity-log/dtos/response/activity-log.response.dto';
 import { PaginationStoreKey } from '@common/pagination/constants/pagination.constant';
 import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.util';
 import { RequestStoreService } from '@common/request/services/request.store.service';
@@ -14,7 +15,7 @@ import { EnumActivityLogOrderBy } from '@modules/activity-log/enums/activity-log
 @Injectable()
 export class ActivityLogGetListOffsetByApiKeyUseCase implements IAppUseCase<
     [string, ActivityLogAdminListRequestDto],
-    IResponsePaginationReturn<IActivityLogResponse>
+    IResponsePaginationReturn<ActivityLogResponseDto>
 > {
     constructor(
         private readonly activityLogService: ActivityLogService,
@@ -26,7 +27,7 @@ export class ActivityLogGetListOffsetByApiKeyUseCase implements IAppUseCase<
     async execute(
         apiKeyId: string,
         query: ActivityLogAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<IActivityLogResponse>> {
+    ): Promise<IResponsePaginationReturn<ActivityLogResponseDto>> {
         const { params, storePatch } = this.paginationQueryUtil.offset(query, {
             orderBy: ActivityLogOrderBy,
             defaultOrderBy: EnumActivityLogOrderBy.latest,
@@ -43,7 +44,12 @@ export class ActivityLogGetListOffsetByApiKeyUseCase implements IAppUseCase<
             const photo = this.objectStorageService.toAssetResponse(
                 entry.user.photo
             );
-            return { ...entry, user: { ...entry.user, photo } };
+            return {
+                ...entry,
+                metadata:
+                    entry.metadata as ActivityLogMetadataResponseDto | null,
+                user: { ...entry.user, photo },
+            };
         });
 
         return { data: responseData, ...others };

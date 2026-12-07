@@ -1,5 +1,6 @@
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
-import type { IActivityLogResponse } from '@modules/activity-log/interfaces/activity-log.interface';
+import type { ActivityLogMetadataResponseDto } from '@modules/activity-log/dtos/response/activity-log.metadata.response.dto';
+import type { ActivityLogResponseDto } from '@modules/activity-log/dtos/response/activity-log.response.dto';
 import { PaginationStoreKey } from '@common/pagination/constants/pagination.constant';
 import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.util';
 import { RequestStoreService } from '@common/request/services/request.store.service';
@@ -19,7 +20,7 @@ import { EnumActivityLogOrderBy } from '@modules/activity-log/enums/activity-log
 @Injectable()
 export class ActivityLogGetListCursorByUserUseCase implements IAppUseCase<
     [IAuthJwtAccessContext, ActivityLogSharedListRequestDto],
-    IResponsePaginationReturn<IActivityLogResponse>
+    IResponsePaginationReturn<ActivityLogResponseDto>
 > {
     constructor(
         private readonly activityLogService: ActivityLogService,
@@ -32,7 +33,7 @@ export class ActivityLogGetListCursorByUserUseCase implements IAppUseCase<
     async execute(
         authContext: IAuthJwtAccessContext,
         query: ActivityLogSharedListRequestDto
-    ): Promise<IResponsePaginationReturn<IActivityLogResponse>> {
+    ): Promise<IResponsePaginationReturn<ActivityLogResponseDto>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: ActivityLogSharedUserListCursorScope,
             orderBy: ActivityLogOrderBy,
@@ -55,7 +56,12 @@ export class ActivityLogGetListCursorByUserUseCase implements IAppUseCase<
             const photo = this.objectStorageService.toAssetResponse(
                 entry.user.photo
             );
-            return { ...entry, user: { ...entry.user, photo } };
+            return {
+                ...entry,
+                metadata:
+                    entry.metadata as ActivityLogMetadataResponseDto | null,
+                user: { ...entry.user, photo },
+            };
         });
 
         return { data: responseData, ...others };
