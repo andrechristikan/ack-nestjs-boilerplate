@@ -94,7 +94,7 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 | `workspaceJoinRejected` | `userActivity` | `normal` | email, push | silent, inApp | no |
 
 - A kind whose channels hold `email` sends the SES template of its name. `verificationMobileNumber` sends SMS and has no template. `userAcceptTermPolicy` has no pending channel and no template.
-- The invite to an address with no account is not a kind of its own: it sends the `workspaceInvite` template through `NotificationEmailQueue.notifyUnregisteredInvite`.
+- The invite to an address with no account is not a kind of its own: it sends the `workspaceInvite` template through `NotificationEmailQueue.notifyUnregisteredInviteEffect`.
 
 ## Email templates
 

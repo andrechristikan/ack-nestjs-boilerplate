@@ -65,9 +65,9 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | `outbox` | `sweep` | scheduler | none | every `outbox.sweepIntervalInMs` |
 | `outbox` | `scrubExpired` | scheduler | none | `outbox.scrubExpiredCron`, in `app.timezone` |
 | `passwordHistory` | `purgeExpired` | scheduler | low | `passwordHistory.purgeExpiredCron`, in `app.timezone` |
-| `notification` | `notify` | effect | by kind | `NotificationQueue.notify` |
+| `notification` | `notify` | effect | by kind | `NotificationQueue.notifyEffect` |
 | `notificationEmail` | `send` | effect | by kind | `NotificationEmailQueue.sendEffect` |
-| `notificationEmail` | `sendUnregistered` | effect | by kind | `NotificationEmailQueue.notifyUnregisteredInvite` |
+| `notificationEmail` | `sendUnregistered` | effect | by kind | `NotificationEmailQueue.notifyUnregisteredInviteEffect` |
 | `notificationEmail` | `publishTermPolicy` | effect | medium | `NotificationEmailQueue.emailPublishTermPolicyEffect` |
 | `notificationPush` | `send` | effect | by kind | `NotificationPushQueue.sendEffect` |
 | `notificationPush` | `cleanupStaleTokens` | scheduler | low | `notification.push.cleanupStaleTokensCron`, in `app.timezone` |

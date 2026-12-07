@@ -47,7 +47,7 @@ flowchart TB
     CP --> DS["Delivery services<br/>SES, Firebase, SMS stub"]
 ```
 
-- A notification is an outbox row added in the transaction of the write that causes it: `NotificationQueue.notify(kind, context)`. A request never sends inline ([Queue][ref-doc-concept-queue-outbox]).
+- A notification is an outbox row added in the transaction of the write that causes it: `NotificationQueue.notifyEffect(kind, context)`. A request never sends inline ([Queue][ref-doc-concept-queue-outbox]).
 - `NotificationProcessor` takes the `notify` job from the `notification` queue and hands it, with the outbox row id and the payload, to `NotificationProcessUseCase`.
 - The context holds the subject's ids and the values a template needs. It never holds a plain recipient, address, or token: the three snapshot kinds carry the address and the tokens sealed in `context.snapshot` ([Recipient and snapshot](#recipient-and-snapshot)).
 - Three channels send through a job: email through SES, push through Firebase, and SMS through a stub adapter with no provider wired. The `inApp` and `silent` channels are delivered at creation: they only record a delivery row.
@@ -78,7 +78,7 @@ A user's settings are one stored row per channel and type, created with the user
 
 **Snapshot.** A producer passes `snapshot` on three kinds only: `temporaryPasswordByAdmin`, `resetPassword`, and `resetMfaByAdmin`. Their flows revoke the user's sessions, and a revoked session leaves no device token to read, so the producer's use case reads the tokens of the devices with a live session before it opens its own transaction (the one that revokes) and seals the address and the tokens with `NotificationUtil.sealSnapshot`. A job with a snapshot skips the resolve and takes every channel of the kind, because the three kinds are mandatory.
 
-**Invitee with no account.** `NotificationEmailQueue.notifyUnregisteredInvite` adds an effect on the email queue directly. It writes no `Notification` row and reads no setting.
+**Invitee with no account.** `NotificationEmailQueue.notifyUnregisteredInviteEffect` adds an effect on the email queue directly. It writes no `Notification` row and reads no setting.
 
 ## Orchestration and steps
 
@@ -131,7 +131,7 @@ A token is cleared by logout, a device refresh, a removed ownership, self-deleti
 `Outbox.data` is readable in the database, so whoever builds a payload encrypts each sensitive field. `NotificationUtil` seals with `HelperEncryptionService.aes256Encrypt` and `app.encryptionSecret` ([Cryptography used][ref-doc-concept-security-cryptography]):
 
 - The sealed fields are the kind's `secrets` (a password, a link, a one-time code), the recipient address, the device tokens, and the mobile number. A sealed field is named `encrypted<Field>`.
-- `NotificationQueue.notify` seals the kind's `secrets` against the user id when the producer adds the effect. `NotificationProcessUseCase` seals the address, the tokens, and the number when it records the recipient (`NotificationService.toRecipientRecord`). A snapshot producer seals the address and the tokens with `sealSnapshot`. `notifyUnregisteredInvite` seals against the invite reference.
+- `NotificationQueue.notifyEffect` seals the kind's `secrets` against the user id when the producer adds the effect. `NotificationProcessUseCase` seals the address, the tokens, and the number when it records the recipient (`NotificationService.toRecipientRecord`). A snapshot producer seals the address and the tokens with `sealSnapshot`. `notifyUnregisteredInviteEffect` seals against the invite reference.
 - The authenticated data is the id the value belongs to: the recipient's user id, or the invite reference for an invitee with no account. A value sealed for one user fails to open in another user's job.
 - Ciphertext travels unchanged. A channel use case decrypts right before its SES or FCM call, and an email value goes into the template data only.
 - A value that fails to open (`HelperDecryptFailedException`) fails the job without a retry, as above.

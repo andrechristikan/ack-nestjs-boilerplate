@@ -31,7 +31,7 @@ This guide shows how to add a notification kind that a use case or service produ
 
 ## Steps
 
-1. Write the specs first: the `notify` case in `test/unit/modules/notification/queues/notification.queue.spec.ts` and the producer's spec asserting the effect added on `tx`. They fail until the steps below are done.
+1. Write the specs first: the `notifyEffect` case in `test/unit/modules/notification/queues/notification.queue.spec.ts` and the producer's spec asserting the effect added on `tx`. They fail until the steps below are done.
 
 2. Name the kind. Add one member to `EnumNotificationKind` in `src/modules/notification/enums/notification.enum.ts`.
 
@@ -76,7 +76,7 @@ This guide shows how to add a notification kind that a use case or service produ
 
 4. Add the messages `notify.<kind>.title` and `notify.<kind>.body` to `src/languages/en/notification.json`. The title and body placeholders are `metadataFields` and `username`; the `processResult` title is `{title}`. A type a user may toggle is listed in `NotificationSettingContract` (`src/modules/notification/contracts/notification.setting.contract.ts`).
 
-5. Add the context type. Declare `INotification<Kind>Context` in `src/modules/notification/interfaces/notification.interface.ts`, then map the kind in `INotificationContextMap`. The context holds `userId`, `proceedBy`, and the kind's metadata and template fields, dates as ISO strings. It names the recipient by `userId` and never carries the recipient's address or a device token, which the job resolves. A field that carries a token, such as `inviteAcceptLink`, is listed in `secrets`, and `notify` seals it. This is the `workspaceInvite` pair:
+5. Add the context type. Declare `INotification<Kind>Context` in `src/modules/notification/interfaces/notification.interface.ts`, then map the kind in `INotificationContextMap`. The context holds `userId`, `proceedBy`, and the kind's metadata and template fields, dates as ISO strings. It names the recipient by `userId` and never carries the recipient's address or a device token, which the job resolves. A field that carries a token, such as `inviteAcceptLink`, is listed in `secrets`, and `notifyEffect` seals it. This is the `workspaceInvite` pair:
 
     ```typescript
     export interface INotificationWorkspaceInviteContext
@@ -85,20 +85,23 @@ This guide shows how to add a notification kind that a use case or service produ
     [EnumNotificationKind.workspaceInvite]: INotificationWorkspaceInviteContext;
     ```
 
-6. Add the producer. `NotificationQueue.notify` builds the effect and adds nothing. The use case or the service that owns the write adds the effect in the transaction of that write, beside its other outbox rows, with `this.outboxService.addManyInTx(tx, [effect, ...entries])`. A caller in another module imports `NotificationModule` in its module file. This is the `workspaceInvite` effect in `src/modules/workspace/services/workspace.invite.service.ts`:
+6. Add the producer. `NotificationQueue.notifyEffect` builds the effect and adds nothing. The use case or the service that owns the write adds the effect in the transaction of that write, beside its other outbox rows, with `this.outboxService.addManyInTx(tx, [effect, ...entries])`. A caller in another module imports `NotificationModule` in its module file. This is the `workspaceInvite` effect in `src/modules/workspace/services/workspace.invite.service.ts`:
 
     ```typescript
-    return this.notificationQueue.notify(EnumNotificationKind.workspaceInvite, {
-        userId: inviteeUserId,
-        proceedBy: actorId,
-        ...fields,
-        inviteAcceptLink: claimLink,
-    });
+    return this.notificationQueue.notifyEffect(
+        EnumNotificationKind.workspaceInvite,
+        {
+            userId: inviteeUserId,
+            proceedBy: actorId,
+            ...fields,
+            inviteAcceptLink: claimLink,
+        }
+    );
     ```
 
     The producer calls nothing else: the outbox enqueues the row after the commit ([Queue][ref-doc-concept-queue]).
 
-    - A producer passes `snapshot` only for a flow that revokes the user's sessions in the same transaction. The use case reads the tokens with `DeviceService.getNotificationTokens` before its transaction opens, builds the snapshot with `NotificationUtil.sealSnapshot(user, tokens)`, and passes it as the context's `snapshot` field (`INotificationSnapshot`). `notify` copies it into the row ([Recipient and snapshot][ref-doc-concept-notification-recipient]).
+    - A producer passes `snapshot` only for a flow that revokes the user's sessions in the same transaction. The use case reads the tokens with `DeviceService.getNotificationTokens` before its transaction opens, builds the snapshot with `NotificationUtil.sealSnapshot(user, tokens)`, and passes it as the context's `snapshot` field (`INotificationSnapshot`). `notifyEffect` copies it into the row ([Recipient and snapshot][ref-doc-concept-notification-recipient]).
 
 7. Add the email template when `email` is a pending channel:
     1. Create `src/modules/notification/templates/notification.<kind-in-kebab-case>.template.hbs`. Its placeholders are the `templateFields` plus `username`.
@@ -120,7 +123,7 @@ This guide shows how to add a notification kind that a use case or service produ
     pnpm test <producer-module>
     ```
 
-    A `notify` spec asserts the queue, the name, the data with every encrypted field, the key, and the priority for the kind. A channel use case spec asserts the template data or the push properties it picks from the context.
+    A `notifyEffect` spec asserts the queue, the name, the data with every encrypted field, the key, and the priority for the kind. A channel use case spec asserts the template data or the push properties it picks from the context.
 
 2. Boot the application with `pnpm start:dev` and trigger the action.
 3. Open BullBoard at `http://localhost:3010`. The `notification` queue shows a `notify` job. A `notificationEmail` job follows, and a `notificationPush` job when the user has a device with a live session and a push token. The jobs complete.

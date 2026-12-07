@@ -114,7 +114,7 @@ Creating an invite (`WorkspaceCreateInviteUseCase`) queues the invite email as a
 
 Each invite delivers one token as two links: the claim link from `workspace.invite.linkPattern` and the sign-up link from `workspace.invite.signUpLinkPattern`, both filled from `frontend.baseUrl`.
 
-- An address whose account is active gets the `workspaceInvite` notification with the claim link, through `NotificationQueue.notify`.
+- An address whose account is active gets the `workspaceInvite` notification with the claim link, through `NotificationQueue.notifyEffect`.
 - An address with no active account (no account, or one that is not active) gets an email effect on the notification email queue with the sign-up link. The address and the link are encrypted with the invite reference as their context, and the effect writes no `Notification` row, since no user owns it ([Notification][ref-doc-concept-notification-email]).
 - Both are outbox rows in the create transaction, beside the activity entries, and both send the `workspaceInvite` template.
 

@@ -79,7 +79,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 - [Email Template][ref-doc-guide-email-template]: edit a Handlebars template and sync it to SES
 - [Activity Log][ref-doc-guide-activity-log]: record a new action with its actor and target rows
 - [Feature Flag][ref-doc-guide-feature-flag]: gate a route, read a sub-key, and add a flag
-- [AI Harness][ref-doc-guide-ai-harness]: adapt the harness after a fork and check it after a change
+- [AI Harness][ref-doc-guide-ai-harness]: adapt the harness after a fork
 
 ## Reference
 
@@ -100,7 +100,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 - [Decorators and Guards][ref-doc-reference-decorators-and-guards]: the decorator order, each guard with its store key and missing-entry exception, and the request store keys
 - [Sensitive Data][ref-doc-reference-sensitive-data]: every sensitive datum by protection level, with its protection at rest, in payloads, in logs, in responses, and in retention
 - [Field Access][ref-doc-reference-field-access]: per resource, the fields each audience reads and writes and the attribute a rule depends on
-- [AI Harness][ref-doc-reference-ai-harness]: the commands, agents, hooks, and copied skills
+- [AI Harness][ref-doc-reference-ai-harness]: the commands, agents, hooks, copied skills, and the scenarios that check them
 
 ## Production
 

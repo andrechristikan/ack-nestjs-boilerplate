@@ -5,7 +5,7 @@ description: Add a queue, its queue class, a processor, and a use case, or add a
 
 # Queue Guide
 
-This guide shows how to add background work to a feature module, for a developer who knows how the outbox and BullMQ fit together. The `workspace` queue (two scheduled jobs and one effect, `softDelete`) and the `notificationEmail` queue (many jobs, encrypted fields, a rate limiter) are the references. An effect builder is named `<action>Effect` (`WorkspaceQueue.softDeleteEffect`), and a builder named for its action instead, such as `NotificationQueue.notify`, is the same kind of method.
+This guide shows how to add background work to a feature module, for a developer who knows how the outbox and BullMQ fit together. The `workspace` queue (two scheduled jobs and one effect, `softDelete`) and the `notificationEmail` queue (many jobs, encrypted fields, a rate limiter) are the references. An effect builder is named `<action>Effect` (`WorkspaceQueue.softDeleteEffect`).
 
 ## Table of Contents
 
@@ -138,7 +138,7 @@ This guide shows how to add background work to a feature module, for a developer
 
         The base class returns an empty list, so only a queue class with a recurring job declares `schedulers()`: `OutboxQueue`, `NotificationPushQueue`, `WorkspaceQueue`, `UserAuthQueue`, `ActivityLogQueue`, `SessionQueue`, `MfaQueue`, `PasswordHistoryQueue`, and `AnalyticQueue`.
 
-    - A payload that holds a sensitive field encrypts it in the effect builder (`NotificationQueue.notify`, the builder of the `notification` queue).
+    - A payload that holds a sensitive field encrypts it in the effect builder (`NotificationQueue.notifyEffect`, the builder of the `notification` queue).
 4. Add one `case` to the processor's `handle` that awaits the new use case.
 5. Write the use case as in step 7 above, and add its messages.
 6. Add the effect in the caller's transaction. The use case injects the owning queue class, `DatabaseService`, and `OutboxService`, and calls `addInTx` inside `withTransaction` (`src/modules/workspace/use-cases/workspace.soft-delete.use-case.ts`):
