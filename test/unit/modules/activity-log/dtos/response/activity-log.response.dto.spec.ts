@@ -49,6 +49,17 @@ describe('ActivityLogResponseSchema', () => {
         });
         expect(result).toEqual({ ...row, user: { ...row.user, photo } });
     });
+    it('declares a user photo example with exactly the storage asset keys', () => {
+        const example = ActivityLogResponseSchema.shape.user.meta()
+            ?.example as { photo: Record<string, unknown> };
+
+        expect(Object.keys(example.photo).sort()).toEqual([
+            'contentType',
+            'key',
+            'url',
+        ]);
+    });
+
     it('parses a row into exactly the declared fields', () => {
         const result = ActivityLogResponseSchema.parse(row);
 

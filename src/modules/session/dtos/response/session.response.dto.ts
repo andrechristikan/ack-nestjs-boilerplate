@@ -1,4 +1,3 @@
-import { StorageAssetExample } from '@common/storage/constants/storage.constant';
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
@@ -27,7 +26,11 @@ export const SessionResponseSchema = DatabaseResponseSchema.omit({
             deletedBy: faker.database.mongodbObjectId(),
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
-            photo: StorageAssetExample,
+            photo: {
+                key: faker.system.filePath(),
+                contentType: 'image/jpeg',
+                url: `${faker.internet.url()}/${faker.system.filePath()}`,
+            },
         },
     }),
     deviceOwnershipId: z.string().meta({
@@ -104,7 +107,11 @@ export const SessionResponseSchema = DatabaseResponseSchema.omit({
             deletedBy: faker.database.mongodbObjectId(),
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
-            photo: StorageAssetExample,
+            photo: {
+                key: faker.system.filePath(),
+                contentType: 'image/jpeg',
+                url: `${faker.internet.url()}/${faker.system.filePath()}`,
+            },
         },
     }),
 });

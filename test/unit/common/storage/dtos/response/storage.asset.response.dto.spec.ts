@@ -1,4 +1,3 @@
-import { StorageAssetExample } from '@common/storage/constants/storage.constant';
 import { StorageAssetResponseSchema } from '@common/storage/dtos/response/storage.asset.response.dto';
 
 describe('StorageAssetResponseSchema', () => {
@@ -37,15 +36,5 @@ describe('StorageAssetResponseSchema', () => {
         });
 
         expect(result).toEqual(publicAsset);
-    });
-
-    it('accepts the shared example and exposes no size, etag, or disk in it', () => {
-        const result =
-            StorageAssetResponseSchema.safeParse(StorageAssetExample);
-
-        expect(result.success).toBe(true);
-        expect(StorageAssetExample).not.toHaveProperty('size');
-        expect(StorageAssetExample).not.toHaveProperty('etag');
-        expect(StorageAssetExample).not.toHaveProperty('disk');
     });
 });

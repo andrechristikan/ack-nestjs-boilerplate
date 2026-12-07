@@ -42,7 +42,11 @@ export const ActivityLogResponseSchema = DatabaseResponseSchema.omit({
             deletedBy: faker.database.mongodbObjectId(),
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
-            photo: null,
+            photo: {
+                key: faker.system.filePath(),
+                contentType: 'image/jpeg',
+                url: `${faker.internet.url()}/${faker.system.filePath()}`,
+            },
         },
     }),
     action: z.enum(EnumActivityLogAction).meta({
