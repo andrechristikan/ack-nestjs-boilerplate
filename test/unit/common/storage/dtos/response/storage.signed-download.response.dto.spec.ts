@@ -2,7 +2,7 @@ import { StorageSignedDownloadResponseSchema } from '@common/storage/dtos/respon
 
 describe('StorageSignedDownloadResponseSchema', () => {
     const signedDownload = {
-        url: 'https://api.example.com/api/storage/private?signature=abc',
+        url: 'https://ack-private.s3.us-east-1.amazonaws.com/term-policies/privacy/v1/en/content.hbs?X-Amz-Signature=abc',
         expiresAt: new Date('2026-01-01T00:05:00.000Z'),
     };
 

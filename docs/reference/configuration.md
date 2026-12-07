@@ -554,18 +554,13 @@ Config file: `src/configs/response.config.ts`, interface `IConfigResponse`.
 
 | Key | Type | Default | Environment |
 | --- | --- | --- | --- |
-| `storage.driver` | `local or s3` |  | `STORAGE_DRIVER` |
 | `storage.publicBaseUrl` | `string` |  | `STORAGE_PUBLIC_BASE_URL` |
-| `storage.local.rootPath` | `string \| null` |  | `STORAGE_LOCAL_ROOT_PATH` |
-| `storage.local.publicUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/public` |  |
-| `storage.local.signedUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/private` |  |
-| `storage.local.signedUploadUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/upload` |  |
 | `storage.s3.endpoint` | `string \| null` |  | `STORAGE_S3_ENDPOINT` |
-| `storage.s3.region` | `string \| null` |  | `STORAGE_S3_REGION` |
-| `storage.s3.accessKeyId` | `string \| null` |  | `STORAGE_S3_ACCESS_KEY_ID` |
-| `storage.s3.secretAccessKey` | `string \| null` |  | `STORAGE_S3_SECRET_ACCESS_KEY` |
-| `storage.s3.publicBucket` | `string \| null` |  | `STORAGE_S3_PUBLIC_BUCKET` |
-| `storage.s3.privateBucket` | `string \| null` |  | `STORAGE_S3_PRIVATE_BUCKET` |
+| `storage.s3.region` | `string` |  | `STORAGE_S3_REGION` |
+| `storage.s3.accessKeyId` | `string` |  | `STORAGE_S3_ACCESS_KEY_ID` |
+| `storage.s3.secretAccessKey` | `string` |  | `STORAGE_S3_SECRET_ACCESS_KEY` |
+| `storage.s3.publicBucket` | `string` |  | `STORAGE_S3_PUBLIC_BUCKET` |
+| `storage.s3.privateBucket` | `string` |  | `STORAGE_S3_PRIVATE_BUCKET` |
 | `storage.s3.forcePathStyle` | `boolean` |  | `STORAGE_S3_FORCE_PATH_STYLE` |
 | `storage.s3.requestTimeoutInMs` | `number` | `30s` |  |
 | `storage.s3.maxAttempts` | `number` | `3` |  |
@@ -696,7 +691,7 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 
 ## Integration triggers
 
-Object storage uses `STORAGE_DRIVER=local` or `s3`. `STORAGE_PUBLIC_BASE_URL` and `STORAGE_S3_FORCE_PATH_STYLE` are required. Local mode requires `STORAGE_LOCAL_ROOT_PATH` and signs its URLs with a key derived from `APP_ENCRYPTION_SECRET`, so it has no signing-key setting. S3 credentials, region, endpoint, and bucket names belong to the S3 driver; the environment schema normalizes blank optional settings to null and delegates driver-setting checks to the adapter. No bucket ARN or bucket-configuration seed is required.
+Object storage uses two S3-compatible buckets. All eight `STORAGE_*` keys are required except `STORAGE_S3_ENDPOINT`, and an empty one stops the boot. `STORAGE_PUBLIC_BASE_URL` is the base URL of the public bucket or its CDN, and `STORAGE_S3_ENDPOINT` is blank for AWS.
 
 AWS SES credentials and region, plus `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, remain required. `AWS_SES_IDENTITY_ARN` and `AWS_SES_ENDPOINT` remain optional.
 

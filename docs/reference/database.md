@@ -265,7 +265,7 @@ The `policy` seed writes one row per `EnumPolicySubject` for the `admin` role, e
 
 - Each missing row is created with a `publishedAt` stamp and one `en` entry in `contents`.
 - The bodies are Handlebars templates in `src/modules/term-policy/templates/`, one per type: `term-policy.term.en.hbs`, `term-policy.privacy.en.hbs`, `term-policy.cookies.en.hbs`, and `term-policy.marketing.en.hbs`.
-- The seed writes each body to the public disk and stores the item. With `STORAGE_DRIVER=s3` it fails while the S3 keys are not those of a real AWS account.
+- The seed writes each body to the public disk and stores the item. It fails while the S3 keys and the public bucket are not those of a real account.
 - The seed has no prerequisite. It fails when a required type (`termsOfService`, `privacy`) is not published afterward.
 
 ### user

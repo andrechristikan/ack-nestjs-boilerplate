@@ -55,10 +55,14 @@ describe('AppEnvSchema', () => {
             EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
             EMAIL_SUPPORT_ADDRESS: 'support@example.com',
 
-            STORAGE_DRIVER: 'local',
-            STORAGE_PUBLIC_BASE_URL: 'http://localhost:3000',
-            STORAGE_LOCAL_ROOT_PATH: '.storage',
+            STORAGE_PUBLIC_BASE_URL:
+                'https://public.s3.us-east-1.amazonaws.com',
+            STORAGE_S3_REGION: 'us-east-1',
+            STORAGE_S3_ACCESS_KEY_ID: 'storage-key',
+            STORAGE_S3_SECRET_ACCESS_KEY: 'storage-secret',
             STORAGE_S3_FORCE_PATH_STYLE: 'false',
+            STORAGE_S3_PUBLIC_BUCKET: 'public',
+            STORAGE_S3_PRIVATE_BUCKET: 'private',
             AWS_SES_ACCESS_KEY_ID: 'ses-key',
             AWS_SES_SECRET_ACCESS_KEY: 'ses-secret',
             AWS_SES_REGION: 'ap-southeast-1',
@@ -72,38 +76,34 @@ describe('AppEnvSchema', () => {
     });
 
     describe('storage validation', () => {
-        it('requires a root for local storage', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                STORAGE_LOCAL_ROOT_PATH: '',
-            });
+        it.each([
+            ['STORAGE_S3_REGION'],
+            ['STORAGE_S3_ACCESS_KEY_ID'],
+            ['STORAGE_S3_SECRET_ACCESS_KEY'],
+            ['STORAGE_S3_PUBLIC_BUCKET'],
+            ['STORAGE_S3_PRIVATE_BUCKET'],
+        ])('rejects an empty %s', key => {
+            const result = AppEnvSchema.safeParse({ ...validEnv, [key]: '' });
+
             expect(result.error?.issues).toEqual([
-                expect.objectContaining({
-                    path: ['STORAGE_LOCAL_ROOT_PATH'],
-                    code: 'custom',
-                }),
+                expect.objectContaining({ path: [key], code: 'too_small' }),
             ]);
         });
-        it('defers driver credential validation to the storage adapter', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                STORAGE_DRIVER: 's3',
-                STORAGE_LOCAL_ROOT_PATH: '',
-            });
-            expect(result.success).toBe(true);
-        });
-        it('accepts S3 without a local root', () => {
-            const result = AppEnvSchema.safeParse({
-                ...validEnv,
-                STORAGE_DRIVER: 's3',
-                STORAGE_LOCAL_ROOT_PATH: '',
-                STORAGE_S3_REGION: 'us-east-1',
-                STORAGE_S3_ACCESS_KEY_ID: 'key',
-                STORAGE_S3_SECRET_ACCESS_KEY: 'secret',
-                STORAGE_S3_PUBLIC_BUCKET: 'public',
-                STORAGE_S3_PRIVATE_BUCKET: 'private',
-            });
-            expect(result.success).toBe(true);
+
+        it.each([
+            ['STORAGE_S3_REGION'],
+            ['STORAGE_S3_ACCESS_KEY_ID'],
+            ['STORAGE_S3_SECRET_ACCESS_KEY'],
+            ['STORAGE_S3_PUBLIC_BUCKET'],
+            ['STORAGE_S3_PRIVATE_BUCKET'],
+        ])('rejects a missing %s', key => {
+            const withoutKey = { ...validEnv };
+            delete withoutKey[key];
+            const result = AppEnvSchema.safeParse(withoutKey);
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({ path: [key], code: 'invalid_type' }),
+            ]);
         });
     });
 
@@ -152,15 +152,14 @@ describe('AppEnvSchema', () => {
                 EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
                 EMAIL_SUPPORT_ADDRESS: 'support@example.com',
 
-                STORAGE_DRIVER: 'local',
-                STORAGE_PUBLIC_BASE_URL: 'http://localhost:3000',
-                STORAGE_LOCAL_ROOT_PATH: '.storage',
+                STORAGE_PUBLIC_BASE_URL:
+                    'https://public.s3.us-east-1.amazonaws.com',
+                STORAGE_S3_REGION: 'us-east-1',
+                STORAGE_S3_ACCESS_KEY_ID: 'storage-key',
+                STORAGE_S3_SECRET_ACCESS_KEY: 'storage-secret',
                 STORAGE_S3_FORCE_PATH_STYLE: false,
-                STORAGE_S3_REGION: null,
-                STORAGE_S3_ACCESS_KEY_ID: null,
-                STORAGE_S3_SECRET_ACCESS_KEY: null,
-                STORAGE_S3_PUBLIC_BUCKET: null,
-                STORAGE_S3_PRIVATE_BUCKET: null,
+                STORAGE_S3_PUBLIC_BUCKET: 'public',
+                STORAGE_S3_PRIVATE_BUCKET: 'private',
                 AWS_SES_ACCESS_KEY_ID: 'ses-key',
                 AWS_SES_SECRET_ACCESS_KEY: 'ses-secret',
                 AWS_SES_REGION: 'ap-southeast-1',

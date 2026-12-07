@@ -22,13 +22,13 @@ describe('LoggerUrlUtil', () => {
             );
         });
 
-        it('redacts local and S3 signed transfer credentials in query strings', () => {
+        it('redacts S3 signed transfer credentials in query strings', () => {
             const result = util.redactUrl(
-                '/api/storage/upload?key=photo.png&signature=secret&X-Amz-Signature=signed&X-Amz-Credential=identity&X-Amz-Security-Token=session',
+                'https://ack-private.s3.us-east-1.amazonaws.com/users/photo.png?X-Amz-Signature=signed&X-Amz-Credential=identity&X-Amz-Security-Token=session',
                 null
             );
             expect(result).toBe(
-                `/api/storage/upload?key=photo.png&signature=${LoggerRedactedValue}&X-Amz-Signature=${LoggerRedactedValue}&X-Amz-Credential=${LoggerRedactedValue}&X-Amz-Security-Token=${LoggerRedactedValue}`
+                `https://ack-private.s3.us-east-1.amazonaws.com/users/photo.png?X-Amz-Signature=${LoggerRedactedValue}&X-Amz-Credential=${LoggerRedactedValue}&X-Amz-Security-Token=${LoggerRedactedValue}`
             );
         });
 

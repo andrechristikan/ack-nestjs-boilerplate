@@ -447,15 +447,16 @@ A production deployment applies these:
 
 ## Cloud setup
 
-Each AWS service runs on its own key pair with the permissions the running application needs, and the two AWS seeds run on a setup key pair that only the one-off seed container reads. The application's env holds no setup key.
+Each AWS service runs on its own key pair with the permissions the running application needs, and the `templateEmailNotification` seed runs on a setup key pair that only the one-off seed container reads. The application's env holds no setup key.
 
 ### S3 buckets
 
-Set `STORAGE_DRIVER=s3`, the `STORAGE_S3_*` credentials, region, and public and private bucket names. Set `STORAGE_PUBLIC_BASE_URL` to the public object or CDN base URL. A compatible endpoint and path-style addressing are supported. Provision the buckets, public-read policy, private access restrictions, browser PUT CORS, encryption, and lifecycle settings through deployment infrastructure; no bucket seed runs.
+Both disks are S3-compatible buckets on one provider. Set the `STORAGE_S3_*` credentials, region, and public and private bucket names; every `STORAGE_*` key but `STORAGE_S3_ENDPOINT` is required. Set `STORAGE_PUBLIC_BASE_URL` to the public object or CDN base URL. A compatible endpoint and path-style addressing are supported. Provision the buckets, public-read policy, private access restrictions, browser `PUT` CORS, encryption, and lifecycle settings through deployment infrastructure; no bucket seed runs.
 
-- Deployed environments use `s3`. `STORAGE_DRIVER=local` is for local development, tests, and dry runs: it writes to the API's own filesystem, so several API replicas do not see each other's files.
+- A browser uploads straight to the provider, so each bucket that takes signed uploads needs a CORS rule that allows the `PUT` method from the client's origins and the `Content-Type` request header. The browser reads no response header, so the rule exposes none.
+- The API writes a file over 8 MB through `S3Disk` as a multipart upload. A part left behind when an upload fails to abort stays billed until a lifecycle rule aborts incomplete multipart uploads, so add that rule to both buckets.
 - The private bucket needs a lifecycle rule scoped to the `exports/` prefix, which expires the export CSVs. A rule on the whole bucket deletes draft term-policy content.
-- The local driver signs its URLs with a key derived from `APP_ENCRYPTION_SECRET`: no setting creates it, and replacing that secret ends the local signed URLs already issued.
+- A signed URL allows one operation on one object until it expires, and it works only while `STORAGE_S3_ACCESS_KEY_ID` is allowed that operation.
 
 ### SES identity and templates
 
@@ -465,7 +466,7 @@ Set `STORAGE_DRIVER=s3`, the `STORAGE_S3_*` credentials, region, and public and 
 
 ### Runtime IAM policies
 
-The identity behind `STORAGE_S3_ACCESS_KEY_ID` holds the S3 actions below, and the identity behind `AWS_SES_ACCESS_KEY_ID` holds the SES actions below. Each action maps from the commands the running application sends in the storage driver and `AwsSesService`.
+The identity behind `STORAGE_S3_ACCESS_KEY_ID` holds the S3 actions below, and the identity behind `AWS_SES_ACCESS_KEY_ID` holds the SES actions below. Each action maps from the commands the running application sends through `S3Disk` and `AwsSesService`.
 
 | S3 action | Resource | Commands that need it |
 | --- | --- | --- |
@@ -476,7 +477,7 @@ The identity behind `STORAGE_S3_ACCESS_KEY_ID` holds the S3 actions below, and t
 | `s3:ListBucket` | both buckets | `ListObjectsV2` (the S3 health check, which lists one key of each bucket) |
 
 - `s3:ListBucket` also decides the answer for a missing key. With it, `HeadObject` and `GetObject` answer 404, which the application reads as "no such object". Without it, S3 answers 403, which the application treats as an unexpected error (`AppUnknownException`, HTTP 500).
-- A presigned URL carries the permissions of the key that signed it, so the same identity signs uploads and downloads.
+- A presigned URL allows one operation on one object until it expires, and it works only while the signing key is allowed that operation, so the same identity signs uploads and downloads.
 
 | SES action | Resource | Commands that need it |
 | --- | --- | --- |
@@ -488,7 +489,7 @@ The identity behind `STORAGE_S3_ACCESS_KEY_ID` holds the S3 actions below, and t
 
 ### Setup keys for the seeds
 
-`templateEmailNotification` changes SES templates using a setup key pair passed to the one-off seed container. `.env` stays unchanged, so the running application keeps its runtime permissions. The term-policy seed writes through the selected storage driver with runtime storage permissions.
+`templateEmailNotification` changes SES templates using a setup key pair passed to the one-off seed container. `.env` stays unchanged, so the running application keeps its runtime permissions. The term-policy seed writes to the public bucket with runtime storage permissions.
 
 | Seed | Variables in the setup file | Setup actions |
 | --- | --- | --- |

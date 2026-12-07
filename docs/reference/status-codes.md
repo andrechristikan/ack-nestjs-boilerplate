@@ -50,7 +50,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `52000` | `activity-log`     | `activityLog`     | `52000`         | 1       |
 | `52100` | `analytic`         | `analytic`        | `52100`         | 1       |
 | `52200` | `helper`           | `helper`          | `52200`–`52202` | 3       |
-| `52300` | `storage`          | `storage`         | `52300`–`52305` | 6       |
+| `52300` | `storage`          | `storage`         | `52300`–`52303` | 4       |
 | `52400` | `redis`            | `redis`           | `52400`         | 1       |
 | `52600` | `mfa`              | `mfa`             | `52600`–`52613` | 14      |
 | `52700` | `password-history` | `passwordHistory` | `52700`         | 1       |
@@ -275,9 +275,7 @@ The `module` field is `apiKey`.
 | `serviceUnavailable` | `52300` | `StorageServiceUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `storage.error.serviceUnavailable` | The storage service is currently unavailable. Please try again later. |
 | `objectNotFound` | `52301` | `StorageObjectNotFoundException` | 404 (`NOT_FOUND`) | `storage.error.objectNotFound` | The requested file was not found. |
 | `keyInvalid` | `52302` | `StorageKeyInvalidException` | 400 (`BAD_REQUEST`) | `storage.error.keyInvalid` | The file key is invalid. |
-| `objectConflict` | `52303` | `StorageObjectConflictException` | 409 (`CONFLICT`) | `storage.error.objectConflict` | The file key conflicts with an existing file. |
-| `sizeInvalid` | `52304` | `StorageSizeInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.sizeInvalid` | The file size is invalid or exceeds the allowed limit. |
-| `signedRequestInvalid` | `52305` | `StorageSignedRequestInvalidException` | 403 (`FORBIDDEN`) | `storage.error.signedRequestInvalid` | The signed file link is invalid or has expired. |
+| `sizeInvalid` | `52303` | `StorageSizeInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.sizeInvalid` | The file size is invalid or exceeds the allowed limit. |
 
 ### `term-policy`
 

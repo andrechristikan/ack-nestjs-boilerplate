@@ -1,33 +1,13 @@
 import { PassThrough, Readable } from 'node:stream';
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
 import type { ExecutionContext } from '@nestjs/common';
 import type { HttpArgumentsHost } from '@nestjs/common/interfaces/features/arguments-host.interface.js';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import type { StoredUpload, UploadStorageEngine } from '@nestjs/storage';
 import { mock } from 'vitest-mock-extended';
 import { StoredUpload as StoredUploadDecorator } from '@common/storage/decorators/storage.decorator';
-import { StorageLocalDriverGuard } from '@common/storage/guards/storage.local-driver.guard';
 import type { ObjectStorageService } from '@common/storage/services/storage.object.service';
-import type { EnumStorageDriver } from '@common/storage/enums/storage.enum';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 
-export async function createStorageLocalDriverGuard(
-    configService: ConfigService,
-    driver: EnumStorageDriver
-): Promise<StorageLocalDriverGuard> {
-    vi.mocked(configService.get).mockReturnValue(driver);
-
-    const module: TestingModule = await Test.createTestingModule({
-        providers: [
-            StorageLocalDriverGuard,
-            { provide: ConfigService, useValue: configService },
-        ],
-    }).compile();
-
-    return module.get(StorageLocalDriverGuard);
-}
 export function extractStorageUploadFactory(): (
     data: unknown,
     ctx: unknown
@@ -136,18 +116,4 @@ export function buildStorageUploadEngineWithoutEtag(): UploadStorageEngine {
 }
 export async function buildPendingStoragePromise<T>(): Promise<T> {
     return new Promise(() => {});
-}
-
-export async function stubStorageRealDiskConstructors(): Promise<void> {
-    const actual =
-        await vi.importActual<typeof import('@nestjs/storage')>(
-            '@nestjs/storage'
-        );
-    const doubled = await import('@nestjs/storage');
-    vi.mocked(doubled.LocalDisk).mockImplementation(function (options) {
-        return new actual.LocalDisk(options);
-    });
-    vi.mocked(doubled.S3Disk).mockImplementation(function (options) {
-        return new actual.S3Disk(options);
-    });
 }

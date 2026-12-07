@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { AwsOptionalEnvSesIdentityArnSchema } from '@common/aws/validations/aws.ses-identity-arn.validation';
 import { HelperEncryptionSecretSchema } from '@common/helper/validations/helper.encryption-secret.validation';
-import { EnumStorageDriver } from '@common/storage/enums/storage.enum';
 import { EnumLoggerLevel } from '@common/logger/enums/logger.enum';
 import {
     RequestPasskeyWildcardOriginPrefix,
@@ -66,16 +65,14 @@ export const AppEnvSchema = z
         AUTH_SOCIAL_GITHUB_CLIENT_ID: RequestOptionalEnvStringSchema,
         AUTH_SOCIAL_GITHUB_CLIENT_SECRET: RequestOptionalEnvStringSchema,
 
-        STORAGE_DRIVER: z.enum(EnumStorageDriver),
         STORAGE_PUBLIC_BASE_URL: RequestUrlNoTrailingSlashSchema,
-        STORAGE_LOCAL_ROOT_PATH: RequestOptionalEnvStringSchema,
         STORAGE_S3_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
-        STORAGE_S3_REGION: RequestOptionalEnvStringSchema,
-        STORAGE_S3_ACCESS_KEY_ID: RequestOptionalEnvStringSchema,
-        STORAGE_S3_SECRET_ACCESS_KEY: RequestOptionalEnvStringSchema,
+        STORAGE_S3_REGION: z.string().min(1),
+        STORAGE_S3_ACCESS_KEY_ID: z.string().min(1),
+        STORAGE_S3_SECRET_ACCESS_KEY: z.string().min(1),
         STORAGE_S3_FORCE_PATH_STYLE: RequestBooleanStringSchema,
-        STORAGE_S3_PUBLIC_BUCKET: RequestOptionalEnvStringSchema,
-        STORAGE_S3_PRIVATE_BUCKET: RequestOptionalEnvStringSchema,
+        STORAGE_S3_PUBLIC_BUCKET: z.string().min(1),
+        STORAGE_S3_PRIVATE_BUCKET: z.string().min(1),
 
         AWS_SES_ACCESS_KEY_ID: z.string().min(1),
         AWS_SES_SECRET_ACCESS_KEY: z.string().min(1),
@@ -95,18 +92,6 @@ export const AppEnvSchema = z
         FIREBASE_PRIVATE_KEY: RequestOptionalEnvStringSchema,
     })
     .superRefine((env, ctx) => {
-        if (
-            env.STORAGE_DRIVER === EnumStorageDriver.local &&
-            !env.STORAGE_LOCAL_ROOT_PATH?.trim()
-        ) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['STORAGE_LOCAL_ROOT_PATH'],
-                message:
-                    'STORAGE_LOCAL_ROOT_PATH is required when STORAGE_DRIVER is local',
-            });
-        }
-
         const requireAll = (
             triggered: boolean,
             keys: ReadonlyArray<keyof typeof env>,

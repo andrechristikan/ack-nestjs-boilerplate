@@ -1,13 +1,11 @@
 import {
     SetMetadata,
-    UseGuards,
     UseInterceptors,
     applyDecorators,
     createParamDecorator,
 } from '@nestjs/common';
 import { ApiBody, ApiConsumes } from '@nestjs/swagger';
 import { ClsServiceManager } from 'nestjs-cls';
-import { StorageLocalDriverGuard } from '@common/storage/guards/storage.local-driver.guard';
 import { StorageUploadInterceptor } from '@common/storage/interceptors/storage.upload.interceptor';
 import { FileUploadErrorInterceptor } from '@common/file/interceptors/file.upload-error.interceptor';
 import { FileUploadDocErrors } from '@common/file/constants/file.constant';
@@ -21,12 +19,6 @@ import type {
     IStorageUploadSingleOptions,
     IStoredAsset,
 } from '@common/storage/interfaces/storage.interface';
-
-/** @public */
-export function StorageLocalDriverProtected(): ClassDecorator &
-    MethodDecorator {
-    return applyDecorators(UseGuards(StorageLocalDriverGuard));
-}
 
 /** @public */
 export function StorageUploadSingle(
