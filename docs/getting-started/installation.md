@@ -72,7 +72,7 @@ pnpm generate:secret --direct-insert
 ```
 
 - `.env.example` already points at the local Compose ports: MongoDB on `27017`, the cache Redis on `6380`, the queue Redis on `6379`, and the JWKS server on `3011`. `DATABASE_URL` carries `directConnection=true`, which keeps the driver on `localhost` and off the member host MongoDB advertises.
-- Local object storage uses `.storage/` and the generated `STORAGE_LOCAL_SIGNING_KEYS`. Set `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` before boot; regions and sender addresses already have examples. To use S3-compatible storage, select `STORAGE_DRIVER=s3` and fill the `STORAGE_S3_*` keys and `STORAGE_PUBLIC_BASE_URL`.
+- Local object storage writes under `STORAGE_LOCAL_ROOT_PATH` (`.storage/`) and signs its URLs with a key derived from `APP_ENCRYPTION_SECRET`. Compose mounts no storage folder: with the `local` driver, the `apis` container keeps its files inside the container, loses them when it is recreated, and does not see files a seed wrote on the host. To share them, add a bind of `./.storage` to `/app/.storage` in the `apis` service. Set `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` before boot; regions and sender addresses already have examples. To use S3-compatible storage, select `STORAGE_DRIVER=s3` and fill the `STORAGE_S3_*` keys and `STORAGE_PUBLIC_BASE_URL`.
 - A random value in each credential key is enough to boot the API, and each ARN needs the shape of an S3 bucket ARN. The term-policy seed in step 5, a template seed, an upload, and an email then fail until the keys of your own AWS dev account replace the random values and the buckets named in `.env` exist in that account.
 - Both Compose files mount `keys/access-jwks.json`, `keys/refresh-jwks.json`, and `keys/mongo-keyfile`, and a missing file stops the start.
 - Every run replaces the keys. New JWT keys invalidate every issued token, and new encryption secrets leave existing ciphertext undecryptable, so back up `keys/` and `.env` before you run it again.
@@ -116,7 +116,7 @@ Result: `mongo`, `redis-queue`, `redis-cache`, `bullboard`, and `jwks-server` re
 
 ## 5. Push the schema and seed
 
-Apply the Prisma schema to MongoDB, build the seed commands, and seed the initial rows, including the API keys. The `termPolicy` seed uploads each policy's content to S3, so the S3 credentials and buckets must be real:
+Apply the Prisma schema to MongoDB, build the seed commands, and seed the initial rows, including the API keys. With `STORAGE_DRIVER=s3`, the `termPolicy` seed writes each policy's content to the public bucket, so the S3 credentials and buckets must be real:
 
 ```bash
 pnpm db:migrate

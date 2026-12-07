@@ -1,4 +1,4 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
@@ -197,14 +197,13 @@ describe('ProjectAssignMemberUseCase', () => {
         it('renders the assigned member photo without censoring the admin-visible email', async () => {
             const photo = {
                 key: 'users/user-2/photo.png',
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'image/png',
                 size: 64,
                 etag: null,
             };
             const responsePhoto = {
                 key: photo.key,
-                visibility: photo.visibility,
                 contentType: photo.contentType,
                 url: 'https://cdn.example.com/photo.png',
             };

@@ -9,7 +9,7 @@ import { QueueException } from '@common/queue/exceptions/queue.exception';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import {
     EnumActivityLogAction,
-    EnumStorageVisibility,
+    EnumStorageDisk,
 } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
@@ -90,13 +90,14 @@ export class UserProcessExportByAdminUseCase implements IAppUseCase<
         const file = Buffer.from(csv);
         const key = this.pathPattern.replace('{outboxId}', () => outboxId);
         const asset = await this.objectStorageService.write(
-            { visibility: EnumStorageVisibility.private, key },
-            { body: file, contentType: 'text/csv' }
+            { disk: EnumStorageDisk.private, key },
+            file,
+            'text/csv'
         );
         const presign = await this.objectStorageService.signedDownload(asset, {
             filename: 'users.csv',
             disposition: 'attachment',
-            expiresInMs: this.signedDownloadExpiresInMs,
+            expiresIn: this.signedDownloadExpiresInMs,
         });
 
         const expiredAt = this.helperDateService.formatToIso(presign.expiresAt);

@@ -82,7 +82,7 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
 
 ## Required: object storage and AWS SES
 
-`ObjectStorageService` stores uploads on local disks or S3-compatible buckets. Every instance uses the same public and private storage. Local deployments share a durable root and signing keys across all instances; S3 deployments share the configured buckets. [File Upload](file-upload.md) explains the signed upload and content-verification flow.
+`ObjectStorageService` stores uploads on local disks or S3-compatible buckets. Every instance uses the same public and private disks, so a deployed environment uses the `s3` driver and its configured buckets. The `local` driver writes to one instance's filesystem and is for local development, tests, and dry runs. A storage outage answers `StorageServiceUnavailableException` (503). [File Upload](file-upload.md) explains the signed upload flow.
 
 `AwsSesService` handles email. Its credentials and region and both sender addresses are required; its endpoint and identity ARN are optional. The client is built without a network probe at startup. Methods return `IAwsSes*` shapes, primitives, or nothing. A missing template returns null; other SDK client faults become `AppUnknownException` (500), while server and network faults become `AwsUnavailableException` (503).
 
@@ -129,7 +129,7 @@ The variables that turn each integration on: [Integration triggers][ref-doc-refe
 Four system routes, each behind a system API key, report the state of the dependencies:
 
 - The database check covers MongoDB, the cache Redis, and the queue. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
-- The AWS check covers both storage visibilities and SES. Storage probes the selected driver.
+- The AWS check covers the public and private disks and SES. Storage probes each disk of the selected driver.
 - The third-party check covers Sentry, Firebase, Google, GitHub, and the two JWKS endpoints.
 - The instance check compares memory and disk use with the thresholds of the `health` config.
 - The AWS, third-party, and instance checks answer 200 whatever they report.

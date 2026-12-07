@@ -1,4 +1,4 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -72,7 +72,6 @@ describe('WorkspaceGetMembersListUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://cdn.example.com/photo.png',
                   }
@@ -105,14 +104,13 @@ describe('WorkspaceGetMembersListUseCase', () => {
         it('renders a non-null photo while preserving the caller contact policy', async () => {
             const photo = {
                 key: 'users/user-2/photo.png',
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'image/png',
                 size: 64,
                 etag: null,
             };
             const responsePhoto = {
                 key: photo.key,
-                visibility: photo.visibility,
                 contentType: photo.contentType,
                 url: 'https://cdn.example.com/photo.png',
             };

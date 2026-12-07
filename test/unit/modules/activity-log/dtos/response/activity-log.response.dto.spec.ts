@@ -1,4 +1,3 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import { ActivityLogResponseSchema } from '@modules/activity-log/dtos/response/activity-log.response.dto';
 
@@ -42,7 +41,6 @@ describe('ActivityLogResponseSchema', () => {
         const photo = {
             key: 'users/photo.png',
             contentType: 'image/png',
-            visibility: EnumStorageVisibility.public,
             url: 'https://cdn.example.com/users/photo.png',
         };
         const result = ActivityLogResponseSchema.parse({

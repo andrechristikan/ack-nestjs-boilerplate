@@ -2,7 +2,7 @@ import { CacheService } from '@common/cache/services/cache.service';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -100,8 +100,9 @@ export class MigrationTermPolicySeed
             EnumMessageLanguage.en
         );
         const publicItem = await this.objectStorageService.store(
-            { visibility: EnumStorageVisibility.public, scopePrefix },
-            { body: file, contentType: TermPolicyContentType }
+            { disk: EnumStorageDisk.public, scopePrefix },
+            file,
+            TermPolicyContentType
         );
 
         return { language: EnumMessageLanguage.en, ...publicItem };

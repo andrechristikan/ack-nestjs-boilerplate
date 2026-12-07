@@ -1,4 +1,3 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     EnumTermPolicyStatus,
@@ -10,7 +9,6 @@ describe('TermPolicyResponseSchema', () => {
     const content = {
         key: 'term-policies/privacy/v1/en/asset.hbs',
         language: EnumMessageLanguage.en,
-        visibility: EnumStorageVisibility.public,
         contentType: 'text/plain',
         url: 'https://cdn.example.com/en.hbs',
     };

@@ -3,7 +3,7 @@ import { StorageObjectNotFoundException } from '@common/storage/exceptions/stora
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import type {
     IStorageSignedDownload,
     IStorageSignedUpload,
@@ -101,10 +101,10 @@ export class TermPolicyContentService {
             const [asset, head]: [IStoredAsset, Buffer] = await Promise.all([
                 this.objectStorageService.stat({
                     key,
-                    visibility: EnumStorageVisibility.public,
+                    disk: EnumStorageDisk.private,
                 }),
                 this.objectStorageService.readBytes(
-                    { key, visibility: EnumStorageVisibility.public },
+                    { key, disk: EnumStorageDisk.private },
                     FileSniffSizeInBytes
                 ),
             ]);
@@ -151,15 +151,15 @@ export class TermPolicyContentService {
         }
     }
 
-    /** Adds one delete row holding the keys of the refused objects only on the caller's transaction. */
+    /** Adds one delete row holding the refused objects only on the caller's transaction. */
     async deleteRejectedContentInTx(
         tx: IDatabaseTransactionClient,
         checks: ITermPolicyContentCheck[]
     ): Promise<void> {
-        const keys = checks
+        const assets = checks
             .filter(check => this.termPolicyUtil.isContentRejected([check]))
-            .map(({ content }) => content.key);
-        const effect = this.termPolicyQueue.deleteContentEffect(keys);
+            .map(({ content }) => content);
+        const effect = this.termPolicyQueue.deleteContentEffect(assets);
         await this.outboxService.addInTx(tx, effect);
     }
 
@@ -189,10 +189,10 @@ export class TermPolicyContentService {
             version,
             language
         );
-        return this.objectStorageService.createSignedUpload(scopePrefix, {
-            contentType: TermPolicyContentType,
-            size,
-        });
+        return this.objectStorageService.createSignedUpload(
+            { disk: EnumStorageDisk.private, scopePrefix },
+            { contentType: TermPolicyContentType, size }
+        );
     }
 
     /** Returns the verdicts on the uploaded object beside the content; throws no size or content refusal, the caller deletes the refused object first. */
@@ -244,9 +244,12 @@ export class TermPolicyContentService {
         );
 
         const effects: IOutboxEffect[] = [];
-        if (existingContent.key !== content.key) {
+        if (
+            existingContent.disk !== content.disk ||
+            existingContent.key !== content.key
+        ) {
             const deleteEffect = this.termPolicyQueue.deleteContentEffect([
-                existingContent.key,
+                existingContent,
             ]);
             effects.push(deleteEffect);
         }
@@ -370,7 +373,7 @@ export class TermPolicyContentService {
         );
 
         const deleteEffect = this.termPolicyQueue.deleteContentEffect([
-            existingContent.key,
+            existingContent,
         ]);
 
         const timestamp = this.helperDateService.now();
@@ -410,6 +413,6 @@ export class TermPolicyContentService {
             throw new TermPolicyContentNotFoundException();
         }
 
-        return this.objectStorageService.signedDownload(existContent, {});
+        return this.objectStorageService.signedDownload(existContent);
     }
 }

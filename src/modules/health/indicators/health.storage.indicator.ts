@@ -1,4 +1,4 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import type { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { EnumHealthIndicatorKey } from '@modules/health/enums/health.enum';
 import { Injectable, Logger } from '@nestjs/common';
@@ -16,12 +16,12 @@ export class HealthStorageIndicator {
 
     async isHealthy(
         key: EnumHealthIndicatorKey,
-        access: EnumStorageVisibility
+        disk: EnumStorageDisk
     ): Promise<HealthIndicatorResult> {
         const indicator = this.healthIndicatorService.check(key);
 
         try {
-            await this.objectStorageService.probe(access);
+            await this.objectStorageService.probe(disk);
 
             return indicator.up();
         } catch (err: unknown) {

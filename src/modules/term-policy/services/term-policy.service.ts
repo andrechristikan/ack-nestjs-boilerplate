@@ -1,7 +1,7 @@
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import type { IStoredAssetReference } from '@common/storage/interfaces/storage.interface';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import type {
     IPaginationIn,
@@ -36,6 +36,7 @@ import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
 import { Injectable } from '@nestjs/common';
 import {
     EnumActivityLogAction,
+    EnumStorageDisk,
     EnumTermPolicyStatus,
 } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
@@ -76,6 +77,17 @@ export class TermPolicyService {
         return reason instanceof AppBaseException
             ? reason
             : new AppUnknownException(reason);
+    }
+
+    private async copyContentToPublic(
+        content: ITermPolicyContent
+    ): Promise<ITermPolicyContent> {
+        const copied = await this.objectStorageService.copy(
+            content,
+            EnumStorageDisk.public
+        );
+
+        return { language: content.language, ...copied };
     }
 
     async getListByAdmin(
@@ -183,14 +195,9 @@ export class TermPolicyService {
         return created;
     }
 
-    async deleteContentKeys(keys: string[]): Promise<void> {
+    async deleteContentObjects(assets: IStoredAssetReference[]): Promise<void> {
         await Promise.all(
-            keys.map(key =>
-                this.objectStorageService.delete({
-                    key,
-                    visibility: EnumStorageVisibility.public,
-                })
-            )
+            assets.map(asset => this.objectStorageService.delete(asset))
         );
     }
 
@@ -207,10 +214,10 @@ export class TermPolicyService {
         );
 
         const effects: IOutboxEffect[] = [];
-        const contentKeys = deleted.contents.map(content => content.key);
-        if (contentKeys.length > 0) {
-            const deleteEffect =
-                this.termPolicyQueue.deleteContentEffect(contentKeys);
+        if (deleted.contents.length > 0) {
+            const deleteEffect = this.termPolicyQueue.deleteContentEffect(
+                deleted.contents
+            );
             effects.push(deleteEffect);
         }
 
@@ -259,9 +266,11 @@ export class TermPolicyService {
             throw new TermPolicyStatusInvalidException();
         }
 
-        const publicContents = contents;
+        const publicContents = await Promise.all(
+            contents.map(content => this.copyContentToPublic(content))
+        );
 
-        return { termPolicy, publicContents };
+        return { termPolicy, draftContents: contents, publicContents };
     }
 
     async publishByAdminInTx(
@@ -269,7 +278,11 @@ export class TermPolicyService {
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
-        { termPolicy, publicContents }: ITermPolicyPublishPrepared
+        {
+            termPolicy,
+            draftContents,
+            publicContents,
+        }: ITermPolicyPublishPrepared
     ): Promise<TermPolicy> {
         const publishedAt = this.helperDateService.now();
         const row = await this.termPolicyRepository.publishInTx(
@@ -313,7 +326,13 @@ export class TermPolicyService {
                 metadata,
             }
         );
-        await this.outboxService.addManyInTx(tx, [publishEffect, entry]);
+        const deleteEffect =
+            this.termPolicyQueue.deleteContentEffect(draftContents);
+        await this.outboxService.addManyInTx(tx, [
+            publishEffect,
+            entry,
+            deleteEffect,
+        ]);
 
         return row;
     }

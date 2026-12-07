@@ -88,7 +88,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | `pnpm migration:remove` | The same seeds with `--type remove`, in the order `workspace`, `user`, `apiKey`, `featureFlag`, `country`, `policy`, `role`, `termPolicy`, `commonPassword` | Removes seeded data. The `user` removal deletes every user and the rows that depend on users: sessions, activity logs, notifications, workspace members, and MFA rows |
 | `pnpm migration:fresh` | `prisma db push --force-reset && pnpm run migration:seed` | Drops all data, pushes the schema, and seeds. `migration:seed` runs `dist/migration.js`, which only `pnpm migration:build` creates, so run the build first |
 
-The storage signing-key generator is `pnpm generate:secret:storage`; append `--direct-insert` to write the generated key into `.env`. The `all` generator includes storage and MongoDB secrets.
+The `all` generator runs the JWT, encryption, and MongoDB generators.
 
 ## Seed commands
 

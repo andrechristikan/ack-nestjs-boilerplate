@@ -1,10 +1,8 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { SessionResponseSchema } from '@modules/session/dtos/response/session.response.dto';
 
 describe('SessionResponseSchema', () => {
     const photo = {
         key: '/uploads/photo.jpg',
-        visibility: EnumStorageVisibility.public,
         contentType: 'image/jpeg',
         url: 'https://cdn.example.com/uploads/photo.jpg',
     };

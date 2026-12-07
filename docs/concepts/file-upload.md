@@ -28,7 +28,7 @@ This page explains how a file reaches the application, how a CSV export leaves i
 - [User][ref-doc-concept-user]: the profile and self-deletion flows that store and remove the profile photo
 - [Queue][ref-doc-concept-queue]: the outbox row that deletes a replaced object after the commit
 - [Dependencies][ref-doc-dependencies-aws]: the storage and SES kits and their unavailable responses
-- [Production][ref-doc-production-cloud]: the shared local root or S3-compatible buckets
+- [Production][ref-doc-production-cloud]: the S3-compatible buckets of a deployed environment
 
 ## Overview
 
@@ -42,11 +42,11 @@ flowchart TB
     Feature --> Storage["ObjectStorageService"]
     Storage --> Disk["Public and private disks"]
     Client -->|signed PUT| Disk
-    Disk --> Local["Shared local root"]
+    Disk --> Local["Local root of one instance"]
     Disk --> S3["S3-compatible buckets"]
 ```
 
-`StorageDiskFactory` creates public and private disks through `@nestjs/storage`. `ObjectStorageService` owns keys, content verification, signing, reads, writes, and deletion. Features store provider-neutral references containing the key and visibility. The driver is selected once at startup.
+`StorageDiskFactory` creates the `public` and `private` disks through `@nestjs/storage`. `ObjectStorageService` owns keys, signing, reads, writes, copies, and deletion. Features store provider-neutral references holding the `disk` (`EnumStorageDisk`), the `key`, the content type, the size, and the `etag`. The driver is selected once at startup: `local` is for local development, tests, and dry runs, and writes to the API's own filesystem, so several API replicas do not see each other's files. Deployed environments use `s3`.
 
 ## Multipart transport
 
@@ -137,12 +137,12 @@ A route that returns a CSV in its own response carries `@ResponseFile`: `Respons
 
 The profile photo and term-policy content flows request a signed upload, upload the bytes, and then complete the request with its key.
 
-1. The feature chooses a scope prefix, visibility, content type, and size limit. `ObjectStorageService.createSignedUpload` creates a random key under that prefix and returns `key`, `url`, `method`, `headers`, and `expiresAt`.
+1. The feature chooses a scope prefix, a disk, a content type, and a size limit. `ObjectStorageService.createSignedUpload` creates a random key under that prefix and returns `key`, `url`, `method`, `headers`, and `expiresAt`.
 2. The client sends the raw bytes to `url` using the returned method and headers unchanged. The upload expires after `storage.signedUpload.expiresInMs` (two minutes). With the local driver the PUT streams through the local storage controller; with S3 it goes directly to the provider.
-3. The completion request sends the key. `verifyUpload` checks its scope, the actual object size, and the detected content type before a feature stores the reference. A refused upload is removed through the feature's outbox cleanup flow.
-4. A public response contains `{ key, visibility, contentType, url }`. A private asset has `url: null`; an authorized request receives a signed download that expires after `storage.signedDownload.expiresInMs` (five minutes).
+3. The completion request sends the key. The feature checks the key's scope, then reads the object's size and leading bytes through `stat` and `readBytes` and checks them before it stores the reference. A refused upload is removed through the feature's outbox cleanup flow.
+4. An asset response contains `{ key, contentType, url }`. A public asset has its public `url`; a private asset has `url: null`, and an authorized request receives a signed download that expires after `storage.signedDownload.expiresInMs` (five minutes).
 
-A signed URL is a credential. Local upload and download URLs use the shared signing-key list; the first key signs and the remaining keys permit rotation. Every API instance needs the same root, signing keys, and public base URL. A local signed PUT bypasses JSON body parsing so the driver receives the original stream.
+A signed URL is a credential. The local driver signs with a key derived from `APP_ENCRYPTION_SECRET`: no setting or command creates it, and replacing that secret ends the local signed URLs already issued. The local routes `PUT storage/upload` (public disk) and `PUT storage/private` (private disk) bypass JSON body parsing so the driver receives the original stream.
 
 ## Profile photo removal
 
@@ -159,7 +159,7 @@ Deleting a stored object is a side effect, so it is an outbox row of the module 
 
 - S3 sits outside the database transaction, so the object goes only once the write that frees it commits: the row is written in that transaction, and the queue class enqueues it after the commit. A rolled-back removal keeps both the photo field and the object.
 - The row joins the transaction of the database write that replaces or deletes the object. When no other write happens, as for a presigned object refused for its size or its content, the use case opens a transaction for the delete row alone.
-- A profile photo is deleted this way when a new photo replaces it, when the user removes it, and when the self-deletion job deletes the account ([Self-deletion and purge][ref-doc-concept-user-self-deletion]), and a replaced or deleted term-policy content object likewise. `UserQueue.deletePhotoEffect` and `TermPolicyQueue.deleteContentEffect` build the rows, and their processors call the storage delete.
+- A profile photo is deleted this way when a new photo replaces it, when the user removes it, and when the self-deletion job deletes the account ([Self-deletion and purge][ref-doc-concept-user-self-deletion]), and a replaced or deleted term-policy content object likewise. `UserQueue.deletePhotoEffect` and `TermPolicyQueue.deleteContentEffect` build the rows, and their processors call the storage delete on the `disk` and `key` each row carries. Publishing a policy deletes the private draft copies the same way.
 - A service adds a photo delete only for a key under the user's own profile path (`UserProfileService.isPhotoProfileKeyOwned`).
 - User export jobs write CSV objects to private storage and return expiring download URLs. Configure export-object retention in the storage backend; URL expiry does not remove the object.
 

@@ -1,5 +1,5 @@
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumHealthIndicatorKey } from '@modules/health/enums/health.enum';
 import { HealthStorageIndicator } from '@modules/health/indicators/health.storage.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
@@ -104,12 +104,12 @@ export class HealthService {
             () =>
                 this.healthStorageIndicator.isHealthy(
                     EnumHealthIndicatorKey.storagePublic,
-                    EnumStorageVisibility.public
+                    EnumStorageDisk.public
                 ),
             () =>
                 this.healthStorageIndicator.isHealthy(
                     EnumHealthIndicatorKey.storagePrivate,
-                    EnumStorageVisibility.private
+                    EnumStorageDisk.private
                 ),
         ]);
     }

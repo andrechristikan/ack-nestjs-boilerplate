@@ -1,11 +1,9 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { StorageAssetExample } from '@common/storage/constants/storage.constant';
 import { StorageAssetResponseSchema } from '@common/storage/dtos/response/storage.asset.response.dto';
 
 describe('StorageAssetResponseSchema', () => {
     const publicAsset = {
         key: 'users/user-1/profile/photo.png',
-        visibility: EnumStorageVisibility.public,
         contentType: 'image/png',
         url: 'https://cdn.example.com/users/user-1/profile/photo.png',
     };
@@ -19,7 +17,6 @@ describe('StorageAssetResponseSchema', () => {
     it('accepts a private asset with a null url', () => {
         const privateAsset = {
             ...publicAsset,
-            visibility: EnumStorageVisibility.private,
             url: null,
         };
 
@@ -28,9 +25,10 @@ describe('StorageAssetResponseSchema', () => {
         expect(result).toEqual(privateAsset);
     });
 
-    it('strips the stored size and etag and undeclared provider fields', () => {
+    it('strips the stored size, etag, disk, and undeclared provider fields', () => {
         const result = StorageAssetResponseSchema.parse({
             ...publicAsset,
+            disk: 'public',
             size: 2048,
             etag: '"etag-1"',
             bucket: 'ack-public',
@@ -41,21 +39,13 @@ describe('StorageAssetResponseSchema', () => {
         expect(result).toEqual(publicAsset);
     });
 
-    it('rejects an unknown visibility', () => {
-        const result = StorageAssetResponseSchema.safeParse({
-            ...publicAsset,
-            visibility: 'protected',
-        });
-
-        expect(result.success).toBe(false);
-    });
-
-    it('accepts the shared example and exposes no size or etag in it', () => {
+    it('accepts the shared example and exposes no size, etag, or disk in it', () => {
         const result =
             StorageAssetResponseSchema.safeParse(StorageAssetExample);
 
         expect(result.success).toBe(true);
         expect(StorageAssetExample).not.toHaveProperty('size');
         expect(StorageAssetExample).not.toHaveProperty('etag');
+        expect(StorageAssetExample).not.toHaveProperty('disk');
     });
 });

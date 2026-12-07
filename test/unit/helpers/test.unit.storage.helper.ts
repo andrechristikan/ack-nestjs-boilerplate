@@ -5,11 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import type { ExecutionContext } from '@nestjs/common';
 import type { HttpArgumentsHost } from '@nestjs/common/interfaces/features/arguments-host.interface.js';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
-import type {
-    InMemoryDisk,
-    StoredUpload,
-    UploadStorageEngine,
-} from '@nestjs/storage';
+import type { StoredUpload, UploadStorageEngine } from '@nestjs/storage';
 import { mock } from 'vitest-mock-extended';
 import { StoredUpload as StoredUploadDecorator } from '@common/storage/decorators/storage.decorator';
 import { StorageLocalDriverGuard } from '@common/storage/guards/storage.local-driver.guard';
@@ -137,22 +133,6 @@ export function buildStorageUploadEngineWithoutEtag(): UploadStorageEngine {
         },
         _removeFile: (_req, _file, callback) => callback(null),
     };
-}
-export async function putStorageObjectAt(
-    disk: InMemoryDisk,
-    now: Date,
-    key: string,
-    ageInMs: number
-): Promise<void> {
-    vi.setSystemTime(new Date(now.getTime() - ageInMs));
-    await disk.put(key, 'x');
-    vi.setSystemTime(now);
-}
-export function buildStorageObjectKeys(count: number): string[] {
-    return Array.from(
-        { length: count },
-        (_value, index) => `term-policies/privacy/v1/en/object-${index}.hbs`
-    );
 }
 export async function buildPendingStoragePromise<T>(): Promise<T> {
     return new Promise(() => {});

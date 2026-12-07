@@ -102,7 +102,7 @@ export class StorageUploadInterceptor implements NestInterceptor {
             options.extensions
         );
         const storage = this.objectStorageService.createUploadEngine(
-            { visibility: options.visibility, scopePrefix },
+            { disk: options.disk, scopePrefix },
             contentTypes
         );
         const upload = multer({
@@ -132,7 +132,7 @@ export class StorageUploadInterceptor implements NestInterceptor {
 
         const asset: IStoredAsset = {
             key: file.key,
-            visibility: options.visibility,
+            disk: options.disk,
             contentType: file.contentType,
             size: file.size,
             etag: file.etag ?? null,

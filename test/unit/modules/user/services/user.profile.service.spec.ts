@@ -16,7 +16,7 @@ import type { Country, UserPhoto } from '@generated/prisma-client/client';
 import {
     EnumActivityLogAction,
     EnumRoleType,
-    EnumStorageVisibility,
+    EnumStorageDisk,
     EnumUserGender,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
@@ -141,7 +141,7 @@ describe('UserProfileService', () => {
 
     const previousPhoto: UserPhoto = {
         key: 'photo-profile/user-persimmon/previous.png',
-        visibility: 'public',
+        disk: 'public',
         contentType: 'image/png',
         size: 1024,
         etag: null,
@@ -153,8 +153,8 @@ describe('UserProfileService', () => {
         name: EnumUserProcess.deletePhoto,
         data: {
             userId: 'user-persimmon',
+            disk: 'public',
             key: 'photo-profile/user-persimmon/previous.png',
-            visibility: 'public',
         },
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
@@ -242,10 +242,13 @@ describe('UserProfileService', () => {
             ).resolves.toBe(presign);
             expect(
                 objectStorageService.createSignedUpload
-            ).toHaveBeenCalledWith('photo-profile/user-persimmon/', {
-                contentType: 'image/png',
-                size: 2048,
-            });
+            ).toHaveBeenCalledWith(
+                {
+                    disk: EnumStorageDisk.public,
+                    scopePrefix: 'photo-profile/user-persimmon/',
+                },
+                { contentType: 'image/png', size: 2048 }
+            );
         });
 
         it('presigns a size at the configured maximum', async () => {
@@ -302,7 +305,7 @@ describe('UserProfileService', () => {
         const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
             size: 2048,
-            visibility: EnumStorageVisibility.public,
+            disk: EnumStorageDisk.public,
             contentType: 'image/png',
             etag: null,
         };
@@ -338,7 +341,7 @@ describe('UserProfileService', () => {
             await service.checkPhotoProfile(authContext, { key: aws.key });
 
             expect(objectStorageService.readBytes).toHaveBeenCalledWith(
-                { key: aws.key, visibility: EnumStorageVisibility.public },
+                { key: aws.key, disk: EnumStorageDisk.public },
                 FileSniffSizeInBytes
             );
         });
@@ -369,7 +372,7 @@ describe('UserProfileService', () => {
             });
             expect(objectStorageService.stat).toHaveBeenCalledWith({
                 key: aws.key,
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
             });
             expect(userRepository.findOneById).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
@@ -401,7 +404,7 @@ describe('UserProfileService', () => {
             });
 
             expect(objectStorageService.readBytes).toHaveBeenCalledWith(
-                { key: aws.key, visibility: EnumStorageVisibility.public },
+                { key: aws.key, disk: EnumStorageDisk.public },
                 FileSniffSizeInBytes
             );
 
@@ -471,7 +474,7 @@ describe('UserProfileService', () => {
         const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
             size: 2048,
-            visibility: EnumStorageVisibility.public,
+            disk: EnumStorageDisk.public,
             contentType: 'image/png',
             etag: null,
         };
@@ -506,7 +509,7 @@ describe('UserProfileService', () => {
         const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
             size: 2048,
-            visibility: EnumStorageVisibility.public,
+            disk: EnumStorageDisk.public,
             contentType: 'image/png',
             etag: null,
         };
@@ -541,7 +544,7 @@ describe('UserProfileService', () => {
         const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
             size: 2048,
-            visibility: EnumStorageVisibility.public,
+            disk: EnumStorageDisk.public,
             contentType: 'image/png',
             etag: null,
         };
@@ -570,7 +573,7 @@ describe('UserProfileService', () => {
             const aws: IStoredAsset = {
                 key: 'photo-profile/user-persimmon/random.png',
                 size: 2048,
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'image/png',
                 etag: null,
             };
@@ -592,7 +595,7 @@ describe('UserProfileService', () => {
         const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
             size: 2048,
-            visibility: EnumStorageVisibility.public,
+            disk: EnumStorageDisk.public,
             contentType: 'image/png',
             etag: null,
         };
@@ -695,7 +698,7 @@ describe('UserProfileService', () => {
             }
         );
 
-        it('adds no delete row when the previous photo has the same key', async () => {
+        it('adds no delete row when the previous photo has the same disk and key', async () => {
             await service.replacePhotoProfileInTx(
                 tx,
                 requestContext,
@@ -707,12 +710,37 @@ describe('UserProfileService', () => {
 
             expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
         });
+
+        it('adds the delete row when the previous photo has the same key on another disk', async () => {
+            await service.replacePhotoProfileInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                {
+                    ...previousPhoto,
+                    key: aws.key,
+                    disk: EnumStorageDisk.private,
+                },
+                aws
+            );
+
+            expect(userQueue.deletePhotoEffect).toHaveBeenCalledWith(
+                profile.id,
+                {
+                    ...previousPhoto,
+                    key: aws.key,
+                    disk: EnumStorageDisk.private,
+                }
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledTimes(2);
+        });
     });
 
     describe('prepareUploadPhotoProfile', () => {
         const photo: IStoredAsset = {
             key: 'photo-profile/user-persimmon/upload.png',
-            visibility: EnumStorageVisibility.public,
+            disk: EnumStorageDisk.public,
             contentType: 'image/png',
             size: 2048,
             etag: null,
@@ -742,7 +770,7 @@ describe('UserProfileService', () => {
             await expect(
                 service.prepareUploadPhotoProfile(authContext, {
                     ...photo,
-                    visibility: EnumStorageVisibility.private,
+                    disk: EnumStorageDisk.private,
                 })
             ).rejects.toMatchObject({
                 module: 'user',
@@ -826,26 +854,22 @@ describe('UserProfileService', () => {
     });
 
     describe('deletePhotoObject', () => {
-        it('deletes the photo object in the given bucket access', async () => {
-            await service.deletePhotoObject(
-                'photo-profile/user-persimmon/previous.png',
-                EnumStorageVisibility.public
-            );
+        const asset = {
+            key: 'photo-profile/user-persimmon/previous.png',
+            disk: EnumStorageDisk.public,
+        };
 
-            expect(objectStorageService.delete).toHaveBeenCalledWith({
-                key: 'photo-profile/user-persimmon/previous.png',
-                visibility: EnumStorageVisibility.public,
-            });
+        it('deletes the photo object on the disk the reference names', async () => {
+            await service.deletePhotoObject(asset);
+
+            expect(objectStorageService.delete).toHaveBeenCalledWith(asset);
         });
 
         it('rethrows the S3 failure', async () => {
             const failure = new Error('s3 down');
             objectStorageService.delete.mockRejectedValue(failure);
 
-            const rejection = service.deletePhotoObject(
-                'photo-profile/user-persimmon/previous.png',
-                EnumStorageVisibility.public
-            );
+            const rejection = service.deletePhotoObject(asset);
 
             await expect(rejection).rejects.toBe(failure);
         });

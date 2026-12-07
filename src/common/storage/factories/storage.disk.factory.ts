@@ -1,4 +1,4 @@
-import type { IStorageS3DiskOptions } from '@common/storage/interfaces/storage.interface';
+import type { IStorageDisks } from '@common/storage/interfaces/storage.interface';
 import { StorageInitializationFailedException } from '@common/storage/exceptions/storage.initialization-failed.exception';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { join } from 'node:path';
@@ -6,28 +6,35 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LocalDisk, S3Disk } from '@nestjs/storage';
 import type {
-    StorageDisk,
+    S3DiskOptions,
     StorageModuleOptions,
     StorageOptionsFactory,
 } from '@nestjs/storage';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { EnumStorageDriver } from '@common/storage/enums/storage.enum';
+import { StorageLocalSigningEncryptionPurpose } from '@common/storage/constants/storage.constant';
 
 @Injectable()
 export class StorageDiskFactory implements StorageOptionsFactory {
     constructor(
         private readonly configService: ConfigService,
-        private readonly helperStringService: HelperStringService
+        private readonly helperStringService: HelperStringService,
+        private readonly helperEncryptionService: HelperEncryptionService
     ) {}
 
-    private createLocalDisks(): Record<string, StorageDisk> {
+    private createLocalDisks(): IStorageDisks {
         const rootPath = this.configService.get<string>(
             'storage.local.rootPath'
         )!;
-        const signingKeys = this.configService.get<string[]>(
-            'storage.local.signingKeys'
+        const encryptionSecret = this.configService.get<string>(
+            'app.encryptionSecret'
         )!;
+        const signingKey = this.helperEncryptionService.deriveSecret(
+            encryptionSecret,
+            StorageLocalSigningEncryptionPurpose
+        );
         const publicUrlPattern = this.configService.get<string>(
             'storage.local.publicUrlPattern'
         )!;
@@ -55,23 +62,26 @@ export class StorageDiskFactory implements StorageOptionsFactory {
             signedUploadUrlPattern,
             { baseUrl, globalPrefix }
         );
-        const publicRoot = join(rootPath, EnumStorageVisibility.public);
-        const privateRoot = join(rootPath, EnumStorageVisibility.private);
+        const publicRoot = join(rootPath, EnumStorageDisk.public);
+        const privateRoot = join(rootPath, EnumStorageDisk.private);
 
         return {
-            [EnumStorageVisibility.public]: new LocalDisk({
+            [EnumStorageDisk.public]: new LocalDisk({
                 root: publicRoot,
                 publicUrl,
-                signedUrls: { baseUrl: signedUploadBaseUrl, keys: signingKeys },
+                signedUrls: {
+                    baseUrl: signedUploadBaseUrl,
+                    keys: [signingKey],
+                },
             }),
-            [EnumStorageVisibility.private]: new LocalDisk({
+            [EnumStorageDisk.private]: new LocalDisk({
                 root: privateRoot,
-                signedUrls: { baseUrl: signedBaseUrl, keys: signingKeys },
+                signedUrls: { baseUrl: signedBaseUrl, keys: [signingKey] },
             }),
         };
     }
 
-    private createS3Disks(): Record<string, StorageDisk> {
+    private createS3Disks(): IStorageDisks {
         const endpoint = this.configService.get<string | null>(
             'storage.s3.endpoint'
         );
@@ -99,7 +109,8 @@ export class StorageDiskFactory implements StorageOptionsFactory {
         )!;
         const retry = this.configService.get<number>('storage.s3.maxAttempts')!;
 
-        const options: IStorageS3DiskOptions = {
+        const options: S3DiskOptions = {
+            bucket: privateBucket,
             region,
             ...(endpoint !== null && endpoint !== undefined && { endpoint }),
             forcePathStyle,
@@ -109,15 +120,12 @@ export class StorageDiskFactory implements StorageOptionsFactory {
         };
 
         return {
-            [EnumStorageVisibility.public]: new S3Disk({
+            [EnumStorageDisk.public]: new S3Disk({
                 ...options,
                 bucket: publicBucket,
                 publicUrl,
             }),
-            [EnumStorageVisibility.private]: new S3Disk({
-                ...options,
-                bucket: privateBucket,
-            }),
+            [EnumStorageDisk.private]: new S3Disk(options),
         };
     }
 
@@ -126,14 +134,14 @@ export class StorageDiskFactory implements StorageOptionsFactory {
             this.configService.get<EnumStorageDriver>('storage.driver')!;
 
         try {
-            let disks: Record<string, StorageDisk>;
+            let disks: IStorageDisks;
             if (driver === EnumStorageDriver.local) {
                 disks = this.createLocalDisks();
             } else {
                 disks = this.createS3Disks();
             }
 
-            return { default: EnumStorageVisibility.private, disks };
+            return { default: EnumStorageDisk.private, disks };
         } catch (error: unknown) {
             if (error instanceof AppBaseException) {
                 throw error;

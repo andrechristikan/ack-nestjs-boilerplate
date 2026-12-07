@@ -18,7 +18,7 @@ import {
     serveFile,
     serveSignedUrl,
 } from '@nestjs/storage';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { RequestUploadTimeout } from '@common/request/constants/request.constant';
 import { RequestTimeout } from '@common/request/decorators/request.decorator';
 import { StorageLocalDriverProtected } from '@common/storage/decorators/storage.decorator';
@@ -34,9 +34,9 @@ import {
 @Controller({ path: 'storage', version: VERSION_NEUTRAL })
 export class StorageLocalController {
     constructor(
-        @InjectDisk(EnumStorageVisibility.public)
+        @InjectDisk(EnumStorageDisk.public)
         private readonly publicDisk: StorageDisk,
-        @InjectDisk(EnumStorageVisibility.private)
+        @InjectDisk(EnumStorageDisk.private)
         private readonly privateDisk: StorageDisk
     ) {}
 
@@ -89,5 +89,14 @@ export class StorageLocalController {
         @Res({ passthrough: true }) res: Response
     ): Promise<void> {
         await receiveSignedUpload(this.publicDisk, { req, res });
+    }
+
+    @RequestTimeout(RequestUploadTimeout)
+    @Put('private')
+    async receivePrivate(
+        @Req() req: Request,
+        @Res({ passthrough: true }) res: Response
+    ): Promise<void> {
+        await receiveSignedUpload(this.privateDisk, { req, res });
     }
 }

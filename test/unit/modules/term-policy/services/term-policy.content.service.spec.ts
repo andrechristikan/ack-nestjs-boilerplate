@@ -11,7 +11,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import type {
     IStoredAsset,
     IStorageSignedUpload,
@@ -78,7 +78,14 @@ describe('TermPolicyContentService', () => {
     const deleteEffect: ITermPolicyDeleteContentEffect = {
         queue: EnumTermPolicyQueue.termPolicy,
         name: EnumTermPolicyProcess.deleteContent,
-        data: { keys: ['term-policies/privacy/v1/en/1.hbs'] },
+        data: {
+            assets: [
+                {
+                    disk: EnumStorageDisk.public,
+                    key: 'term-policies/privacy/v1/en/1.hbs',
+                },
+            ],
+        },
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
@@ -120,7 +127,7 @@ describe('TermPolicyContentService', () => {
         language: EnumMessageLanguage.en,
         key: 'term-policies/privacy/v1/en/asset.hbs',
         size: 1024,
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
         contentType: 'text/plain',
         etag: null,
     };
@@ -128,7 +135,7 @@ describe('TermPolicyContentService', () => {
     const uploadedItem: IStoredAsset = {
         key: 'term-policies/privacy/v1/en/2.hbs',
         size: 2048,
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
         contentType: 'text/x-handlebars-template',
         etag: null,
     };
@@ -259,10 +266,10 @@ describe('TermPolicyContentService', () => {
             });
             expect(objectStorageService.stat).toHaveBeenCalledWith({
                 key: confirm.key,
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.private,
             });
             expect(objectStorageService.readBytes).toHaveBeenCalledWith(
-                { key: confirm.key, visibility: EnumStorageVisibility.public },
+                { key: confirm.key, disk: EnumStorageDisk.private },
                 FileSniffSizeInBytes
             );
         });
@@ -387,7 +394,7 @@ describe('TermPolicyContentService', () => {
     });
 
     describe('deleteRejectedContentInTx', () => {
-        it('adds one delete effect holding only the refused keys on the tx', async () => {
+        it('adds one delete effect holding only the refused assets on the tx', async () => {
             const accepted: ITermPolicyContentCheck = {
                 isSizeAllowed: true,
                 isContentValid: true,
@@ -411,8 +418,8 @@ describe('TermPolicyContentService', () => {
             ]);
 
             expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
-                'term-policies/b.hbs',
-                'term-policies/c.hbs',
+                oversize.content,
+                refusedContent.content,
             ]);
             expect(outboxService.addInTx).toHaveBeenCalledExactlyOnceWith(
                 tx,
@@ -503,10 +510,13 @@ describe('TermPolicyContentService', () => {
             expect(result).toBe(presign);
             expect(
                 objectStorageService.createSignedUpload
-            ).toHaveBeenCalledWith('term-policies/privacy/v1/en/', {
-                contentType: 'text/x-handlebars-template',
-                size: 1024,
-            });
+            ).toHaveBeenCalledWith(
+                {
+                    disk: EnumStorageDisk.private,
+                    scopePrefix: 'term-policies/privacy/v1/en/',
+                },
+                { contentType: 'text/x-handlebars-template', size: 1024 }
+            );
         });
     });
 
@@ -689,7 +699,7 @@ describe('TermPolicyContentService', () => {
             );
         });
 
-        it('adds a delete effect with the replaced key after the write', async () => {
+        it('adds a delete effect with the replaced asset after the write', async () => {
             await service.updateContentByAdminInTx(
                 tx,
                 requestContext,
@@ -699,7 +709,7 @@ describe('TermPolicyContentService', () => {
             );
 
             expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
-                existingContent.key,
+                existingContent,
             ]);
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
@@ -712,7 +722,33 @@ describe('TermPolicyContentService', () => {
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('adds no delete effect when the update keeps the key', async () => {
+        it('adds a delete effect when the update keeps the key on another disk', async () => {
+            await service.updateContentByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                {
+                    ...replacing,
+                    checks: [
+                        {
+                            isSizeAllowed: true,
+                            isContentValid: true,
+                            content: {
+                                ...existingContent,
+                                disk: EnumStorageDisk.private,
+                            },
+                        },
+                    ],
+                }
+            );
+
+            expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
+                existingContent,
+            ]);
+        });
+
+        it('adds no delete effect when the update keeps the disk and key', async () => {
             await service.updateContentByAdminInTx(
                 tx,
                 requestContext,
@@ -1093,7 +1129,7 @@ describe('TermPolicyContentService', () => {
             );
         });
 
-        it('adds a delete effect with the removed key after the write', async () => {
+        it('adds a delete effect with the removed asset after the write', async () => {
             await service.removeContentByAdminInTx(
                 tx,
                 requestContext,
@@ -1103,7 +1139,7 @@ describe('TermPolicyContentService', () => {
             );
 
             expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
-                existingContent.key,
+                existingContent,
             ]);
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
@@ -1223,8 +1259,7 @@ describe('TermPolicyContentService', () => {
 
             expect(result).toBe(presign);
             expect(objectStorageService.signedDownload).toHaveBeenCalledWith(
-                existingContent,
-                {}
+                existingContent
             );
         });
     });

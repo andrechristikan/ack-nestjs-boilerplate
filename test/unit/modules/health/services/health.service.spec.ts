@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { HealthCheckService } from '@nestjs/terminus';
 import type {
@@ -105,7 +105,7 @@ describe('HealthService', () => {
         });
     });
     describe('checkStorage', () => {
-        it('probes both object storage visibility disks without checking SES', async () => {
+        it('probes both object storage disks without checking SES', async () => {
             health.check.mockImplementation(async checks => {
                 await Promise.all(
                     checks.map(vi.fn().mockImplementation(check => check()))
@@ -120,11 +120,11 @@ describe('HealthService', () => {
             ]);
             expect(storageIndicator.isHealthy).toHaveBeenCalledWith(
                 'storagePublic',
-                EnumStorageVisibility.public
+                EnumStorageDisk.public
             );
             expect(storageIndicator.isHealthy).toHaveBeenCalledWith(
                 'storagePrivate',
-                EnumStorageVisibility.private
+                EnumStorageDisk.private
             );
             expect(awsSesIndicator.isHealthy).not.toHaveBeenCalled();
         });

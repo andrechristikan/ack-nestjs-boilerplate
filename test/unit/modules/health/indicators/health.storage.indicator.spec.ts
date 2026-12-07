@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { HealthIndicatorService } from '@nestjs/terminus';
 import { HealthStorageIndicator } from '@modules/health/indicators/health.storage.indicator';
@@ -44,7 +44,7 @@ describe('HealthStorageIndicator', () => {
 
             const result = await indicator.isHealthy(
                 EnumHealthIndicatorKey.storagePublic,
-                EnumStorageVisibility.public
+                EnumStorageDisk.public
             );
 
             expect(result).toEqual({ storagePublic: { status: 'up' } });
@@ -52,7 +52,7 @@ describe('HealthStorageIndicator', () => {
                 'storagePublic'
             );
             expect(objectStorageService.probe).toHaveBeenCalledWith(
-                EnumStorageVisibility.public
+                EnumStorageDisk.public
             );
             expect(session.up).toHaveBeenCalledWith();
         });
@@ -67,7 +67,7 @@ describe('HealthStorageIndicator', () => {
 
             const result = await indicator.isHealthy(
                 EnumHealthIndicatorKey.storagePrivate,
-                EnumStorageVisibility.private
+                EnumStorageDisk.private
             );
 
             expect(result).toEqual({ storagePrivate: { status: 'down' } });
@@ -84,7 +84,7 @@ describe('HealthStorageIndicator', () => {
 
             const result = await indicator.isHealthy(
                 EnumHealthIndicatorKey.storagePrivate,
-                EnumStorageVisibility.private
+                EnumStorageDisk.private
             );
 
             expect(result).toEqual({ storagePrivate: { status: 'down' } });

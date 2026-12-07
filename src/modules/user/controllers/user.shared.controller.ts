@@ -26,7 +26,7 @@ import type {
     IStorageSignedUpload,
     IStoredAsset,
 } from '@common/storage/interfaces/storage.interface';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import {
     ApiKeyContext,
     ApiKeyProtected,
@@ -307,7 +307,7 @@ export class UserSharedController {
     @ApiKeyProtected()
     @StorageUploadSingle({
         fieldName: 'file',
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
         scopePrefixPatternConfigKey: 'user.photo.scopePrefixPattern',
         maxSizeInBytesConfigKey: 'user.photo.maxSizeInBytes',
         extensions: Object.values(EnumFileExtensionImage),

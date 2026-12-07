@@ -1,5 +1,5 @@
 import {
-    EnumStorageVisibility,
+    EnumStorageDisk,
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
@@ -68,7 +68,6 @@ describe('TermPolicyGetListUserAcceptedUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://storage.example.com/content',
                   }
@@ -101,7 +100,7 @@ describe('TermPolicyGetListUserAcceptedUseCase', () => {
             const timestamp = new Date('2026-01-01T00:00:00.000Z');
             const photo = {
                 key: 'users/user-1/profile/photo.jpg',
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'image/jpeg',
                 size: 10,
                 etag: null,
@@ -109,7 +108,7 @@ describe('TermPolicyGetListUserAcceptedUseCase', () => {
             const content = {
                 key: 'term-policies/privacy/v1/en/asset.hbs',
                 language: 'en',
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'text/x-handlebars-template',
                 size: 10,
                 etag: null,

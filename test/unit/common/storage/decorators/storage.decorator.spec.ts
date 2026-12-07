@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common/constants';
 import { ClsServiceManager } from 'nestjs-cls';
 import type { ClsService } from 'nestjs-cls';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import {
     StorageLocalDriverProtected,
     StorageUploadSingle,
@@ -51,7 +51,7 @@ describe('storage.decorator', () => {
         it('stores the route options and runs the upload interceptor inside the file error interceptor', () => {
             const options: IStorageUploadSingleOptions = {
                 fieldName: 'photo',
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 scopePrefixPatternConfigKey: 'user.photo.scopePrefixPattern',
                 maxSizeInBytesConfigKey: 'user.photo.maxSizeInBytes',
                 extensions: [EnumFileExtensionImage.png],
@@ -82,7 +82,7 @@ describe('storage.decorator', () => {
         it('returns the asset the upload interceptor stored', () => {
             const asset: IStoredAsset = {
                 key: 'users/user-1/profile/upload-1.png',
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'image/png',
                 size: 64,
                 etag: '"etag-1"',

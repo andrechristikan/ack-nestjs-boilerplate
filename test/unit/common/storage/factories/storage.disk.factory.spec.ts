@@ -5,9 +5,11 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { LocalDisk, S3Disk } from '@nestjs/storage';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { StorageDiskFactory } from '@common/storage/factories/storage.disk.factory';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
+import { StorageLocalSigningEncryptionPurpose } from '@common/storage/constants/storage.constant';
 import { EnumStorageDriver } from '@common/storage/enums/storage.enum';
 import { StorageInitializationFailedException } from '@common/storage/exceptions/storage.initialization-failed.exception';
 
@@ -20,16 +22,18 @@ vi.mock('@nestjs/storage', async importOriginal => ({
 describe('StorageDiskFactory', () => {
     const configService = buildConfigService({});
     const helperStringService = new HelperStringService();
+    const helperEncryptionService = new HelperEncryptionService();
+    const derivedKey = helperEncryptionService.deriveSecret(
+        'c'.repeat(64),
+        StorageLocalSigningEncryptionPurpose
+    );
     let factory: StorageDiskFactory;
 
     const baseConfig: Record<string, unknown> = {
         'app.globalPrefix': '/api',
         'storage.publicBaseUrl': 'http://localhost:3000',
         'storage.local.rootPath': './storage-data',
-        'storage.local.signingKeys': [
-            'local-signing-key-0123456789abcdefghij',
-            'local-signing-key-previous-0123456789',
-        ],
+        'app.encryptionSecret': 'c'.repeat(64),
         'storage.local.publicUrlPattern':
             '{baseUrl}{globalPrefix}/storage/public',
         'storage.local.signedUrlPattern':
@@ -55,6 +59,10 @@ describe('StorageDiskFactory', () => {
                 StorageDiskFactory,
                 { provide: ConfigService, useValue: configService },
                 { provide: HelperStringService, useValue: helperStringService },
+                {
+                    provide: HelperEncryptionService,
+                    useValue: helperEncryptionService,
+                },
             ],
         }).compile();
 
@@ -79,22 +87,6 @@ describe('StorageDiskFactory', () => {
             expect(S3Disk).not.toHaveBeenCalled();
         });
 
-        it('fails startup clearly when local signing keys are missing', async () => {
-            await stubStorageRealDiskConstructors();
-            stubConfigValues(configService, {
-                ...baseConfig,
-                'storage.driver': EnumStorageDriver.local,
-                'storage.local.signingKeys': [],
-            });
-            expect(() => factory.createStorageOptions()).toThrow(
-                expect.objectContaining({
-                    description: 'Failed to initialize storage disks',
-                    rawError: expect.objectContaining({
-                        message: expect.stringContaining('signedUrls.keys'),
-                    }),
-                })
-            );
-        });
         it('fails startup clearly when the public bucket is missing', async () => {
             await stubStorageRealDiskConstructors();
             stubConfigValues(configService, {
@@ -159,7 +151,7 @@ describe('StorageDiskFactory', () => {
                 })
             );
         });
-        it('builds two local disks under the root, the private one signing with every configured key', () => {
+        it('builds two local disks under the root, both signing with the one derived key', () => {
             stubConfigValues(configService, {
                 ...baseConfig,
                 'storage.driver': EnumStorageDriver.local,
@@ -173,24 +165,21 @@ describe('StorageDiskFactory', () => {
                 publicUrl: 'http://localhost:3000/api/storage/public',
                 signedUrls: {
                     baseUrl: 'http://localhost:3000/api/storage/upload',
-                    keys: baseConfig['storage.local.signingKeys'],
+                    keys: [derivedKey],
                 },
             });
             expect(LocalDisk).toHaveBeenCalledWith({
                 root: 'storage-data/private',
                 signedUrls: {
                     baseUrl: 'http://localhost:3000/api/storage/private',
-                    keys: [
-                        'local-signing-key-0123456789abcdefghij',
-                        'local-signing-key-previous-0123456789',
-                    ],
+                    keys: [derivedKey],
                 },
             });
             expect(S3Disk).not.toHaveBeenCalled();
-            expect(result.default).toBe(EnumStorageVisibility.private);
+            expect(result.default).toBe(EnumStorageDisk.private);
             expect(Object.keys(result.disks ?? {}).sort()).toEqual([
-                EnumStorageVisibility.private,
-                EnumStorageVisibility.public,
+                EnumStorageDisk.private,
+                EnumStorageDisk.public,
             ]);
         });
 
@@ -224,6 +213,9 @@ describe('StorageDiskFactory', () => {
                 bucket: 'ack-private',
             });
             expect(LocalDisk).not.toHaveBeenCalled();
+            expect(configService.get).not.toHaveBeenCalledWith(
+                'app.encryptionSecret'
+            );
         });
 
         it('passes the endpoint, region and path style through for an S3-compatible store', () => {

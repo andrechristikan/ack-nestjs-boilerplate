@@ -240,12 +240,6 @@ const StorageRows: IEnvKeyRow[] = [
         alternateValue: '/data/storage',
         derivedPaths: [],
     },
-    {
-        key: 'STORAGE_LOCAL_SIGNING_KEYS',
-        alternateValue:
-            'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
-        derivedPaths: [],
-    },
     { key: 'STORAGE_S3_ENDPOINT', alternateValue: '', derivedPaths: [] },
     { key: 'STORAGE_S3_REGION', alternateValue: 'eu-west-1', derivedPaths: [] },
     {

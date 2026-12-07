@@ -1,5 +1,5 @@
 import { createTermPolicyUtilModule } from '@test/unit/helpers/test.unit.term-policy.helper';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
@@ -38,7 +38,7 @@ describe('TermPolicyUtil', () => {
                 language: EnumMessageLanguage.en,
                 key: 'term-policies/privacy/1/en/asset.hbs',
                 size: 10,
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'text/plain',
                 etag: null,
             },
@@ -178,7 +178,7 @@ describe('TermPolicyUtil', () => {
             language: EnumMessageLanguage.en,
             key: 'term/en.pdf',
             size: 10,
-            visibility: EnumStorageVisibility.public,
+            disk: EnumStorageDisk.public,
             contentType: 'application/pdf',
             etag: null,
         };

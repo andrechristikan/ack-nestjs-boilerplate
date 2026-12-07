@@ -117,7 +117,6 @@ describe('UserGetProfileUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://cdn.example.com/photo.png',
                   }

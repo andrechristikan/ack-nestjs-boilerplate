@@ -911,7 +911,7 @@ model AnalyticSnapshotItem {
   @@map("AnalyticSnapshotItems")
 }
 
-enum EnumStorageVisibility {
+enum EnumStorageDisk {
   public
   private
 }
@@ -1265,7 +1265,7 @@ type MfaChallengeDevice {
 
 type UserPhoto {
   key         String
-  visibility  EnumStorageVisibility
+  disk        EnumStorageDisk
   contentType String
   size        Int
   etag        String?
@@ -1274,7 +1274,7 @@ type UserPhoto {
 type TermPolicyContent {
   language    String
   key         String
-  visibility  EnumStorageVisibility
+  disk        EnumStorageDisk
   contentType String
   size        Int
   etag        String?

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
 import {
     EnumTermPolicyStatus,
@@ -36,8 +35,6 @@ export const TermPolicyUserAcceptanceResponseSchema =
                 username: faker.internet.username().toLowerCase(),
                 photo: {
                     key: faker.system.filePath(),
-                    size: 1024,
-                    visibility: EnumStorageVisibility.public,
                     contentType: 'image/jpeg',
                     url: `${faker.internet.url()}/${faker.system.filePath()}`,
                 },

@@ -82,7 +82,7 @@ describe('UserProcessDeleteSelfUseCase', () => {
     const now = new Date('2026-03-05T00:00:00.000Z');
     const photo = {
         key: 'photo-profile/user-cinder/current.png',
-        visibility: 'public',
+        disk: 'public',
         contentType: 'image/png',
         size: 1024,
         etag: null,

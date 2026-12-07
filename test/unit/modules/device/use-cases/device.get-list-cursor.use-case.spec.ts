@@ -1,5 +1,5 @@
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -33,14 +33,13 @@ describe('DeviceGetListCursorUseCase', () => {
         mock<ObjectStorageService>();
     const photo = {
         key: 'users/photo.jpg',
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
         contentType: 'image/jpeg',
         size: 123,
         etag: null,
     };
     const resolvedPhoto = {
         key: photo.key,
-        visibility: photo.visibility,
         contentType: photo.contentType,
         url: 'https://cdn.example.com/users/photo.jpg',
     };

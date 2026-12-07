@@ -5,7 +5,7 @@ import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
 import type {
     Country,
-    EnumStorageVisibility,
+    EnumStorageDisk,
     EnumUserReauthenticationAction,
     Prisma,
     User,
@@ -398,8 +398,8 @@ export type IUserAuthOutcome = IUserAuthTokenOutcome | IUserAuthMfaOutcome;
 
 export interface IUserDeletePhotoPayload {
     userId: string;
+    disk: EnumStorageDisk;
     key: string;
-    visibility: EnumStorageVisibility;
 }
 
 export interface IUserImportByAdminEncryptedPayload {

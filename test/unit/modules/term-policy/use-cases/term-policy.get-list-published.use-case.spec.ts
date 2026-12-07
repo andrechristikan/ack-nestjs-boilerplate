@@ -1,4 +1,4 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -56,7 +56,6 @@ describe('TermPolicyGetListPublishedUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://storage.example.com/content',
                   }
@@ -99,7 +98,7 @@ describe('TermPolicyGetListPublishedUseCase', () => {
                     {
                         key: 'term-policies/privacy/v1/en/asset.hbs',
                         language: 'en',
-                        visibility: EnumStorageVisibility.public,
+                        disk: EnumStorageDisk.public,
                         contentType: 'text/plain',
                         size: 10,
                         etag: null,
@@ -114,7 +113,6 @@ describe('TermPolicyGetListPublishedUseCase', () => {
             expect(result.data[0]?.contents[0]).toEqual({
                 key: 'term-policies/privacy/v1/en/asset.hbs',
                 language: 'en',
-                visibility: EnumStorageVisibility.public,
                 contentType: 'text/plain',
                 url: 'https://storage.example.com/content',
             });
