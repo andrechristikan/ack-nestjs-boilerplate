@@ -12,7 +12,7 @@ import {
 } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyStatusCodeError } from '@modules/term-policy/enums/term-policy.status-code.enum';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
@@ -82,7 +82,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
         language: EnumMessageLanguage.en,
         key: 'term-policies/privacy/v1/en/asset.hbs',
         size: 1024,
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
         contentType: 'text/plain',
         etag: null,
     };
@@ -105,7 +105,6 @@ describe('TermPolicyCreateByAdminUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://storage.example.com/content',
                   }
@@ -357,7 +356,6 @@ describe('TermPolicyCreateByAdminUseCase', () => {
                 contents: [
                     {
                         key: content.key,
-                        visibility: content.visibility,
                         contentType: content.contentType,
                         url: 'https://storage.example.com/content',
                         language: content.language,

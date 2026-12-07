@@ -34,25 +34,6 @@ describe('StorageContentTypeUtil', () => {
         });
     });
 
-    describe('fromKey', () => {
-        it('maps the extension of the last key segment', () => {
-            const result = util.fromKey('users/user-1/profile/id-1.jpeg');
-
-            expect(result).toBe('image/jpeg');
-        });
-
-        it.each([
-            ['a key without an extension', 'users/user-1/profile/id-1'],
-            ['a dot only in a parent segment', 'users/v1.2/profile/id-1'],
-            ['a trailing dot', 'users/user-1/profile/id-1.'],
-            ['an unmapped extension', 'users/user-1/profile/id-1.unmapped'],
-        ])('returns null for %s', (_label, key) => {
-            const result = util.fromKey(key);
-
-            expect(result).toBeNull();
-        });
-    });
-
     describe('fromExtensions', () => {
         it('maps every extension onto its content type and drops duplicates', () => {
             const result = util.fromExtensions(['png', 'jpg', 'jpeg']);

@@ -9,9 +9,10 @@ import {
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
+import { StorageServiceUnavailableException } from '@common/storage/exceptions/storage.service-unavailable.exception';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
@@ -134,7 +135,7 @@ describe('TermPolicyService', () => {
         language: EnumMessageLanguage.en,
         key: 'term-policies/privacy/1/en/asset.hbs',
         size: 1024,
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
         contentType: 'text/plain',
         etag: null,
     };
@@ -177,7 +178,7 @@ describe('TermPolicyService', () => {
     const publicEnItem: IStoredAsset = {
         ...contentEn,
         key: publicEnKey.key,
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
     };
 
     let service: TermPolicyService;
@@ -537,25 +538,31 @@ describe('TermPolicyService', () => {
         });
     });
 
-    describe('deleteContentKeys', () => {
-        it('deletes the public content keys', async () => {
-            await service.deleteContentKeys([
-                'term-policies/privacy/1/en/a.hbs',
-            ]);
-
-            expect(objectStorageService.delete).toHaveBeenCalledWith({
+    describe('deleteContentObjects', () => {
+        const assets = [
+            {
+                disk: EnumStorageDisk.public,
                 key: 'term-policies/privacy/1/en/a.hbs',
-                visibility: EnumStorageVisibility.public,
-            });
+            },
+            {
+                disk: EnumStorageDisk.private,
+                key: 'term-policies/privacy/1/en/a.hbs',
+            },
+        ];
+
+        it('deletes each asset on the disk it names', async () => {
+            await service.deleteContentObjects(assets);
+
+            expect(objectStorageService.delete).toHaveBeenCalledTimes(2);
+            expect(objectStorageService.delete).toHaveBeenCalledWith(assets[0]);
+            expect(objectStorageService.delete).toHaveBeenCalledWith(assets[1]);
         });
 
         it('rethrows the storage failure', async () => {
             const failure = new Error('s3 down');
             objectStorageService.delete.mockRejectedValue(failure);
 
-            const rejection = service.deleteContentKeys([
-                'term-policies/privacy/1/en/a.hbs',
-            ]);
+            const rejection = service.deleteContentObjects(assets);
 
             await expect(rejection).rejects.toBe(failure);
         });
@@ -565,7 +572,9 @@ describe('TermPolicyService', () => {
         const deleteContentEffect: ITermPolicyDeleteContentEffect = {
             queue: EnumTermPolicyQueue.termPolicy,
             name: EnumTermPolicyProcess.deleteContent,
-            data: { keys: [contentEn.key] },
+            data: {
+                assets: [{ disk: contentEn.disk, key: contentEn.key }],
+            },
             priority: EnumQueuePriority.low,
             idempotencyKey: null,
         };
@@ -592,7 +601,7 @@ describe('TermPolicyService', () => {
                 'term-policy-1'
             );
             expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
-                contentEn.key,
+                contentEn,
             ]);
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
@@ -625,7 +634,7 @@ describe('TermPolicyService', () => {
             ]);
         });
 
-        it('builds the content keys and the delete entry from the deleted row, not the row read before the transaction', async () => {
+        it('builds the content assets and the delete entry from the deleted row, not the row read before the transaction', async () => {
             termPolicyQueue.deleteContentEffect.mockReturnValue(
                 deleteContentEffect
             );
@@ -643,7 +652,7 @@ describe('TermPolicyService', () => {
             );
 
             expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
-                contentEn.key,
+                contentEn,
             ]);
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
@@ -682,11 +691,26 @@ describe('TermPolicyService', () => {
     });
 
     describe('preparePublishByAdmin', () => {
+        const draftContent: ITermPolicyContent = {
+            ...contentEn,
+            disk: EnumStorageDisk.private,
+        };
+        const privateDraftTermPolicy: TermPolicy = {
+            ...draftTermPolicy,
+            contents: [draftContent],
+        };
+        const copied: IStoredAsset = {
+            ...contentEn,
+            disk: EnumStorageDisk.public,
+            etag: 'etag-1',
+        };
+
         beforeEach(() => {
             termPolicyContentService.getDraftById.mockResolvedValue(
-                draftTermPolicy
+                privateDraftTermPolicy
             );
             termPolicyRepository.existsNewerPublished.mockResolvedValue(false);
+            objectStorageService.copy.mockResolvedValue(copied);
         });
 
         it('throws TermPolicyNotFoundException when the term policy does not exist', async () => {
@@ -739,28 +763,62 @@ describe('TermPolicyService', () => {
             expect(
                 termPolicyRepository.existsNewerPublished
             ).toHaveBeenCalledWith(EnumTermPolicyType.privacy, 1);
+            expect(objectStorageService.copy).not.toHaveBeenCalled();
         });
 
-        it('returns the same public asset when publishing', async () => {
+        it('copies every draft content to the public disk and returns the draft and public lists', async () => {
             const result = await service.preparePublishByAdmin('term-policy-1');
+
+            expect(objectStorageService.copy).toHaveBeenCalledTimes(1);
+            expect(objectStorageService.copy).toHaveBeenCalledWith(
+                draftContent,
+                EnumStorageDisk.public
+            );
             expect(result).toEqual({
-                termPolicy: draftTermPolicy,
-                publicContents: [contentEn],
+                termPolicy: privateDraftTermPolicy,
+                draftContents: [draftContent],
+                publicContents: [
+                    { language: EnumMessageLanguage.en, ...copied },
+                ],
             });
-            expect(objectStorageService.store).not.toHaveBeenCalled();
             expect(objectStorageService.delete).not.toHaveBeenCalled();
+        });
+
+        it('rejects with the copy failure and returns nothing to publish', async () => {
+            const failure = new StorageServiceUnavailableException();
+            objectStorageService.copy.mockRejectedValue(failure);
+
+            await expect(
+                service.preparePublishByAdmin('term-policy-1')
+            ).rejects.toBe(failure);
         });
     });
 
     describe('publishByAdminInTx', () => {
+        const draftContents: ITermPolicyContent[] = [
+            { ...contentEn, disk: EnumStorageDisk.private },
+        ];
         const prepared: ITermPolicyPublishPrepared = {
             termPolicy: draftTermPolicy,
+            draftContents,
             publicContents: [{ ...publicEnItem, language: contentEn.language }],
+        };
+        const deletePrivateEffect: ITermPolicyDeleteContentEffect = {
+            queue: EnumTermPolicyQueue.termPolicy,
+            name: EnumTermPolicyProcess.deleteContent,
+            data: {
+                assets: [{ key: contentEn.key, disk: EnumStorageDisk.private }],
+            },
+            priority: EnumQueuePriority.low,
+            idempotencyKey: null,
         };
 
         beforeEach(() => {
             termPolicyRepository.publishInTx.mockResolvedValue(
                 publishedTermPolicy
+            );
+            termPolicyQueue.deleteContentEffect.mockReturnValue(
+                deletePrivateEffect
             );
             termPolicyRepository.archivePublishedByTypeInTx.mockResolvedValue(
                 1
@@ -811,7 +869,7 @@ describe('TermPolicyService', () => {
             ).toHaveBeenCalledWith(tx, EnumTermPolicyType.privacy, 3);
         });
 
-        it('builds the publish effect and the entry from the returned row and adds both on the same tx after the archive', async () => {
+        it('builds the publish effect, the private delete effect, and the entry from the returned row and adds all three on the same tx after the archive', async () => {
             await service.publishByAdminInTx(
                 tx,
                 requestContext,
@@ -840,10 +898,14 @@ describe('TermPolicyService', () => {
                     metadata: activityMetadata,
                 }
             );
+            expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith(
+                draftContents
+            );
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 publishEffect,
                 entryEffect,
+                deletePrivateEffect,
             ]);
             expect(outboxService.addManyInTx).toHaveBeenCalledAfter(
                 termPolicyRepository.archivePublishedByTypeInTx

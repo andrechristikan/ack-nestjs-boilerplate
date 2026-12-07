@@ -453,7 +453,9 @@ Each AWS service runs on its own key pair with the permissions the running appli
 
 Set `STORAGE_DRIVER=s3`, the `STORAGE_S3_*` credentials, region, and public and private bucket names. Set `STORAGE_PUBLIC_BASE_URL` to the public object or CDN base URL. A compatible endpoint and path-style addressing are supported. Provision the buckets, public-read policy, private access restrictions, browser PUT CORS, encryption, and lifecycle settings through deployment infrastructure; no bucket seed runs.
 
-For local storage, set `STORAGE_DRIVER=local` and an absolute `STORAGE_LOCAL_ROOT_PATH`. Mount the same durable shared filesystem at this path on every API and seed instance, and grant the runtime user read/write access. Share `STORAGE_LOCAL_SIGNING_KEYS` and `STORAGE_PUBLIC_BASE_URL` across instances. A container's writable layer, a per-host volume in a multi-host deployment, or `/tmp` cannot hold this state. Add a writable shared bind mount to `ci/docker-compose.yml` when selecting local mode; its read-only root filesystem otherwise prevents writes. The root contains separate `public/` and `private/` directories. The local Compose file mounts `.storage/` at `/app/.storage` for development.
+- Deployed environments use `s3`. `STORAGE_DRIVER=local` is for local development, tests, and dry runs: it writes to the API's own filesystem, so several API replicas do not see each other's files.
+- The private bucket needs a lifecycle rule scoped to the `exports/` prefix, which expires the export CSVs. A rule on the whole bucket deletes draft term-policy content.
+- The local driver signs its URLs with a key derived from `APP_ENCRYPTION_SECRET`: no setting creates it, and replacing that secret ends the local signed URLs already issued.
 
 ### SES identity and templates
 
@@ -467,11 +469,11 @@ The identity behind `STORAGE_S3_ACCESS_KEY_ID` holds the S3 actions below, and t
 
 | S3 action | Resource | Commands that need it |
 | --- | --- | --- |
-| `s3:GetObject` | the objects of both buckets | `GetObject` (the read of an uploaded file's first bytes and a presigned download), `HeadObject` (the existence and size reads), and the source side of `CopyObject` |
-| `s3:PutObject` | the objects of both buckets | `PutObject` (a direct upload and a presigned upload), the target side of `CopyObject`, and the multipart upload commands |
-| `s3:DeleteObject` | the objects of both buckets | `DeleteObject` and `DeleteObjects` |
+| `s3:GetObject` | the objects of both buckets | `GetObject` (the read of an uploaded file's first bytes, the source of a copy to the public bucket, and a presigned download) and `HeadObject` (the existence and size reads) |
+| `s3:PutObject` | the objects of both buckets | `PutObject` (a direct write, the target of a copy, and a presigned upload) and the multipart upload commands |
+| `s3:DeleteObject` | the objects of both buckets | `DeleteObject` |
 | `s3:AbortMultipartUpload` | the objects of both buckets | `AbortMultipartUpload`, which aborts a multipart upload |
-| `s3:ListBucket` | both buckets | `HeadBucket` (the S3 health check) and `ListObjectsV2` (listing a path and deleting a directory) |
+| `s3:ListBucket` | both buckets | `ListObjectsV2` (the S3 health check, which lists one key of each bucket) |
 
 - `s3:ListBucket` also decides the answer for a missing key. With it, `HeadObject` and `GetObject` answer 404, which the application reads as "no such object". Without it, S3 answers 403, which the application treats as an unexpected error (`AppUnknownException`, HTTP 500).
 - A presigned URL carries the permissions of the key that signed it, so the same identity signs uploads and downloads.

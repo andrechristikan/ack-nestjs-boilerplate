@@ -22,7 +22,7 @@ import {
 } from '@nestjs/storage';
 import { lastValueFrom, of, throwError } from 'rxjs';
 import { multerExceptions } from '@nestjs/platform-express/multer/multer/multer.constants';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { StorageUploadInterceptor } from '@common/storage/interceptors/storage.upload.interceptor';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { StorageErrorUtil } from '@common/storage/utils/storage.error.util';
@@ -49,7 +49,7 @@ describe('StorageUploadInterceptor', () => {
     ]);
     const options: IStorageUploadSingleOptions = {
         fieldName: 'photo',
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
         scopePrefixPatternConfigKey: 'user.photo.scopePrefixPattern',
         maxSizeInBytesConfigKey: 'user.photo.maxSizeInBytes',
         extensions: [EnumFileExtensionImage.png, EnumFileExtensionImage.jpg],
@@ -123,7 +123,7 @@ describe('StorageUploadInterceptor', () => {
     });
 
     describe('intercept', () => {
-        it('streams a valid image to the disk for the route visibility and stores the asset for the handler', async () => {
+        it('streams a valid image to the disk the route names and stores the asset for the handler', async () => {
             const context = buildStorageUploadContext(
                 buildStorageUploadRequest([
                     { field: 'photo', filename: 'photo.png', body: pngBytes },
@@ -147,7 +147,7 @@ describe('StorageUploadInterceptor', () => {
                 objectStorageService.createUploadEngine
             ).toHaveBeenCalledWith(
                 {
-                    visibility: EnumStorageVisibility.public,
+                    disk: EnumStorageDisk.public,
                     scopePrefix: 'users/user-1/profile/',
                 },
                 ['image/png', 'image/jpeg']
@@ -159,7 +159,7 @@ describe('StorageUploadInterceptor', () => {
                 StorageStoredUploadStoreKey,
                 {
                     key: 'users/user-1/profile/upload-1.png',
-                    visibility: EnumStorageVisibility.public,
+                    disk: EnumStorageDisk.public,
                     contentType: 'image/png',
                     size: pngBytes.length,
                     etag: stat.etag,
@@ -235,7 +235,7 @@ describe('StorageUploadInterceptor', () => {
             expect(objectStorageService.deleteQuietly).toHaveBeenCalledWith(
                 expect.objectContaining({
                     key: 'users/user-1/profile/upload-1.png',
-                    visibility: EnumStorageVisibility.public,
+                    disk: EnumStorageDisk.public,
                 })
             );
         });

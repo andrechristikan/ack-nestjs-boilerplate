@@ -2,7 +2,6 @@ import {
     EnumPolicyAction,
     EnumPolicySubject,
     EnumRoleType,
-    EnumStorageVisibility,
     EnumUserGender,
     EnumUserLoginFrom,
     EnumUserLoginWith,
@@ -37,7 +36,6 @@ describe('UserSchema', () => {
 
     const photo = {
         key: 'users/user-1/profile/photo.jpg',
-        visibility: EnumStorageVisibility.public,
         contentType: 'image/jpeg',
         url: 'https://cdn.example.com/photo.jpg',
     };

@@ -1,11 +1,9 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { EnumPasswordHistoryType } from '@generated/prisma-client/client';
 import { PasswordHistoryResponseSchema } from '@modules/password-history/dtos/response/password-history.response.dto';
 
 describe('PasswordHistoryResponseSchema', () => {
     const photo = {
         key: '/uploads/photo.jpg',
-        visibility: EnumStorageVisibility.public,
         contentType: 'image/jpeg',
         url: 'https://s3.example.com/photo.jpg',
     };

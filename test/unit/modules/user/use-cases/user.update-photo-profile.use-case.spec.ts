@@ -3,7 +3,7 @@ import type { IDatabaseTransactionClient } from '@common/database/interfaces/dat
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
 import type { UserPhoto } from '@generated/prisma-client/client';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserPhotoContentInvalidException } from '@modules/user/exceptions/user.photo-content-invalid.exception';
@@ -37,13 +37,13 @@ describe('UserUpdatePhotoProfileUseCase', () => {
     const photo: IStoredAsset = {
         key: dto.key,
         size: 2048,
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
         contentType: 'image/png',
         etag: null,
     };
     const previousPhoto: UserPhoto = {
         key: 'photo-profile/user-sable/previous.png',
-        visibility: EnumStorageVisibility.public,
+        disk: EnumStorageDisk.public,
         contentType: 'image/png',
         size: 1024,
         etag: null,

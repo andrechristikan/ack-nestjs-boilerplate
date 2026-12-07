@@ -5,7 +5,10 @@ import type {
     EnumTermPolicyQueue,
 } from '@modules/term-policy/enums/term-policy.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
+import type {
+    IStoredAsset,
+    IStoredAssetReference,
+} from '@common/storage/interfaces/storage.interface';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import type {
@@ -59,6 +62,7 @@ export interface ITermPolicyCreatePrepared {
 
 export interface ITermPolicyPublishPrepared {
     termPolicy: TermPolicy;
+    draftContents: ITermPolicyContent[];
     publicContents: ITermPolicyContent[];
 }
 
@@ -84,7 +88,7 @@ export interface ITermPolicyContentPresign {
 }
 
 export interface ITermPolicyDeleteContentPayload {
-    keys: string[];
+    assets: IStoredAssetReference[];
 }
 
 export interface ITermPolicyAcceptanceCreate {

@@ -416,6 +416,42 @@ describe('HelperEncryptionService', () => {
         });
     });
 
+    describe('deriveSecret', () => {
+        it('returns the same value for the same secret and purpose', () => {
+            const first = service.deriveSecret(secret, purpose);
+            const second = service.deriveSecret(secret, purpose);
+
+            expect(first).toBe(second);
+            expect(first.length).toBeGreaterThanOrEqual(32);
+        });
+
+        it('returns a different value when the secret or the purpose changes', () => {
+            const base = service.deriveSecret(secret, purpose);
+
+            expect(
+                service.deriveSecret(
+                    randomBytes(48).toString('base64url'),
+                    purpose
+                )
+            ).not.toBe(base);
+            expect(service.deriveSecret(secret, 'other')).not.toBe(base);
+        });
+
+        it('throws when the secret is malformed', () => {
+            let error: unknown;
+            try {
+                service.deriveSecret(nonCanonicalPart, purpose);
+            } catch (caught) {
+                error = caught;
+            }
+
+            expect(error).toMatchObject({
+                module: 'helper',
+                statusCode: EnumHelperStatusCodeError.encryptionSecretInvalid,
+            });
+        });
+    });
+
     describe('derBase64ToPem', () => {
         const keyPair = generateKeyPairSync('rsa', { modulusLength: 2048 });
         const privatePem = keyPair.privateKey.export({

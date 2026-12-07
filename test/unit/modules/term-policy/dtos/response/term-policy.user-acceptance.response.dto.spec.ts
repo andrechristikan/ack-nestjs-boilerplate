@@ -1,4 +1,3 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     EnumTermPolicyStatus,
@@ -10,7 +9,6 @@ describe('TermPolicyUserAcceptanceResponseSchema', () => {
     const content = {
         key: 'term-policies/privacy/v1/en/asset.hbs',
         language: EnumMessageLanguage.en,
-        visibility: EnumStorageVisibility.public,
         contentType: 'text/plain',
         url: 'https://cdn.example.com/en.hbs',
     };
@@ -53,6 +51,17 @@ describe('TermPolicyUserAcceptanceResponseSchema', () => {
         const result = TermPolicyUserAcceptanceResponseSchema.parse(row);
 
         expect(result).toEqual(row);
+    });
+
+    it('declares a user photo example with exactly the storage asset keys', () => {
+        const example = TermPolicyUserAcceptanceResponseSchema.shape.user.meta()
+            ?.example as { photo: Record<string, unknown> };
+
+        expect(Object.keys(example.photo).sort()).toEqual([
+            'contentType',
+            'key',
+            'url',
+        ]);
     });
 
     it('strips updatedAt, updatedBy, deletedAt and deletedBy inherited from DatabaseResponseSchema', () => {

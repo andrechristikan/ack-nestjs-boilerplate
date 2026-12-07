@@ -1,7 +1,7 @@
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
-    EnumStorageVisibility,
+    EnumStorageDisk,
     EnumUserSocialProvider,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
@@ -48,10 +48,10 @@ describe('UserQueue', () => {
     });
 
     describe('deletePhotoEffect', () => {
-        it('returns the low-priority deletePhoto effect carrying the user, key, and access and no business key', () => {
+        it('returns the low-priority deletePhoto effect carrying the user, disk, and key and no business key', () => {
             const effect = queue.deletePhotoEffect('user-persimmon', {
                 key: 'photo-profile/user-persimmon/previous.png',
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'image/png',
                 size: 1024,
                 etag: null,
@@ -62,8 +62,8 @@ describe('UserQueue', () => {
                 name: EnumUserProcess.deletePhoto,
                 data: {
                     userId: 'user-persimmon',
+                    disk: EnumStorageDisk.public,
                     key: 'photo-profile/user-persimmon/previous.png',
-                    visibility: EnumStorageVisibility.public,
                 },
                 priority: EnumQueuePriority.low,
                 idempotencyKey: null,

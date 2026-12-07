@@ -7,7 +7,6 @@ export interface IConfigStorage {
     publicBaseUrl: string;
     local: {
         rootPath: string | null;
-        signingKeys: string[];
         publicUrlPattern: string;
         signedUrlPattern: string;
         signedUploadUrlPattern: string;
@@ -40,10 +39,6 @@ export default registerAs('storage', (): IConfigStorage => ({
             process.env.STORAGE_LOCAL_ROOT_PATH === ''
                 ? null
                 : (process.env.STORAGE_LOCAL_ROOT_PATH ?? null),
-        signingKeys: (process.env.STORAGE_LOCAL_SIGNING_KEYS ?? '')
-            .split(',')
-            .map(key => key.trim())
-            .filter(key => key.length > 0),
         publicUrlPattern: '{baseUrl}{globalPrefix}/storage/public',
         signedUrlPattern: '{baseUrl}{globalPrefix}/storage/private',
         signedUploadUrlPattern: '{baseUrl}{globalPrefix}/storage/upload',

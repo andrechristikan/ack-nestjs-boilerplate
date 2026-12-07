@@ -49,7 +49,7 @@ export class UserQueue extends QueueBase {
         return {
             queue: EnumUserQueue.user,
             name: EnumUserProcess.deletePhoto,
-            data: { userId, key: photo.key, visibility: photo.visibility },
+            data: { userId, disk: photo.disk, key: photo.key },
             priority: EnumQueuePriority.low,
             idempotencyKey: null,
         };

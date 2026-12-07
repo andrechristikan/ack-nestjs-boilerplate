@@ -23,7 +23,6 @@ describe('UserGetOneUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://cdn.example.com/photo.png',
                   }
@@ -47,7 +46,7 @@ describe('UserGetOneUseCase', () => {
                 ...baseUser,
                 photo: {
                     key: 'photo-profile/user-cinder/photo.png',
-                    visibility: 'public' as const,
+                    disk: 'public' as const,
                     contentType: 'image/png',
                     size: 1024,
                     etag: null,

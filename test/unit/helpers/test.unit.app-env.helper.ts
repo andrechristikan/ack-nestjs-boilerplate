@@ -96,7 +96,6 @@ function buildValidEnv(): Record<string, string> {
         STORAGE_DRIVER: 'local',
         STORAGE_PUBLIC_BASE_URL: 'http://localhost:3000',
         STORAGE_LOCAL_ROOT_PATH: '.storage',
-        STORAGE_LOCAL_SIGNING_KEYS: EncryptionSecretBase,
         STORAGE_S3_ENDPOINT: 'http://localhost:4566',
         STORAGE_S3_REGION: 'us-east-1',
         STORAGE_S3_ACCESS_KEY_ID: 's3-key',

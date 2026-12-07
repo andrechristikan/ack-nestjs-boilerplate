@@ -1,6 +1,6 @@
 import { buildActivityLog } from '@test/unit/helpers/test.unit.activity-log.helper';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -78,14 +78,13 @@ describe('ActivityLogGetListOffsetByWorkspaceUseCase', () => {
             const base = buildActivityLog('log-photo', 'user-1');
             const photo = {
                 key: 'users/photo.png',
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'image/png',
                 size: 64,
                 etag: null,
             };
             const resolvedPhoto = {
                 key: photo.key,
-                visibility: photo.visibility,
                 contentType: photo.contentType,
                 url: 'https://cdn.example.com/users/photo.png',
             };

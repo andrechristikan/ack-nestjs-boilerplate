@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import { UserMemberResponseSchema } from '@modules/user/dtos/response/user.member.response.dto';
@@ -33,7 +32,6 @@ export const WorkspaceMemberResponseSchema = DatabaseResponseSchema.omit({
             username: faker.internet.username().toLowerCase(),
             photo: {
                 key: faker.system.filePath(),
-                visibility: EnumStorageVisibility.public,
                 contentType: 'image/jpeg',
                 url: `${faker.internet.url()}/${faker.system.filePath()}`,
             },

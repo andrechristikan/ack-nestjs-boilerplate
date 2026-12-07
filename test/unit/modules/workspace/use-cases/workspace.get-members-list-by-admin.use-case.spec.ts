@@ -1,4 +1,4 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -46,7 +46,6 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://cdn.example.com/photo.png',
                   }
@@ -85,7 +84,7 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
                     username: 'jane',
                     photo: {
                         key: 'users/user-2/photo.png',
-                        visibility: EnumStorageVisibility.public,
+                        disk: EnumStorageDisk.public,
                         contentType: 'image/png',
                         size: 64,
                         etag: null,
@@ -123,7 +122,6 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
                             ...member.user,
                             photo: {
                                 key: 'users/user-2/photo.png',
-                                visibility: EnumStorageVisibility.public,
                                 contentType: 'image/png',
                                 url: 'https://cdn.example.com/photo.png',
                             },

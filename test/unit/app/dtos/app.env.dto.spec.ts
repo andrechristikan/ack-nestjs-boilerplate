@@ -58,7 +58,6 @@ describe('AppEnvSchema', () => {
             STORAGE_DRIVER: 'local',
             STORAGE_PUBLIC_BASE_URL: 'http://localhost:3000',
             STORAGE_LOCAL_ROOT_PATH: '.storage',
-            STORAGE_LOCAL_SIGNING_KEYS: encryptionSecret,
             STORAGE_S3_FORCE_PATH_STYLE: 'false',
             AWS_SES_ACCESS_KEY_ID: 'ses-key',
             AWS_SES_SECRET_ACCESS_KEY: 'ses-secret',
@@ -90,16 +89,14 @@ describe('AppEnvSchema', () => {
                 ...validEnv,
                 STORAGE_DRIVER: 's3',
                 STORAGE_LOCAL_ROOT_PATH: '',
-                STORAGE_LOCAL_SIGNING_KEYS: '',
             });
             expect(result.success).toBe(true);
         });
-        it('accepts S3 without local keys or a local root', () => {
+        it('accepts S3 without a local root', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
                 STORAGE_DRIVER: 's3',
                 STORAGE_LOCAL_ROOT_PATH: '',
-                STORAGE_LOCAL_SIGNING_KEYS: '',
                 STORAGE_S3_REGION: 'us-east-1',
                 STORAGE_S3_ACCESS_KEY_ID: 'key',
                 STORAGE_S3_SECRET_ACCESS_KEY: 'secret',
@@ -158,7 +155,6 @@ describe('AppEnvSchema', () => {
                 STORAGE_DRIVER: 'local',
                 STORAGE_PUBLIC_BASE_URL: 'http://localhost:3000',
                 STORAGE_LOCAL_ROOT_PATH: '.storage',
-                STORAGE_LOCAL_SIGNING_KEYS: encryptionSecret,
                 STORAGE_S3_FORCE_PATH_STYLE: false,
                 STORAGE_S3_REGION: null,
                 STORAGE_S3_ACCESS_KEY_ID: null,

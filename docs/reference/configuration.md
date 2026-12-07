@@ -557,7 +557,6 @@ Config file: `src/configs/response.config.ts`, interface `IConfigResponse`.
 | `storage.driver` | `local or s3` |  | `STORAGE_DRIVER` |
 | `storage.publicBaseUrl` | `string` |  | `STORAGE_PUBLIC_BASE_URL` |
 | `storage.local.rootPath` | `string \| null` |  | `STORAGE_LOCAL_ROOT_PATH` |
-| `storage.local.signingKeys` | `string[]` |  | `STORAGE_LOCAL_SIGNING_KEYS` |
 | `storage.local.publicUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/public` |  |
 | `storage.local.signedUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/private` |  |
 | `storage.local.signedUploadUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/upload` |  |
@@ -697,7 +696,7 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 
 ## Integration triggers
 
-Object storage uses `STORAGE_DRIVER=local` or `s3`. `STORAGE_PUBLIC_BASE_URL` and `STORAGE_S3_FORCE_PATH_STYLE` are required. Local mode requires `STORAGE_LOCAL_ROOT_PATH`; the adapter consumes the local signing keys. S3 credentials, region, endpoint, and bucket names belong to the S3 driver; the environment schema normalizes blank optional settings to null and delegates driver-setting checks to the adapter. No bucket ARN or bucket-configuration seed is required.
+Object storage uses `STORAGE_DRIVER=local` or `s3`. `STORAGE_PUBLIC_BASE_URL` and `STORAGE_S3_FORCE_PATH_STYLE` are required. Local mode requires `STORAGE_LOCAL_ROOT_PATH` and signs its URLs with a key derived from `APP_ENCRYPTION_SECRET`, so it has no signing-key setting. S3 credentials, region, endpoint, and bucket names belong to the S3 driver; the environment schema normalizes blank optional settings to null and delegates driver-setting checks to the adapter. No bucket ARN or bucket-configuration seed is required.
 
 AWS SES credentials and region, plus `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, remain required. `AWS_SES_IDENTITY_ARN` and `AWS_SES_ENDPOINT` remain optional.
 

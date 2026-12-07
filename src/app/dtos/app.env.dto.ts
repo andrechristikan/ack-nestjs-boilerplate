@@ -69,7 +69,6 @@ export const AppEnvSchema = z
         STORAGE_DRIVER: z.enum(EnumStorageDriver),
         STORAGE_PUBLIC_BASE_URL: RequestUrlNoTrailingSlashSchema,
         STORAGE_LOCAL_ROOT_PATH: RequestOptionalEnvStringSchema,
-        STORAGE_LOCAL_SIGNING_KEYS: RequestOptionalEnvStringSchema,
         STORAGE_S3_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
         STORAGE_S3_REGION: RequestOptionalEnvStringSchema,
         STORAGE_S3_ACCESS_KEY_ID: RequestOptionalEnvStringSchema,

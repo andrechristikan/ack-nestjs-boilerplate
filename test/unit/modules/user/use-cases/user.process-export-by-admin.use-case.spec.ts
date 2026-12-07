@@ -15,7 +15,7 @@ import type {
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import {
     EnumActivityLogAction,
-    EnumStorageVisibility,
+    EnumStorageDisk,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
 import {
@@ -89,7 +89,7 @@ describe('UserProcessExportByAdminUseCase', () => {
         key,
         contentType: 'text/csv',
         size: 8,
-        visibility: EnumStorageVisibility.private,
+        disk: EnumStorageDisk.private,
         etag: null,
     };
     const presign: IStorageSignedDownload = {
@@ -178,8 +178,9 @@ describe('UserProcessExportByAdminUseCase', () => {
                 null
             );
             expect(objectStorageService.write).toHaveBeenCalledWith(
-                { key, visibility: EnumStorageVisibility.private },
-                { body: Buffer.from('id;email'), contentType: 'text/csv' }
+                { key, disk: EnumStorageDisk.private },
+                Buffer.from('id;email'),
+                'text/csv'
             );
         });
 
@@ -191,7 +192,7 @@ describe('UserProcessExportByAdminUseCase', () => {
                 {
                     filename: 'users.csv',
                     disposition: 'attachment',
-                    expiresInMs: 86400000,
+                    expiresIn: 86400000,
                 }
             );
         });

@@ -10,12 +10,13 @@ import { StorageObjectNotFoundException } from '@common/storage/exceptions/stora
 import type {
     IStorageSignedUpload,
     IStoredAsset,
+    IStoredAssetReference,
 } from '@common/storage/interfaces/storage.interface';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import type { UserPhoto } from '@generated/prisma-client/client';
 import {
     EnumActivityLogAction,
-    EnumStorageVisibility,
+    EnumStorageDisk,
 } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
@@ -74,9 +75,13 @@ export class UserProfileService {
         tx: IDatabaseTransactionClient,
         userId: string,
         previousPhoto: UserPhoto | null,
-        currentKey: string
+        current: IStoredAssetReference
     ): Promise<void> {
-        if (previousPhoto === null || previousPhoto.key === currentKey) {
+        if (
+            previousPhoto === null ||
+            (previousPhoto.disk === current.disk &&
+                previousPhoto.key === current.key)
+        ) {
             return;
         }
 
@@ -102,11 +107,8 @@ export class UserProfileService {
         await this.outboxService.addInTx(tx, effect);
     }
 
-    async deletePhotoObject(
-        key: string,
-        access: EnumStorageVisibility
-    ): Promise<void> {
-        await this.objectStorageService.delete({ key, visibility: access });
+    async deletePhotoObject(asset: IStoredAssetReference): Promise<void> {
+        await this.objectStorageService.delete(asset);
     }
 
     async updateProfileInTx(
@@ -143,10 +145,10 @@ export class UserProfileService {
         if (contentType === null) {
             throw new FileExtensionInvalidException();
         }
-        return this.objectStorageService.createSignedUpload(scopePrefix, {
-            contentType,
-            size,
-        });
+        return this.objectStorageService.createSignedUpload(
+            { disk: EnumStorageDisk.public, scopePrefix },
+            { contentType, size }
+        );
     }
 
     /** Reads the uploaded object and returns the size and content verdicts; throws `UserPhotoKeyInvalidException` for a key outside the user's photo path or a missing object; writes nothing. */
@@ -164,10 +166,10 @@ export class UserProfileService {
             const [aws, head] = await Promise.all([
                 this.objectStorageService.stat({
                     key,
-                    visibility: EnumStorageVisibility.public,
+                    disk: EnumStorageDisk.public,
                 }),
                 this.objectStorageService.readBytes(
-                    { key, visibility: EnumStorageVisibility.public },
+                    { key, disk: EnumStorageDisk.public },
                     FileSniffSizeInBytes
                 ),
             ]);
@@ -233,7 +235,7 @@ export class UserProfileService {
         const userId = authContext.userId;
         await Promise.all([
             this.userRepository.updatePhotoProfileInTx(tx, userId, photo),
-            this.deletePreviousPhotoInTx(tx, userId, previousPhoto, photo.key),
+            this.deletePreviousPhotoInTx(tx, userId, previousPhoto, photo),
         ]);
         const entry = this.activityLogQueue.recordEffect(
             requestContext,
@@ -255,7 +257,7 @@ export class UserProfileService {
             authContext.userId,
             photo.key
         );
-        if (!isOwned || photo.visibility !== EnumStorageVisibility.public) {
+        if (!isOwned || photo.disk !== EnumStorageDisk.public) {
             throw new UserPhotoKeyInvalidException();
         }
         const isSizeAllowed = this.isPhotoSizeAllowed(photo.size);

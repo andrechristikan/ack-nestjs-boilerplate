@@ -117,24 +117,24 @@ The client description parsed from the `User-Agent` header with `ua-parser-js`. 
 
 A provider-neutral profile photo reference, used by optional `User.photo`.
 
-| Field         | Type                    | Holds                  |
-| ------------- | ----------------------- | ---------------------- |
-| `key`         | `String`                | Object key             |
-| `visibility`  | `EnumStorageVisibility` | `public` or `private`  |
-| `contentType` | `String`                | Verified MIME type     |
-| `size`        | `Int`                   | Verified size in bytes |
+| Field         | Type              | Holds                  |
+| ------------- | ----------------- | ---------------------- |
+| `key`         | `String`          | Object key             |
+| `disk`        | `EnumStorageDisk` | `public` or `private`  |
+| `contentType` | `String`          | Verified MIME type     |
+| `size`        | `Int`             | Verified size in bytes |
 
 ### TermPolicyContent
 
 A localized provider-neutral file reference in `TermPolicy.contents`.
 
-| Field         | Type                    | Holds                  |
-| ------------- | ----------------------- | ---------------------- |
-| `language`    | `String`                | Language code          |
-| `key`         | `String`                | Object key             |
-| `visibility`  | `EnumStorageVisibility` | `public` or `private`  |
-| `contentType` | `String`                | Verified MIME type     |
-| `size`        | `Int`                   | Verified size in bytes |
+| Field         | Type              | Holds                  |
+| ------------- | ----------------- | ---------------------- |
+| `language`    | `String`          | Language code          |
+| `key`         | `String`          | Object key             |
+| `disk`        | `EnumStorageDisk` | `public` or `private`  |
+| `contentType` | `String`          | Verified MIME type     |
+| `size`        | `Int`             | Verified size in bytes |
 
 ### MfaChallengeDevice
 
@@ -265,7 +265,7 @@ The `policy` seed writes one row per `EnumPolicySubject` for the `admin` role, e
 
 - Each missing row is created with a `publishedAt` stamp and one `en` entry in `contents`.
 - The bodies are Handlebars templates in `src/modules/term-policy/templates/`, one per type: `term-policy.term.en.hbs`, `term-policy.privacy.en.hbs`, `term-policy.cookies.en.hbs`, and `term-policy.marketing.en.hbs`.
-- The seed uploads each body to the private bucket, copies it to the public path, and stores the item. It fails while the S3 keys are not those of a real AWS account.
+- The seed writes each body to the public disk and stores the item. With `STORAGE_DRIVER=s3` it fails while the S3 keys are not those of a real AWS account.
 - The seed has no prerequisite. It fails when a required type (`termsOfService`, `privacy`) is not published afterward.
 
 ### user

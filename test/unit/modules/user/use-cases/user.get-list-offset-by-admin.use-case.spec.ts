@@ -35,7 +35,6 @@ describe('UserGetListOffsetByAdminUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://cdn.example.com/photo.png',
                   }
@@ -115,7 +114,7 @@ describe('UserGetListOffsetByAdminUseCase', () => {
                 ...buildUser('user-cinder', 'cinder@example.com'),
                 photo: {
                     key: 'photo-profile/user-cinder/photo.png',
-                    visibility: 'public',
+                    disk: 'public',
                     contentType: 'image/png',
                     size: 1024,
                     etag: null,
@@ -142,7 +141,6 @@ describe('UserGetListOffsetByAdminUseCase', () => {
                         ...user,
                         photo: {
                             key: 'photo-profile/user-cinder/photo.png',
-                            visibility: 'public',
                             contentType: 'image/png',
                             url: 'https://cdn.example.com/photo.png',
                         },

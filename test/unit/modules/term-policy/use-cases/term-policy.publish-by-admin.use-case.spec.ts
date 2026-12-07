@@ -51,6 +51,7 @@ describe('TermPolicyPublishByAdminUseCase', () => {
     const authContext = buildAuthJwtAccessContext('admin-1');
     const prepared: ITermPolicyPublishPrepared = {
         termPolicy,
+        draftContents: [],
         publicContents: [],
     };
 

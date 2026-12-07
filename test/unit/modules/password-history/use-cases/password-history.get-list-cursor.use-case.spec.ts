@@ -1,7 +1,7 @@
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import {
     EnumPasswordHistoryType,
-    EnumStorageVisibility,
+    EnumStorageDisk,
 } from '@generated/prisma-client/client';
 import type { IPasswordHistoryList } from '@modules/password-history/interfaces/password-history.interface';
 import { ConfigService } from '@nestjs/config';
@@ -91,14 +91,13 @@ describe('PasswordHistoryGetListCursorUseCase', () => {
         it('resolves nested photos and preserves null photos and pagination', async () => {
             const photo = {
                 key: 'users/user-id/profile/photo.png',
-                visibility: EnumStorageVisibility.public,
+                disk: EnumStorageDisk.public,
                 contentType: 'image/png',
                 size: 128,
                 etag: null,
             };
             const resolved = {
                 key: photo.key,
-                visibility: photo.visibility,
                 contentType: photo.contentType,
                 url: 'https://storage.example.com/users/user-id/profile/photo.png',
             };

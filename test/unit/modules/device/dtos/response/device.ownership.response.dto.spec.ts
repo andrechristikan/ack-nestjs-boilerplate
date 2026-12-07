@@ -69,7 +69,6 @@ describe('DeviceOwnershipResponseSchema', () => {
             username: 'jane',
             photo: {
                 key: 'users/photo.png',
-                visibility: 'public',
                 contentType: 'image/png',
                 url: 'https://cdn.example.com/users/photo.png',
             },
@@ -84,7 +83,7 @@ describe('DeviceOwnershipResponseSchema', () => {
                 ...revokedBy,
                 photo: {
                     key: 'users/photo.png',
-                    visibility: 'public',
+                    disk: 'public',
                     contentType: 'image/png',
                     url: 'https://cdn.example.com/users/photo.png',
                     size: 64,

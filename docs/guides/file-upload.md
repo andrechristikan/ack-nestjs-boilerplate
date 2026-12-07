@@ -1,11 +1,11 @@
 ---
 title: File Upload Guide
-description: Add a multipart upload route, a CSV import route, a CSV export job, a presigned S3 upload flow, or the removal of a stored object to a feature module.
+description: Add a multipart upload route, a CSV import route, a CSV export job, a presigned upload flow, a storage disk, or the removal of a stored object to a feature module.
 ---
 
 # File Upload Guide
 
-This guide shows how to accept a file in a feature module, send one out as an export, and remove a stored one, for a developer who adds an upload route, an import, an export, or a removal. The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, `UserProfileService` for a presigned upload, `UserExportByAdminUseCase` for a CSV export, and `UserDeletePhotoProfileUseCase` for a removal.
+This guide shows how to accept a file in a feature module, send one out as an export, and remove a stored one, for a developer who adds an upload route, an import, an export, a removal, or a storage disk. The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, `UserProfileService` for a presigned upload, `UserExportByAdminUseCase` for a CSV export, and `UserDeletePhotoProfileUseCase` for a removal.
 
 ## Table of Contents
 
@@ -28,7 +28,7 @@ This guide shows how to accept a file in a feature module, send one out as an ex
 ## Prerequisites
 
 - The feature module exists ([Module Guide][ref-doc-guide-module]).
-- For a presigned upload or a stored object, the S3 keys and both buckets hold the values of a real AWS account: the application boots with any value, and an upload fails until the keys are real ([Dependencies][ref-doc-dependencies-aws]).
+- For a presigned upload or a stored object, `STORAGE_DRIVER=local` needs nothing more than the local root. With `s3`, the keys and both buckets hold the values of a real account: the application boots with any value, and an upload fails until the keys are real ([Dependencies][ref-doc-dependencies-aws]).
 - For a stored object, the module's queue class builds the delete effect and its processor deletes the object: `UserQueue.deletePhotoEffect` and the `deletePhoto` job ([Queue Guide][ref-doc-guide-queue]).
 - The uploadable extension is in `EnumFileExtension` (`src/common/file/enums/file.enum.ts`), the union of the per-kind enums such as `EnumFileExtensionImage` and `EnumFileExtensionDocument`. A new extension adds its member to the per-kind enum and its row to `FileExtensionContract` (`src/common/file/contracts/file.extension.contract.ts`), where the row lists the signatures `file-type` reports for it, or `[]` for a text type.
 
@@ -64,7 +64,7 @@ This guide shows how to accept a file in a feature module, send one out as an ex
     ```
 
 3. Pass the `IFile` to the use case whole. Validate nothing else in the controller and never read `file.buffer` there.
-4. Store the validated stream through `ObjectStorageService.store` with its visibility, scope prefix, and allowed content rules, or use `StorageUploadSingle` to attach the storage engine to a multipart route. Persist the returned provider-neutral reference.
+4. Store the buffered file through `ObjectStorageService.store(target, body, contentType)` with a target of `{ disk, scopePrefix }`, or use `StorageUploadSingle` to attach the storage engine to a multipart route. Persist the returned `disk`, `key`, `contentType`, `size`, and `etag`.
 5. When the upload replaces an object, add the delete row in the same transaction as the write that stores the new key ([Queue Guide][ref-doc-guide-queue]).
 
 ### Add a CSV import
@@ -142,10 +142,31 @@ A small export a route answers inline returns an `IResponseFileReturn` under `@R
 
 ### Add a presigned upload
 
-1. Choose a scope prefix owned by the feature, visibility, and the permitted content types and maximum size. Call `ObjectStorageService.createSignedUpload` from the feature service and return its signed-upload response.
+1. Choose a scope prefix owned by the feature, an `EnumStorageDisk` member, and the permitted content type and maximum size. Call `ObjectStorageService.createSignedUpload({ disk, scopePrefix }, { contentType, size })` from the feature service and return its signed-upload response.
 2. Send the bytes to the returned `url` with the returned `method` and `headers` unchanged before `expiresAt`.
-3. Bind the completion body to the key schema. Verify ownership and call `verifyUpload` with the feature's content rules before the database transaction.
-4. Store the verified provider-neutral reference and add the previous object's deletion effect in the same transaction. Use the feature's outbox flow to remove a refused object as well.
+3. Bind the completion body to the key schema. Before the database transaction, check that the key sits under the feature's scope prefix, then read the object with `stat` and `readBytes` and check its size and leading bytes against the feature's rules (`UserProfileService.checkPhotoProfile`).
+4. Store the object's `disk`, `key`, `contentType`, `size`, and `etag`, and add the previous object's deletion effect in the same transaction. Use the feature's outbox flow to remove a refused object as well.
+
+### Add a disk
+
+The example gives user exports a private disk named `exports`, which new exports use.
+
+Constraints for every disk:
+
+- Within one bucket or one local root, no two disks share a prefix or directory, and neither sits inside the other. Otherwise a public disk can serve private files.
+- With S3, the bucket exists before the disk uses it.
+
+1. Add the member to `EnumStorageDisk` in `prisma/schema.prisma`, run `pnpm generate`, and apply the schema with `pnpm db:migrate`.
+2. Add the disk's bucket to `src/configs/storage.config.ts`, `AppEnvSchema` (`src/app/dtos/app.env.dto.ts`), and `.env.example`.
+3. Create the disk in `StorageDiskFactory` for both drivers. The local disk takes its own directory under `STORAGE_LOCAL_ROOT_PATH`, and its signed URL base is a `*UrlPattern` key in `storage.config.ts` whose path is the delivery route of step 5. A public disk also takes a `publicUrl`, which includes the disk's `prefix` when it has one, because `S3Disk.url()` leaves the prefix out.
+4. Inject the disk in `ObjectStorageService` with `@InjectDisk(EnumStorageDisk.exports)` and add it to `disks`. A disk that `isPublic` does not name is private, and its files get no public URL.
+5. Add the disk's local delivery route to `StorageLocalController`. When clients upload to it, add a signed `PUT` route and exclude that route from `RequestBodyParserMiddleware` in `RequestMiddlewareModule`.
+6. Add an `EnumHealthIndicatorKey` member for the disk and call it in `HealthService.checkStorage`.
+7. Change the feature to name the new disk in its `IStorageTarget`.
+8. Check the result: a new file lands on the new disk, a file stored before still downloads, a delete removes the file, and `/system/health/storage` reports the new disk up.
+
+- A stored file stays on the disk its row names. Nothing is moved.
+- A disk on another provider (another S3 account or endpoint, or another driver than the rest) takes its own config group in place of the shared keys of steps 2 and 3, read by `StorageDiskFactory` and `StorageLocalDriverGuard`.
 
 ### Add the removal of a stored object
 
@@ -167,7 +188,7 @@ A small export a route answers inline returns an `IResponseFileReturn` under `@R
     - A call with no file answers 422.
     - A CSV with an invalid row answers 422 with one entry per failing row, each with its row index.
 3. For a signed upload, request the URL, upload with its returned method and headers, and complete with the key. A valid object is attached to the feature; a wrong scope, size, or content type is refused.
-4. With the local driver, find the object under the public or private directory of `STORAGE_LOCAL_ROOT_PATH`. With S3, find it in the configured bucket. After replacement, the old object disappears when the feature's outbox job completes.
+4. With the local driver, find the object under its disk's directory in `STORAGE_LOCAL_ROOT_PATH`. With S3, find it in its disk's bucket. After replacement, the old object disappears when the feature's outbox job completes.
 5. For a removal, call the route for a user who holds a photo. The route answers 200, the profile read shows no photo, and the activity log holds one `userPhotoProfileDeleted` entry. A second call answers 200 and adds no entry.
 
 ## Related tasks

@@ -18,7 +18,6 @@ import { StorageSizeInvalidException } from '@common/storage/exceptions/storage.
 import { StorageObjectConflictException } from '@common/storage/exceptions/storage.object-conflict.exception';
 import { StorageServiceUnavailableException } from '@common/storage/exceptions/storage.service-unavailable.exception';
 import { StorageSignedRequestInvalidException } from '@common/storage/exceptions/storage.signed-request-invalid.exception';
-import { StorageContentTypeInvalidException } from '@common/storage/exceptions/storage.content-type-invalid.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 describe('StorageErrorUtil', () => {
@@ -163,20 +162,20 @@ describe('StorageErrorUtil', () => {
         });
 
         it('returns an AppBaseException unchanged', () => {
-            const exception = new StorageContentTypeInvalidException();
+            const exception = new StorageSizeInvalidException();
 
             const result = util.translate(exception);
 
             expect(result).toBe(exception);
             expect(result).toMatchObject({
                 module: 'storage',
-                statusCode: EnumStorageStatusCodeError.contentTypeInvalid,
+                statusCode: EnumStorageStatusCodeError.sizeInvalid,
                 statusCodeKey:
                     EnumStorageStatusCodeError[
-                        EnumStorageStatusCodeError.contentTypeInvalid
+                        EnumStorageStatusCodeError.sizeInvalid
                     ],
                 httpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
-                messagePath: 'storage.error.contentTypeInvalid',
+                messagePath: 'storage.error.sizeInvalid',
             });
         });
     });

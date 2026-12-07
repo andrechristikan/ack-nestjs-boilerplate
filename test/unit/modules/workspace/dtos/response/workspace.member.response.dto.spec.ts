@@ -1,4 +1,3 @@
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import { WorkspaceMemberResponseSchema } from '@modules/workspace/dtos/response/workspace.member.response.dto';
 
@@ -16,7 +15,6 @@ describe('WorkspaceMemberResponseSchema', () => {
         username: 'jane',
         photo: {
             key: 'photos/jane.jpg',
-            visibility: EnumStorageVisibility.public,
             contentType: 'image/jpeg',
             url: 'https://cdn.example.com/photos/jane.jpg',
         },

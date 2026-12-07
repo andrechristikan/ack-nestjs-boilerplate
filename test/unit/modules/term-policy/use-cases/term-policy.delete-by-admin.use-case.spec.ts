@@ -66,7 +66,6 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://storage.example.com/content',
                   }
@@ -143,7 +142,7 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
             const content: ITermPolicyContent = {
                 language: EnumMessageLanguage.en,
                 key: 'term-policies/privacy/1/en/asset.hbs',
-                visibility: 'public',
+                disk: 'public',
                 contentType: 'text/plain',
                 size: 1024,
                 etag: null,
@@ -168,7 +167,6 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
                 contents: [
                     {
                         key: content.key,
-                        visibility: content.visibility,
                         contentType: content.contentType,
                         url: 'https://storage.example.com/content',
                         language: content.language,

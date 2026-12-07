@@ -85,7 +85,7 @@ Each pipe is exported from `src/common/file/pipes/`.
 | --- | --- | --- | --- | --- |
 | Size of one uploaded file | 10 MB | `FileSizeInBytes` | constant | the multer interceptor of each upload decorator |
 | Files in one multiple upload | 3 | `FileMaxMultiple` | constant | `FileUploadMultiple`, unless the route passes `maxFiles` |
-| Bytes read to sniff a type | 4100 | `FileSniffSizeInBytes` | constant | the `getItemBytes` read of a presigned confirm step |
+| Bytes read to sniff a type | 4100 | `FileSniffSizeInBytes` | constant | the `readBytes` read of a presigned confirm step |
 | Upload request timeout | `1m` | `RequestUploadTimeout` | constant | `@RequestTimeout(RequestUploadTimeout)` on the route |
 | Rows in one CSV import | 100 | `file.maxDataImport` | config key | `FileCsvValidationPipe`, or the key the route passes as `maxDataImportConfigKey` |
 | Rows in one CSV export | 1000 | `file.maxDataExport` | config key | `ResponseFileInterceptor`, or the key the route passes to `ResponseFile` as `maxDataExportConfigKey` |
@@ -123,10 +123,10 @@ The schemas under `src/common/storage/dtos/` describe the provider-neutral wire 
 | Signed upload request | `contentType`, `size` |
 | Signed upload response | `key`, `url`, `method: PUT`, `headers`, `expiresAt` |
 | Completion request | `key` |
-| Asset response | `key`, `visibility`, `contentType`, `url` (null for private assets) |
+| Asset response | `key`, `contentType`, `url` (null for private assets) |
 | Signed download response | `url`, `expiresAt` |
 
-`ObjectStorageService` exposes `createSignedUpload`, `verifyUpload`, `signedDownload`, `stat`, `readBytes`, `write`, `store`, `delete`, `deleteQuietly`, `deletePrefix`, `sweepUnreferenced`, and `probe`. A reference carries a `key` and `visibility`; provider buckets and credentials remain configuration. Keys have 1–1024 characters drawn from letters, digits, `_`, `.`, `/`, and `-`, with no leading or trailing slash, empty segment, or `.` or `..` path segment.
+`ObjectStorageService` exposes `toAssetResponse`, `createSignedUpload`, `signedDownload`, `stat`, `readBytes`, `write`, `copy`, `store`, `createUploadEngine`, `delete`, `deleteQuietly`, and `probe`. `signedDownload` takes the library's `StorageSignedUrlRequest`, and `write` and `store` take positional arguments (`store(target, body, contentType)`). A reference carries a `disk` (`EnumStorageDisk`: `public` or `private`) and a `key`; provider buckets and credentials remain configuration. Keys have 1–1024 characters drawn from letters, digits, `_`, `.`, `/`, and `-`, with no leading or trailing slash, empty segment, or `.` or `..` path segment.
 
 More `AwsS3Service` methods:
 
@@ -159,9 +159,9 @@ More `AwsS3Service` methods:
 
 ## Errors
 
-Storage failures use `StorageKeyInvalidException` (400), `StorageSignedRequestInvalidException` (403), `StorageSizeInvalidException` (422), `StorageObjectNotFoundException` (404), `StorageObjectConflictException` (409), `StorageContentTypeInvalidException` (422), and `StorageServiceUnavailableException` (503).
+Storage failures use `StorageKeyInvalidException` (400), `StorageSignedRequestInvalidException` (403), `StorageSizeInvalidException` (422), `StorageObjectNotFoundException` (404), `StorageObjectConflictException` (409), and `StorageServiceUnavailableException` (503), which covers both disks.
 
-The file kit's and the storage adapter's exceptions all extend `AppBaseException`. The number and the message of each are in [Status Codes][ref-doc-reference-status-codes-file] for the `file` exceptions and [Status Codes][ref-doc-reference-status-codes-aws] for the storage ones.
+The file kit's and the storage adapter's exceptions all extend `AppBaseException`. The number and the message of each are in [Status Codes][ref-doc-reference-status-codes-file] for the `file` exceptions and [Status Codes][ref-doc-reference-status-codes-storage] for the storage ones.
 
 | Exception | HTTP status | Raised by |
 | --- | --- | --- |
@@ -182,7 +182,7 @@ The file kit's and the storage adapter's exceptions all extend `AppBaseException
 [ref-doc-concept-file-upload]: ../concepts/file-upload.md
 [ref-doc-guide-file-upload]: ../guides/file-upload.md
 [ref-doc-reference-status-codes-file]: status-codes.md#file
-[ref-doc-reference-status-codes-aws]: status-codes.md#aws
+[ref-doc-reference-status-codes-storage]: status-codes.md#storage
 [ref-doc-reference-configuration-file]: configuration.md#file
 [ref-doc-reference-configuration-user]: configuration.md#user
 [ref-doc-reference-middleware-upload]: middleware.md#upload-interceptors

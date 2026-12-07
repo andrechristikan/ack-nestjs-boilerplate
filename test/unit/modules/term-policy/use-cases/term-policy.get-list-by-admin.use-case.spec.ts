@@ -64,7 +64,6 @@ describe('TermPolicyGetListByAdminUseCase', () => {
                 ? null
                 : {
                       key: asset.key,
-                      visibility: asset.visibility,
                       contentType: asset.contentType,
                       url: 'https://storage.example.com/content',
                   }
@@ -134,7 +133,7 @@ describe('TermPolicyGetListByAdminUseCase', () => {
                 contents: [
                     {
                         key: 'term-policies/privacy/1/en/asset.hbs',
-                        visibility: 'public',
+                        disk: 'public',
                         contentType: 'text/plain',
                         size: 1024,
                         etag: null,
@@ -160,7 +159,6 @@ describe('TermPolicyGetListByAdminUseCase', () => {
                         contents: [
                             {
                                 key: 'term-policies/privacy/1/en/asset.hbs',
-                                visibility: 'public',
                                 contentType: 'text/plain',
                                 url: 'https://storage.example.com/content',
                                 language: EnumMessageLanguage.en,

@@ -1,5 +1,5 @@
 import { MessageService } from '@common/message/services/message.service';
-import { EnumStorageVisibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import type { IUserDeletePhotoPayload } from '@modules/user/interfaces/user.interface';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
 import { UserProcessDeletePhotoUseCase } from '@modules/user/use-cases/user.process-delete-photo.use-case';
@@ -17,8 +17,8 @@ describe('UserProcessDeletePhotoUseCase', () => {
 
     const payload: IUserDeletePhotoPayload = {
         userId: 'user-1',
+        disk: EnumStorageDisk.private,
         key: 'photo-profile/user-1/old.png',
-        visibility: EnumStorageVisibility.public,
     };
 
     beforeEach(async () => {
@@ -36,13 +36,13 @@ describe('UserProcessDeletePhotoUseCase', () => {
     });
 
     describe('execute', () => {
-        it('hands the photo key and its bucket access to the user profile domain and reports the key', async () => {
+        it('hands the stored disk and key to the user profile domain and reports the key', async () => {
             const result = await useCase.execute(payload);
 
-            expect(userProfileService.deletePhotoObject).toHaveBeenCalledWith(
-                'photo-profile/user-1/old.png',
-                EnumStorageVisibility.public
-            );
+            expect(userProfileService.deletePhotoObject).toHaveBeenCalledWith({
+                disk: EnumStorageDisk.private,
+                key: 'photo-profile/user-1/old.png',
+            });
             expect(result).toEqual({
                 message: 'user.queue.deletePhoto',
                 key: 'photo-profile/user-1/old.png',

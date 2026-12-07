@@ -50,7 +50,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `52000` | `activity-log`     | `activityLog`     | `52000`         | 1       |
 | `52100` | `analytic`         | `analytic`        | `52100`         | 1       |
 | `52200` | `helper`           | `helper`          | `52200`–`52202` | 3       |
-| `52300` | `storage`          | `storage`         | `52300`–`52306` | 7       |
+| `52300` | `storage`          | `storage`         | `52300`–`52305` | 6       |
 | `52400` | `redis`            | `redis`           | `52400`         | 1       |
 | `52600` | `mfa`              | `mfa`             | `52600`–`52613` | 14      |
 | `52700` | `password-history` | `passwordHistory` | `52700`         | 1       |
@@ -68,7 +68,7 @@ A hundred from `50000` up that no block's range touches is free: `51800`, `52500
 - A member that lists two message paths is raised by two exception classes that share one code.
 - The `request` block holds the rejections of the request kit. `envNotAllowed` answers 404 like an unknown route, `contextMissing` marks a route whose guard or middleware did not write the value a reader asked for, and `payloadTooLarge` and `unsupportedMediaType` come from the body parser.
 - The exception column names the class that carries the member.
-- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `auth.socialGoogleNotConfigured`, and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
+- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, `storage`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `auth.socialGoogleNotConfigured`, and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
 - An exception that fails the boot or a decorator, and a job failure, carry no status code.
 
 ## Module tables
@@ -276,9 +276,8 @@ The `module` field is `apiKey`.
 | `objectNotFound` | `52301` | `StorageObjectNotFoundException` | 404 (`NOT_FOUND`) | `storage.error.objectNotFound` | The requested file was not found. |
 | `keyInvalid` | `52302` | `StorageKeyInvalidException` | 400 (`BAD_REQUEST`) | `storage.error.keyInvalid` | The file key is invalid. |
 | `objectConflict` | `52303` | `StorageObjectConflictException` | 409 (`CONFLICT`) | `storage.error.objectConflict` | The file key conflicts with an existing file. |
-| `contentTypeInvalid` | `52304` | `StorageContentTypeInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.contentTypeInvalid` | The file type is not allowed. |
-| `sizeInvalid` | `52305` | `StorageSizeInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.sizeInvalid` | The file size is invalid or exceeds the allowed limit. |
-| `signedRequestInvalid` | `52306` | `StorageSignedRequestInvalidException` | 403 (`FORBIDDEN`) | `storage.error.signedRequestInvalid` | The signed file link is invalid or has expired. |
+| `sizeInvalid` | `52304` | `StorageSizeInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.sizeInvalid` | The file size is invalid or exceeds the allowed limit. |
+| `signedRequestInvalid` | `52305` | `StorageSignedRequestInvalidException` | 403 (`FORBIDDEN`) | `storage.error.signedRequestInvalid` | The signed file link is invalid or has expired. |
 
 ### `term-policy`
 
