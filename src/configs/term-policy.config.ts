@@ -23,7 +23,7 @@ export interface IConfigTermPolicy {
 export default registerAs('termPolicy', (): IConfigTermPolicy => ({
     uploadContentPathPattern: 'term-policies/{type}/v{version}',
     content: {
-        maxSizeInBytes: bytes('1mb') ?? 0,
+        maxSizeInBytes: bytes('10mb') ?? 0,
     },
     idempotencyKey: {
         publishPattern: '{process}-{termPolicyId}',
