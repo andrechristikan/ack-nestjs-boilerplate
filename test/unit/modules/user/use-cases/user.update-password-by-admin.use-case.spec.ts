@@ -147,7 +147,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
             async fn => fn(tx) as never
         );
         deviceService.getNotificationTokens.mockResolvedValue(['token-one']);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -284,7 +284,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 'addEffects',
                 'commit',
             ]);
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.temporaryPasswordByAdmin,
                 {
                     userId: 'user-linden',
@@ -378,13 +378,15 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
             ]);
             userPasswordService.replaceInTx.mockResolvedValue(updatedRow);
             let encryptedTokens: string[] = [];
-            notificationQueue.notify.mockImplementation((_kind, context) => {
-                if ('snapshot' in context) {
-                    encryptedTokens = context.snapshot.encryptedTokens;
-                }
+            notificationQueue.notifyEffect.mockImplementation(
+                (_kind, context) => {
+                    if ('snapshot' in context) {
+                        encryptedTokens = context.snapshot.encryptedTokens;
+                    }
 
-                return notifyEffect;
-            });
+                    return notifyEffect;
+                }
+            );
 
             await useCase.execute(
                 requestContext,
@@ -432,7 +434,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 'admin-other',
                 password.passwordCreated
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.temporaryPasswordByAdmin,
                 expect.objectContaining({ proceedBy: 'admin-other' })
             );

@@ -202,7 +202,7 @@ export class MfaRegisterPasskeyUseCase implements IAppUseCase<
             const actionLabel = this.messageService.setMessage(
                 'notification.changeMfaAction.passkeyRegistered'
             );
-            const effect = this.notificationQueue.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.changeMfa,
                 {
                     userId: authContext.userId,

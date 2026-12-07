@@ -142,7 +142,7 @@ describe('MfaDeletePasskeyUseCase', () => {
         );
         sessionService.revokeActiveByUserExceptInTx.mockResolvedValue([]);
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         messageService.setMessage.mockReturnValue('a passkey was removed');
 
         const module: TestingModule = await Test.createTestingModule({
@@ -384,7 +384,7 @@ describe('MfaDeletePasskeyUseCase', () => {
             expect(messageService.setMessage).toHaveBeenCalledWith(
                 'notification.changeMfaAction.passkeyDeleted'
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.changeMfa,
                 {
                     userId: 'user-quartz',

@@ -67,7 +67,7 @@ export class NotificationQueue extends QueueBase {
     }
 
     /** The outbox effect that resolves the recipient, creates the notification, and fans it out; each secret of the kind is encrypted against the recipient's user id. */
-    notify<K extends EnumNotificationKind>(
+    notifyEffect<K extends EnumNotificationKind>(
         kind: K,
         context: INotificationContextMap[K]
     ): INotificationNotifyEffect {

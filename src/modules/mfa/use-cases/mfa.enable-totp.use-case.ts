@@ -193,7 +193,7 @@ export class MfaEnableTotpUseCase implements IAppUseCase<
                 const actionLabel = this.messageService.setMessage(
                     'notification.changeMfaAction.totpEnabled'
                 );
-                const effect = this.notificationQueue.notify(
+                const effect = this.notificationQueue.notifyEffect(
                     EnumNotificationKind.changeMfa,
                     {
                         userId: authContext.userId,

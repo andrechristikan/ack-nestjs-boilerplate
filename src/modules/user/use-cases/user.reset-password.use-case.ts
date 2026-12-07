@@ -197,7 +197,7 @@ export class UserResetPasswordUseCase implements IAppUseCase<
                 );
                 entries.push(verifyEntry);
             }
-            const effect = this.notificationQueue.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.resetPassword,
                 {
                     userId: consumed.userId,

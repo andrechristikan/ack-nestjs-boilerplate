@@ -77,7 +77,7 @@ export class UserVerifyMobileNumberUseCase implements IAppUseCase<
                     action: EnumActivityLogAction.userMobileNumberVerified,
                 }
             );
-            const effect = this.notificationQueue.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.verifiedMobileNumber,
                 {
                     userId,

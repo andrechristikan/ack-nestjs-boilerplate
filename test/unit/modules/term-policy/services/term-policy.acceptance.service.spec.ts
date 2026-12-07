@@ -512,7 +512,7 @@ describe('TermPolicyAcceptanceService', () => {
                 ...notifyEffect,
                 idempotencyKey: 'effect-key',
             };
-            notificationQueue.notify.mockReturnValue(effect);
+            notificationQueue.notifyEffect.mockReturnValue(effect);
             activityLogQueue.recordEffect.mockReturnValue(entryEffect);
 
             await service.userAcceptInTx(
@@ -530,7 +530,7 @@ describe('TermPolicyAcceptanceService', () => {
                 'user-1',
                 timestamp
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.userAcceptTermPolicy,
                 {
                     userId: 'user-1',
@@ -552,7 +552,7 @@ describe('TermPolicyAcceptanceService', () => {
         });
 
         it('adds the userTermPolicyAccepted entry from the passed context on the same tx', async () => {
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
             activityLogQueue.recordEffect.mockReturnValue(entryEffect);
 
             await service.userAcceptInTx(

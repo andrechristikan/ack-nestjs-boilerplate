@@ -169,7 +169,7 @@ export class MfaDeletePasskeyUseCase implements IAppUseCase<
             const actionLabel = this.messageService.setMessage(
                 'notification.changeMfaAction.passkeyDeleted'
             );
-            const effect = this.notificationQueue.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.changeMfa,
                 {
                     userId: authContext.userId,

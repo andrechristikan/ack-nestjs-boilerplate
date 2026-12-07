@@ -396,13 +396,13 @@ describe('UserPasswordService', () => {
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
             expect(activityLogQueue.recordEffect).not.toHaveBeenCalled();
-            expect(notificationQueue.notify).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
         });
 
         it('adds the reach-max entry and the loginLocked effect on the given tx when the failure locked', async () => {
             userRepository.incrementPasswordAttemptInTx.mockResolvedValue(true);
             activityLogQueue.recordEffect.mockReturnValue(entryEffect);
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
             messageService.setMessage.mockReturnValue('Label');
 
             await expect(
@@ -426,7 +426,7 @@ describe('UserPasswordService', () => {
                     createdBy: 'user-hollow',
                 }
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.loginLocked,
                 {
                     userId: 'user-hollow',
@@ -580,7 +580,7 @@ describe('UserPasswordService', () => {
         const forgotEntry = buildActivityLogCreateManyEffect('activityLog');
 
         beforeEach(() => {
-            notificationQueue.notify.mockReturnValue(forgotEffect);
+            notificationQueue.notifyEffect.mockReturnValue(forgotEffect);
             activityLogQueue.recordEffect.mockReturnValue(forgotEntry);
         });
 
@@ -602,7 +602,7 @@ describe('UserPasswordService', () => {
                 'hollow@example.com',
                 forgot
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.forgotPassword,
                 {
                     userId: 'user-hollow',

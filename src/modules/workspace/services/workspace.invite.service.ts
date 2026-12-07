@@ -112,13 +112,13 @@ export class WorkspaceInviteService {
             expiredAt,
         };
         if (inviteeUserId === null) {
-            return this.notificationEmailQueue.notifyUnregisteredInvite(
+            return this.notificationEmailQueue.notifyUnregisteredInviteEffect(
                 invite.email,
                 { ...fields, inviteAcceptLink: signUpLink }
             );
         }
 
-        return this.notificationQueue.notify(
+        return this.notificationQueue.notifyEffect(
             EnumNotificationKind.workspaceInvite,
             {
                 userId: inviteeUserId,

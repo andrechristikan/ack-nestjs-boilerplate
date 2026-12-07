@@ -131,9 +131,9 @@ describe('NotificationEmailQueue', () => {
         });
     });
 
-    describe('notifyUnregisteredInvite', () => {
+    describe('notifyUnregisteredInviteEffect', () => {
         it('returns the unregistered email effect with the address and link sealed against the reference', () => {
-            const result = queue.notifyUnregisteredInvite(
+            const result = queue.notifyUnregisteredInviteEffect(
                 'invitee@example.com',
                 invitePayload
             );

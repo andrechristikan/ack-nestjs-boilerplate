@@ -207,7 +207,7 @@ export class WorkspaceJoinRequestService {
             joinRequest.id
         );
         const effects = reviewerIds.map(reviewerId =>
-            this.notificationQueue.notify(
+            this.notificationQueue.notifyEffect(
                 EnumNotificationKind.workspaceJoinRequest,
                 {
                     userId: reviewerId,
@@ -299,7 +299,7 @@ export class WorkspaceJoinRequestService {
             accepted.user.email
         );
 
-        const effect = this.notificationQueue.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.workspaceJoinAccepted,
             {
                 userId: accepted.userId,
@@ -343,7 +343,7 @@ export class WorkspaceJoinRequestService {
             reviewedAt
         );
 
-        const effect = this.notificationQueue.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.workspaceJoinRejected,
             {
                 userId: rejected.userId,

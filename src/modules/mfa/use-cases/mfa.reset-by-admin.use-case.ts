@@ -79,7 +79,7 @@ export class MfaResetByAdminUseCase implements IAppUseCase<
                     now
                 ),
             ]);
-            const effect = this.notificationQueue.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.resetMfaByAdmin,
                 { userId, proceedBy: authContext.userId, snapshot }
             );

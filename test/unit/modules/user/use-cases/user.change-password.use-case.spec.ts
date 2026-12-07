@@ -150,7 +150,7 @@ describe('UserChangePasswordUseCase', () => {
         databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
 
         const module: TestingModule = await Test.createTestingModule({
@@ -465,7 +465,7 @@ describe('UserChangePasswordUseCase', () => {
                 null,
                 { action: EnumActivityLogAction.userPasswordChanged }
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.changePassword,
                 { userId: 'user-linden', proceedBy: 'user-linden' }
             );

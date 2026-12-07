@@ -155,7 +155,7 @@ export class UserSignUpUseCase implements IAppUseCase<
                             );
                         }
 
-                        const welcome = this.notificationQueue.notify(
+                        const welcome = this.notificationQueue.notifyEffect(
                             EnumNotificationKind.welcome,
                             { userId: input.userId, proceedBy: input.userId }
                         );
@@ -164,10 +164,11 @@ export class UserSignUpUseCase implements IAppUseCase<
                                 input.userId,
                                 emailVerification
                             );
-                        const verification = this.notificationQueue.notify(
-                            EnumNotificationKind.verificationEmail,
-                            verificationContext
-                        );
+                        const verification =
+                            this.notificationQueue.notifyEffect(
+                                EnumNotificationKind.verificationEmail,
+                                verificationContext
+                            );
                         const stages = this.userCreateUtil.buildStages(
                             UserCreateContract.signUp,
                             inputs

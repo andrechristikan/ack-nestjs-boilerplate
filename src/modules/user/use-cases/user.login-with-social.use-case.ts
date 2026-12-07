@@ -236,7 +236,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                             membership,
                         ]);
 
-                        const welcome = this.notificationQueue.notify(
+                        const welcome = this.notificationQueue.notifyEffect(
                             EnumNotificationKind.welcomeSocial,
                             { userId: input.userId, proceedBy: input.userId }
                         );

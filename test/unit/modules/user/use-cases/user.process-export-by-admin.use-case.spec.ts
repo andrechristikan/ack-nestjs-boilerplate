@@ -140,7 +140,7 @@ describe('UserProcessExportByAdminUseCase', () => {
         fileService.writeCsv.mockReturnValue('id;email');
         awsS3Service.putItem.mockResolvedValue(stored);
         awsS3Service.presignGetItem.mockResolvedValue(presign);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         activityLogQueue.recordEffectFromPayload.mockReturnValue(
             activityEffect
         );
@@ -208,7 +208,7 @@ describe('UserProcessExportByAdminUseCase', () => {
                 'user.processResult.exportByAdmin.success.description',
                 { properties: { count: 1 } }
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.processResult,
                 {
                     userId: 'admin-quill',

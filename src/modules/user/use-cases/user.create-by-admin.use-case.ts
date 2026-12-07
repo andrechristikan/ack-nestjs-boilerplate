@@ -184,7 +184,7 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
         const passwordExpiredAt = this.helperDateService.formatToIso(
             password.passwordExpired
         );
-        const welcome = this.notificationQueue.notify(
+        const welcome = this.notificationQueue.notifyEffect(
             EnumNotificationKind.welcomeByAdmin,
             {
                 userId: input.userId,

@@ -73,12 +73,15 @@ describe('NotificationQueue', () => {
         queue = module.get(NotificationQueue);
     });
 
-    describe('notify', () => {
+    describe('notifyEffect', () => {
         it('seals a context that carries a null snapshot and a null verificationId for a kind with neither', () => {
-            const result = queue.notify(EnumNotificationKind.changePassword, {
-                userId: 'user-id',
-                proceedBy: 'user-id',
-            });
+            const result = queue.notifyEffect(
+                EnumNotificationKind.changePassword,
+                {
+                    userId: 'user-id',
+                    proceedBy: 'user-id',
+                }
+            );
 
             expect(result.data.context).toEqual({
                 userId: 'user-id',
@@ -95,11 +98,14 @@ describe('NotificationQueue', () => {
                 encryptedTokens: ['encrypted-token'],
             };
 
-            const result = queue.notify(EnumNotificationKind.resetPassword, {
-                userId: 'user-id',
-                proceedBy: 'user-id',
-                snapshot,
-            });
+            const result = queue.notifyEffect(
+                EnumNotificationKind.resetPassword,
+                {
+                    userId: 'user-id',
+                    proceedBy: 'user-id',
+                    snapshot,
+                }
+            );
 
             expect(result.data.context).toEqual({
                 userId: 'user-id',
@@ -110,10 +116,13 @@ describe('NotificationQueue', () => {
         });
 
         it('returns no idempotency key for a kind that may repeat', () => {
-            const result = queue.notify(EnumNotificationKind.changePassword, {
-                userId: 'user-id',
-                proceedBy: 'user-id',
-            });
+            const result = queue.notifyEffect(
+                EnumNotificationKind.changePassword,
+                {
+                    userId: 'user-id',
+                    proceedBy: 'user-id',
+                }
+            );
 
             expect(result).toEqual({
                 queue: EnumNotificationQueue.notification,
@@ -135,7 +144,7 @@ describe('NotificationQueue', () => {
         });
 
         it('returns the reauthentication code effect with the code sealed against the recipient and no idempotency key', () => {
-            const result = queue.notify(
+            const result = queue.notifyEffect(
                 EnumNotificationKind.reauthenticationOtp,
                 {
                     userId: 'user-id',
@@ -183,7 +192,7 @@ describe('NotificationQueue', () => {
                 actionLabel: 'an authenticator app was turned on',
             };
 
-            const result = queue.notify(
+            const result = queue.notifyEffect(
                 EnumNotificationKind.changeMfa,
                 context
             );
@@ -215,7 +224,7 @@ describe('NotificationQueue', () => {
                 lockedUntil: '2026-01-01T00:15:00.000Z',
             };
 
-            const result = queue.notify(
+            const result = queue.notifyEffect(
                 EnumNotificationKind.loginLocked,
                 context
             );
@@ -239,7 +248,7 @@ describe('NotificationQueue', () => {
         });
 
         it('returns the notify effect with the link sealed against the recipient and the reference key', () => {
-            const result = queue.notify(
+            const result = queue.notifyEffect(
                 EnumNotificationKind.workspaceInvite,
                 inviteContext
             );
@@ -277,7 +286,7 @@ describe('NotificationQueue', () => {
         });
 
         it('returns the verificationMobileNumber effect with the code sealed against the recipient and the reference key', () => {
-            const result = queue.notify(
+            const result = queue.notifyEffect(
                 EnumNotificationKind.verificationMobileNumber,
                 {
                     userId: 'user-id',
@@ -318,7 +327,7 @@ describe('NotificationQueue', () => {
         });
 
         it('returns the verifiedMobileNumber effect with the number sealed against the recipient and no plain number', () => {
-            const result = queue.notify(
+            const result = queue.notifyEffect(
                 EnumNotificationKind.verifiedMobileNumber,
                 {
                     userId: 'user-id',
@@ -346,16 +355,19 @@ describe('NotificationQueue', () => {
         });
 
         it('returns the processResult effect keyed by the reference with the link sealed against the recipient and the rest plain', () => {
-            const result = queue.notify(EnumNotificationKind.processResult, {
-                userId: 'admin-id',
-                proceedBy: 'admin-id',
-                reference: 'outbox-id',
-                status: EnumNotificationProcessResultStatus.success,
-                title: 'User export ready',
-                description: '12 users were exported.',
-                link: 'https://s3.test/export.csv?sig=abc',
-                linkExpiredAt: '2026-01-02T00:00:00.000Z',
-            });
+            const result = queue.notifyEffect(
+                EnumNotificationKind.processResult,
+                {
+                    userId: 'admin-id',
+                    proceedBy: 'admin-id',
+                    reference: 'outbox-id',
+                    status: EnumNotificationProcessResultStatus.success,
+                    title: 'User export ready',
+                    description: '12 users were exported.',
+                    link: 'https://s3.test/export.csv?sig=abc',
+                    linkExpiredAt: '2026-01-02T00:00:00.000Z',
+                }
+            );
 
             expect(result).toEqual({
                 queue: EnumNotificationQueue.notification,
@@ -390,16 +402,19 @@ describe('NotificationQueue', () => {
         });
 
         it('returns the processResult effect with an empty link kept null and not encrypted', () => {
-            const result = queue.notify(EnumNotificationKind.processResult, {
-                userId: 'admin-id',
-                proceedBy: 'admin-id',
-                reference: 'outbox-id',
-                status: EnumNotificationProcessResultStatus.error,
-                title: 'User import failed',
-                description: 'No user was created.',
-                link: null,
-                linkExpiredAt: null,
-            });
+            const result = queue.notifyEffect(
+                EnumNotificationKind.processResult,
+                {
+                    userId: 'admin-id',
+                    proceedBy: 'admin-id',
+                    reference: 'outbox-id',
+                    status: EnumNotificationProcessResultStatus.error,
+                    title: 'User import failed',
+                    description: 'No user was created.',
+                    link: null,
+                    linkExpiredAt: null,
+                }
+            );
 
             expect(result.data.context).toMatchObject({
                 encryptedLink: null,
@@ -409,7 +424,7 @@ describe('NotificationQueue', () => {
         });
 
         it('leaves a non-string context field out of the idempotency key values', () => {
-            const result = queue.notify(
+            const result = queue.notifyEffect(
                 EnumNotificationKind.userAcceptTermPolicy,
                 {
                     userId: 'user-id',

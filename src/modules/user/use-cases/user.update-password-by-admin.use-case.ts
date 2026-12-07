@@ -104,7 +104,7 @@ export class UserUpdatePasswordByAdminUseCase implements IAppUseCase<
                     password.passwordCreated
                 ),
             ]);
-            const effect = this.notificationQueue.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.temporaryPasswordByAdmin,
                 {
                     userId,

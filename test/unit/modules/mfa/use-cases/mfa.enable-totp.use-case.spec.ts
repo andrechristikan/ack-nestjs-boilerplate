@@ -170,7 +170,7 @@ describe('MfaEnableTotpUseCase', () => {
             });
             mfaService.createBackupCodesInTx.mockResolvedValue(['CODE000001']);
             activityLogQueue.recordEffect.mockReturnValue(entryEffect);
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
             messageService.setMessage.mockReturnValue(
                 'an authenticator app was turned on'
             );
@@ -479,7 +479,7 @@ describe('MfaEnableTotpUseCase', () => {
             expect(messageService.setMessage).toHaveBeenCalledWith(
                 'notification.changeMfaAction.totpEnabled'
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.changeMfa,
                 {
                     userId: 'user-nell',

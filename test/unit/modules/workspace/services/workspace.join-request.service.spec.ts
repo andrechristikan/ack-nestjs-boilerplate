@@ -449,7 +449,7 @@ describe('WorkspaceJoinRequestService', () => {
             workspaceJoinRequestRepository.createPendingInTx.mockResolvedValue(
                 baseJoinRequest
             );
-            notificationQueue.notify
+            notificationQueue.notifyEffect
                 .mockReturnValueOnce(effects[0]!)
                 .mockReturnValueOnce(effects[1]!);
 
@@ -463,7 +463,7 @@ describe('WorkspaceJoinRequestService', () => {
                 notice
             );
 
-            expect(notificationQueue.notify).toHaveBeenNthCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenNthCalledWith(
                 1,
                 EnumNotificationKind.workspaceJoinRequest,
                 {
@@ -477,7 +477,7 @@ describe('WorkspaceJoinRequestService', () => {
                         'https://app.example.com/workspace/join-requests/join-request-1',
                 }
             );
-            expect(notificationQueue.notify).toHaveBeenNthCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenNthCalledWith(
                 2,
                 EnumNotificationKind.workspaceJoinRequest,
                 expect.objectContaining({ userId: 'reviewer-2' })
@@ -493,7 +493,7 @@ describe('WorkspaceJoinRequestService', () => {
             workspaceJoinRequestRepository.createPendingInTx.mockResolvedValue(
                 baseJoinRequest
             );
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.createJoinRequestInTx(
                 tx,
@@ -671,7 +671,7 @@ describe('WorkspaceJoinRequestService', () => {
                     calls.push('revokeInvite');
                 }
             );
-            notificationQueue.notify.mockReturnValue(effect);
+            notificationQueue.notifyEffect.mockReturnValue(effect);
             outboxService.addManyInTx.mockImplementation(async () => {
                 calls.push('addEffects');
 
@@ -714,7 +714,7 @@ describe('WorkspaceJoinRequestService', () => {
             expect(
                 workspaceInviteService.revokePendingByEmailInTx
             ).toHaveBeenCalledWith(tx, 'workspace-1', 'accepted-2@example.com');
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.workspaceJoinAccepted,
                 {
                     userId: 'user-2',
@@ -736,7 +736,7 @@ describe('WorkspaceJoinRequestService', () => {
             workspaceJoinRequestRepository.acceptInTx.mockResolvedValue(
                 acceptedJoinRequest
             );
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.acceptJoinRequestInTx(
                 tx,
@@ -790,7 +790,7 @@ describe('WorkspaceJoinRequestService', () => {
                 ...acceptedJoinRequest,
                 userId: 'reviewer-1',
             });
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.acceptJoinRequestInTx(
                 tx,
@@ -869,7 +869,7 @@ describe('WorkspaceJoinRequestService', () => {
                     return rejectedJoinRequest;
                 }
             );
-            notificationQueue.notify.mockReturnValue(effect);
+            notificationQueue.notifyEffect.mockReturnValue(effect);
             outboxService.addManyInTx.mockImplementation(async () => {
                 calls.push('addEffects');
 
@@ -899,7 +899,7 @@ describe('WorkspaceJoinRequestService', () => {
             expect(messageService.setMessage).toHaveBeenCalledWith(
                 'notification.rejectReason.wrongWorkspace'
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.workspaceJoinRejected,
                 {
                     userId: 'user-2',
@@ -924,7 +924,7 @@ describe('WorkspaceJoinRequestService', () => {
             workspaceJoinRequestRepository.rejectInTx.mockResolvedValue(
                 rejectedJoinRequest
             );
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.rejectJoinRequestInTx(
                 tx,
@@ -979,7 +979,7 @@ describe('WorkspaceJoinRequestService', () => {
                 ...rejectedJoinRequest,
                 userId: 'reviewer-1',
             });
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.rejectJoinRequestInTx(
                 tx,

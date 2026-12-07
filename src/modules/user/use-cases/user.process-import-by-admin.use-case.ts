@@ -137,7 +137,7 @@ export class UserProcessImportByAdminUseCase implements IAppUseCase<
                                 stage
                             )
                         );
-                        const result = this.notificationQueue.notify(
+                        const result = this.notificationQueue.notifyEffect(
                             EnumNotificationKind.processResult,
                             {
                                 userId: activityLog.actorUserId,
@@ -238,7 +238,7 @@ export class UserProcessImportByAdminUseCase implements IAppUseCase<
                 passwordHasheds[index]!.passwordExpired
             );
 
-            return this.notificationQueue.notify(
+            return this.notificationQueue.notifyEffect(
                 EnumNotificationKind.welcomeByAdmin,
                 {
                     userId: input.userId,
@@ -272,7 +272,7 @@ export class UserProcessImportByAdminUseCase implements IAppUseCase<
             'user.processResult.importByAdmin.error.description',
             { properties: { reason } }
         );
-        const result = this.notificationQueue.notify(
+        const result = this.notificationQueue.notifyEffect(
             EnumNotificationKind.processResult,
             {
                 userId: actorUserId,

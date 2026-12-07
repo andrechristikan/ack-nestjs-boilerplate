@@ -143,7 +143,7 @@ describe('MfaDisableTotpUseCase', () => {
 
     beforeEach(async () => {
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         messageService.setMessage.mockReturnValue(
             'the authenticator app was turned off'
         );
@@ -411,7 +411,7 @@ describe('MfaDisableTotpUseCase', () => {
             expect(messageService.setMessage).toHaveBeenCalledWith(
                 'notification.changeMfaAction.totpDisabled'
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.changeMfa,
                 {
                     userId: 'user-marten',

@@ -124,7 +124,7 @@ describe('MfaResetByAdminUseCase', () => {
             async fn => fn(tx) as never
         );
         deviceService.getNotificationTokens.mockResolvedValue(['token-one']);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -250,7 +250,7 @@ describe('MfaResetByAdminUseCase', () => {
                 'addEffects',
                 'commit',
             ]);
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetMfaByAdmin,
                 { userId: 'user-marten', proceedBy: 'admin-marten', snapshot }
             );
@@ -336,7 +336,7 @@ describe('MfaResetByAdminUseCase', () => {
             expect(deviceService.getNotificationTokens).toHaveBeenCalledBefore(
                 databaseService.withTransaction
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetMfaByAdmin,
                 expect.objectContaining({ snapshot })
             );
@@ -350,13 +350,15 @@ describe('MfaResetByAdminUseCase', () => {
                 'b',
             ]);
             let encryptedTokens: string[] = [];
-            notificationQueue.notify.mockImplementation((_kind, context) => {
-                if ('snapshot' in context) {
-                    encryptedTokens = context.snapshot.encryptedTokens;
-                }
+            notificationQueue.notifyEffect.mockImplementation(
+                (_kind, context) => {
+                    if ('snapshot' in context) {
+                        encryptedTokens = context.snapshot.encryptedTokens;
+                    }
 
-                return notifyEffect;
-            });
+                    return notifyEffect;
+                }
+            );
 
             await useCase.execute(
                 requestContext,
@@ -393,7 +395,7 @@ describe('MfaResetByAdminUseCase', () => {
                 'admin-other',
                 expect.anything()
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetMfaByAdmin,
                 expect.objectContaining({ proceedBy: 'admin-other' })
             );

@@ -416,7 +416,7 @@ export class MfaService {
             'notification.loginLockedMethod.mfa'
         );
         const lockedUntilIso = this.helperDateService.formatToIso(lockedUntil);
-        const effect = this.notificationQueue.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.loginLocked,
             {
                 userId,

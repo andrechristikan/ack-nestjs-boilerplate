@@ -110,7 +110,7 @@ describe('UserVerifyMobileNumberUseCase', () => {
             async fn => fn(tx) as never
         );
         activityLogQueue.recordEffect.mockReturnValue(entry);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         userMobileNumberService.getOneUnverifiedMobileNumber.mockResolvedValue(
             mobileNumber
         );
@@ -163,7 +163,7 @@ describe('UserVerifyMobileNumberUseCase', () => {
             expect(
                 userMobileNumberService.markVerifiedInTx
             ).toHaveBeenCalledWith(tx, 'user-swift', 'mobile-swift');
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.verifiedMobileNumber,
                 {
                     userId: 'user-swift',

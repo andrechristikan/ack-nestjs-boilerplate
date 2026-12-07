@@ -156,7 +156,7 @@ export class UserProcessExportByAdminUseCase implements IAppUseCase<
             { properties: { count } }
         );
         await this.databaseService.withTransaction(async tx => {
-            const notification = this.notificationQueue.notify(
+            const notification = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.processResult,
                 {
                     userId: activityLog.actorUserId,

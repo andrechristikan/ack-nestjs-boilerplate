@@ -375,7 +375,7 @@ describe('UserLoginWithSocialUseCase', () => {
         );
         vi.setSystemTime(now);
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
-        notificationQueue.notify.mockReturnValue(welcomeSocialEffect);
+        notificationQueue.notifyEffect.mockReturnValue(welcomeSocialEffect);
         mfaService.isEnabled.mockResolvedValue(false);
         mfaService.getFactorState.mockResolvedValue(factorState);
         mfaService.getLoginMethods.mockResolvedValue([EnumMfaMethod.totp]);
@@ -683,7 +683,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 null,
                 stageInput
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 { userId: 'user-bramble', proceedBy: 'user-bramble' }
             );
@@ -759,7 +759,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 userAuthService.verifyEmailBySocialInTx
             ).not.toHaveBeenCalled();
             expect(userAuthService.assertVerified).not.toHaveBeenCalled();
-            expect(notificationQueue.notify).not.toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 expect.anything()
             );
@@ -1064,7 +1064,7 @@ describe('UserLoginWithSocialUseCase', () => {
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
-            expect(notificationQueue.notify).not.toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 expect.anything()
             );
@@ -1196,7 +1196,7 @@ describe('UserLoginWithSocialUseCase', () => {
             expect(
                 userRegistrationService.buildSocialCreate
             ).not.toHaveBeenCalled();
-            expect(notificationQueue.notify).not.toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 expect.anything()
             );
@@ -1580,7 +1580,7 @@ describe('UserLoginWithSocialUseCase', () => {
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
             ).toHaveBeenCalledBefore(projectMemberService.createInTx);
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 { userId: 'user-bramble', proceedBy: 'user-bramble' }
             );

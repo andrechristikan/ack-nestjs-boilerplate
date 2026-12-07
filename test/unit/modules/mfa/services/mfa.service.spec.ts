@@ -946,7 +946,7 @@ describe('MfaService', () => {
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-            expect(notificationQueue.notify).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
         });
 
         it('adds the failed entry, the reach-max entry and the mfa loginLocked effect on the given tx when the failure locked', async () => {
@@ -955,7 +955,7 @@ describe('MfaService', () => {
             activityLogQueue.recordEffect
                 .mockReturnValueOnce(entryEffect)
                 .mockReturnValueOnce(reachMaxEffect);
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
             messageService.setMessage.mockReturnValue('Label');
 
             await expect(
@@ -994,7 +994,7 @@ describe('MfaService', () => {
             expect(messageService.setMessage).toHaveBeenCalledWith(
                 'notification.loginLockedMethod.mfa'
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.loginLocked,
                 {
                     userId: 'user-quartz',

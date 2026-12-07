@@ -137,7 +137,7 @@ describe('MfaRegenerateBackupCodesUseCase', () => {
             null
         );
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         messageService.setMessage.mockReturnValue(
             'new backup codes were generated'
         );
@@ -347,7 +347,7 @@ describe('MfaRegenerateBackupCodesUseCase', () => {
             expect(messageService.setMessage).toHaveBeenCalledWith(
                 'notification.changeMfaAction.backupCodesRegenerated'
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.changeMfa,
                 {
                     userId: 'user-marten',

@@ -222,7 +222,7 @@ describe('UserProcessImportByAdminUseCase', () => {
         activityLogQueue.recordEffectFromPayload.mockReturnValue(
             activityEffect
         );
-        notificationQueue.notify.mockImplementation(kind =>
+        notificationQueue.notifyEffect.mockImplementation(kind =>
             kind === EnumNotificationKind.processResult
                 ? resultEffect
                 : welcomeEffect
@@ -413,13 +413,13 @@ describe('UserProcessImportByAdminUseCase', () => {
             expect(outboxService.replaceDataInTx).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-            expect(notificationQueue.notify).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
         });
 
         it('notifies each created user with a welcome carrying the admin as the proceeding user', async () => {
             await useCase.execute('outbox-bramble', payload);
 
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeByAdmin,
                 {
                     userId: 'user-bramble',
@@ -438,7 +438,7 @@ describe('UserProcessImportByAdminUseCase', () => {
                 'user.processResult.importByAdmin.success.description',
                 { properties: { created: 1 } }
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.processResult,
                 {
                     userId: 'admin-bramble',
@@ -537,7 +537,7 @@ describe('UserProcessImportByAdminUseCase', () => {
                     'user.queue.error.importConflict',
                     { properties: { reason } }
                 );
-                expect(notificationQueue.notify).toHaveBeenCalledWith(
+                expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                     EnumNotificationKind.processResult,
                     {
                         userId: 'admin-bramble',

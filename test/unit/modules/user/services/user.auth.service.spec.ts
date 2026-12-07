@@ -581,7 +581,7 @@ describe('UserAuthService', () => {
         };
 
         beforeEach(() => {
-            notificationQueue.notify.mockReturnValue(newDeviceEffect);
+            notificationQueue.notifyEffect.mockReturnValue(newDeviceEffect);
             requestContextService.resolveDevice.mockReturnValue(
                 'Linux Desktop'
             );
@@ -686,7 +686,7 @@ describe('UserAuthService', () => {
             expect(requestContextService.resolveCity).toHaveBeenCalledWith(
                 null
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.newDeviceLogin,
                 {
                     userId: 'user-halcyon',
@@ -740,7 +740,7 @@ describe('UserAuthService', () => {
                 false
             );
 
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.newDeviceLogin,
                 expect.objectContaining({
                     browser: ' ',
@@ -781,7 +781,7 @@ describe('UserAuthService', () => {
                 false
             );
 
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.newDeviceLogin,
                 expect.objectContaining({
                     browser: ' ',
@@ -805,7 +805,7 @@ describe('UserAuthService', () => {
                 false
             );
 
-            expect(notificationQueue.notify).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 expect.objectContaining({
                     idempotencyKey: 'userLoggedInWithCredential:user-halcyon',

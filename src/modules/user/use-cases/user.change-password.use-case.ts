@@ -200,7 +200,7 @@ export class UserChangePasswordUseCase implements IAppUseCase<
                     action: EnumActivityLogAction.userPasswordChanged,
                 }
             );
-            const effect = this.notificationQueue.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.changePassword,
                 {
                     userId: authContext.userId,

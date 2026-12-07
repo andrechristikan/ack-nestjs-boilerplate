@@ -205,7 +205,7 @@ describe('UserCreateByAdminUseCase', () => {
         userRegistrationService.buildCreateByAdminStages.mockReturnValue([
             stageInput,
         ]);
-        notificationQueue.notify.mockReturnValue(welcomeEffect);
+        notificationQueue.notifyEffect.mockReturnValue(welcomeEffect);
         databaseService.withTransaction.mockImplementation(async fn => fn(tx));
         roleService.getByName.mockResolvedValue(role);
         countryService.getOne.mockResolvedValue(country);
@@ -316,7 +316,7 @@ describe('UserCreateByAdminUseCase', () => {
             expect(userService.createManyInTx).toHaveBeenCalledWith(tx, [
                 input,
             ]);
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeByAdmin,
                 {
                     userId: 'user-bramble',
@@ -361,7 +361,7 @@ describe('UserCreateByAdminUseCase', () => {
                 'actor-bramble',
                 role
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeByAdmin,
                 expect.objectContaining({ proceedBy: 'actor-bramble' })
             );

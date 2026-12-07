@@ -210,7 +210,7 @@ describe('UserResetPasswordUseCase', () => {
             async fn => fn(tx) as never
         );
         deviceService.getNotificationTokens.mockResolvedValue(['token-one']);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         mfaService.getFactorState.mockResolvedValue(factorState);
         mfaService.isEnabled.mockResolvedValue(false);
         vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
@@ -377,7 +377,7 @@ describe('UserResetPasswordUseCase', () => {
             expect(sealSnapshot).toHaveBeenCalledWith(resetRow.user, [
                 'token-one',
             ]);
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetPassword,
                 {
                     userId: 'user-linden',
@@ -483,13 +483,15 @@ describe('UserResetPasswordUseCase', () => {
                 'b',
             ]);
             let encryptedTokens: string[] = [];
-            notificationQueue.notify.mockImplementation((_kind, context) => {
-                if ('snapshot' in context) {
-                    encryptedTokens = context.snapshot.encryptedTokens;
-                }
+            notificationQueue.notifyEffect.mockImplementation(
+                (_kind, context) => {
+                    if ('snapshot' in context) {
+                        encryptedTokens = context.snapshot.encryptedTokens;
+                    }
 
-                return notifyEffect;
-            });
+                    return notifyEffect;
+                }
+            );
 
             await useCase.execute(requestContext, apiKeyContext, dto);
 
@@ -893,7 +895,7 @@ describe('UserResetPasswordUseCase', () => {
                     createdBy: 'user-consumed',
                 }
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetPassword,
                 {
                     userId: 'user-consumed',

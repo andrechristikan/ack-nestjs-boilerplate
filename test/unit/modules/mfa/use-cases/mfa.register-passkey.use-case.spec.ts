@@ -182,7 +182,7 @@ describe('MfaRegisterPasskeyUseCase', () => {
         mfaPasskeyService.registerInTx.mockResolvedValue(passkey);
         mfaService.createBackupCodesInTx.mockResolvedValue(['CODE000001']);
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         messageService.setMessage.mockReturnValue('a passkey was added');
 
         const module: TestingModule = await Test.createTestingModule({
@@ -544,7 +544,7 @@ describe('MfaRegisterPasskeyUseCase', () => {
             expect(messageService.setMessage).toHaveBeenCalledWith(
                 'notification.changeMfaAction.passkeyRegistered'
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.changeMfa,
                 {
                     userId: 'user-quartz',

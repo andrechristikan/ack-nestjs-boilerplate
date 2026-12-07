@@ -309,7 +309,7 @@ describe('UserSignUpUseCase', () => {
             async fn => fn(tx) as never
         );
         activityLogQueue.recordEffect.mockReturnValue(activityEntry);
-        notificationQueue.notify.mockImplementation(kind =>
+        notificationQueue.notifyEffect.mockImplementation(kind =>
             kind === EnumNotificationKind.welcome
                 ? welcomeEffect
                 : verificationEffect
@@ -455,13 +455,13 @@ describe('UserSignUpUseCase', () => {
                 null,
                 stageInput
             );
-            expect(notificationQueue.notify).toHaveBeenCalledTimes(2);
-            expect(notificationQueue.notify).toHaveBeenNthCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledTimes(2);
+            expect(notificationQueue.notifyEffect).toHaveBeenNthCalledWith(
                 1,
                 EnumNotificationKind.welcome,
                 { userId: 'user-bramble', proceedBy: 'user-bramble' }
             );
-            expect(notificationQueue.notify).toHaveBeenNthCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenNthCalledWith(
                 2,
                 EnumNotificationKind.verificationEmail,
                 verificationContext

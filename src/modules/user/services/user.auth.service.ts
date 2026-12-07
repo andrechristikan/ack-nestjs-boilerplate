@@ -408,7 +408,7 @@ export class UserAuthService {
                 requestLog.geoLocation
             );
             const display = this.toUserAgentDisplay(requestLog.userAgent);
-            const newDevice = this.notificationQueue.notify(
+            const newDevice = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.newDeviceLogin,
                 {
                     userId: user.id,

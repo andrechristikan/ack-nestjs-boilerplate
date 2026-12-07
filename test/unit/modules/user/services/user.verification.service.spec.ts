@@ -135,7 +135,7 @@ describe('UserVerificationService', () => {
 
     beforeEach(async () => {
         activityLogQueue.recordEffect.mockReturnValue(entry);
-        notificationQueue.notify.mockReturnValue(notifyEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         userRepository.findOneById.mockResolvedValue(baseUser);
         userRepository.markVerifiedInTx.mockResolvedValue(baseUser);
         userVerificationRepository.markUsedInTx.mockResolvedValue(consumed);
@@ -248,7 +248,7 @@ describe('UserVerificationService', () => {
                 'user-consumed',
                 now
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.verifiedEmail,
                 {
                     userId: 'user-consumed',
@@ -463,7 +463,7 @@ describe('UserVerificationService', () => {
                 emailVerification,
                 now
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.verificationEmail,
                 context
             );
@@ -630,7 +630,7 @@ describe('UserVerificationService', () => {
                 },
                 'user-flint'
             );
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.reauthenticationOtp,
                 context
             );
@@ -725,7 +725,7 @@ describe('UserVerificationService', () => {
             expect(
                 userVerificationRepository.markUnusedMobileUsedInTx
             ).toHaveBeenCalledBefore(userVerificationRepository.createInTx);
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.verificationMobileNumber,
                 context
             );

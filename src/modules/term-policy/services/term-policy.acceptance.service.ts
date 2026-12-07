@@ -143,7 +143,7 @@ export class TermPolicyAcceptanceService {
             acceptedAt
         );
 
-        const effect = this.notificationQueue.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.userAcceptTermPolicy,
             {
                 userId,

@@ -78,7 +78,7 @@ export class NotificationEmailQueue extends QueueBase {
     }
 
     /** The outbox effect that emails an invitee with no account; the address and the link are encrypted against the invite reference. */
-    notifyUnregisteredInvite(
+    notifyUnregisteredInviteEffect(
         email: string,
         payload: INotificationWorkspaceInviteFields
     ): INotificationEmailSendUnregisteredEffect {

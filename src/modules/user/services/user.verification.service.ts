@@ -151,7 +151,7 @@ export class UserVerificationService {
                 verification.userId
             );
         await this.userRepository.markVerifiedInTx(tx, userId, verifiedAt);
-        const effect = this.notificationQueue.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.verifiedEmail,
             {
                 userId,
@@ -241,7 +241,7 @@ export class UserVerificationService {
             userId,
             verification
         );
-        const effect = this.notificationQueue.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.verificationEmail,
             context
         );
@@ -311,7 +311,7 @@ export class UserVerificationService {
             created.verification,
             userId
         );
-        const effect = this.notificationQueue.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.reauthenticationOtp,
             {
                 userId,
@@ -409,7 +409,7 @@ export class UserVerificationService {
             created.verification,
             userId
         );
-        const effect = this.notificationQueue.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.verificationMobileNumber,
             {
                 userId,

@@ -155,7 +155,7 @@ export class MfaRegenerateBackupCodesUseCase implements IAppUseCase<
                 const actionLabel = this.messageService.setMessage(
                     'notification.changeMfaAction.backupCodesRegenerated'
                 );
-                const effect = this.notificationQueue.notify(
+                const effect = this.notificationQueue.notifyEffect(
                     EnumNotificationKind.changeMfa,
                     {
                         userId: authContext.userId,

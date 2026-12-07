@@ -966,7 +966,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
                 listInvite
             );
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.createInviteInTx(
                 tx,
@@ -980,7 +980,7 @@ describe('WorkspaceInviteService', () => {
                 registeredNotice
             );
 
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.workspaceInvite,
                 {
                     userId: 'user-2',
@@ -1001,7 +1001,7 @@ describe('WorkspaceInviteService', () => {
             ]);
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(
-                notificationEmailQueue.notifyUnregisteredInvite
+                notificationEmailQueue.notifyUnregisteredInviteEffect
             ).not.toHaveBeenCalled();
         });
 
@@ -1009,7 +1009,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
                 listInvite
             );
-            notificationEmailQueue.notifyUnregisteredInvite.mockReturnValue(
+            notificationEmailQueue.notifyUnregisteredInviteEffect.mockReturnValue(
                 unregisteredEffect
             );
 
@@ -1026,7 +1026,7 @@ describe('WorkspaceInviteService', () => {
             );
 
             expect(
-                notificationEmailQueue.notifyUnregisteredInvite
+                notificationEmailQueue.notifyUnregisteredInviteEffect
             ).toHaveBeenCalledWith('invitee@example.com', {
                 workspaceId: 'workspace-1',
                 workspaceName: 'Acme',
@@ -1041,14 +1041,14 @@ describe('WorkspaceInviteService', () => {
                 actorEntry,
             ]);
             expect(outboxService.addInTx).not.toHaveBeenCalled();
-            expect(notificationQueue.notify).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
         });
 
         it('adds the creator entry and the invitee entry after the write on the invite tx for an invitee with an account', async () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
                 listInvite
             );
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.createInviteInTx(
                 tx,
@@ -1107,7 +1107,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
                 listInvite
             );
-            notificationEmailQueue.notifyUnregisteredInvite.mockReturnValue(
+            notificationEmailQueue.notifyUnregisteredInviteEffect.mockReturnValue(
                 unregisteredEffect
             );
 
@@ -1147,7 +1147,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
                 listInvite
             );
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.createInviteInTx(
                 tx,
@@ -1379,7 +1379,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
                 baseInvite
             );
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.resendInviteInTx(
                 tx,
@@ -1391,7 +1391,7 @@ describe('WorkspaceInviteService', () => {
                 registeredNotice
             );
 
-            expect(notificationQueue.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.workspaceInvite,
                 expect.objectContaining({
                     userId: 'user-2',
@@ -1412,7 +1412,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
                 baseInvite
             );
-            notificationQueue.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
             await service.resendInviteInTx(
                 tx,
@@ -1469,7 +1469,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
                 baseInvite
             );
-            notificationEmailQueue.notifyUnregisteredInvite.mockReturnValue(
+            notificationEmailQueue.notifyUnregisteredInviteEffect.mockReturnValue(
                 unregisteredEffect
             );
 
@@ -1520,7 +1520,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
                 rotated
             );
-            notificationEmailQueue.notifyUnregisteredInvite.mockReturnValue(
+            notificationEmailQueue.notifyUnregisteredInviteEffect.mockReturnValue(
                 unregisteredEffect
             );
 
@@ -1535,7 +1535,7 @@ describe('WorkspaceInviteService', () => {
             );
 
             expect(
-                notificationEmailQueue.notifyUnregisteredInvite
+                notificationEmailQueue.notifyUnregisteredInviteEffect
             ).toHaveBeenCalledWith(
                 rotated.email,
                 expect.objectContaining({

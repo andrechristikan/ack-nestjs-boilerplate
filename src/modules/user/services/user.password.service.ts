@@ -252,7 +252,7 @@ export class UserPasswordService {
             );
             const lockedUntilIso =
                 this.helperDateService.formatToIso(lockedUntil);
-            const effect = this.notificationQueue.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.loginLocked,
                 {
                     userId,
@@ -319,7 +319,7 @@ export class UserPasswordService {
             email,
             forgot
         );
-        const effect = this.notificationQueue.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.forgotPassword,
             {
                 userId,
