@@ -19,10 +19,6 @@ New names in this example, not in the checkout: `Country.isActive`, `CountryInac
 - `docs/reference/status-codes.md`
 - `docs/reference/database.md`
 
-## Rule files read
-
-`.claude/rules/authoring.md`, `.claude/rules/cross-module.md`, `.claude/rules/discipline.md`, `.claude/rules/layering.md`, `.claude/rules/naming.md`, `.claude/rules/null-safety.md`.
-
 ## `pnpm lint:docs`
 
 Exit 0. No line names `docs/reference/status-codes.md` or `docs/reference/database.md`; Vale ends `✖ 0 errors, <n> warnings and 0 suggestions in <n> files.`
@@ -36,11 +32,6 @@ Exit 0. No output.
 - Code side: `git log -S'ApiKeyProtected' --oneline -- src/modules/country/controllers/country.public.controller.ts` prints `<sha> <subject>`, the commit that put the guard on the route.
 - Doc side: `git log -S'without an API key' --oneline -- docs/concepts/api-key.md` prints `<sha> <subject>`, older than the code commit.
 - A disagreement about authorization: the owner decides which side is wrong.
-
-## Humanizer spans touched
-
-- `docs/reference/database.md`, `Country availability`: two sentences reworded.
-- `docs/reference/status-codes.md:<line>`: none.
 
 ## Reader questions, `docs/reference/database.md`, `Country availability`
 

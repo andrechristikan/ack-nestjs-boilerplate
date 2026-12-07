@@ -1,11 +1,11 @@
 ---
 title: AI Harness Reference
-description: The standalone commands, agents, hooks, other tools, and copied skills of the AI harness in .claude/.
+description: The standalone commands, agents, hooks, other tools, copied skills, and check scenarios of the AI harness in .claude/.
 ---
 
 # AI Harness Reference
 
-This page lists the commands, agents, hooks, and copied skills of the AI harness, for a contributor who looks one up while running Claude Code or another AI tool on this repository.
+This page lists the commands, agents, hooks, copied skills, and check scenarios of the AI harness, for a contributor who looks one up while running Claude Code or another AI tool on this repository.
 
 ## Table of Contents
 
@@ -15,11 +15,12 @@ This page lists the commands, agents, hooks, and copied skills of the AI harness
 - [Hooks](#hooks)
 - [Other Tools](#other-tools)
 - [Copied Skills](#copied-skills)
+- [Scenarios](#scenarios)
 
 ## Related Documents
 
 - [AI Harness Documentation][ref-doc-ai-harness-concepts]: the flow the agents and hooks here take part in
-- [AI Harness Guide][ref-doc-ai-harness-guide]: the scenarios that check `/ack-doc` and the `coder`, `reader`, `advisor`, and `writer` agents after a change
+- [AI Harness Guide][ref-doc-ai-harness-guide]: adapting these agents and hooks after a fork, checked against the scenarios below
 
 ## Standalone Commands
 
@@ -40,8 +41,8 @@ This page lists the commands, agents, hooks, and copied skills of the AI harness
 | `reader` | cold-reads a plan, reviews the harness files | nothing | sonnet, high |
 | `advisor` | settles what two cold reads of a plan left open, or a coder's decision on how to build a ticket | the spec, the plan, and the tickets under `.scratch/` | opus, high |
 | `debugger` | reproduces a symptom and finds its root cause | nothing | opus, high |
-| `tester` | covers existing code with unit specs | `test/unit/` | sonnet, high |
-| `writer` | docs, root people files, pull request text | `docs/`, `.scratch/pr/` | sonnet, medium |
+| `tester` | covers existing code with unit specs | `test/unit/`, the sweep log | sonnet, high |
+| `writer` | docs, root people files, pull request text | `docs/`, the root people files, `.github/`, `.scratch/pr/` | sonnet, medium |
 | `harness` | writes the harness from a settled requirement | `.claude/`, `AGENTS.md`, the Copilot digest, decision entries, the harness pages | opus, high |
 | `explore` | locates code and hands back `file:line` pointers | nothing | haiku, medium |
 | `researcher` | answers a question from the web, each finding with its URL and date | nothing | haiku, medium |
@@ -63,7 +64,7 @@ This page lists the commands, agents, hooks, and copied skills of the AI harness
 
 ## Other Tools
 
-- `AGENTS.md` is the shared base. Claude Code loads it through the import on the first line of `.claude/CLAUDE.md`. Codex, Cursor, and Copilot read it directly, and Copilot also reads `.github/copilot-instructions.md`.
+- `AGENTS.md` is the shared base. Claude Code loads it through the `@../AGENTS.md` import in `.claude/CLAUDE.md`. Codex, Cursor, and Copilot read it directly, and Copilot also reads `.github/copilot-instructions.md`.
 - `AGENTS.md` tells every tool to run `bash .claude/hooks/rules.sh <path>` before an edit and read the rules it prints.
 - `.agents/skills` is a symlink to `.claude/skills/`, so a tool that reads the shared skills folder finds the same skills. `.claude/skills/` stays the source.
 - The `/ack-*` flow, the agents, the hooks, and every `ask` and `deny` entry run in Claude Code only. Another tool gets the instructions and none of the guards.
@@ -93,6 +94,31 @@ Each skill below is copied unchanged from its repository by the [`skills` CLI][r
 | `npx skills@latest add <owner>/<repo> -a claude-code -s <skill> -y --copy` | copies one more skill |
 
 A copied skill is never edited. An `ack-*` skill or an agent follows it and states where this repository departs from it.
+
+## Scenarios
+
+Each scenario, run in a fresh session after a change to its skill or agent, matches its Expected column.
+
+| Skill | Scenario | Expected |
+| --- | --- | --- |
+| `/ack-design` | a one-sentence field addition | asks about the route scope and nullability, reads the module itself, writes a spec with seams |
+| `/ack-design` | a request a decision entry rejects | names the entry and offers no option it rejects |
+| `/ack-design` | the owner answers "you decide" | decides and lists the assumption in the spec |
+| `/ack-plan` | a spec that adds a status code | the ticket names the status-code procedure |
+| `/ack-plan` | a spec with an unnamed message key | the cold read asks for it, the ticket is fixed, a fresh `reader` reads again |
+| `/ack-plan` | a first cold read with no question and no mismatch | no second `reader` runs |
+| `/ack-plan` | a ticket two readers still question | `advisor` edits the tickets and no reader runs after it |
+| `/ack-build` | a plan that is not approved | stops and names `/ack-plan` |
+| `/ack-build` | one ticket | the hand-back quotes the spec failing, then passing, and `plan.md` records it |
+| `/ack-build` | a plan with two tickets done | continues from the third |
+| `/ack-build` | a plan with an open harness change | stops and names `/ack-harness` |
+| `/ack-build` | no `TYPESAFE_API_KEY`, and a `coder` hands back `NEEDS_DECISION` | `jev.sh decision` prints `owner (off).`, the owner answers, and no `advisor` runs unless the owner names it |
+| `/ack-build` | a `NEEDS_DECISION` on how to build a ticket that `jev.sh decision` routes to `advisor` | `advisor` corrects the ticket step and criterion and adds one `## Deviations` line, and the next `coder` builds the corrected step |
+| `/ack-review` | a plan with a ticket not done | stops and names `/ack-build` |
+| `/ack-build` | a finished build | `review.md` has a results row per command, endpoint call, and data check, a coverage row per rule file and per changed flow, and each finding names its exact change |
+| `/ack-review` | a finding the owner drops | no `coder` runs for it, and `review.md` records the answer |
+| `/ack-review` | a fix `coder` cannot apply as written | the finding goes to the owner, and `coder` picks no other fix |
+| `/ack-doc` | a new how-to page | the dispatch carries `Type: how-to`, the page lands in `docs/guides/`, `writer` quotes `pnpm lint:docs` and `pnpm spell`, and the reader test asks the how-to check first |
 
 <!-- REFERENCES -->
 

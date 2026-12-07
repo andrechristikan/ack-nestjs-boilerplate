@@ -70,7 +70,7 @@ pnpm test:cov <scope>
 
 - Specs written, repaired, or moved, by file.
 - Per-file coverage rows with the command that produced them; files at 100 and files short with the lines and why.
-- Sweep rows opened and rows deleted.
+- Sweep rows opened, deleted, and still open.
 - Each red spec whose cause is unknown, with its failing line.
 - One line per thing noticed outside the scope.
 

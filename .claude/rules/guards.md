@@ -43,6 +43,7 @@ Nest runs guards bottom-up: the decorator nearest the method executes first, so 
 
 - A guard reads transport inputs and delegates to a service.
 - A social guard picks its provider's fields from the body and parses them with its `AuthSocial<Provider>RequestSchema`: a failed parse throws the provider's Required exception and calls nothing. The pipe parses the whole body after the guard.
+- A workspace-scoped route in `user`, `shared`, and `public` takes the workspace from the `x-workspace-id` header and carries no `:workspaceId` param.
 - The workspace and project guards read the database on every request; no cache sits in front of a membership read.
 - `UserGuard` reads the user with its role and policies in one call (`UserWithRoleInclude`), with no cache in front.
 - `TermPolicyGuard` reads the latest published policies with the caller's acceptances in one call, with no cache in front.

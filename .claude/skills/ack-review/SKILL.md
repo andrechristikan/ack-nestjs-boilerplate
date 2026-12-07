@@ -25,7 +25,7 @@ Every feature takes this review, once. `reviewer` judges and decides, the owner 
 
 `review.md` absent (a feature built outside `/ack-build`): dispatch `reviewer` with the lines `.claude/skills/ack-build/SKILL.md`, Review, gives.
 
-Read `review.md` against `references/review-file.md`. A rule file `bash .claude/hooks/rules.sh <the changed paths>` prints with no coverage row, a changed endpoint or job with no flow row, or a finding that leaves `coder` a choice goes back in one dispatch naming what is missing.
+Read `review.md` against `references/review-file.md`. A rule file `bash .claude/hooks/rules.sh <the changed paths>` prints with no coverage row, a changed endpoint or job with no flow row, or a finding that leaves `coder` a choice goes back to `reviewer` in one dispatch: the lines `.claude/skills/ack-build/SKILL.md`, Review, gives, with `Missing:` naming each.
 
 A red result still open in `review.md` takes `.claude/skills/ack-build/SKILL.md`, Review, steps 1 and 2, before Settle.
 
@@ -59,6 +59,7 @@ Decisions to honor: <the plan's line>
 
 - `DONE` with the spec quoted failing, then passing: set the row's `Status` to `done`.
 - `BLOCKED`: the pin cannot be executed as written. Take it to the owner with the finding; the session does not redesign the fix.
+- Any status but `DONE` and `BLOCKED`: to the owner with `AskUserQuestion`.
 
 ## 4. Re-review
 

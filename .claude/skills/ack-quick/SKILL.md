@@ -69,6 +69,7 @@ Decisions to honor: <the pin's line>
 
 - A `DONE` hand-back quotes the spec failing, then passing, when the pin names one.
 - `BLOCKED`: put the reason to the owner with `AskUserQuestion`, write the answer into the pin file as the owner gave it, and dispatch one new `coder` on the corrected pin.
+- Any status but `DONE` and `BLOCKED`: to the owner with `AskUserQuestion`.
 - Two dispatches that both fail, for a stated change as for a symptom: dispatch a new `debugger` with what the fixes showed. A cause still unknown after it stops the skill with the hand-back.
 
 ## 4. Review

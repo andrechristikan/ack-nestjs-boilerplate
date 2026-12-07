@@ -20,7 +20,7 @@ New names in this example, not in the checkout: the `country-inactive` feature f
 | `pnpm deadcode` | exit 0, no issue listed |
 | `pnpm spell` | exit 0, no output |
 | `pnpm test country` | exit 0, `Tests  12 passed (12)` |
-| `pnpm test:cov country` | exit 0, each changed file at 100 |
+| `pnpm test:cov country` | exit 1 (global threshold), `Tests  12 passed (12)`, each changed file's row at 100 |
 | boot | `App name` line quoted |
 | `PATCH /admin/country/:id/inactive` | 200 |
 | MongoDB `Country` row | R1 |
@@ -92,7 +92,7 @@ Each dispatch with `Fixed` appends its own section, headed with the findings and
 | `pnpm deadcode` | exit 0, no issue listed |
 | `pnpm spell` | exit 0, no output |
 | `pnpm test country` | exit 0, `Tests  14 passed (14)` |
-| `pnpm test:cov country` | exit 0, each changed file at 100 |
+| `pnpm test:cov country` | exit 1 (global threshold), `Tests  14 passed (14)`, each changed file's row at 100 |
 | boot | `App name` line quoted |
 | `PATCH /admin/country/:id/inactive` | 200 |
 | MongoDB `Country` row | `isActive: false`, as the criterion expects |

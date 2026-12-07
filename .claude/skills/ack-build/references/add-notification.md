@@ -15,11 +15,11 @@ One member of `EnumNotificationKind` (`src/modules/notification/enums/notificati
 ## 3. Context and key
 
 - Add `[EnumNotificationKind.<kind>]` to `INotificationContextMap` in `src/modules/notification/interfaces/notification.interface.ts` (`.claude/rules/notify.md`).
-- Pick the key in `notify` as `.claude/rules/notify.md` gives (`src/configs/notification.config.ts`); a new pattern only for a new subject shape.
+- Pick the key in `notifyEffect` as `.claude/rules/notify.md` gives (`src/configs/notification.config.ts`); a new pattern only for a new subject shape.
 
 ## 4. Producer
 
-1. The use case or service owning the write adds `this.notificationQueue.notify(EnumNotificationKind.<kind>, context)` as `.claude/rules/notify.md` gives: in the write's transaction, or in one holding the add alone with no write; the snapshot and the unregistered invitee included.
+1. The use case or service owning the write adds `this.notificationQueue.notifyEffect(EnumNotificationKind.<kind>, context)` as `.claude/rules/notify.md` gives: in the write's transaction, or in one holding the add alone with no write; the snapshot and the unregistered invitee included.
 2. A caller in another module reaches `NotificationQueue` through `NotificationModule`, imported by its own module file (`.claude/rules/layering.md`, Levels).
 
 ## 5. Email template
@@ -52,7 +52,7 @@ Boot and read it per `add-queue.md`, Verify; module line: `NotificationUseCaseMo
 
 Specs:
 
-- `notify` asserts the queue, the name, the data with every encrypted field, the key, and the priority for the kind.
+- `notifyEffect` asserts the queue, the name, the data with every encrypted field, the key, and the priority for the kind.
 - `NotificationProcessUseCase` asserts the resolve and its record, the reuse on a later attempt, the skip with `snapshot`, the row, and a channel row per allowed channel.
 - A channel use case asserts the template data or push properties it picks from the context by the kind's field lists.
 - A producer asserts the effect added on its `tx`.

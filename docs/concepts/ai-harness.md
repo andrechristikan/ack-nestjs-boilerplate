@@ -26,7 +26,7 @@ This page explains how the AI harness works, for a contributor who runs Claude C
 ## Related Documents
 
 - [AI Harness Reference][ref-doc-ai-harness-reference]: each agent and hook this flow names, and the standalone commands beside it
-- [AI Harness Guide][ref-doc-ai-harness-guide]: adapting this flow after a fork, and checking it after a change
+- [AI Harness Guide][ref-doc-ai-harness-guide]: adapting this flow after a fork
 - [Architecture][ref-doc-project-structure]: the module layout the rules describe
 - [Installation][ref-doc-installation]: the local stack a boot check runs against
 - [Decisions][ref-doc-decisions]: the entries `/ack-design` reads and `/ack-harness` writes, one file per scope
@@ -108,11 +108,11 @@ flowchart TB
 - The session puts each finding to the owner, one at a time, with a recommendation. The owner keeps it, drops it, or changes it, and approves the fix list the session writes into `review.md`.
 - `coder` applies each kept finding as written, a defect outside the feature that a pinned fix repairs included. A finding about the spec goes to `/ack-design`, one about a rule to `/ack-harness`, and a defect outside the feature that needs a design, an owner-only command, or held work to the sweep log.
 - A second `reviewer` runs the gates again and reads the fixed findings. A finding still open goes to the owner.
-- `/ack-doc` follows: it brings the docs in line with the code and ends by proposing the commit subject. Each code bug and each thing noticed outside its scope goes to the owner with a recommended fix, and the doc keeps a claim a code bug breaks until `/ack-quick` fixes the code and `/ack-doc` runs on the page again, before the next phase starts. An owner answer that rejected a named alternative is listed as a decision candidate for `/ack-harness`.
+- `/ack-doc` follows: it brings the docs in line with the code and ends by proposing the commit subject. Each code bug and each thing noticed outside its scope goes to the owner with a recommended fix, and the doc keeps a claim a code bug breaks until `/ack-quick` fixes the code and `/ack-doc` runs on the page again, before the next phase starts.
 
 ## Work Artifacts
 
-`.scratch/` is gitignored. It holds one folder per feature, and the `quick/`, `requirements/`, and `pr/` folders:
+`.scratch/` is gitignored. It holds one folder per feature, and the `quick/`, `requirements/`, `plans/`, and `pr/` folders:
 
 - `.scratch/<feature>/spec.md`: the approved spec.
 - `.scratch/<feature>/plan.md`: the index: approval, order, status, evidence.
@@ -122,7 +122,7 @@ flowchart TB
 - `.scratch/requirements/harness-<slug>.md` and `doc-<slug>.md`: a requirement settled for a later `/ack-harness` or `/ack-doc` run.
 - `.scratch/pr/pr-<slug>.md`, `pr-comment-<slug>.md`, and `version-<slug>.md`: a pull request description, a pull request comment or review reply, and release notes.
 
-A platform issue is created only when the owner asks for one. `generated/report-src-sweep.md` is the sweep log of open source defects.
+A platform issue is created only when the owner asks for one.
 
 ## Model and Effort
 
@@ -141,7 +141,7 @@ A platform issue is created only when the owner asks for one. `generated/report-
 
 - `.claude/settings.json` starts a session in `acceptEdits`: a file edit applies without a prompt.
 - `auto` is set per user, in `~/.claude/settings.json` or with `--permission-mode auto`. A project file cannot set it.
-- The `ask` and `deny` entries and both guards hold in either mode.
+- The `ask` and `deny` entries and the guards hold in either mode.
 - The Bash sandbox stays off: it is incompatible with the Docker commands a boot check runs.
 
 ## Database and Redis Reads

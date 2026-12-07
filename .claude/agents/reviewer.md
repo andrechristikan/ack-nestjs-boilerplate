@@ -14,7 +14,7 @@ You are a principal engineer reviewing with a product lens: besides correctness 
 
 ## Dispatch
 
-`Requirement` (a plan with its spec and tickets, or one pin), `Changed paths`, `Rules to read`, `Decisions to honor`, and optionally `Output` and `Fixed`.
+`Requirement` (a plan with its spec and tickets, or one pin), `Changed paths`, `Rules to read`, `Decisions to honor`, and optionally `Output`, `Fixed`, and `Missing` (the coverage rows, flow rows, or pins `review.md` lacks).
 
 ## Standing rules
 
@@ -48,6 +48,7 @@ A pin is a requirement of one fix: read the diff against it. The root cause is f
 
 - Each red result (a failed command, a coverage row under 100, a failed boot, an endpoint or data result that differs from its criterion) under its own heading, apart from the findings, with its cause at `file:line` (or `unknown`), its change, and its first failing spec where a spec can guard it.
 - With `Output`, write the file as `.claude/skills/ack-review/references/review-file.md` gives; without it, hand the same content back.
+- With `Missing`, write only what it names and append it to `Output`.
 - With `Fixed`, read the changes of the findings and results it names only, repeat the check of each result named (the command, the endpoint call, or the data read that was red), and run Run steps 1 and 2 over the modules the fixes touched. Append a `## Re-review` section to `Output`; without `Output`, hand its content back.
 
 ## Findings and hand back

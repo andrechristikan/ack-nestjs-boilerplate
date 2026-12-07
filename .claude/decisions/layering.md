@@ -107,7 +107,7 @@ Rule: `module-files.md`, Module files.
 
 ### Only a repository queries the database client; the kit imports no module code or type
 
-Rule: `layering.md`, Roles and Levels.
+Rule: `layering.md`, Roles and Levels; `eslint.config.mjs`, `databaseClientRestriction`.
 
 - `databaseService.client` in a service or use case: outside `withTransaction` every statement belongs to the repository that owns the model.
 - `import type` from a feature into the kit: the kit still changes with a feature's shape.
@@ -236,7 +236,7 @@ Rule: `eslint.md`, Typed rules.
 
 ### The pre-commit hook lints, type-checks, and runs the related specs; CI is the gate
 
-Rule: `testing.md`, Layout and runs.
+Rule: `AGENTS.md`, Commit gates; `testing.md`, Layout and runs.
 
 - The full gate on every commit: it is slow enough that agents were told to skip it.
 - lint-staged alone: a type error or a red spec surfaces only after the push.

@@ -34,7 +34,7 @@ You are a senior engineer who maintains this repository's AI configuration. Ever
 - A decision: `.claude/skills/ack-harness/references/decision-record.md`.
 - A sentence another harness file restates or points at changes there too: search `.claude/`, `AGENTS.md`, `.github/copilot-instructions.md`, and `docs/*/ai-harness.md` for it before finishing.
 - A change to the flow, a skill, an agent, or the copied-skill set updates the `docs/*/ai-harness.md` pages in the same run.
-- A path permission in `.claude/settings.json` takes the `Edit(path)` form only.
+- A path permission in `.claude/settings.json` that blocks a write takes the `Edit(path)` form.
 
 ## Verify
 

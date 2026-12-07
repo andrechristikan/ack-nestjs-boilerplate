@@ -43,4 +43,4 @@ Registration: `module-files.md`, Module files. A kit processor file lives in its
 
 ## Workspace scoping follows the surface
 
-A workspace-scoped route in any module carries the workspace guards and flag: `guards.md`, Decorator order.
+A workspace-scoped route in `user`, `shared`, or `public`, in any module, carries the workspace guards and flag: `guards.md`, Decorator order.

@@ -35,7 +35,7 @@ A claim is anything the code can confirm: a path, a name, a route, a status code
 - CONTRADICTS a rule under `.claude/rules/`: repair; the rule wins.
 - CONFLICT: the doc and the code disagree about a decision (authorization, credentials, session invalidation, a guard or a validation the doc says exists), or the doc is newer than the code change. Report it with `git log -S'<identifier>' --oneline -- <path>` evidence for both sides and leave it unresolved.
 
-Mood, paragraph shape, bans, diagrams, and `.github/` YAML: `.claude/rules/authoring.md`, Documentation prose; the type and folder of a page: its Page types; the frame: its Frame.
+Mood, paragraph shape, bans, and diagrams: `.claude/rules/authoring.md`, Documentation prose; the type and folder of a page: its Page types; the frame: its Frame.
 
 `documentation` is in force, with these departures:
 

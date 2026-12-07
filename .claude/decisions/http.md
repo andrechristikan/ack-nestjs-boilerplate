@@ -45,41 +45,6 @@ Rule: `filter.md`.
 - Requiring `LOGGER_ACCESS_LOG_ENABLED` in production: the access log records every request, the refused ones lost among them.
 - Logging every 4xx: a mistyped route and every business error drown the refusals.
 
-### A regex holds characters, a whole-value length is `.min()`, `.max()`, or `.length()`
-
-Rule: `code-style.md`, Literal strings.
-
-- A length quantifier inside the regex (`{32,128}`): a too-short or too-long value answers a format error instead of a length error, the OpenAPI document loses `minLength` and `maxLength`, and a reader no longer finds every length bound in one shape outside the regex, schema and plain code alike.
-
-### A syntax character, a protocol, and a port stay literal at any number of sites
-
-Rule: `code-style.md`, Literal strings.
-
-- A constant per delimiter, protocol, or port written twice (`DatabaseUrlQueryStart = '?'`, `RequestHttpsProtocol = 'https:'`): the name says nothing the value does not, and a per-file count makes one character a constant in one file and a literal in the next.
-
-### Two constants or more of one kind are one enum
-
-Rule: `code-style.md`, Literal strings.
-
-- Sibling constants (`RequestJsonMediaType`, `RequestOctetStreamMediaType`): nothing ties the family together, and a signature cannot take one of them by type.
-- A media type kept literal as a standard's value: `application/json` is read across modules, and a typo compiles.
-
-### Route decorator values, config values, and field paths stay literal
-
-Rule: `code-style.md`, Literal strings.
-
-- A constant per route path, param name, and version: each belongs to its own route and is read in one place, and Nest matches a param name to its path token inside the decorator.
-- A constant for a `src/configs/` value: the config key already names it, and a constant would split one setting across two files.
-- A constant per analytic pipeline field path or zod issue `path` field name: the model or the schema is the field's source, and a constant would mirror it.
-
-### A non-contract literal read at one site, or typed by a library, stays literal
-
-Rule: `code-style.md`, Literal strings.
-
-- A constant for every literal the code compares, switches on, matches, or sends out: at one site the name says nothing the value and its line do not (`'443'`, `'https:'`), and the constants file fills with one-use names.
-- A constant for a value a library's type checks (`'fulfilled'`, `'ready'`): the compiler refuses a misspelling, so the name protects nothing.
-- A lint refusal of a compared, switched-on, or matched literal: lint counts no sites and reads no library type, so it forces the one-use constants above.
-
 ### A DTO is a zod schema and its inferred type
 
 Rule: `dto.md`.

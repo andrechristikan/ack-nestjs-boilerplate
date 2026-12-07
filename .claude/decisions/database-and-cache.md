@@ -105,6 +105,12 @@ Rule: `discipline.md`, Hard rules; `transaction.md`, Transactions; `database.md`
 - A transaction for every write: ceremony on a one-table write with no outbox row, which needs no atomicity with anything.
 - An `afterCommit` callback alone for a Redis or BullMQ update: nothing recovers it when the process dies after the commit, where the sweep recovers an outbox row.
 
+### A seed opens its transaction whatever it writes
+
+Rule: `seeding.md`, Anatomy; `discipline.md`, Hard rules; `transaction.md`, Transactions.
+
+- A seed held to the one-table limit of a feature flow: a seed is an owner-run command filling reference rows across several tables, outside every request and job, so a transaction around a one-model write costs nothing.
+
 ### A cap is counted once, before the transaction
 
 Rule: `transaction.md`, Queries.

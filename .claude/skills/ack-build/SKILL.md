@@ -42,10 +42,10 @@ Decisions to honor: <the plan's line>
 
 `Position` counts the tickets `done` plus this one, over every ticket of the plan; a second dispatch on a ticket repeats its `Position`. Each time a ticket becomes `done`, tell the owner `<n>/<total>`.
 
-2. A `DONE <n>/<total>` hand-back that quotes each spec failing, then passing: record each deviation it names (step 3), tick the ticket's criteria, set its `**Status:**` to `done`, and fill the plan row's `Status` and `Evidence` with the command and its decisive line.
+2. A `DONE <n>/<total>` hand-back that quotes each spec failing, then passing: record each deviation it names (step 3), tick the ticket's criteria, set its `**Status:**` to `done`, and set the plan row's `Status` to `done` and its `Evidence` to the command and its decisive line.
 3. `NEEDS_CONTEXT`, `NEEDS_DECISION`, `BLOCKED`, `DONE_WITH_CONCERNS`, or a line that is not green: route each open item, the first match only.
     - The spec, its `## Owner decisions`, or an entry `Decisions to honor` names answers it: answer it.
-    - Otherwise write the item as the coder gave it to `.scratch/<feature>/decision.txt` with the Write tool and run `bash .claude/hooks/jev.sh decision <the ticket path> < .scratch/<feature>/decision.txt`. A block that says `advisor`: dispatch `advisor` (below), and ask the owner each item it hands back `NEEDS_OWNER`. Any other block: ask the owner with `AskUserQuestion`; the owner may name `advisor`. An owner answer joins the spec's `## Owner decisions`.
+    - Otherwise write the item as the coder gave it to `.scratch/<feature>/decision.txt` with the Write tool and run `bash .claude/hooks/jev.sh decision <the ticket path> < .scratch/<feature>/decision.txt`. A block that says `advisor`: dispatch `advisor` (below), and ask the owner each item it leaves for the owner (its status `NEEDS_OWNER` is the whole hand-back's). Any other block: ask the owner with `AskUserQuestion`; the owner may name `advisor`. An owner answer joins the spec's `## Owner decisions`.
 
     Then, before the next dispatch on the ticket and before it is set `done`, record each decision answered and each deviation a hand-back names, a rule-wins one included:
     - Correct the ticket step and the acceptance criterion it changes. The next coder builds them, and step 2 ticks them.
@@ -64,8 +64,8 @@ Tickets: <the ticket path>
 Open: <the coder's question, options, and recommendation>
 ```
 
-4. One check still failing after two coder dispatches: dispatch `debugger` with the symptom, then one `coder` with its pin. Stop with the evidence when the cause stays unknown.
-5. Every owner command a coder hand-back names (`pnpm db:migrate` for a schema delta, `pnpm migration:fresh` for a seed change) joins the plan's `## Owner commands`.
+4. One check still failing after two coder dispatches: dispatch `debugger` in the shape `.claude/skills/ack-quick/SKILL.md`, Diagnose, gives, the failing check as its symptom, then one `coder` with its pin. A `NEEDS_DECISION` goes to the owner with `AskUserQuestion`. Stop with the evidence when the cause stays unknown.
+5. Every owner command a coder hand-back names (`pnpm db:migrate` for a schema delta; for a seed change, the command that runs it: `pnpm migration:fresh`, or `pnpm migration <name> --type seed` for a seed outside `migration:seed`) joins the plan's `## Owner commands`.
 
 Stop before the last ticket only when:
 
@@ -86,7 +86,7 @@ Decisions to honor: <the plan's line>
 Output: .scratch/<feature>/review.md
 ```
 
-1. Each red result goes to one `coder` dispatch as a pin, then to one `reviewer` dispatch with the same lines and `Fixed: <the red results>`. A red result whose **Cause** reads `unknown` takes step 1's `debugger` route instead of the `coder` dispatch.
+1. Each red result goes to one `coder` dispatch as a pin, then to one `reviewer` dispatch with the same lines and `Fixed: <the red results>`. A red result whose **Cause** reads `unknown` takes Build step 4's `debugger` route instead of the `coder` dispatch. Any `coder` status but `DONE` and `BLOCKED` goes to the owner with `AskUserQuestion`.
 
 ```
 Agent: coder
@@ -95,7 +95,7 @@ First failing spec: <the result's line, or none>
 Decisions to honor: <the plan's line>
 ```
 
-2. A check still red after two `coder` dispatches takes step 1's `debugger` route.
+2. A check still red after two `coder` dispatches takes Build step 4's `debugger` route.
 3. The findings stay in `review.md` for `/ack-review`.
 
 ## Hand back

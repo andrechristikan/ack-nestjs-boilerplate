@@ -33,7 +33,7 @@ The class shape, status codes, and `messagePath`: `exception-class.md`. The filt
 - A guard, a `*Protected` decorator, and a param decorator throw what `guards.md` states.
 - A controller catches no `AppBaseException` (the filter chain maps it). What a use case originates: `use-case.md`, Shape.
 - `isFatal` (default `false`) decides only the Sentry report; when it reports and how retries run: `queue.md`, Processors.
-- The two pagination utils throw only their own `pagination` exceptions.
+- `PaginationQueryUtil` and `PaginationFilterUtil` throw only their own `pagination` exceptions.
 - Framework `HttpException`s (route 404, throttler 429) are the framework's to throw and `AppHttpFilter`'s to handle; multipart limits are the one surface the kit maps onto typed `file` exceptions first.
 
 ## Messages

@@ -56,7 +56,7 @@ Before any `gh` command, read the document once against the diff at `Compare`. A
 
 ## 5. GitHub, in the session
 
-- `create`, `comment`, and an edit to an existing PR: show the owner the exact command; it runs on their word (`references/gh.md`).
+- `create`, `comment`, and an edit to an existing PR: print the document, then run the command; its permission prompt is the owner's go-ahead (`references/gh.md`).
 - `description` on a branch with an open PR ends with `gh pr edit` (`references/gh.md`, Update an existing description). With none, it ends at the document.
 - Merge is not part of any mode: `gh pr merge` stays under `ask` and is not proposed here.
 
@@ -64,7 +64,7 @@ Before any `gh` command, read the document once against the diff at `Compare`. A
 
 - The session writes no file; `writer` writes the document under `.scratch/pr/`.
 - No merge, no `gh` write without the owner's word, no review verdict on the owner's behalf.
-- Git runs the fetch and the local `ack-pr/*` refs of step 2 and the push of step 5, nothing else.
+- Git runs the fetch and the local `ack-pr/*` refs of step 2 and the push `references/gh.md` gives, nothing else.
 
 ## Hand back
 

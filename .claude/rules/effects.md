@@ -31,7 +31,7 @@ A side effect is one of a closed list: a notification, an activity entry, a cach
 
 ## Payloads
 
-Whoever builds a payload (an `<action>Effect` method, `NotificationQueue.notify`) encrypts a sensitive field (password, link, one-time code, recipient email, recipient mobile number, device tokens, a provider token as its stored `UserSocial.encryptedToken` under the user id; a contact value an import row or a message carries as data included) with `HelperEncryptionService` (`security.md`, Cryptography), its context the id it belongs to: the recipient's user id, the invite reference for an invitee with no account, or the importing admin's id for an import row's contact value. Name it `encrypted<Field>`: `Outbox.data` is readable in the database.
+Whoever builds a payload (an `<action>Effect` method, `NotificationQueue.notifyEffect` included) encrypts a sensitive field (password, link, one-time code, recipient email, recipient mobile number, device tokens, a provider token as its stored `UserSocial.encryptedToken` under the user id; a contact value an import row or a message carries as data included) with `HelperEncryptionService` (`security.md`, Cryptography), its context the id it belongs to: the recipient's user id, the invite reference for an invitee with no account, or the importing admin's id for an import row's contact value. Name it `encrypted<Field>`: `Outbox.data` is readable in the database.
 
 - A field in a kind's `secrets` stays sealed in `Notification.metadata`, is opened at read, and is censored before a response carries it (`security.md`, Contact values).
 - BullMQ ignores a fixed-`jobId` enqueue while a job holding that id exists, until retention ages it out; a `jobId` never guards a race (`discipline.md`, Normal use).
@@ -40,5 +40,5 @@ Whoever builds a payload (an `<action>Effect` method, `NotificationQueue.notify`
 
 ## Cache invalidation
 
-- Every read-through cache is cache-aside: a write that changes or deletes a cached row never sets its keys. Its use case opens `DatabaseService.withTransaction` over the `*InTx` write, which adds `CacheQueue.invalidateEffect(keys)`, the `invalidate` job on the kit `cache` queue (priority high, no business key); the next read after the job misses and `readThrough` sets the key (`ApiKeyService`). A create adds none.
+- Every read-through cache is cache-aside: a write that changes or deletes a cached row never sets its keys. Its use case opens `DatabaseService.withTransaction` over the `*InTx` write, which adds `CacheQueue.invalidateEffect(keys)`, the `invalidate` job on the kit `cache` queue (priority high, no business key); the next read after the job misses and `readThrough` sets the key (`ApiKeyService`). The session login entry is purged by `SessionQueue.purgeLoginsEffect` instead (`session.md`). A create adds none.
 - `CacheService.invalidate` is called by `CacheProcessor` and `SessionService.isLoginActive` and `deleteLogins` only.

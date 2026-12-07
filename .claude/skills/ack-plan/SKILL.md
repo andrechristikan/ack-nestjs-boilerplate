@@ -18,7 +18,7 @@ The session writes the tickets and the plan index. One agent reads: `reader`, co
 ## Start
 
 - No spec at the path: stop and name `/ack-design`.
-- A `plan.md` beside the spec whose first line is `**Approved:** yes`: say so and name `/ack-build`.
+- A `plan.md` beside the spec whose first line is `**Approved:** yes`: say so and name the command Next gives.
 
 ## 1. Tickets
 
@@ -39,7 +39,7 @@ Write `.scratch/<feature>/plan.md`. It is an index a person reads to see the ord
 - `**Approved:** no` as the first line.
 - `**Spec:**` the spec path.
 - `**Decisions to honor:**` the decision entries the spec names.
-- One table, a row per ticket: `#`, `Ticket`, `Blocked by`, `Seam`, `Status`, `Evidence`. `Status` starts as `ready`.
+- One table, a row per ticket: `#`, `Ticket`, `Blocked by`, `Seam`, `Status`, `Evidence`. `Status` starts as `ready-for-agent`, the ticket's value.
 - `## Harness changes`: the spec's lines and any step 1 added, each `- [ ] <rule change or decision entry>`, or `none`.
 - `## Cold read`: each round, and what it changed.
 - `## Owner commands`: empty until the build fills it.

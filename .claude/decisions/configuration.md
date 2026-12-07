@@ -15,13 +15,6 @@ Rule: `config.md`, Names.
 - The bare segment as the field (`windowInMs` for `analytic.fraud.credentialStuffing.windowInMs`): a class reading several signals holds several fields of one name, and none says which signal it bounds.
 - An earlier segment prefixed to the field over sibling objects of one group repeating key names (`credentialStuffingWindowInMs` over `analytic.fraud.credentialStuffing.windowInMs`): the key and the field holding it are two spellings, and a search for one misses the other.
 
-### A value read at decoration or schema-definition time is a constant
-
-Rule: `config.md`, Layers.
-
-- Moving a bound the schema reads into config, with the exact check in a service: the schema loses its bound and the OpenAPI document its number.
-- A config function imported at module scope: config would be read outside `ConfigService` in every schema and decorator file.
-
 ### A feature's numeric policy lives in flag metadata, bounded by zod
 
 Rule: `feature-flag.md`, Metadata.
@@ -86,11 +79,11 @@ Rule: `logging.md`, the Sentry user bullet.
 - The user in the filters' `captureContext`: only error events would carry it, and the request's spans and logs would not.
 - `userInfo` on: it adds the client IP.
 
-### Firebase and Google sign-in boot without their provider, and no integration is probed at boot
+### Firebase and social sign-in (GitHub, Google) boot without their provider, and no integration is probed at boot
 
 Rule: `config.md`, Files; `login.md`.
 
-- Failing the boot when Firebase or Google is unset: a project built from the boilerplate could not start without accounts it may never use.
+- Failing the boot when Firebase or a social sign-in provider (GitHub, Google) is unset: a project built from the boilerplate could not start without accounts it may never use.
 - A reachability probe at boot: a third party's outage would stop every deploy and restart.
 
 ### S3 and SES are required, their keys following AWS's own required set plus both bucket ARNs
@@ -167,3 +160,47 @@ Rule: `config.md`, Files.
 Rule: `config.md`.
 
 - Refusing `LOGGER_LEVEL=debug` and `LOGGER_PRETTY_ENABLED` as well: the level and the format are operating choices, and neither writes query content.
+
+## Constants and literals
+
+### A value read at decoration or schema-definition time is a constant
+
+Rule: `config.md`, Layers.
+
+- Moving a bound the schema reads into config, with the exact check in a service: the schema loses its bound and the OpenAPI document its number.
+- A config function imported at module scope: config would be read outside `ConfigService` in every schema and decorator file.
+
+### A regex holds characters, a whole-value length is `.min()`, `.max()`, or `.length()`
+
+Rule: `code-style.md`, Literal strings.
+
+- A length quantifier inside the regex (`{32,128}`): a too-short or too-long value answers a format error instead of a length error, the OpenAPI document loses `minLength` and `maxLength`, and a reader no longer finds every length bound in one shape outside the regex, schema and plain code alike.
+
+### A syntax character, a protocol, and a port stay literal at any number of sites
+
+Rule: `code-style.md`, Literal strings.
+
+- A constant per delimiter, protocol, or port written twice (`DatabaseUrlQueryStart = '?'`, `RequestHttpsProtocol = 'https:'`): the name says nothing the value does not, and a per-file count makes one character a constant in one file and a literal in the next.
+
+### Two constants or more of one kind are one enum
+
+Rule: `code-style.md`, Literal strings.
+
+- Sibling constants (`RequestJsonMediaType`, `RequestOctetStreamMediaType`): nothing ties the family together, and a signature cannot take one of them by type.
+- A media type kept literal as a standard's value: `application/json` is read across modules, and a typo compiles.
+
+### Route decorator values, config values, and field paths stay literal
+
+Rule: `code-style.md`, Literal strings.
+
+- A constant per route path, param name, and version: each belongs to its own route and is read in one place, and Nest matches a param name to its path token inside the decorator.
+- A constant for a `src/configs/` value: the config key already names it, and a constant would split one setting across two files.
+- A constant per analytic pipeline field path or zod issue `path` field name: the model or the schema is the field's source, and a constant would mirror it.
+
+### A non-contract literal read at one site, or typed by a library, stays literal
+
+Rule: `code-style.md`, Literal strings.
+
+- A constant for every literal the code compares, switches on, matches, or sends out: at one site the name says nothing the value and its line do not (`'443'`, `'https:'`), and the constants file fills with one-use names.
+- A constant for a value a library's type checks (`'fulfilled'`, `'ready'`): the compiler refuses a misspelling, so the name protects nothing.
+- A lint refusal of a compared, switched-on, or matched literal: lint counts no sites and reads no library type, so it forces the one-use constants above.
