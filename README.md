@@ -41,7 +41,7 @@ A good fit when you are building:
 ## Important
 
 - MongoDB runs as a replica set because Prisma transactions need one: [Dependencies][ref-doc-dependencies].
-- Object storage and AWS SES are required: a random value in each SES and S3 credential key boots the application, provided each `EMAIL_*_ADDRESS` is an email address. A template seed, an email, the `termPolicy` seed, an upload, and an export then fail until your own AWS dev account's keys are set and both buckets exist. Firebase, GitHub and Google sign-in, and Sentry are optional, and a blank `.env` line leaves one unset: [Integration triggers][ref-doc-integration-triggers].
+- Object storage and AWS SES are required: a random value in each SES and S3 credential key and each bucket key, with any URL in `STORAGE_PUBLIC_BASE_URL`, boots the application, provided each `EMAIL_*_ADDRESS` is an email address. A template seed, an email, the `termPolicy` seed, an upload, and an export then fail until your own AWS dev account's keys are set and both buckets exist. Firebase, GitHub and Google sign-in, and Sentry are optional, and a blank `.env` line leaves one unset: [Integration triggers][ref-doc-integration-triggers].
 - A route carries only the protection decorators it needs, in a fixed order: [Authorization][ref-doc-authorization].
 - Swagger and the settings of a deployed environment: [Production][ref-doc-production].
 
