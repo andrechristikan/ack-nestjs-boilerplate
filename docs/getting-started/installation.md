@@ -73,7 +73,7 @@ pnpm generate:secret --direct-insert
 
 - `.env.example` already points at the local Compose ports: MongoDB on `27017`, the cache Redis on `6380`, the queue Redis on `6379`, and the JWKS server on `3011`. `DATABASE_URL` carries `directConnection=true`, which keeps the driver on `localhost` and off the member host MongoDB advertises.
 - Object storage uses two S3-compatible buckets, public and private. Set `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` before boot; regions and sender addresses already have examples. Fill the `STORAGE_S3_*` keys and `STORAGE_PUBLIC_BASE_URL`, the base URL of the public bucket or its CDN. All eight `STORAGE_*` keys are required except `STORAGE_S3_ENDPOINT`, and an empty one stops the boot.
-- A random value in each credential key is enough to boot the API. The term-policy seed in step 5, a template seed, an upload, an export, and an email then fail until the keys of your own AWS dev account replace the random values and the buckets named in `.env` exist in that account.
+- A random value in each credential and bucket key, with any URL in `STORAGE_PUBLIC_BASE_URL`, is enough to boot the API. The term-policy seed in step 5, a template seed, an upload, an export, and an email then fail until the keys of your own AWS dev account replace the random values and the buckets named in `.env` exist in that account.
 - Both Compose files mount `keys/access-jwks.json`, `keys/refresh-jwks.json`, and `keys/mongo-keyfile`, and a missing file stops the start.
 - Every run replaces the keys. New JWT keys invalidate every issued token, and new encryption secrets leave existing ciphertext undecryptable, so back up `keys/` and `.env` before you run it again.
 
