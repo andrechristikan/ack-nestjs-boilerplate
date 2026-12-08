@@ -134,6 +134,16 @@ Rule: `seeding.md`, Anatomy.
 Rule: `docker.md`, Local.
 
 - The production hardening on the local compose file too: the local stack stays minimal so that it runs smoothly for any task.
+- Loopback binds for the local dependencies: the local stack serves one developer machine and stays minimal; its network exposure is the developer's.
+
+### `apis` reaches the dependencies by service name, and the replica set advertises `mongo:27017`
+
+Rule: `docker.md`, Local; `docker-image.md`, Mongo.
+
+- `host.docker.internal` as the member host: `apis` and `mongo` need `extra_hosts`, and an app on a Linux host needs an `/etc/hosts` entry to resolve it.
+- An `/etc/hosts` entry for `mongo` on the host: a manual step on every developer machine.
+- `environment:` overrides on `apis`: a URL would sit in both `.env` and the compose file.
+- `directConnection=true` in every `DATABASE_URL`: it pins one node, with no failover on a multi-node replica set.
 
 ### The application runs as several interchangeable instances
 
