@@ -127,6 +127,14 @@ A config value ending in `Pattern` is a template with `{token}` placeholders: ca
 - Two or more placeholders: `HelperStringService.fillPattern(pattern, values)`. It scans the pattern once, so a substituted value is never read as a token again.
 - A token with no supplied value throws `HelperPatternTokenMissingException` (52202, HTTP 500) naming the token.
 
+This method from `src/modules/feature-flag/caches/feature-flag.cache.ts` fills the one `{key}` placeholder of `featureFlag.leaseKeyPattern` with the function form:
+
+```typescript
+private buildFeatureFlagLeaseKey(key: string): string {
+    return this.leaseKeyPattern.replace('{key}', () => key);
+}
+```
+
 ## Optional integrations
 
 - AWS S3 and AWS SES are required: their keys must be set for the application to boot. Firebase, GitHub sign-in, Google sign-in, and Sentry are optional, and a blank or absent line leaves one unset.

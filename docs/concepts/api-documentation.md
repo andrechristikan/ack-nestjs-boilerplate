@@ -61,6 +61,18 @@ OpenAPI rides on the decorators a route already needs, so a route has no separat
 
 An entry holds the `httpStatus`, the application `statusCode`, the message path, and an optional `schema` for `data` and an optional `baseSchema` for the envelope (`src/common/doc/interfaces/doc.interface.ts`). Every set of entries is a data constant named `<Decorator>DocErrors`, in the `constants/` folder of its owner.
 
+This is the entry shape (`src/common/doc/interfaces/doc.interface.ts`):
+
+```typescript
+export interface IDocResponseEntry<T = unknown> {
+    httpStatus: HttpStatus;
+    statusCode: number;
+    messagePath: string;
+    schema?: z.ZodType<T>;
+    baseSchema?: z.ZodObject;
+}
+```
+
 ## Who documents what
 
 Each part of a route has one source.
@@ -97,7 +109,16 @@ One error has one source, decided by where its exception lives and what raises i
 
 A DTO is a zod schema plus the type inferred from it, and [zod-openapi][ref-zod-openapi] produces the OpenAPI schema from the schema itself. There is no annotation layer.
 
-- `src/swagger.ts` passes `standardSchemaConverter` to `SwaggerModule.createDocument`, which converts every schema bound on `@Body`, `@Query`, and `@Param`.
+- `src/swagger.ts` passes `standardSchemaConverter` to `SwaggerModule.createDocument`, which converts every schema bound on `@Body`, `@Query`, and `@Param`:
+
+    ```typescript
+    const document = SwaggerModule.createDocument(app, documentBuild, {
+        deepScanRoutes: true,
+        standardSchemaConverter: (schema, { schemaType }) =>
+            createSchema(schema as z.core.$ZodType, { io: schemaType }),
+    });
+    ```
+
 - The success response takes another path. `@Response` and `@ResponsePagination` pass the route's data schema to `DocErrors` as the `schema` of a success entry (the HTTP status of the route, with its message path). `DocErrors` extends the envelope schema with that `data` and calls `createSchema` for it, as it does for the envelope of every error entry. `@ResponseFile` publishes a binary response of the file's media type.
 - `.meta({ description, example })` on a field sets its description and example. A derived schema keeps the `.meta()` of every field it keeps, so only a new field carries its own.
 - The constraints become OpenAPI keywords: `.min()` and `.max()` give length or range limits, `.regex()` gives `pattern`, `z.enum()` gives `enum`, `.optional()` keeps the field out of `required`, and `.nullable()` sets the nullable type.
@@ -106,6 +127,7 @@ A DTO is a zod schema plus the type inferred from it, and [zod-openapi][ref-zod-
 
 `src/swagger.ts` builds the document once at boot, after `configure(app)` and before the app listens, and serves it three ways.
 
+- The document title is `doc.name`, its OpenAPI version is `doc.version` (`3.1.0`), and its info version is `app.version`.
 - The Swagger UI answers at the `doc.prefix` path, `/docs`.
 - The JSON answers at the path `doc.jsonUrlPattern` gives with the prefix filled in, `/docs/json`.
 - `generated/swagger.json` is written at each boot. A write failure logs a warning and the boot continues.

@@ -53,9 +53,31 @@ flowchart TB
 
 - `DatabaseClientFactory` extends `PrismaClient`. Its constructor passes `datasourceUrl` from `DatabaseUtil.buildClientUrl(database.url)`, which appends `serverSelectionTimeoutMS` and `connectTimeoutMS` from `database.serverSelectionTimeoutInMs` and `database.connectTimeoutInMs`.
 - `DatabaseClientFactory.create()` returns the extended client, typed `IDatabaseClient`: the one client the application uses. It chains two extensions on the base client, the audit extension first and the unavailable extension second. The module provides the result once, under the `DatabaseClient` token.
+
 - `DatabaseService` holds that client as `client` and exposes `withTransaction`, `beforeCommit`, and `afterCommit`. It does not extend `PrismaClient` and exposes no model delegate.
 - At boot `onModuleInit` registers the query log handlers, then runs `$connect()` and `$runCommandRaw({ ping: 1 })`. A `DatabaseUnavailableException` from either passes through, and any other failure throws `AppUnknownException`, so the application does not boot while MongoDB is unreachable. A failed `$disconnect` at shutdown is logged and the shutdown continues.
 - A query that takes `database.slowQueryThresholdInMs` or longer logs one `warn` with its model, action, and duration, and never the query text or parameters. A faster query logs at `verbose` only while `database.debugEnabled` is on, and the Prisma `error`, `warn`, and `info` events log only then too. The handlers attach to `DatabaseClientFactory`, the base client, because the extended client has no `$on`.
+
+`DatabaseUtil` (`src/common/database/utils/database.util.ts`) holds the kit's pure helpers:
+
+- `createId()` returns a new ObjectId as a 24-character hex string. A use case draws an id before it writes, so the id is known to every step of the flow.
+- `checkIdIsValid(id)` answers whether a string is a valid ObjectId. A repository checks a string id with it before a query that would otherwise fail on a malformed one. `DatabaseMongoIdSchema` is the zod schema of the same shape for a request.
+- `toPlainObject(data)` and `toPlainArray(data)` return a structured clone, the plain value a `Json` field or a composite type takes.
+- `isUniqueCollision(error, field)` and `isUnavailableError(error)` classify a Prisma error ([Generated unique values](#generated-unique-values) and the unavailable extension below).
+- `censorUrl(url)` masks a connection string for the boot log: the password and the query are dropped and the username keeps its first letter.
+
+`DatabaseClientFactory.create()` (`src/common/database/factories/database.client.factory.ts`) builds both extensions through `DatabaseExtensionFactory` and chains them:
+
+```typescript
+create(): IDatabaseClient {
+    const audit = this.databaseExtensionFactory.build();
+    const unavailable = this.databaseExtensionFactory.buildUnavailable();
+
+    const audited = this.$extends(audit);
+
+    return audited.$extends(unavailable);
+}
+```
 
 The unavailable extension wraps every operation, on `client` and on a `tx` alike.
 
@@ -66,6 +88,34 @@ The unavailable extension wraps every operation, on `client` and on a `tx` alike
 ## Transactions
 
 Inside a feature module only a use case opens a transaction, so every write of a flow commits together. It opens one through `DatabaseService.withTransaction(fn, options?)`, Prisma's interactive `$transaction` on the extended client. A seed opens its own the same way ([Seed Guide][ref-doc-guide-seed]). A service or a repository that takes part in it exposes an `*InTx` method with a `tx: IDatabaseTransactionClient` parameter and runs every statement on that `tx`. A statement on `databaseService.client` inside the callback escapes the transaction.
+
+`ProjectLeaveUseCase.execute` (`src/modules/project/use-cases/project.leave.use-case.ts`) asserts membership before the transaction opens, then opens it and calls one service `*InTx` method on its `tx`:
+
+```typescript
+async execute(
+    requestContext: IRequestContext,
+    apiKeyContext: IApiKeyContext,
+    authContext: IAuthJwtAccessContext,
+    projectContext: IProjectContext
+): Promise<IResponseReturn<void>> {
+    const member = this.projectMemberService.assertMember(
+        projectContext.projectMember
+    );
+
+    await this.databaseService.withTransaction(async tx =>
+        this.projectMemberService.leaveProjectInTx(
+            tx,
+            requestContext,
+            apiKeyContext,
+            authContext,
+            projectContext.project,
+            member
+        )
+    );
+
+    return {};
+}
+```
 
 - An action opens a transaction only when its writes span more than one table or include an outbox row. An action that writes one table and no outbox row goes from the service to the repository on the client with no transaction.
 - Validation runs before the transaction opens, so the transaction holds the writes and their guards.
@@ -100,6 +150,41 @@ The extension adds `softDelete` and `restore` to every model at runtime. Their t
 - A soft delete with a guard is a live-row `update()` or `updateMany` that carries `deletedAt` and `deletedBy` in `data`.
 - A hard `delete` or `deleteMany` writes no audit field.
 - The repository, not the extension, rewrites the slug when it soft-deletes a `Workspace` or a `Project`: the slug becomes `deleted-<id>` (`workspace.deletedSlugPattern`, `project.deletedSlugPattern`), one statement per row. The slug is unique on `Workspace` and unique per workspace on `Project`, so the original slug is free for a new row.
+- A `User` self-delete passes the rewrite as `data`: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, photo, and last-login fields are cleared. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is the one caller of `softDelete` on a user:
+
+    ```typescript
+    async deleteSelfInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        { email, username }: IUserDeletedIdentity,
+        deletedAt: Date
+    ): Promise<void> {
+        await tx.user.softDelete({
+            where: { id: userId, deletedAt: null },
+            data: {
+                email,
+                username,
+                deletedAt,
+                deletedBy: userId,
+                updatedBy: userId,
+                status: EnumUserStatus.inactive,
+                password: null,
+                passwordCreated: null,
+                passwordExpired: null,
+                passwordAttempt: 0,
+                passwordLockedUntil: null,
+                name: null,
+                gender: null,
+                photo: null,
+                lastIpAddress: null,
+                lastLoginAt: null,
+                lastLoginFrom: null,
+                lastLoginWith: null,
+            },
+        });
+    }
+    ```
+
 - A soft delete of a `UserMobileNumber` rewrites its `number` to `user.deletedMobileNumberPattern` (`deleted-{id}`) the same way, so the unique `[userId, countryId, phoneCode, number]` frees the old number for a new row.
 - A soft-deleted `ApiKey` keeps its `key` and `hash`, which stay unique.
 - Every relation declares `onUpdate: Restrict` and an `onDelete`, and Prisma emulates both in the client on MongoDB. The action of each relation is in [Database Reference][ref-doc-reference-database-relations].
@@ -109,10 +194,30 @@ The extension adds `softDelete` and `restore` to every model at runtime. Their t
 
 A slug, or a short reference, that sits behind a unique index can collide with a row that holds it. The application retries such a value up to a `*MaxAttempts` config key (`workspace.slugMaxAttempts`, `project.slugMaxAttempts`, `workspace.invite.referenceMaxAttempts`), and the retries end with an exception, never an unbounded loop. A long random value such as a token or an API key is not retried.
 
-1. The use case draws its candidates before the loop. A slug uses `HelperStringService.generateSlugCandidates(prefix, maxLength, count)`.
+1. The use case draws its candidates before the loop. A slug comes from `HelperStringService.generateSlugCandidates(prefix, maxLength, count)`, which the module's service wraps (`WorkspaceService.drawSlugCandidates`).
 2. It writes with one candidate per attempt, each attempt in its own transaction where the write has one.
 3. A unique collision on the generated field reaches the use case as the repository's typed exception, for example `WorkspaceSlugAlreadyExistsException`. The loop continues with the next candidate.
 4. When the candidates run out, the use case throws `AppUnknownException` carrying the last collision.
+
+`WorkspaceCreateUseCase.execute` (`src/modules/workspace/use-cases/workspace.create.use-case.ts`) opens one transaction per candidate inside a `for` loop. This is the end of that loop: the typed collision exception continues with the next candidate, any other `AppBaseException` passes through, and an exhausted list throws `AppUnknownException` with the last collision:
+
+```typescript
+    } catch (error: unknown) {
+        if (error instanceof WorkspaceSlugAlreadyExistsException) {
+            collision = error;
+            continue;
+        }
+
+        if (error instanceof AppBaseException) {
+            throw error;
+        }
+
+        throw new AppUnknownException(error);
+    }
+}
+
+throw new AppUnknownException(collision);
+```
 
 `DatabaseUtil.isUniqueCollision(error, field)` recognizes the collision: it is true for a `PrismaClientKnownRequestError` with code `P2002` whose `meta.target` contains the field name, compared in lower case. A seed that retries a slug calls it directly. A value the request supplies fails on the first collision with the feature's own exception and is never retried.
 

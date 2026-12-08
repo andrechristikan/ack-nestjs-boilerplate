@@ -50,8 +50,9 @@ stateDiagram-v2
 `EnumTermPolicyType` has four members: `termsOfService`, `privacy`, `cookies`, and `marketing`.
 
 - A type has many versions, and the pair `(type, version)` is unique (`TermPolicyExistException`, 409, `51501`).
-- The default required types are `termsOfService` and `privacy` (`TermPolicyDefaultRequiredTypes`). `cookies` and `marketing` are consents a user chooses.
+- The default required types are `termsOfService` and `privacy` (`TermPolicyDefaultRequiredTypes`, `src/modules/term-policy/constants/term-policy.constant.ts`). `cookies` and `marketing` are consents a user chooses.
 - Acceptance is one `TermPolicyUserAcceptance` row per user and policy version.
+- The seed writes version 1 of each type as a published policy with an `en` content ([Seeded rows][ref-doc-reference-database-term-policy]).
 - A version holds one content entry per language, each with its S3 key, size, and the bucket it sits in (`access`). Two entries with one language answer `TermPolicyLanguageDuplicateException` (400, `51502`).
 
 The content goes through the presigned upload ([Presigned upload][ref-doc-concept-file-upload-presign]):
@@ -78,7 +79,30 @@ A policy is `draft`, `published`, or `archived`.
 
 ## Publishing and the email fan-out
 
-Publish (`TermPolicyPublishByAdminUseCase`) is two steps:
+Publish (`TermPolicyPublishByAdminUseCase`, `src/modules/term-policy/use-cases/term-policy.publish-by-admin.use-case.ts`) is two steps. `execute` calls the preparation and then opens the transaction:
+
+```typescript
+    async execute(
+        requestContext: IRequestContext,
+        apiKeyContext: IApiKeyContext,
+        authContext: IAuthJwtAccessContext,
+        termPolicyId: string
+    ): Promise<IResponseReturn<void>> {
+        const prepared =
+            await this.termPolicyService.preparePublishByAdmin(termPolicyId);
+        await this.databaseService.withTransaction(async tx =>
+            this.termPolicyService.publishByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                prepared
+            )
+        );
+
+        return {};
+    }
+```
 
 1. `preparePublishByAdmin` runs before the transaction. The policy must exist (`TermPolicyNotFoundException`, 404, `51500`) and be a draft (`TermPolicyStatusInvalidException`, 400, `51505`), its stored contents must be valid and not empty (`TermPolicyContentEmptyException`, 400, `51508`), and no higher version of the type may be published. It then copies each content to the public bucket. The copy is S3 work kept out of the database transaction, and a failed copy leaves the draft a draft. A transaction that fails after the copy leaves the public objects under the version's public path, and the next publish writes the same keys.
 2. One transaction runs a guarded update that matches the policy only while it is a draft. It sets `status` to `published`, stamps `publishedAt`, and rewrites `contents` to the public items. It archives the lower published versions of the type, and adds the `publish` job row and the `adminTermPolicyPublished` entry.
@@ -104,7 +128,26 @@ Sign-up, credential and social alike, records acceptances in the creation transa
 - A required type with no published version answers `TermPolicyRequiredNotPublishedException` (500, `51510`), a setup gap that reports to Sentry. The guard has nothing to compare for such a type and passes. An optional type with none is dropped.
 - An admin-created or imported user carries no acceptance. Their first guarded request answers `TermPolicyRequiredInvalidException` (403, `51504`) until they accept through the accept route.
 
-The guard (`TermPolicyGuard`) reads the user the user guard stored:
+The guard (`TermPolicyGuard`) reads the user the user guard stored and calls `TermPolicyAcceptanceService.validateTermPolicyGuard`. That method throws when `getPendingForUser` (`src/modules/term-policy/services/term-policy.acceptance.service.ts`) returns a policy:
+
+```typescript
+    async getPendingForUser(
+        userId: string,
+        required: EnumTermPolicyType[]
+    ): Promise<ITermPolicyRef[]> {
+        const types =
+            required.length === 0 ? TermPolicyDefaultRequiredTypes : required;
+        const latest =
+            await this.termPolicyRepository.findLatestPublishedWithAcceptanceByUser(
+                types,
+                userId
+            );
+
+        return latest
+            .filter(ref => ref.userAcceptances.length === 0)
+            .map(({ id, type, version }) => ({ id, type, version }));
+    }
+```
 
 1. The required types are the default types, `termsOfService` and `privacy`: no route passes decorator arguments, so the guard and the pending list both check the defaults.
 2. One read takes the latest published policy of each required type with the user's acceptance rows.
@@ -128,5 +171,6 @@ Every signed-in route carries the acceptance guard except four, so a user with p
 [ref-doc-notification]: notification.md
 [ref-doc-notification-publication]: notification.md#term-policy-publication
 [ref-doc-guide-route-protection]: ../guides/route-protection.md
+[ref-doc-reference-database-term-policy]: ../reference/database.md#termpolicy
 [ref-doc-reference-configuration-term-policy]: ../reference/configuration.md#termpolicy
 [ref-doc-reference-status-codes-term-policy]: ../reference/status-codes.md#term-policy

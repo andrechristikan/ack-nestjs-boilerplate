@@ -65,7 +65,7 @@ The body carries the email, the username, the password, the country, the client 
 
 - the invite, when a token is present, and the email it names
 - the default role, `user.default.role`
-- that the email and the username are free. A username passes its pattern, a whole-word bad-word list, and the unique check.
+- that the email and the username are free. A taken email answers `UserEmailExistException` (409, `51002`). A username passes its pattern (`UserUsernameNotAllowedException`, 400, `51013`), a whole-word bad-word list (`UserUsernameContainBadWordException`, 400, `51014`), and the unique check (`UserUsernameExistException`, 409, `51003`).
 - the latest published term policies of `termsOfService` and `privacy`, plus `cookies` and `marketing` when accepted
 - the country
 - the password policy ([Password checks][ref-doc-concept-authentication-password])
@@ -93,7 +93,7 @@ Social sign-up writes the same rows without a password, a password history row, 
 
 - Updating the profile is a full replace: the country, which must exist, the display name, which accepts `null`, and the gender.
 - A user claims a new username through its own route. The same checks as sign-up apply.
-- The profile photo uses the presigned upload: the client asks for a presign, puts the bytes in S3, and confirms the key. The service reads the object's size and first bytes from S3, deletes an object it refuses, and queues the delete of a replaced photo ([Presigned upload][ref-doc-concept-file-upload-presign]). A multipart route also exists.
+- The profile photo uses the presigned upload: the client asks for a presign, puts the bytes in S3, and confirms the key. The service reads the object's size and first bytes from S3, deletes an object it refuses, and queues the delete of a replaced photo ([Presigned upload][ref-doc-concept-file-upload-presign]). A multipart route also exists. A size above `user.photo.maxSizeInBytes` answers `UserPhotoSizeExceededException` (400, `51024`), a key that is not the caller's or names no object `UserPhotoKeyInvalidException` (400, `51023`), and bytes that do not match the extension `UserPhotoContentInvalidException` (415, `51031`).
 - Adding, changing, and deleting a mobile number are re-authenticated actions ([Reauthentication][ref-doc-concept-mfa-reauthentication]).
 - Deleting a mobile number soft-deletes the row: `deletedAt` and `deletedBy` are set, `number` is rewritten to `user.deletedMobileNumberPattern` (`deleted-{id}`), and the number's unused verification codes are marked used. The unique key frees the old number, so the user can add it again. Every read of a number filters `deletedAt: null`. The route answers no data.
 - The email is not editable. The profile read returns the censored email and the account's own mobile numbers, censored too.
@@ -124,6 +124,32 @@ The guard of a signed-in route (`UserGuard`, mounted by `@UserProtected()`) re-r
 - A user row that is gone, which includes a soft-deleted user, answers `UserAccountNotFoundException` (401, `51019`).
 - A blocked user answers `UserBlockedForbiddenException` (403, `51008`). Any other status that is not `active` answers `UserInactiveForbiddenException` (403, `51007`).
 - The guard answers `UserEmailNotVerifiedException` (403, `51015`) on every `@UserProtected()` route, because the decorator's `isVerified` defaults to `true` and no route passes `false`. It answers `51010` only for a token whose `loginWith` is `credential`. The credential login answers `51015` too, after the password matched.
+
+`UserService.validateUserGuard` in `src/modules/user/services/user.service.ts` runs these checks in order, the password expiry run abridged:
+
+```typescript
+    async validateUserGuard(
+        authContext: IAuthJwtAccessContext,
+        requiredVerified: boolean
+    ): Promise<IUser> {
+        const user = await this.userRepository.findOneWithRoleById(
+            authContext.userId
+        );
+        if (!user) {
+            throw new UserAccountNotFoundException();
+        } else if (user.status === EnumUserStatus.blocked) {
+            throw new UserBlockedForbiddenException();
+        } else if (user.status !== EnumUserStatus.active) {
+            throw new UserInactiveForbiddenException();
+        }
+// ...
+        if (requiredVerified === true && user.isVerified !== true) {
+            throw new UserEmailNotVerifiedException();
+        }
+
+        return user;
+    }
+```
 
 An admin changes a status. The use case refuses the admin's own account, a target the admin does not outrank, and a blocked target (`UserBlockedInvalidException`, 400, `51006`). Setting the status a user already holds answers `UserStatusInvalidException` (400, `51005`), and the write is guarded on the current status.
 

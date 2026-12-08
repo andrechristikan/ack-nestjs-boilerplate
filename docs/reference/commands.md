@@ -61,7 +61,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | `pnpm lint:fix` | `eslint --fix` | To apply the fixable lint rules |
 | `pnpm format` | Prettier over `src/`, `test/`, and the root config files | To format code |
 | `pnpm deadcode` | `knip` | To find an unused file, export, type, enum member, or dependency |
-| `pnpm spell` | `cspell lint` over `src/`, `test/`, `docs/`, and the root markdown files | To check spelling |
+| `pnpm spell` | `cspell lint` over `src/`, `test/`, `docs/`, the root markdown files, and the markdown under `.github/` | To check spelling |
 | `pnpm lint:docs` | markdownlint, remark with link validation, and Vale over `docs/`, the root markdown files, and `.github/` | After a documentation change |
 | `pnpm lint:staged` | `lint-staged` | The pre-commit hook runs it |
 

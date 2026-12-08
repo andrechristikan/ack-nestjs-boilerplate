@@ -18,7 +18,8 @@ The session settles the requirement with the owner, dispatches `harness` to writ
 ## 1. Settle
 
 - Ask with `AskUserQuestion` what changes, which files, what stays out, and the expected outcome, until nothing material is open. Do not re-ask what the owner named. The settled requirement takes the shape of `references/example-requirement.md`.
-- A `.scratch/<feature>/plan.md`: the requirement is the `- [ ]` lines of its `## Harness changes`. Tick each one `- [x]` as step 3 passes for it.
+- Before writing, show the owner a before/after table, one row per agent and per `ack-*` skill, each unchanged row marked `unchanged`. The table opens the requirement.
+- A `.scratch/<feature>/plan.md`: the requirement is the `- [ ]` lines of its `## Harness changes`, left as they are; the table is shown to the owner before writing. Tick each line `- [x]` as step 3 passes for it.
 - A requirement settled for a later run is written to `.scratch/requirements/harness-<slug>.md`; given that path, ask only what its `## Open` holds.
 - Follow `.claude/skills/ponytail/SKILL.md` at level `ultra`: a line Claude would follow without being told, or could find by reading the code, is not added. Prefer deleting a line to adding one.
 - A fact that has to hold every time is a hook or a `deny` entry, not a sentence.

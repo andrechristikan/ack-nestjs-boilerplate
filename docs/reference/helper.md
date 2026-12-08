@@ -1,11 +1,11 @@
 ---
 title: Helper Reference
-description: Every public method of the array, date, encryption, hash, number, and string helper services, with what it takes and returns.
+description: Every public method of the array, date, encryption, hash, number, and string helper services, plus the injection module, exceptions, enums, secret schema, and constants of the helper kit, with what each takes and returns.
 ---
 
 # Helper Reference
 
-This page lists the helper API in `src/common/helper/services/`, for a developer who looks up a method before writing one.
+This page lists the helper kit in `src/common/helper/`: the module, the six services in `services/`, the exceptions, and the enums, schema, and constants, for a developer who looks up a method or a value before writing one.
 
 ## Table of Contents
 
@@ -21,6 +21,7 @@ This page lists the helper API in `src/common/helper/services/`, for a developer
 - [HelperNumberService](#helpernumberservice)
 - [HelperStringService](#helperstringservice)
 - [Helper exceptions](#helper-exceptions)
+- [Enums, schema, and constants](#enums-schema-and-constants)
 
 ## Related Documents
 
@@ -92,8 +93,8 @@ The methods that create, set, move, read, or format a date work in the timezone 
 | `aes256Decrypt(payload, secret, purpose, context)` | a payload, and the same secret, purpose, and context | the plaintext |
 | `derBase64ToPem(der, label)` | a base64 DER key and an `EnumHelperPemLabel` (`PRIVATE KEY` or `PUBLIC KEY`) | the PEM text, after it parses as a key of that kind. A value that does not parse throws the Node `crypto` error from `createPrivateKey` or `createPublicKey`, not a helper exception |
 
-- The cipher is AES-256-GCM. The secret is a base64url string that decodes to 48 bytes, or the call throws `HelperEncryptionSecretInvalidException`.
-- Each call derives its key with HKDF-SHA256 from the secret, a random 16-byte salt, and `purpose` as the info, so one secret serves many purposes. The IV is 12 random bytes and the tag is 16 bytes.
+- The cipher is AES-256-GCM. The secret is a base64url string of 64 characters that decodes to 48 bytes, or the call throws `HelperEncryptionSecretInvalidException`.
+- Each call derives a 32-byte key with HKDF-SHA256 from the 48-byte secret, a random 16-byte salt, and `purpose` as the info, so one secret serves many purposes. The IV is 12 random bytes and the tag is 16 bytes.
 - `context` is the additional authenticated data. A payload decrypts only with the context it was encrypted with.
 - `aes256Decrypt` throws `HelperDecryptFailedException` for a payload that is malformed, tampered with, or decrypted with another secret, purpose, or context.
 
@@ -106,7 +107,7 @@ The methods that create, set, move, read, or format a date work in the timezone 
 | `sha256Hash(value)` | a string | the SHA-256 digest as hex |
 | `sha256Compare(hashOne, hashTwo)` | two hex strings | `true` when they are equal, compared in constant time |
 
-`argon2Hash` reads `helper.argon2`, values the config file fixes and no environment variable sets: memory `19mb` read by the `bytes` package as 19 MiB (`m=19456` in the hash, in KiB), 2 passes, parallelism 1, a 16-byte salt, and a 32-byte tag. `argon2Compare` uses the parameters stored in the hash it receives.
+The project hashes user passwords (`AuthPasswordService`) and MFA backup codes (`MfaService`) with `argon2Hash`, and checks them with `argon2Compare`. `argon2Hash` reads `helper.argon2`, values the config file fixes and no environment variable sets: memory `19mb` read by the `bytes` package as 19 MiB (`m=19456` in the hash, in KiB), 2 passes, parallelism 1, a 16-byte salt, and a 32-byte tag. `argon2Compare` uses the parameters stored in the hash it receives.
 
 ## HelperNumberService
 
@@ -128,11 +129,11 @@ The random methods use `node:crypto`.
 | `randomUppercase(length)` | a length | a random string of `A-Z` and `0-9` |
 | `fillPattern(pattern, values)` | a pattern with `{token}` placeholders and a map of values | the pattern with each token replaced in one pass |
 | `stripLeadingSlashes(path)` | a path | the path without its leading slashes |
-| `generateSlug(prefix, maxLength)` | a prefix and a total length | the prefix plus a random suffix of `maxLength` minus the prefix length characters, so the slug is exactly `maxLength` characters long. The whole slug, the prefix included, is lower-cased |
+| `generateSlug(prefix, maxLength)` | a prefix and a total length | the prefix plus an alphanumeric suffix from `random` of `maxLength` minus the prefix length characters, so the slug is exactly `maxLength` characters long. The whole slug, the prefix included, is lower-cased |
 | `generateSlugCandidates(prefix, maxLength, count)` | the same, and a count | `count` slugs, each from its own `generateSlug` call. The slugs are not checked for distinctness |
 | `censor(text)` | a string | the text masked by its length: up to 5 characters, `*` for all but the last character; 6 to 10 characters, `*` for all but the last 3; longer, the first 3 characters, ten `*`, and the last 4 |
 | `censorMobileNumber(mobileNumber)` | a string | the first 4 and the last 2 characters kept, `*` in between, and all `*` up to 6 characters |
-| `censorEmail(email)` | an email address | the local part masked as `censorMobileNumber` does, then `@`, the first character of the domain, and `*` for each remaining character of the domain |
+| `censorEmail(email)` | an email address | the local part masked as `censorMobileNumber` does, then `@`, the first character of the domain, and `*` for each remaining character of the domain, dots included |
 
 `fillPattern` scans the pattern once, so a substituted value is never read as a token. A token with no entry in `values` throws `HelperPatternTokenMissingException`.
 
@@ -143,6 +144,33 @@ The random methods use `node:crypto`.
 | `HelperDecryptFailedException` | 500 | `aes256Decrypt` |
 | `HelperEncryptionSecretInvalidException` | 500 | `aes256Encrypt` and `aes256Decrypt` with an invalid secret |
 | `HelperPatternTokenMissingException` | 500 | `fillPattern` with a token that has no value |
+
+## Enums, schema, and constants
+
+The helper kit exports these beside the services, from `src/common/helper/`.
+
+| Enum | Members | Used by |
+| --- | --- | --- |
+| `EnumHelperDateDayOf` | `start` (`start`), `end` (`end`) | the `dayOf` option of `now`, `create`, `createFromIso`, and `createFromTimestamp` |
+| `EnumHelperPemLabel` | `privateKey` (`PRIVATE KEY`), `publicKey` (`PUBLIC KEY`) | the `label` of `derBase64ToPem` |
+| `EnumHelperStringCharacters` | `alphanumeric` (`A-Z`, `a-z`, `0-9`), `uppercaseAlphanumeric` (`A-Z`, `0-9`) | `random` and `randomUppercase` |
+| `EnumHelperStatusCodeError` | `decryptFailed` (`52200`), `encryptionSecretInvalid` (`52201`), `patternTokenMissing` (`52202`) | the helper exceptions |
+
+`HelperEncryptionSecretSchema` (`src/common/helper/validations/helper.encryption-secret.validation.ts`) is a string of exactly 64 base64url characters, which decode to the 48-byte secret, the shape of `APP_ENCRYPTION_SECRET` and `MFA_TOTP_ENCRYPTION_SECRET` in `AppEnvSchema`.
+
+| Constant | Pattern | Matches | Used by |
+| --- | --- | --- | --- |
+| `HelperStringPatternTokenRegex` | `/\{(\w+)\}/g` | a `{token}` placeholder of word characters, global | `fillPattern` |
+| `HelperStringLeadingSlashesRegex` | `/^\/+/` | the leading slashes of a path | `stripLeadingSlashes` |
+| `HelperNumberIntegerRegex` | `/^-?\d+$/` | an optional minus sign and digits | `checkString` |
+| `HelperNumberDigitsRegex` | `/^[0-9]+$/` | digits only | the mobile number and one-time code request schemas |
+| `HelperStringSlugRegex` | `/^[0-9a-z-]+$/` | lower-case letters, digits, and `-` | the workspace and project slug checks |
+| `HelperStringBase64UrlRegex` | `/^[A-Za-z0-9_-]+$/` | base64url characters | `HelperEncryptionSecretSchema` and the passkey response schemas |
+| `HelperHashArgon2PhcRegex` | `/^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/` | an Argon2id PHC hash of version 19, capturing memory, passes, parallelism, salt, and tag | `argon2Compare` |
+| `HelperHashBase64PaddingRegex` | `/=+$/` | the trailing `=` padding of a base64 string | `argon2Hash`, which writes the salt and tag without padding |
+| `HelperEncryptionPemLineRegex` | `/.{1,64}/g` | a run of 1 to 64 characters | `derBase64ToPem`, which wraps the body at 64 characters |
+
+The encryption sizes (a 48-byte secret, a 16-byte salt, a 12-byte IV, a 16-byte tag, a 32-byte derived key), the AES-256-GCM algorithm, the HKDF digest, and the `.` payload separator are `HelperEncryption*` constants in `src/common/helper/constants/helper.constant.ts`.
 
 <!-- REFERENCES -->
 

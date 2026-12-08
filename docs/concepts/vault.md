@@ -67,6 +67,18 @@ Bootstrap writes no secret. Each path starts empty and an operator fills it with
 - A policy grants `read` on `ack-nestjs-boilerplate/data/<environment>` and `read` and `list` on its metadata path, and nothing else. An environment's AppRole reads its own path only.
 - The bootstrap script reads `KV_MOUNT` (default `ack-nestjs-boilerplate`) and `KV_ENVS` (default `production staging development`). A second project takes its own `KV_MOUNT` and policy files.
 
+This is `ci/vault/policies/development-ro.hcl`, the policy of the `development` AppRole:
+
+```hcl
+path "ack-nestjs-boilerplate/data/development" {
+  capabilities = ["read"]
+}
+
+path "ack-nestjs-boilerplate/metadata/development" {
+  capabilities = ["read", "list"]
+}
+```
+
 ## The helpers
 
 Both helpers run from the repository root on the host Vault runs on. Each takes the environment as an argument and defaults none, so no run touches a path by accident.

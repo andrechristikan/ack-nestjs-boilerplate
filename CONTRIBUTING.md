@@ -205,8 +205,11 @@ The Checklist and the gates:
 - The Checklist covers lint, typecheck, boot, seed and env, layering, secrets, status codes, and i18n.
 - Tick only the rows that apply.
 - Tests go under How Has This Been Tested?.
-- The CI workflow (`.github/workflows/ci.yml`) runs lint, deadcode, spell, docs lint, typecheck, and the build on pull requests to `main`, `staging`, and `development`, and a dependency review on pull requests.
+- The CI workflow (`.github/workflows/ci.yml`) runs lint, deadcode, spell, docs lint, typecheck, and the build on pull requests to `main`, `staging`, and `development`, on pushes to those branches, and a dependency review on pull requests.
 - Once those pass, CI calls `test-unit.yml` (the unit suite with coverage) and `test-integration.yml`, which passes while `test/integration/` holds no spec.
+- `audit.yml` runs `pnpm audit --prod --audit-level high` every Monday.
+- Dependabot opens weekly update pull requests against `development` for npm, GitHub Actions, the `ci/` Docker image, and the `ci/` Compose file.
+- `stale.yml` runs daily in `debug-only` mode: it logs the issues it would mark stale after 14 days without activity and close 7 days later, and changes none.
 
 A PR is rejected if:
 

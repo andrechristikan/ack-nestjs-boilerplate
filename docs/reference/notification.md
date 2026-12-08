@@ -1,11 +1,11 @@
 ---
 title: Notification Reference
-description: Every notification kind with its type, priority, and channels, the types, priorities, and channels, the email templates with their placeholders, and the user settings.
+description: The notification types, priorities, channels, and kinds, the email templates with their placeholders, the user settings, and the job steps, process result statuses, push result codes, queue-side exceptions, and job payloads.
 ---
 
 # Notification Reference
 
-This page lists the facts of the notification module, for a developer who looks up a kind, a template placeholder, or a setting.
+This page lists the facts of the notification module, for a developer who looks up a kind, a template placeholder, a setting, a job step, a push result code, or a job payload.
 
 ## Table of Contents
 
@@ -16,6 +16,10 @@ This page lists the facts of the notification module, for a developer who looks 
 - [Kinds](#kinds)
 - [Email templates](#email-templates)
 - [User settings](#user-settings)
+- [Steps](#steps)
+- [Process result statuses](#process-result-statuses)
+- [Push result codes](#push-result-codes)
+- [Queue-side exceptions](#queue-side-exceptions)
 - [Job payloads](#job-payloads)
 
 ## Related Documents
@@ -25,7 +29,7 @@ This page lists the facts of the notification module, for a developer who looks 
 - [Email Template Guide][ref-doc-guide-email-template]: the steps that edit a template listed under Email templates and sync it to SES
 - [Queue Reference][ref-doc-reference-queue]: the queues, jobs, job ids, and priorities that carry each kind
 - [Configuration Reference][ref-doc-reference-configuration-notification]: the `notification` and `email` keys behind the settings named here
-- [Status Codes][ref-doc-reference-status-codes-notification]: the code and message of each exception named here
+- [Status Codes][ref-doc-reference-status-codes-notification]: the code and message of each request exception named here; the queue-side exceptions carry none
 
 ## Types
 
@@ -33,7 +37,7 @@ This page lists the facts of the notification module, for a developer who looks 
 
 | Type | Holds |
 | --- | --- |
-| `userActivity` | Account and workspace events: welcome, verification, workspace invite and join request |
+| `userActivity` | Account and workspace events: welcome, verification, re-authentication code, workspace invite and join request |
 | `securityAlert` | Security events: password, MFA change and reset, login locked, new device login |
 | `transactional` | System events: term policy published or accepted, process result |
 | `marketing` | Promotional messages. A setting can address the type, and no kind uses it |
@@ -65,7 +69,7 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 
 ## Kinds
 
-`NotificationKindContract` holds one entry per `EnumNotificationKind`. A mandatory kind ignores the user's settings. A pending channel is one a job sends, and a delivered channel is recorded at creation. Every kind lists `inApp` among its delivered channels, so the in-app list holds the user's whole history. A kind whose type is `securityAlert` or `transactional` keeps every channel whatever its Mandatory value, because `NotificationSettingContract` lists neither type.
+`NotificationKindContract` holds one entry per `EnumNotificationKind`. A mandatory kind ignores the user's settings. A pending channel is one a job sends, and a delivered channel is recorded at creation. Every kind lists `inApp` among its delivered channels, so the in-app list holds every notification except those of a type the user has disabled in `inApp`. A kind whose type is `securityAlert` or `transactional` keeps every channel whatever its Mandatory value, because `NotificationSettingContract` lists neither type.
 
 | Kind | Type | Priority | Pending channels | Delivered channels | Mandatory |
 | --- | --- | --- | --- | --- | --- |
@@ -140,8 +144,55 @@ A user holds one `NotificationUserSetting` row for every channel and type pair (
 - The settings list returns only the pairs the contract lists.
 - An update names a type and a channel and sets `isActive`. A type outside the contract answers `NotificationInvalidTypeException`, a channel outside its type `NotificationInvalidChannelException`, and a pair with no stored row `NotificationSettingInvalidException`.
 - Disabling `inApp` for a type gives later notifications of that type no `inApp` delivery row and hides the type's earlier notifications from the list.
-- A notification whose channels are all disabled, or only `silent` after the disabled ones are dropped, is not created: the job ends with the `notification.queue.error.noChannel` message.
+- A notification whose channels are all disabled, or only `silent` after the disabled ones are dropped, is not created: the job completes with the `notification.queue.error.noChannel` message, with no exception and no retry.
 - A mandatory kind, and a kind whose type the contract does not list, ignore the settings. A pair the contract does not list is not switchable: every `sms` pair, `marketing` with `inApp`, every `securityAlert` and `transactional` pair, and `silent`.
+
+## Steps
+
+`EnumNotificationStep` names the steps a channel job records in `completedSteps` on its outbox row, so a retry skips a completed one.
+
+| Step | Job | Recorded when |
+| --- | --- | --- |
+| `sendEmail` | `notificationEmail` `send` | The SES call returned |
+| `sendSms` | `notificationSms` `send` | The adapter call returned |
+| `updateProcessAt` | `notificationPush` `send` | `processedAt` is stamped first. The step joins the outbox row after the Firebase call, in the same write that records the `sendMulticast` outcome |
+| `sendMulticast` | `notificationPush` `send` | The send leaves no pending token |
+| `updateSentAt` | `notificationPush` `send` | `sentAt` and `failureTokenCount` are stamped in one transaction with the record of this step on the outbox row and the removal of the invalid tokens from the user's devices |
+
+## Process result statuses
+
+`EnumNotificationProcessResultStatus` is the `status` of a `processResult` notification. `NotificationProcessResultStatusColor` gives the `statusColor` the template colors its status bar with.
+
+| Status    | Color     |
+| --------- | --------- |
+| `success` | `#2e7d32` |
+| `warning` | `#ed6c02` |
+| `error`   | `#d32f2f` |
+
+## Push result codes
+
+`FirebaseService.sendMulticast` sorts each token by the code Firebase answers. It sends in batches of `FirebaseMaxSendPushBatchSize` (500).
+
+| Outcome | Codes | Result |
+| --- | --- | --- |
+| Invalid token | `messaging/invalid-registration-token`, `messaging/registration-token-not-registered` | A failure token: kept encrypted in `encryptedFailureTokens`, counted in `failureTokenCount`, and cleared from the user's devices |
+| Retryable | `messaging/server-unavailable`, `messaging/internal-error`, `messaging/message-rate-exceeded`, `messaging/device-message-rate-exceeded`, `messaging/unknown-error`, `app/network-error`, `app/network-timeout`, no code, and every token of a rejected batch | A pending token: kept in `encryptedPendingTokens` and sent again on the retry |
+| Credential mismatch | `messaging/mismatched-credential` | `FirebaseCredentialMismatchException` fails the `sendMulticast` step |
+
+- A rejected batch is a batch whose send call fails as a whole, with no answer per token, while another batch answers. Its tokens are pending. When every batch rejects, `FirebaseService.sendMulticast` throws `FirebaseUnavailableException`.
+- A credential mismatch on any token throws out of `FirebaseService.sendMulticast`, so the call classifies no token of any batch. `NotificationPushDeliveryService.sendMulticast` catches the exception, as it catches `FirebaseUnavailableException`, and keeps the recorded failure and pending tokens. The use case then throws a retrying `QueueException` that carries the exception as `rawError`: `FirebaseCredentialMismatchException` is not a `QueueException` itself. The retry sends to the recorded pending tokens, or to every token when none is recorded.
+- A token that fails with any other code is neither a failure token nor a pending token: it is not sent to again, and it stays on the user's devices.
+
+## Queue-side exceptions
+
+These exceptions extend `QueueUnrecoverableException`, so the processor base ends the job with no retry. They carry no status code.
+
+| Exception | Thrown when |
+| --- | --- |
+| `NotificationPushDeliveryNotFoundException` | A push step finds no `NotificationDelivery` row for the notification and channel |
+| `NotificationEmailDeliveryUnknownException` | A term-policy bulk send throws, returns a different number of outcomes than recipients, or reports an unknown status, or a mark or release of the recipients is rejected. It carries `batchId` and `unknownCount` |
+
+A value that fails to open throws `HelperDecryptFailedException`, which the processor base ends the same way.
 
 ## Job payloads
 

@@ -65,6 +65,21 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
     - A queue Redis outage never fails the request. The failed enqueue logs one `warn` and leaves the outbox row `pending`.
     - The outbox sweep re-dispatches a row that stays `pending` past `outbox.pendingAfterInMs`, so the job runs once the queue Redis is back.
 
+`createCache` in `src/common/redis/factories/redis.client.factory.ts` builds the cache client with the offline queue off and the command timeout set:
+
+```ts
+    createCache(): Redis {
+        return new Redis(this.cacheUrl, {
+            lazyConnect: true,
+            enableOfflineQueue: false,
+            commandTimeout: this.commandTimeoutInMs,
+            connectTimeout: this.connectTimeoutInMs,
+            keyPrefix: this.cacheKeyPrefix,
+            connectionName: `${this.connectionNamePrefix}:cache`,
+        });
+    }
+```
+
 ## Required: AWS S3 and SES
 
 Uploads and presigned URLs, term-policy content, and every email (notifications, invites, verification) go through S3 and SES, so both are required kit clients and not optional adapters. `AwsS3Service` and `AwsSesService` have no unset mode: each builds its client in `onModuleInit`. The S3 and SES credentials and regions, both buckets with their two bucket ARNs, and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required. The endpoints, the CDN URLs, and `AWS_SES_IDENTITY_ARN` stay optional.
@@ -93,6 +108,22 @@ An adapter whose credentials are unset logs one `warn` in `onModuleInit` and sta
 - GitHub and Google sign-in: the sign-in route throws `AuthSocialGithubNotConfiguredException` or `AuthSocialGoogleNotConfiguredException` (HTTP 501).
 - Sentry: `src/instrument.ts` initializes Sentry only when `SENTRY_DSN` is set, and `SentryService` calls send nothing without it.
 
+`sendPush` in `src/common/firebase/services/firebase.service.ts` shows the empty result of an uninitialized adapter:
+
+```ts
+    async sendPush(
+        token: string,
+        payload: IFirebasePushPayload
+    ): Promise<boolean> {
+        const isInitialized = this.isInitialized();
+        if (!isInitialized) {
+            this.logger.warn('Firebase not initialized, skipping push');
+
+            return false;
+        }
+        // ...
+```
+
 No optional adapter and no AWS client checks that its provider is reachable at boot. MongoDB and Redis are the ones that are ([Required: MongoDB and Redis](#required-mongodb-and-redis)). Firebase is the one adapter that parses its credentials at boot: a private key that cannot be normalized or an SDK initialization error fails boot with `FirebasePrivateKeyInvalidException` or `FirebaseInitializationFailedException`. A call to a configured Firebase adapter whose provider does not answer throws `FirebaseUnavailableException` (HTTP 503) when the send of every chunk rejects. A partial rejection returns that chunk's tokens for a retry.
 
 The variables that turn each integration on: [Integration triggers][ref-doc-reference-configuration-triggers].
@@ -101,12 +132,33 @@ The variables that turn each integration on: [Integration triggers][ref-doc-refe
 
 Four system routes, each behind a system API key, report the state of the dependencies:
 
-- The database check covers MongoDB, the cache Redis, and the queue. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
-- The AWS check covers the public and private S3 buckets and SES. The public and the private bucket each have an indicator (`s3PublicBucket`, `s3PrivateBucket`), and the indicator of a missing bucket reports `down` with `AWS S3 bucket not found`.
-- The third-party check covers Sentry, Firebase, Google, GitHub, and the two JWKS endpoints.
-- The instance check compares memory and disk use with the thresholds of the `health` config.
+- The database check covers MongoDB, the cache Redis, and the queue, through the indicators `database`, `redis`, and `queue`. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
+- The AWS check covers the public and private S3 buckets and SES. The public and the private bucket each have an indicator (`s3PublicBucket`, `s3PrivateBucket`), SES has `ses`, and the indicator of a missing bucket reports `down` with `AWS S3 bucket not found`.
+- The third-party check covers Sentry, Firebase, Google, GitHub, and the two JWKS endpoints, through the indicators `sentry`, `firebase`, `google`, `github`, `jwksAccessToken`, and `jwksRefreshToken`.
+- The instance check compares memory and disk use with the thresholds of the `health` config, through the indicators `memoryRss`, `memoryHeap`, and `storage`.
 - The AWS, third-party, and instance checks answer 200 whatever they report.
 - An unset optional integration (Sentry, Firebase, Google, or GitHub) reports `down` with the message `<name> is not configured`.
+
+`checkDatabase` in `src/modules/health/services/health.service.ts` lists the indicators of the database check:
+
+```ts
+    async checkDatabase(): Promise<HealthCheckResult> {
+        return this.check([
+            () =>
+                this.healthDatabaseIndicator.isHealthy(
+                    EnumHealthIndicatorKey.database
+                ),
+            () =>
+                this.healthRedisIndicator.isHealthy(
+                    EnumHealthIndicatorKey.redis
+                ),
+            () =>
+                this.healthQueueIndicator.isHealthy(
+                    EnumHealthIndicatorKey.queue
+                ),
+        ]);
+    }
+```
 
 <!-- REFERENCES -->
 

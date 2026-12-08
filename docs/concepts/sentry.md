@@ -49,6 +49,7 @@ flowchart TB
 - `SentryModule.forRoot()` is a global kit module that provides and exports `SentryService`, the one way to report from code inside the Nest container. `bootstrapFailed` runs outside the container and reports on its own.
 - `Sentry.init` runs with the environment (`app.env`), the release (`app.version`), and stack traces attached. `dataCollection` sets `userInfo` and `cookies` to `false` and `httpBodies` to `['incomingRequest']`, so no response or outgoing body reaches Sentry. The keys `sentry.tracesSampleRate` and `sentry.profileSessionSampleRate` set sampling, the profile sessions follow the trace lifecycle (`profileLifecycle: 'trace'`), and `sentry.maxBreadcrumbs`, `sentry.normalizeDepth`, and `sentry.maxValueLength` bound what an event carries.
 - `Sentry.init` adds Node profiling and the Pino integration to Sentry's default integrations.
+- The third-party health check reports Sentry `down` while `SENTRY_DSN` is unset or the client is not initialized: [Health checks][ref-doc-dependencies-health].
 
 ## Logs and Issues
 
@@ -86,6 +87,20 @@ The trace sampler returns 0 for a request or transaction on an excluded route, a
 
 Every outbound item passes a scrubber from `SentryUtil` before it leaves the process: `scrubEvent` in `beforeSend`, `scrubSpan` in `beforeSendSpan`, `scrubBreadcrumb` in `beforeBreadcrumb`, and `scrubLog` in `beforeSendLog`. A scrubber uses the same `LoggerSensitiveFields` list and `[REDACTED]` marker as the logger ([Logging][ref-doc-concept-logging-redaction]).
 
+This excerpt from `src/instrument.ts` shows the span, breadcrumb, and log hooks passing each item to its scrubber:
+
+```typescript
+beforeSendSpan(span) {
+    return sentryUtil.scrubSpan(span);
+},
+beforeBreadcrumb(breadcrumb) {
+    return sentryUtil.scrubBreadcrumb(breadcrumb);
+},
+beforeSendLog(log) {
+    return sentryUtil.scrubLog(log);
+},
+```
+
 - Ids stay readable so a failure can be traced, and a credential in a path param or a query value never reaches Sentry. The request URL replaces a path segment whose route-template param name is a sensitive key with `[REDACTED]` and keeps every other segment. The template comes from the event `transaction`; with none, or a name that is not `METHOD /path`, the URL keeps every segment. The query string keeps its keys in order and replaces a sensitive value with `[REDACTED]`, and the fragment is dropped, with or without a template. The rule: [Logging Reference][ref-doc-reference-logging-masked].
 - A transaction name and a span name keep their path as written, a route template for an incoming request and the target URL for an outgoing call. `maskName` still redacts a sensitive query value in the part after the method and drops the fragment.
 - A request header whose name is on the sensitive list is redacted, and every cookie value is redacted.
@@ -104,5 +119,6 @@ Every outbound item passes a scrubber from `SentryUtil` before it leaves the pro
 [ref-doc-concept-error-handling]: error-handling.md
 [ref-doc-concept-queue-retries]: queue.md#retries-and-unrecoverable-failure
 [ref-doc-dependencies-optional]: dependencies.md#optional-adapters
+[ref-doc-dependencies-health]: dependencies.md#health-checks
 [ref-doc-reference-configuration-sentry]: ../reference/configuration.md#sentry
 [ref-doc-production-observability]: ../production.md#observability

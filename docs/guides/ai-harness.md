@@ -17,7 +17,7 @@ This guide shows how to adapt the AI harness after a fork, for a contributor who
 
 ## Related Documents
 
-- [AI Harness Documentation][ref-doc-ai-harness-concepts]: the flow, the rules, and the hooks these steps adapt
+- [AI Harness][ref-doc-ai-harness-concepts]: the flow, the rules, and the hooks these steps adapt
 - [AI Harness Reference][ref-doc-ai-harness-reference]: the agents and hooks these steps touch, and the scenarios that check them
 - [Decisions][ref-doc-decisions]: the entries step 4 keeps or adds
 

@@ -123,6 +123,7 @@ A password enters the system at sign-up, a change, and a reset. `AuthPasswordSer
 - `AuthJwtService` signs both with the private keys from the environment and stamps the `kid`, the audience, the issuer, the user id as `sub`, and the session `jti` into each.
 - The client sends a token as `Authorization: Bearer <token>`. A login response reports `Bearer` as its `tokenType`.
 - The access payload carries `userId`, `roleId`, `username`, `sessionId`, `deviceOwnershipId`, `loginAt`, `loginFrom`, and `loginWith`; the user id is also the `sub` claim. The refresh payload carries the same fields without `roleId` and `username`.
+- A private key that is missing or not a base64 PKCS#8 DER key fails the boot, when `AuthJwtService` builds its keys, with `AuthJwtConfigMissingException` or `AuthJwtConfigInvalidException`. Neither has a status code of its own.
 - `jti` is a random 32-character string drawn for every issue. The session row and the login entry hold only its SHA-256 digest ([Cryptography used][ref-doc-concept-security-crypto]).
 
 `pnpm generate:secret` writes `keys/access-jwks.json` and `keys/refresh-jwks.json`, and the Compose JWKS server (`ci/jwks-server/`) serves them ([Installation][ref-doc-installation-keys]).
@@ -135,6 +136,39 @@ The Passport strategies verify a signature against the JWKS endpoint of the toke
 - The access strategy then asks the session whether the token's jti digest is live. A session that is not live, or one whose digest still differs after the entry is reloaded once, answers `SessionRevokedException` (401, `50401`), and a Redis failure answers 503 ([Per-request check][ref-doc-concept-session-check]).
 
 `AuthJwtAccessGuard` and `AuthJwtRefreshGuard` write the signed-in context of the request, `userId`, `sessionId`, `deviceOwnershipId`, and `loginWith`, to the request store. They write the acting user id there too, which the logger, the audit stamps, the per-user throttle, and the feature-flag rollout read, and they set the Sentry user. The refresh context also holds the raw refresh token: [Request store][ref-doc-reference-decorators-store].
+
+`@AuthJwtAccessProtected()` and `@AuthJwtRefreshProtected()` mount the guards, and `@AuthJwtAccessContext()` and `@AuthJwtRefreshContext()` hand the context to a handler. A context read on a route that mounts no matching guard throws `RequestContextMissingException` (500, `50304`).
+
+`AuthJwtAccessGuard.handleRequest` in `src/modules/auth/guards/jwt/auth.jwt.access.guard.ts` shows the context, the acting user id, and the Sentry user written after the payload passes:
+
+```typescript
+    override handleRequest<T = IAuthJwtAccessContext>(
+        err: Error | null,
+        user: IAuthJwtAccessTokenPayload | false,
+        info: Error | string | undefined
+    ): T {
+        const payload = this.authService.validateJwtAccessGuard(
+            err,
+            user === false ? null : user,
+            info instanceof Error ? info : null
+        );
+
+        const authContext: IAuthJwtAccessContext = {
+            userId: payload.userId,
+            sessionId: payload.sessionId,
+            deviceOwnershipId: payload.deviceOwnershipId,
+            loginWith: payload.loginWith,
+        };
+        this.requestStoreService.set<IAuthJwtAccessContext>(
+            AuthJwtAccessContextStoreKey,
+            authContext
+        );
+        this.requestStoreService.set<string>(
+            RequestActorStoreKey,
+            authContext.userId
+        );
+        this.sentryService.setUser(authContext.userId);
+```
 
 ## Refresh rotation and jti
 

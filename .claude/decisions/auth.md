@@ -88,11 +88,12 @@ Rule: `login.md`.
 
 - Sign-up fields optional, with a typed 400 when a first sign-in lacks them: the social body derives from the normal sign-up API, the one with a password, and takes its fields as that API does; and the body's validity would turn on database state, so a request that passes validation could still fail.
 
-### Every social sign-in is an authorization-code exchange done by the API
+### Social sign-in is a code exchange in the provider's guard
 
-Rule: `login.md`.
+Rule: `login.md`; `guards.md`, Guards.
 
 - The client's ID token sent as a bearer: it binds the sign-in to the session only through the nonce, and it yields no provider token to revoke when the account is deleted.
+- The exchange in the use case after body validation: it gives the providers a second shape and changes `execute`.
 
 ### GitHub and Google require PKCE
 
@@ -129,12 +130,6 @@ Rule: `login.md`.
 Rule: `login.md`.
 
 - The generic `AuthSocialGithubInvalidException`: the client cannot tell the user to verify the email at GitHub.
-
-### The social code exchange runs in the provider's guard
-
-Rule: `login.md`; `guards.md`, Guards.
-
-- The exchange in the use case after body validation: it gives the providers a second shape and changes `execute`.
 
 ### Social sign-in covers GitHub and Google
 

@@ -8,14 +8,14 @@ One member of `EnumNotificationKind` (`src/modules/notification/enums/notificati
 
 ## 2. Contract and messages
 
-- Add the row to `NotificationKindContract` (`src/modules/notification/contracts/notification.kind.contract.ts`, beside `workspaceInvite`): Prisma-enum `type` and `priority`, `isMandatory` (`true` ignores user settings), `title` and `body` i18n paths, `pendingChannels` (fan-out sends), `deliveredChannels` (row records at once), `metadataFields` (the context fields the row's metadata and push text use), `templateFields` (the context fields the SES template uses besides `username`), and `dateFields` (the context fields holding a date, formatted to RFC 2822 at render); `username` is added to the first two.
+- Add the row to `NotificationKindContract` (`src/modules/notification/contracts/notification.kind.contract.ts`, beside `workspaceInvite`): Prisma-enum `type` and `priority`, `isMandatory` (`true` ignores user settings), `title` and `body` i18n paths, `pendingChannels` (fan-out sends), `deliveredChannels` (row records at once), `queuePriority` (the job's BullMQ priority), `secrets` (the context fields encrypted against the recipient's user id), `keyPattern` (step 3), `metadataFields` (the context fields the row's metadata and push text use), `templateFields` (the context fields the SES template uses besides `username`), and `dateFields` (the context fields holding a date, formatted to RFC 2822 at render); `username` is added to the first two.
 - Add `notify.<kind>.title` and `notify.<kind>.body` to `src/languages/<lang>/notification.json` in every language, placeholders matching the row's metadata (`.claude/rules/i18n.md`).
 - A type a user may toggle is listed in `NotificationSettingContract` (`src/modules/notification/contracts/notification.setting.contract.ts`).
 
 ## 3. Context and key
 
 - Add `[EnumNotificationKind.<kind>]` to `INotificationContextMap` in `src/modules/notification/interfaces/notification.interface.ts` (`.claude/rules/notify.md`).
-- Pick the key in `notifyEffect` as `.claude/rules/notify.md` gives (`src/configs/notification.config.ts`); a new pattern only for a new subject shape.
+- Set `keyPattern` on the contract row to the `EnumNotificationKeyPattern` member (`src/modules/notification/enums/notification.enum.ts`) of the kind's subject, as the rows of `NotificationKindContract` (`src/modules/notification/contracts/notification.kind.contract.ts`) do, `null` for a kind that may repeat. A new pattern, only for a new subject shape, is an `EnumNotificationKeyPattern` member and its `notification.idempotencyKey.<name>Pattern` key (`src/configs/notification.config.ts`), read into `NotificationQueue`'s pattern map.
 
 ## 4. Producer
 
@@ -38,8 +38,8 @@ A bulk email follows `publishTermPolicy` (`.claude/rules/notification.md`, Term-
 
 1. `TermPolicyPublishByAdminUseCase`'s transaction adds the publish effect through `TermPolicyService.publishByAdminInTx`; the resend adds `TermPolicyQueue.resendPublishEffect` with a fresh nonce through `addManyInTx`, in a transaction its use case opens for it alone. Both add the `publish` job on the owning module's queue.
 2. `TermPolicyProcessPublishUseCase` (`src/modules/term-policy/use-cases/term-policy.process-publish.use-case.ts`) pages active recipients up to the bound (`UserService.getListActiveRecipientCursor`, `email.batchSize` per page) and passes each page to `TermPolicyRecipientService`; `UserService.getManyActiveRecipientsByIds` fills a pending batch's off-page recipients.
-3. Markers and batches: the use case opens one transaction per page over `TermPolicyRecipientService.sendPendingBatchesInTx`, then the fresh batch: `NotificationService.createManyInTx`, `TermPolicyRecipientService.createManyInTx` under a batch id, and the batch row from `NotificationEmailQueue.emailPublishTermPolicyEffect`. A page with neither opens none. A pending batch is re-added with only its sendable rows (`TermPolicyRecipientSendWhere`).
-4. Send: `NotificationEmailProcessPublishTermPolicyUseCase` (`src/modules/notification/use-cases/notification.email.process-publish-term-policy.use-case.ts`) claims through the owning module's service, sends in bulk through `NotificationEmailDeliveryService.sendPublishTermPolicy`, and marks each success sent.
+3. Markers and batches, per page: `.claude/rules/notification.md`, Term-policy publish. A pending batch is re-added with only its sendable rows (`TermPolicyRecipientSendWhere`).
+4. Send: `NotificationEmailProcessPublishTermPolicyUseCase` (`src/modules/notification/use-cases/notification.email.process-publish-term-policy.use-case.ts`), as `.claude/rules/notification.md`, Term-policy publish, sequences it.
 
 ## 8. Verify
 

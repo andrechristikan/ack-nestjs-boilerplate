@@ -62,6 +62,37 @@ The decorator sits above `@AuthJwtAccessProtected()`, so the API key guard runs 
 4. An anonymous caller passes at `rolloutPercent` 100 without an identifier, and below that falls to the bucket of the `x-anonymous-id` header.
 5. Every refusal is the same `FeatureFlagDisabledException`, so a gated feature answers as if it does not exist.
 
+The body of `validateFeatureFlag` in `src/modules/feature-flag/services/feature-flag.service.ts` runs those steps in that order:
+
+```typescript
+const featureFlag = await this.getByKey(key);
+if (!featureFlag) {
+    throw new FeatureFlagNotConfiguredException(key);
+} else if (!featureFlag.isEnable) {
+    throw new FeatureFlagDisabledException();
+}
+
+if (userId) {
+    if (featureFlag.targetUserIds.includes(userId)) {
+        return;
+    }
+
+    this.assertRollout(featureFlag.rolloutPercent, key, userId);
+
+    return;
+}
+
+if (featureFlag.rolloutPercent >= 100) {
+    return;
+}
+
+if (!anonymousId) {
+    throw new FeatureFlagDisabledException();
+}
+
+this.assertRollout(featureFlag.rolloutPercent, key, anonymousId);
+```
+
 The guard reads and validates the header on every request, and the service uses it only for an anonymous caller. A value is valid when it is 1 to `featureFlag.anonymous.idMaxLength` characters of ASCII letters, digits, `-`, and `_` (`FeatureFlagAnonymousIdRegex`). An absent or invalid value is treated as no identifier and never reaches the hash, a log, or a cache key. An anonymous caller below 100 with no valid identifier is refused.
 
 **Sub-keys.** The decorator never reads `metadata`. The module that owns a behavior reads its sub-key where the behavior runs, ignoring rollout and targeting:
@@ -91,11 +122,43 @@ A service reads a number before its use case opens the transaction.
 2. The first 8 hex characters of the digest, read as a base-16 integer and taken modulo 100, give a bucket from 0 to 99.
 3. The caller passes when the bucket is below `rolloutPercent`.
 
+`FeatureFlagService.isInRollout` (`src/modules/feature-flag/services/feature-flag.service.ts`) computes the bucket and the comparison:
+
+```typescript
+    private isInRollout(
+        rolloutPercent: number,
+        key: string,
+        identifier: string
+    ): boolean {
+        const hash = this.helperHashService.sha256Hash(`${key}:${identifier}`);
+        const num = Number.parseInt(hash.slice(0, 8), 16);
+        const percentage = num % 100;
+
+        return percentage < rolloutPercent;
+    }
+```
+
 The key salts the hash, so a user inside the 30 percent of one flag is not inside the 30 percent of another. A signed-in caller's identifier is the user id, and the `x-anonymous-id` header is ignored for them. An anonymous caller lands in the same bucket while it keeps sending the same value.
 
 ## Caching
 
-`FeatureFlagService.getByKey` reads the flag through `CacheService.readThrough` under the key `featureFlag.keyPattern` (`FeatureFlag:{key}`) with the TTL `featureFlag.cacheTtlInMs`, and takes a lease on `featureFlag.leaseKeyPattern` so a slow reader cannot write a value that an update already replaced ([readThrough and TTLs][ref-doc-concept-cache-readthrough]).
+`FeatureFlagService.getByKey` reads the flag through `CacheService.readThrough` under the key `featureFlag.keyPattern` (`FeatureFlag:{key}`) with the TTL `featureFlag.cacheTtlInMs`, and takes a lease on `featureFlag.leaseKeyPattern` for `featureFlag.leaseTtlInMs` so a slow reader cannot write a value that an update already replaced ([readThrough and TTLs][ref-doc-concept-cache-readthrough]).
+
+`FeatureFlagService.getByKey` (`src/modules/feature-flag/services/feature-flag.service.ts`) passes the key, the TTL, the loader, and the lease to `readThrough`:
+
+```typescript
+    async getByKey(key: EnumFeatureFlagKey): Promise<IFeatureFlag | null> {
+        const cacheKey = this.featureFlagCache.buildFeatureFlagKey(key);
+        const lease = this.featureFlagCache.buildFeatureFlagLease(key);
+
+        return this.cacheService.readThrough(
+            cacheKey,
+            FeatureFlagCacheSchema,
+            this.featureFlagCache.cacheTtlInMs,
+            () => this.featureFlagRepository.findOneByKey(key),
+            { lease }
+        );
+```
 
 - A key with no row returns `null` and stores nothing.
 - The sub-key methods read the same cached row through `getByKey`, so a sub-key goes stale the same way.

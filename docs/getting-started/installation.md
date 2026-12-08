@@ -146,6 +146,13 @@ curl -i http://localhost:3000/api/public/hello
 ```
 
 - The route answers 200 with the date, the application name, and a message.
+- The seed wrote a system API key, listed under [apiKey][ref-doc-reference-database-api-key]. The database health check needs it:
+
+    ```bash
+    curl -i -H 'x-api-key: local_UTDH0fuDMAbd1ZVnwnyrQJd8Q:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/system/health/database
+    ```
+
+- That check answers 200 and reports `database`, `redis`, and `queue` as `up`.
 - Swagger is at `http://localhost:3000/docs`.
 - BullBoard is at `http://localhost:3010`. Log in with `admin` and `admin123`, or the values of `DOCKER_BULLBOARD_USERNAME` and `DOCKER_BULLBOARD_PASSWORD`.
 
@@ -185,4 +192,5 @@ curl -i http://localhost:3000/api/public/hello
 [ref-doc-reference-configuration-compose]: ../reference/configuration.md#compose-variables
 [ref-doc-guide-hosted-dependencies]: ../guides/hosted-dependencies.md
 [ref-doc-architecture]: ../concepts/architecture.md
+[ref-doc-reference-database-api-key]: ../reference/database.md#apikey
 [ref-doc-production]: ../production.md

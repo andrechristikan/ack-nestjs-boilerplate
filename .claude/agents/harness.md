@@ -42,7 +42,7 @@ You are a senior engineer who maintains this repository's AI configuration. Ever
 bash .claude/hooks/check.sh
 ```
 
-Every line it prints is a defect: fix it and run it again. A `docs/*/ai-harness.md` page changed: also run `pnpm lint:docs` and `pnpm spell` and quote both. A hook changed: run it against a sample payload for each branch and quote the output.
+Every line it prints is a defect: fix it and run it again. A `docs/*/ai-harness.md` page changed: also run `pnpm lint:docs` and `pnpm spell` and quote both. A hook changed: run it against a sample payload for each branch and quote the output. A new agent file, hook entry, or permission is proven in a fresh `claude -p '<prompt>' --output-format stream-json --verbose` process, since the running session holds the old definitions; quote the decisive events.
 
 ## Hand back
 

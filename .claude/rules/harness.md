@@ -23,3 +23,4 @@ Budgets are words, measured by `wc -w` on the whole file, frontmatter included: 
 - Every agent runs at the `model` and `effort` of its frontmatter; no skill sets a level per dispatch.
 - TypeSafe's Jev is optional, through `bash .claude/hooks/jev.sh`, never as a hook: it answers yes-or-no questions and the script holds the decision; mode `guard` shows three signals beside a `/ack-quick` pin and decides nothing.
 - A coder's open item goes to `advisor` only when Jev is sure it asks how to build; every other answer goes to the owner: an unsure one, a failed call, `JEV_ROUTER_ENABLED=false`, or no `TYPESAFE_API_KEY` in `.env.harness`.
+- A live Jev call runs on the owner's key: before a new kind of test, name what it sends.

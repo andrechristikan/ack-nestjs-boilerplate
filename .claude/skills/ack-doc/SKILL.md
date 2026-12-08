@@ -13,14 +13,14 @@ argument-hint: "<named doc files, a .scratch/ plan or requirement path, or 'all'
 
 Input: $ARGUMENTS
 
-The session assigns one `writer` dispatch, then a reader test of what it added. The owner settles a scope question and each CONFLICT. The session edits no doc itself. The code on disk wins over a doc. Final state only: `.claude/rules/authoring.md`.
+The session assigns the `writer` dispatches, then a reader test of what it added. The owner settles a scope question and each CONFLICT. The session edits no doc itself. The code on disk wins over a doc. Final state only: `.claude/rules/authoring.md`.
 
 ## 1. Scope
 
 - The argument names the files, a `.scratch/<feature>/plan.md` whose build's changed modules are the scope, a `.scratch/requirements/doc-<slug>.md` naming its own scope, or `all` for every `docs/**/*.md`.
 - A `.scratch/requirements/doc-restructure-p<N>.md` scope file also names the pages to create, split, and delete; deleting a replaced page and repointing every link into it are in scope.
 - Every run also covers the root people files and `.github/**` except `copilot-instructions.md`.
-- `docs/*/ai-harness.md` belongs to `/ack-harness`; a run repoints a link there into a page it deletes, path only.
+- `docs/*/ai-harness.md` belongs to `/ack-harness`; a link there into a page the run deletes goes to `writer` in the scope, path only.
 - Each `docs/**/*.md` page and root people file in scope takes a type (`.claude/rules/authoring.md`, Page types): an existing page the type it holds or Page types gives it, a page being created the type its folder or scope file names. A page with neither, or one holding two types, `production.md` aside, is a question to the owner with `AskUserQuestion` before the dispatch.
 - A missing or ambiguous file list, or a diagram without a clear subject, is a question to the owner with `AskUserQuestion` before the dispatch.
 
@@ -36,6 +36,8 @@ The session assigns one `writer` dispatch, then a reader test of what it added. 
 | `.github/dependabot.yml` | lockfile ecosystem against `package.json` |
 
 ## 2. Dispatch `writer`
+
+A scope one `writer` cannot verify whole (`all`) splits into parallel dispatches, all in one message, one per group taken from `docs/readme.md`'s index: each topic's concept, guide, and reference pages; the index pages (`readme.md`, `features.md`, `contributors.md`); the run surface (the commands, production, installation, and dependencies pages) with the root people files and `.github/**`. `docs/*/ai-harness.md` joins no group. Each dispatch edits only its group's files.
 
 ```
 Agent: writer
@@ -63,12 +65,12 @@ Report: per question, the answer with its line, or "not answered"; every assumpt
 ```
 
 - Open the doc and the code behind each unanswered question, assumption, and ambiguity. Confirm it or reject it with a reason.
-- Confirmed findings go back to `writer` in one repair dispatch.
+- Confirmed findings go back to `writer` in one repair dispatch, split as step 2.
 
 ## 4. Settle each CONFLICT and outside-scope finding
 
 - Put each CONFLICT to the owner with `AskUserQuestion`, the evidence for both sides as the context.
-- The doc is wrong: one repair dispatch to `writer`.
+- The doc is wrong: one repair dispatch to `writer`, split as step 2.
 - The code is wrong: name the bug and its fix to the owner. The doc keeps that claim as it is in this run; the owner runs `/ack-quick`, then `/ack-doc` on the page again, before the next phase.
 - Put each thing noticed outside the scope to the owner with `AskUserQuestion` and a recommended fix. The answer routes to `/ack-quick` for code, `/ack-harness` for the harness, another `/ack-doc` scope for a page outside this one, and otherwise a sweep row (`.claude/skills/ack-spec/references/sweep-log.md`).
 

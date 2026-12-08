@@ -4,7 +4,7 @@ Invariants: `.claude/rules/layering.md` (roles, levels), `.claude/rules/module-f
 
 ## 1. Claim the status-code block
 
-Scan and claim the next free hundred, then create `src/modules/<module>/enums/<module>.status-code.enum.ts` with the first member at the block base (`EnumDeviceStatusCodeError`, `src/modules/device/enums/device.status-code.enum.ts`). Procedure: `.claude/skills/ack-build/references/add-status-code.md`.
+`.claude/skills/ack-build/references/add-status-code.md`, step 4.
 
 ## 2. Schema
 

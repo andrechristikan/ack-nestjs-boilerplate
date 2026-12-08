@@ -68,6 +68,33 @@ sequenceDiagram
 - Metadata is a strict zod object per action, so a key the schema does not declare fails. It holds no secret and no large object, and it is `null` when empty.
 - The description is rendered when the entry is recorded: `ActivityLogUtil.getDescription` resolves `activityLog.<action>` with the metadata as placeholders in the default language (`message.defaultLanguage`), not the caller's, and the text is stored on the row.
 
+The end of `recordEffectFromPayload` in `src/modules/activity-log/queues/activity-log.queue.ts` shows these steps: a field the contract does not take, or a required one that is missing, throws; the row is built with its `createdAt`; and the effect is the `createMany` job with no business key:
+
+```typescript
+if (!isUserIdValid || !isCreatedByValid || !isWorkspaceIdValid) {
+    throw new ActivityLogContractInvalidException();
+}
+
+const createdAt = this.helperDateService.now();
+const row = this.buildCreate(
+    input,
+    payload.actorUserId,
+    payload.apiKeyId,
+    payload.requestLog,
+    createdAt
+);
+
+const createdAtIso = this.helperDateService.formatToIso(createdAt);
+
+return {
+    queue: EnumActivityLogQueue.activityLog,
+    name: EnumActivityLogProcess.createMany,
+    data: { rows: [{ ...row, createdAt: createdAtIso }] },
+    priority: EnumQueuePriority.low,
+    idempotencyKey: null,
+};
+```
+
 ## Actor and target rows
 
 An action one user takes on another writes two rows:
@@ -88,18 +115,85 @@ A refused login still leaves its entries, because the entry commits before the e
 - When the counted attempt reaches the budget, the same transaction records `userMaxPasswordAttemptReached` and adds the `loginLocked` notification, and the use case throws `UserPasswordAttemptMaxException` ([User][ref-doc-concept-user-lockout]).
 - The lock on MFA attempts records `userMaxMfaAttemptReached` the same way ([MFA][ref-doc-concept-mfa]).
 - The three actions take `user` as `target` and `workspace` as `none`, with empty metadata.
+- A wrong password on a re-authentication records `userReauthenticationFailed`, and every wrong MFA proof records `userMfaVerificationFailed`, both in the same way and beside the reach-max entry when the budget is reached.
+
+`UserPasswordService.countFailedPasswordAttemptInTx` in `src/modules/user/services/user.password.service.ts` shows the budget branch: with no JWT yet, both context arguments of `recordEffect` are `null`, and the entry and the `loginLocked` notification join the failed attempt's transaction:
+
+```typescript
+if (isLocked) {
+    const entry = this.activityLogQueue.recordEffect(
+        requestContext,
+        apiKeyContext,
+        null,
+        null,
+        {
+            action: EnumActivityLogAction.userMaxPasswordAttemptReached,
+            userId,
+            createdBy: userId,
+        }
+    );
+    const methodLabel = this.messageService.setMessage(
+        'notification.loginLockedMethod.password'
+    );
+    const lockedUntilIso = this.helperDateService.formatToIso(lockedUntil);
+    const effect = this.notificationQueue.notifyEffect(
+        EnumNotificationKind.loginLocked,
+        {
+            userId,
+            proceedBy: userId,
+            method: EnumNotificationLoginLockedMethod.password,
+            methodLabel,
+            lockedUntil: lockedUntilIso,
+        }
+    );
+    await this.outboxService.addManyInTx(tx, [entry, effect]);
+}
+```
 
 The analytic failed-login and lockout metrics count these three rows ([Analytic][ref-doc-concept-analytic-activity]).
 
 ## Reading entries
 
-There are five lists: the caller's own entries and a workspace's entries, each for the signed-in user and for an admin, and an admin list of one API key's entries.
+There are five lists: the caller's own entries and a workspace's entries, each for the signed-in user and for an admin, and an admin list of one API key's entries. The shared lists are cursor-paginated and the admin lists offset-paginated.
 
 - A user-scoped list returns every row whose `userId` is that user, with or without a workspace: the actions the user performed and the target rows written when someone else acted on the user.
 - A workspace-scoped list returns the rows of one workspace. The shared one (the `/shared` routes the signed-in user calls) is narrowed to the caller's rows, the rows whose `userId` is the caller, and sits behind the `workspace` flag and the workspace guard. The admin one is narrowed only when a `userId` filter is passed, so a paired workspace action shows twice there, once for each party.
 - The admin list by API key returns the rows whose `apiKeyId` is that key, offset-paginated like the other admin lists. A soft-deleted key keeps its entries listable until the retention purges them, and an id no key holds answers an empty list ([API Key][ref-doc-concept-api-key-delete]).
+- An admin list needs `@RoleProtected()` for an admin role and the `activityLog` `read` policy beside the policy of the subject it lists: `user`, `workspace`, or `apiKey`.
 - The only order preset is `latest`, `createdAt` descending.
 - The shared scope maps its page through `ActivityLogUtil.toMaskedList`. A row the reader created stays whole. A row another actor created has `ipAddress`, `userAgent`, `geoLocation`, and `createdBy` set to `null` and no `actorUserId` in its metadata, so a target row never exposes the actor's request. Every shared row has `apiKeyId` set to `null`, the reader's own included.
+
+`ActivityLogUtil.toMasked` in `src/modules/activity-log/utils/activity-log.util.ts` applies that rule to each row:
+
+```typescript
+    private toMasked(row: IActivityLog, userId: string): IActivityLogMasked {
+        if (row.createdBy === userId) {
+            return { ...row, apiKeyId: null };
+        }
+
+        const { metadata } = row;
+        const isMetadataObject =
+            typeof metadata === 'object' &&
+            metadata !== null &&
+            !Array.isArray(metadata);
+        const hidden = {
+            apiKeyId: null,
+            ipAddress: null,
+            userAgent: null,
+            geoLocation: null,
+            createdBy: null,
+        };
+
+        if (!isMetadataObject) {
+            return { ...row, ...hidden };
+        }
+
+        const { actorUserId, ...kept } = metadata;
+
+        return { ...row, ...hidden, metadata: kept };
+    }
+```
+
 - The admin scope returns every field, `apiKeyId` included.
 - Both scopes answer through `ActivityLogResponseSchema`. The metadata passes through `ActivityLogMetadataResponseSchema`, which declares every metadata key as optional and strips a stored key it does not declare.
 
@@ -107,7 +201,7 @@ There are five lists: the caller's own entries and a workspace's entries, each f
 
 An entry stores the actor's request log (IP address, user agent, location), personal data that the purge deletes once the retention has passed.
 
-- The `activityLog` queue declares a daily `purgeExpired` job (cron `activityLog.purgeExpiredCron`, `0 3 * * *`, in the `app.timezone` zone). `ActivityLogProcessPurgeExpiredUseCase` calls `ActivityLogService.purgeExpired`, which deletes with one `deleteMany` every row whose `createdAt` is older than `activityLog.retentionInMs` (365 days) and answers the count in the job's message. Until then an entry stays listable, a deleted key's included.
+- The `activityLog` queue declares a daily `purgeExpired` job (cron `activityLog.purgeExpiredCron`, `0 3 * * *`, in the `app.timezone` zone). `ActivityLogProcessPurgeExpiredUseCase` calls `ActivityLogService.purgeExpired`, which deletes with one `deleteMany` every row whose `createdAt` is older than `activityLog.retentionInMs` (365 days) and returns the count as `activityLogs` beside the job's message. Until then an entry stays listable, a deleted key's included.
 - The retention is no shorter than `analytic.maxWindowInMs` (90 days), so no metric window reads a purged row.
 - The keys are in the [Configuration Reference][ref-doc-reference-configuration-activity-log].
 

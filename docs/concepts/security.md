@@ -63,6 +63,39 @@ flowchart TB
 
 `RequestHelmetMiddleware` runs on every route and sets the headers below. The API answers JSON and file downloads, never a browsing document, so the options hold the headers that still apply to those bodies and turn off the ones that govern how a browser renders a page (`src/common/request/middlewares/request.helmet.middleware.ts`).
 
+This method from `src/common/request/middlewares/request.helmet.middleware.ts` sets `Cache-Control` and passes the Helmet options that produce the headers below:
+
+```typescript
+use(req: Request, res: Response, next: NextFunction): void {
+    res.setHeader(
+        EnumRequestHeader.cacheControl,
+        RequestHelmetCacheControlHeaderValue
+    );
+    helmet({
+        contentSecurityPolicy: {
+            useDefaults: false,
+            directives: RequestHelmetCspDirectives,
+        },
+        crossOriginOpenerPolicy: false,
+        originAgentCluster: false,
+        referrerPolicy: { policy: 'no-referrer' },
+        xDnsPrefetchControl: false,
+        xXssProtection: false,
+        crossOriginResourcePolicy: { policy: 'same-origin' },
+        strictTransportSecurity: {
+            maxAge: this.maxAgeInSeconds,
+            includeSubDomains: this.includeSubDomainsEnabled,
+            preload: this.preloadEnabled,
+        },
+        xContentTypeOptions: true,
+        xDownloadOptions: true,
+        xFrameOptions: { action: 'deny' },
+        xPermittedCrossDomainPolicies: { permittedPolicies: 'none' },
+        xPoweredBy: false,
+    })(req, res, next);
+}
+```
+
 - `Cache-Control: no-store`
 - `Content-Security-Policy: default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'`
 - `Referrer-Policy: no-referrer`
@@ -106,15 +139,13 @@ The client IP is `req.ip` under Express `trust proxy`, which `configure(app)` se
 - A rejected request is not recorded, so a client that keeps hitting a blocked route cannot extend its own window.
 - A breach sets a block key for the limiter's block duration. While it exists every request is rejected with the remaining time, and nothing is counted.
 
-The keys come from three patterns in `request.throttle`:
+The keys come from three patterns in `request.throttle`. These lines are from `src/configs/request.config.ts`, where `{name}` is `default`, `user`, or `route`:
 
 ```typescript
 keyPattern: 'Request:Throttle:{name}:{tracker}',
 blockKeyPattern: 'Request:Throttle:Block:{name}:{tracker}',
 sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 ```
-
-Those lines come from `src/configs/request.config.ts`. `{name}` is `default`, `user`, or `route`.
 
 - The `@nestjs/throttler` guard behind the default limiter writes `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`. `RequestThrottleService.evaluate` writes the same three with a `-route` or `-user` suffix.
 - `Retry-After` is unsuffixed, in seconds, and set when any limiter blocks. A blocked request carries `Retry-After` and no `X-RateLimit-*` headers of the limiter that blocked it; a limiter that already admitted the request leaves its headers on the response.

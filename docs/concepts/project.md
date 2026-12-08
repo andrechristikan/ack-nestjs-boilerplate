@@ -64,6 +64,27 @@ flowchart TB
 
 The guard stores the project and the member under `ProjectContextStoreKey`, and `@ProjectContext()` reads them. `projectMember` is `null` when the bypass let a workspace admin in without a row. A use case that needs a real row asks for it (`assertMember`) and answers `ProjectMemberNotFoundException` when there is none ([Decorators and Guards Reference][ref-doc-reference-decorators-and-guards-project]).
 
+`ProjectMemberService.validateProjectGuard` in `src/modules/project/services/project.member.service.ts` ends with the bypass and the role checks of step 4:
+
+```typescript
+const { members, ...project } = row;
+const projectMember = members[0] ?? null;
+const isRoleChecked = allowedRoles.length > 0;
+const isWorkspaceBypass = this.projectUtil.hasWorkspaceBypass(workspaceMember);
+const hasWorkspaceBypass = isRoleChecked && isWorkspaceBypass;
+if (hasWorkspaceBypass) {
+    return { project, projectMember };
+}
+
+if (projectMember === null) {
+    throw new ProjectMemberForbiddenException();
+} else if (isRoleChecked && !allowedRoles.includes(projectMember.role)) {
+    throw new ProjectRoleForbiddenException();
+}
+
+return { project, projectMember };
+```
+
 Access by operation:
 
 - The project list is open to any workspace member and returns live projects only. A workspace `owner` or `admin` sees every project, and anyone else sees only the projects they belong to.
@@ -108,6 +129,35 @@ The peer rule answers `ProjectMemberPeerForbiddenException` (403) when the calle
 1. It sets `deletedAt` and `deletedBy` on a live project and rewrites its slug.
 2. It clears the project and its role from the workspace's pending invites, so an invite that named the project still joins the workspace.
 3. It adds the `projectDeleted` entry.
+
+The transaction in `src/modules/project/use-cases/project.soft-delete.use-case.ts` writes the project, clears the invites, and adds the entry:
+
+```typescript
+const deletedAt = this.helperDateService.now();
+await this.databaseService.withTransaction(async tx => {
+    // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+    const softDeleted = await this.projectService.softDeleteProjectInTx(
+        tx,
+        project,
+        deletedAt,
+        actorId
+    );
+    await this.workspaceInviteService.clearProjectInTx(tx, project.id);
+    const entry = this.activityLogQueue.recordEffect(
+        requestContext,
+        apiKeyContext,
+        authContext,
+        workspaceContext,
+        {
+            action: EnumActivityLogAction.projectDeleted,
+            userId: actorId,
+            createdBy: actorId,
+            workspaceId: softDeleted.workspaceId,
+        }
+    );
+    await this.outboxService.addInTx(tx, entry);
+});
+```
 
 Member rows stay, and no route restores a project. A deleted project answers `ProjectNotFoundException` to the guard. A workspace soft delete soft-deletes its live projects (slug rewritten, member rows kept) in chunks of `project.delete.chunkSize` ([Workspace][ref-doc-concept-workspace-soft-delete]).
 

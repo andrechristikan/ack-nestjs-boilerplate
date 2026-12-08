@@ -69,6 +69,36 @@ flowchart TB
     - With roles listed, a role outside the list answers `WorkspaceRoleForbiddenException` (403). An `owner` passes every role list. A route that lists `owner` alone (the ownership transfer and the delete) admits the owner only.
 3. The guard stores the workspace, the member, and the id under `WorkspaceContextStoreKey`. The controller reads them with `@WorkspaceContext()`, and a use case takes the row from the context and never reads it again, because the guard read it on this request ([Decorators and Guards Reference][ref-doc-reference-decorators-and-guards-workspace]).
 
+`WorkspaceMemberService.validateWorkspaceGuard` in `src/modules/workspace/services/workspace.member.service.ts` holds the checks of step 2 in this order:
+
+```typescript
+if (!workspaceId) {
+    throw new WorkspaceHeaderMissingException();
+}
+
+const row = await this.workspaceRepository.findActiveByIdWithMember(
+    workspaceId,
+    userId
+);
+if (!row) {
+    throw new WorkspaceNotFoundException();
+}
+
+const { members, ...workspace } = row;
+const workspaceMember = members[0];
+if (!workspaceMember) {
+    throw new WorkspaceMemberForbiddenException();
+}
+
+const isRoleChecked = allowedRoles.length > 0;
+const hasRole = this.hasRole(workspaceMember, allowedRoles);
+if (isRoleChecked && !hasRole) {
+    throw new WorkspaceRoleForbiddenException();
+}
+
+return { workspaceId, workspace, workspaceMember };
+```
+
 Switching is a stored preference. `WorkspaceSwitchUseCase` runs the same membership check on the id in the body, then writes `lastWorkspaceId` and `lastWorkspaceChangedAt` on the user and a `workspaceSwitched` entry in one transaction. It does not change how a request is scoped: the client still sends the header on every workspace-scoped call. A login hands the client the stored id only while the user still holds a member row in a live workspace.
 
 Five `/user` routes carry no workspace guard, because they act across workspaces or before membership exists: the workspace list, create, switch, the invite claim, and the join request create.
@@ -108,14 +138,14 @@ Creating an invite (`WorkspaceCreateInviteUseCase`) queues the invite email as a
 - An address that already belongs to a member answers `WorkspaceMemberAlreadyExistsException`.
 - Before the transaction one parallel batch looks up the project and the active user of the email, and draws the invite id, the nonce, and the lifetime.
 - The token is a random value of `workspace.invite.tokenLength` characters, and only its SHA-256 hash is stored. The plain token exists only in the links of the message.
-- The `reference` is `WIN-` and random characters. A collision on it retries up to `workspace.invite.referenceMaxAttempts` times, each attempt in its own transaction, and running out answers `AppUnknownException` ([Generated unique values][ref-doc-concept-database-generated]).
+- The `reference` is `workspace.invite.referencePrefix` (`WIN`), a dash, and `workspace.invite.referenceRandomLength` random characters. A collision on it retries up to `workspace.invite.referenceMaxAttempts` times, each attempt with a fresh token and reference in its own transaction, and running out answers `AppUnknownException` ([Generated unique values][ref-doc-concept-database-generated]). A resend retries the same way.
 - The `nonce` keeps one pending invite per address in a workspace: a pending invite holds the SHA-256 hash of the `workspace.invite.noncePattern` value (`{workspaceId}:{email}`), so a second one collides (`WorkspaceInviteDuplicateException`). An invite that leaves `pending` takes the hash of its own id, which frees the pair.
 - The response shows the email whole. The route is for a workspace `owner` or `admin`, and the address is the one the caller typed.
 
 Each invite delivers one token as two links: the claim link from `workspace.invite.linkPattern` and the sign-up link from `workspace.invite.signUpLinkPattern`, both filled from `frontend.baseUrl`.
 
 - An address whose account is active gets the `workspaceInvite` notification with the claim link, through `NotificationQueue.notifyEffect`.
-- An address with no active account (no account, or one that is not active) gets an email effect on the notification email queue with the sign-up link. The address and the link are encrypted with the invite reference as their context, and the effect writes no `Notification` row, since no user owns it ([Notification][ref-doc-concept-notification-email]).
+- An address with no active account (no account, or one that is not active) gets an email effect on the notification email queue, built by `NotificationEmailQueue.notifyUnregisteredInviteEffect`, with the sign-up link. The address and the link are encrypted with the invite reference as their context, and the effect writes no `Notification` row, since no user owns it ([Notification][ref-doc-concept-notification-email]).
 - Both are outbox rows in the create transaction, beside the activity entries, and both send the `workspaceInvite` template.
 
 Resending applies to a pending, unexpired invite. It rotates the token, the reference, and the expiry, and sends again. The lifetime comes from the body's `expiryDuration`, else from the flag. A resend whose invite is not pending answers `WorkspaceInviteAlreadyProcessedException`, an expired one `WorkspaceInviteInvalidException`, and an unknown id `WorkspaceInviteNotFoundException`. Revoking turns a pending invite into `revoked`.
@@ -124,19 +154,19 @@ Every write that ends the pending state matches `status: pending` in its stateme
 
 Claiming an invite (`WorkspaceClaimInviteUseCase`) is for a signed-in user.
 
-- The token hashes to a pending, unexpired invite on a live workspace, and the invite email matches the caller's email case-insensitively. Any miss answers `WorkspaceInviteInvalidException`, so a caller learns nothing about the invite.
+- The token hashes to a pending, unexpired invite, and the invite email matches the caller's email case-insensitively. Any miss answers `WorkspaceInviteInvalidException`, so a caller learns nothing about the invite. An invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
 - A caller who is already a member answers `WorkspaceMemberAlreadyExistsException`.
 - One transaction accepts the invite, creates the member with the invite's role, creates the project membership when the invite carries one, cancels the caller's pending join request to that workspace, writes `lastWorkspaceId` and `lastWorkspaceChangedAt` as a switch does, and adds the entries: `workspaceInviteAccepted` for the caller and, when the inviter is another user, `workspaceInviteAcceptedByInvitee` for the inviter.
 
-Previewing an invite is a public route that takes the token and shows the workspace name, the inviter name, the offered role, and the expiry. An unknown, expired, or non-pending token answers the same `WorkspaceInviteInvalidException`.
+Previewing an invite is a public route that takes the token and shows the workspace name, the inviter name, the offered role, and the expiry. An unknown, expired, or non-pending token answers the same `WorkspaceInviteInvalidException`, and an invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
 
 The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireStaleJoinRequests`, on the cron `workspace.invite.expirySweepCron`, which also run at boot. Each flips every `pending` row past its `expiredAt` to `expired`, in chunks of `workspace.invite.expireChunkSize` and `workspace.joinRequest.expireChunkSize` ([Queue Reference][ref-doc-reference-queue]).
 
 ## Join requests
 
-A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` decides. The routes are behind the `joinRequestAllowed` sub-key, and so is the public preview route, which shows a public workspace by its slug.
+A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` decides. The routes are behind the `joinRequestAllowed` sub-key, and so is the public preview route, which shows a public workspace by its slug. A private, soft-deleted, or unknown slug answers the same `WorkspaceNotFoundException`.
 
-- Create (`WorkspaceCreateJoinRequestUseCase`) takes the workspace id in the body. An unknown or deleted workspace answers `WorkspaceNotFoundException`. A private one answers `WorkspaceNotPublicException`. A caller who is a member answers `WorkspaceJoinRequestAlreadyMemberException`. A second pending request from the same user answers `WorkspaceJoinRequestDuplicateException`, through a nonce built like the invite's from `workspace.joinRequest.noncePattern` (`{workspaceId}:{userId}`).
+- Create (`WorkspaceCreateJoinRequestUseCase`) takes the workspace id and an optional `message` of up to 500 characters in the body. An unknown or deleted workspace answers `WorkspaceNotFoundException`. A private one answers `WorkspaceNotPublicException`. A caller who is a member answers `WorkspaceJoinRequestAlreadyMemberException`. A second pending request from the same user answers `WorkspaceJoinRequestDuplicateException`, through a nonce built like the invite's from `workspace.joinRequest.noncePattern` (`{workspaceId}:{userId}`).
 - A request expires after the `joinRequestExpiresInDays` sub-key, and the sweep above flips it to `expired`.
 - The create transaction adds one `workspaceJoinRequest` notification per reviewer, each carrying the review link from `workspace.joinRequest.reviewLinkPattern`, and the `workspaceJoinRequested` entry. The reviewers are the `owner` and `admin` members of the workspace.
 - Accept always creates a `member`. One transaction marks the request `accepted` with the reviewer and the time, creates the member, revokes the pending invite addressed to the requester's email in that workspace, and adds the `workspaceJoinAccepted` notification and the entry pair. It does not move the requester's `lastWorkspaceId`: the requester switches by choice.
@@ -154,6 +184,27 @@ A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` d
 ## Soft delete
 
 The delete route (`owner` only) opens one transaction that holds one outbox row, the `softDelete` effect of the `workspace` queue, and answers the row's id. The job does the work because a workspace can hold an unbounded number of projects ([Queue][ref-doc-concept-queue-outbox]).
+
+`WorkspaceSoftDeleteUseCase` in `src/modules/workspace/use-cases/workspace.soft-delete.use-case.ts` builds the effect from the activity payload and adds it in its transaction:
+
+```typescript
+const activityLog = this.activityLogQueue.toPayload(
+    requestContext,
+    apiKeyContext,
+    authContext,
+    workspaceContext
+);
+const effect = this.workspaceQueue.softDeleteEffect(
+    workspaceContext.workspace.id,
+    authContext.userId,
+    activityLog
+);
+const outboxId = await this.databaseService.withTransaction(async tx =>
+    this.outboxService.addInTx(tx, effect)
+);
+
+return { data: { outboxId } };
+```
 
 `WorkspaceProcessSoftDeleteUseCase` runs the job:
 

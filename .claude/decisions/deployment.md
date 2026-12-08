@@ -31,6 +31,15 @@ Rule: `layering.md`, The run surface is a call site.
 
 ## Compose and production
 
+### A `package.json` script is a whole command named for its target, and no script wraps Docker
+
+Rule: `layering.md`, The run surface is a call site.
+
+- A prefix script expecting arguments (a bare `compose` running `docker compose --env-file .env.docker`): the owner asked why a script is not the whole command, and a bare name hides the stack it targets.
+- Docker commands as `package.json` scripts (`compose:dev`, `apis:*`, `vault:up`): the owner keeps Docker out of `package.json`, so the whole command, env file and profiles included, is written where it runs.
+- An environment suffix on a script whose argument names the environment (`vault:push:prod production`): the suffix repeats the argument.
+- `COMPOSE_PROFILES=<x>` in place of `--profile <x>`: the owner chose the flag, written before the subcommand, so every command shows its profiles.
+
 ### `jwks-server` runs on `nginx:alpine`
 
 Rule: `docker.md`, Local.
@@ -67,7 +76,7 @@ Rule: `docker.md`, Credentials and variables.
 - Default credentials in production: a forgotten file starts MongoDB and Redis open.
 - Compose secrets for the passwords: the same passwords stay in the application's URLs.
 
-### Vault ships in the production compose file only
+### Vault and production operations
 
 Rule: `docker.md`, Local; `docker-production.md`.
 
@@ -76,6 +85,10 @@ Rule: `docker.md`, Local; `docker-production.md`.
 - A default environment on the pull: a run with no argument would render another environment's secrets on the instance.
 - A `.production` segment in a `ci/` file name: the folder already says it.
 - Vault as a network service every application host reaches: pull and push would need its network address, a TLS listener or a TLS proxy in front, and AppRole credentials stored on each application host, and the boilerplate would own the certificates, the unsealing (auto-unseal, the `aws` auth method), and the storage backups (integrated storage with snapshots) each deployment runs its own way; pull and push stay helpers on the Vault host.
+- Forcing Vault: every user of the boilerplate would have to run it.
+- A log shipper in the compose file: the platform that runs the containers collects stdout.
+- A `json-file` log cap in the compose files and the release's `docker run`: the host's Docker daemon sets the log driver and its rotation for every container it runs, so one host setting covers the compose services and the release's container alike.
+- KMS auto-unseal: securing the hosts that run Vault belongs to the deployment.
 
 ### The production application binds to loopback and TLS ends in front of it
 
@@ -108,14 +121,6 @@ Rule: `security.md`, Cryptography.
 
 - A previous-key fallback on decrypt: keeping an earlier root alive is each deployment's choice, and the boilerplate ships no mechanism for it.
 
-### Short-lived service credentials, a secret manager, log shipping, and log rotation belong to the deployment
-
-Rule: `docker-production.md`.
-
-- Forcing Vault: every user of the boilerplate would have to run it.
-- A log shipper in the compose file: the platform that runs the containers collects stdout.
-- A `json-file` log cap in the compose files and the release's `docker run`: the host's Docker daemon sets the log driver and its rotation for every container it runs, so one host setting covers the compose services and the release's container alike.
-
 ### The deployed environments seed their users with a random password printed once
 
 Rule: `seeding.md`, Anatomy.
@@ -135,9 +140,3 @@ Rule: `docker.md`, Local.
 Rule: `discipline.md`, Hard rules; `AGENTS.md`, Stack.
 
 - One instance assumed: process memory or local disk would hold state a second instance misses, and scaling out would need a code change.
-
-### Vault keeps its unseal key, root token, and AppRole credentials on the host disk
-
-Rule: `docker-production.md`.
-
-- KMS auto-unseal: securing the hosts that run Vault belongs to the deployment.

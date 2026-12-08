@@ -1,9 +1,9 @@
 ---
-title: AI Harness Documentation
+title: AI Harness
 description: How the Claude Code and Copilot configuration in .claude/ takes a feature from design to pull request.
 ---
 
-# AI Harness Documentation
+# AI Harness
 
 This page explains how the AI harness works, for a contributor who runs Claude Code or another AI tool on this repository.
 
@@ -69,6 +69,7 @@ flowchart TB
 - `/ack-design <the feature in one sentence>` runs in the session. It reads the code, the rules binding it, the `docs/concepts/` pages on its scope, and the decision entries the request touches, and looks up facts itself.
 - The owner answers rounds of multiple-choice questions until no decision is left open, and agrees the test seams: the public boundaries the unit specs assert at.
 - The approved `.scratch/<feature>/spec.md` carries the rule changes and decision entries the design needs, and the plan starts from it.
+- Work too large for one spec takes one orchestration file, `.scratch/<work>/orchestration.md`, and one feature folder per phase, `.scratch/<work>-p<N>/`. A phase's spec and plan are written once the phase before it is done, and a `reader` cold-reads the set for contradictions between specs, facts the code contradicts, and the phase order with the least rework.
 
 ### Plan
 
@@ -80,8 +81,9 @@ flowchart TB
 
 ### Harness
 
-- `/ack-harness .scratch/<feature>/plan.md` runs when the plan lists a harness change. The session settles each change with the owner, and `harness` writes each rule change and decision entry.
+- `/ack-harness .scratch/<feature>/plan.md` runs when the plan lists a harness change. The session settles each change with the owner, then shows a before/after table, one row per agent and per `ack-*` skill, and `harness` writes each rule change and decision entry.
 - The session ticks each change in `plan.md`, and `/ack-build` waits while one is open.
+- A convention change outside a feature runs `/ack-harness` first, and the code follows the new rule.
 
 ### Build
 
@@ -108,7 +110,7 @@ flowchart TB
 - The session puts each finding to the owner, one at a time, with a recommendation. The owner keeps it, drops it, or changes it, and approves the fix list the session writes into `review.md`.
 - `coder` applies each kept finding as written, a defect outside the feature that a pinned fix repairs included. A finding about the spec goes to `/ack-design`, one about a rule to `/ack-harness`, and a defect outside the feature that needs a design, an owner-only command, or held work to the sweep log.
 - A second `reviewer` runs the gates again and reads the fixed findings. A finding still open goes to the owner.
-- `/ack-doc` follows: it brings the docs in line with the code and ends by proposing the commit subject. Each code bug and each thing noticed outside its scope goes to the owner with a recommended fix, and the doc keeps a claim a code bug breaks until `/ack-quick` fixes the code and `/ack-doc` runs on the page again, before the next phase starts.
+- `/ack-doc` follows: it brings the docs in line with the code and ends by proposing the commit subject. A scope one `writer` cannot verify whole runs parallel `writer` dispatches, one per topic group. Each code bug and each thing noticed outside its scope goes to the owner with a recommended fix, and the doc keeps a claim a code bug breaks until `/ack-quick` fixes the code and `/ack-doc` runs on the page again, before the next phase starts.
 
 ## Work Artifacts
 

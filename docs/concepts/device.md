@@ -96,6 +96,34 @@ The outcome for an affected user:
 
 A previous owner whose ownership holds no unrevoked session is not affected: it gets no purge row and no entry.
 
+The credential login in `src/modules/user/use-cases/user.login-credential.use-case.ts` shows the two calls inside the one transaction, the device upsert and the session creation that runs the revokes above:
+
+```typescript
+            const { tokens } = await this.databaseService.withTransaction(
+                async tx => {
+                    const upserted =
+                        await this.deviceService.upsertForLoginInTx(
+                            tx,
+                            user.id,
+                            device,
+                            loginAt
+                        );
+
+                    return this.userAuthService.createTokenAndSessionInTx(
+                        tx,
+                        requestContext,
+                        apiKeyContext,
+                        user,
+                        upserted,
+                        loginFrom,
+                        loginWith,
+                        loginAt,
+                        false,
+                        true
+                    );
+                }
+```
+
 ## Removing an ownership
 
 A user removes one of their own ownerships after a re-authentication. An admin removes the ownership of a user the admin outranks and asks no re-authentication. One transaction opened by the use case does the writes:

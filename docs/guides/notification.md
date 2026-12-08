@@ -33,7 +33,17 @@ This guide shows how to add a notification kind that a use case or service produ
 
 1. Write the specs first: the `notifyEffect` case in `test/unit/modules/notification/queues/notification.queue.spec.ts` and the producer's spec asserting the effect added on `tx`. They fail until the steps below are done.
 
-2. Name the kind. Add one member to `EnumNotificationKind` in `src/modules/notification/enums/notification.enum.ts`.
+2. Name the kind. Add one member to `EnumNotificationKind` in `src/modules/notification/enums/notification.enum.ts`. The enum ends with the workspace kinds:
+
+    ```typescript
+    export enum EnumNotificationKind {
+        // ...
+        workspaceInvite = 'workspaceInvite',
+        workspaceJoinRequest = 'workspaceJoinRequest',
+        workspaceJoinAccepted = 'workspaceJoinAccepted',
+        workspaceJoinRejected = 'workspaceJoinRejected',
+    }
+    ```
 
 3. Add the contract row to `NotificationKindContract` in `src/modules/notification/contracts/notification.kind.contract.ts`. This is the `workspaceInvite` row:
 
@@ -74,7 +84,14 @@ This guide shows how to add a notification kind that a use case or service produ
     - `secrets` lists the context fields that are encrypted in the job. `metadataFields` are the context fields the row's metadata and the push text use. `templateFields` are the fields the SES template uses besides `username`. `dateFields` are the fields that hold an ISO date, which render as RFC 2822.
     - `keyPattern` is an `EnumNotificationKeyPattern` member (`userPattern`, `referencePattern`, `joinRequestPattern`, or `userTermPolicyPattern`) naming the business key of the job for a kind that sends once per subject: per user, per reference, per join request, or per term policy. A kind that may repeat for one subject sets `null`, and the outbox row's id becomes the key.
 
-4. Add the messages `notify.<kind>.title` and `notify.<kind>.body` to `src/languages/en/notification.json`. The title and body placeholders are `metadataFields` and `username`; the `processResult` title is `{title}`. A type a user may toggle is listed in `NotificationSettingContract` (`src/modules/notification/contracts/notification.setting.contract.ts`).
+4. Add the messages `notify.<kind>.title` and `notify.<kind>.body` to `src/languages/en/notification.json`. The title and body placeholders are `metadataFields` and `username`; the `processResult` title is `{title}`. A type a user may toggle is listed in `NotificationSettingContract` (`src/modules/notification/contracts/notification.setting.contract.ts`). The `workspaceInvite` pair sits under `notify` in `src/languages/en/notification.json`:
+
+    ```json
+    "workspaceInvite": {
+        "title": "Workspace Invitation",
+        "body": "Hi {username}, {inviterName} has invited you to join the workspace {workspaceName}."
+    },
+    ```
 
 5. Add the context type. Declare `INotification<Kind>Context` in `src/modules/notification/interfaces/notification.interface.ts`, then map the kind in `INotificationContextMap`. The context holds `userId`, `proceedBy`, and the kind's metadata and template fields, dates as ISO strings. It names the recipient by `userId` and never carries the recipient's address or a device token, which the job resolves. A field that carries a token, such as `inviteAcceptLink`, is listed in `secrets`, and `notifyEffect` seals it. This is the `workspaceInvite` pair:
 
@@ -105,7 +122,22 @@ This guide shows how to add a notification kind that a use case or service produ
 
 7. Add the email template when `email` is a pending channel:
     1. Create `src/modules/notification/templates/notification.<kind-in-kebab-case>.template.hbs`. Its placeholders are the `templateFields` plus `username`.
-    2. Register the kind in `NotificationTemplateService` in `src/modules/notification/services/notification.template.service.ts`: a case in `getTemplateEmail` that returns a literal English subject and the `.hbs` file. `processResult` alone takes `{{title}}`.
+    2. Register the kind in `NotificationTemplateService` in `src/modules/notification/services/notification.template.service.ts`: a case in `getTemplateEmail` that returns a literal English subject and the `.hbs` file. `processResult` alone takes `{{title}}`. This is the `workspaceInvite` case:
+
+        ```typescript
+        case EnumNotificationKind.workspaceInvite:
+            return {
+                subject: 'Workspace Invitation',
+                htmlBody: readFileSync(
+                    join(
+                        templateDir,
+                        'notification.workspace-invite.template.hbs'
+                    ),
+                    'utf8'
+                ),
+            };
+        ```
+
     3. Add the kind to the upsert and delete lists of `src/migration/seeds/migration.template-email-notification.seed.ts`.
     4. Sync the template to SES ([Email Template Guide][ref-doc-guide-email-template]).
 

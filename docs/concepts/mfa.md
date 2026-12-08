@@ -66,7 +66,7 @@ sequenceDiagram
 1. Setup needs a password on the account and no re-authentication, because a pending secret turns nothing on. It draws a secret of `mfa.totp.secretLength` characters, stores it encrypted as `pendingSecret`, and answers the secret with an `otpauth` URL for the authenticator app. Setup is refused while a confirmed secret exists (`MfaTotpAlreadyEnabledException`, 400, `52606`).
 2. Enable needs a password on the account and a re-authentication ([Reauthentication](#reauthentication)). It also takes the code from the new authenticator app and checks it against `pendingSecret`. A user who never ran setup answers `MfaTotpSetupRequiredException` (400, `52608`).
 3. A matching code moves `pendingSecret` into `secret`, resets the attempt budget, and applies the backup-code rule below.
-4. Disable needs a re-authentication. It deletes the row, revokes every session but the caller's, and empties the backup codes when TOTP was the last factor.
+4. Disable needs a confirmed TOTP (`MfaTotpNotEnabledException`, 400, `52607`, checked before any proof) and a re-authentication. It deletes the row, revokes every session but the caller's, and empties the backup codes when TOTP was the last factor.
 
 Enrolling a factor while the user holds no backup codes (the first factor, or after every code is spent) writes a fresh set and answers it once. Enrolling while codes remain keeps them.
 
@@ -91,7 +91,7 @@ Registration is two calls:
 
 The origin of an attestation or an assertion is read from its `clientDataJSON` and matched against `MFA_PASSKEY_ORIGINS`: an exact origin, `https://*.<domain>` for a name under the RP id, `android:apk-key-hash:<hash>`, or `*`, accepted outside production only, which admits any origin. The matched origin is passed to the library as the expected origin. `AppEnvSchema` refuses any other shape at boot, and a `*` entry in production. The shapes: [Configuration Reference][ref-doc-reference-configuration-triggers].
 
-An assertion passes only when its counter rose above the stored one: a counter that did not rise marks a cloned authenticator, so the assertion is a mismatch. A stored and an asserted counter of 0, which authenticators that keep no counter send, also passes. Renaming a passkey needs no proof. Deleting one needs a re-authentication, which the passkey being deleted may supply, revokes every session but the caller's, and empties the backup codes when it was the last factor.
+An assertion passes only when its counter rose above the stored one: a counter that did not rise marks a cloned authenticator, so the assertion is a mismatch. A stored and an asserted counter of 0, which authenticators that keep no counter send, also passes. Renaming a passkey needs no proof. A rename or a delete that names a passkey the user does not hold answers `MfaPasskeyNotFoundException` (404, `52613`). Deleting one needs a re-authentication, which the passkey being deleted may supply, revokes every session but the caller's, and empties the backup codes when it was the last factor.
 
 A passkey also signs a user in without a password when `loginWithPasskey` is on: [Login methods][ref-doc-concept-authentication-login]. Registration reads the `mfa` flag and never `loginWithPasskey`. A mobile client needs two files served from the RP id domain: [Production][ref-doc-production-variables].
 
@@ -122,14 +122,42 @@ The proof is keyed on the MFA state of the account:
 
 - MFA on: the current password plus exactly one method, `totp`, `backupCode`, or `passkey`. A passkey is never the whole proof. Its challenge is an `MfaChallenge` row of purpose `reauthentication`, expiring after `mfa.challengeExpiresInMs`, and one action claims it. With `passkeyAllowed` off the proof answers `MfaMethodUnavailableException`.
 - With MFA on, a missing method answers `MfaMethodRequiredException` (400, `52604`), and the `passkey` method with no challenge token answers `MfaChallengeInvalidException` (401, `52601`). Neither counts an attempt.
-- MFA off: the email code bound to the action, plus the current password when the account holds one. The code works once within `verification.expiresInMinutes` and stays valid after a wrong attempt. A request with no code answers `UserReauthenticationOtpRequiredException` (400, `51029`) and a wrong code `UserReauthenticationOtpInvalidException` (400, `51030`), counted on no budget.
+- MFA off: the email code bound to the action, plus the current password when the account holds one. The code works once within `verification.expiresInMinutes` and stays valid after a wrong attempt. A request with no code answers `UserReauthenticationOtpRequiredException` (400, `51029`) and a wrong code `UserReauthenticationOtpInvalidException` (400, `51030`), counted on no budget. A send inside `verification.resendInMinutes` of the latest code for the same user and action, used or not, answers `UserReauthenticationOtpResendLimitException` (429, `51028`).
 - Asking for the email code is refused while MFA is on (`UserReauthenticationOtpNotAllowedException`, 400, `51027`), because email is no MFA method.
 - `mfaTotpEnable` takes that proof plus the code of the new authenticator. While MFA is on, its `method` is `backupCode` or `passkey`, because no confirmed TOTP exists to prove.
 - A factor being removed may prove its own removal: the passkey being deleted or the TOTP being disabled counts as the one method.
 
-MFA is on while a factor is effective, so an account whose factors the `mfa` flag switches off proves itself as MFA off. A wrong password counts on the password budget before any MFA check runs, and a wrong MFA code counts on the MFA budget.
+MFA is on while a factor is effective, so an account whose factors the `mfa` flag switches off proves itself as MFA off. A wrong password counts on the password budget before any MFA check runs and answers `UserPasswordNotMatchException` (400, `51009`), or `UserPasswordAttemptMaxException` (403, `51011`) when the count reaches the budget. A wrong MFA code counts on the MFA budget.
 
 Each flow runs the checks in its use case before its work. The password check and the MFA check write nothing, and each mismatch counts on its own budget. The flow then completes each proof it checked first inside its one transaction.
+
+`MfaDisableTotpUseCase` in `src/modules/mfa/use-cases/mfa.disable-totp.use-case.ts` shows that completion: the two proofs complete first, then the action runs and adds its entry and its `changeMfa` notification to the same transaction:
+
+```typescript
+await this.databaseService.withTransaction(async tx => {
+    await this.userAuthService.completeReauthenticationInTx(
+        tx,
+        authContext,
+        passwordCheck.isPasswordChecked,
+        verificationId,
+        false
+    );
+    await this.mfaService.completeReauthenticationInTx(
+        tx,
+        requestContext,
+        apiKeyContext,
+        authContext,
+        mfaCheck
+    );
+    await this.mfaTotpService.disableInTx(tx, authContext.userId);
+    await this.mfaService.clearBackupCodesIfNoFactorInTx(
+        tx,
+        authContext.userId
+    );
+    // ...
+    await this.outboxService.addManyInTx(tx, [entry, effect]);
+});
+```
 
 ## Backup codes
 

@@ -44,6 +44,8 @@ This guide shows how to run the application locally without Docker, against host
     pnpm generate:secret --direct-insert
     ```
 
+    AWS S3 and SES are required, so set the six keys the script leaves empty (`AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`): [Required: AWS S3 and SES][ref-doc-dependencies-aws].
+
 3. Set the eviction policy of each Redis instance in its configuration or parameter group:
     - Queue instance: the `noeviction` policy, because the instance holds BullMQ jobs that must never be evicted. Keep persistence on.
     - Cache instance: an evicting policy such as `allkeys-lru`, because the cache drops keys when it is full.
@@ -58,7 +60,7 @@ This guide shows how to run the application locally without Docker, against host
     AUTH_JWT_REFRESH_TOKEN_JWKS_URI=https://<your host>/.well-known/refresh-jwks.json
     ```
 
-6. Push the schema, build the seeds, and seed the database:
+6. Push the schema, build the seeds, and seed the database. The `termPolicy` seed uploads to S3, so set the S3 keys and buckets of a real AWS account: [Required: AWS S3 and SES][ref-doc-dependencies-aws].
 
     ```bash
     pnpm db:migrate
@@ -79,6 +81,12 @@ This guide shows how to run the application locally without Docker, against host
 - `http://localhost:3000/docs` serves Swagger.
 - The database health check answers 200 once MongoDB, the cache Redis, and the queue are reachable. It needs a system API key: [Health checks][ref-doc-dependencies-health].
 - The third-party health check reports both JWKS endpoints `up` once the two files answer `GET` with a `keys` array. It needs the same system API key.
+- With `APP_ENV=local`, the `apiKey` seed wrote the system key listed under [apiKey][ref-doc-reference-database-api-key], and both checks run with it:
+
+    ```bash
+    curl -i -H 'x-api-key: local_UTDH0fuDMAbd1ZVnwnyrQJd8Q:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/system/health/database
+    curl -i -H 'x-api-key: local_UTDH0fuDMAbd1ZVnwnyrQJd8Q:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/system/health/third-party
+    ```
 
 ## Related tasks
 
@@ -92,6 +100,8 @@ This guide shows how to run the application locally without Docker, against host
 [ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-health]: ../concepts/dependencies.md#health-checks
+[ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-aws-s3-and-ses
+[ref-doc-reference-database-api-key]: ../reference/database.md#apikey
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-production]: ../production.md
 [ref-doc-production-own-dependencies]: ../production.md#docker

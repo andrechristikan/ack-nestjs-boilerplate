@@ -88,9 +88,89 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
 
 ### Add a seed
 
-1. Add the data to `src/migration/data/migration.<concern>.data.ts` as a `PascalCase` constant typed `IMigrationEnvironmentData<...>`, one value per `EnumAppEnvironment`. A literal credential belongs under `local` only.
-2. Create `src/migration/seeds/migration.<concern>.seed.ts`. The class is `Migration<Concern>Seed`, carries `@Command({ name, description, allowUnknownOptions: false })` with a camelCase `name`, extends `MigrationSeedBase`, and implements `IMigrationSeed` with `seed()` and `remove()`. Its constructor takes `CacheService` first and calls `super(cacheService)`. `src/migration/seeds/migration.country.seed.ts` is the reference.
-3. Write the rows in `seed()` on the `tx` of `withTransaction(fn, { timeout })` with `database.seedTransactionTimeoutInMs`, whatever models the seed writes. Run the independent upserts together in one `Promise.all` on `tx`. A seed never goes through a feature repository. Draw hashes and keys before the callback, so the transaction holds statements only.
+1. Add the data to `src/migration/data/migration.<concern>.data.ts` as a `PascalCase` constant typed `IMigrationEnvironmentData<...>`, one value per `EnumAppEnvironment`. A literal credential belongs under `local` only. This is `src/migration/data/migration.country.data.ts`:
+
+    ```typescript
+    const CountryData = [
+        {
+            name: 'Indonesia',
+            alpha2Code: 'ID',
+            alpha3Code: 'IDN',
+            phoneCode: ['62'],
+            continent: 'Asia',
+            timezone: 'Asia/Jakarta',
+        },
+    ];
+
+    export const MigrationCountryData: IMigrationEnvironmentData<
+        Prisma.CountryCreateInput[]
+    > = {
+        [EnumAppEnvironment.local]: CountryData,
+        [EnumAppEnvironment.development]: CountryData,
+        [EnumAppEnvironment.staging]: CountryData,
+        [EnumAppEnvironment.production]: CountryData,
+    };
+    ```
+
+2. Create `src/migration/seeds/migration.<concern>.seed.ts`. The class is `Migration<Concern>Seed`, carries `@Command({ name, description, allowUnknownOptions: false })` with a camelCase `name`, extends `MigrationSeedBase`, and implements `IMigrationSeed` with `seed()` and `remove()`. Its constructor takes `CacheService` first and calls `super(cacheService)`. `src/migration/seeds/migration.country.seed.ts` is the reference, and this is its header and constructor:
+
+    ```typescript
+    @Command({
+        name: 'country',
+        description: 'Seed/Remove Countries',
+        allowUnknownOptions: false,
+    })
+    export class MigrationCountrySeed
+        extends MigrationSeedBase
+        implements IMigrationSeed
+    {
+        private readonly logger = new Logger(MigrationCountrySeed.name);
+
+        private readonly env: EnumAppEnvironment;
+        private readonly countries: Prisma.CountryCreateInput[] = [];
+        private readonly seedTransactionTimeoutInMs: number;
+
+        constructor(
+            protected override readonly cacheService: CacheService,
+            private readonly databaseService: DatabaseService,
+            private readonly configService: ConfigService
+        ) {
+            super(cacheService);
+
+            this.env = this.configService.get<EnumAppEnvironment>('app.env')!;
+            this.countries = MigrationCountryData[this.env];
+            this.seedTransactionTimeoutInMs = this.configService.get<number>(
+                'database.seedTransactionTimeoutInMs'
+            )!;
+        }
+    ```
+
+3. Write the rows in `seed()` on the `tx` of `withTransaction(fn, { timeout })` with `database.seedTransactionTimeoutInMs`, whatever models the seed writes. Run the independent upserts together in one `Promise.all` on `tx`. A seed never goes through a feature repository. Draw hashes and keys before the callback, so the transaction holds statements only. This is the transaction of `MigrationCountrySeed.seed` in `src/migration/seeds/migration.country.seed.ts`, which also sets the audit fields of step 4:
+
+    ```typescript
+    await this.databaseService.withTransaction(
+        async tx => {
+            const upsertCountries = this.countries.map(country =>
+                tx.country.upsert({
+                    where: {
+                        alpha2Code: country.alpha2Code,
+                    },
+                    create: {
+                        ...country,
+                        createdBy: MigrationUserSuperAdminId,
+                        updatedBy: MigrationUserSuperAdminId,
+                    },
+                    update: {
+                        updatedBy: MigrationUserSuperAdminId,
+                    },
+                })
+            );
+            await Promise.all(upsertCountries);
+        },
+        { timeout: this.seedTransactionTimeoutInMs }
+    );
+    ```
+
 4. Set `createdBy` on every row and `updatedBy` where the model has it, including the `update` branch of an upsert, to `MigrationUserSuperAdminId` from `src/migration/data/migration.user.data.ts`.
 5. Wrap a failed write in `throw new AppUnknownException(error, 'Seeding <things> failed')`. Log a warning and return when a prerequisite row is missing.
 6. Make `remove()` delete the rows the seed owns, children before parents: a relation with `onDelete: Restrict` refuses to delete a parent while a child row holds it.

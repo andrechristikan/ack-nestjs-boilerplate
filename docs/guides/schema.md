@@ -67,7 +67,7 @@ This guide shows how to write the request and response schemas of a route and bi
             description: 'Description of role',
             example: faker.lorem.sentence().toLowerCase(),
         }),
-        /* name follows */
+        // ...
     });
     ```
 
@@ -86,7 +86,24 @@ This guide shows how to write the request and response schemas of a route and bi
     });
     ```
 
-4. For a check too detailed for a chained method, such as an email or an id, import a validation from the `validations/` folder of the module that owns the value it checks, such as `DatabaseMongoIdSchema` for an id, or from `src/common/request/validations/` for a shape no other module owns, such as an email. A new validation goes in the owner's `validations/` folder, with its regex in that module's `<module>.constant.ts`. A validation file exports schema constants only.
+4. For a check too detailed for a chained method, such as an email or an id, import a validation from the `validations/` folder of the module that owns the value it checks, such as `DatabaseMongoIdSchema` for an id, or from `src/common/request/validations/` for a shape no other module owns, such as an email. A new validation goes in the owner's `validations/` folder, with its regex in that module's `<module>.constant.ts`. A validation file exports schema constants only. This is the database kit's id validation (`src/common/database/validations/database.mongo-id.validation.ts`), whose regex is `DatabaseMongoIdRegex` in the kit's `database.constant.ts`:
+
+    ```typescript
+    import { DatabaseMongoIdRegex } from '@common/database/constants/database.constant';
+    import { faker } from '@faker-js/faker';
+    import { z } from 'zod';
+
+    /** @public */
+    export const DatabaseMongoIdSchema = z
+        .string()
+        .length(24)
+        .regex(DatabaseMongoIdRegex)
+        .meta({
+            description: 'MongoDB ObjectId',
+            example: faker.database.mongodbObjectId(),
+        });
+    ```
+
 5. Create the response schema in `src/modules/<module>/dtos/<module>.dto.ts` where both directions share it, or in `src/modules/<module>/dtos/response/<module>.<noun>.response.dto.ts` for one only the response uses. Compose it from a base, and declare only the fields the audience of the route may read. A field left out never leaves the API. This is the role schema, the one step 7 binds (`src/modules/role/dtos/role.dto.ts`):
 
     ```typescript
@@ -98,19 +115,33 @@ This guide shows how to write the request and response schemas of a route and bi
             description: 'Name of role',
             example: faker.person.jobTitle(),
         }),
-        /* description, type, and policies follow */
+        // ...
     });
 
+    /** @public */
     export type RoleDto = z.infer<typeof RoleSchema>;
     ```
 
-6. Import the binding pieces into the controller. The parameter decorators are the framework's own, and their `schema` option binds a zod schema to the parameter:
+6. Import the binding pieces into the controller. The parameter decorators are the framework's own, and their `schema` option binds a zod schema to the parameter. This is how `src/modules/role/controllers/role.admin.controller.ts` imports them:
 
     ```typescript
-    import { Body, Controller, Param, Post, Query } from '@nestjs/common';
     import { Doc } from '@common/doc/decorators/doc.decorator';
-    import { Response } from '@common/response/decorators/response.decorator';
+    import {
+        Body,
+        Controller,
+        Delete,
+        Get,
+        Param,
+        Post,
+        Put,
+        Query,
+    } from '@nestjs/common';
+    // ...
     import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+    import {
+        Response,
+        ResponsePagination,
+    } from '@common/response/decorators/response.decorator';
     ```
 
     `DatabaseMongoIdSchema` is the database kit's schema for a 24-character hex id.
@@ -159,8 +190,56 @@ This guide shows how to write the request and response schemas of a route and bi
 
     A list query extends the pagination base schemas and carries `orderBy` and its filters: [Pagination Guide][ref-doc-guide-pagination]. A query with no bound schema reaches the handler unchecked, so bind one on every query a route reads.
 
-10. Return the payload from the use case inside `IResponseReturn`, as `{ data }`. A payload returned outside it reaches the envelope as no `data`.
-11. Add a unit spec for each request schema in `test/unit/modules/<module>/dtos/request/<module>.<action>.request.dto.spec.ts`. It parses a valid payload and asserts that exactly the declared fields survive, then parses each invalid case and asserts the issue `path` and `code` (`test/unit/modules/role/dtos/request/role.update.request.dto.spec.ts`). The spec of a response schema sits in `test/unit/modules/<module>/dtos/` and asserts that an undeclared key is stripped.
+10. Return the payload from the use case inside `IResponseReturn`, as `{ data }`. A payload returned outside it reaches the envelope as no `data`. This is the create use case of a role, which hands the created row back (`src/modules/role/use-cases/role.create-by-admin.use-case.ts`):
+
+    ```typescript
+    const roleId = this.databaseUtil.createId();
+    const created = await this.databaseService.withTransaction(async tx => {
+        const role = await this.roleService.createByAdminInTx(tx, roleId, {
+            name: body.name,
+            description: body.description ?? null,
+            type: body.type,
+        });
+
+        // ...
+
+        return role;
+    });
+
+    return { data: created };
+    ```
+
+11. Add a unit spec for each request schema in `test/unit/modules/<module>/dtos/request/<module>.<action>.request.dto.spec.ts`. It parses a valid payload and asserts that exactly the declared fields survive, then parses each invalid case and asserts the issue `path` and `code`. The spec of a response schema sits in `test/unit/modules/<module>/dtos/` and asserts that an undeclared key is stripped. These are the first valid case and the first invalid case of `test/unit/modules/role/dtos/request/role.update.request.dto.spec.ts`:
+
+    ```typescript
+    describe('RoleUpdateRequestSchema', () => {
+        it('parses description and type into exactly the declared fields', () => {
+            const result = RoleUpdateRequestSchema.parse({
+                description: 'team lead role',
+                type: EnumRoleType.admin,
+            });
+
+            expect(result).toEqual({
+                description: 'team lead role',
+                type: EnumRoleType.admin,
+            });
+        });
+
+        // ...
+
+        it('rejects a body missing the description', () => {
+            const result = RoleUpdateRequestSchema.safeParse({
+                type: EnumRoleType.user,
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['description'],
+                    code: 'invalid_type',
+                }),
+            ]);
+        });
+    ```
 
 ## Check the result
 

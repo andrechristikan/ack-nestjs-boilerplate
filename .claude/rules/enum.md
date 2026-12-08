@@ -18,16 +18,10 @@ One file per module: `naming.md`, Files. An enum lives with the module that owns
 - A TypeScript enum in `src/` is for what the database never stores: status-code blocks, queue and job names, transport and tooling scales, an option a request carries without being persisted as it stands.
 - The exception to both bullets above: a seeded key the database stores and code names, which no API adds or renames (a feature-flag key, a metadata sub-key), is a TypeScript enum (`feature-flag.md`, Keys).
 
-## Reference by member
-
-`EnumUserStatusCodeError.notFound`, never `51000`; `EnumNotificationQueue.notificationEmail`, never `'notificationEmail'`; `EnumPaginationType.offset`, never `'offset'`. A literal compiles and silently survives a rename. A decorator factory uses the member too (`@QueueProcessor(EnumNotificationQueue.notificationEmail)`, `@FeatureFlagProtected(EnumFeatureFlagKey.workspace)`).
-
 ## Literal unions
 
-- A string naming a process, step, channel, kind, state, field, operator, or key this project declares is an enum member, never a literal.
 - A `{placeholder}` pattern the project fills is never a member, a URL whose host and path the provider fixes aside: `config.md`, Files.
-- A string-literal union on a signature this project owns (an audit field name, a filter operator) is an enum in `enums/<module>.enum.ts` of the owning module or `src/common/` sub-tree, and the signature takes the enum.
-- A third-party value: `code-style.md`, Literal strings.
+- A call site, a string-literal union on a signature, and a third-party value: `code-style.md`, Literal strings.
 
 ## Adding a member
 

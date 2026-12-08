@@ -13,7 +13,7 @@ paths:
 
 ## Boundaries
 
-Beside the layer matrix (`layerPolicies` in `ts/boundaries`), lint holds six policies. The config reads the `@Global()` set from `src/modules/*/<name>.module.ts` at load and writes no module name for it.
+Lint holds six policies beside the element-type rows of the layer matrix: 1, 2, and 5 are `layerPolicies` entries in `ts/boundaries`, and 3, 4, and 6 `no-restricted-syntax` selectors. The config reads the `@Global()` set from `src/modules/*/<name>.module.ts` at load and writes no module name for it.
 
 1. A `services/` file of a plain module imports no `services/` file of another plain module, and one of a `@Global()` module none of any other feature module; a `queues/` file stays importable from any service.
 2. A feature module's `utils/` file is imported only from its own module, any `use-cases/` file, and `src/migration/`.
@@ -26,6 +26,4 @@ Beside the layer matrix (`layerPolicies` in `ts/boundaries`), lint holds six pol
 
 - `@typescript-eslint/parameter-properties` with `allow: ['readonly', 'private readonly', 'protected readonly']` and `@typescript-eslint/prefer-readonly` carry the allowed modifiers of `injectable.md`, Constructors and fields.
 - A `no-restricted-syntax` selector over `src/modules/**` carries the `CacheService.invalidate` caller list of `effects.md`, Cache invalidation.
-- A `no-restricted-syntax` selector over every `queues/` file carries the scheduler calls and the `onModuleInit` method `queue.md`, Where things live, keeps in `QueueBase` (Boundaries, policy 6).
-- `local/no-public-tag-on-class-member`, an inline plugin's rule in `sharedRules`, carries `code-style.md`, Types and comments: no class member carries `/** @public */`.
 - A `ts/boundaries` policy from the `repository` element type to another module's `shape` files under `exceptions/` carries `layering.md`, Repository: a repository imports no other feature module's exception.
