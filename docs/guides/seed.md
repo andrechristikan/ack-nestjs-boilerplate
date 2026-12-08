@@ -27,6 +27,7 @@ This guide shows how to push the Prisma schema to MongoDB and manage the seeds t
 - MongoDB runs as a replica set and both Redis instances run ([Installation][ref-doc-installation]).
 - `.env` holds `DATABASE_URL`, `REDIS_CACHE_URL`, and `REDIS_QUEUE_URL`. A seed builds the same `CommonModule` as the API and validates the whole `.env`.
 - The packages are installed and the Prisma client is generated (`pnpm generate`).
+- With the Docker way, where `.env` holds the service names, these commands run in `apis` through `docker compose --env-file .env.docker --profile deps --profile apis exec apis ...`: [Docker Guide][ref-doc-guide-docker].
 
 ## Steps
 
@@ -227,5 +228,6 @@ What `remove()` deletes, per seed:
 [ref-doc-production-seed]: ../production.md#schema-push-and-seed
 [ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-installation]: ../getting-started/installation.md
+[ref-doc-guide-docker]: docker.md
 [ref-doc-guide-module]: module.md
 [ref-doc-guide-hosted-dependencies]: hosted-dependencies.md

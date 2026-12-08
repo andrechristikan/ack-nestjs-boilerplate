@@ -734,7 +734,7 @@ The `DOCKER_*` variables sit in `.env.docker`, a file Docker Compose reads and t
 | Variable | Local default | Effect | Required by `ci/docker-compose.yml` |
 | --- | --- | --- | --- |
 | `DOCKER_APIS_PORT` | `3000` | Host port of the `apis` container in `docker-compose.yml` | not read |
-| `DOCKER_MONGO_PORT` | `27017` | Host port of MongoDB and the port in the replica set member host `host.docker.internal:<port>` | not read |
+| `DOCKER_MONGO_PORT` | `27017` | Host port of MongoDB only. The replica set member host is `mongo:27017` whatever the port | not read |
 | `DOCKER_MONGO_ROOT_USERNAME` | `root` | Name of the MongoDB root account | yes |
 | `DOCKER_MONGO_ROOT_PASSWORD` | empty | Empty starts MongoDB without authentication. Set, MongoDB starts with `--keyFile` and `--auth` and the entrypoint creates the root user in `admin` | yes |
 | `DOCKER_MONGO_APP_USERNAME` | empty | With the password and the database set, the entrypoint creates this user with `readWrite` on that database | yes |
@@ -759,7 +759,7 @@ The `DOCKER_*` variables sit in `.env.docker`, a file Docker Compose reads and t
 | --- | --- |
 | `TYPESAFE_API_KEY` | Turns on TypeSafe's Jev routing |
 | `JEV_ROUTER_ENABLED` | `false` turns Jev off |
-| `MCP_MONGODB_URL` | Connection URL of the read-only MongoDB MCP server |
+| `MCP_MONGODB_URL` | Connection URL of the read-only MongoDB MCP server. The server runs on the host, so the URL carries `directConnection=true` |
 | `MCP_REDIS_CACHE_URL` | Connection URL of the read-only cache Redis MCP server |
 | `MCP_REDIS_QUEUE_URL` | Connection URL of the read-only queue Redis MCP server |
 

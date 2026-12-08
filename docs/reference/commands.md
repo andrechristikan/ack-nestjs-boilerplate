@@ -24,6 +24,7 @@ This page lists every `pnpm` script, seed command, and Docker Compose command of
 
 - [Installation][ref-doc-installation]: the commands in the order a first run needs them
 - [Configuration Reference][ref-doc-reference-configuration]: the `DOCKER_*` variables every Compose command reads
+- [Docker Guide][ref-doc-guide-docker]: the `.env` values and the `exec` commands of the `apis` container, in order
 - [Production][ref-doc-production]: the commands a deployed host runs
 - [Vault Guide][ref-doc-guide-vault]: the Vault commands in order
 - [Contributing][ref-doc-contributing]: the checks a commit runs
@@ -122,7 +123,10 @@ Both run on the host Vault runs on, and neither defaults the environment: [Vault
 | Command | What it does |
 | --- | --- |
 | `docker compose --env-file .env.docker --profile deps up -d` | Starts MongoDB, `redis-queue`, `redis-cache`, BullBoard, and the JWKS server of the local stack |
-| `docker compose --env-file .env.docker --profile deps --profile apis up -d` | Adds the `apis` container, which bind-mounts `src/` and `prisma/` and runs `pnpm generate` then `pnpm start:dev` |
+| `docker compose --env-file .env.docker --profile deps --profile apis up -d` | Adds the `apis` container, which reads `.env` as it is, bind-mounts `src/` and `prisma/` and runs `pnpm generate` then `pnpm start:dev` |
+| `docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm db:migrate` | Pushes the schema from inside `apis`, where the service names in `.env` resolve |
+| `docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm migration:build` | Builds the seed commands in `apis` |
+| `docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm migration:seed` | Runs every seed in `apis` |
 | `docker compose --env-file .env.docker --profile deps --profile apis restart apis` | Restarts `apis` after `pnpm db:generate` |
 | `docker compose --env-file .env.docker ps` | Lists the services and their health |
 | `docker compose --env-file .env.docker logs -f` | Follows the logs |
@@ -138,5 +142,6 @@ Both run on the host Vault runs on, and neither defaults the environment: [Vault
 [ref-doc-production]: ../production.md
 [ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-guide-vault]: ../guides/vault.md
+[ref-doc-guide-docker]: ../guides/docker.md
 [ref-doc-concept-vault]: ../concepts/vault.md
 [ref-doc-contributing]: ../../CONTRIBUTING.md
