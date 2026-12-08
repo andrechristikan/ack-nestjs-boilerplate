@@ -11,13 +11,16 @@ CREATE TYPE "EnumUserStatus" AS ENUM ('active', 'inactive', 'blocked');
 CREATE TYPE "EnumUserSignUpFrom" AS ENUM ('system', 'admin', 'website', 'mobile');
 
 -- CreateEnum
-CREATE TYPE "EnumUserSignUpWith" AS ENUM ('credential', 'socialGoogle', 'socialApple');
+CREATE TYPE "EnumUserSignUpWith" AS ENUM ('credential', 'socialGoogle', 'socialGithub');
 
 -- CreateEnum
 CREATE TYPE "EnumUserLoginFrom" AS ENUM ('website', 'mobile');
 
 -- CreateEnum
-CREATE TYPE "EnumUserLoginWith" AS ENUM ('credential', 'socialGoogle', 'socialApple', 'passkey');
+CREATE TYPE "EnumUserLoginWith" AS ENUM ('credential', 'socialGoogle', 'socialGithub', 'passkey');
+
+-- CreateEnum
+CREATE TYPE "EnumUserSocialProvider" AS ENUM ('socialGoogle', 'socialGithub');
 
 -- CreateEnum
 CREATE TYPE "EnumRoleType" AS ENUM ('superAdmin', 'admin', 'user');
@@ -41,13 +44,13 @@ CREATE TYPE "EnumTermPolicyStatus" AS ENUM ('draft', 'published', 'archived');
 CREATE TYPE "EnumVerificationType" AS ENUM ('mobileNumber', 'email', 'reauthentication');
 
 -- CreateEnum
-CREATE TYPE "EnumUserReauthenticationAction" AS ENUM ('deleteSelf', 'changePassword', 'mfaTotpSetup', 'mfaTotpEnable', 'mfaTotpDisable', 'mfaBackupCodeRegenerate', 'mfaPasskeyRegister', 'mfaPasskeyDelete', 'mobileNumberAdd', 'mobileNumberUpdate', 'mobileNumberDelete', 'sessionRevoke', 'deviceRemove');
+CREATE TYPE "EnumUserReauthenticationAction" AS ENUM ('deleteSelf', 'changePassword', 'mfaTotpEnable', 'mfaTotpDisable', 'mfaBackupCodeRegenerate', 'mfaPasskeyRegister', 'mfaPasskeyDelete', 'mobileNumberAdd', 'mobileNumberUpdate', 'mobileNumberDelete', 'sessionRevoke', 'deviceRemove');
 
 -- CreateEnum
 CREATE TYPE "EnumPasswordHistoryType" AS ENUM ('signUp', 'forgot', 'admin', 'profile');
 
 -- CreateEnum
-CREATE TYPE "EnumActivityLogAction" AS ENUM ('userCreated', 'userBlocked', 'userUpdateStatus', 'userUpdateProfile', 'userUpdateNotificationSetting', 'userUpdatePhotoProfile', 'userChangePassword', 'userDeleteSelf', 'userAddMobileNumber', 'userUpdateMobileNumber', 'userDeleteMobileNumber', 'userClaimUsername', 'userUpdatePasswordByAdmin', 'userLoginCredential', 'userLoginFailed', 'userLoginGoogle', 'userLoginApple', 'userLoginPasskey', 'userRefreshToken', 'userVerifiedEmail', 'userSendVerificationEmail', 'userVerifiedMobileNumber', 'userSendVerificationMobileNumber', 'userSendReauthenticationOtp', 'userSignedUp', 'userResetPassword', 'userRevokeSession', 'userRevokeSessionByAdmin', 'userRevokeAllSessions', 'userRevokeAllSessionsByAdmin', 'userRevokeSessionByDeviceLogin', 'userRemoveDevice', 'userAcceptTermPolicy', 'userForgotPassword', 'userReachMaxPasswordAttempt', 'userReachMaxMfaAttempt', 'userSetupMfaTotp', 'userEnableMfaTotp', 'userDisableMfaTotp', 'userResetMfaByAdmin', 'userVerifyMfa', 'userVerifyMfaFailed', 'userRegenerateMfaBackupCodes', 'userRegisterMfaPasskey', 'userUpdateMfaPasskey', 'userDeleteMfaPasskey', 'userDeviceRefresh', 'userLogout', 'userCreatedByAdmin', 'userRemoveDeviceByAdmin', 'adminSessionRevoke', 'adminApiKeyCreate', 'adminApiKeyReset', 'adminApiKeyUpdate', 'adminApiKeyUpdateDate', 'adminApiKeyUpdateStatus', 'adminApiKeyDelete', 'adminRoleCreate', 'adminRoleUpdate', 'adminRoleDelete', 'adminPolicyCreate', 'adminPolicyUpdate', 'adminPolicyDelete', 'adminTermPolicyCreate', 'adminTermPolicyDelete', 'adminTermPolicyUpdateContent', 'adminTermPolicyAddContent', 'adminTermPolicyRemoveContent', 'adminTermPolicyPublish', 'adminTermPolicyResendEmail', 'adminUserCreate', 'adminUserUpdateStatus', 'adminUserUpdatePassword', 'adminUserResetMfa', 'adminUserImport', 'adminDeviceRemove', 'adminSessionRevokeAll', 'adminWorkspaceOwnershipTransfer', 'workspaceCreated', 'workspaceUpdated', 'workspaceVisibilityUpdated', 'workspaceDeleted', 'workspaceSwitched', 'workspaceMemberRoleUpdated', 'workspaceMemberRemoved', 'workspaceMemberLeft', 'workspaceOwnershipTransferred', 'workspaceInviteCreated', 'workspaceInviteResent', 'workspaceInviteAccepted', 'workspaceInviteRevoked', 'workspaceJoinRequested', 'workspaceJoinAccepted', 'workspaceJoinRejected', 'workspaceCreatedByAdmin', 'workspaceMemberRoleUpdatedByAdmin', 'workspaceMemberRemovedByAdmin', 'workspaceOwnershipTransferredByOwner', 'workspaceOwnershipTransferredByAdmin', 'workspaceOwnershipRemovedByAdmin', 'workspaceInviteCreatedByAdmin', 'workspaceInviteResentByAdmin', 'workspaceInviteAcceptedByInvitee', 'workspaceInviteRevokedByAdmin', 'workspaceJoinAcceptedByAdmin', 'workspaceJoinRejectedByAdmin', 'projectCreated', 'projectUpdated', 'projectDeleted', 'projectMemberAssigned', 'projectMemberRoleUpdated', 'projectMemberRemoved', 'projectMemberLeft', 'projectMemberAssignedByAdmin', 'projectMemberRoleUpdatedByAdmin', 'projectMemberRemovedByAdmin');
+CREATE TYPE "EnumActivityLogAction" AS ENUM ('userCreated', 'userBlockedByAdmin', 'userStatusUpdatedByAdmin', 'userProfileUpdated', 'userNotificationSettingUpdated', 'userPhotoProfileUpdated', 'userPasswordChanged', 'userSelfDeleted', 'userMobileNumberAdded', 'userMobileNumberUpdated', 'userMobileNumberDeleted', 'userUsernameClaimed', 'userPasswordUpdatedByAdmin', 'userLoggedInWithCredential', 'userLoginFailed', 'userReauthenticationFailed', 'userLoggedInWithGoogle', 'userLoggedInWithGithub', 'userLoggedInWithPasskey', 'userTokenRefreshed', 'userEmailVerified', 'userVerificationEmailSent', 'userMobileNumberVerified', 'userVerificationMobileNumberSent', 'userReauthenticationOtpSent', 'userSignedUp', 'userPasswordReset', 'userSessionRevoked', 'userSessionRevokedByAdmin', 'userAllSessionsRevoked', 'userAllSessionsRevokedByAdmin', 'userSessionRevokedByDeviceLogin', 'userDeviceRemoved', 'userTermPolicyAccepted', 'userPasswordResetRequested', 'userMaxPasswordAttemptReached', 'userMaxMfaAttemptReached', 'userMfaTotpSetUp', 'userMfaTotpEnabled', 'userMfaTotpDisabled', 'userMfaResetByAdmin', 'userMfaVerified', 'userMfaVerificationFailed', 'userMfaBackupCodesRegenerated', 'userMfaPasskeyRegistered', 'userMfaPasskeyUpdated', 'userMfaPasskeyDeleted', 'userDeviceRefreshed', 'userLoggedOut', 'userCreatedByAdmin', 'userDeviceRemovedByAdmin', 'adminSessionRevoked', 'adminApiKeyCreated', 'adminApiKeyReset', 'adminApiKeyUpdated', 'adminApiKeyDatesUpdated', 'adminApiKeyStatusUpdated', 'adminApiKeyDeleted', 'adminRoleCreated', 'adminRoleUpdated', 'adminRoleDeleted', 'adminPolicyCreated', 'adminPolicyUpdated', 'adminPolicyDeleted', 'adminTermPolicyCreated', 'adminTermPolicyDeleted', 'adminTermPolicyContentUpdated', 'adminTermPolicyContentAdded', 'adminTermPolicyContentRemoved', 'adminTermPolicyPublished', 'adminTermPolicyEmailResent', 'adminUserCreated', 'adminUserStatusUpdated', 'adminUserPasswordUpdated', 'adminUserMfaReset', 'adminUserImported', 'adminUserExported', 'adminDeviceRemoved', 'adminAllSessionsRevoked', 'adminWorkspaceOwnershipTransferred', 'workspaceCreated', 'workspaceUpdated', 'workspaceVisibilityUpdated', 'workspaceDeleted', 'workspaceSwitched', 'workspaceMemberRoleUpdated', 'workspaceMemberRemoved', 'workspaceMemberLeft', 'workspaceOwnershipTransferred', 'workspaceInviteCreated', 'workspaceInviteResent', 'workspaceInviteAccepted', 'workspaceInviteRevoked', 'workspaceJoinRequested', 'workspaceJoinAccepted', 'workspaceJoinRejected', 'workspaceCreatedByAdmin', 'workspaceMemberRoleUpdatedByAdmin', 'workspaceMemberRemovedByAdmin', 'workspaceOwnershipTransferredByOwner', 'workspaceOwnershipTransferredByAdmin', 'workspaceOwnershipRemovedByAdmin', 'workspaceInviteCreatedByAdmin', 'workspaceInviteResentByAdmin', 'workspaceInviteAcceptedByInvitee', 'workspaceInviteRevokedByAdmin', 'workspaceJoinAcceptedByAdmin', 'workspaceJoinRejectedByAdmin', 'projectCreated', 'projectUpdated', 'projectDeleted', 'projectMemberAssigned', 'projectMemberRoleUpdated', 'projectMemberRemoved', 'projectMemberLeft', 'projectMemberAssignedByAdmin', 'projectMemberRoleUpdatedByAdmin', 'projectMemberRemovedByAdmin');
 
 -- CreateEnum
 CREATE TYPE "EnumDevicePlatform" AS ENUM ('ios', 'android', 'web');
@@ -77,7 +80,7 @@ CREATE TYPE "EnumWorkspaceMemberRole" AS ENUM ('owner', 'admin', 'member');
 CREATE TYPE "EnumWorkspaceInviteStatus" AS ENUM ('pending', 'accepted', 'revoked', 'expired');
 
 -- CreateEnum
-CREATE TYPE "EnumWorkspaceJoinRequestStatus" AS ENUM ('pending', 'accepted', 'rejected', 'cancelled', 'expired');
+CREATE TYPE "EnumWorkspaceJoinRequestStatus" AS ENUM ('pending', 'accepted', 'rejected', 'canceled', 'expired');
 
 -- CreateEnum
 CREATE TYPE "EnumWorkspaceJoinRejectReason" AS ENUM ('notAFit', 'incompleteProfile', 'spam', 'unknownRequester', 'wrongWorkspace', 'memberLimitReached', 'other');
@@ -87,6 +90,9 @@ CREATE TYPE "EnumProjectMemberRole" AS ENUM ('admin', 'member', 'viewer');
 
 -- CreateEnum
 CREATE TYPE "EnumOutboxStatus" AS ENUM ('pending', 'enqueued', 'completed', 'failed');
+
+-- CreateEnum
+CREATE TYPE "EnumAnalyticSnapshotSignal" AS ENUM ('impossibleTravel', 'deviceProliferation', 'sharedFingerprint', 'riskScore', 'concurrentSessions', 'devicePerUser', 'workspaceMembership', 'mfaAdoption');
 
 -- CreateTable
 CREATE TABLE "api_keys" (
@@ -102,6 +108,8 @@ CREATE TABLE "api_keys" (
     "createdBy" UUID,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "updatedBy" UUID,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" UUID,
 
     CONSTRAINT "api_keys_pkey" PRIMARY KEY ("id")
 );
@@ -141,9 +149,9 @@ CREATE TABLE "countries" (
     "name" TEXT NOT NULL,
     "alpha2Code" TEXT NOT NULL,
     "alpha3Code" TEXT NOT NULL,
+    "phoneCode" TEXT[],
     "continent" TEXT NOT NULL,
     "timezone" TEXT NOT NULL,
-    "phoneCode" TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "createdBy" UUID,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -165,6 +173,8 @@ CREATE TABLE "user_mobile_numbers" (
     "createdBy" UUID,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "updatedBy" UUID,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" UUID,
 
     CONSTRAINT "user_mobile_numbers_pkey" PRIMARY KEY ("id")
 );
@@ -173,10 +183,14 @@ CREATE TABLE "user_mobile_numbers" (
 CREATE TABLE "user_socials" (
     "id" UUID NOT NULL DEFAULT uuidv7(),
     "userId" UUID NOT NULL,
-    "provider" "EnumUserLoginWith" NOT NULL,
+    "provider" "EnumUserSocialProvider" NOT NULL,
     "subject" TEXT NOT NULL,
+    "encryptedToken" TEXT,
+    "tokenClientId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "createdBy" UUID,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "updatedBy" UUID,
 
     CONSTRAINT "user_socials_pkey" PRIMARY KEY ("id")
 );
@@ -202,7 +216,7 @@ CREATE TABLE "users" (
     "gender" "EnumUserGender",
     "countryId" UUID NOT NULL,
     "lastLoginAt" TIMESTAMP(3),
-    "lastIPAddress" INET,
+    "lastIpAddress" INET,
     "lastLoginFrom" "EnumUserLoginFrom",
     "lastLoginWith" "EnumUserLoginWith",
     "lastWorkspaceId" UUID,
@@ -215,6 +229,25 @@ CREATE TABLE "users" (
     "deletedBy" UUID,
 
     CONSTRAINT "users_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "user_photos" (
+    "id" UUID NOT NULL DEFAULT uuidv7(),
+    "userId" UUID NOT NULL,
+    "bucket" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "cdnUrl" TEXT,
+    "completedUrl" TEXT NOT NULL,
+    "mime" TEXT NOT NULL,
+    "extension" TEXT NOT NULL,
+    "access" "EnumAwsS3Accessibility" NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdBy" UUID,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "updatedBy" UUID,
+
+    CONSTRAINT "user_photos_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -277,6 +310,7 @@ CREATE TABLE "activity_logs" (
     "id" UUID NOT NULL DEFAULT uuidv7(),
     "userId" UUID NOT NULL,
     "workspaceId" UUID,
+    "apiKeyId" UUID,
     "action" "EnumActivityLogAction" NOT NULL,
     "ipAddress" INET,
     "userAgent" JSONB NOT NULL,
@@ -287,21 +321,6 @@ CREATE TABLE "activity_logs" (
     "createdBy" UUID,
 
     CONSTRAINT "activity_logs_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "user_photos" (
-    "id" UUID NOT NULL DEFAULT uuidv7(),
-    "userId" UUID NOT NULL,
-    "bucket" TEXT NOT NULL,
-    "key" TEXT NOT NULL,
-    "cdnUrl" TEXT,
-    "completedUrl" TEXT NOT NULL,
-    "mime" TEXT NOT NULL,
-    "extension" TEXT NOT NULL,
-    "access" "EnumAwsS3Accessibility" NOT NULL,
-
-    CONSTRAINT "user_photos_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -381,6 +400,9 @@ CREATE TABLE "mfa_backup_codes" (
     "codeHash" TEXT NOT NULL,
     "usedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdBy" UUID,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "updatedBy" UUID,
 
     CONSTRAINT "mfa_backup_codes_pkey" PRIMARY KEY ("id")
 );
@@ -470,6 +492,10 @@ CREATE TABLE "term_policy_contents" (
     "extension" TEXT NOT NULL,
     "access" "EnumAwsS3Accessibility" NOT NULL,
     "size" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdBy" UUID,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "updatedBy" UUID,
 
     CONSTRAINT "term_policy_contents_pkey" PRIMARY KEY ("id")
 );
@@ -480,10 +506,10 @@ CREATE TABLE "term_policy_recipients" (
     "termPolicyId" UUID NOT NULL,
     "userId" UUID NOT NULL,
     "notificationId" UUID NOT NULL,
-    "batchId" UUID NOT NULL,
+    "batchId" TEXT NOT NULL,
     "sentAt" TIMESTAMP(3),
     "claimedAt" TIMESTAMP(3),
-    "claimNonce" UUID,
+    "claimNonce" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "createdBy" UUID,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -521,12 +547,14 @@ CREATE TABLE "feature_flags" (
 );
 
 -- CreateTable
-CREATE TABLE "feature_flag_users" (
+CREATE TABLE "feature_flag_targets" (
     "id" UUID NOT NULL DEFAULT uuidv7(),
     "featureFlagId" UUID NOT NULL,
     "userId" UUID NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdBy" UUID,
 
-    CONSTRAINT "feature_flag_users_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "feature_flag_targets_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -573,7 +601,7 @@ CREATE TABLE "notification_deliveries" (
     "channel" "EnumNotificationChannel" NOT NULL,
     "sentAt" TIMESTAMP(3),
     "processedAt" TIMESTAMP(3),
-    "failureTokens" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "failureTokenCount" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "createdBy" UUID,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -720,6 +748,7 @@ CREATE TABLE "outboxes" (
     "sweptAt" TIMESTAMP(3),
     "completedAt" TIMESTAMP(3),
     "failedAt" TIMESTAMP(3),
+    "scrubbedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "createdBy" UUID,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -728,14 +757,49 @@ CREATE TABLE "outboxes" (
     CONSTRAINT "outboxes_pkey" PRIMARY KEY ("id")
 );
 
--- CreateIndex
-CREATE INDEX "api_keys_isActive_type_createdAt_id_idx" ON "api_keys"("isActive", "type", "createdAt" DESC, "id" DESC);
+-- CreateTable
+CREATE TABLE "analytic_snapshots" (
+    "id" UUID NOT NULL DEFAULT uuidv7(),
+    "signal" "EnumAnalyticSnapshotSignal" NOT NULL,
+    "runId" TEXT NOT NULL,
+    "startedAt" TIMESTAMP(3) NOT NULL,
+    "count" INTEGER NOT NULL,
+    "metadata" JSONB,
+    "windowStart" TIMESTAMP(3),
+    "windowEnd" TIMESTAMP(3),
+    "computedAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdBy" UUID,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "updatedBy" UUID,
+
+    CONSTRAINT "analytic_snapshots_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "analytic_snapshot_items" (
+    "id" UUID NOT NULL DEFAULT uuidv7(),
+    "signal" "EnumAnalyticSnapshotSignal" NOT NULL,
+    "runId" TEXT NOT NULL,
+    "runStartedAt" TIMESTAMP(3) NOT NULL,
+    "key" TEXT NOT NULL,
+    "value" DOUBLE PRECISION NOT NULL,
+    "occurredAt" TIMESTAMP(3),
+    "data" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdBy" UUID,
+
+    CONSTRAINT "analytic_snapshot_items_pkey" PRIMARY KEY ("id")
+);
 
 -- CreateIndex
-CREATE INDEX "api_keys_createdAt_id_idx" ON "api_keys"("createdAt" DESC, "id" DESC);
+CREATE INDEX "api_keys_isActive_type_deletedAt_createdAt_id_idx" ON "api_keys"("isActive", "type", "deletedAt", "createdAt" DESC, "id" DESC);
 
 -- CreateIndex
-CREATE INDEX "api_keys_name_id_idx" ON "api_keys"("name", "id");
+CREATE INDEX "api_keys_deletedAt_createdAt_id_idx" ON "api_keys"("deletedAt", "createdAt" DESC, "id" DESC);
+
+-- CreateIndex
+CREATE INDEX "api_keys_deletedAt_name_id_idx" ON "api_keys"("deletedAt", "name", "id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "api_keys_key_key" ON "api_keys"("key");
@@ -763,6 +827,9 @@ CREATE UNIQUE INDEX "countries_alpha3Code_key" ON "countries"("alpha3Code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "user_mobile_numbers_userId_countryId_phoneCode_number_key" ON "user_mobile_numbers"("userId", "countryId", "phoneCode", "number");
+
+-- CreateIndex
+CREATE INDEX "user_socials_userId_createdAt_id_idx" ON "user_socials"("userId", "createdAt" DESC, "id" DESC);
 
 -- CreateIndex
 CREATE UNIQUE INDEX "user_socials_provider_subject_key" ON "user_socials"("provider", "subject");
@@ -807,6 +874,9 @@ CREATE UNIQUE INDEX "users_username_key" ON "users"("username");
 CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "user_photos_userId_key" ON "user_photos"("userId");
+
+-- CreateIndex
 CREATE INDEX "verifications_token_idx" ON "verifications"("token");
 
 -- CreateIndex
@@ -849,6 +919,9 @@ CREATE INDEX "auth_social_nonces_nonceHash_idx" ON "auth_social_nonces"("nonceHa
 CREATE INDEX "auth_social_nonces_expiredAt_idx" ON "auth_social_nonces"("expiredAt");
 
 -- CreateIndex
+CREATE INDEX "activity_logs_apiKeyId_createdAt_id_idx" ON "activity_logs"("apiKeyId", "createdAt" DESC, "id" DESC);
+
+-- CreateIndex
 CREATE INDEX "activity_logs_userId_workspaceId_createdAt_id_idx" ON "activity_logs"("userId", "workspaceId", "createdAt" DESC, "id" DESC);
 
 -- CreateIndex
@@ -862,9 +935,6 @@ CREATE INDEX "activity_logs_action_createdAt_id_idx" ON "activity_logs"("action"
 
 -- CreateIndex
 CREATE INDEX "activity_logs_createdAt_workspaceId_idx" ON "activity_logs"("createdAt" DESC, "workspaceId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "user_photos_userId_key" ON "user_photos"("userId");
 
 -- CreateIndex
 CREATE INDEX "sessions_userId_isRevoked_createdAt_id_idx" ON "sessions"("userId", "isRevoked", "createdAt" DESC, "id" DESC);
@@ -898,6 +968,9 @@ CREATE INDEX "device_ownerships_userId_isRevoked_createdAt_id_idx" ON "device_ow
 
 -- CreateIndex
 CREATE INDEX "device_ownerships_userId_lastActiveAt_id_idx" ON "device_ownerships"("userId", "lastActiveAt" DESC, "id" DESC);
+
+-- CreateIndex
+CREATE INDEX "device_ownerships_userId_createdAt_idx" ON "device_ownerships"("userId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "device_ownerships_isRevoked_lastActiveAt_idx" ON "device_ownerships"("isRevoked", "lastActiveAt");
@@ -966,10 +1039,7 @@ CREATE UNIQUE INDEX "term_policy_user_acceptances_userId_termPolicyId_key" ON "t
 CREATE UNIQUE INDEX "feature_flags_key_key" ON "feature_flags"("key");
 
 -- CreateIndex
-CREATE INDEX "feature_flag_users_userId_idx" ON "feature_flag_users"("userId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "feature_flag_users_featureFlagId_userId_key" ON "feature_flag_users"("featureFlagId", "userId");
+CREATE UNIQUE INDEX "feature_flag_targets_featureFlagId_userId_key" ON "feature_flag_targets"("featureFlagId", "userId");
 
 -- CreateIndex
 CREATE INDEX "forgot_passwords_token_idx" ON "forgot_passwords"("token");
@@ -991,6 +1061,9 @@ CREATE INDEX "notifications_userId_createdAt_id_idx" ON "notifications"("userId"
 
 -- CreateIndex
 CREATE INDEX "notifications_userId_isRead_createdAt_id_idx" ON "notifications"("userId", "isRead", "createdAt" DESC, "id" DESC);
+
+-- CreateIndex
+CREATE INDEX "notification_deliveries_createdAt_channel_idx" ON "notification_deliveries"("createdAt", "channel");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "notification_deliveries_notificationId_channel_key" ON "notification_deliveries"("notificationId", "channel");
@@ -1044,6 +1117,9 @@ CREATE INDEX "workspace_invites_status_expiredAt_idx" ON "workspace_invites"("st
 CREATE INDEX "workspace_invites_projectId_idx" ON "workspace_invites"("projectId");
 
 -- CreateIndex
+CREATE INDEX "workspace_invites_createdAt_idx" ON "workspace_invites"("createdAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "workspace_invites_token_key" ON "workspace_invites"("token");
 
 -- CreateIndex
@@ -1063,6 +1139,9 @@ CREATE INDEX "workspace_join_requests_userId_status_idx" ON "workspace_join_requ
 
 -- CreateIndex
 CREATE INDEX "workspace_join_requests_status_expiredAt_idx" ON "workspace_join_requests"("status", "expiredAt");
+
+-- CreateIndex
+CREATE INDEX "workspace_join_requests_createdAt_idx" ON "workspace_join_requests"("createdAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "workspace_join_requests_nonce_key" ON "workspace_join_requests"("nonce");
@@ -1098,142 +1177,170 @@ CREATE INDEX "outboxes_status_sweptAt_createdAt_idx" ON "outboxes"("status", "sw
 CREATE INDEX "outboxes_status_sweptAt_enqueuedAt_idx" ON "outboxes"("status", "sweptAt", "enqueuedAt");
 
 -- CreateIndex
+CREATE INDEX "outboxes_status_scrubbedAt_updatedAt_idx" ON "outboxes"("status", "scrubbedAt", "updatedAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "outboxes_queue_name_idempotencyKey_key" ON "outboxes"("queue", "name", "idempotencyKey");
 
--- AddForeignKey
-ALTER TABLE "policies" ADD CONSTRAINT "policies_roleId_fkey" FOREIGN KEY ("roleId") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- CreateIndex
+CREATE UNIQUE INDEX "analytic_snapshots_signal_key" ON "analytic_snapshots"("signal");
+
+-- CreateIndex
+CREATE INDEX "analytic_snapshot_items_signal_runId_value_id_idx" ON "analytic_snapshot_items"("signal", "runId", "value", "id");
+
+-- CreateIndex
+CREATE INDEX "analytic_snapshot_items_signal_runId_occurredAt_id_idx" ON "analytic_snapshot_items"("signal", "runId", "occurredAt", "id");
+
+-- CreateIndex
+CREATE INDEX "analytic_snapshot_items_signal_runId_key_id_idx" ON "analytic_snapshot_items"("signal", "runId", "key", "id");
+
+-- CreateIndex
+CREATE INDEX "analytic_snapshot_items_signal_runStartedAt_idx" ON "analytic_snapshot_items"("signal", "runStartedAt");
 
 -- AddForeignKey
-ALTER TABLE "user_mobile_numbers" ADD CONSTRAINT "user_mobile_numbers_countryId_fkey" FOREIGN KEY ("countryId") REFERENCES "countries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "policies" ADD CONSTRAINT "policies_roleId_fkey" FOREIGN KEY ("roleId") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "user_mobile_numbers" ADD CONSTRAINT "user_mobile_numbers_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "user_mobile_numbers" ADD CONSTRAINT "user_mobile_numbers_countryId_fkey" FOREIGN KEY ("countryId") REFERENCES "countries"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "user_socials" ADD CONSTRAINT "user_socials_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "user_mobile_numbers" ADD CONSTRAINT "user_mobile_numbers_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "users" ADD CONSTRAINT "users_roleId_fkey" FOREIGN KEY ("roleId") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "user_socials" ADD CONSTRAINT "user_socials_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "users" ADD CONSTRAINT "users_countryId_fkey" FOREIGN KEY ("countryId") REFERENCES "countries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "users" ADD CONSTRAINT "users_roleId_fkey" FOREIGN KEY ("roleId") REFERENCES "roles"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "users" ADD CONSTRAINT "users_lastWorkspaceId_fkey" FOREIGN KEY ("lastWorkspaceId") REFERENCES "workspaces"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "users" ADD CONSTRAINT "users_countryId_fkey" FOREIGN KEY ("countryId") REFERENCES "countries"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "verifications" ADD CONSTRAINT "verifications_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "users" ADD CONSTRAINT "users_lastWorkspaceId_fkey" FOREIGN KEY ("lastWorkspaceId") REFERENCES "workspaces"("id") ON DELETE SET NULL ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "verifications" ADD CONSTRAINT "verifications_mobileNumberId_fkey" FOREIGN KEY ("mobileNumberId") REFERENCES "user_mobile_numbers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "user_photos" ADD CONSTRAINT "user_photos_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "password_histories" ADD CONSTRAINT "password_histories_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "verifications" ADD CONSTRAINT "verifications_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "activity_logs" ADD CONSTRAINT "activity_logs_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "verifications" ADD CONSTRAINT "verifications_mobileNumberId_fkey" FOREIGN KEY ("mobileNumberId") REFERENCES "user_mobile_numbers"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "activity_logs" ADD CONSTRAINT "activity_logs_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "password_histories" ADD CONSTRAINT "password_histories_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "user_photos" ADD CONSTRAINT "user_photos_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "activity_logs" ADD CONSTRAINT "activity_logs_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "sessions" ADD CONSTRAINT "sessions_revokedById_fkey" FOREIGN KEY ("revokedById") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "activity_logs" ADD CONSTRAINT "activity_logs_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "sessions" ADD CONSTRAINT "sessions_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "activity_logs" ADD CONSTRAINT "activity_logs_apiKeyId_fkey" FOREIGN KEY ("apiKeyId") REFERENCES "api_keys"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "sessions" ADD CONSTRAINT "sessions_deviceOwnershipId_fkey" FOREIGN KEY ("deviceOwnershipId") REFERENCES "device_ownerships"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "sessions" ADD CONSTRAINT "sessions_revokedById_fkey" FOREIGN KEY ("revokedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "device_ownerships" ADD CONSTRAINT "device_ownerships_revokedById_fkey" FOREIGN KEY ("revokedById") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "sessions" ADD CONSTRAINT "sessions_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "device_ownerships" ADD CONSTRAINT "device_ownerships_deviceId_fkey" FOREIGN KEY ("deviceId") REFERENCES "devices"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "sessions" ADD CONSTRAINT "sessions_deviceOwnershipId_fkey" FOREIGN KEY ("deviceOwnershipId") REFERENCES "device_ownerships"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "device_ownerships" ADD CONSTRAINT "device_ownerships_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "device_ownerships" ADD CONSTRAINT "device_ownerships_revokedById_fkey" FOREIGN KEY ("revokedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "mfas" ADD CONSTRAINT "mfas_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "device_ownerships" ADD CONSTRAINT "device_ownerships_deviceId_fkey" FOREIGN KEY ("deviceId") REFERENCES "devices"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "mfa_backup_codes" ADD CONSTRAINT "mfa_backup_codes_mfaId_fkey" FOREIGN KEY ("mfaId") REFERENCES "mfas"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "device_ownerships" ADD CONSTRAINT "device_ownerships_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "mfa_totps" ADD CONSTRAINT "mfa_totps_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "mfas" ADD CONSTRAINT "mfas_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "mfa_passkeys" ADD CONSTRAINT "mfa_passkeys_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "mfa_backup_codes" ADD CONSTRAINT "mfa_backup_codes_mfaId_fkey" FOREIGN KEY ("mfaId") REFERENCES "mfas"("id") ON DELETE CASCADE ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "mfa_challenges" ADD CONSTRAINT "mfa_challenges_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "mfa_totps" ADD CONSTRAINT "mfa_totps_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "term_policy_contents" ADD CONSTRAINT "term_policy_contents_termPolicyId_fkey" FOREIGN KEY ("termPolicyId") REFERENCES "term_policies"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "mfa_passkeys" ADD CONSTRAINT "mfa_passkeys_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "term_policy_recipients" ADD CONSTRAINT "term_policy_recipients_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "mfa_challenges" ADD CONSTRAINT "mfa_challenges_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "term_policy_user_acceptances" ADD CONSTRAINT "term_policy_user_acceptances_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "term_policy_contents" ADD CONSTRAINT "term_policy_contents_termPolicyId_fkey" FOREIGN KEY ("termPolicyId") REFERENCES "term_policies"("id") ON DELETE CASCADE ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "term_policy_user_acceptances" ADD CONSTRAINT "term_policy_user_acceptances_termPolicyId_fkey" FOREIGN KEY ("termPolicyId") REFERENCES "term_policies"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "term_policy_recipients" ADD CONSTRAINT "term_policy_recipients_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "feature_flag_users" ADD CONSTRAINT "feature_flag_users_featureFlagId_fkey" FOREIGN KEY ("featureFlagId") REFERENCES "feature_flags"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "term_policy_recipients" ADD CONSTRAINT "term_policy_recipients_termPolicyId_fkey" FOREIGN KEY ("termPolicyId") REFERENCES "term_policies"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "feature_flag_users" ADD CONSTRAINT "feature_flag_users_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "term_policy_recipients" ADD CONSTRAINT "term_policy_recipients_notificationId_fkey" FOREIGN KEY ("notificationId") REFERENCES "notifications"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "forgot_passwords" ADD CONSTRAINT "forgot_passwords_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "term_policy_user_acceptances" ADD CONSTRAINT "term_policy_user_acceptances_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "notifications" ADD CONSTRAINT "notifications_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "term_policy_user_acceptances" ADD CONSTRAINT "term_policy_user_acceptances_termPolicyId_fkey" FOREIGN KEY ("termPolicyId") REFERENCES "term_policies"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "notification_deliveries" ADD CONSTRAINT "notification_deliveries_notificationId_fkey" FOREIGN KEY ("notificationId") REFERENCES "notifications"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "feature_flag_targets" ADD CONSTRAINT "feature_flag_targets_featureFlagId_fkey" FOREIGN KEY ("featureFlagId") REFERENCES "feature_flags"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "notification_user_settings" ADD CONSTRAINT "notification_user_settings_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "feature_flag_targets" ADD CONSTRAINT "feature_flag_targets_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "workspace_members" ADD CONSTRAINT "workspace_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "forgot_passwords" ADD CONSTRAINT "forgot_passwords_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "workspace_members" ADD CONSTRAINT "workspace_members_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "notifications" ADD CONSTRAINT "notifications_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "workspace_invites" ADD CONSTRAINT "workspace_invites_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "notification_deliveries" ADD CONSTRAINT "notification_deliveries_notificationId_fkey" FOREIGN KEY ("notificationId") REFERENCES "notifications"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "workspace_invites" ADD CONSTRAINT "workspace_invites_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "notification_user_settings" ADD CONSTRAINT "notification_user_settings_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "workspace_invites" ADD CONSTRAINT "workspace_invites_invitedByUserId_fkey" FOREIGN KEY ("invitedByUserId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "workspace_members" ADD CONSTRAINT "workspace_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "workspace_invites" ADD CONSTRAINT "workspace_invites_acceptedByUserId_fkey" FOREIGN KEY ("acceptedByUserId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "workspace_members" ADD CONSTRAINT "workspace_members_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "workspace_join_requests" ADD CONSTRAINT "workspace_join_requests_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "workspace_invites" ADD CONSTRAINT "workspace_invites_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "workspace_join_requests" ADD CONSTRAINT "workspace_join_requests_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "workspace_invites" ADD CONSTRAINT "workspace_invites_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "projects"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "workspace_join_requests" ADD CONSTRAINT "workspace_join_requests_reviewedByUserId_fkey" FOREIGN KEY ("reviewedByUserId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "workspace_invites" ADD CONSTRAINT "workspace_invites_invitedByUserId_fkey" FOREIGN KEY ("invitedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "projects" ADD CONSTRAINT "projects_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "workspace_invites" ADD CONSTRAINT "workspace_invites_acceptedByUserId_fkey" FOREIGN KEY ("acceptedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "project_members" ADD CONSTRAINT "project_members_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "workspace_join_requests" ADD CONSTRAINT "workspace_join_requests_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE "project_members" ADD CONSTRAINT "project_members_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "workspace_join_requests" ADD CONSTRAINT "workspace_join_requests_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+-- AddForeignKey
+ALTER TABLE "workspace_join_requests" ADD CONSTRAINT "workspace_join_requests_reviewedByUserId_fkey" FOREIGN KEY ("reviewedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+-- AddForeignKey
+ALTER TABLE "projects" ADD CONSTRAINT "projects_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+-- AddForeignKey
+ALTER TABLE "project_members" ADD CONSTRAINT "project_members_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "projects"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+-- AddForeignKey
+ALTER TABLE "project_members" ADD CONSTRAINT "project_members_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+
