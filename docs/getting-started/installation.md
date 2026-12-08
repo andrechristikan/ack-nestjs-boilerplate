@@ -26,6 +26,7 @@ This tutorial takes a newcomer from a fresh clone to a running API on a local ma
 
 - [Commands Reference][ref-doc-reference-commands]: the `pnpm` scripts and Compose commands the steps run
 - [Configuration Reference][ref-doc-reference-configuration]: the `.env` keys and `DOCKER_*` variables the steps set
+- [Docker Guide][ref-doc-guide-docker]: the API in the `apis` container, the other way to run it
 - [Hosted Dependencies Guide][ref-doc-guide-hosted-dependencies]: the same steps against hosted MongoDB and Redis, without Docker
 
 ## Prerequisites
@@ -70,7 +71,7 @@ The script writes the JWT key pairs, the JWKS files, both encryption secrets, an
 pnpm generate:secret --direct-insert
 ```
 
-- `.env.example` already points at the local Compose ports: MongoDB on `27017`, the cache Redis on `6380`, the queue Redis on `6379`, and the JWKS server on `3011`.
+- `.env.example` already points at the local Compose ports on `localhost`: MongoDB on `27017`, the cache Redis on `6380`, the queue Redis on `6379`, and the JWKS server on `3011`. `DATABASE_URL` carries `directConnection=true`, which keeps the driver on `localhost` and off the member host MongoDB advertises.
 - AWS S3 and SES are required, and six keys come out empty: `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`. The two ARNs are the bucket ARNs of your two buckets, such as `arn:aws:s3:::example-public-bucket`. Set each one in `.env` before step 6, or the boot fails. The regions, the two buckets, and the two sender addresses already hold example values.
 - A random value in each credential key is enough to boot the API, and each ARN needs the shape of an S3 bucket ARN. The term-policy seed in step 5, a template seed, an upload, and an email then fail until the keys of your own AWS dev account replace the random values and the buckets named in `.env` exist in that account.
 - Both Compose files mount `keys/access-jwks.json`, `keys/refresh-jwks.json`, and `keys/mongo-keyfile`, and a missing file stops the start.
@@ -165,19 +166,20 @@ curl -i http://localhost:3000/api/public/hello
 ## Troubleshooting
 
 - A port is in use: Compose publishes `27017`, `6379`, `6380`, `3010`, and `3011`, so a process already on one blocks the start. `DOCKER_MONGO_PORT` moves MongoDB, and the port in `DATABASE_URL` then changes to match.
-- `host.docker.internal` does not resolve on the host: MongoDB reports it as the replica set member host, so the driver connects to that name. Add `127.0.0.1 host.docker.internal` to the host's `/etc/hosts`. The containers need no entry.
+- The API cannot reach MongoDB although `mongo` reports `healthy`: MongoDB advertises the replica set member host `mongo:27017`, a name only containers resolve. Keep `directConnection=true` in the `DATABASE_URL` of an API that runs on the host.
 - A bind mount error names a file under `keys/`: the file does not exist. Run `pnpm generate:secret --direct-insert`.
 - The replica set is still starting: wait for `mongo` to report `healthy`.
-- `SCRAM failure: Authentication failed` from Prisma: `DOCKER_MONGO_ROOT_PASSWORD` turned authentication on and `DATABASE_URL` carries no credentials, or its `authSource` is wrong. Write `mongodb://<user>:<password>@localhost:27017/ACKNestJs?authSource=admin&retryWrites=true&w=majority&replicaSet=rs0`, with `<user>` the value of `DOCKER_MONGO_ROOT_USERNAME`. With an application user (`DOCKER_MONGO_APP_*`), `authSource` is that user's database.
+- `SCRAM failure: Authentication failed` from Prisma: `DOCKER_MONGO_ROOT_PASSWORD` turned authentication on and `DATABASE_URL` carries no credentials, or its `authSource` is wrong. Write `mongodb://<user>:<password>@localhost:27017/ACKNestJs?authSource=admin&retryWrites=true&w=majority&directConnection=true`, with `<user>` the value of `DOCKER_MONGO_ROOT_USERNAME`. With an application user (`DOCKER_MONGO_APP_*`), `authSource` is that user's database.
 - `NOAUTH Authentication required` in the log: a Redis password is set and the URL carries none. Write `redis://:<password>@localhost:6380/0` and `redis://:<password>@localhost:6379/0`.
 - A `$` in a `DOCKER_*` password makes the stored password and the one in the URL differ: Compose interpolates `$` in the values it reads from `.env.docker`, and the application reads `.env` literally. Percent-encode a special character in a URL password.
-- The `apis` profile container resets connections on port 3000 or cannot reach MongoDB, Redis, or the JWKS server: the container mounts the same `.env`, and `.env.example` writes `localhost`, which inside the container is the container itself. Set `APP_HTTP_HOST=0.0.0.0` and write `host.docker.internal` in `DATABASE_URL`, both Redis URLs, and the two JWKS URIs. The container resolves that name to the host through `extra_hosts`, and the published ports answer there. Skip this entry when `pnpm start:dev` runs the API on the host.
+- The `apis` profile container resets connections on port 3000 or cannot reach MongoDB, Redis, or the JWKS server: the container reads the same `.env`, and `.env.example` holds the host values, where `localhost` inside the container is the container itself. The container takes the service names and container ports instead: [Docker Guide][ref-doc-guide-docker].
 
 ## Next
 
 - Look up a command: [Commands Reference][ref-doc-reference-commands].
 - Read how the code is organized: [Architecture][ref-doc-architecture].
 - Look up a setting: [Configuration Reference][ref-doc-reference-configuration].
+- Run the API in Docker: [Docker Guide][ref-doc-guide-docker].
 - Run without Docker: [Hosted Dependencies Guide][ref-doc-guide-hosted-dependencies].
 - Deploy: [Production][ref-doc-production].
 
@@ -190,6 +192,7 @@ curl -i http://localhost:3000/api/public/hello
 [ref-doc-reference-commands]: ../reference/commands.md
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-reference-configuration-compose]: ../reference/configuration.md#compose-variables
+[ref-doc-guide-docker]: ../guides/docker.md
 [ref-doc-guide-hosted-dependencies]: ../guides/hosted-dependencies.md
 [ref-doc-architecture]: ../concepts/architecture.md
 [ref-doc-reference-database-api-key]: ../reference/database.md#apikey

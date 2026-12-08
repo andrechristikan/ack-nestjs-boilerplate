@@ -4,7 +4,7 @@ set -eu
 # on a fresh volume, then stays as PID 1.
 # Without access control (no keyfile mounted at MONGO_KEYFILE_PATH, or MONGO_INITDB_ROOT_PASSWORD empty): mongod starts
 # plain, with no --keyFile, no --auth, and no root user, even when the keyfile is mounted; the member host
-# defaults to host.docker.internal so the host machine and containers share the same RS URI.
+# defaults to mongo:27017, the compose service name; a client that cannot resolve that name connects with directConnection=true.
 # With a keyfile mounted at MONGO_KEYFILE_PATH and MONGO_INITDB_ROOT_PASSWORD set: mongod runs with --keyFile and --auth;
 # rs.initiate runs on a fresh volume; every start tries createUser for the root user in admin over the
 # localhost exception, and an Unauthorized reply means a user already exists. The member host is MONGO_REPLICA_SET_HOST.
@@ -12,7 +12,7 @@ set -eu
 # application user is created with readWrite on that database, authenticated as root inside the script; an
 # existing user is left as it is. With any of the three unset, no application user is created.
 MONGO_REPLICA_SET_NAME="${MONGO_REPLICA_SET_NAME:-rs0}"
-MONGO_REPLICA_SET_HOST="${MONGO_REPLICA_SET_HOST:-host.docker.internal:27017}"
+MONGO_REPLICA_SET_HOST="${MONGO_REPLICA_SET_HOST:-mongo:27017}"
 MONGO_PORT="${MONGO_PORT:-27017}"
 MONGO_KEYFILE_PATH="${MONGO_KEYFILE_PATH:-/etc/mongo/keyfile}"
 RUNTIME_KEYFILE=/tmp/mongo-keyfile

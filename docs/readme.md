@@ -59,6 +59,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 
 ## Guides
 
+- [Docker][ref-doc-guide-docker]: run the API in the `apis` container beside the Compose dependencies
 - [Hosted Dependencies][ref-doc-guide-hosted-dependencies]: run the application against hosted MongoDB and Redis
 - [Vault][ref-doc-guide-vault]: start Vault, push, pull, reset, and prepare Vault as a network service
 - [TLS][ref-doc-guide-tls]: put TLS in front of the application, on the dependency connections, and on a Compose host's dependencies for a local client
@@ -139,6 +140,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 [ref-doc-concept-notification]: concepts/notification.md
 [ref-doc-concept-activity-log]: concepts/activity-log.md
 [ref-doc-concept-analytic]: concepts/analytic.md
+[ref-doc-guide-docker]: guides/docker.md
 [ref-doc-guide-hosted-dependencies]: guides/hosted-dependencies.md
 [ref-doc-guide-vault]: guides/vault.md
 [ref-doc-guide-tls]: guides/tls.md
