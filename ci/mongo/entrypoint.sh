@@ -4,7 +4,7 @@ set -eu
 # on a fresh volume, then stays as PID 1.
 # Without access control (no keyfile mounted at MONGO_KEYFILE_PATH, or MONGO_INITDB_ROOT_PASSWORD empty): mongod starts
 # plain, with no --keyFile, no --auth, and no root user, even when the keyfile is mounted; the member host
-# defaults to mongo:27017, the compose service name, and clients connect with directConnection=true.
+# defaults to mongo:27017, the compose service name; a client that cannot resolve that name connects with directConnection=true.
 # With a keyfile mounted at MONGO_KEYFILE_PATH and MONGO_INITDB_ROOT_PASSWORD set: mongod runs with --keyFile and --auth;
 # rs.initiate runs on a fresh volume; every start tries createUser for the root user in admin over the
 # localhost exception, and an Unauthorized reply means a user already exists. The member host is MONGO_REPLICA_SET_HOST.
