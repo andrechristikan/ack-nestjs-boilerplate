@@ -108,6 +108,43 @@ A social login route puts its guard above the flag (`src/modules/user/controller
 @Post('/login/social/google')
 ```
 
+A system route carries the system key decorator and no user guard (`src/modules/feature-flag/controllers/feature-flag.system.controller.ts`):
+
+```typescript
+    @Doc({
+        summary: 'get all of active feature flags',
+        description:
+            'orderBy presets: latest (createdAt descending, default), key (key ascending).',
+    })
+    @ResponsePagination('featureFlag.list', {
+        schema: FeatureFlagResponseSchema,
+    })
+    @ApiKeySystemProtected()
+    @Get('/list')
+```
+
+The handler reads the results of the guards through the param decorators and passes them to the use case (`src/modules/project/controllers/project.user.controller.ts`):
+
+```typescript
+    @Post('/create')
+    async create(
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
+        @Body({ schema: ProjectCreateRequestSchema })
+        body: ProjectCreateRequestDto
+    ): Promise<IResponseReturn<Project>> {
+        return this.projectCreateUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            workspaceContext,
+            body
+        );
+    }
+```
+
 ## Check the result
 
 1. Run the typecheck and start the API. A decorator argument error fails the boot: an empty `@RoleProtected()`, an empty `@PolicyProtected()` or a policy with an empty `action` list, a nested or empty flag key, and an empty `@RequestEnvProtected()`.

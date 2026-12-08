@@ -44,6 +44,7 @@ flowchart TB
     WG -->|project route| PJ["ProjectGuard<br/>project and project member"]
     UG -->|admin route| RG["RoleGuard<br/>role type check"]
     RG -->|stores the policies of the role| PG["PolicyGuard<br/>CASL ability check"]
+    RG -->|role type only| TG
     UG -->|other routes| TG["TermPolicyGuard<br/>acceptance check"]
     WG --> TG
     PJ --> TG
@@ -72,6 +73,21 @@ Nest runs the guards of a method bottom-up, so the decorator nearest the method 
 - A decorator argument error throws when the route is decorated, so the boot fails: `RoleProtectedEmptyException`, `PolicyProtectedEmptyException`, `PolicyProtectedActionEmptyException`, `FeatureFlagKeyEmptyException`, `FeatureFlagKeyNestedException`, and `RequestEnvProtectedEmptyException`.
 - A reordered stack changes the error a caller sees before it changes what the caller reaches, because each gate rejects first in its own place.
 
+A workspace route stacks its gates like this (`src/modules/project/controllers/project.user.controller.ts`), the decorator nearest the method running first:
+
+```typescript
+    @Doc({ summary: 'create a project in the current workspace' })
+    @Response('project.create', { schema: ProjectResponseSchema })
+    @TermPolicyAcceptanceProtected()
+    @WorkspaceProtected(EnumWorkspaceMemberRole.admin)
+    @UserProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
+    @AuthJwtAccessProtected()
+    @ApiKeyProtected()
+    @Post('/create')
+```
+
 The decorator order, the store key each guard reads, and the exception of each empty entry are one table in [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards].
 
 ## Roles
@@ -82,7 +98,26 @@ A role has a type, `superAdmin`, `admin`, or `user`, and the types rank in that 
 - A `superAdmin` passes every role check and every policy check, so a route never lists `superAdmin`.
 - `RoleGuard` stores the policy list of the caller. A `superAdmin` and a `user` role store an empty list, and an `admin` role stores its policies.
 - The seeded roles `superadmin`, `admin`, and `user` are immutable. They cannot be deleted, and their type cannot change. `user.default.role` names the role a sign-up gets. A seeded role's description and policies stay editable.
-- A role name is 3 to 30 letters and digits, lower-cased on input, and fixed after create. A request sets the type to `admin` or `user`, never `superAdmin`.
+- A role name is 3 to 30 letters and digits, lower-cased on input, and fixed after create. A name that exists answers `RoleExistException` (409, `50501`). A request sets the type to `admin` or `user`, never `superAdmin`.
+
+`RoleService.validateRoleGuard` (`src/modules/role/services/role.service.ts`) holds the check and answers the policy list `RoleGuard` stores:
+
+```typescript
+    async validateRoleGuard(
+        user: IUser,
+        requiredRoles: EnumRoleType[]
+    ): Promise<Policy[]> {
+        const { role } = user;
+
+        if (role.type === EnumRoleType.superAdmin) {
+            return [];
+        } else if (!requiredRoles.includes(role.type)) {
+            throw new RoleForbiddenException();
+        }
+
+        return role.type === EnumRoleType.user ? [] : role.policies;
+    }
+```
 
 An admin-facing write on a role, its policies, or a user checks rank:
 
@@ -110,6 +145,27 @@ A `Policy` row belongs to a role and names one subject and a list of actions. A 
 
 A route that lists two policies needs both. The admin session routes list `user: [read]` beside the `session` actions they use.
 
+`PolicyAbilityFactory.handlerPolicies` (`src/modules/policy/factories/policy.ability.factory.ts`) applies step 3 to the ability that `createByUser` built:
+
+```typescript
+    handlerPolicies(
+        userPolicies: IPolicyAbilityRule,
+        policies: PolicyRequestDto[]
+    ): boolean {
+        if (policies.length === 0) {
+            return false;
+        }
+
+        return policies.every(
+            (policy: PolicyRequestDto) =>
+                policy.action.length > 0 &&
+                policy.action.every((action: EnumPolicyAction) =>
+                    userPolicies.can(action, policy.subject)
+                )
+        );
+    }
+```
+
 Policies belong to admin-type roles:
 
 - Creating a policy on a `user`-type role answers `PolicyRoleTypeInvalidException` (400, `51104`). Deleting one stays allowed.
@@ -125,6 +181,26 @@ Policies belong to admin-type roles:
 
 - With roles listed, the member's role must be in the list. A workspace member with the role `owner` always passes a workspace role list.
 - On `@ProjectProtected(...roles)` with roles listed, a workspace member with the role `owner` or `admin` (`EnumWorkspaceMemberRole`, not the role type `admin`) passes without a project membership row. With no roles, a project membership row is required.
+- The project check in `ProjectMemberService.validateProjectGuard` (`src/modules/project/services/project.member.service.ts`) applies the bypass and then the membership rules:
+
+    ```typescript
+    const isRoleChecked = allowedRoles.length > 0;
+    const isWorkspaceBypass =
+        this.projectUtil.hasWorkspaceBypass(workspaceMember);
+    const hasWorkspaceBypass = isRoleChecked && isWorkspaceBypass;
+    if (hasWorkspaceBypass) {
+        return { project, projectMember };
+    }
+
+    if (projectMember === null) {
+        throw new ProjectMemberForbiddenException();
+    } else if (isRoleChecked && !allowedRoles.includes(projectMember.role)) {
+        throw new ProjectRoleForbiddenException();
+    }
+
+    return { project, projectMember };
+    ```
+
 - Their guards, their exceptions, and the roles are in [Workspace][ref-doc-workspace] and [Project][ref-doc-project]. Their place in the stack is in [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards].
 
 The fields each audience reads and writes on a resource are in [Field Access Reference][ref-doc-reference-field-access].

@@ -30,8 +30,8 @@ flowchart LR
     IDENTITY["Identity and auth<br/>password and JWT, social sign-in,<br/>sessions, API keys, MFA,<br/>devices, users"]
     ACCESS["Access control<br/>roles and policies, term policy,<br/>feature flags"]
     WORKSPACE["Workspace and project<br/>workspaces, projects"]
-    PLATFORM["Platform<br/>notifications and email, file upload,<br/>activity log, analytic, i18n,<br/>health, country data"]
-    KIT["Kit<br/>configuration and secrets, database,<br/>cache, queue and outbox,<br/>request and response, errors,<br/>logging and Sentry, pagination,<br/>API docs"]
+    PLATFORM["Platform<br/>notifications and email, file upload,<br/>activity log, analytic, i18n,<br/>health, hello, country data"]
+    KIT["Kit<br/>configuration and secrets, database,<br/>cache, queue and outbox,<br/>request and response, errors,<br/>logging and Sentry, pagination,<br/>helpers, API docs"]
     IDENTITY --> KIT
     ACCESS --> KIT
     WORKSPACE --> KIT
@@ -39,7 +39,7 @@ flowchart LR
 ```
 
 - The features sit in four domain groups: identity and auth, access control, workspace and project, and platform. The kit under them holds the shared infrastructure.
-- Every feature follows one shape: Controller or Processor, Use case, Service, and a Repository where it stores data.
+- Every feature module follows one shape: Controller or Processor, Use case, Service, and a Repository where it stores data.
 
 ## Identity and auth
 
@@ -64,7 +64,7 @@ Sessions:
 
 API keys:
 
-- A route checks the `x-api-key` header. A default key serves public routes and a system key serves operator routes such as health. An admin soft-deletes a key, and the entries it caused stay listable.
+- A route that carries the API key guard checks the `x-api-key` header. A default key serves the public routes that carry the guard, such as country data, and a system key serves operator routes such as health. Some public routes, such as `hello`, carry no guard. An admin soft-deletes a key, and the activity log entries it caused stay listable.
 - Needed when a route must identify the calling application, or an operator calls a system route.
 - Pages: [API Key][ref-doc-concept-api-key].
 
@@ -139,7 +139,7 @@ File upload:
 
 Activity log:
 
-- An audited action adds its entry as an outbox row in the action's transaction, and a queue job writes the row after the commit. An action one user takes on another writes a row for the actor and a row for the target. Each row records the API key of its request, and a daily job deletes rows older than a year.
+- An audited action adds its entry as an outbox row in the action's transaction, and a queue job writes the activity log row after the commit. An action one user takes on another writes a row for the actor and a row for the target. Each row records the API key of its request, and a daily job deletes rows older than a year.
 - Needed when you audit what a user or an admin did.
 - Pages: [Activity Log][ref-doc-concept-activity-log], [Activity Log Guide][ref-doc-guide-activity-log], [Activity Log Reference][ref-doc-reference-activity-log].
 
@@ -157,9 +157,15 @@ i18n:
 
 Health:
 
-- Four system routes report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
+- Four system routes, behind the system API key, report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
 - Needed when an operator checks that the dependencies and the instance are healthy.
 - Pages: [Health checks][ref-doc-dependencies-health].
+
+Hello:
+
+- The public `hello` route is version neutral, needs no API key, and answers with the current time in ISO format, the application name, environment, and timezone, and the available and default languages. The `healthcheck` of the `apis` service in the Compose files calls it.
+- Needed when a client, a load balancer, or a container check asks whether the API answers.
+- Pages: [Architecture: router surfaces][ref-doc-architecture-router].
 
 Country data:
 
@@ -175,7 +181,7 @@ Configuration and secrets:
 
 - `AppEnvSchema` validates every environment key at boot, and a missing or malformed key stops the boot with one fatal log line. One factory per concern in `src/configs/` turns the environment and the values set in code into a typed namespace that `ConfigService` serves.
 - Vault is optional. The `vault` profile of `ci/docker-compose.yml` runs it and stores one env file per environment. `pnpm vault:push` writes an env file into Vault and `pnpm vault:pull` renders it back to a file, and both run on the host Vault runs on.
-- The application never calls Vault and reads the env file. Delivering that file to another host is the developer's or the deployment's job.
+- The application never calls Vault. It reads the env file. Delivering that file to another host is the developer's or the deployment's job.
 - Needed when you add or read a setting, or keep the environment files of a deployment in Vault.
 - Pages: [Configuration][ref-doc-concept-configuration], [Configuration Reference][ref-doc-reference-configuration], [Vault][ref-doc-concept-vault], [Vault Guide][ref-doc-guide-vault].
 
@@ -183,7 +189,7 @@ Database:
 
 - Prisma runs on a MongoDB replica set. A use case opens the transaction of a flow, the client stamps audit fields, and a repository maps database errors to typed exceptions.
 - Needed when you write a flow that changes more than one table.
-- Pages: [Database][ref-doc-concept-database], [Module Guide][ref-doc-guide-module], [Seed Guide][ref-doc-guide-seed], [Database Reference][ref-doc-reference-database], [Helper Reference][ref-doc-reference-helper].
+- Pages: [Database][ref-doc-concept-database], [Module Guide][ref-doc-guide-module], [Seed Guide][ref-doc-guide-seed], [Database Reference][ref-doc-reference-database].
 
 Cache:
 
@@ -221,6 +227,12 @@ Pagination:
 - Needed when a route returns a list.
 - Pages: [Pagination][ref-doc-concept-pagination], [Pagination Guide][ref-doc-guide-pagination], [Pagination Reference][ref-doc-reference-pagination].
 
+Helpers:
+
+- Array, date, encryption, hash, number, and string services hold the in-memory operations every module shares.
+- Needed when you format a date, hash a value, or encrypt a payload.
+- Pages: [Helper Reference][ref-doc-reference-helper].
+
 API docs:
 
 - Swagger and `generated/swagger.json` come from the route decorators and the same zod schemas. The document is the endpoint list.
@@ -231,6 +243,7 @@ API docs:
 
 [ref-doc-architecture]: concepts/architecture.md
 [ref-doc-architecture-modules]: concepts/architecture.md#modules-and-their-domains
+[ref-doc-architecture-router]: concepts/architecture.md#router-surfaces
 [ref-doc-concept-authentication]: concepts/authentication.md
 [ref-doc-concept-session]: concepts/session.md
 [ref-doc-concept-api-key]: concepts/api-key.md

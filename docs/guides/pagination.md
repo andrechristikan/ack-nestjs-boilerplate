@@ -172,7 +172,7 @@ The steps build a cursor route end to end, the cursor list of roles for the syst
     providers: [
         RoleGetListOffsetByAdminUseCase,
         RoleGetListCursorBySystemUseCase,
-        /* the other use cases follow */
+        // ...
     ],
     ```
 
@@ -196,7 +196,17 @@ The steps build a cursor route end to end, the cursor list of roles for the syst
     ```
 
 9. Add the message path of the route to the language file ([I18n Guide][ref-doc-guide-i18n]).
-10. Write the unit specs. The use case spec sits in `test/unit/modules/<module>/use-cases/<module>.<action>.use-case.spec.ts` and asserts the params the use case passes to the service, the merge into the request store, and the mapping of the rows (`test/unit/modules/role/use-cases/role.get-list-cursor-by-system.use-case.spec.ts`). The service spec sits in `test/unit/modules/<module>/services/`, and the schema spec in `test/unit/modules/<module>/dtos/request/`.
+10. Write the unit specs. The use case spec sits in `test/unit/modules/<module>/use-cases/<module>.<action>.use-case.spec.ts` and asserts the params the use case passes to the service, the merge into the request store, and the mapping of the rows (`test/unit/modules/role/use-cases/role.get-list-cursor-by-system.use-case.spec.ts`). The service spec sits in `test/unit/modules/<module>/services/`, and the schema spec in `test/unit/modules/<module>/dtos/request/`. This assertion of the use case spec checks the merge into the request store:
+
+    ```typescript
+    expect(requestStoreService.merge).toHaveBeenCalledWith(PaginationStoreKey, {
+        availableSearch: ['name'],
+        availableOrderBy: ['latest', 'name'],
+        orderBy: 'latest',
+        perPage: 20,
+        filters: {},
+    });
+    ```
 
 ## Offset differences
 

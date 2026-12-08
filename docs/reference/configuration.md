@@ -70,6 +70,10 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
     - `APP_ENV` takes `production`, `staging`, `development`, or `local`.
     - `LOGGER_LEVEL` takes `fatal`, `error`, `warn`, `info`, `debug`, or `trace`.
     - A `string[]` variable is a comma-separated list. Each entry is trimmed and an empty entry is dropped. `REQUEST_CORS_ALLOWED_ORIGINS` and `MFA_PASSKEY_ORIGINS` are required, and `MFA_PASSKEY_ORIGINS` needs at least one entry.
+    - `APP_ENCRYPTION_SECRET` and `MFA_TOTP_ENCRYPTION_SECRET` are exactly 64 base64url characters.
+    - `APP_HTTP_TRUSTED_PROXIES` is a comma-separated list of the presets `loopback`, `linklocal`, and `uniquelocal`, IP addresses, and CIDRs. A blank value is `null`.
+    - `FRONTEND_BASE_URL`, `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, and `AWS_SES_ENDPOINT` are absolute URLs with no trailing slash. `AUTH_JWT_ACCESS_TOKEN_JWKS_URI`, `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`, and `SENTRY_DSN` are URLs.
+    - With `APP_ENV` set to `production`, `AppEnvSchema` refuses `*` in `REQUEST_CORS_ALLOWED_ORIGINS`, a blank `APP_HTTP_TRUSTED_PROXIES`, and `DATABASE_DEBUG_ENABLED` set to `true`.
 
 ## Namespaces
 

@@ -32,7 +32,7 @@ A sentence that seems to belong in two files is two sentences. A rule may carry 
 
 ## Final state only
 
-`docs/**/*.md`, the root people files, `.github/**`, `AGENTS.md`, and `.claude/**` describe how the project works now. Not in any of them: an issue, a bug, a fix, a change, a decision and its reasoning, a rejected alternative, a migration note, a date, the version a change landed in, a changelog line, an owner quote or attribution. The list binds every tree but `.claude/decisions/`, which carries a rejected alternative and its reasoning, nothing else. Attribution has one home, `contributors.md`: each contributor with a link and the feature contributed; no other page thanks or credits a project contributor; a third-party license notice stays. The test: would this sentence exist if the thing had always been this way? "previously", "no longer", "instead of", and "rather than" are banned where they contrast with an earlier state and fine where they contrast two options a reader is choosing between now. A negation that states a contract stays (`an admin route carries no workspace guard`); a negation that rebuts a former state goes (`the count is not stored on the model`). Rewrite it as what is (`activeSessionCount is computed per read`).
+`docs/**/*.md`, the root people files, `.github/**`, `AGENTS.md`, and `.claude/**` describe how the project works now. Not in any of them: an issue, a bug, a fix, a change, a decision and its reasoning, a rejected alternative, a migration note, a date, the version a change landed in, a changelog line, an owner quote or attribution. The list binds every tree but `.claude/decisions/`, which carries a rejected alternative and its reasoning, nothing else; the `## TODO` roadmap section of `README.md` is the one exception. Attribution has one home, `contributors.md`, one table, `Avatar | Name | Module | Features`: the name links the GitHub profile, the table's only link; Module names the module the contribution belongs to; Features is a short description; a contribution gone from the checkout takes no row. No other page thanks or credits a project contributor; a third-party license notice stays. The test: would this sentence exist if the thing had always been this way? "previously", "no longer", "instead of", and "rather than" are banned where they contrast with an earlier state and fine where they contrast two options a reader is choosing between now. A negation that states a contract stays (`an admin route carries no workspace guard`); a negation that rebuts a former state goes (`the count is not stored on the model`). Rewrite it as what is (`activeSessionCount is computed per read`).
 
 ## Documentation prose
 
@@ -49,7 +49,7 @@ Binds `docs/**/*.md`, `.claude/decisions/*.md`, the root people files, `.github/
 - No page lists endpoints: Swagger is the list.
 - A topic has one home page, its `concepts/` page unless the `/ack-doc` scope names another; another page links its section in one sentence.
 - A concept page carries one high-level mermaid diagram, in Overview: its boxes are modules or components, never methods. Another page carries one only where its `/ack-doc` scope names it.
-- A code block follows a sentence saying what it shows, and is a real command or a real excerpt from the checkout; an excerpt names its path.
+- A code block follows a sentence saying what it shows, and is a real command or an excerpt that names its path. An excerpt is verbatim lines of one file, 30 lines at most, a skipped run one `// ...` line (`# ...` in shell and YAML), the formatter's re-wrap aside. A concept or guide page carries excerpts where a short one shows the mechanism or the step; a reference page carries none.
 - A designed diagram exists only where the owner asked for one: HTML source and SVG export together under `docs/assets/`, kebab-case names; the page embeds the SVG as a markdown image, alt text saying what it shows.
 
 ## Page types
@@ -78,7 +78,7 @@ Every page under `docs/` opens, in order:
 
 ## Decisions
 
-- A decision is a rule sentence first: the chosen option, and each rejected option as a prohibition, in the rule that owns the concept.
+- A decision is a rule sentence first: the rule that owns the concept states the chosen option; the entry names each rejected option with its reason.
 - Entries on one choice or one topic merge; none is dropped while its rule stands.
 - A rule and an entry never state the same thing: the entry names the choice in its title, points at the rule, and gives reasons only.
 - One file per scope, a scope as wide as `auth` or `deployment`, ten files at most, entries under `##` sub-scope headings. An entry joins the file whose scope it shares; a scope no file covers is a new file. No number, index, status, or date. `README.md` beside them lists each file and its scope.

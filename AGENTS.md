@@ -71,7 +71,7 @@ Before an edit, read each rule `bash .claude/hooks/rules.sh <path>` prints. `.cl
 
 ## Prisma schema
 
-A release applies the schema through `migrate`. Owner-only: `pnpm db:migrate` (applies the schema), `pnpm db:studio`, `pnpm migration*`, `prisma db|migrate|studio`, `node dist/migration.js`, `psql`, `redis-cli`. Edit the schema; hand back the commands.
+A release applies the schema through `migrate`. Owner-only: `pnpm db:migrate` (applies the schema), `pnpm db:studio`, `pnpm migration` and its `:seed`, `:remove`, and `:fresh`, `prisma db|migrate|studio`, `node dist/migration.js`, `psql`, `redis-cli`. Edit the schema; hand back the commands.
 
 ## Commit gates
 

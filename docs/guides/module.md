@@ -35,7 +35,15 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
 
 ## Steps
 
-1. Claim a status-code block. Follow the [Status Code Guide][ref-doc-guide-status-code] and create `src/modules/<module>/enums/<module>.status-code.enum.ts` with the first member at the block base (`EnumDeviceStatusCodeError` in `src/modules/device/enums/device.status-code.enum.ts`).
+1. Claim a status-code block. Follow the [Status Code Guide][ref-doc-guide-status-code] and create `src/modules/<module>/enums/<module>.status-code.enum.ts` with the first member at the block base. This is the device block (`src/modules/device/enums/device.status-code.enum.ts`):
+
+    ```typescript
+    /** @public */
+    export enum EnumDeviceStatusCodeError {
+        notFound = 51300,
+    }
+    ```
+
 2. Add the model to `prisma/schema.prisma`, then generate the client and push the schema:
 
     ```bash
@@ -78,6 +86,7 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
     | Module constants, selects and regexes | `constants/<module>.constant.ts` | `src/modules/device/constants/device.constant.ts` |
     | List constants | `constants/<module>.list.constant.ts` | `DeviceOrderBy` in `src/modules/device/constants/device.list.constant.ts` |
     | Module enums | `enums/<module>.enum.ts` | `src/modules/device/enums/device.enum.ts` |
+    | Error contract, only for a repository whose write catches | `contracts/<module>.<concern>.database-error.contract.ts` | `DeviceOwnershipDatabaseErrorContract` in `src/modules/device/contracts/device.ownership.database-error.contract.ts` |
     | Exception, one class per file | `exceptions/<module>.<descriptor>.exception.ts` | `src/modules/device/exceptions/device.not-found.exception.ts` |
     | Cache, only for a cached read ([Cache][ref-doc-concept-cache]) | `caches/<module>.cache.ts` | `src/modules/api-key/caches/api-key.cache.ts` |
     | Util, only when two classes or a use case share a pure method | `utils/<module>.util.ts` | `src/modules/device/utils/device.util.ts` |
@@ -90,6 +99,63 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
     - A repository issues statements against its own model only, through `DatabaseService.client` or the `tx` of an `*InTx` method ([Transactions][ref-doc-concept-database-transactions]).
     - A service holds the module's operations. A use case holds one action: which services run, in which order, inside the one transaction it opens, when it opens one.
     - A use case implements `IAppUseCase` and exposes one public method, `execute`. A controller method returns one use case's `execute`.
+    - `DeviceRefreshUseCase` (`src/modules/device/use-cases/device.refresh.use-case.ts`) holds one action. It opens the transaction and calls one service `*InTx` method on its `tx`:
+
+        ```typescript
+        constructor(
+            private readonly deviceService: DeviceService,
+            private readonly databaseService: DatabaseService
+        ) {}
+
+        async execute(
+            requestContext: IRequestContext,
+            apiKeyContext: IApiKeyContext,
+            authContext: IAuthJwtAccessContext,
+            body: DeviceRefreshRequestDto
+        ): Promise<IResponseReturn<void>> {
+            await this.databaseService.withTransaction(async tx =>
+                this.deviceService.refreshInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    authContext.deviceOwnershipId,
+                    body
+                )
+            );
+
+            return {};
+        }
+        ```
+
+    - `DeviceSharedController` (`src/modules/device/controllers/device.shared.controller.ts`) binds that use case to the refresh route. The method returns the use case's `execute`:
+
+        ```typescript
+        @Doc({ summary: 'refresh device information' })
+        @Response('device.refresh')
+        @TermPolicyAcceptanceProtected()
+        @UserProtected()
+        @RequestThrottleProtected({ user: true })
+        @AuthJwtAccessProtected()
+        @ApiKeyProtected()
+        @HttpCode(HttpStatus.OK)
+        @Post('/refresh')
+        async refresh(
+            @RequestContext() requestContext: IRequestContext,
+            @ApiKeyContext() apiKeyContext: IApiKeyContext,
+            @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+            @Body({ schema: DeviceRefreshRequestSchema })
+            body: DeviceRefreshRequestDto
+        ): Promise<IResponseReturn<void>> {
+            return this.deviceRefreshUseCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                body
+            );
+        }
+        ```
+
     - The schemas follow the [Schema Guide][ref-doc-guide-schema], and a list route follows the [Pagination Guide][ref-doc-guide-pagination].
     - Write the unit spec of each service and use case first. Specs mirror the tree under `test/unit/modules/<module>/`.
 
@@ -112,13 +178,79 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
 
     `DeviceModule` imports `ActivityLogModule` because `DeviceService` injects `ActivityLogQueue`. A plain module imports only the `<Module>Module` of each non-global feature whose queue class its services inject, the queue registrations for the queues it owns, `AwsModule` or `FirebaseModule` where a provider injects it, and a third-party module it alone uses.
 
-    `<module>.use-case.module.ts` provides and exports the module's use cases and imports the `<Module>Module` of each non-global module whose services its use cases inject, its own included (`src/modules/device/device.use-case.module.ts`). Nothing but `src/router/` imports a use-case module.
+    `<module>.use-case.module.ts` provides and exports the module's use cases and imports the `<Module>Module` of each non-global module whose services its use cases inject, its own included. Nothing but `src/router/` imports a use-case module. This is `src/modules/device/device.use-case.module.ts`:
+
+    ```typescript
+    @Module({
+        controllers: [],
+        providers: [
+            DeviceGetListOffsetByAdminUseCase,
+            DeviceGetListCursorUseCase,
+            DeviceRefreshUseCase,
+            DeviceRemoveUseCase,
+            DeviceRemoveByAdminUseCase,
+        ],
+        exports: [
+            DeviceGetListOffsetByAdminUseCase,
+            DeviceGetListCursorUseCase,
+            DeviceRefreshUseCase,
+            DeviceRemoveUseCase,
+            DeviceRemoveByAdminUseCase,
+        ],
+        imports: [DeviceModule, UserModule, MfaModule, ActivityLogModule],
+    })
+    export class DeviceUseCaseModule {}
+    ```
 
 6. Register the module:
-    - Add each controller to `controllers` of `src/router/http/router.http.<scope>.module.ts`, and add the module's `<Module>UseCaseModule` to its `imports`. Add the `<Module>Module` of every non-global feature whose guard the controller carries. A missing import aborts the boot with `UnknownDependenciesException`.
+    - Add each controller to `controllers` of `src/router/http/router.http.<scope>.module.ts`, and add the module's `<Module>UseCaseModule` to its `imports`. Add the `<Module>Module` of every non-global feature whose guard the controller carries. A missing import aborts the boot with `UnknownDependenciesException`. This is `src/router/http/router.http.shared.module.ts`, where `DeviceSharedController` and `DeviceUseCaseModule` sit:
+
+        ```typescript
+        @Module({
+            controllers: [
+                UserSharedController,
+                PasswordHistorySharedController,
+                ActivityLogSharedController,
+                SessionSharedController,
+                TermPolicySharedController,
+                DeviceSharedController,
+                NotificationSharedController,
+                MfaSharedController,
+            ],
+            providers: [],
+            exports: [],
+            imports: [
+                ActivityLogUseCaseModule,
+                UserUseCaseModule,
+                PasswordHistoryUseCaseModule,
+                DeviceUseCaseModule,
+                SessionUseCaseModule,
+                TermPolicyUseCaseModule,
+                NotificationUseCaseModule,
+                MfaUseCaseModule,
+
+                UserModule,
+                WorkspaceModule,
+            ],
+        })
+        export class RouterHttpSharedModule {}
+        ```
+
     - A `@Global()` module carries `@Global()` and a no-argument `forRoot()` with no `global` key. `src/common/common.module.ts` imports it once, as `SessionModule.forRoot()`.
     - A module with a queue or a processor follows the [Queue Guide][ref-doc-guide-queue], which also lists the processor registration in `src/router/processor/router.processor.module.ts`.
-7. Add the messages in `src/languages/en/<module>.json`, with the module name in camelCase (`api-key` is `apiKey.json`), and one file per language directory under `src/languages/` ([I18n Guide][ref-doc-guide-i18n]).
+7. Add the messages in `src/languages/en/<module>.json`, with the module name in camelCase (`api-key` is `apiKey.json`), and one file per language directory under `src/languages/` ([I18n Guide][ref-doc-guide-i18n]). This is `src/languages/en/device.json`:
+
+    ```json
+    {
+        "list": "List of devices",
+        "refresh": "Refresh device information",
+        "remove": "Successfully removed device information and revoke all sessions",
+        "error": {
+            "notFound": "Device information not found"
+        }
+    }
+    ```
+
 8. Add seed rows only when an empty database needs them ([Seed Guide][ref-doc-guide-seed]).
 
 ## Check the result

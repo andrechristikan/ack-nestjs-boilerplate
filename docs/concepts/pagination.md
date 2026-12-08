@@ -64,6 +64,20 @@ The route scope decides the strategy: every `/admin` list pages by offset, and e
 - Both strategies append an `id` tiebreaker to the sort, so rows that share a sort value keep one order from page to page.
 - Both strategies search with a case-insensitive `contains` across the route's search fields, for a `search` of at most 100 characters.
 
+A list route binds its strict list schema, returns one use case's page, and names the schema of one item in `@ResponsePagination`. This is the cursor list of roles for the system scope (`src/modules/role/controllers/role.system.controller.ts`):
+
+```typescript
+    @ResponsePagination('role.list', { schema: RoleListResponseSchema })
+    @ApiKeySystemProtected()
+    @Get('/list')
+    async list(
+        @Query({ schema: RoleSystemListRequestSchema })
+        query: RoleSystemListRequestDto
+    ): Promise<IResponsePaginationReturn<RoleListResponseDto>> {
+        return this.roleGetListCursorBySystemUseCase.execute(query);
+    }
+```
+
 ## Cursor sealing and keyset
 
 A cursor is an opaque token. A client sends back the `nextCursor` it received, unchanged.
@@ -72,6 +86,30 @@ A cursor is an opaque token. A client sends back the `nextCursor` it received, u
 - The fingerprint is the first 16 hex characters of a SHA-256 over the canonical form of the endpoint's cursor scope, every filled query field except `cursor`, `perPage`, and `orderBy`, and the resolved sort. Search and filter values count, and the server's own `where` (an owner id or a workspace) does not.
 - A cursor is therefore bound to its endpoint, its filters, its search, and its sort. The token holds the position of the last row inside one result set, and a changed filter, search, or sort is another result set, so the same position would skip or repeat rows. Changing any of them answers 422 with `PaginationInvalidCursorPaginationParamsException`. The client then sends no cursor and starts again from the first page, because the server never resets a cursor itself. `perPage` may change between pages.
 - Each cursor endpoint has its own `<Module><Endpoint>CursorScope` constant, so a token from one endpoint answers 422 at another.
+
+`PaginationCursorUtil.fingerprint` builds the hash from the scope, the filled query fields, and the resolved sort (`src/common/pagination/utils/pagination.cursor.util.ts`):
+
+```typescript
+    fingerprint(
+        scope: string,
+        dto: PaginationCursorQueryDto,
+        orderBy: IPaginationOrderBy[]
+    ): string {
+        const filters: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(dto)) {
+            const trimmed = typeof value === 'string' ? value.trim() : value;
+            const isFilled = this.isFilled(trimmed);
+            if (isFilled && !PaginationFingerprintExcludedFields.has(key)) {
+                filters[key] = trimmed;
+            }
+        }
+
+        const canonical = this.canonicalize({ scope, filters, orderBy });
+        const hash = this.helperHashService.sha256Hash(canonical);
+
+        return hash.slice(0, PaginationCursorFingerprintLength);
+    }
+```
 
 `PaginationService.cursor` opens the token once per request, in this order:
 
@@ -87,6 +125,7 @@ The read is a keyset read. The service never uses Prisma's `cursor` argument or 
 - It joins that filter to the route's `where` with `AND`.
 - It reads `limit + 1` rows, so the extra row tells whether a next page exists, and it seals the last row of the page into `nextCursor`.
 - A last row that left the `where` or was deleted moves no page boundary, because the position is a set of values and not a row id.
+- A date value travels in the token as `{ "$date": <ISO string> }` and is read back as a `Date`. A boolean term compares by equality with the opposite value, and adds no branch when the value is already the last one in that direction.
 
 Every field of every preset on a cursor route is immutable and never null on a row the route returns. A row whose sort value can change between pages would move under the keyset, and no tiebreaker repairs that. A preset that sorts a mutable field, such as `updatedAt`, `lastActiveAt`, or a resent `expiredAt`, belongs to an offset route. A null sort value on the last row throws `PaginationInvalidCursorDataException`.
 
@@ -146,8 +185,8 @@ this.requestStoreService.merge(PaginationStoreKey, {
 });
 ```
 
-- `PaginationQueryUtil.offset` and `.cursor` validate `page` and `perPage`, build the search `where`, resolve the preset, and return the `params` for the repository and a `storePatch`. The util injects no store.
-- `PaginationFilterUtil` builds the typed filters: `equalBoolean`, `equalString`, `equalNumber`, `notEqual`, `inEnum`, `ninEnum`, and `dateBetween`. Each returns a `where` fragment and a `storeFilter`, or `null` when the query value is blank. A value outside an enum or a malformed number, boolean, or date throws a `PaginationFilterInvalidValue` exception, and the fragments join the route's own `where`.
+- `PaginationQueryUtil.offset` validates `page` and `perPage`, and `.cursor` validates `perPage` and the cursor. Both build the search `where`, resolve the preset, and return the `params` for the repository and a `storePatch`. The util injects no store.
+- `PaginationFilterUtil` builds the typed filters: `equalBoolean`, `equalString`, `equalNumber`, `notEqual`, `inEnum`, `ninEnum`, and `dateBetween`. Each returns a `where` fragment and a `storeFilter`, or `null` when the query value is blank. A value outside an enum or a malformed number, boolean, or date throws `PaginationFilterInvalidValueException` or `PaginationFilterInvalidValueEnumException`, and the fragments join the route's own `where`.
 - The use case merges the `storePatch` and the `storeFilter` fragments into the request store, which holds the search term, the filters, the preset name, and the allow-lists for the response.
 - The store never reaches a service or a repository, and a filter is never a raw string or an object a client builds.
 - The repository calls `paginationService.offset` or `.cursor` with its delegate, the params, and the model's `select` constant. The select keeps credential columns out of a paginated read, and the count query ignores it, so a narrow projection never changes the total.

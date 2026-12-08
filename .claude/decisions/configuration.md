@@ -24,12 +24,20 @@ Rule: `feature-flag.md`, Metadata.
 - A bound constant checked in the service: the metadata keys are unique across flags, so the request schema holds every bound.
 - A reader that clamps: the stored value and the applied one differ, and the admin is not told.
 
-### Sentry has its own namespace, with sample rates from the environment
+### Sentry configuration and scrubbing
 
-Rule: `config.md`, Layers and Names.
+Rule: `config.md`, Layers and Names; `logging.md`, the `LoggerSensitiveFields`, URL rule, and Sentry user bullets.
 
 - Paired `...SampleRate` and `...SampleRateProduction` config keys: a value that differs per deployment is an environment value written twice.
 - Sentry under `logger`: `SENTRY_DSN` would not equal its config path.
+- `traceLifecycle: 'static'` with `beforeSendTransaction`: the SDK marks `beforeSendTransaction` for removal in v12, so the scrub would move at that upgrade.
+- The SDK defaults (incoming and outgoing request and response bodies): a response body carries access and refresh tokens and contact values no scrub constant names, while the method, URL, and status code locate a failure.
+- Masking every dynamic path segment: it hides the ids a failure is traced by, while no credential sits in a path (`security.md`).
+- Deleting the query: it hides the paging and filter input of the failing request.
+- Masking a path that matches no route: no param name exists to judge it by.
+- The request log's `route` as the actual URL beside separate `query` and `params` fields: the template groups a route's lines, and the fields would repeat the URL.
+- The user in the filters' `captureContext`: only error events would carry it, and the request's spans and logs would not.
+- `userInfo` on: it adds the client IP.
 
 ### A CDN key holds a full URL
 
@@ -50,34 +58,6 @@ Rule: `config.md`, Files.
 - `node --import ./dist/instrument.js` on every command: each start script, each seed script, and the image `CMD` repeat the flag.
 - A static `import '@instrument'` above the application imports: in ESM the whole static graph loads before the instrument module runs, so the instrumented libraries are loaded unpatched.
 - One bootstrap file per entry: two files would repeat the failure handler.
-
-### Sentry scrubs streamed spans in `beforeSendSpan`
-
-Rule: `logging.md`, the `LoggerSensitiveFields` bullet.
-
-- `traceLifecycle: 'static'` with `beforeSendTransaction`: the SDK marks `beforeSendTransaction` for removal in v12, so the scrub would move at that upgrade.
-
-### Sentry collects the incoming request body only
-
-Rule: `logging.md`, the `LoggerSensitiveFields` bullet.
-
-- The SDK defaults (incoming and outgoing request and response bodies): a response body carries access and refresh tokens and contact values no scrub constant names, while the method, URL, and status code locate a failure.
-
-### A log line and Sentry keep a URL whole, redacting sensitive param names and query keys
-
-Rule: `logging.md`, the URL rule bullet.
-
-- Masking every dynamic path segment: it hides the ids a failure is traced by, while no credential sits in a path (`security.md`).
-- Deleting the query: it hides the paging and filter input of the failing request.
-- Masking a path that matches no route: no param name exists to judge it by.
-- The request log's `route` as the actual URL beside separate `query` and `params` fields: the template groups a route's lines, and the fields would repeat the URL.
-
-### Sentry's user is the actor id only
-
-Rule: `logging.md`, the Sentry user bullet.
-
-- The user in the filters' `captureContext`: only error events would carry it, and the request's spans and logs would not.
-- `userInfo` on: it adds the client IP.
 
 ### Firebase and social sign-in (GitHub, Google) boot without their provider, and no integration is probed at boot
 
@@ -130,22 +110,12 @@ Rule: `config.md`, Files.
 - Letting a client fault leave the kit raw: callers would depend on SDK error classes.
 - Every SDK error answering 503: a missing object key, which its method answers with `null` or `false`, would answer 503.
 
-### Feature flags are seeded, with keys the code names
+### Seeded feature flags and their targets
 
-Rule: `feature-flag.md`, Restrictions.
+Rule: `feature-flag.md`, Restrictions and Rollout and targeting.
 
 - Admin create and delete of flags: every key is an enum member the code reads, so a flag created at runtime gates nothing and a deleted one leaves its guard with no row to read.
-
-### A flag's targets are the join model `FeatureFlagTarget`
-
-Rule: `feature-flag.md`, Rollout and targeting.
-
 - A two-sided relation list (`User.featureFlagIds`): every target change writes an id array on the flag and on each user row.
-
-### A flag's target check counts a soft-deleted user's row
-
-Rule: `feature-flag.md`, Rollout and targeting.
-
 - Refusing a deleted user's id: a status update that sends the stored list back answers 404 with no id named.
 - Removing the target rows in the account deletion job: a new service method, a repository method, and a cache invalidation for a row that gates nothing.
 

@@ -30,9 +30,9 @@ Production: `docker-production.md`. Images: `docker-image.md`.
 
 - The local PostgreSQL service ships fixed credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` in the file), and the `.env.example` `DATABASE_URL` matches them. Redis auth is opt-in locally: each Redis instance, run as user `redis`, takes `--requirepass` only when its own password is set: `DOCKER_REDIS_CACHE_PASSWORD` for `redis-cache`, `DOCKER_REDIS_QUEUE_PASSWORD` for `redis-queue`, with which BullBoard authenticates.
 - With a Redis instance's password set, its URL, `REDIS_CACHE_URL` or `REDIS_QUEUE_URL`, carries `redis://:<password>@`.
-- Every `DOCKER_` key lives in the owner's `.env.docker`, each optional locally, which every Compose command passes as `--env-file`; the local file reads each as `${DOCKER_X:-default}`, production its nine required keys (the seven credentials, `DOCKER_APIS_UID`, `DOCKER_APIS_GID`) as `${DOCKER_X:?message}` with no default.
+- Every `DOCKER_` key lives in the owner's `.env.docker`, each optional locally, which every Compose command passes as `--env-file`; the local file reads each as `${DOCKER_X:-default}`, production each required key (the `:?` entries of `ci/docker-compose.yml`) as `${DOCKER_X:?message}` with no default.
 - Production requires `DOCKER_POSTGRES_DB`, `DOCKER_POSTGRES_USER`, and `DOCKER_POSTGRES_PASSWORD`; the application's `DATABASE_URL` carries that user and database, and the healthcheck runs `pg_isready` with them.
-- Before the first `up` of either compose file the owner generates `keys/` and `.env` (`pnpm generate:secret`), writes `.env.docker` (production: its nine required keys), and sets `APP_HTTP_TRUSTED_PROXIES` in `.env` for production. After that `up`, the schema reaches the database (`pnpm db:migrate` locally, `migrate` in production), then the owner runs the seeds (`AGENTS.md`).
+- Before the first `up` of either compose file the owner generates `keys/` and `.env` (`pnpm generate:secret`), writes `.env.docker` (production: every `:?` key of `ci/docker-compose.yml`), and sets `APP_HTTP_TRUSTED_PROXIES` in `.env` for production. After that `up`, the schema reaches the database (`pnpm db:migrate` locally, `migrate` in production), then the owner runs the seeds (`AGENTS.md`).
 
 ## Volumes
 

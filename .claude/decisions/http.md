@@ -96,18 +96,13 @@ Rule: `guards.md`, Guards.
 
 - A `:workspaceId` route param: every workspace-scoped path would carry the id, where a header lets a client switch its active workspace without rewriting a path.
 
-### A generated or config-windowed analytic route takes no window from the client
+### Analytic endpoint scope
 
 Rule: `analytic.md`, On request or generated.
 
+- One endpoint per activity-log action: each is one indexed count under another name, and the surface grows with the action enum while no reader acts on the number.
 - Reading the snapshot for the configured window and computing any other window on request: the expensive path stays reachable and two code paths are kept.
 - A client `windowMs` on an on-request signal: the signal runs on request because its index bounds it to the configured window, and a wider one is a scan.
-
-### An analytic endpoint answers a question an operator acts on
-
-Rule: `analytic.md`.
-
-- One endpoint per activity-log action: each is one indexed count under another name, and the surface grows with the action enum while no reader acts on the number.
 
 ### A list sorts by a named preset the backend defines
 
@@ -151,45 +146,25 @@ Rule: `file.md`, S3 presign.
 
 - A multipart upload through the API, then a server-side put: the bytes would cross the API, holding its memory and request time for every upload.
 
-### A presigned PUT signs content-type, content-length, and host only; encryption at rest is the bucket default
+### S3 presign signing and checksums
 
 Rule: `file.md`, S3 presign.
 
 - `ServerSideEncryption: 'AES256'` and `ContentDisposition: 'inline'` on the presign command: each becomes a signed header the client must send, and the presign response does not name them, so a PUT with `content-type` alone answers 403.
 - `AES256` hoisted into the query string through `hoistableHeaders`: S3 applying server-side encryption from a query parameter is unproven, and the bucket default already encrypts every object.
-
-### A multipart upload takes S3's default full-object checksum
-
-Rule: `file.md`, S3 presign.
-
 - A SHA-256 composite checksum per part: the browser hashes each part and the API presigns with that hash, a round trip per part, for a family no feature calls.
 - A full-object CRC from the client: the browser needs a CRC library, where S3 computes the same check itself.
-
-### The S3 client sends a request checksum only where S3 requires one
-
-Rule: `file.md`, S3 presign.
-
 - The SDK default `WHEN_SUPPORTED`: a presign hashes an empty body into the URL.
 - A second `S3Client` for presigning: a second mutable client field on `AwsS3Service`, which `injectable.md` does not allow, and a second client configuration to keep in step.
 
 ### Admin import and export are jobs
 
-Rule: `login.md`; `file.md`, CSV and PDF export.
+Rule: `login.md`; `file.md`, CSV and PDF export and S3 presign.
 
 - Synchronous import: hashing up to fifty passwords and one bulk transaction would hold the request open.
-- A synchronous export answering the file: the response being the file saves a download step, but the read and the CSV hold the request open, which caps an export at 500 rows.
-
-### Export files live in one temporary folder that a bucket lifecycle rule expires
-
-Rule: `file.md`, CSV and PDF export.
-
+- A synchronous export answering the file: the response being the file saves a download step, but the read and the CSV hold the request open.
 - A delete job per file: one lifecycle rule on the folder removes every module's export files with no job.
 - A general export module: one export exists, and the kit promotes a concept with three callers (`layering.md`, Levels).
-
-### An export download link is a presigned URL sent by email, valid for 24 hours
-
-Rule: `file.md`, S3 presign.
-
 - A short-lived link: it is dead before the email is opened.
 - A status route answering the link: the email already delivers the link, so the status route only adds a route the client polls.
 

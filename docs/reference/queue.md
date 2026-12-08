@@ -36,12 +36,12 @@ Every queue name is the value of an `Enum<Module>Queue` member and is also the R
 | `analytic` | `analytic` | `AnalyticQueue` | `AnalyticProcessor` | `analytic.queue.backoffDelayInMs` |
 | `cache` | kit | `CacheQueue` | `CacheProcessor` | `cache.queue.backoffDelayInMs` |
 | `mfa` | `mfa` | `MfaQueue` | `MfaProcessor` | `mfa.queue.backoffDelayInMs` |
-| `outbox` | kit | `OutboxQueue` | `OutboxProcessor` | `outbox.queue.backoffDelayInMs` |
-| `passwordHistory` | `password-history` | `PasswordHistoryQueue` | `PasswordHistoryProcessor` | `passwordHistory.queue.backoffDelayInMs` |
 | `notification` | `notification` | `NotificationQueue` | `NotificationProcessor` | `notification.queue.backoffDelayInMs` |
 | `notificationEmail` | `notification` | `NotificationEmailQueue` | `NotificationEmailProcessor` | `notification.queue.emailBackoffDelayInMs` |
 | `notificationPush` | `notification` | `NotificationPushQueue` | `NotificationPushProcessor` | `notification.queue.pushBackoffDelayInMs` |
 | `notificationSms` | `notification` | `NotificationSmsQueue` | `NotificationSmsProcessor` | `notification.queue.smsBackoffDelayInMs` |
+| `outbox` | kit | `OutboxQueue` | `OutboxProcessor` | `outbox.queue.backoffDelayInMs` |
+| `passwordHistory` | `password-history` | `PasswordHistoryQueue` | `PasswordHistoryProcessor` | `passwordHistory.queue.backoffDelayInMs` |
 | `session` | `session` | `SessionQueue` | `SessionProcessor` | `session.queue.backoffDelayInMs` |
 | `termPolicy` | `term-policy` | `TermPolicyQueue` | `TermPolicyProcessor` | `termPolicy.queue.backoffDelayInMs` |
 | `user` | `user` | `UserQueue` | `UserProcessor` | `user.queue.backoffDelayInMs` |
@@ -57,7 +57,7 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 
 | Queue | Job | Kind | Priority | Producer or schedule |
 | --- | --- | --- | --- | --- |
-| `activityLog` | `createMany` | effect | low | `ActivityLogQueue.recordEffect` |
+| `activityLog` | `createMany` | effect | low | `ActivityLogQueue.recordEffect`, `recordEffectFromPayload` |
 | `activityLog` | `purgeExpired` | scheduler | low | `activityLog.purgeExpiredCron`, in `app.timezone` |
 | `analytic` | `refreshSnapshot` | scheduler | low | one scheduler per snapshot signal (`impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, `mfaAdoption`), every `analytic.snapshot.refreshIntervalInMs`, also at once on boot |
 | `cache` | `invalidate` | effect | high | `CacheQueue.invalidateEffect` |

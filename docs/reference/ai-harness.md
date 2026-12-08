@@ -19,7 +19,7 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 
 ## Related Documents
 
-- [AI Harness Documentation][ref-doc-ai-harness-concepts]: the flow the agents and hooks here take part in
+- [AI Harness][ref-doc-ai-harness-concepts]: the flow the agents and hooks here take part in
 - [AI Harness Guide][ref-doc-ai-harness-guide]: adapting these agents and hooks after a fork, checked against the scenarios below
 
 ## Standalone Commands
@@ -28,9 +28,9 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | --- | --- | --- |
 | `/ack-quick <a change or a symptom>` | a small change spans files, or something is wrong and the cause is unknown | a pin first, a symptom's root cause included, then the owner's call beside Jev's three signals, then the fix, with a spec where behavior changes, and its review |
 | `/ack-spec <module or path>` | existing code lacks unit specs, or a spec went stale | the code wins; `tester` changes no behavior, so each defect goes to the sweep log |
-| `/ack-doc <files, a plan path, or all>` | a doc is stale, missing, or needs a diagram | the code wins; each page holds one type, in its type folder |
+| `/ack-doc <files, a plan path, or all>` | a doc is stale, missing, or needs a diagram | the code wins; each page holds one type, in its type folder; a large scope splits into parallel `writer` dispatches by topic group |
 | `/ack-pr <mode>` | a branch is settled and needs a pull request or release notes | every claim traces to the diff |
-| `/ack-harness <change>` | the harness, a decision entry, or a harness page changes | the checkout wins |
+| `/ack-harness <change>` | the harness, a decision entry, or a harness page changes, a convention change first | the checkout wins; a before/after table of every agent and skill opens the requirement |
 
 ## Agents
 
@@ -38,11 +38,11 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | --- | --- | --- | --- |
 | `coder` | builds one ticket or one pinned fix, test-first | `src/`, `test/unit/`, `prisma/schema.prisma`, the run surface | sonnet, high |
 | `reviewer` | runs and reads a built feature or a pinned fix: the gates, a boot, each changed endpoint and the data it wrote, then the spec, the rules, and each flow | `.scratch/<feature>/review.md` | opus, high |
-| `reader` | cold-reads a plan, reviews the harness files | nothing | sonnet, high |
+| `reader` | cold-reads a plan or an orchestration file and its phase specs, reviews the harness files | nothing | sonnet, high |
 | `advisor` | settles what two cold reads of a plan left open, or a coder's decision on how to build a ticket | the spec, the plan, and the tickets under `.scratch/` | opus, high |
 | `debugger` | reproduces a symptom and finds its root cause | nothing | opus, high |
 | `tester` | covers existing code with unit specs | `test/unit/`, the sweep log | sonnet, high |
-| `writer` | docs, root people files, pull request text | `docs/`, the root people files, `.github/`, `.scratch/pr/` | sonnet, medium |
+| `writer` | docs, root people files, pull request text | `docs/`, the root people files, `.github/`, `.scratch/pr/`, a link path in the harness pages | sonnet, medium |
 | `harness` | writes the harness from a settled requirement | `.claude/`, `AGENTS.md`, the Copilot digest, decision entries, the harness pages | opus, high |
 | `explore` | locates code and hands back `file:line` pointers | nothing | haiku, medium |
 | `researcher` | answers a question from the web, each finding with its URL and date | nothing | haiku, medium |

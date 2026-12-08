@@ -76,11 +76,11 @@ consumer
     .forRoutes('{*wildcard}');
 ```
 
-- Two middlewares run before the chain and are mounted by global modules: the HTTP middleware of `nestjs-pino`, and `ClsMiddleware`, which `RequestModule` mounts through `ClsModule.forRoot` and which opens the request store. The store therefore exists when the first chain middleware writes to it.
+- Two middlewares run before the chain and are mounted by global modules: `ClsMiddleware`, which `RequestModule` mounts through `ClsModule.forRoot` and which opens the request store, and then the HTTP middleware of `nestjs-pino`. The store therefore exists for the access log line and when the first chain middleware writes to it.
 - `WorkspaceModule` mounts one more middleware, `WorkspaceIdMiddleware`, on every route from its own `configure`. Nest registers the middleware of global modules first and then the other modules by distance from the root, so it runs after the whole chain, never inside it. It copies the `x-workspace-id` header into the request store and validates nothing: the workspace guard resolves the id later.
 - A middleware every route needs joins the array in `RequestMiddlewareModule` at the position its reads and writes require. A middleware one feature needs is mounted by that feature's module in its own `configure`, as `WorkspaceIdMiddleware` is.
 - The request id comes first, so every log line and error response of the request carries it. Helmet runs before the body parser, so a body the parser rejects still answers with the security headers.
-- `configure(app)` in `src/configure.ts` mounts no middleware. It attaches the Pino logger, sets the global prefix, sets Express `trust proxy`, turns `x-powered-by` off, and enables URI versioning. The NestJS body parser is off (`bodyParser: false` in `ConfigureOptions`), so `RequestBodyParserMiddleware` is the only parser.
+- `configure(app)` in `src/configure.ts` mounts no middleware. It attaches the Pino logger, sets the global prefix, sets Express `trust proxy`, turns `x-powered-by` off, and enables URI versioning when `app.urlVersioning.enabled` is on. The NestJS body parser is off (`bodyParser: false` in `ConfigureOptions`), so `RequestBodyParserMiddleware` is the only parser. `ConfigureOptions` also makes the boot fail on a duplicate or shadowed route and resolves overlapping routes by specificity.
 - A body-parser failure becomes a typed exception: status 413 maps to `RequestPayloadTooLargeException`, 415 to `RequestUnsupportedMediaTypeException`, and any other 4xx to a `RequestValidationException` with an `invalid_format` issue on `body`.
 - Each middleware, its config key, and its behavior: [Middleware Reference][ref-doc-reference-middleware].
 
@@ -93,11 +93,25 @@ Two global guards run before any handler guard. Both come from `RequestMiddlewar
 
 After them, the guards a route mounts through its `*Protected` decorators run: API key, JWT, social sign-in, feature flag, user, role, policy, term-policy acceptance, workspace, and project. Each one that loads a row stores it in the request store, so a later guard and the handler read it from there and never load it a second time.
 
+- `@RequestEnvProtected(...envs)` mounts `RequestEnvGuard`, which answers `RequestEnvNotAllowedException` (404, the answer of an unknown route) when `app.env` is not in the list.
 - The user limiter is not global. `@RequestThrottleProtected({ user: true })` mounts `RequestThrottleUserGuard` on the handler, directly above the JWT decorator, so it runs right after the JWT guard. It reads the user id the JWT guard stored in the request store and counts by it.
 - A guard that depends on the store entry of an earlier guard throws a guard-only exception when the entry is empty: the exception its subject's module owns for a missing context, such as `WorkspaceGuardMissingException` (403) or `UserGuardMissingException` (401). The exception marks a route whose guard stack is incomplete or misordered, and it surfaces on the request, because nothing checks the stack when the route is decorated. The user limiter alone answers a missing user id with `RequestContextMissingException` (500).
 - A decorator argument error throws when the decorator is evaluated, so the boot fails.
 - The per-route and per-user rate limits: [Security][ref-doc-security-rate-limiting].
 - What each guard checks: [Authorization][ref-doc-authorization].
+
+This is the decorator in `src/common/request/decorators/request.decorator.ts`. It stores its options as metadata, which `RequestThrottleRouteGuard` reads for the `route` tier, and mounts the user guard:
+
+```typescript
+export function RequestThrottleProtected(
+    options: IRequestThrottleOptions
+): MethodDecorator {
+    return applyDecorators(
+        SetMetadata(RequestThrottleOptionsMetaKey, options),
+        UseGuards(RequestThrottleUserGuard)
+    );
+}
+```
 
 ## Validation pipe
 
@@ -115,6 +129,28 @@ A controller method returns one use case's `execute`. The pipe has already repla
 - A processor calls a use case the same way, but a job has no request, so it has no middleware, guards, pipe, or request store.
 - The layers behind the handler: [Architecture][ref-doc-architecture].
 
+This create route returns one use case's `execute`. The pipe validates `body` against the schema bound on `@Body`, and the parameter decorators hand the stored contexts to the handler (`src/modules/role/controllers/role.admin.controller.ts`):
+
+```typescript
+@Post('/create')
+async create(
+    @RequestContext() requestContext: IRequestContext,
+    @ApiKeyContext() apiKeyContext: IApiKeyContext,
+    @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+    @UserContext() userContext: IUserContext,
+    @Body({ schema: RoleCreateRequestSchema })
+    body: RoleCreateRequestDto
+): Promise<IResponseReturn<RoleDto>> {
+    return this.roleCreateByAdminUseCase.execute(
+        requestContext,
+        apiKeyContext,
+        authContext,
+        userContext,
+        body
+    );
+}
+```
+
 ## Interceptors
 
 One interceptor is global, and the rest ride on route decorators.
@@ -123,6 +159,17 @@ One interceptor is global, and the rest ride on route decorators.
 - `@Response` mounts `ResponseInterceptor`, `@ResponsePagination` mounts `ResponsePaginationInterceptor`, and `@ResponseFile` mounts `ResponseFileInterceptor`. Each turns the handler's return into the response, validates the data against the route's schema, resolves the message, and sets the metadata headers.
 - A route with a multipart upload also mounts the upload interceptors of the file kit.
 - How the response interceptors build the envelope: [Response][ref-doc-response].
+
+`@RequestTimeout` only stores two metadata entries, which the global interceptor reads from the handler (`src/common/request/decorators/request.decorator.ts`):
+
+```typescript
+export function RequestTimeout(seconds: ms.StringValue): MethodDecorator {
+    return applyDecorators(
+        SetMetadata(RequestCustomTimeoutMetaKey, true),
+        SetMetadata(RequestCustomTimeoutValueMetaKey, seconds)
+    );
+}
+```
 
 ## Filters
 

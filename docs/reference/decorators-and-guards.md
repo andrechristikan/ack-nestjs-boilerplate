@@ -85,7 +85,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Guard: `AuthJwtAccessGuard`, over the Passport strategy `AuthJwtAccessStrategy`.
 - Arguments: none.
 - Reads: the `Authorization: Bearer` access token and its session ([Per-request check][ref-doc-concept-session-check]).
-- Writes: `AuthJwtAccessContextStoreKey`, an `IAuthJwtAccessContext` (`userId`, `sessionId`, `deviceOwnershipId`, `loginWith`), and `RequestActorStoreKey`, the user id.
+- Writes: `AuthJwtAccessContextStoreKey`, an `IAuthJwtAccessContext` (`userId`, `sessionId`, `deviceOwnershipId`, `loginWith`), and `RequestActorStoreKey`, the user id. It also sets the Sentry user to that id.
 - Rejects: `AuthJwtAccessTokenInvalidException` (401, `50800`), `SessionRevokedException` (401, `50401`), and `AuthProviderUnavailableException` (503, `50805`) for an unreachable JWKS endpoint.
 - Empty entry: none.
 
@@ -94,7 +94,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Guard: `AuthJwtRefreshGuard`. It reads no session. Only the refresh route mounts it.
 - Arguments: none.
 - Reads: the `Authorization: Bearer` refresh token.
-- Writes: `AuthJwtRefreshContextStoreKey`, an `IAuthJwtRefreshContext` (the access fields and the raw `token`), and `RequestActorStoreKey`.
+- Writes: `AuthJwtRefreshContextStoreKey`, an `IAuthJwtRefreshContext` (the access fields and the raw `token`), and `RequestActorStoreKey`. It also sets the Sentry user to the user id.
 - Rejects: `AuthJwtRefreshTokenInvalidException` (401, `50801`) and `AuthProviderUnavailableException` (503, `50805`).
 - Empty entry: none.
 
@@ -122,7 +122,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Arguments: one top-level `EnumFeatureFlagKey` member. A value with an empty segment or a `.` throws `FeatureFlagKeyEmptyException` or `FeatureFlagKeyNestedException` when the route is decorated.
 - Reads: `RequestActorStoreKey` and the optional `x-anonymous-id` header. An absent actor takes the anonymous branch.
 - Writes: nothing.
-- Rejects: `FeatureFlagDisabledException` (404, `50601`).
+- Rejects: `FeatureFlagDisabledException` (404, `50601`) and `FeatureFlagNotConfiguredException` (500, `50603`) for a key with no row.
 - Empty entry: none.
 
 ### `@UserProtected()`
@@ -220,7 +220,7 @@ Each guard checks, at request time, the entry a guard running earlier wrote. An 
 
 ## Request store
 
-`RequestStoreService` keeps one store per request, keyed by `*StoreKey` constants: add a key, never a second store. Guards and middlewares write the contexts and the ids. A list use case writes `PaginationStoreKey`, which `ResponsePaginationInterceptor` reads. Each guard reads the contexts earlier guards wrote, the kit reads the ids and the actor id, and a param decorator reads a context for the controller. A feature service, use case, or processor never reads the store: the controller passes the contexts down. A job runs with no store.
+`RequestStoreService` keeps one store per request, keyed by `*StoreKey` constants: add a key, never a second store. Guards and middlewares write the contexts and the ids. A list use case writes `PaginationStoreKey`, which `ResponsePaginationInterceptor` reads. Each guard reads the contexts earlier guards wrote, the kit reads the ids and the actor id, and a param decorator reads a context for the controller. The store offers `set` to write a value, `get` to read it (`null` when absent), and `merge` to add fields to a stored object, which the workspace and project guards use. A feature service, use case, or processor never reads the store: the controller passes the contexts down. A job runs with no store.
 
 | Key | Value | Written by |
 | --- | --- | --- |

@@ -50,18 +50,12 @@ Rule: `security.md`, Request store; `guards.md`, Contexts; `activity-entry.md`.
 
 ### Levels, and a module is a domain
 
-Rule: `layering.md`, Levels.
+Rule: `layering.md`, Levels; `cross-module.md`, Composition.
 
 - A dependency order ranking every feature module, a service injecting any module below it: every new module renegotiates the list, and a service reaching a sibling's service couples two domains below the use case.
 - A side effect reached through the owning module's service: the caller then injects a sibling's service; the queue class is the module's side-effect entry.
 - A feature util exported to another module's service: the util's rule then changes under a caller its module does not own.
 - Two-factor kept in `user` and `auth`: the pieces in `auth` had no caller there, and one factor's logic sat in two modules.
-
-### `device` and `mfa` stay plain modules, and their callers' sequences sit in use cases
-
-Rule: `layering.md`, Levels; `module-files.md`, `@Global()`.
-
-- `device` or `mfa` as `@Global()`: no guard, strategy, interceptor, or decorator injects either, and `@Global()` is for guard-injected modules only.
 - A `@Global()` module's service injecting another `@Global()` module's service: two domains of one level then couple below the use case.
 - No service injecting any other module's service, a lower level included: a shared piece then has no lower service to move down into (`cross-module.md`, Composition).
 
@@ -92,6 +86,7 @@ Rule: `module-files.md`, Module files.
 Rule: `module-files.md`, `@Global()`.
 
 - `ActivityLogModule` global: no guard, strategy, interceptor, or decorator injects it.
+- `device` or `mfa` as `@Global()`: no guard, strategy, interceptor, or decorator injects either, and `@Global()` is for guard-injected modules only.
 - Notification global: no guard injects it, and its importers name `NotificationModule` explicitly.
 - Everything global: the NestJS modules guide calls it not a recommended design practice.
 - `global: true` in `forRoot()`: the scope hides in a return value instead of on the class.

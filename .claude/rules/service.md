@@ -25,5 +25,5 @@ The test: a line that reads or writes one module's rows or throws its exception 
 
 ## Shared transactions
 
-- When two or more use cases run the same sequence over this module's services and a lower level's, and the sequence's subject is this module's entity, that sequence is one `*InTx` method here, calling each participant as `*InTx(tx, ...)`; each use case opens the transaction and calls it.
-- A sequence over two modules of one level belongs to no service: each use case opens its own transaction and calls each module's `*InTx` method (`use-case.md`, Transactions). This module's part of it is one `*InTx` method here.
+- When two or more use cases run the same sequence over this module's services and a lower level's, and the sequence's subject is this module's entity, that sequence is one `*InTx` method here, calling each participant as `*InTx(tx, ...)`; each use case, a request's or a job's, opens the transaction and composes its own sequence around it (`WorkspaceService.softDeleteManyInTx` in `WorkspaceProcessSoftDeleteUseCase` and `UserProcessDeleteSelfUseCase`).
+- A sequence over two modules of one level belongs to no service: each use case opens its own transaction and calls each module's `*InTx` method (`UserCreateByAdminUseCase`, `UserProcessImportByAdminUseCase`). This module's part of it is one `*InTx` method here.

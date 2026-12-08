@@ -30,7 +30,7 @@ MFA: `mfa.md`. Sessions: `session.md`. Sign-in: `login.md`. Hashing: `security.m
 
 - Each flow of `EnumUserReauthenticationAction` sequences the proof in its use case before its work, over the `user` part (`UserAuthService`) and the `mfa` part (`MfaService`, `mfa.md`); each check writes nothing:
     1. the password check, `checkReauthenticationPassword`; a mismatch commits its count in a transaction of its own (`countFailedReauthenticationInTx`, adding `userReauthenticationFailed`, never `userLoginFailed`) and throws through `throwFailedReauthentication`;
-    2. `MfaService.checkReauthentication`; a mismatch commits its count (`MfaService.countFailedAttemptInTx`, adding `userMfaVerificationFailed`) and throws through `MfaService.throwFailedAttempt` (ASVS 16.3.1);
+    2. `MfaService.checkReauthentication`; a mismatch commits its count (`mfa.md`, the `userMfaVerificationFailed` entry) and throws through `MfaService.throwFailedAttempt`;
     3. `UserAuthService.getReauthenticationVerificationId`, the email code's id while MFA is off;
     4. on a match, first in the flow's one transaction, which it opens: `UserAuthService.completeReauthenticationInTx`, then `MfaService.completeReauthenticationInTx`.
 - The proof is the current password when the account has one, plus one MFA method while MFA is on (`MfaService.check`: a TOTP code, a backup code, or a passkey against a `reauthentication` challenge) or the action-bound email code while MFA is off. TOTP setup and logout of the caller's own session take none.

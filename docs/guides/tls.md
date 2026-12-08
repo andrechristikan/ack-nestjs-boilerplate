@@ -36,7 +36,16 @@ This guide shows how to add TLS to a production deployment, for an operator who 
     - BullBoard on a Compose host: `127.0.0.1:3010`, on its own host name on the proxy. It keeps its `DOCKER_BULLBOARD_*` login behind the proxy.
     - Send `X-Forwarded-For` and `X-Forwarded-Proto` from the proxy.
     - Several hosts: TLS ends at each host's proxy, and a load balancer reaches each host's proxy. A load balancer whose addresses are not private joins `APP_HTTP_TRUSTED_PROXIES`, as the CDN bullet of [Variables set by hand][ref-doc-production-variables] says.
-2. Set `APP_HTTP_TRUSTED_PROXIES=uniquelocal` in `.env` and restart the application container. A container behind a port published on loopback sees its peer as the gateway of the Docker network it runs on, a private address that `uniquelocal` covers. With `app-network` the peer is, for example, `::ffff:172.18.0.1`, from the gateway `172.18.0.1`.
+2. Set the trusted proxies in `.env` and restart the application container. A container behind a port published on loopback sees its peer as the gateway of the Docker network it runs on, a private address that `uniquelocal` covers. With `app-network` the peer is, for example, `::ffff:172.18.0.1`, from the gateway `172.18.0.1`:
+
+    ```bash
+    APP_HTTP_TRUSTED_PROXIES=uniquelocal
+    ```
+
+    ```bash
+    docker restart <container>
+    ```
+
 3. With your own dependencies, set TLS in every connection of `.env`:
     - Use `rediss://` in `REDIS_CACHE_URL` and `REDIS_QUEUE_URL`.
     - Add `tls=true` to the query string of `DATABASE_URL`, for example `...&replicaSet=<name>&tls=true`. A `mongodb+srv://` URL turns TLS on by default.
@@ -44,6 +53,17 @@ This guide shows how to add TLS to a production deployment, for an operator who 
     - Issue the certificates from the provider or the deployment's authority.
     - For a private authority, mount its certificate read-only into the container and set `NODE_EXTRA_CA_CERTS` to its path in the container environment. Node reads the variable at start, before `.env` loads, and the MongoDB driver, the Redis client, and the JWKS fetch then trust the authority.
     - Admit only the application hosts to each dependency.
+
+    The connection lines of `.env` then read:
+
+    ```bash
+    DATABASE_URL=mongodb://<user>:<password>@<host>:<port>/<database>?authSource=<database>&retryWrites=true&w=majority&replicaSet=<name>&tls=true
+    REDIS_CACHE_URL=rediss://:<password>@<cache host>:<port>/0
+    REDIS_QUEUE_URL=rediss://:<password>@<queue host>:<port>/0
+    AUTH_JWT_ACCESS_TOKEN_JWKS_URI=https://<your host>/.well-known/access-jwks.json
+    AUTH_JWT_REFRESH_TOKEN_JWKS_URI=https://<your host>/.well-known/refresh-jwks.json
+    ```
+
 4. To open the Docker Compose dependencies to a client on a local machine, publish them over TLS. `ci/docker-compose.yml` publishes no MongoDB or Redis port, so the deployment adds the publication:
     - Add a TCP TLS proxy (for example nginx `stream`) that joins `app-network` in a Compose override and publishes its ports on the host address the local machine reaches. MongoDB and Redis stay unpublished and keep their plain connections to `apis` on `app-network`.
     - Admit only that client's addresses in the firewall. Docker publishes ports past host firewall front-ends such as ufw, so a rule for a published port goes in the `DOCKER-USER` iptables chain or in the cloud security group.

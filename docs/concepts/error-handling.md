@@ -60,7 +60,7 @@ flowchart TB
 
 1. `AppValidationImportFilter` catches `FileImportException`, the per-row failures of a CSV import.
 2. `AppValidationFilter` catches `RequestValidationException` and maps its issues to the `errors` array ([Request Validation][ref-doc-request-validation-mapping]).
-3. `AppHttpFilter` catches the framework's `HttpException`, such as an unknown route (404) or a rate-limit breach (429). It has no application status code: the `statusCode` is the HTTP status, and the message path is `http.{status}`.
+3. `AppHttpFilter` catches the framework's `HttpException`, such as an unknown route (404) or a rate-limit breach (429). It has no application status code: the `statusCode` is the HTTP status, and the message path is `http.{status}`. When the exception's response is an object, the filter reads `statusCodeKey`, `module`, and `data` from it.
 4. `AppGeneralFilter` catches everything else. An `AppBaseException` renders as itself, and any other error becomes an `AppUnknownException` with status code `50000` and HTTP 500. It maps no database, Redis, or third-party error: the kit that owns the client throws its own unavailable exception.
 
 Every filter resolves the message in the request language ([I18n][ref-doc-i18n]). Beyond that, the filters differ:
@@ -100,7 +100,7 @@ export class RoleNotFoundException extends AppBaseException {
 
 A caught error leaves its `catch` as a typed exception, and the original error rides along as the cause. The probe and the best-effort side effect, the last two bullets, are the exceptions.
 
-- A foreign error is wrapped once, at the catch that receives it, with `throw new AppUnknownException(error)`. An error of ours (`AppBaseException`, `QueueException`) passes through: an `instanceof` check rethrows it as it is before the wrap, so a cause chain never holds one wrapper of ours around another. `DatabaseService.onModuleInit` follows the rule: it passes a `DatabaseUnavailableException` through and wraps any other failure as `AppUnknownException`.
+- A foreign error is wrapped once, at the catch that receives it, with `throw new AppUnknownException(error)`. An error of ours (`AppBaseException`, `QueueException`) passes through: an `instanceof` check rethrows it as it is before the wrap, so a cause chain never holds one wrapper of ours around another. `DatabaseService.onModuleInit` follows the rule: it passes an `AppBaseException`, such as `DatabaseUnavailableException`, through and wraps any other failure as `AppUnknownException`.
 - A kit maps a provider's errors itself. The AWS kit turns an SDK client fault into `AppUnknownException` and a server or network fault into `AwsUnavailableException`, so a caller never matches an SDK error ([Dependencies][ref-doc-dependencies-aws]).
 - The cause travels in `rawError`. `AppBaseException` also assigns a non-null `rawError` to the standard `cause` of the `Error`, so a logger and Sentry follow the chain. The cause is reported for 5xx errors and never serialized into the response body.
 - A repository write maps a database error to its own typed exception and passes an `AppBaseException` through. No service or use case maps a database error.
@@ -136,10 +136,26 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 - A boot failure throws an `AppUnknownException` subclass that names it in `description`: `FirebasePrivateKeyInvalidException`, `FirebaseInitializationFailedException`, `AuthJwtConfigMissingException`, and `AuthJwtConfigInvalidException`. The text goes to the log and Sentry, and never to a response.
 - A decorator argument error, such as `RequestEnvProtected()` with no environment, throws when the decorator is evaluated, so the boot fails. A missing or misordered guard is the opposite case: that stack boots and fails per request.
 - Both entry points, `src/main.ts` for HTTP and `src/migration.ts` for seeds, end a failed start the same way through `bootstrapFailed` (`src/bootstrap.ts`): it logs one `fatal` line carrying the error, sends the error to Sentry and waits up to `AppBootstrapSentryFlushTimeoutInMs` (2000 ms) for the flush, and exits the process with code 1.
+- The function behind that exit (`src/bootstrap.ts`):
+
+    ```typescript
+    export async function bootstrapFailed(error: unknown): Promise<void> {
+        const logger = new Logger('Bootstrap');
+
+        logger.fatal(error);
+        Logger.flush();
+
+        Sentry.captureException(error);
+        await Sentry.flush(AppBootstrapSentryFlushTimeoutInMs);
+
+        process.exit(1);
+    }
+    ```
+
 - A seed that fails reaches that handler through nest-commander's `serviceErrorHandler`, which rethrows an `AppBaseException` and wraps any other error in `AppUnknownException`.
 - A job error in a processor is logged once. A `QueueException`, an `AppBaseException`, and BullMQ's `UnrecoverableError` rethrow as they are, and any other error becomes a `QueueException` with `isFatal` set to `true`. A `QueueUnrecoverableException` or a `HelperDecryptFailedException` becomes an `UnrecoverableError`, which stops the retries ([Queue][ref-doc-concept-queue-retries]).
 - A failed job reports to Sentry once, on its last attempt or on an `UnrecoverableError`, unless the error or its cause is a `QueueException` whose `isFatal` is `false`. `isFatal` defaults to `false` on `QueueException` and to `true` on `QueueUnrecoverableException`, so an unrecoverable failure reports.
-- The rate limiter fails open on a reply it cannot read: it logs a `RequestThrottleResponseInvalidException` as a warning and lets the request through. The exception never reaches a filter.
+- The rate limiter fails open on a reply it cannot read: it logs a `RequestThrottleResponseInvalidException` as a warning and lets the request through. The exception never reaches a filter. A cache Redis error in the limiter throws `RedisUnavailableException` (503), which a filter renders.
 
 <!-- REFERENCES -->
 

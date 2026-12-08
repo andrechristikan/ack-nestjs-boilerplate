@@ -128,7 +128,7 @@ In Sentry each item takes its template from its own data: `http.route` in span a
 - an unmatched path
 - an event with no `transaction`, or one that is not a `METHOD /path` name
 
-The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`, `from`, `url.full`, `url.path`, `http.url`, `http.target`, and `http.request.header.referer` (`LoggerSentryUrlKeys`). They apply `redactQuery` to `url.query`, `http.query`, and `request.query_string`, and delete `url.fragment` and `http.fragment`. A header attribute (`http.request.header.<name>` and the other `LoggerSentryHeaderKeyPrefixes`) is redacted when its header name is in `LoggerSensitiveFields` or in `LoggerSentryClientIpHeaders`: `x-client-ip`, `x-forwarded-for`, `fly-client-ip`, `cf-connecting-ip`, `fastly-client-ip`, `true-client-ip`, `x-real-ip`, `x-cluster-client-ip`, `x-forwarded`, `forwarded-for`, `forwarded`, and `x-vercel-forwarded-for`. The client-IP list is not part of `LoggerSensitiveFields`, so the access log keeps the client IP. A transaction or span name is redacted with no template, so its path stays as written ([Sentry][ref-doc-concept-sentry-scrubbing]).
+The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`, `from`, `url.full`, `url.path`, `http.url`, `http.target`, and `http.request.header.referer` (`LoggerSentryUrlKeys`). They apply `redactQuery` to `url.query`, `http.query`, and `request.query_string`, delete `url.fragment` and `http.fragment`, and redact the body at `http.request.body.data` (`LoggerSentryBodyKeys`). A header attribute (`http.request.header.<name>` and the other `LoggerSentryHeaderKeyPrefixes`) is redacted when its header name is in `LoggerSensitiveFields` or in `LoggerSentryClientIpHeaders`: `x-client-ip`, `x-forwarded-for`, `fly-client-ip`, `cf-connecting-ip`, `fastly-client-ip`, `true-client-ip`, `x-real-ip`, `x-cluster-client-ip`, `x-forwarded`, `forwarded-for`, `forwarded`, and `x-vercel-forwarded-for`. The client-IP list is not part of `LoggerSensitiveFields`, so the access log keeps the client IP. A transaction or span name is redacted with no template, so its path stays as written ([Sentry][ref-doc-concept-sentry-scrubbing]).
 
 ## Redacted keys
 
@@ -153,7 +153,7 @@ Depth counts from the value handed to `LoggerUtil.redactValue`, which is depth 0
 
 | Limit | Value | Applies to |
 | --- | --- | --- |
-| `logger.redactMaxDepth` | 5 | `LoggerUtil.redactValue`: an object at depth 5 is replaced whole with `[REDACTED]` |
+| `logger.redactMaxDepth` | 5 | `LoggerUtil.redactValue`: an object or array at depth 5 is replaced whole with `[REDACTED]` |
 | `logger.redactMaxArrayLength` | 10 | `LoggerUtil.redactValue`: an array is cut after 10 items, and one final item `{ truncated: '...[TRUNCATED] - total length <n>' }` holds the total length |
 | `LoggerSentryRedactMaxDepth` | 10 | The Sentry scrub of events, contexts, and bodies |
 | Buffer | `{ buffer: '[BUFFER]' }` | `LoggerUtil.redactValue` |

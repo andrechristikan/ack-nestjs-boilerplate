@@ -10,8 +10,8 @@ This page lists every middleware and request or response interceptor of the HTTP
 ## Table of Contents
 
 - [Related Documents](#related-documents)
-- [Pino HTTP](#pino-http)
 - [Request store](#request-store)
+- [Pino HTTP](#pino-http)
 - [Request ID](#request-id)
 - [Request log](#request-log)
 - [Helmet](#helmet)
@@ -36,19 +36,19 @@ This page lists every middleware and request or response interceptor of the HTTP
 
 Every entry has the same fields: its class, where it is mounted, the order, the config keys, and what it does. A field with no value reads `none`. The chain order is the array order in `src/common/request/request.middleware.module.ts`, and all nine middlewares of the chain apply to every route. Nest registers the middleware of global modules first and the other modules by distance from the root, so the two entries before the chain run first and `WorkspaceIdMiddleware` runs after it.
 
-## Pino HTTP
-
-- Class: the HTTP middleware of `nestjs-pino`, mounted by the logger module.
-- Order: before the chain.
-- Config keys: `logger.accessLogEnabled`.
-- Behavior: it writes the access log of every route when the key is on.
-
 ## Request store
 
 - Class: `ClsMiddleware`, mounted by `ClsModule.forRoot` in `RequestModule`.
-- Order: before the chain.
+- Order: before the chain, ahead of the Pino HTTP middleware.
 - Config keys: none.
-- Behavior: it opens the request store, so the chain finds it ready.
+- Behavior: it opens the request store, so the access log line and the chain find it ready.
+
+## Pino HTTP
+
+- Class: the HTTP middleware of `nestjs-pino`, mounted by the logger module.
+- Order: before the chain, after the request store.
+- Config keys: `logger.accessLogEnabled`.
+- Behavior: it writes the access log of every route when the key is on.
 
 ## Request ID
 
@@ -110,7 +110,7 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 - Class: `RequestCustomLanguageMiddleware`, mounted by `RequestMiddlewareModule`.
 - Order: 8.
 - Config keys: `message.availableLanguages` and `message.defaultLanguage`.
-- Behavior: it normalizes the `x-custom-lang` header, keeps it only when it names an available language, and writes the result to the request store and back to the header. The rules are in [I18n][ref-doc-i18n-resolution].
+- Behavior: it normalizes the `x-custom-lang` header, keeps it only when it names an available language, and writes the result to the request store and back to the header. Normalizing takes the first entry of a `,` or `;` list, drops the region subtag after `-` or `_`, trims, and lower-cases, so `en-US,en;q=0.9` becomes `en`. The rules are in [I18n][ref-doc-i18n-resolution].
 
 ## Compression
 

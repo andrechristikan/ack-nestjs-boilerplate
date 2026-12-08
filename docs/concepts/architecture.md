@@ -78,7 +78,7 @@ src
 
 - `src/generated/` is written by `pnpm generate` and holds `prisma-client/` and `package/package.ts` (the `version`, `author`, and `repository` fields of `package.json`). Application code imports both through the `@generated/*` alias.
 - The project is native ESM: `"type": "module"`, `module: nodenext`, and `verbatimModuleSyntax`.
-- Every import between `src/` folders goes through a `tsconfig.json` path alias: `@app/*`, `@common/*`, `@configs/*`, `@modules/*`, `@router/*`, `@migration/*`, `@generated/*`, and the root files `@main`, `@migration`, `@bootstrap`, `@instrument`, `@swagger`, and `@configure`.
+- Every import between `src/` folders goes through a `tsconfig.json` path alias: `@app/*`, `@common/*`, `@configs/*`, `@modules/*`, `@router/*`, `@migration/*`, `@generated/*`, and the root files `@main`, `@migration`, `@bootstrap`, `@instrument`, `@swagger`, and `@configure`. `@test/*` maps to the `test/` folder.
 - Outside `src/`: `prisma/schema.prisma` is the one schema, `test/` holds the unit specs and helpers, `ci/` holds the deployable image and Compose files, `scripts/` holds `generate-secret.ts` and `generate-package.ts`, and `keys/` and `generated/` hold generated files that git ignores.
 
 A feature module under `src/modules/<name>/` keeps only the folders its feature needs:
@@ -120,6 +120,7 @@ Lowest first:
 - No import cycle exists at any level. A cycle fails the boot with a `ReferenceError`.
 - `eslint.config.mjs` enforces the layer matrix and these edges with `eslint-plugin-boundaries`.
 - `src/common/common.module.ts` composes the kit modules: message, Sentry, Redis, queue, cache, database, request, logger, response, helper, pagination, file, and outbox. `AwsModule` and `FirebaseModule` sit outside it and are imported where used.
+- The kit folders under `src/common/` are `aws`, `cache`, `database`, `doc`, `file`, `firebase`, `helper`, `logger`, `message`, `outbox`, `pagination`, `queue`, `redis`, `request`, `response`, and `sentry`.
 - A feature module is `@Global()` only when a guard, strategy, interceptor, or decorator injects its classes: `ApiKeyModule`, `AuthModule`, `FeatureFlagModule`, `PolicyModule`, `RoleModule`, `SessionModule`, and `TermPolicyModule`. `@Global()` removes the import, never the level.
 
 ## Modules and their domains
@@ -170,9 +171,36 @@ The platform has four domain groups. A module belongs to one.
 
 - `/public`: routes for callers who are not signed in, such as sign-in, sign-up, and public reads, behind an API key. The liveness route needs none.
 - `/system`: routes for operators, such as the health checks, behind a system API key.
-- `/admin`: routes for platform administrators across every module.
+- `/admin`: routes for platform administrators: API keys, roles, policies, users, sessions, devices, MFA, term policies, feature flags, workspaces, projects, activity logs, password history, and analytics.
 - `/user`: routes of the signed-in user, where a workspace-scoped route selects the active workspace with the `x-workspace-id` header.
 - `/shared`: the signed-in user's own account data: profile, sessions, devices, MFA, notifications, activity log, password history, and term-policy acceptance.
+
+`src/router/router.module.ts` maps each scope module to its path through Nest's `RouterModule`:
+
+```typescript
+NestJsRouterModule.register([
+    {
+        path: '/public',
+        module: RouterHttpPublicModule,
+    },
+    {
+        path: '/system',
+        module: RouterHttpSystemModule,
+    },
+    {
+        path: '/admin',
+        module: RouterHttpAdminModule,
+    },
+    {
+        path: '/user',
+        module: RouterHttpUserModule,
+    },
+    {
+        path: '/shared',
+        module: RouterHttpSharedModule,
+    },
+]),
+```
 
 - Routes sit under the global prefix `/api` and the version segment `/v1`. The health and hello controllers are version neutral, so the liveness route is `/api/public/hello`.
 - A scope module declares its controllers and imports the `<Module>UseCaseModule` of each feature whose use cases they inject.
@@ -181,7 +209,17 @@ The platform has four domain groups. A module belongs to one.
 
 ## Entry points
 
-- `src/main.ts` imports `@instrument`, then imports `@bootstrap` and calls `bootstrapApplication`. `src/migration.ts` does the same with `bootstrapMigration`. Each entry catches a failure with `bootstrapFailed`.
+`src/main.ts` is the whole HTTP entry:
+
+```typescript
+import '@instrument';
+
+const { bootstrapApplication, bootstrapFailed } = await import('@bootstrap');
+
+bootstrapApplication().catch(bootstrapFailed);
+```
+
+- `src/migration.ts` does the same with `bootstrapMigration`. Each entry loads `@instrument` first and catches a failure with `bootstrapFailed`.
 - `src/instrument.ts` loads `.env` and initializes Sentry before Nest exists.
 - `src/bootstrap.ts` holds `bootstrapApplication` (create the Nest app, set `NODE_ENV` and `TZ` from the config, apply `configure`, build Swagger, listen), `bootstrapMigration` (nest-commander runs one seed command and exits), and `bootstrapFailed` (log one `fatal` line, report to Sentry, exit with code 1).
 - `src/configure.ts` holds the Nest factory options and `configure(app)`: the Pino logger, the global prefix, the trusted proxy setting, no `x-powered-by` header, and URI versioning.

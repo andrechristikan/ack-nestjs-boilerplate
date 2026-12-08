@@ -1,11 +1,11 @@
 ---
 title: File Upload Guide
-description: Add a multipart upload route, a CSV import route, or a presigned S3 upload flow to a feature module.
+description: Add a multipart upload route, a CSV import route, a CSV export job, or a presigned S3 upload flow to a feature module.
 ---
 
 # File Upload Guide
 
-This guide shows how to accept a file in a feature module, for a developer who adds an upload route. The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, and `UserProfileService` for a presigned upload.
+This guide shows how to accept a file in a feature module and how to send one out as an export, for a developer who adds an upload route, an import, or an export. The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, `UserProfileService` for a presigned upload, and `UserExportByAdminUseCase` for a CSV export.
 
 ## Table of Contents
 
@@ -20,7 +20,8 @@ This guide shows how to accept a file in a feature module, for a developer who a
 - [File Upload][ref-doc-concept-file-upload]: how the transports, the pipes, and the presign flow work
 - [File Upload Reference][ref-doc-reference-file-upload]: the decorators, pipes, extensions, presign options, and errors
 - [Schema Guide][ref-doc-guide-schema]: the row schema of an import and the request schema of a presign
-- [Queue Guide][ref-doc-guide-queue]: the outbox effect that deletes a replaced object
+- [Queue Guide][ref-doc-guide-queue]: the outbox effect, job name, and processor wiring that delete a replaced object and run an export
+- [Notification][ref-doc-concept-notification]: the `processResult` kind that tells the admin an export finished
 - [Module Guide][ref-doc-guide-module]: the feature module the Prerequisites require
 
 ## Prerequisites
@@ -47,7 +48,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
     @HttpCode(HttpStatus.OK)
     @Post('/profile/photo/upload')
     async uploadPhotoProfile(
-        // contexts omitted
+        // ...
         @UploadedFile(
             FileRequiredPipe(),
             FileExtensionPipe([
@@ -61,7 +62,19 @@ This guide shows how to accept a file in a feature module, for a developer who a
     ```
 
 3. Pass the `IFile` to the use case whole. Validate nothing else in the controller and never read `file.buffer` there.
-4. Store the file in a service. Build the key with `FileService.createRandomFilename({ path, extension, randomLength })`, where `extension` is the validated extension of `file.originalname` (`FileService.extractExtensionFromFilename`) and `randomLength` is optional and defaults to 10. Call `AwsS3Service.putItem({ key, size, file }, { access })`, where `file` is the buffer (`file.buffer`) and `size` is `file.size`, and pass an explicit `EnumAwsS3Accessibility` as `access`. With `forceUpdate` unset or `false` in the options, the call refuses a key that already holds an object. The call returns the `IAwsS3` of the stored object. When `access` is in doubt, use `private`.
+4. Store the file in a service. Build the key with `FileService.createRandomFilename({ path, extension, randomLength })`, where `extension` is the validated extension of `file.originalname` (`FileService.extractExtensionFromFilename`) and `randomLength` is optional and defaults to 10. Call `AwsS3Service.putItem({ key, size, file }, { access })`, where `file` is the buffer (`file.buffer`) and `size` is `file.size`, and pass an explicit `EnumAwsS3Accessibility` as `access`. With `forceUpdate` unset or `false` in the options, the call refuses a key that already holds an object. The call returns the `IAwsS3` of the stored object. When `access` is in doubt, use `private`. This is the call in `UserProfileService.prepareUploadPhotoProfile` (`src/modules/user/services/user.profile.service.ts`):
+
+    ```typescript
+    const aws = await this.awsS3Service.putItem(
+        {
+            key,
+            size: file.size,
+            file: file.buffer,
+        },
+        { access: EnumAwsS3Accessibility.public }
+    );
+    ```
+
 5. When the upload replaces an object, add the delete row in the same transaction as the write that stores the new key ([Queue Guide][ref-doc-guide-queue]).
 
 ### Add a CSV import
@@ -76,7 +89,7 @@ This guide shows how to accept a file in a feature module, for a developer who a
     @HttpCode(HttpStatus.OK)
     @Post('/import')
     async import(
-        // contexts omitted
+        // ...
         @UploadedFile(
             FileRequiredPipe(),
             FileExtensionPipe([EnumFileExtensionDocument.csv]),
@@ -91,16 +104,76 @@ This guide shows how to accept a file in a feature module, for a developer who a
 
 4. Take the validated rows as the use case's argument. A row that fails never reaches it, because the pipe throws one `FileImportException` with every failing row.
 
+### Add a CSV export
+
+An export of many rows is a job the route queues, so the response carries no file and the admin downloads the result from a link. `UserExportByAdminUseCase` (`src/modules/user/use-cases/user.export-by-admin.use-case.ts`) and `UserProcessExportByAdminUseCase` (`src/modules/user/use-cases/user.process-export-by-admin.use-case.ts`) are the reference.
+
+1. Add the row cap to the module's config as `<module>.maxDataExport`, and the path pattern and link lifetime as `<module>.export.pathPattern` and `<module>.export.presignExpiresInSeconds`. In `src/configs/user.config.ts` they are `maxDataExport`, `export.pathPattern` (`{temporaryPath}/exports/users/{outboxId}.csv`), and `export.presignExpiresInSeconds`. The pattern starts with `{temporaryPath}`, which `aws.s3.temporaryPath` fills, so the bucket lifecycle rule expires the file: `AwsS3Service.settingBucketExpiredObjectLifecycle` sets it to delete everything under that path after `aws.s3.temporaryExpiresInDays`, and the `awsS3Config` seed applies it ([S3 buckets][ref-doc-production-s3]).
+2. Add a service method that counts the matching rows and throws `FileExceedMaxDataExportException` (422) over the cap. This is `UserImportService.assertExportByAdminWithinCap` in `src/modules/user/services/user.import.service.ts`:
+
+    ```typescript
+    async assertExportByAdminWithinCap(
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null
+    ): Promise<void> {
+        const count = await this.userRepository.countExport(
+            status,
+            roleId,
+            countryId
+        );
+
+        if (count > this.maxDataExport) {
+            throw new FileExceedMaxDataExportException();
+        }
+    }
+    ```
+
+3. In the route's use case, call the check before the transaction opens, then add the module queue's export effect (`UserQueue.exportByAdminEffect`) inside a transaction and answer the `outboxId`. The effect, the job name `EnumUserProcess.exportByAdmin`, and the processor wiring are in the [Queue Guide][ref-doc-guide-queue].
+4. In the processor's use case, read the rows, write the CSV with `FileService.writeCsv`, store it, and sign a download. `forceUpdate: true` on `putItem` skips the absent-object check, so a retried job overwrites the file it wrote. This is the store and the sign in `UserProcessExportByAdminUseCase.uploadExport`:
+
+    ```typescript
+    const options = { access: EnumAwsS3Accessibility.private };
+
+    await this.awsS3Service.putItem(
+        { key, file, size: file.byteLength },
+        { ...options, forceUpdate: true }
+    );
+
+    const presign = await this.awsS3Service.presignGetItem(key, {
+        ...options,
+        expiredInSeconds: this.presignExpiresInSeconds,
+    });
+    ```
+
+5. Add the `processResult` notification with the link and its expiry in one transaction with the `adminUserExported` activity log entry (`UserProcessExportByAdminUseCase.execute`). `processResult` is a notification kind of the notification module, and it sends the email to the admin who asked ([Notification][ref-doc-concept-notification]).
+
+A small export a route answers inline returns an `IResponseFileReturn` under `@ResponseFile()` instead. `ResponseFileInterceptor` rejects a CSV over `file.maxSizeExportInBytes` bytes with `FileExceedMaxSizeExportException` and a CSV over `file.maxDataExport` rows with `FileExceedMaxDataExportException`, both 422. `@ResponseFile({ maxDataExportConfigKey })` names a config key that replaces the row cap only, and the byte cap stays.
+
 ### Add a presigned upload
 
-1. Add a route that returns a presign. The service refuses a size above the module's limit, builds a random key under a path the user owns, and calls `AwsS3Service.presignPutItem({ key, size }, { forceUpdate, access })`. With `forceUpdate` unset or `false`, the call refuses a key that already holds an object, and `true` allows an overwrite. (`UserProfileService.generatePhotoProfilePresign`).
+1. Add a route that returns a presign. The service refuses a size above the module's limit, builds a random key under a path the user owns, and calls `AwsS3Service.presignPutItem({ key, size }, { forceUpdate, access })`. With `forceUpdate` unset or `false`, the call runs an absent-object HEAD check against S3 and refuses a key that already holds an object. `true` skips that check, so an existing key is overwritten. This is the call in `UserProfileService.generatePhotoProfilePresign` (`src/modules/user/services/user.profile.service.ts`):
+
+    ```typescript
+    return this.awsS3Service.presignPutItem(
+        {
+            key,
+            size,
+        },
+        {
+            forceUpdate: true,
+            access: EnumAwsS3Accessibility.public,
+        }
+    );
+    ```
+
 2. Return the `IAwsS3Presign` the call gives. The client PUTs to `presignUrl` with exactly the returned `mime` as its content type.
 3. Add a route that confirms the key. Both presign routes bind a request schema with `@Body({ schema })` and use no file decorator or pipe. The confirm body holds the key and no size. The service verifies, before any write:
     1. The key sits under the owner's path (a private check inside `UserProfileService.checkPhotoProfile`), or it throws the module's own 400 (`UserPhotoKeyInvalidException`).
     2. The object exists and its size is within the limit (`AwsS3Service.checkItem`). The size is the one S3 reports, never one the request states. A missing object answers the same 400 `UserPhotoKeyInvalidException`.
     3. The first bytes match the extension: read them with `AwsS3Service.getItemBytes(key, FileSniffSizeInBytes, { access })` and check them with `FileService.isContentOfExtension`, with the extension that `checkItem` returns from the key.
     4. Run the object and bytes reads together, as `UserProfileService.checkPhotoProfile` does, and return the size and content verdicts without writing.
-4. Add the delete row of an object refused for its size or its content in a transaction that holds that row alone, then throw the module's refusal, the size one first (`UserPhotoSizeExceededException` 400, then `UserPhotoContentInvalidException` 415). `UserUpdatePhotoProfileUseCase` sequences `isPhotoProfileRejected`, `deleteRejectedPhotoInTx`, and the two assert methods. Add the delete row of a replaced object in the transaction that stores the new key.
+4. Add the delete row of an object refused for its size or its content in a transaction that holds that row alone, then throw the module's refusal, the size one first (`UserPhotoSizeExceededException` 400, then `UserPhotoContentInvalidException` 415). `UserUpdatePhotoProfileUseCase` sequences `isPhotoProfileRejected`, `deleteRejectedPhotoInTx`, and the two assert methods `assertPhotoSizeAllowed` and `assertPhotoContentValid`. Add the delete row of a replaced object in the transaction that stores the new key.
 
 ## Check the result
 
@@ -111,7 +184,8 @@ This guide shows how to accept a file in a feature module, for a developer who a
     - A call with no file answers 422.
     - A CSV with an invalid row answers 422 with one entry per failing row, each with its row index.
 3. For a presigned upload, call the presign route, PUT a file with `content-type` set to the returned `mime`, and call the confirm route with the key. A valid file answers 200. A key outside the owner's path, a key with no object, and an object over the size limit answer 400, and a file whose bytes do not match its extension answers 415. A refused object disappears from the bucket when the module's delete job completes.
-4. For a stored object, open the bucket and find the key. After a replacement, the previous key disappears when the module's own delete job completes, such as `deletePhoto` or `deleteContent`.
+4. For a CSV export, call the export route and read the `outboxId`. When the job completes, the admin's `processResult` notification carries the download link, and the object sits under the temporary path of the private bucket.
+5. For a stored object, open the bucket and find the key. After a replacement, the previous key disappears when the module's own delete job completes, such as the user module's `deletePhoto`.
 
 ## Related tasks
 
@@ -124,6 +198,8 @@ This guide shows how to accept a file in a feature module, for a developer who a
 [ref-doc-concept-file-upload]: ../concepts/file-upload.md
 [ref-doc-reference-file-upload]: ../reference/file-upload.md
 [ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-notification]: ../concepts/notification.md
+[ref-doc-production-s3]: ../production.md#s3-buckets
 [ref-doc-guide-schema]: schema.md
 [ref-doc-guide-queue]: queue.md
 [ref-doc-guide-module]: module.md

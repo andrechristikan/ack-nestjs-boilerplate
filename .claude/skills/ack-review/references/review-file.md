@@ -48,7 +48,7 @@ New names in this example, not in the checkout: the `country-inactive` feature f
 | `.claude/rules/effects.md` | 1 |
 | `.claude/rules/service.md` | pass |
 | decision: Cache invalidation is a job | 1 |
-| flow: `PATCH /admin/country/:id/inactive`, beside `PATCH /admin/api-key/:id/inactive` | 1 |
+| flow: `PATCH /admin/country/:id/inactive`, beside `PATCH /admin/api-key/update/:apiKeyId/status` | 1 |
 
 ## Findings
 

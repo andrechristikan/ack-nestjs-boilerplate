@@ -52,7 +52,20 @@ flowchart TB
 - The queue producer client (`RedisQueueClient`) and the queue worker client (`RedisQueueWorkerClient`) use `redis.queue.url` and belong to [Queue][ref-doc-concept-queue].
 - Each client logs one `warn` per `error` event and one `log` line per `ready` event. On shutdown a ready client runs `quit()` and any other runs `disconnect()`.
 
-The cache client has no offline queue, so a command fails fast while Redis is down.
+The cache client has no offline queue, so a command fails fast while Redis is down. `RedisClientFactory.createCache` (`src/common/redis/factories/redis.client.factory.ts`) builds it:
+
+```typescript
+createCache(): Redis {
+    return new Redis(this.cacheUrl, {
+        lazyConnect: true,
+        enableOfflineQueue: false,
+        commandTimeout: this.commandTimeoutInMs,
+        connectTimeout: this.connectTimeoutInMs,
+        keyPrefix: this.cacheKeyPrefix,
+        connectionName: `${this.connectionNamePrefix}:cache`,
+    });
+}
+```
 
 `CacheModule.forRoot()` provides `CacheService` over the cache client, and `CacheQueue` over the `cache` queue. Both are exported, and `RedisModule` and `CacheModule` are composed once, in `CommonModule`.
 
@@ -78,6 +91,20 @@ A shared hot key (`ApiKeyCache`, `FeatureFlagCache`) passes `options.lease`:
 - A lease that no write releases expires after its lease TTL.
 - No stale entry outlives the key delete. Between the commit and the job, the old entry is still served.
 
+`ApiKeyService` (`src/modules/api-key/services/api-key.service.ts`) takes the key and the lease from `ApiKeyCache`, then reads through with the cache's TTL, a zod schema, and a repository read as the loader:
+
+```typescript
+const cacheKey = this.apiKeyCache.buildApiKeyKey(key);
+const lease = this.apiKeyCache.buildApiKeyLease(key);
+const apiKey = await this.cacheService.readThrough(
+    cacheKey,
+    ApiKeyCacheSchema,
+    this.apiKeyCache.cacheTtlInMs,
+    () => this.apiKeyRepository.findOneByKey(key),
+    { lease }
+);
+```
+
 A key comes from a pattern in config, such as `ApiKey:{key}` or `User:{userId}:Session:{sessionId}`. A pattern with one token goes through `String.prototype.replace` with a function replacement, so a value containing `$&` stays literal. A pattern with two or more tokens goes through `HelperStringService.fillPattern`, which fills them in one pass so a substituted value is never read as a token again, and a token without a value throws `HelperPatternTokenMissingException`.
 
 Each cache reads its TTL from its own config key ([Configuration Reference][ref-doc-reference-configuration-redis]). `AnalyticCache` entries end by their TTL alone: no write invalidates them.
@@ -92,6 +119,19 @@ The API key and feature flag caches are invalidated through the outbox. They are
 4. `CacheProcessor` awaits `CacheService.invalidate(keys)`, which unlinks the keys.
 5. The next read after the job misses, and `readThrough` sets the entry again.
 
+`ApiKeyService.addInvalidateEffectInTx` (`src/modules/api-key/services/api-key.service.ts`) is step 2: it builds both keys, builds the effect, and adds it to the caller's transaction:
+
+```typescript
+private async addInvalidateEffectInTx(
+    tx: IDatabaseTransactionClient,
+    key: string
+): Promise<void> {
+    const keys = this.apiKeyCache.buildApiKeyKeys(key);
+    const effect = this.cacheQueue.invalidateEffect(keys);
+    await this.outboxService.addInTx(tx, effect);
+}
+```
+
 - A create adds no invalidation, because no entry exists yet.
 - A Redis error in the job throws `RedisUnavailableException`, which extends `AppBaseException`, and the processor base rethrows it unchanged, so BullMQ retries the job with the `cache.queue.backoffDelayInMs` backoff.
 - `CacheService.invalidate` has two other callers, covered in [Session login entry](#session-login-entry): `SessionService.isLoginActive` and `SessionService.deleteLogins`.
@@ -103,7 +143,29 @@ The outbox row, the dispatch after the commit, and the retries are [Queue][ref-d
 
 The session check of every JWT access token reads one entry per login, `User:{userId}:Session:{sessionId}`.
 
-- `SessionService.isLoginActive` reads it through `readThrough`. The value is `{ jtiDigest }`, the SHA-256 digest of the token's `jti`, never the `jti`. The loader reads the live session row.
+- `SessionService.isLoginActive` reads it through `readThrough`. The value is `{ jtiDigest }`, the SHA-256 digest of the token's `jti`, never the `jti`. The loader reads the live session row. The private `SessionService.readLogin` (`src/modules/session/services/session.service.ts`) makes the call, with no lease option:
+
+    ```typescript
+    private async readLogin(
+        userId: string,
+        sessionId: string,
+        key: string
+    ): Promise<ISessionLogin | null> {
+        const now = this.helperDateService.now();
+        const idleSince = this.helperDateService.backward(
+            now,
+            Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
+        );
+
+        return this.cacheService.readThrough(
+            key,
+            SessionLoginCacheSchema,
+            this.sessionCache.loginCacheTtlInMs,
+            () => this.loadLogin(userId, sessionId, idleSince)
+        );
+    }
+    ```
+
 - The TTL is `session.loginCacheTtlInMs`, shorter than the access token's lifetime, and the entry takes no lease.
 - A hit whose digest matches the token passes. A hit with a different digest is invalidated and read through once more, and the check answers on that second read.
 - A refresh writes no entry. The first request with the new token reloads it, and the old access token passes only while the entry holds the old digest.

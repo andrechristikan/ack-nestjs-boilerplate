@@ -11,7 +11,9 @@ argument-hint: '<the feature or behavior change, in one sentence>'
 
 Request: $ARGUMENTS
 
-The session works alone and writes one spec. Write nothing under `src/`, `test/`, or `prisma/`.
+The session writes the spec itself. Write nothing under `src/`, `test/`, or `prisma/`.
+
+Work too large for one spec takes one orchestration file, `.scratch/<work>/orchestration.md`: the phases in order, each with its feature folder `.scratch/<work>-p<N>/` and the phases it waits on. A phase's spec and plan are written in its folder once the phase before it is done, from the tree at that time. Dispatch `reader` with the orchestration file and the phase specs written so far.
 
 ## 1. Read first
 

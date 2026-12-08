@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse Bash: foreground only; pnpm only; owner-only database commands; no read of the root .env, .env.harness,
-# .env.docker, keys/, or generated/vault/; no print of the session environment; no write of .claude/rules/discipline.md;
+# PreToolUse Bash: foreground only; pnpm only; owner-only database commands (migration and its :seed, :remove, and :fresh;
+# migration:build runs); no read of the root .env, .env.harness, .env.docker, keys/, or generated/vault/; no print of the session environment; no write of .claude/rules/discipline.md;
 # no write under src/ or test/; commits, staging, and discarding work ask; docker compose down with volumes asks.
 set -euo pipefail
 

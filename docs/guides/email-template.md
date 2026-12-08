@@ -36,7 +36,23 @@ This guide shows how to change the look or the subject of a transactional email 
     - Every email also receives `homeName`, `supportEmail`, and `homeUrl`.
     - The `processResult` template also receives `statusColor`.
 
-2. To change the subject, edit the case of the kind in `getTemplateEmail` in `src/modules/notification/services/notification.template.service.ts`. The subject is a literal English string there (`processResult` alone takes `{{title}}`). The service reads the file from the `templates/` folder beside `services/`, resolved from `import.meta.dirname`, so the path holds under `src/` and under `dist/`.
+2. To change the subject, edit the case of the kind in `getTemplateEmail` in `src/modules/notification/services/notification.template.service.ts`. The subject is a literal English string there (`processResult` alone takes `{{title}}`). This is the `workspaceInvite` case:
+
+    ```typescript
+    case EnumNotificationKind.workspaceInvite:
+        return {
+            subject: 'Workspace Invitation',
+            htmlBody: readFileSync(
+                join(
+                    templateDir,
+                    'notification.workspace-invite.template.hbs'
+                ),
+                'utf8'
+            ),
+        };
+    ```
+
+    The service reads the file from the `templates/` folder beside `services/`, resolved from `import.meta.dirname`, so the path holds under `src/` and under `dist/`.
 
 3. Build the seed commands again, because they run from `dist/`:
 

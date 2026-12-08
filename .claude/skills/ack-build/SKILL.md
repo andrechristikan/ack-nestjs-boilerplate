@@ -13,7 +13,7 @@ argument-hint: '<a .scratch/ plan path>'
 
 Input: $ARGUMENTS
 
-The session assigns and reads hand-backs; it writes no file under `src/` or `test/`. `coder` builds one ticket per dispatch, `reviewer` runs the gates, the boot, and the data checks, and `debugger` is called only when a check will not pass. Commands, gates, and owner-only commands are in `AGENTS.md`. Read each hand-back before the next step.
+Who does what: `.claude/CLAUDE.md`, Agents; the session writes no file under `src/` or `test/`, and `coder` builds one ticket per dispatch, and `debugger` is called only when a check will not pass. Commands, gates, and owner-only commands are in `AGENTS.md`. Read each hand-back before the next step.
 
 ## Start
 

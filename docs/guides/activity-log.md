@@ -37,7 +37,20 @@ This guide shows how to record a new audited action, for a developer who adds an
     pnpm generate
     ```
 
-2. Add a metadata schema when the entry carries values. A schema is a strict zod object in `src/modules/activity-log/dtos/activity-log.<name>-metadata.dto.ts`, and an existing one fits when the keys match (`ActivityLogActorMetadataSchema` carries `targetUserId`, `ActivityLogTargetMetadataSchema` carries `actorUserId`). An action with no metadata takes `ActivityLogEmptyMetadataSchema`: every contract row names a schema. Declare each new key as optional in `ActivityLogMetadataResponseSchema` (`src/modules/activity-log/dtos/response/activity-log.metadata.response.dto.ts`) too, because the response strips a key it does not declare. Metadata holds no secret and no large object.
+2. Add a metadata schema when the entry carries values. A schema is a strict zod object in `src/modules/activity-log/dtos/activity-log.<name>-metadata.dto.ts`, and an existing one fits when the keys match (`ActivityLogActorMetadataSchema` carries `targetUserId`, `ActivityLogTargetMetadataSchema` carries `actorUserId`). An action with no metadata takes `ActivityLogEmptyMetadataSchema`: every contract row names a schema. Declare each new key as optional in `ActivityLogMetadataResponseSchema` (`src/modules/activity-log/dtos/response/activity-log.metadata.response.dto.ts`) too, because the response strips a key it does not declare. Metadata holds no secret and no large object. `ActivityLogSessionAllActorMetadataSchema` in `src/modules/activity-log/dtos/activity-log.session-all-actor-metadata.dto.ts` extends the actor schema with one key:
+
+    ```typescript
+    /** @public */
+    export const ActivityLogSessionAllActorMetadataSchema =
+        ActivityLogActorMetadataSchema.extend({
+            sessionCount: z.number(),
+        });
+
+    /** @public */
+    export type ActivityLogSessionAllActorMetadataDto = z.infer<
+        typeof ActivityLogSessionAllActorMetadataSchema
+    >;
+    ```
 
 3. Add the contract row to `ActivityLogActionContract` in `src/modules/activity-log/contracts/activity-log.action.contract.ts`. A pair adds two actions, the actor action and its `By<Actor>` action, each with an enum member, a contract row, and a message. The `user` value is where the owner comes from. With `payload`, the owner and `createdBy` come from the request's JWT, and the entry fails without one. With `target`, the owner and `createdBy` come from the input, and a flow with no signed-in user uses it. The `workspace` value is `target` for the `workspaceId` the input carries, which every existing workspace and project action uses, or `none`, which stores `null`. This is the row of the actor action `workspaceMemberRemoved`:
 
@@ -49,7 +62,7 @@ This guide shows how to record a new audited action, for a developer who adds an
     },
     ```
 
-    The affected user's row sits beside it:
+    The affected user's row sits beside it in `src/modules/activity-log/contracts/activity-log.action.contract.ts`:
 
     ```typescript
     [EnumActivityLogAction.workspaceMemberRemovedByAdmin]: {
@@ -58,6 +71,8 @@ This guide shows how to record a new audited action, for a developer who adds an
         metadata: ActivityLogTargetMetadataSchema,
     },
     ```
+
+    A `By<Actor>` row of a workspace or project pair that the workspace volume metrics leave out beside its actor row joins `ActivityLogWorkspaceVolumeContract` in `src/modules/activity-log/contracts/activity-log.workspace-volume.contract.ts` ([Analytic][ref-doc-concept-analytic-activity]).
 
 4. Add the message `<action>` to `src/languages/en/activityLog.json`, one per action of the pair, with placeholders written `{key}` that match the metadata keys (`"adminUserCreated": "Account of user {targetUsername} has been created"`). A target row uses fixed text, such as `You have been removed from a workspace`.
 
@@ -102,6 +117,24 @@ This guide shows how to record a new audited action, for a developer who adds an
 
 7. Cover the other places an entry is recorded:
     - A job records its entry from a payload. The request side builds it with `ActivityLogQueue.toPayload(...)` over the same four contexts and puts it in the job payload, and the job's use case calls `ActivityLogQueue.recordEffectFromPayload` and adds the rebuilt effect with `outboxService.addInTx` (or `addManyInTx`) on the transaction it opens.
+
+        `WorkspaceProcessSoftDeleteUseCase` in `src/modules/workspace/use-cases/workspace.process-soft-delete.use-case.ts` rebuilds the entry from its payload and adds it inside the job's transaction:
+
+        ```typescript
+        if (deletedIds.length > 0) {
+            const entry = this.activityLogQueue.recordEffectFromPayload(
+                activityLog,
+                {
+                    action: EnumActivityLogAction.workspaceDeleted,
+                    userId: deletedBy,
+                    createdBy: deletedBy,
+                    workspaceId,
+                }
+            );
+            await this.outboxService.addInTx(tx, entry);
+        }
+        ```
+
     - An action with no write adds its entry in a transaction that holds the add alone, committed before the use case throws. A write that must survive the failure of its request, such as a failed-attempt count with its entry, commits in a transaction of its own before the use case throws.
 
 ## Check the result
@@ -128,6 +161,7 @@ This guide shows how to record a new audited action, for a developer who adds an
 
 [ref-doc-concept-activity-log]: ../concepts/activity-log.md
 [ref-doc-concept-queue]: ../concepts/queue.md#outbox-row-in-the-transaction
+[ref-doc-concept-analytic-activity]: ../concepts/analytic.md#metrics-fed-by-the-activity-log
 [ref-doc-reference-activity-log]: ../reference/activity-log.md
 [ref-doc-concept-database-transactions]: ../concepts/database.md#transactions
 [ref-doc-installation]: ../getting-started/installation.md

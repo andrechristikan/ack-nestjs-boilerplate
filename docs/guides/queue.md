@@ -33,7 +33,14 @@ This guide shows how to add background work to a feature module, for a developer
 
 ### Add a queue
 
-1. Name the queue. Add a member to `Enum<Module>Queue` in `src/modules/<module>/enums/<module>.enum.ts`. Its value is the Redis queue name (`EnumWorkspaceQueue` in `src/modules/workspace/enums/workspace.enum.ts`).
+1. Name the queue. Add a member to `Enum<Module>Queue` in `src/modules/<module>/enums/<module>.enum.ts`. Its value is the Redis queue name. This is `EnumWorkspaceQueue` in `src/modules/workspace/enums/workspace.enum.ts`:
+
+    ```typescript
+    export enum EnumWorkspaceQueue {
+        workspace = 'workspace',
+    }
+    ```
+
 2. Add the job options to the module's config. The module's config (`src/configs/<module>.config.ts`) holds a `queue` object with `maxAttempts`, `keepLogs`, `removeOnCompleteAgeInSeconds`, `removeOnFailAgeInSeconds`, and `backoffDelayInMs`, declared in `IConfig<Namespace>` (`workspace.queue.*` in `src/configs/workspace.config.ts`). A module with a second queue adds `<concern>BackoffDelayInMs` beside `backoffDelayInMs` (`notification.queue.emailBackoffDelayInMs`). A module with no config file gets one and a line in `src/configs/index.ts` (`src/configs/cache.config.ts`).
 3. Write the queue factory in `src/modules/<module>/factories/<module>[.<concern>].queue.factory.ts`. The class implements `RegisterQueueOptionsFactory`, reads the module's `<namespace>.queue.*` keys once, and returns `defaultJobOptions` (`src/modules/workspace/factories/workspace.queue.factory.ts`):
 
@@ -75,7 +82,27 @@ This guide shows how to add background work to a feature module, for a developer
 
     The first block goes in `providers`, the second in `imports`. The `useExisting` provider is the token the outbox uses to find the queue class.
 
-5. Write the queue class in `queues/<module>[.<concern>].queue.ts`. It is `@Injectable()`, extends `QueueBase`, and injects the BullMQ queue with `@InjectQueue(Enum<Module>Queue.<member>) protected override readonly queue: Queue`, then calls `super(queue)`. Inject `ConfigService` only when it reads a key (`src/modules/workspace/queues/workspace.queue.ts`).
+5. Write the queue class in `queues/<module>[.<concern>].queue.ts`. It is `@Injectable()`, extends `QueueBase`, and injects the BullMQ queue with `@InjectQueue(Enum<Module>Queue.<member>) protected override readonly queue: Queue`, then calls `super(queue)`. Inject `ConfigService` only when it reads a key. This is the head of `WorkspaceQueue` in `src/modules/workspace/queues/workspace.queue.ts`:
+
+    ```typescript
+    @Injectable()
+    export class WorkspaceQueue extends QueueBase {
+        private readonly timezone: string;
+        private readonly expirySweepCron: string;
+
+        constructor(
+            @InjectQueue(EnumWorkspaceQueue.workspace)
+            protected override readonly queue: Queue,
+            private readonly configService: ConfigService
+        ) {
+            super(queue);
+            this.timezone = this.configService.get<string>('app.timezone')!;
+            this.expirySweepCron = this.configService.get<string>(
+                'workspace.invite.expirySweepCron'
+            )!;
+        }
+    ```
+
 6. Write the processor in `processors/<module>[.<concern>].processor.ts`. It carries `@QueueProcessor(Enum<Module>Queue.<member>)`, extends `QueueProcessorBase`, takes its feature's use cases in the constructor, and calls `super()`. `handle(job, data, outboxId)` switches on `job.name`, awaits one use case's `execute` per case, and ends with the `default` case that calls `throwUnknownProcess`. A worker option such as a limiter goes in the decorator's second argument (`src/modules/notification/processors/notification.email.processor.ts`). `data` is the `data` of the job's outbox row, or `job.data` for a scheduler tick. This is `src/modules/workspace/processors/workspace.processor.ts`:
 
     ```typescript
@@ -101,17 +128,87 @@ This guide shows how to add background work to a feature module, for a developer
     }
     ```
 
-7. Write one use case per job in `use-cases/<module>[.<concern>].process-<action>.use-case.ts`. The class is `<Module>[<Concern>]Process<Action>UseCase`, implements `IAppUseCase<[...], IQueueResponse>`, runs the whole job as one flow, and returns an `IQueueResponse` whose `message` is `setMessage('<module>.queue.<process>', { properties })`. `properties` fills the placeholders of the message. A failure no retry can fix throws `QueueUnrecoverableException`, and any other failure throws `QueueException`. `isFatal` decides only the Sentry report: `true` reports the failure, and `false` keeps it out of Sentry. Retries run either way. `QueueUnrecoverableException` defaults to `true` and `QueueException` to `false` (`src/modules/workspace/use-cases/workspace.process-expire-stale-invites.use-case.ts`).
+7. Write one use case per job in `use-cases/<module>[.<concern>].process-<action>.use-case.ts`. The class is `<Module>[<Concern>]Process<Action>UseCase`, implements `IAppUseCase<[...], IQueueResponse>`, runs the whole job as one flow, and returns an `IQueueResponse` whose `message` is `setMessage('<module>.queue.<process>', { properties })`. `properties` fills the placeholders of the message. A failure no retry can fix throws `QueueUnrecoverableException`, and any other failure throws `QueueException`. `isFatal` decides only the Sentry report: `true` reports the failure, and `false` keeps it out of Sentry. Retries run either way. `QueueUnrecoverableException` defaults to `true` and `QueueException` to `false`. This is `src/modules/workspace/use-cases/workspace.process-expire-stale-invites.use-case.ts`:
+
+    ```typescript
+    @Injectable()
+    export class WorkspaceProcessExpireStaleInvitesUseCase implements IAppUseCase<
+        [],
+        IWorkspaceExpireStaleInvitesQueueResponse
+    > {
+        constructor(
+            private readonly workspaceInviteService: WorkspaceInviteService,
+            private readonly messageService: MessageService
+        ) {}
+
+        async execute(): Promise<IWorkspaceExpireStaleInvitesQueueResponse> {
+            const count =
+                await this.workspaceInviteService.expireStalePending();
+
+            const message = this.messageService.setMessage(
+                'workspace.queue.expireStaleInvites'
+            );
+
+            return {
+                message,
+                countExpiredInvites: count,
+            };
+        }
+    }
+    ```
+
+    The unrecoverable throw in `src/modules/user/use-cases/user.process-revoke-social-token.use-case.ts` fails the job with no further attempt:
+
+    ```typescript
+    if (
+        error instanceof AuthSocialGoogleNotConfiguredException ||
+        error instanceof AuthSocialGithubNotConfiguredException
+    ) {
+        const failure = this.messageService.setMessage(
+            'user.queue.error.revokeSocialTokenNotConfigured',
+            { properties: { provider } }
+        );
+
+        throw new QueueUnrecoverableException(failure, true, error);
+    }
+    ```
+
 8. Provide and export the use cases in `<module>.use-case.module.ts`, and inject each into the processor's constructor.
 9. Register the processor. Add it to `providers` and the use-case module to `imports` of `src/router/processor/router.processor.module.ts`.
 10. Add the messages `<module>.queue.<process>` and `<module>.queue.error.unknownProcess` to `src/languages/<lang>/<module>.json`, one file per language ([I18n Guide][ref-doc-guide-i18n]).
 
 ### Add a job to an existing queue
 
-1. Add the job name to the module's process enum, `Enum<Module>Process` (`EnumWorkspaceProcess`).
+1. Add the job name to the module's process enum, `Enum<Module>Process`. This is `EnumWorkspaceProcess` in `src/modules/workspace/enums/workspace.enum.ts`:
+
+    ```typescript
+    export enum EnumWorkspaceProcess {
+        expireStaleInvites = 'expireStaleInvites',
+        expireStaleJoinRequests = 'expireStaleJoinRequests',
+        softDelete = 'softDelete',
+    }
+    ```
+
 2. Declare the payload in `interfaces/<module>.interface.ts` with camelCase fields, as `I<Module><Action>Payload`. The effect's `data` is that payload itself (`IWorkspaceSoftDeletePayload`). Only a job that fans out to a batch of recipients wraps its payload in an envelope, `I<Module>[<Channel>][Bulk]QueuePayload<T>`, where `<Channel>` is the notification channel and `Bulk` marks a batch (`INotificationEmailBulkQueuePayload<T>` holds `data`, `batchId`, `proceedBy`, and `recipients`).
 3. Write the producer:
-    - A side effect of a write is an outbox effect. Declare `I<Module><Action>Effect extends IOutboxEffect` in the interface file, with literal `queue` and `name` and the payload as `data`, and add an `<action>Effect` method to the queue class that returns it with its `priority` and `idempotencyKey` (`WorkspaceQueue.softDeleteEffect`). An `idempotencyKey` of `null` makes every effect its own job.
+    - A side effect of a write is an outbox effect. Declare `I<Module><Action>Effect extends IOutboxEffect` in the interface file, with literal `queue` and `name` and the payload as `data`, and add an `<action>Effect` method to the queue class that returns it with its `priority` and `idempotencyKey`. An `idempotencyKey` of `null` makes every effect its own job. This is `WorkspaceQueue.softDeleteEffect` in `src/modules/workspace/queues/workspace.queue.ts`:
+
+        ```typescript
+        softDeleteEffect(
+            workspaceId: string,
+            deletedBy: string,
+            activityLog: IActivityLogActorPayload
+        ): IWorkspaceSoftDeleteEffect {
+            return {
+                queue: EnumWorkspaceQueue.workspace,
+                name: EnumWorkspaceProcess.softDelete,
+                data: { workspaceId, deletedBy, activityLog },
+                priority: EnumQueuePriority.high,
+                idempotencyKey: null,
+            };
+        }
+        ```
+
     - A job a route hands its whole action to is an effect too. The route's use case adds the effect to its transaction, and the writes of the action run in the job's use case (`WorkspaceSoftDeleteUseCase` adds `softDeleteEffect`, and `WorkspaceProcessSoftDeleteUseCase` does the work).
     - A recurring job is an entry in the queue class's `schedulers()` instead. An entry holds an `id`, `repeat` options, and a `template` with the job `name`, `data`, and `opts`. `WorkspaceQueue` declares one entry per scheduled job (`src/modules/workspace/queues/workspace.queue.ts`):
 

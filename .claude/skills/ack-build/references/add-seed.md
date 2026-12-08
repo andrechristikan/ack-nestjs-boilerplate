@@ -33,7 +33,7 @@ Scripts: `.claude/rules/seeding.md`, Order is in the script. Quote the live `pac
 
 ```bash
 pnpm typecheck
-pnpm exec nest build migration --config nest-cli.json   # compiles the migration project only; runs nothing
+pnpm migration:build   # compiles the migration project only; runs nothing
 ```
 
 `src/migration/**` gets no spec (`.claude/rules/testing.md`, Layout and runs). Hand back the exact command and its place in the order.

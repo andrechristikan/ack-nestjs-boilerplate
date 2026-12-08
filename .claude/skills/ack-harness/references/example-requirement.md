@@ -2,10 +2,34 @@ New names in this example, not in the checkout: the `.claude/settings.local.json
 
 # Example: a settled requirement
 
-Step 1 of `SKILL.md` ends with a requirement in this shape: Files, Changes, Expected outcomes, Decisions, and `## Open`, one bullet per question still open, for a requirement settled for a later run. Step 2 writes from it, and step 3 checks each expected outcome.
+Step 1 of `SKILL.md` ends with a requirement in this shape: the before/after table, Files, Changes, Expected outcomes, Decisions, and `## Open`, one bullet per question still open, for a requirement settled for a later run. Step 2 writes from it, and step 3 checks each expected outcome.
 
 ```markdown
 # Harness requirement: guard-write.sh denies a write to the local settings file
+
+## Before and after
+
+| Agent or skill | Before    | After     |
+| -------------- | --------- | --------- |
+| `advisor`      | unchanged | unchanged |
+| `coder`        | unchanged | unchanged |
+| `debugger`     | unchanged | unchanged |
+| `explore`      | unchanged | unchanged |
+| `harness`      | unchanged | unchanged |
+| `reader`       | unchanged | unchanged |
+| `researcher`   | unchanged | unchanged |
+| `reviewer`     | unchanged | unchanged |
+| `tester`       | unchanged | unchanged |
+| `writer`       | unchanged | unchanged |
+| `/ack-build`   | unchanged | unchanged |
+| `/ack-design`  | unchanged | unchanged |
+| `/ack-doc`     | unchanged | unchanged |
+| `/ack-harness` | unchanged | unchanged |
+| `/ack-plan`    | unchanged | unchanged |
+| `/ack-pr`      | unchanged | unchanged |
+| `/ack-quick`   | unchanged | unchanged |
+| `/ack-review`  | unchanged | unchanged |
+| `/ack-spec`    | unchanged | unchanged |
 
 ## Files
 

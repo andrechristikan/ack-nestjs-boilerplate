@@ -4,18 +4,17 @@
 
 `generated/report-src-sweep.md` records a `src/` defect the run that found it cannot fix within its boundaries: one that needs a design, an owner-only command, or held work, and that no plan or spec covers. In `/ack-spec`, whose `tester` changes no behavior, that is every defect it finds and a line no input can reach without changing `src/`. It is gitignored and holds open defects only.
 
-Create the file with this header and these two headings when it is missing:
+Create the file with this header and these three headings when it is missing:
 
 ```
 # src sweep: open items
 
-Append a new finding as an open row; delete a row once its defect is fixed. No SOLVED marker.
-
 ## Open
+## Next session order
 ## Held
 ```
 
-A finding is one open row under a `## <source> (<date>)` heading of its run, between `## Open` and `## Held`:
+A finding is one open row under a `## <source> (<date>)` heading of its run, between `## Open` and `## Next session order`. `## Next session order` lists the workstreams in the order the owner runs them; leftovers a workstream spawns go to its top (`.claude/CLAUDE.md`, Etiquette). A row:
 
 ```
 - [ ] `<path>:<line>`: <the fact, one sentence, no proposal>

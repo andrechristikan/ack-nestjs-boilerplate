@@ -7,7 +7,7 @@ paths:
 
 # Notifications
 
-Three channels, email (`AwsSesService`), push (`FirebaseService`), and sms (`NotificationSmsDeliveryService`, the pending adapter of `layering.md`), each with its own queue and processor beside the main `EnumNotificationQueue.notification`. A request never sends inline. Every notification job is an outbox row (`effects.md`); every notification queue dedupes by its `jobId`, the row's key, never `deduplication`.
+Three channels, email (`AwsSesService`), push (`FirebaseService`), and sms (`NotificationSmsDeliveryService`, the pending adapter of `layering.md`), each with its own queue and processor beside the main `EnumNotificationQueue.notification`. A request never sends inline. Every notification job is an outbox row, deduplicated by its `jobId` (`effects.md`, Effects).
 
 Producing a notification, its key, and the `snapshot`: `notify.md`.
 

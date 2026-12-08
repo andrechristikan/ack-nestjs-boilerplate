@@ -29,16 +29,14 @@ This guide shows how to document a route and read the generated OpenAPI document
 
 ## Steps
 
-1. Add `@Doc` at the top of the decorator stack of the method. The summary is a lowercase phrase. A route needs nothing else for its operation, its inbound headers, or the errors every request can raise:
+1. Add `@Doc` at the top of the decorator stack of the method. The summary is a lowercase phrase. A route needs nothing else for its operation, its inbound headers, or the errors every request can raise. The top of the create route shows it (`src/modules/role/controllers/role.admin.controller.ts`):
 
     ```typescript
     @Doc({ summary: 'create a role' })
     @Response('role.create', { schema: RoleSchema })
     ```
 
-    That excerpt comes from `src/modules/role/controllers/role.admin.controller.ts`.
-
-2. Keep the decorators of a method in this order, top to bottom: `@Doc`, the response decorator, the `*Protected` decorators, then the HTTP method decorator. Nest runs the guards from the bottom up, so the decorator nearest the method runs first. This is the list route of the same controller:
+2. Keep the decorators of a method in this order, top to bottom: `@Doc`, the response decorator, the `*Protected` decorators, then the HTTP method decorator. Nest runs the guards from the bottom up, so the decorator nearest the method runs first. The list route of the same controller, `src/modules/role/controllers/role.admin.controller.ts`, shows it:
 
     ```typescript
     @Doc({
@@ -83,12 +81,20 @@ This guide shows how to document a route and read the generated OpenAPI document
             statusCode: EnumRoleStatusCodeError.forbidden,
             messagePath: 'role.error.forbidden',
         },
-        /* the user guard-missing entry follows */
+        // ...
     ];
     ```
 
 7. Publish an error that only one flow raises with the `errors` option of `@Doc`, which takes the same `IDocResponseEntry` entries as the constant above: `@Doc({ summary: '...', errors: [entry] })`. Use it only for an error the document must show and no decorator publishes. No route of the checkout uses the option.
-8. Describe each field of a schema with `.meta({ description, example })`. The document builds from the schemas, so a field with no `.meta` shows no description.
+8. Describe each field of a schema with `.meta({ description, example })`. The document builds from the schemas, so a field with no `.meta` shows no description. This is one field of the role response schema (`src/modules/role/dtos/role.dto.ts`):
+
+    ```typescript
+    name: z.string().meta({
+        description: 'Name of role',
+        example: faker.person.jobTitle(),
+    }),
+    ```
+
 9. Write no `@ApiOperation`, `@ApiResponse`, or separate documentation file. A controller never calls `DocErrors` itself.
 
 ## Check the result

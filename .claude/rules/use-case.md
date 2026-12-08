@@ -26,9 +26,8 @@ Its place in the layer chain and what it injects: `layering.md`, Roles.
 ## Transactions
 
 - One transaction per flow, a job's chunks aside (Jobs), opened in `execute` or a private method of the same use case; each service joins as `*InTx(tx, ...)` (`transaction.md`, Transactions).
-- A sequence several use cases share over one module and the levels below it: `service.md`, Shared transactions.
-- A sequence over two modules of one level is sequenced by each use case, in its own transaction, through each module's `*InTx` call (`UserCreateByAdminUseCase`, `UserProcessImportByAdminUseCase`).
-- A call made twice is sequencing, not duplication (`code-style.md`, Types and comments): two use cases calling the same service method with the same arguments copy nothing. The same sequence of one module's `*InTx` calls in two use cases is one `*InTx` method of that module's service (`service.md`, Shared transactions), and each use case, a request's or a job's, composes its own sequence around it (`WorkspaceService.softDeleteManyInTx` in `WorkspaceProcessSoftDeleteUseCase` and `UserProcessDeleteSelfUseCase`).
+- A sequence several use cases share over one module and the levels below it, and one over two modules of one level: `service.md`, Shared transactions.
+- A call made twice is sequencing, not duplication (`code-style.md`, Types and comments): two use cases calling the same service method with the same arguments copy nothing.
 
 ## Jobs
 
@@ -40,5 +39,5 @@ Its place in the layer chain and what it injects: `layering.md`, Roles.
 ## Branches
 
 - A branch picks the next service call on a service or util predicate or a service result: `const revokesSessions = this.userService.revokesSessionsOn(status)`, not `if (status === EnumUserStatus.active)`.
-- Inline, a branch tests only a null or presence check of an input (`!inviteToken`, `revoked.length > 0`).
+- Inline, a branch tests only a null or presence check of an input (`!inviteToken`, `revoked.length > 0`), or an input's discriminant that picks the flow and narrows its union.
 - A business-state check on an entity (`!user.isVerified`, `status === EnumUserStatus.active`) goes through a service or util predicate or a service assert (`service.md`, Methods).

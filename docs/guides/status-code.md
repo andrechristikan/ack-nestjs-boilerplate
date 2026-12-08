@@ -46,7 +46,7 @@ This guide shows how to add a typed error to a module, for a developer whose flo
     ```typescript
     export enum EnumRoleStatusCodeError {
         notFound = 50500,
-        /* members up to immutable follow */
+        // ...
         hasPolicies = 50507,
     }
     ```
@@ -75,9 +75,16 @@ This guide shows how to add a typed error to a module, for a developer whose flo
     - 403 for a caller who is known and not allowed.
     - 404 for a subject that does not exist.
     - 409 for a request that collides with existing data, such as a name that is already taken.
+    - 413, 415, and 429 for a payload over its limit, a media type the route refuses, and a limit reached, as `UserPhotoContentInvalidException` (415) and `UserReauthenticationOtpResendLimitException` (429) do.
     - 422 for request validation, pagination, and file refusals. Only the request, pagination, and file kits use it.
     - 500, 501, and 503 already have owners, so no new feature exception takes them. 500 is `AppUnknownException` and the bugs the code detects, 503 is the unavailable exception of a kit, and 501 is the not-configured exception of an optional integration ([Dependencies][ref-doc-dependencies]).
-6. Add the message under `error.<descriptor>` in `src/languages/<language>/<module>.json`, in every language directory. The file name is the module name in camelCase, so `term-policy` is `termPolicy.json`, and a module with no language file yet gets a new one holding `{ "error": { ... } }`. The path in `super(...)` is `<module>.error.<descriptor>`. A generic transport failure reuses an `http.*` path.
+6. Add the message under `error.<descriptor>` in `src/languages/<language>/<module>.json`, in every language directory. The file name is the module name in camelCase, so `term-policy` is `termPolicy.json`, and a module with no language file yet gets a new one holding `{ "error": { ... } }`. The path in `super(...)` is `<module>.error.<descriptor>`. A generic transport failure reuses an `http.*` path. These are the last two members of the `error` object in `src/languages/en/role.json`:
+
+    ```json
+    "immutable": "This role is protected: it cannot be deleted and its type cannot change.",
+    "hasPolicies": "This role still holds policies: remove them before changing its type to user."
+    ```
+
 7. For a message with a placeholder, take named constructor parameters and map them to `messageProperties`. The `{period}` of the message `New password must be different from previous passwords within the past {period} days.` is filled this way (`src/modules/password-history/exceptions/password-history.must-new.exception.ts`):
 
     ```typescript
@@ -88,8 +95,38 @@ This guide shows how to add a typed error to a module, for a developer whose flo
     }
     ```
 
-8. Throw the exception where the check runs: `throw new RoleHasPoliciesException();`. The exception belongs to the subject that failed, so a service or a use case of another module that finds a missing workspace throws `WorkspaceNotFoundException` and allocates no code of its own. Throw a typed exception only, never a Nest `HttpException` or an `Error`. When a `catch` wraps another error, throw `new AppUnknownException(error)` so the cause rides in `rawError`.
-9. Add a unit spec in `test/unit/modules/<module>/exceptions/<module>.<descriptor>.exception.spec.ts`. It asserts that the exception extends `AppBaseException` and carries the `module`, `statusCode`, `statusCodeKey`, `httpStatus`, and `messagePath` (`test/unit/modules/role/exceptions/role.has-policies.exception.spec.ts`).
+8. Throw the exception where the check runs: `throw new RoleHasPoliciesException();`. The exception belongs to the subject that failed, so a service or a use case of another module that finds a missing workspace throws `WorkspaceNotFoundException` and allocates no code of its own. Throw a typed exception only, never a Nest `HttpException` or an `Error`. When a `catch` wraps another error, throw `new AppUnknownException(error)` so the cause rides in `rawError`. This is the check that throws it, after `dropsToUser` is computed (`src/modules/role/services/role.service.ts`):
+
+    ```typescript
+    if (dropsToUser && role._count.policies > 0) {
+        throw new RoleHasPoliciesException();
+    }
+    ```
+
+9. Add a unit spec in `test/unit/modules/<module>/exceptions/<module>.<descriptor>.exception.spec.ts`. It asserts that the exception extends `AppBaseException` and carries the `module`, `statusCode`, `statusCodeKey`, `httpStatus`, and `messagePath` (`test/unit/modules/role/exceptions/role.has-policies.exception.spec.ts`):
+
+    ```typescript
+    describe('RoleHasPoliciesException', () => {
+        describe('constructor', () => {
+            it('declares the role module contract for a role holding policies', () => {
+                const exception = new RoleHasPoliciesException();
+
+                expect(exception).toBeInstanceOf(AppBaseException);
+                expect(exception).toMatchObject({
+                    module: 'role',
+                    statusCode: EnumRoleStatusCodeError.hasPolicies,
+                    statusCodeKey:
+                        EnumRoleStatusCodeError[
+                            EnumRoleStatusCodeError.hasPolicies
+                        ],
+                    httpStatus: HttpStatus.BAD_REQUEST,
+                    messagePath: 'role.error.hasPolicies',
+                });
+            });
+        });
+    });
+    ```
+
 10. Add the member to the module table of [Status Codes][ref-doc-reference-status-codes].
 11. To remove a member, delete the enum member and its exception, renumber the later members so the block stays contiguous, and remove the message key from every language file. The integer is client-visible, so the renumber changes what a client reads.
 

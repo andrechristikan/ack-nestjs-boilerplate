@@ -2,7 +2,7 @@
 
 ## Outbox and queues
 
-### A side effect is an outbox row, kept after completion, its payload scrubbed after the retention, with BullMQ as the worker
+### A side effect is an outbox row
 
 Rule: `effects.md`; `outbox.md`, Retention.
 
@@ -10,11 +10,6 @@ Rule: `effects.md`; `outbox.md`, Retention.
 - A thin outbox deleting rows after enqueue, or a cleanup job: the database keeps every side effect's history, and a completed job already leaves BullMQ on its own.
 - Deleting rows after the retention: an old idempotency key inserts again, and a once-per-subject send can repeat.
 - The payload copied into the job: BullMQ is the worker and the database holds the data.
-
-### BullMQ through the outbox is the one async mechanism
-
-Rule: `effects.md`.
-
 - `@nestjs/event-emitter`: in-memory events add a second, non-durable mechanism whose `suppressErrors` default swallows listener failures.
 - `@nestjs/cqrs`: it adds the same second, non-durable in-memory mechanism.
 
@@ -102,7 +97,7 @@ Rule: `effects.md`, Writing; `database.md`; `outbox.md`, Dispatch.
 
 ### The queue class is a module's side-effect entry, and enqueues after the commit
 
-Rule: `effects.md`, Effects and Writing; `outbox.md`, Dispatch; `layering.md`, Roles.
+Rule: `effects.md`, Effects and Writing; `outbox.md`, Dispatch; `layering.md`, Roles; `queue.md`, Where things live.
 
 - The queue class writing the outbox row itself, on the caller's `tx`: every effect builder then becomes an `*InTx` write, and a fan-out of several effects is several inserts where one `addManyInTx` serves.
 - The outbox enqueuing through BullMQ's queue token alone: the enqueue then happens outside the module that owns the job.
@@ -113,7 +108,7 @@ Rule: `effects.md`, Effects and Writing; `outbox.md`, Dispatch; `layering.md`, R
 
 Rule: `queue.md`, Enqueuing.
 
-- Removal in `AnalyticQueue` alone: the four other queue classes with recurring jobs keep a renamed or deleted scheduler firing.
+- Removal in `AnalyticQueue` alone: every other queue class with recurring jobs keeps a renamed or deleted scheduler firing.
 - A manual `redis-cli` cleanup per environment: every later rename needs it again, and the job fails on each tick until someone runs it.
 - A `schedule([...])` helper each queue class calls from its own `onModuleInit`: a queue whose last scheduler is deleted calls it no more and never reconciles.
 - Upserting every declared scheduler on every boot: `Queue.upsertJobScheduler` passes `override: true`, recomputes the next run from the clock, and replaces the pending one, so a run promoted early leaves a finished job on its slot and BullMQ refuses the boot until that slot passes.
@@ -129,6 +124,8 @@ Rule: `effects.md`, Effects.
 
 - No unique index: a raced duplicate row has no database guarantee.
 - A unique index on the key alone: the guarantee belongs to one queue and process, and keys of different queues may coincide.
+- `{step}` kept beside the process: the step repeats the channel the queue already names, so the key carries a segment that tells no two jobs apart.
+- The step standing in for the process: the key's uniqueness is per queue and process, so the key names the process the job runs, as every business pattern does.
 
 ### The sweep recovers pending rows and reconciles stale enqueued ones with their job, swept longest ago first
 
@@ -140,18 +137,13 @@ Rule: `outbox.md`, Dispatch.
 - Leave a stale enqueued row: its outcome is lost from the history.
 - A dispatch-attempt counter with a `failed` stamp: the rotation already frees the head of the batch, and a row only a removed queue or a refused job option produces is not a normal case.
 
-### A failed row's `lastError` holds the error's identifier chain, never a message
+### A failed outbox row's error
 
-Rule: `outbox.md`, Processing.
+Rule: `outbox.md`, Processing and Dispatch.
 
 - The translated message plus the root cause's message: the provider's message text (SES's `MessageRejected` text) names the recipient address, which `Outbox.data` keeps encrypted, in a plain, readable column.
 - The translated message alone: `Internal server error` names no cause.
 - The raw `error.message`: an `AppBaseException`'s message is its i18n path or a description and names no cause chain.
-
-### The sweep stamps a reconciled row with BullMQ's `failedReason`
-
-Rule: `outbox.md`, Dispatch.
-
 - Reading the identifier chain back from the job's last `Job failed` log line: it ties the sweep to a log line's wording and to `keepLogs`.
 - Putting the chain in the thrown error's message: it means replacing the thrown instance, and `onFailed` reads `isFatal` from the `QueueException` instance (`source instanceof QueueException`).
 
@@ -203,13 +195,6 @@ Rule: `code-style.md`, Dates.
 
 ## Notification jobs
 
-### A step idempotency key is `{process}-{notificationId}`
-
-Rule: `effects.md`, Effects.
-
-- `{step}` kept beside the process: the step repeats the channel the queue already names, so the key carries a segment that tells no two jobs apart.
-- The step standing in for the process: the key's uniqueness is per queue and process, so the key names the process the job runs, as every business pattern does.
-
 ### A sensitive notification field is sealed at rest, opened at read, and censored before it is sent
 
 Rule: `effects.md`, Payloads; `security.md`, Contact values.
@@ -250,20 +235,18 @@ Rule: `notification.md`, Recipient.
 
 - A producer snapshot for every kind: the user, settings, address, and live-session tokens still exist after commit, so a producer-side read only copies machinery into every service.
 
-### The term-policy batch email job stays on `notificationEmail`
+### The term-policy broadcast
 
-Rule: `notification.md`, Term-policy publish.
+Rule: `notification.md`, Term-policy publish; `exceptions.md`, Who throws.
 
 - A `termPolicyEmail` queue: a BullMQ limiter binds one queue, so two email queues together send to SES at twice the limited rate.
 - The batch send on the `termPolicy` queue: that queue has no limiter, and a limiter cannot bind one job name.
-
-### A term-policy resend is a `publish` job
-
-Rule: `notification.md`, Term-policy publish.
-
 - A `resendPublish` job: it runs the same use case as `publish`, and only its key and `resendNonce` tell the two apart.
 - A separate resend process use case (`TermPolicyProcessResendPublishUseCase`): the paging loop reads `UserService`, which sits above term-policy, so it cannot move down into a term-policy service and would be duplicated.
 - The process passed to `execute`: the use case would take a job name as an argument for its message alone.
+- At-least-once, releasing the claim on an unknown SES outcome: a duplicate legal notice to every user costs more than one missed mail, which a resend covers.
+- Releasing the claim and retrying on an SES outage: a timeout may have delivered, so a retry risks a double send.
+- The recipient statements, the fan-out, and the publish jobs in the notification module: the term-policy data and flow would sit in another domain, and the use case already sequences both.
 
 ### A term-policy publish copies its content before its transaction
 
@@ -286,16 +269,3 @@ Rule: `notify.md`; `notification.md`, Fan-out and send.
 
 - One result kind and template per process: a template per job, and a new job adds a kind.
 - A status the template derives from counts: the code would decide success or failure per process.
-
-### The term-policy broadcast is delivered at most once per recipient, its unknown outcome kept on an SES outage
-
-Rule: `notification.md`, Term-policy publish; `exceptions.md`, Who throws.
-
-- At-least-once, releasing the claim on an unknown SES outcome: a duplicate legal notice to every user costs more than one missed mail, which a resend covers.
-- Releasing the claim and retrying on an SES outage: a timeout may have delivered, so a retry risks a double send.
-
-### The term-policy module owns `TermPolicyRecipient`, the fan-out, and the `publish` job
-
-Rule: `notification.md`, Term-policy publish.
-
-- The recipient statements, the fan-out, and the publish jobs in the notification module: the term-policy data and flow would sit in another domain, and the use case already sequences both.

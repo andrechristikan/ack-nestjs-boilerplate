@@ -13,6 +13,7 @@ This page lists the facts of the database, for a developer who looks up a model,
 - [Models](#models)
 - [Relations and referential actions](#relations-and-referential-actions)
 - [Composite types](#composite-types)
+- [Enums](#enums)
 - [Seeded rows](#seeded-rows)
 - [Rows removed by remove](#rows-removed-by-remove)
 
@@ -56,7 +57,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 | `Project` | `Projects` | Projects inside a workspace |
 | `ProjectMember` | `ProjectMembers` | Project membership and role |
 | `Role` | `Roles` | A role with its type and an immutability flag |
-| `Session` | `Sessions` | Refresh sessions, one per device ownership |
+| `Session` | `Sessions` | Refresh sessions, each tied to the device ownership it signed in from, with its revocation state |
 | `TermPolicy` | `TermPolicies` | Term policy documents and versions |
 | `TermPolicyRecipient` | `TermPolicyRecipients` | One marker per user and term policy for the publication email |
 | `TermPolicyUserAcceptance` | `TermPolicyUserAcceptances` | A user's acceptance of one policy version |
@@ -77,10 +78,10 @@ Prisma on MongoDB emulates every referential action in the client with extra que
 | --- | --- | --- |
 | `Policy.role` | `Cascade` | A role's policies are deleted with it |
 | `User.lastWorkspace` | `SetNull` | A preference pointer, cleared when the `workspace` seed's `remove()` hard-deletes a seeded workspace; no application code hard-deletes a `Workspace` |
-| every other relation | `Restrict` | A parent with children is not deleted |
+| every other relation (44 of 46) | `Restrict` | A parent with children is not deleted |
 
-- `onUpdate` never fires, because an `ObjectId` id never changes; `Restrict` states that every relation declares both actions.
-- The soft-deletable parents (`User`, `Workspace`, `Project`, `ApiKey`, `UserMobileNumber`) are never hard-deleted by application code. A seed's `remove()` deletes the children first. The one exception is `User.lastWorkspace`: `migration:remove` deletes workspaces before users, and `SetNull` clears the pointer ([Rows removed by `remove`](#rows-removed-by-remove)).
+- Every relation declares `onUpdate: Restrict`, and `onUpdate` never fires because an `ObjectId` id never changes.
+- The soft-deletable parents (`User`, `Workspace`, `Project`, `ApiKey`, `UserMobileNumber`) are never hard-deleted by application code. `migration:remove` deletes children before parents: `workspace` and `user` (with every row that depends on a user, `ActivityLog` included) run before `apiKey`. The one exception is `User.lastWorkspace`: `migration:remove` deletes workspaces before users, and `SetNull` clears the pointer ([Rows removed by `remove`](#rows-removed-by-remove)).
 - A `Role` that users hold, and a `TermPolicy` that has recipients or acceptances, are refused by `Restrict`.
 
 ## Composite types
@@ -89,7 +90,7 @@ A composite type is an embedded sub-document, declared with `type` in `prisma/sc
 
 ### GeoLocation
 
-The location derived from a client's IP address with `geoip-lite`. Used by `Session.geoLocation` and `ActivityLog.geoLocation`, both optional. The value is `null` when the request has no client IP or the lookup finds nothing, and `ipAddress` is `null` when there is no client IP.
+The location derived from a client's IP address with `geoip-lite`. Used by `Session.geoLocation` and `ActivityLog.geoLocation`, both optional. The value is `null` when the request has no client IP or the lookup finds nothing. `ipAddress` is no field of `GeoLocation`: `Session` and `ActivityLog` each hold it as a separate optional field beside `geoLocation`, `null` when there is no client IP.
 
 | Field       | Type     | Holds                          |
 | ----------- | -------- | ------------------------------ |
@@ -153,9 +154,47 @@ The device a passkey or login challenge was issued for. Used by `MfaChallenge.de
 | `platform` | `EnumDevicePlatform` | The device platform |
 | `encryptedNotificationToken` | `String?` | The push token, encrypted |
 
+## Enums
+
+The table lists the enums of `prisma/schema.prisma` alphabetically with the model fields each types, and code imports each from `@generated/prisma-client/client`. `EnumActivityLogAction` is the one enum left out: its members are the actions of the [Activity Log Reference][ref-doc-reference-activity-log-actions].
+
+| Enum | Members | Used by |
+| --- | --- | --- |
+| `EnumAnalyticSnapshotSignal` | `impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, `mfaAdoption` | `AnalyticSnapshot.signal`, `AnalyticSnapshotItem.signal` |
+| `EnumApiKeyType` | `system`, `default` | `ApiKey.type` |
+| `EnumAwsS3Accessibility` | `public`, `private` | `access` of the `UserPhoto` and `TermPolicyContent` composite types |
+| `EnumDeviceNotificationProvider` | `fcm`, `apns` | `DeviceOwnership.notificationProvider` |
+| `EnumDevicePlatform` | `ios`, `android`, `web` | `Device.platform`, `platform` of the `MfaChallengeDevice` composite type |
+| `EnumMfaChallengePurpose` | `login`, `passwordless`, `registration`, `reauthentication`, `resetPassword` | `MfaChallenge.purpose` |
+| `EnumMfaPasskeyDeviceType` | `singleDevice`, `multiDevice` | `MfaPasskey.deviceType` |
+| `EnumNotificationChannel` | `push`, `email`, `sms`, `inApp`, `silent` | `NotificationDelivery.channel`, `NotificationUserSetting.channel` |
+| `EnumNotificationPriority` | `low`, `normal`, `high`, `critical` | `Notification.priority` |
+| `EnumNotificationType` | `securityAlert`, `transactional`, `userActivity`, `marketing` | `Notification.type`, `NotificationUserSetting.type` |
+| `EnumOutboxStatus` | `pending`, `enqueued`, `completed`, `failed` | `Outbox.status` |
+| `EnumPasswordHistoryType` | `signUp`, `forgot`, `admin`, `profile` | `PasswordHistory.type` |
+| `EnumPolicyAction` | `manage`, `read`, `create`, `update`, `delete` | `Policy.action` |
+| `EnumPolicySubject` | `all`, `apiKey`, `role`, `user`, `session`, `activityLog`, `passwordHistory`, `termPolicy`, `featureFlag`, `device`, `workspace`, `project`, `analytic` | `Policy.subject` |
+| `EnumProjectMemberRole` | `admin`, `member`, `viewer` | `ProjectMember.role`, `WorkspaceInvite.projectRole` |
+| `EnumRoleType` | `superAdmin`, `admin`, `user` | `Role.type` |
+| `EnumTermPolicyStatus` | `draft`, `published`, `archived` | `TermPolicy.status` |
+| `EnumTermPolicyType` | `termsOfService`, `privacy`, `cookies`, `marketing` | `TermPolicy.type` |
+| `EnumUserGender` | `male`, `female` | `User.gender` |
+| `EnumUserLoginFrom` | `website`, `mobile` | `User.lastLoginFrom`, `MfaChallenge.loginFrom` |
+| `EnumUserLoginWith` | `credential`, `socialGoogle`, `socialGithub`, `passkey` | `User.lastLoginWith`, `MfaChallenge.loginWith` |
+| `EnumUserReauthenticationAction` | `deleteSelf`, `changePassword`, `mfaTotpEnable`, `mfaTotpDisable`, `mfaBackupCodeRegenerate`, `mfaPasskeyRegister`, `mfaPasskeyDelete`, `mobileNumberAdd`, `mobileNumberUpdate`, `mobileNumberDelete`, `sessionRevoke`, `deviceRemove` | `Verification.action` |
+| `EnumUserSignUpFrom` | `system`, `admin`, `website`, `mobile` | `User.signUpFrom` |
+| `EnumUserSignUpWith` | `credential`, `socialGoogle`, `socialGithub` | `User.signUpWith` |
+| `EnumUserSocialProvider` | `socialGoogle`, `socialGithub` | `UserSocial.provider` |
+| `EnumUserStatus` | `active`, `inactive`, `blocked` | `User.status` |
+| `EnumVerificationType` | `mobileNumber`, `email`, `reauthentication` | `Verification.type` |
+| `EnumWorkspaceInviteStatus` | `pending`, `accepted`, `revoked`, `expired` | `WorkspaceInvite.status` |
+| `EnumWorkspaceJoinRejectReason` | `notAFit`, `incompleteProfile`, `spam`, `unknownRequester`, `wrongWorkspace`, `memberLimitReached`, `other` | `WorkspaceJoinRequest.rejectReasonCode` |
+| `EnumWorkspaceJoinRequestStatus` | `pending`, `accepted`, `rejected`, `canceled`, `expired` | `WorkspaceJoinRequest.status` |
+| `EnumWorkspaceMemberRole` | `owner`, `admin`, `member` | `WorkspaceMember.role`, `WorkspaceInvite.workspaceRole` |
+
 ## Seeded rows
 
-`pnpm migration:seed` writes these rows. The `role` seed lower-cases the role names and the `user` seed lower-cases the emails. Every other value is written as the data file holds it: `Indonesia`, `IDN`, and `Asia/Jakarta`, the flag keys, the API keys, and the password keep their case. Every seeded row names the seed actor, the superadmin with the fixed id `6aac171205d6fc2f45c6d616` (`MigrationUserSuperAdminId`), as `createdBy` and, where the model has it, as `updatedBy`. The exception is the `userTermPolicyAccepted` activity row, whose `createdBy` is the account itself.
+`pnpm migration:seed` writes these rows. The `role` seed lower-cases the role names and the `user` seed lower-cases the emails. Every other value keeps the case the data file gives it: `Indonesia`, `IDN`, and `Asia/Jakarta`, the flag keys, the API key and secret, and the password. The API key alone gains the `<env>_` prefix ([apiKey](#apikey)). Every seeded row names the seed actor, the superadmin with the fixed id `6aac171205d6fc2f45c6d616` (`MigrationUserSuperAdminId`), as `createdBy` and, where the model has it, as `updatedBy`. The exception is the `userTermPolicyAccepted` activity row, whose `createdBy` is the account itself.
 
 | Seed | `local` | `development`, `staging`, `production` |
 | --- | --- | --- |
@@ -289,7 +328,7 @@ The seed sets the policies of the public and the private bucket and writes no da
 
 The seed upserts the SES email template of each notification kind and writes no database row.
 
-- The seed updates every template and creates the ones SES lacks, so a changed template syncs with `--type seed` alone.
+- The seed updates every template and creates the ones SES lacks, so a changed template syncs with `node dist/migration.js templateEmailNotification --type seed` alone.
 - The seed sends the requests of all 21 kinds in turn, `aws.ses.templateIntervalInMs` apart, under the SES limit of one template request per second.
 - The seed always runs against SES and fails while the SES keys are not those of a real AWS account.
 - Its `remove()` deletes the SES template of each notification kind, the requests in turn.
@@ -300,14 +339,14 @@ The seed upserts the SES email template of each notification kind and writes no 
 
 | Seed | `remove()` deletes |
 | --- | --- |
-| `apiKey` | every `ApiKey` row, a hard delete that `Restrict` refuses while an `ActivityLog` row names the key |
+| `apiKey` | every `ApiKey` row, a hard delete. After `user` in `migration:remove` no `ActivityLog` row remains; run alone, `Restrict` refuses it while an `ActivityLog` row names a key |
 | `country` | every `Country` row |
 | `featureFlag` | every `FeatureFlagTarget` and `FeatureFlag` row |
 | `role` | every `Role` row |
 | `policy` | every `Policy` row of the roles `superadmin`, `admin`, and `user` |
 | `termPolicy` | every `TermPolicyUserAcceptance`, `TermPolicyRecipient`, and `TermPolicy` row |
 | `commonPassword` | every `CommonPassword` row |
-| `user` | every user and every row that depends on one: `NotificationDelivery`, `TermPolicyRecipient`, `Notification`, `NotificationUserSetting`, `ProjectMember`, `WorkspaceJoinRequest`, `WorkspaceInvite`, `WorkspaceMember`, `MfaChallenge`, `MfaTotp`, `Mfa`, `Session`, `DeviceOwnership`, `Verification`, `UserMobileNumber`, `PasswordHistory`, `ForgotPassword`, `ActivityLog`, `TermPolicyUserAcceptance`, `FeatureFlagTarget`, `UserSocial`, `MfaPasskey`, and `User`, in one transaction. `Device`, `Workspace`, and `Project` rows stay |
+| `user` | every user and every row that depends on one: `NotificationDelivery`, `TermPolicyRecipient`, `Notification`, `NotificationUserSetting`, `ProjectMember`, `WorkspaceJoinRequest`, `WorkspaceInvite`, `WorkspaceMember`, `MfaChallenge`, `MfaTotp`, `Mfa`, `Session`, `DeviceOwnership`, `Verification`, `UserMobileNumber`, `PasswordHistory`, `ForgotPassword`, `ActivityLog`, `TermPolicyUserAcceptance`, `FeatureFlagTarget`, `UserSocial`, `MfaPasskey`, and `User`, in one transaction. `Device` rows stay, and so do `Workspace` and `Project` rows, whose audit fields (`createdBy`, `updatedBy`, `deletedBy`) carry no relation to `User` |
 | `workspace` | only the seeded workspaces, found by the name `{username}'s workspace` with an owner membership of that user, and their project members, invites, join requests, projects, activity logs, and members, in one transaction |
 | `templateEmailNotification` | the SES email template of each notification kind |
 | `awsS3Config` | nothing |
@@ -316,6 +355,7 @@ The seed upserts the SES email template of each notification kind and writes no 
 
 [ref-doc-concept-database]: ../concepts/database.md
 [ref-doc-guide-seed]: ../guides/seed.md
+[ref-doc-reference-activity-log-actions]: activity-log.md#actions
 [ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-reference-commands]: commands.md#database-and-seeds
 [ref-doc-reference-configuration-database]: configuration.md#database

@@ -13,9 +13,13 @@ This page lists the facts of the pagination kit in `src/common/pagination/`, for
 - [Query parameters](#query-parameters)
 - [Limits](#limits)
 - [Metadata fields](#metadata-fields)
+- [PaginationModule](#paginationmodule)
 - [PaginationService](#paginationservice)
 - [PaginationQueryUtil](#paginationqueryutil)
 - [PaginationFilterUtil](#paginationfilterutil)
+- [PaginationCursorUtil](#paginationcursorutil)
+- [PaginationOffsetUtil](#paginationoffsetutil)
+- [Enums](#enums)
 - [Errors](#errors)
 
 ## Related Documents
@@ -53,6 +57,12 @@ The base schemas are `PaginationOffsetQuerySchema` and `PaginationCursorQuerySch
 | Cursor fingerprint | 16 hex characters | `PaginationCursorFingerprintLength` |
 | Sort of a read with no preset | `createdAt` descending | `PaginationDefaultOrderBy` |
 | Tiebreak field | `id` | `PaginationDefaultCursorField` |
+| Filter list separator | `,` | `PaginationFilterValueSeparator` |
+| Query fields left out of the fingerprint | `cursor`, `perPage`, and the raw `orderBy` query field (the resolved sort is in it) | `PaginationFingerprintExcludedFields` |
+| Cursor encryption purpose | `PaginationCursor` | `PaginationCursorEncryptionPurpose` |
+| Cursor encryption context | `PaginationCursorContext` | `PaginationCursorEncryptionContext` |
+| Key of a date inside the token | `$date` | `PaginationCursorDateKey` |
+| Request store key of the list state | `PaginationStoreKey` | `PaginationStoreKey` |
 
 ## Metadata fields
 
@@ -75,10 +85,17 @@ A paginated response adds these fields to the base [metadata][ref-doc-http-contr
 | `orderBy` | both | string | The name of the preset applied |
 | `availableSearch` | both | string array | The search fields of the route. Empty when the route has none |
 | `availableOrderBy` | both | string array | The preset names of the route |
-| `computedAt` | generated lists | date | When the stored result behind the list was computed. Absent on any other list |
+| `computedAt` | analytic lists | date | When the stored snapshot behind an analytic list was computed. Absent on a list with no snapshot |
 
 - `previousCursor` is declared on the schema and never populated.
 - `data` is the array of rows, validated against the route's item schema.
+
+## PaginationModule
+
+`PaginationModule.forRoot()` is `@Global()`, so no feature module imports it.
+
+- It exports `PaginationService`, `PaginationQueryUtil`, `PaginationOffsetUtil`, and `PaginationFilterUtil`.
+- It provides `PaginationCursorUtil` for `PaginationService` and `PaginationQueryUtil`, the two that call it, and does not export it.
 
 ## PaginationService
 
@@ -93,7 +110,7 @@ A paginated response adds these fields to the base [metadata][ref-doc-http-contr
 - `cursor` reads `limit + 1` rows through a keyset filter and seals the last row into `cursor` when a next page exists.
 - Both append `{ id: <direction of the last term> }` to `orderBy` through `PaginationQueryUtil.resolveTiebreak`, unless a term already names `id`. `PaginationService` appends it, and no repository, service, or use case adds a tiebreak term.
 - The route's `defaultOrderBy` decides the order of a request with no `orderBy`. `PaginationDefaultOrderBy` applies only to a read that skips `PaginationQueryUtil` and passes an empty `orderBy`, such as a processor.
-- `PaginationOffsetUtil.page` builds an offset return from rows and a total in hand, which a list computed outside the database uses.
+- `PaginationOffsetUtil.page` builds an offset return from rows and a total in hand, which an analytic list uses: the analytic repositories build it outside `PaginationService`.
 
 ## PaginationQueryUtil
 
@@ -105,9 +122,17 @@ A paginated response adds these fields to the base [metadata][ref-doc-http-contr
 | `cursor(dto, options)` | the options of `offset` plus the required `scope` | `params` (`limit`, `orderBy`, `fingerprint`, optional `cursor` and `where`) and `storePatch` |
 | `resolveTiebreak(orderBy, field)` | none | the order with the tiebreak term appended |
 
+- `orderBy` is a constant typed `IPaginationOrderByPresets`: a preset name maps to an array of one-field sort terms. `defaultOrderBy` is one of its names.
+- `offset` validates `page` and `perPage`.
+- `cursor` validates `perPage` and the cursor. It trims the cursor first, treats a blank result as absent, then runs `PaginationCursorUtil.checkFormat` (length and allowed characters). Decoding the token and comparing its fingerprint happen later, in `PaginationService.cursor`.
+- `cursor` builds the `fingerprint` from `scope`, the query less the excluded fields, and the resolved sort, not the raw `orderBy` field.
+- `storePatch` holds `perPage`, the preset name as `orderBy`, `availableSearch`, `availableOrderBy`, and, when present, `search`. An offset patch also holds `page`, which is 1 when the request has none. A cursor patch holds `cursor`, the trimmed request cursor of the current page, and omits it on the first page. A search term applies only when `availableSearch` is not empty.
+- The use case merges `storePatch` into the request store under `PaginationStoreKey`, adding its filters' `storeFilter` entries as `filters`. `response.pagination.interceptor.ts` reads that entry to build `search`, `filters`, `orderBy`, `availableSearch`, and `availableOrderBy` of the metadata, and a missing entry raises `RequestContextMissingException`.
+- The metadata `page` comes from the offset return, and `nextCursor` from the `cursor` that `PaginationService.cursor` seals for the next page, not from the stored `cursor`.
+
 ## PaginationFilterUtil
 
-`PaginationFilterUtil` (`src/common/pagination/utils/pagination.filter.util.ts`) builds typed filters. Each method takes the Prisma scalar field and the query value, and returns `{ where, storeFilter }` or `null` when the value is blank. The optional `options` argument takes `customField`, the model field to filter when it differs from the query field.
+`PaginationFilterUtil` (`src/common/pagination/utils/pagination.filter.util.ts`) builds typed filters. Each method takes the Prisma scalar field and the query value, and returns `{ where, storeFilter }`, or `null` when the value is blank. A malformed or out-of-enum value is thrown by the method itself. The optional `options` argument takes `customField`, the model field to filter when it differs from the query field.
 
 | Signature | Query value | Where fragment |
 | --- | --- | --- |
@@ -119,6 +144,41 @@ A paginated response adds these fields to the base [metadata][ref-doc-http-contr
 | `ninEnum(field, value, allowedValues, options?)` | a comma-separated list, checked against `allowedValues` | `notIn` the values |
 | `dateBetween(field, value, options?)` | an ISO date string. `options` also takes `type` (`start` or `end`) and `dayOf` | `gte` for `start`, `lte` for `end`, and `equals` with no type |
 
+## PaginationCursorUtil
+
+`PaginationCursorUtil` (`src/common/pagination/utils/pagination.cursor.util.ts`) seals and reads the cursor. `PaginationService` and `PaginationQueryUtil` call it, and no feature module injects it.
+
+| Method | Takes | Returns |
+| --- | --- | --- |
+| `seal(token)` | the plain token `{ values, fingerprint }` | the sealed token: an AES-256-GCM string |
+| `open(cursor)` | the sealed token string | the plain token, or `null` when it does not decrypt or parse. `PaginationService.cursor` turns `null` into `PaginationFailedToDecodeCursorException` |
+| `encodeValues(item, orderBy)` | the last row and the sort | the sort values as JSON, or `null` when a sort value is null. `PaginationService.cursor` turns `null` into `PaginationInvalidCursorDataException` |
+| `decodeValues(values, orderBy)` | the token values and the sort | the values with dates restored, or `null` when the fields differ from the sort fields. `PaginationService.cursor` turns `null` into `PaginationInvalidCursorDataException` |
+| `keyset(orderBy, values)` | the sort and the decoded values | the `OR` filter of the next page |
+| `fingerprint(scope, dto, orderBy)` | the cursor scope, the query, and the sort | the first 16 hex characters of the SHA-256 |
+| `checkFormat(cursor)` | the trimmed cursor | the exception to throw (`PaginationCursorTooLongException` or `PaginationInvalidCursorFormatException`), or `null`. `PaginationQueryUtil.cursor` throws it |
+
+## PaginationOffsetUtil
+
+`PaginationOffsetUtil` (`src/common/pagination/utils/pagination.offset.util.ts`) does the offset arithmetic.
+
+| Method | Takes | Returns |
+| --- | --- | --- |
+| `page(items, count, { skip, limit })` | rows, the total, and the window | an `IPaginationOffsetReturn` with `totalPage` capped at 20 |
+| `skip(page, perPage)` | both numbers | `(page - 1) * perPage` |
+| `parsePage(page)` | a number, a numeric string, or `null` | the page number, or the exception for the caller to throw: `PaginationInvalidPageException`, `PaginationPageExceedsMaximumException`, or `PaginationPageCannotBeLessThanOneException`. `null` reads as 1 |
+
+## Enums
+
+All are in `src/common/pagination/enums/pagination.enum.ts`.
+
+| Enum                                  | Members            |
+| ------------------------------------- | ------------------ |
+| `EnumPaginationType`                  | `offset`, `cursor` |
+| `EnumPaginationOrderDirectionType`    | `asc`, `desc`      |
+| `EnumPaginationFilterBoolean`         | `true`, `false`    |
+| `EnumPaginationFilterDateBetweenType` | `start`, `end`     |
+
 ## Errors
 
 All are HTTP 422 and live in the `pagination` block ([Status Codes][ref-doc-reference-status-codes-pagination]).
@@ -128,10 +188,10 @@ All are HTTP 422 and live in the `pagination` block ([Status Codes][ref-doc-refe
 | `PaginationInvalidPageException`, `PaginationPageExceedsMaximumException`, `PaginationPageCannotBeLessThanOneException` | `page` is not an integer, is above 20, or is below 1 |
 | `PaginationInvalidPerPageException`, `PaginationPerPageExceedsMaximumException`, `PaginationPerPageCannotBeLessThanOneException` | `perPage` is not an integer, is above 100, or is below 1 |
 | `PaginationCursorTooLongException`, `PaginationInvalidCursorFormatException` | the cursor is longer than 2560 characters or holds a character outside the allowed set |
-| `PaginationFailedToDecodeCursorException` | the token does not decrypt or parse |
+| `PaginationFailedToDecodeCursorException` | `PaginationService.cursor` gets `null` from `open`: the token does not decrypt or parse |
 | `PaginationInvalidCursorPaginationParamsException` | the fingerprint differs from the one the request recomputed |
 | `PaginationInvalidCursorDataException` | the token values do not match the sort fields, or a sort value on the last row is null |
-| `PaginationFilterInvalidValueException`, `PaginationFilterInvalidValueEnumException` | a filter value is a malformed boolean, number, or date, or is outside the enum. Both carry the one code `50200` |
+| `PaginationFilterInvalidValueException`, `PaginationFilterInvalidValueEnumException` | `PaginationFilterUtil` gets a filter value that is a malformed boolean, number, or date, or is outside the enum. Both carry the one code `50200` |
 
 - The list schema validates the `orderBy` preset name, so an unknown preset answers `50300`, the request validation code, with HTTP 422.
 

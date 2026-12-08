@@ -82,6 +82,21 @@ A request schema is the contract of its route, and the kit holds every schema to
 - The kit's validations sit with their owners: `DatabaseMongoIdSchema` (MongoDB ids), `HelperEncryptionSecretSchema` (encryption secrets), `MessageLanguageSchema` (message languages), and `AwsSesIdentityArnSchema` and `AwsS3BucketArnSchema` (AWS ARNs). The request kit holds the boolean string, email, required string, URL, and trusted proxy schemas, and the `RequestOptionalEnv*` wrappers. An owner's optional-env schema pipes `RequestOptionalEnvSchema` into its value schema, as `AwsOptionalEnvSesIdentityArnSchema` does.
 - `RequestEmailSchema` walks an address part by part and reports the i18n path of the first rule that fails under `request.error.email.*`, so a client learns which rule broke.
 
+This is the update body of a role, a full replace in a strict root object (`src/modules/role/dtos/request/role.update.request.dto.ts`). Both fields are required, `description` takes `null` to clear it, and each carries `.meta()`:
+
+```typescript
+export const RoleUpdateRequestSchema = z.strictObject({
+    description: z.string().trim().toLowerCase().max(500).nullable().meta({
+        description: 'Description of role; null clears it',
+        example: faker.lorem.sentence().toLowerCase(),
+    }),
+    type: z.enum([EnumRoleType.admin, EnumRoleType.user]).meta({
+        description: 'Representative for role type',
+        example: EnumRoleType.admin,
+    }),
+});
+```
+
 ## Issue to message mapping
 
 `MessageService` (`setValidationMessage`) turns each issue into an entry of the `errors` array in the error body (`src/common/message/services/message.service.ts`). An entry has three fields, declared in `src/common/message/interfaces/message.interface.ts`:
@@ -103,19 +118,23 @@ Each field is derived per issue:
     - When the translation comes back unchanged, which means the text is no path, the message is looked up under `request.error.{key}`, so a plain zod issue still gets a localized sentence. A custom message written as plain text, not as a path, is therefore discarded and the `request.error.{key}` sentence answers instead.
 4. Both lookups fill `{property}` with the last segment of the path.
 
-The language is the request language ([I18n][ref-doc-i18n-resolution]). The message files that hold the lookups sit in `src/languages/en/request.json`:
+The language is the request language ([I18n][ref-doc-i18n-resolution]). The lookups read the `error` object of `src/languages/en/request.json`. The excerpt marks each skipped run with a `// ...` line:
 
-```json
+```jsonc
 {
     "error": {
+        // ...
         "tooSmall": "{property} is shorter than the minimum allowed.",
+        "tooBig": "{property} is longer than the maximum allowed.",
         "invalidFormat": "{property} does not match the expected format.",
-        "custom": "{property} failed a validation rule."
-    }
+        // ...
+        "custom": "{property} failed a validation rule.",
+        // ...
+    },
 }
 ```
 
-Those entries are an excerpt of the `error` object in that file, which also holds one entry per remaining zod issue code, the keys of the request exceptions (`validation`, `schemaMissing`, `contextMissing`, `payloadTooLarge`, `unsupportedMediaType`), the named rule keys (`isAfterNow` and the `*OtherProperty` comparisons), and the nested `email` group.
+The `error` object also holds one entry per remaining zod issue code, the keys of the request exceptions (`validation`, `schemaMissing`, `contextMissing`, `payloadTooLarge`, `unsupportedMediaType`), the named rule keys (`isAfterNow` and the `*OtherProperty` comparisons), and the nested `email` group.
 
 A file import returns the same entries per row. `AppValidationImportFilter` catches `FileImportException` and calls `setValidationImportMessage`, which maps each row's issues the same way and answers `{ row, errors }` entries ([CSV pipe chain][ref-doc-concept-file-upload-csv]).
 

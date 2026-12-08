@@ -52,6 +52,19 @@ flowchart TB
 - `default`: `@ApiKeyProtected()`. It serves the application routes: sign-in, sign-up, and everything a signed-in client calls.
 - `system`: `@ApiKeySystemProtected()`. It serves the `/system` routes, such as the health checks and the system lists.
 
+`ApiKeyProtected` in `src/modules/api-key/decorators/api-key.decorator.ts` mounts the two guards in order and stores the allowed type for the type guard to read:
+
+```typescript
+export function ApiKeyProtected(): MethodDecorator {
+    return applyDecorators(
+        UseGuards(ApiKeyXApiKeyGuard, ApiKeyXApiKeyTypeGuard),
+        SetMetadata(ApiKeyXTypeMetaKey, [EnumApiKeyType.default]),
+        ApiSecurity(ApiKeyDocSecurityName),
+        DocErrors(...ApiKeyProtectedDocErrors)
+    );
+}
+```
+
 The client sends the key in the `x-api-key` header as `<key>:<secret>`:
 
 - `key` is `<APP_ENV>_<random>`, where `<APP_ENV>` is the `app.env` value (`local`, `development`, `staging`, or `production`) and the random part has `auth.xApiKey.keyLength` characters. The full value, environment prefix included, goes into the header. A key from another environment is absent from this database and answers `50701` as unknown.
@@ -71,12 +84,32 @@ An admin manages keys through the API key routes. A create or a reset answers th
 5. A key with the right secret whose `endAt` has passed answers `ApiKeyExpiredException` (400, `50703`). Expiry has its own code because it answers only after the secret matched, so only the holder of the key learns that it expired.
 6. A valid key is stored in the request store, and the type guard compares its type.
 
+`ApiKeyService.validateXApiKey` in `src/modules/api-key/services/api-key.service.ts` runs step 2 and the unknown-key answer of step 3:
+
+```typescript
+const { key, secret } = header;
+const today = this.helperDateService.now();
+const cacheKey = this.apiKeyCache.buildApiKeyKey(key);
+const lease = this.apiKeyCache.buildApiKeyLease(key);
+const apiKey = await this.cacheService.readThrough(
+    cacheKey,
+    ApiKeyCacheSchema,
+    this.apiKeyCache.cacheTtlInMs,
+    () => this.apiKeyRepository.findOneByKey(key),
+    { lease }
+);
+if (!apiKey) {
+    throw new ApiKeyXApiKeyInvalidException();
+}
+```
+
 The cache holds a side copy of the row, and MongoDB stays the source of truth:
 
 - An admin write that renames, activates or deactivates, re-dates, resets, or deletes a key adds a cache invalidation row to the transaction of the write. After the commit the `cache` queue deletes the key entry and its lease. Until the job runs, the old entry keeps answering, and when the job runs late the entry TTL (`auth.xApiKey.cacheTtlInMs`) bounds that window ([Invalidation through the outbox][ref-doc-concept-cache-invalidation]).
 - A cache Redis error answers `RedisUnavailableException` (503, `52400`), because the cache Redis is a required dependency.
 - `ApiKeyXApiKeyTypeGuard` answers `ApiKeyGuardMissingException` (401, `50707`) for an empty store, which happens only when it runs without `ApiKeyXApiKeyGuard` before it. Both key decorators mount the two guards in that order. `@ApiKeyContext()` on a route with no key decorator throws `RequestContextMissingException` (500, `50304`).
 - `ApiKeyNotFoundException` (404, `50704`) belongs to the admin routes that look a key up by id.
+- The admin routes add their own refusals, each before the transaction opens: `ApiKeyStartAtNotFutureException` (400, `50706`) for a create whose `startAt` is not in the future, `ApiKeyEndAtNotFutureException` (400, `50708`) for a date update whose `endAt` day has passed, `ApiKeyInactiveException` (400, `50705`) for a rename, a date update, or a reset on a deactivated key, and `ApiKeyExpiredException` (`50703`) for a status change on an expired key.
 
 ## Soft delete
 

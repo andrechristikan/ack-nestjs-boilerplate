@@ -62,7 +62,25 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
     ]);
     ```
 
-3. For a boolean answer without an exception, call `isMetadataAllowed`. For a number, call `getMetadataNumber`. The three methods are async and take `(key, metadataKey)`: `validateFeatureFlagMetadata` returns `Promise<void>`, `isMetadataAllowed` `Promise<boolean>`, and `getMetadataNumber` `Promise<number>`. None reads rollout or targeting. `validateFeatureFlagMetadata` and `isMetadataAllowed` need `isEnable` true and the sub-key `true`, and `getMetadataNumber` returns the stored value whatever `isEnable` says. A missing row throws `FeatureFlagNotConfiguredException` (500) from `isMetadataAllowed` and `validateFeatureFlagMetadata`, and `getMetadataNumber` throws it too when the sub-key holds no number.
+3. For a boolean answer without an exception, call `isMetadataAllowed`. For a number, call `getMetadataNumber`. The three methods are async and take `(key, metadataKey)`: `validateFeatureFlagMetadata` returns `Promise<void>`, `isMetadataAllowed` `Promise<boolean>`, and `getMetadataNumber` `Promise<number>`. None reads rollout or targeting. `validateFeatureFlagMetadata` and `isMetadataAllowed` need `isEnable` true and the sub-key `true`, and `getMetadataNumber` returns the stored value whatever `isEnable` says. A missing row throws `FeatureFlagNotConfiguredException` (500) from `isMetadataAllowed` and `validateFeatureFlagMetadata`, and `getMetadataNumber` throws it too when the sub-key holds no number. This is a number read in `src/modules/workspace/services/workspace.invite.service.ts`:
+
+    ```typescript
+        async resolveExpiresInDays(
+            expiryDuration: EnumWorkspaceInviteExpiry | null
+        ): Promise<number> {
+            if (expiryDuration !== null) {
+                return expiryDuration;
+            }
+
+            const expiresInDays = await this.featureFlagService.getMetadataNumber(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.inviteExpiresInDays
+            );
+
+            return expiresInDays;
+        }
+    ```
+
 4. Name the sub-key with an `EnumFeatureFlagMetadataKey` member, never with a string. Both enums are exported from `@modules/feature-flag/enums/feature-flag.enum`.
 
 ### Add a flag

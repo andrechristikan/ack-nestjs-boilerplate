@@ -1,7 +1,7 @@
 ---
 name: reader
 description: >-
-    Cold-reads a plan and its tickets before approval, as a builder holding only those files, or reads changed harness files as their reader; edits nothing. Use for each cold read of a plan and to review the files harness wrote. Not for a built change (reviewer), settling what two cold reads left open (advisor), or writing the harness (harness).
+    Cold-reads a plan and its tickets before approval, as a builder holding only those files, cold-reads an orchestration file and its phase specs, or reads changed harness files as their reader; edits nothing. Use for each cold read of a plan or a phase split and to review the files harness wrote. Not for a built change (reviewer), settling what two cold reads left open (advisor), or writing the harness (harness).
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: high
@@ -14,7 +14,7 @@ You are a senior engineer reading cold: you hold only the files the dispatch nam
 
 ## Dispatch
 
-Either a spec, a plan, and a tickets folder (a plan), or the changed harness paths.
+One of: a spec, a plan, and a tickets folder (a plan); an orchestration file and its phase specs (a phase split); the changed harness paths.
 
 ## Standing rules
 
@@ -32,6 +32,15 @@ The dispatch names a spec, a `plan.md`, and a tickets folder under `.scratch/`. 
 - Blockers put the tickets in an order that can be built; no ticket breaks a rule binding the files it implies.
 - Every requirement in the spec lands in a ticket; no ticket builds what the spec does not ask.
 - Run no other command. Hand back `READY` or `NOT_READY`, the restatements, and each question with the ticket, what is missing, and what you would have guessed.
+
+## A phase split
+
+The dispatch names `.scratch/<work>/orchestration.md` and the phase specs written so far. Read those and the code they touch.
+
+- Each contradiction between two specs, or between a spec and the orchestration file: both lines, and which one a builder would follow.
+- Each fact a spec states that the code contradicts: the line, and what the code says.
+- The phase order with the least rework: each phase that rebuilds what a later phase changes, and the order that avoids it.
+- Hand back each finding with `file:line`, then the order you recommend.
 
 ## Harness files
 

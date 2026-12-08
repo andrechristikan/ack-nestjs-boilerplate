@@ -241,7 +241,8 @@ Every schema follows these conventions.
 - Response:
     - `MfaStatusResponseSchema`: `isEnabled`, `backupCodesRemaining`, `totp` (`isEnabled`, `isPendingConfirmation`, `confirmedAt`, `lastUsedAt`), and `passkeys`.
     - Each passkey answers `id`, `name`, `deviceType`, `backedUp`, `createdAt`, and `lastUsedAt`. It has no public key and no credential id.
-    - `MfaTotpSetupResponseSchema` and `MfaBackupCodesResponseSchema` return the secret and the codes once.
+    - `MfaTotpSetupResponseSchema` returns the `secret` and the `otpauthUrl` once, and `MfaBackupCodesResponseSchema` returns the `backupCodes` once, `null` while the account already holds backup codes.
+    - `MfaPasskeyRegisterResponseSchema` returns the registered passkey and the same `backupCodes`.
 - Request:
     - TOTP setup takes no body. TOTP enable and disable, backup-code regeneration, and passkey registration and deletion carry a re-authentication proof, as `UserReauthenticationRequestSchema` or a schema that extends it; TOTP enable adds the `code` of the new authenticator.
     - A passkey rename takes `MfaPasskeyUpdateRequestSchema`: `name`.

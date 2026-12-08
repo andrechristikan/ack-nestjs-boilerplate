@@ -145,6 +145,17 @@ The script leaves these for the operator. The list holds the variables every dep
 - `FRONTEND_NAME`, `FRONTEND_BASE_URL`, `AUTH_JWT_ISSUER`, and `AUTH_JWT_AUDIENCE`: the values of your deployment.
 - `DATABASE_URL`, `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, and the two JWKS URIs: their values depend on whether the dependencies are your own or the Compose services.
 
+The fixed values of the list, for a proxy on the same host:
+
+```bash
+APP_ENV=production
+APP_HTTP_HOST=0.0.0.0
+APP_HTTP_PORT=3000
+APP_HTTP_TRUSTED_PROXIES=uniquelocal
+DATABASE_DEBUG_ENABLED=false
+LOGGER_FILE_ENABLED=false
+```
+
 Where the application reads its settings:
 
 - It reads the process environment and `.env` once at boot. The process environment wins, and no `.env.<APP_ENV>` file is loaded.
@@ -302,7 +313,11 @@ Steps:
     ```
 
 7. Seed the database. The Compose services publish no port, so the seeds run in the one-off container of [Schema push and seed](#schema-push-and-seed) on `app-network`.
-8. Check the deployment on `127.0.0.1:3000`: [Check the deployment](#check-the-deployment). `docker compose ... ps` shows `apis` as `healthy`.
+8. Check the deployment on `127.0.0.1:3000`: [Check the deployment](#check-the-deployment). The service list shows `apis` as `healthy`:
+
+    ```bash
+    docker compose --env-file .env.docker -f ci/docker-compose.yml --profile deps --profile apis ps
+    ```
 
 | Service | Published | Notes |
 | --- | --- | --- |
@@ -392,13 +407,18 @@ Each GitHub environment holds these values:
 2. Create an IAM OIDC identity provider for GitHub and the deploy role the workflow assumes. The role trusts the repository's GitHub environments and allows the ECR login and image push, `ssm:SendCommand` on the instance with the `AWS-RunShellScript` document, and `ssm:GetCommandInvocation`.
 3. Create the GitHub environments `development`, `staging`, and `production`, then set the five variables and the `EC2_INSTANCE_ID` secret in each.
 4. Prepare the instance, its `.env` and `app-network` included: [Prerequisites on each instance](#prerequisites-on-each-instance).
-5. In GitHub Actions, run the `Release` workflow on `main`, `staging`, or `development`. `ci.yml` runs first, then the images build, the schema is pushed, and the instance updates.
+5. In GitHub Actions, run the `Release` workflow on `main`, `staging`, or `development`, from the Actions tab or with the GitHub CLI. `ci.yml` runs first, then the images build, the schema is pushed, and the instance updates:
+
+    ```bash
+    gh workflow run release.yml --ref main
+    ```
+
 6. Check the deployment on the instance at `127.0.0.1:<DOCKER_HOST_PORT>`: [Check the deployment](#check-the-deployment).
 7. Seed the database once, after the first release has pushed the schema, with the one-off container of [Schema push and seed](#schema-push-and-seed), from a checkout on a host the dependencies admit, the instance included, with that instance's `.env`.
 
 ### Version release
 
-`release-version.yml` runs from `main` only. It builds `sbom.cdx.json` with `pnpm sbom`, then creates the GitHub release `v<version>` with generated notes and the SBOM attached.
+`release-version.yml` runs from `main` only. It builds `sbom.cdx.json` from the lockfile with `pnpm sbom`, then creates the GitHub release `v<version>` with generated notes and the SBOM attached.
 
 ### Another CI system
 
@@ -527,7 +547,12 @@ curl -i http://127.0.0.1:3000/api/public/hello
 
 - `/api/public/hello` is the one public route that needs no API key. It answers 200.
 - A container started from the image reports `healthy` in `docker ps` once the same route answers inside it.
-- The database health check needs a system API key. It answers 200 once MongoDB, the cache Redis, and the queue are reachable, and 503 while one is down: [Health checks][ref-doc-dependencies-health].
+- The database health check needs a system API key. It answers 200 once MongoDB, the cache Redis, and the queue are reachable, and 503 while one is down: [Health checks][ref-doc-dependencies-health]:
+
+    ```bash
+    curl -i -H 'x-api-key: <key>:<secret>' http://127.0.0.1:3000/api/system/health/database
+    ```
+
 - A second instance answers the same checks and shares the same data.
 
 <!-- REFERENCES -->

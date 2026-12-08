@@ -34,7 +34,7 @@ This guide shows how to add a role with its own permissions, for a developer or 
 
 ## Steps
 
-1. Create the role. The name is 3 to 30 letters and digits and is lower-cased on input. The `type` is `admin` or `user`, never `superAdmin`, and `description` is optional on create:
+1. Create the role. The name is 3 to 30 letters and digits and is lower-cased on input, and a name that exists answers `RoleExistException` (409, `50501`). The `type` is `admin` or `user`, never `superAdmin`, and `description` is optional on create:
 
     ```bash
     curl -s -X POST http://localhost:3000/api/v1/admin/role/create \
@@ -72,7 +72,23 @@ This guide shows how to add a role with its own permissions, for a developer or 
 
     No route changes the role of an existing user.
 
-4. Protect the routes the role should reach with the role type and the policy ([Route Protection Guide][ref-doc-guide-route-protection]). The new role takes effect on the next request, with no restart: `UserGuard` loads the user, its role, and its policies on every request.
+4. Protect the routes the role can reach with the role type and the policy ([Route Protection Guide][ref-doc-guide-route-protection]). The new role takes effect on the next request, with no restart: `UserGuard` loads the user, its role, and its policies on every request. The role-management routes stack the role type and the policy like this (`src/modules/role/controllers/role.admin.controller.ts`):
+
+    ```typescript
+        @Doc({ summary: 'create a role' })
+        @Response('role.create', { schema: RoleSchema })
+        @TermPolicyAcceptanceProtected()
+        @PolicyProtected({
+            subject: EnumPolicySubject.role,
+            action: [EnumPolicyAction.read, EnumPolicyAction.create],
+        })
+        @RoleProtected(EnumRoleType.admin)
+        @UserProtected()
+        @RequestThrottleProtected({ user: true })
+        @AuthJwtAccessProtected()
+        @ApiKeyProtected()
+        @Post('/create')
+    ```
 
 ## Check the result
 

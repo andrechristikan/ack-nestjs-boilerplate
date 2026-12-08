@@ -67,17 +67,54 @@ The generated signals are `impossibleTravel`, `deviceProliferation`, `sharedFing
 - A generated route answers `computedAt`. Before the first run a summary answers `count` 0 with `metadata`, `windowStart`, `windowEnd`, and `computedAt` as `null`, and a list's metadata omits the key.
 - An on-request signal whose window is fixed in config also takes no window from the client. The login spike by IP answers that window as `windowStart` and `windowEnd` and `computedAt` as `null`. The failed-login spike has no window and answers all three as `null`.
 
+`AnalyticQueue.schedulers` in `src/modules/analytic/queues/analytic.queue.ts` declares the refresh scheduler of every signal, each with the signal as its job payload:
+
+```typescript
+    protected override schedulers(): IQueueScheduler[] {
+        return Object.values(EnumAnalyticSnapshotSignal).map(signal => {
+            const data: IAnalyticRefreshSnapshotPayload = { signal };
+
+            return {
+                id: `${EnumAnalyticProcess.refreshSnapshot}:${signal}`,
+                repeat: { every: this.refreshIntervalInMs, immediately: true },
+                template: {
+                    name: EnumAnalyticProcess.refreshSnapshot,
+                    data,
+                    opts: { priority: EnumQueuePriority.low },
+                },
+            };
+        });
+    }
+```
+
 ## Caching and thresholds
 
 `AnalyticCache` builds the keys from the `analytic.cache.*` patterns, and a service calls `CacheService.readThrough` with the key, a zod schema, and a TTL ([readThrough and TTLs][ref-doc-concept-cache-readthrough]).
 
 - Three TTLs apply, one for the dashboard metrics and the workspace results, one for the failed-login anomaly summary, and one for the fraud summaries and the login-spike-by-IP summary. Their keys are in the [Configuration Reference][ref-doc-reference-configuration-analytic].
+- A dashboard key carries the metric and the date bounds, an anomaly or fraud key carries its signal (`EnumAnalyticAnomalySignal`, `EnumAnalyticFraudSignal`) and its window, and an absent date bound is the token `_` (`AnalyticCacheEmptyToken`).
 - A workspace result is keyed by the workspace id, so one workspace never reads another's number.
 - An entry ends by its TTL alone: no write invalidates an analytic cache.
 - A required date range is `startDate` and `endDate`. `AnalyticDateService` answers `AnalyticInvalidDateRangeException` (400) for a span at or below zero or above `analytic.maxWindowInMs` (90 days). An optional range takes both bounds or neither, and one bound answers the same exception.
 - The detection thresholds are config values, not environment values: windows, minimum counts, risk weights, and band cutoffs. A band is an `EnumAnalyticFraudBand` (`monitor`, `review`, `elevate`, `critical`).
 - The failed-login spike is the near-lockout count: the users whose `passwordAttempt` reaches the near-lockout threshold or whose `passwordLockedUntil` lies ahead, read from `User` and not from the activity log.
-- A risk score adds the weight of each signal that flags the user: session after admin, impossible travel, new device after password change, credential-stuffing IP, shared fingerprint, near lockout, mass-registration IP, and forgot-password abuse. The refresh job gathers each user's flags in `AnalyticFraudRepository.findRiskScoreCandidates` over the `analytic.fraud.riskScoreLookbackInMs` window. The near-lockout signal derives its threshold from the `passwordMaxAttempts` sub-key of the `loginWithCredential` flag minus `analytic.fraud.nearLockoutOffset`, read by the service when it computes.
+- A risk score adds the weight of each signal that flags the user: session after admin, impossible travel, new device after password change, credential-stuffing IP, shared fingerprint, near lockout, mass-registration IP, and forgot-password abuse. The refresh job gathers each user's flags in `AnalyticFraudRepository.findRiskScoreCandidates` over the `analytic.fraud.riskScoreLookbackInMs` window. The near-lockout signal derives its threshold from the `passwordMaxAttempts` sub-key of the `loginWithCredential` flag minus `analytic.fraud.nearLockoutOffset`, with a floor of 1, read by the service when it computes.
+
+`AnalyticWorkspaceService.getMemberRoles` in `src/modules/analytic/services/analytic.workspace.service.ts` reads through the cache with the workspace key, a zod schema, the dashboard TTL, and the loader that runs on a miss:
+
+```typescript
+    async getMemberRoles(workspaceId: string): Promise<IAnalyticRoleCount[]> {
+        const key =
+            this.analyticCache.buildWorkspaceMemberRolesKey(workspaceId);
+
+        return this.cacheService.readThrough(
+            key,
+            AnalyticRoleCountsCacheSchema,
+            this.analyticCache.dashboardTtlInMs,
+            () => this.loadMemberRoles(workspaceId)
+        );
+    }
+```
 
 ## Metrics fed by the activity log
 
@@ -91,6 +128,25 @@ Several metrics count or list `ActivityLog` rows by action ([Activity Log][ref-d
 - Password reset enumeration groups `userPasswordResetRequested` by IP.
 - Workspace activity volume counts every activity row that carries a workspace id except the fourteen target actions `ActivityLogWorkspaceVolumeContract` lists (`$nin`). The admin activity-volume list and the workspace summary apply the same exclusion.
 - The failed-login rows are written although the request answers an error, because their transaction commits before the exception ([Failed logins][ref-doc-concept-activity-log-failed]).
+
+`AnalyticWorkspaceRepository.groupActivityVolume` in `src/modules/analytic/repositories/analytic.workspace.repository.ts` shows the exclusion as the `$nin` of its first stage, with the actions of `ActivityLogWorkspaceVolumeContract` passed in as `excludedActions`:
+
+```typescript
+const result = await this.databaseService.client.activityLog.aggregateRaw({
+    pipeline: [
+        {
+            $match: {
+                workspaceId: { $ne: null },
+                action: { $nin: excludedActions },
+                createdAt: { $gte: start, $lt: end },
+            },
+        },
+        { $group: { _id: '$workspaceId', count: { $sum: 1 } } },
+        ...liveStages,
+        this.analyticPipelineUtil.pageStage(params, '_id'),
+    ],
+});
+```
 
 <!-- REFERENCES -->
 

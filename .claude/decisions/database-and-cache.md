@@ -53,16 +53,11 @@ Rule: `filter.md`.
 - Mapping a dependency error in the filter: the filter translates HTTP-level failures, and the kit owning the client knows its errors.
 - Mapping only wrapped errors: a raw error and a wrapped one of the same failure would answer two ways.
 
-### A database outage converts to `DatabaseUnavailableException` in one client query extension
-
-Rule: `database.md`.
-
-- A catch in every repository read: a new read forgetting it answers 500, and reads and writes would answer two ways.
-
-### The database outage signal is P2010 with a server-selection timeout
+### Database outage mapping
 
 Rule: `database.md`; `transaction.md`, Access.
 
+- A catch in every repository read: a new read forgetting it answers 500, and reads and writes would answer two ways.
 - Every database error no contract names answering 503: a bug answers "try again later", and clients retry a request that cannot pass.
 - The P1001, P1002, P1008, P1017, and P2024 codes: a probe on Prisma 6.19.x raised none of them for an outage.
 
@@ -236,12 +231,15 @@ Rule: `cache.md`.
 - Keyv over `@keyv/redis`: a second client library beside BullMQ's ioredis, with its own errors, a value envelope, and an `overrides:` pin.
 - `cache-manager`: its `get` swallows every store error and returns `undefined`, so a read-through built on it never sees a connection error.
 
-### The user guard reads the user with its role in one include
+### Guards read the database on every request
 
 Rule: `guards.md`, Guards; `role.md`.
 
 - Caching the role: every role and policy write carries an invalidation effect, and the guard runs a cache read beside the user read.
 - Caching the user: every user write (status, role, password, profile, MFA) would need an invalidation, and a missed one delays a block.
+- A cache in front of the workspace and project membership guards: a removed member would pass until the invalidation job ran, and the invalidation would span every membership flow.
+- A `none` relation filter on the acceptances: its `$lookup` may scan every acceptance of a policy.
+- A cache of the published policies: a key, an effect, and an invalidation job for one small indexed read.
 
 ### `CacheService.readThrough` is the one cache loader
 
@@ -263,19 +261,6 @@ Rule: `config.md`; the API key: `guards.md`, Decorator order.
 Rule: `seeding.md`, Idempotency and reset.
 
 - Per-key invalidation in each seed: a cache a seed forgets stays stale, and the analytic keys cannot be named.
-
-### The membership guards read the database on every request
-
-Rule: `guards.md`, Guards.
-
-- A cache in front of the workspace and project membership guards: a removed member would pass until the invalidation job ran, and the invalidation would span every membership flow.
-
-### The term-policy guard reads the published policies with the caller's acceptances in one call
-
-Rule: `guards.md`, Guards.
-
-- A `none` relation filter on the acceptances: its `$lookup` may scan every acceptance of a policy.
-- A cache of the published policies: a key, an effect, and an invalidation job for one small indexed read.
 
 ## Outages and exceptions
 

@@ -93,10 +93,13 @@ Each pipe is exported from `src/common/file/pipes/`.
 | Rows in a user export | 5000 | `user.maxDataExport` | config key | `UserImportService` |
 | Size of a profile photo | 2 MB | `user.photo.maxSizeInBytes` | config key | `UserProfileService` |
 | Size of a term-policy content file | 10 MB | `termPolicy.content.maxSizeInBytes` | config key | `TermPolicyUtil.isContentSizeAllowed` |
+| Lifetime of the user export download link | 24 hours | `user.export.presignExpiresInSeconds` | config key | `UserProcessExportByAdminUseCase` |
 | Presign lifetime | 30 minutes | `aws.s3.presignExpiresInSeconds` | config key | `AwsS3Service` presign methods |
 | Export object lifetime under `temporary/` | 1 day | `aws.s3.temporaryExpiresInDays` | config key | the bucket lifecycle rule |
 
 ## FileService
+
+`FileModule.forRoot()` is `@Global()` and exports `FileService` and `FileUtil`, so a feature injects them with no import.
 
 | Method | Takes | Returns |
 | --- | --- | --- |
@@ -106,7 +109,7 @@ Each pipe is exported from `src/common/file/pipes/`.
 | `extractExtensionFromFilename(filename)` | a file name | the lower-case text after the last dot |
 | `extractMimeFromFilename(filename)` | a file name | the lower-case MIME type, or `null` with no dot |
 | `extractFilenameFromPath(filePath)` | a path | the last segment |
-| `sanitizeFilename(filename)` | a file name | the name without non-printable characters, double quotes, slashes, and backslashes |
+| `sanitizeFilename(filename)` | a file name | the trimmed name without non-printable characters (`FileNonPrintableRegex`), double quotes, slashes, and backslashes (`FileUnsafeFilenameCharRegex`) |
 | `sniffExtensionFromBuffer(buffer)` | the bytes | the extension `file-type` detects, or `null` |
 | `isContentOfExtension(buffer, extension)` | the bytes and a declared extension | `true` when the sniffed type is in the extension's signature list in `FileExtensionContract`, or when nothing is sniffed and the list is empty; otherwise `false` |
 
@@ -125,7 +128,7 @@ Each pipe is exported from `src/common/file/pipes/`.
 - `expiredInSeconds` defaults to `aws.s3.presignExpiresInSeconds`.
 - The signed content type is the MIME type of the key's extension, or `application/octet-stream` when the extension has none.
 - `presignPutItem` signs `content-type`, `content-length`, and `host`, so the client PUTs with `content-type` set to the returned `mime` and no other signed header. It throws `AwsS3ObjectExistException` when the object exists, unless `forceUpdate` is `true`.
-- Encryption at rest is the bucket default (SSE-S3). `AwsS3Service.putItem` stores the object with `ContentType` set to the mime of the key.
+- Encryption at rest is the bucket default (SSE-S3). `AwsS3Service.putItem` stores the object with `ContentType` set to the mime of the key, `ServerSideEncryption` `AES256`, and `ChecksumAlgorithm` `SHA256`, and throws `AwsS3FileRequiredException` for a call with no file buffer.
 - The `S3Client` takes `requestChecksumCalculation: 'WHEN_REQUIRED'`, so a presigned PUT carries no checksum.
 - `presignPutItemPart` signs one part of a multipart upload that `createMultiPart` started, and signs `host` only.
 - The multipart methods (`createMultiPart`, `putItemMultiPart`, `presignPutItemPart`, `completeMultipart`, `abortMultipart`) declare no checksum algorithm, so S3 attaches its default checksum: algorithm `CRC64NVME`, reported as the `ChecksumCRC64NVME` field with `ChecksumType` `FULL_OBJECT`. No feature calls them.
@@ -146,6 +149,18 @@ The request schemas are in `src/common/aws/dtos/request/`:
 
 Other `AwsS3Service` methods a flow uses: `putItem({ key, size, file }, { access, forceUpdate? })`, `checkItem(key, { access })`, which returns the `IAwsS3` of the object (`size` is its `ContentLength`) or `null` when the object is missing, `getItem(key, { access })`, which returns an `IAwsS3Item` or `null`, `getItemBytes(key, bytes, { access })`, which returns the first bytes as a `Buffer` or `null`, `checkBucket({ access })`, which returns `false` for a missing bucket, `deleteItem(key, { access })`, `copyItem(source, destination, { accessFrom, accessTo })`, which returns the `IAwsS3` of the copy, and the multipart methods `createMultiPart`, `putItemMultiPart`, `completeMultipart`, and `abortMultipart`.
 
+More `AwsS3Service` methods:
+
+| Method | Takes | Returns |
+| --- | --- | --- |
+| `getItems(path, { access, continuationToken? })` | a path prefix | the `IAwsS3[]` under it |
+| `deleteItems(keys, { access })` | the keys | nothing |
+| `deleteDir(path, { access, continuationToken? })` | a path prefix | nothing. It lists and deletes `aws.s3.listMaxKeys` keys per round and throws `AwsS3IterationLimitExceededException` after `aws.s3.deleteDirMaxIterations` rounds |
+| `copyItems(sources, destination, { access })` | the `IAwsS3[]` to copy and a destination path | the `IAwsS3[]` of the copies, each read from its source's own `access` |
+| `checkConnection()` | nothing | `true` when listing the buckets succeeds, otherwise `false` |
+
+`settingBlockPublicAccessConfiguration`, `settingDisableAclConfiguration`, `settingBucketPolicy`, `settingCorsConfiguration`, and `settingBucketExpiredObjectLifecycle` each take `{ access }` and apply one bucket setting. The `awsS3Config` seed calls them.
+
 ## Errors
 
 The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. The number and the message of each are in [Status Codes][ref-doc-reference-status-codes-file] for the `file` exceptions and [Status Codes][ref-doc-reference-status-codes-aws] for the `Aws*` ones.
@@ -165,6 +180,9 @@ The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. Th
 | `FileExceedMaxSizeExportException` | 422 | `ResponseFileInterceptor` for a response over `file.maxSizeExportInBytes` |
 | `AwsS3ObjectExistException` | 409 | `presignPutItem`, `putItem`, or `createMultiPart` without `forceUpdate` |
 | `AwsS3KeyInvalidException` | 500 | an `AwsS3Service` method given a key with a leading `/`, or `putItem` given a key holding `..` or `//` |
+| `AwsS3FileRequiredException` | 500 | `putItem` given no file buffer |
+| `AwsS3MaxPartNumberExceededException` | 500 | `createMultiPart` given a `maxPartNumber` above 10000 |
+| `AwsS3IterationLimitExceededException` | 500 | `deleteDir` past `aws.s3.deleteDirMaxIterations` rounds |
 | `AwsUnavailableException` | 503 | an S3 or SES server or network fault |
 | `AppUnknownException` | 500 | an S3 or SES client fault (`$fault: 'client'`) that is not a method's not-found answer |
 

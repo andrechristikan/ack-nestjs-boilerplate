@@ -111,6 +111,23 @@ Each admin session-revoke route refuses a target the admin does not outrank (`Ro
 5. A hit with a different digest is invalidated and read through once more, and the answer is the second read. This covers the window after a refresh: the old access token passes while the entry holds the old digest, until the new token's first request reloads the entry or the entry TTL ends.
 6. A session that is not live answers `SessionRevokedException` (401, `50401`).
 
+`AuthJwtAccessStrategy.validate` in `src/modules/auth/guards/jwt/strategies/auth.jwt.access.strategy.ts` runs steps 1, 2, and 6 around the cache read:
+
+```typescript
+    async validate(
+        data: IAuthJwtAccessTokenPayload
+    ): Promise<IAuthJwtAccessTokenPayload> {
+        const payload = this.authService.validateJwtAccessStrategy(data);
+        const isActive = await this.sessionService.isLoginActive(
+            payload.sub,
+            payload.sessionId,
+            payload.jti
+        );
+
+        return this.authService.validateJwtAccessSession(payload, isActive);
+    }
+```
+
 - A Redis error during the read answers `RedisUnavailableException` (503, `52400`): the cache Redis is a required dependency ([Dependencies][ref-doc-dependencies-required]).
 - The check reads the session only. `@UserProtected()` re-reads the user on every request and rejects a blocked, inactive, or deleted account even while a session is live ([Decorators and Guards Reference][ref-doc-reference-decorators-user]).
 - A request carrying a refresh token reads no login entry at its guard. The refresh rotation is its only session check.

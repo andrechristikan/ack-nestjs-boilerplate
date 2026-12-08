@@ -78,6 +78,16 @@ The exception filters add the failures. `AppGeneralFilter` and `AppHttpFilter` l
 1. Pino's `redact` option takes each key under each container path (`req`, `res`, `request`, and `response`, each with `headers`, `query`, `params`, or `body` where it applies) and writes `[REDACTED]` in place. No serializer emits a body, query, or params, so those paths have nothing to match.
 2. `LoggerUtil.redactValue` redacts the same keys, case-insensitively, in the extra data of a record and in the request and response headers. It goes five levels deep (`logger.redactMaxDepth`), counting from the value handed to it. An object at the fifth level is replaced whole with `[REDACTED]`, an array is cut after ten items with a marker holding its length, and a `Buffer` becomes `{ buffer: '[BUFFER]' }`.
 
+This excerpt from `src/common/logger/services/logger.option.service.ts` builds the path list that Pino's `redact` option takes, writing a key with a dash as `container["key"]`:
+
+```typescript
+this.sensitivePaths = LoggerSensitivePaths.map(path =>
+    LoggerSensitiveFields.map(field =>
+        field.includes('-') ? `${path}["${field}"]` : `${path}.${field}`
+    )
+).flat();
+```
+
 `LoggerUtil.sanitizeMessage` is a separate step that uses no key list. It cleans a message string: it removes ANSI sequences, the decoration characters `~` and `→`, line numbers at the start of a line, and runs of whitespace. It runs on the record's message, on the error message, and on each string value inside `redactValue`.
 
 An error is serialized once, by the `err` serializer (`LoggerUtil.serializeError`), to `type`, `message`, `httpStatus`, `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), and `stack`, plus its `cause` chain. Each level leaves out a field the error does not carry, and no `code` key is written. The chain stops at five levels, with the same config key and its own counter, and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`.
@@ -86,7 +96,7 @@ The same constants feed the Sentry scrub, so a key added once is redacted in bot
 
 ## Boot and seed failures
 
-Both entry points end in the same handler:
+Both entry points end in the same handler. `src/main.ts` holds it:
 
 ```typescript
 import '@instrument';
@@ -96,7 +106,7 @@ const { bootstrapApplication, bootstrapFailed } = await import('@bootstrap');
 bootstrapApplication().catch(bootstrapFailed);
 ```
 
-This is `src/main.ts`. `src/migration.ts` is the same file with `bootstrapMigration`.
+`src/migration.ts` is the same file with `bootstrapMigration`.
 
 - `bootstrapFailed` (`src/bootstrap.ts`) logs one `fatal` line under the `Bootstrap` context, flushes the logger, calls `Sentry.captureException` and `Sentry.flush` directly, and exits with code 1. It uses Sentry directly because it runs outside the Nest container. With `LOGGER_ENABLED` off and Pino in place, the `fatal` line is dropped, and the Sentry report and the exit code 1 still run.
 - An invalid environment value or an unreachable MongoDB, cache Redis, or queue Redis fails inside `bootstrapApplication` and takes this path. All three Redis clients connect before the application boots.
