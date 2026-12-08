@@ -6,7 +6,7 @@ import {
     RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -82,7 +82,7 @@ export class DeviceAdminController {
     @ApiKeyProtected()
     @Get('/list')
     async list(
-        @Param('userId', { schema: DatabaseMongoIdSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
         @Query({ schema: DeviceAdminListRequestSchema })
         query: DeviceAdminListRequestDto
@@ -114,9 +114,9 @@ export class DeviceAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('userId', { schema: DatabaseMongoIdSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
-        @Param('deviceOwnershipId', { schema: DatabaseMongoIdSchema })
+        @Param('deviceOwnershipId', { schema: DatabaseUuidSchema })
         deviceOwnershipId: string
     ): Promise<IResponseReturn<void>> {
         return this.deviceRemoveByAdminUseCase.execute(

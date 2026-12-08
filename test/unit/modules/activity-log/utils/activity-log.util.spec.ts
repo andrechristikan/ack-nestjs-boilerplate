@@ -1,3 +1,7 @@
+import type {
+    IRequestUserAgent,
+    IRequestGeoLocation,
+} from '@common/request/interfaces/request.interface';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -10,8 +14,8 @@ import {
 } from '@test/unit/helpers/test.unit.kit.helper';
 import { MessageService } from '@common/message/services/message.service';
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import type { GeoLocation, UserAgent } from '@generated/prisma-client/client';
+import { EnumActivityLogAction, Prisma } from '@generated/prisma-client/client';
+
 import { buildActivityLog } from '@test/unit/helpers/test.unit.activity-log.helper';
 import { ActivityLogUtil } from '@modules/activity-log/utils/activity-log.util';
 
@@ -71,7 +75,7 @@ describe('ActivityLogUtil', () => {
 
     describe('buildCreateManyUserData', () => {
         it('builds the create-many-user row from the actor, request log, and metadata', () => {
-            const userAgent: UserAgent = {
+            const userAgent: IRequestUserAgent = {
                 ua: 'test-agent',
                 browser: null,
                 cpu: { architecture: null },
@@ -79,7 +83,7 @@ describe('ActivityLogUtil', () => {
                 engine: { name: null, version: null },
                 os: { name: null, version: null },
             };
-            const geoLocation: GeoLocation = {
+            const geoLocation: IRequestGeoLocation = {
                 latitude: 1,
                 longitude: 2,
                 country: 'US',
@@ -116,7 +120,7 @@ describe('ActivityLogUtil', () => {
         });
 
         it('builds a row for a null workspace with no metadata', () => {
-            const userAgent: UserAgent = {
+            const userAgent: IRequestUserAgent = {
                 ua: null,
                 browser: null,
                 cpu: { architecture: null },
@@ -146,14 +150,14 @@ describe('ActivityLogUtil', () => {
                 description: 'User logged out',
                 ipAddress: null,
                 userAgent,
-                geoLocation: null,
+                geoLocation: Prisma.DbNull,
                 createdBy: 'user-1',
             });
         });
     });
 
     describe('toMaskedList', () => {
-        const geoLocation: GeoLocation = {
+        const geoLocation: IRequestGeoLocation = {
             latitude: 1,
             longitude: 2,
             country: 'ID',

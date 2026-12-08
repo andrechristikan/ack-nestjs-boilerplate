@@ -2,7 +2,7 @@ import { ActivityLogAdminWorkspaceListRequestSchema } from '@modules/activity-lo
 import { EnumActivityLogOrderBy } from '@modules/activity-log/enums/activity-log.enum';
 
 describe('ActivityLogAdminWorkspaceListRequestSchema', () => {
-    const userId = '507f1f77bcf86cd799439011';
+    const userId = '01920000-0000-7000-8000-6cd799439011';
 
     it('parses the pagination fields and a user filter', () => {
         const result = ActivityLogAdminWorkspaceListRequestSchema.parse({
@@ -26,13 +26,12 @@ describe('ActivityLogAdminWorkspaceListRequestSchema', () => {
         expect(result).toEqual({});
     });
 
-    it('rejects a userId that is not a mongo id', () => {
+    it('rejects a userId that is not a UUID', () => {
         const result = ActivityLogAdminWorkspaceListRequestSchema.safeParse({
             userId: 'not-an-id',
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({ path: ['userId'], code: 'too_small' }),
             expect.objectContaining({
                 path: ['userId'],
                 code: 'invalid_format',

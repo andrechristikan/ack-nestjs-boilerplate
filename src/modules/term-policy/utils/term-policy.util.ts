@@ -89,10 +89,18 @@ export class TermPolicyUtil {
     }
 
     toContents(
-        contents: TermPolicyContent[]
+        stored: TermPolicyContent[]
     ): ITermPolicyContent[] | TermPolicyContentInvalidException {
         const mapped: ITermPolicyContent[] = [];
-        for (const content of contents) {
+        for (const {
+            id: _id,
+            termPolicyId: _termPolicyId,
+            createdAt: _createdAt,
+            createdBy: _createdBy,
+            updatedAt: _updatedAt,
+            updatedBy: _updatedBy,
+            ...content
+        } of stored) {
             const language =
                 Object.values(EnumMessageLanguage).find(
                     value => value === content.language

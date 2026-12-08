@@ -1,7 +1,7 @@
 import { WorkspaceTransferOwnershipRequestSchema } from '@modules/workspace/dtos/request/workspace.transfer-ownership.request.dto';
 
 describe('WorkspaceTransferOwnershipRequestSchema', () => {
-    const payload = { targetUserId: '507f1f77bcf86cd799439011' };
+    const payload = { targetUserId: '01920000-0000-7000-8000-6cd799439011' };
 
     it('parses a payload into exactly the declared fields', () => {
         const result = WorkspaceTransferOwnershipRequestSchema.parse(payload);
@@ -9,16 +9,12 @@ describe('WorkspaceTransferOwnershipRequestSchema', () => {
         expect(result).toEqual(payload);
     });
 
-    it('rejects a targetUserId that is not a MongoID', () => {
+    it('rejects a targetUserId that is not a UUID', () => {
         const result = WorkspaceTransferOwnershipRequestSchema.safeParse({
             targetUserId: 'not-an-id',
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({
-                path: ['targetUserId'],
-                code: 'too_small',
-            }),
             expect.objectContaining({
                 path: ['targetUserId'],
                 code: 'invalid_format',

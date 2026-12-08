@@ -4,9 +4,9 @@ describe('UserCreateRequestSchema', () => {
     const payload = {
         username: 'developer123',
         email: 'john.doe@example.com',
-        roleId: '507f1f77bcf86cd799439011',
+        roleId: '019b0000-0000-7000-8000-000000000011',
         name: 'john doe',
-        countryId: '507f1f77bcf86cd799439012',
+        countryId: '019b0000-0000-7000-8000-000000000012',
     };
 
     it('parses a payload into exactly the declared fields', () => {
@@ -38,14 +38,13 @@ describe('UserCreateRequestSchema', () => {
         ]);
     });
 
-    it('rejects a roleId that is not a Mongo id', () => {
+    it('rejects a roleId that is not a UUID', () => {
         const result = UserCreateRequestSchema.safeParse({
             ...payload,
             roleId: 'not-an-id',
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({ path: ['roleId'], code: 'too_small' }),
             expect.objectContaining({
                 path: ['roleId'],
                 code: 'invalid_format',

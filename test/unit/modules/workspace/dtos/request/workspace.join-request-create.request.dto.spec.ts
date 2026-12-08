@@ -2,7 +2,7 @@ import { WorkspaceJoinRequestCreateRequestSchema } from '@modules/workspace/dtos
 
 describe('WorkspaceJoinRequestCreateRequestSchema', () => {
     const payload = {
-        workspaceId: '507f1f77bcf86cd799439011',
+        workspaceId: '019b0000-0000-7000-8000-000000000011',
         message: 'please let me in',
     };
 
@@ -20,17 +20,13 @@ describe('WorkspaceJoinRequestCreateRequestSchema', () => {
         expect(result).toEqual({ workspaceId: payload.workspaceId });
     });
 
-    it('rejects a workspaceId that is not a MongoID', () => {
+    it('rejects a workspaceId that is not a UUID', () => {
         const result = WorkspaceJoinRequestCreateRequestSchema.safeParse({
             ...payload,
             workspaceId: 'not-an-id',
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({
-                path: ['workspaceId'],
-                code: 'too_small',
-            }),
             expect.objectContaining({
                 path: ['workspaceId'],
                 code: 'invalid_format',

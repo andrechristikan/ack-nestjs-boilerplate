@@ -1,13 +1,12 @@
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import type { Mfa } from '@generated/prisma-client/client';
-import type { IMfaCreate } from '@modules/mfa/interfaces/mfa.interface';
+import type { IMfa, IMfaCreate } from '@modules/mfa/interfaces/mfa.interface';
 
 export interface IMfaRepository {
-    findOneByUserId(userId: string): Promise<Mfa | null>;
+    findOneByUserId(userId: string): Promise<IMfa | null>;
     findOneByUserIdInTx(
         tx: IDatabaseTransactionClient,
         userId: string
-    ): Promise<Mfa | null>;
+    ): Promise<IMfa | null>;
     createManyInTx(
         tx: IDatabaseTransactionClient,
         entries: IMfaCreate[]
@@ -45,8 +44,8 @@ export interface IMfaRepository {
     consumeBackupCodeInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        currentBackupCodes: string[],
-        remainingBackupCodes: string[],
+        backupCodeHash: string,
+        usedAt: Date,
         updatedBy: string
     ): Promise<boolean>;
     resetByAdminInTx(

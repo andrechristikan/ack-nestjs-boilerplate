@@ -3,6 +3,7 @@ import { TermPolicyDatabaseErrorContract } from '@modules/term-policy/contracts/
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
     IPaginationIn,
     IPaginationQueryCursorParams,
@@ -15,8 +16,10 @@ import {
     TermPolicyAcceptanceInclude,
     TermPolicyRefSelect,
     TermPolicyUserAcceptanceRefSelect,
+    TermPolicyWithContentsInclude,
 } from '@modules/term-policy/constants/term-policy.constant';
 import type {
+    ITermPolicy,
     ITermPolicyAcceptanceRow,
     ITermPolicyContent,
     ITermPolicyRef,
@@ -42,6 +45,7 @@ export class TermPolicyRepository
     constructor(
         private readonly databaseService: DatabaseService,
         private readonly paginationService: PaginationService,
+        private readonly helperDateService: HelperDateService,
         protected override readonly databaseUtil: DatabaseUtil
     ) {
         super();
@@ -81,7 +85,7 @@ export class TermPolicyRepository
         { where, ...others }: IPaginationQueryOffsetParams,
         type: Record<string, IPaginationIn> | null,
         status: Record<string, IPaginationIn> | null
-    ): Promise<IResponsePaginationReturn<TermPolicy>> {
+    ): Promise<IResponsePaginationReturn<ITermPolicy>> {
         return this.paginationService.offset(
             this.databaseService.client.termPolicy,
             {
@@ -91,6 +95,7 @@ export class TermPolicyRepository
                     ...type,
                     ...status,
                 },
+                include: TermPolicyWithContentsInclude,
             }
         );
     }
@@ -98,7 +103,7 @@ export class TermPolicyRepository
     async findPublished(
         { where, ...others }: IPaginationQueryCursorParams,
         type: Record<string, IPaginationIn> | null
-    ): Promise<IResponsePaginationReturn<TermPolicy>> {
+    ): Promise<IResponsePaginationReturn<ITermPolicy>> {
         return this.paginationService.cursor(
             this.databaseService.client.termPolicy,
             {
@@ -108,6 +113,7 @@ export class TermPolicyRepository
                     ...type,
                     status: EnumTermPolicyStatus.published,
                 },
+                include: TermPolicyWithContentsInclude,
             }
         );
     }
@@ -129,11 +135,12 @@ export class TermPolicyRepository
         );
     }
 
-    async findOneById(termPolicyId: string): Promise<TermPolicy | null> {
+    async findOneById(termPolicyId: string): Promise<ITermPolicy | null> {
         return this.databaseService.client.termPolicy.findUnique({
             where: {
                 id: termPolicyId,
             },
+            include: TermPolicyWithContentsInclude,
         });
     }
 
@@ -232,32 +239,38 @@ export class TermPolicyRepository
         termPolicyId: string,
         type: EnumTermPolicyType,
         version: number,
-        contents: ITermPolicyContent[]
-    ): Promise<TermPolicy> {
-        const plainContents: Prisma.TermPolicyContentCreateInput[] =
-            this.databaseUtil.toPlainArray(contents);
-
+        contents: ITermPolicyContent[],
+        createdBy: string
+    ): Promise<ITermPolicy> {
         return tx.termPolicy.create({
             data: {
                 id: termPolicyId,
                 type,
                 version,
                 status: EnumTermPolicyStatus.draft,
-                contents: plainContents,
+                contents: {
+                    create: contents.map(content => ({
+                        ...content,
+                        createdBy,
+                        updatedBy: createdBy,
+                    })),
+                },
             },
+            include: TermPolicyWithContentsInclude,
         });
     }
 
     async deleteDraftInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string
-    ): Promise<TermPolicy> {
+    ): Promise<ITermPolicy> {
         try {
             return await tx.termPolicy.delete({
                 where: {
                     id: termPolicyId,
                     status: EnumTermPolicyStatus.draft,
                 },
+                include: TermPolicyWithContentsInclude,
             });
         } catch (error: unknown) {
             throw this.toException(error);
@@ -267,19 +280,11 @@ export class TermPolicyRepository
     async updateContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        contents: ITermPolicyContent[],
         content: ITermPolicyContent,
-        expectedUpdatedAt: Date
+        expectedUpdatedAt: Date,
+        updatedBy: string
     ): Promise<TermPolicy> {
-        const contentIndex = contents.findIndex(
-            c => c.language === content.language
-        );
-        if (contentIndex !== -1) {
-            contents[contentIndex] = content;
-        }
-
-        const plainContents: Prisma.TermPolicyContentCreateInput[] =
-            this.databaseUtil.toPlainArray(contents);
+        const updatedAt = this.helperDateService.now();
 
         try {
             return await tx.termPolicy.update({
@@ -289,7 +294,19 @@ export class TermPolicyRepository
                     updatedAt: expectedUpdatedAt,
                 },
                 data: {
-                    contents: plainContents,
+                    updatedAt,
+                    updatedBy,
+                    contents: {
+                        update: {
+                            where: {
+                                termPolicyId_language: {
+                                    termPolicyId,
+                                    language: content.language,
+                                },
+                            },
+                            data: { ...content, updatedBy },
+                        },
+                    },
                 },
             });
         } catch (error: unknown) {
@@ -300,12 +317,10 @@ export class TermPolicyRepository
     async addContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        newContent: ITermPolicyContent
+        content: ITermPolicyContent,
+        createdBy: string
     ): Promise<TermPolicy> {
-        const plainContent = this.databaseUtil.toPlainObject<
-            ITermPolicyContent,
-            Prisma.TermPolicyContentCreateInput
-        >(newContent);
+        const updatedAt = this.helperDateService.now();
 
         try {
             return await tx.termPolicy.update({
@@ -314,8 +329,14 @@ export class TermPolicyRepository
                     status: EnumTermPolicyStatus.draft,
                 },
                 data: {
+                    updatedAt,
+                    updatedBy: createdBy,
                     contents: {
-                        push: plainContent,
+                        create: {
+                            ...content,
+                            createdBy,
+                            updatedBy: createdBy,
+                        },
                     },
                 },
             });
@@ -327,17 +348,11 @@ export class TermPolicyRepository
     async removeContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        contents: ITermPolicyContent[],
         language: EnumMessageLanguage,
-        expectedUpdatedAt: Date
+        expectedUpdatedAt: Date,
+        updatedBy: string
     ): Promise<TermPolicy> {
-        const contentIndex = contents.findIndex(c => c.language === language);
-        if (contentIndex !== -1) {
-            contents.splice(contentIndex, 1);
-        }
-
-        const plainContents: Prisma.TermPolicyContentCreateInput[] =
-            this.databaseUtil.toPlainArray(contents);
+        const updatedAt = this.helperDateService.now();
 
         try {
             return await tx.termPolicy.update({
@@ -347,7 +362,13 @@ export class TermPolicyRepository
                     updatedAt: expectedUpdatedAt,
                 },
                 data: {
-                    contents: plainContents,
+                    updatedAt,
+                    updatedBy,
+                    contents: {
+                        delete: {
+                            termPolicyId_language: { termPolicyId, language },
+                        },
+                    },
                 },
             });
         } catch (error: unknown) {
@@ -359,8 +380,9 @@ export class TermPolicyRepository
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
         contents: ITermPolicyContent[],
-        publishedAt: Date
-    ): Promise<TermPolicy> {
+        publishedAt: Date,
+        updatedBy: string
+    ): Promise<ITermPolicy> {
         try {
             return await tx.termPolicy.update({
                 where: {
@@ -370,8 +392,19 @@ export class TermPolicyRepository
                 data: {
                     status: EnumTermPolicyStatus.published,
                     publishedAt,
-                    contents,
+                    contents: {
+                        update: contents.map(content => ({
+                            where: {
+                                termPolicyId_language: {
+                                    termPolicyId,
+                                    language: content.language,
+                                },
+                            },
+                            data: { ...content, updatedBy },
+                        })),
+                    },
                 },
+                include: TermPolicyWithContentsInclude,
             });
         } catch (error: unknown) {
             throw this.toException(error);

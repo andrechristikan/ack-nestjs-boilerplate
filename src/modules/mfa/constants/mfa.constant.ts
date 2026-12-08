@@ -23,3 +23,8 @@ export const MfaRefSelect = {
     userId: true,
     attempt: true,
 } satisfies Prisma.MfaSelect;
+
+/** @public */
+export const MfaWithBackupCodesInclude = {
+    backupCodes: { where: { usedAt: null } },
+} satisfies Prisma.MfaInclude;

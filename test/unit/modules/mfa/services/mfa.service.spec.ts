@@ -22,18 +22,20 @@ import {
     EnumMfaChallengePurpose,
     EnumMfaPasskeyDeviceType,
 } from '@generated/prisma-client/client';
-import type { Mfa, MfaPasskey, MfaTotp } from '@generated/prisma-client/client';
+import type { MfaPasskey, MfaTotp } from '@generated/prisma-client/client';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
+    buildMfaBackupCodes,
     stubBackupCodes,
     stubMfaMetadataNumbers,
 } from '@test/unit/helpers/test.unit.mfa.helper';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import type {
+    IMfa,
     IMfaAttemptFailure,
     IMfaCheck,
     IMfaFactorState,
@@ -125,10 +127,13 @@ describe('MfaService', () => {
         priority: EnumQueuePriority.high,
         idempotencyKey: null,
     };
-    const baseMfa: Mfa = {
+    const baseMfa: IMfa = {
         id: 'mfa-quartz',
         userId: 'user-quartz',
-        backupCodes: ['hash-one', 'hash-two'],
+        backupCodes: buildMfaBackupCodes('mfa-quartz', [
+            'hash-one',
+            'hash-two',
+        ]),
         attempt: 0,
         lockedUntil: null,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -334,7 +339,7 @@ describe('MfaService', () => {
         });
 
         it('starts the three reads together', async () => {
-            const mfa = buildDeferred<Mfa | null>();
+            const mfa = buildDeferred<IMfa | null>();
             mfaRepository.findOneByUserId.mockReturnValue(mfa.promise);
             mfaTotpService.getOneByUser.mockResolvedValue(null);
             mfaPasskeyService.getManyForCheckByUser.mockResolvedValue([]);
@@ -1482,8 +1487,9 @@ describe('MfaService', () => {
             expect(mfaRepository.consumeBackupCodeInTx).not.toHaveBeenCalled();
         });
 
-        it('removes the used backup code by compare-and-set', async () => {
-            mfaRepository.findOneByUserIdInTx.mockResolvedValue(baseMfa);
+        it('marks the backup code of the matched hash used at the current time', async () => {
+            const now = new Date('2026-01-03T00:00:00.000Z');
+            vi.setSystemTime(now);
             mfaRepository.consumeBackupCodeInTx.mockResolvedValue(true);
 
             await service.completeInTx(tx, 'user-quartz', {
@@ -1501,8 +1507,8 @@ describe('MfaService', () => {
             expect(mfaRepository.consumeBackupCodeInTx).toHaveBeenCalledWith(
                 tx,
                 'user-quartz',
-                ['hash-one', 'hash-two'],
-                ['hash-two'],
+                'hash-one',
+                now,
                 'user-quartz'
             );
             expect(mfaTotpService.markUsedInTx).not.toHaveBeenCalled();
@@ -1527,51 +1533,7 @@ describe('MfaService', () => {
             expect(mfaRepository.consumeBackupCodeInTx).not.toHaveBeenCalled();
         });
 
-        it('removes the matched hash from the row read in the transaction whatever its position', async () => {
-            mfaRepository.findOneByUserIdInTx.mockResolvedValue({
-                ...baseMfa,
-                backupCodes: ['hash-one', 'hash-two'],
-            });
-            mfaRepository.consumeBackupCodeInTx.mockResolvedValue(true);
-
-            await service.completeInTx(tx, 'user-quartz', {
-                method: EnumMfaMethod.backupCode,
-                totpStep: null,
-                backupCodeHash: 'hash-two',
-                passkey: null,
-            });
-
-            expect(mfaRepository.consumeBackupCodeInTx).toHaveBeenCalledWith(
-                tx,
-                'user-quartz',
-                ['hash-one', 'hash-two'],
-                ['hash-one'],
-                'user-quartz'
-            );
-        });
-
-        it('throws MfaInvalidException and consumes nothing when the hash is absent from the row read in the transaction', async () => {
-            mfaRepository.findOneByUserIdInTx.mockResolvedValue({
-                ...baseMfa,
-                backupCodes: ['hash-one'],
-            });
-
-            await expect(
-                service.completeInTx(tx, 'user-quartz', {
-                    method: EnumMfaMethod.backupCode,
-                    totpStep: null,
-                    backupCodeHash: 'hash-two',
-                    passkey: null,
-                })
-            ).rejects.toMatchObject({
-                module: 'mfa',
-                statusCode: EnumMfaStatusCodeError.invalid,
-            });
-            expect(mfaRepository.consumeBackupCodeInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws MfaInvalidException when the backup codes changed since the check', async () => {
-            mfaRepository.findOneByUserIdInTx.mockResolvedValue(baseMfa);
+        it('throws MfaInvalidException when the backup code is used or gone since the check', async () => {
             mfaRepository.consumeBackupCodeInTx.mockResolvedValue(false);
 
             await expect(
@@ -1627,7 +1589,6 @@ describe('MfaService', () => {
         });
 
         it('resets no counter when the backup code guard misses', async () => {
-            mfaRepository.findOneByUserIdInTx.mockResolvedValue(baseMfa);
             mfaRepository.consumeBackupCodeInTx.mockResolvedValue(false);
 
             await expect(
@@ -1642,23 +1603,6 @@ describe('MfaService', () => {
                 statusCode: EnumMfaStatusCodeError.invalid,
             });
             expect(mfaRepository.resetAttemptInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws MfaInvalidException when the Mfa row is gone', async () => {
-            mfaRepository.findOneByUserIdInTx.mockResolvedValue(null);
-
-            await expect(
-                service.completeInTx(tx, 'user-quartz', {
-                    method: EnumMfaMethod.backupCode,
-                    totpStep: null,
-                    backupCodeHash: 'hash-one',
-                    passkey: null,
-                })
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.invalid,
-            });
         });
     });
 

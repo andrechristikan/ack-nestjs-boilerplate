@@ -1,19 +1,32 @@
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type {
+    EnumDevicePlatform,
     EnumMfaChallengePurpose,
     EnumMfaPasskeyDeviceType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
-    Mfa,
-    MfaChallengeDevice,
     MfaPasskey,
     MfaTotp,
     Prisma,
 } from '@generated/prisma-client/client';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type { MfaPasskeyRefSelect } from '@modules/mfa/constants/mfa.constant';
+import type {
+    MfaPasskeyRefSelect,
+    MfaWithBackupCodesInclude,
+} from '@modules/mfa/constants/mfa.constant';
 import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
 import type { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
+
+export type IMfa = Prisma.MfaGetPayload<{
+    include: typeof MfaWithBackupCodesInclude;
+}>;
+
+export type IMfaChallengeDevice = {
+    fingerprint: string;
+    name: string | null;
+    platform: EnumDevicePlatform;
+    encryptedNotificationToken: string | null;
+};
 
 export interface IMfaCreate {
     userId: string;
@@ -21,7 +34,7 @@ export interface IMfaCreate {
 }
 
 export interface IMfaFactorState {
-    mfa: Mfa | null;
+    mfa: IMfa | null;
     totp: MfaTotp | null;
     passkeys: MfaPasskey[];
 }
@@ -169,7 +182,7 @@ export interface IMfaChallengeCreateData {
     userId: string | null;
     tokenHash: string;
     webAuthnChallenge: string | null;
-    device: MfaChallengeDevice | null;
+    device: IMfaChallengeDevice | null;
     loginFrom: EnumUserLoginFrom | null;
     loginWith: EnumUserLoginWith | null;
     expiredAt: Date;

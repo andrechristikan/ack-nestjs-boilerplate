@@ -29,7 +29,7 @@
             "Agent(advisor)",
             "Agent(harness)",
             "Bash",
-            "mcp__mongodb",
+            "mcp__postgres",
             "mcp__redis-cache",
             "mcp__redis-queue"
         ],
@@ -133,8 +133,7 @@
             "Bash(pnpm prisma migrate*)",
             "Bash(pnpm prisma studio*)",
             "Bash(node dist/migration.js*)",
-            "Bash(mongosh:*)",
-            "Bash(mongo:*)",
+            "Bash(psql:*)",
             "Bash(redis-cli:*)",
             "Read(/.env)",
             "Read(/keys/**)",
@@ -142,7 +141,6 @@
             "Read(/.env.harness)",
             "Read(/.env.docker)",
             "Edit(/.claude/settings.local.json)",
-            "mcp__mongodb__connect",
             "mcp__redis-cache__json_set",
             "mcp__redis-cache__json_del",
             "mcp__redis-cache__lpush",
@@ -234,7 +232,7 @@
                 ]
             },
             {
-                "matcher": "mcp__mongodb__.*|mcp__redis-cache__.*|mcp__redis-queue__.*|WebSearch|WebFetch",
+                "matcher": "mcp__postgres__.*|mcp__redis-cache__.*|mcp__redis-queue__.*|WebSearch|WebFetch",
                 "hooks": [
                     {
                         "type": "command",

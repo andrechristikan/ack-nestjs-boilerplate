@@ -1,10 +1,10 @@
 [![Contributors][ack-contributors-shield]][ref-ack-contributors] [![Forks][ack-forks-shield]][ref-ack-forks] [![Stargazers][ack-stars-shield]][ref-ack-stars] [![Issues][ack-issues-shield]][ref-ack-issues] [![MIT License][ack-license-shield]][ref-ack-license]
 
-[![NestJs][nestjs-shield]][ref-nestjs] [![NodeJs][nodejs-shield]][ref-nodejs] [![Typescript][typescript-shield]][ref-typescript] [![MongoDB][mongodb-shield]][ref-mongodb] [![JWT][jwt-shield]][ref-jwt] [![Vitest][vitest-shield]][ref-vitest] [![PNPM][pnpm-shield]][ref-pnpm] [![Docker][docker-shield]][ref-docker]
+[![NestJs][nestjs-shield]][ref-nestjs] [![NodeJs][nodejs-shield]][ref-nodejs] [![Typescript][typescript-shield]][ref-typescript] [![PostgreSQL][postgresql-shield]][ref-postgresql] [![JWT][jwt-shield]][ref-jwt] [![Vitest][vitest-shield]][ref-vitest] [![PNPM][pnpm-shield]][ref-pnpm] [![Docker][docker-shield]][ref-docker]
 
 # ACK NestJs Boilerplate
 
-[ACK NestJs][ref-ack] is a [NestJs v12.x][ref-nestjs] boilerplate with JWT, GitHub and Google sign-in, MFA (TOTP and passkeys), and RBAC. It runs Prisma on MongoDB (replica set required), uses native ESM, and stays modular with a repository layer for data access.
+[ACK NestJs][ref-ack] is a [NestJs v12.x][ref-nestjs] boilerplate with JWT, GitHub and Google sign-in, MFA (TOTP and passkeys), and RBAC. It runs Prisma on PostgreSQL, uses native ESM, and stays modular with a repository layer for data access.
 
 _[Request a feature][ref-ack-issues] or [report a bug][ref-ack-issues]._
 
@@ -40,14 +40,13 @@ A good fit when you are building:
 
 ## Important
 
-- MongoDB runs as a replica set because Prisma transactions need one: [Dependencies][ref-doc-dependencies].
+- Schema changes are committed migrations under `prisma/migrations/`: [Dependencies][ref-doc-dependencies].
 - AWS S3 and AWS SES are required: a random value in each credential key boots the application, provided each bucket ARN has the S3 bucket ARN shape and each `EMAIL_*_ADDRESS` is an email address, and a template seed, an upload, and an email then fail until your own AWS dev account's keys are set. Firebase, GitHub and Google sign-in, and Sentry are optional, and a blank `.env` line leaves one unset: [Integration triggers][ref-doc-integration-triggers].
 - A route carries only the protection decorators it needs, in a fixed order: [Authorization][ref-doc-authorization].
 - Swagger and the settings of a deployed environment: [Production][ref-doc-production].
 
 ## TODO
 
-- [ ] Move to PostgreSQL
 - [ ] Move to a monorepo (backend application and a separate documentation website)
 - [ ] Publish the documentation website with Fumadocs, API reference rendered from the OpenAPI document
 - [ ] Mobile number verification by WhatsApp and/or SMS
@@ -58,8 +57,8 @@ You will get more out of this project if you already know:
 
 1. [NestJs Fundamentals][ref-nestjs]: decorators, modules, services, and dependency injection
 2. [TypeScript][ref-typescript]: strong typing, interfaces, and generics
-3. [Prisma ORM][ref-prisma]: schema design, `prisma db push`, and type-safe queries
-4. [MongoDB][ref-mongodb]: NoSQL basics, especially replica sets for transactions
+3. [Prisma ORM][ref-prisma]: schema design, `prisma migrate`, and type-safe queries
+4. [PostgreSQL][ref-postgresql]: relational basics, foreign keys, indexes, and transactions
 5. [Redis][ref-redis]: caching, session storage, and queues
 6. Repository Design Pattern: keeping data access behind a clear layer
 7. SOLID Principles: clean architecture and dependencies
@@ -77,7 +76,7 @@ Versions this project expects:
 | PNPM           | 12.5.x+                                      |
 | TypeScript     | 6.0.x+                                       |
 | Prisma         | 6.19.x+                                      |
-| MongoDB        | 8.0.x+ replica set (compose: `mongo:latest`) |
+| PostgreSQL     | 18.x (compose: `postgres:18`)                |
 | Redis          | 6.2.x+ (compose: `redis:latest`)             |
 | Docker         | 28.5.x+                                      |
 | Docker Compose | 2.40.x+                                      |
@@ -129,11 +128,11 @@ pnpm install
 pnpm generate:secret --direct-insert
 ```
 
-The tutorial continues with the Docker dependencies, the schema push, the seeds, and the first run: [Installation][ref-doc-installation].
+The tutorial continues with the Docker dependencies, the migrations, the seeds, and the first run: [Installation][ref-doc-installation].
 
 ## Database
 
-This boilerplate uses MongoDB and applies the schema with `prisma db push`, with no migration files: [Commands][ref-doc-commands] and [Database][ref-doc-database]. PostgreSQL is on the [TODO](#todo).
+This boilerplate uses PostgreSQL and applies the schema with `prisma migrate`: [Commands][ref-doc-commands] and [Database][ref-doc-database].
 
 ## Release
 
@@ -187,7 +186,7 @@ PayPal works as well:
 [nestjs-shield]: https://img.shields.io/badge/nestjs-%23E0234E.svg?style=for-the-badge&logo=nestjs&logoColor=white
 [nodejs-shield]: https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white
 [typescript-shield]: https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white
-[mongodb-shield]: https://img.shields.io/badge/MongoDB-white?style=for-the-badge&logo=mongodb&logoColor=4EA94B
+[postgresql-shield]: https://img.shields.io/badge/PostgreSQL-white?style=for-the-badge&logo=postgresql&logoColor=4169E1
 [jwt-shield]: https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=JSON%20web%20tokens&logoColor=white
 [vitest-shield]: https://img.shields.io/badge/-vitest-%236E9F18?style=for-the-badge&logo=vitest&logoColor=white
 [pnpm-shield]: https://img.shields.io/badge/pnpm-%232C8EBB.svg?style=for-the-badge&logo=pnpm&logoColor=white&color=F9AD00
@@ -214,7 +213,7 @@ PayPal works as well:
 
 [ref-nestjs]: http://nestjs.com
 [ref-prisma]: https://www.prisma.io
-[ref-mongodb]: https://docs.mongodb.com/
+[ref-postgresql]: https://www.postgresql.org/docs/
 [ref-redis]: https://redis.io
 [ref-bullmq]: https://bullmq.io
 [ref-nodejs]: https://nodejs.org/

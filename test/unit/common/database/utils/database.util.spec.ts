@@ -2,7 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { Prisma } from '@generated/prisma-client/client';
-import { ObjectId } from 'bson';
+import { v7, validate } from 'uuid';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
@@ -16,8 +16,8 @@ describe('DatabaseUtil', () => {
                 {
                     provide: ConfigService,
                     useValue: buildConfigService({
-                        'database.serverSelectionTimeoutInMs': 5000,
                         'database.connectTimeoutInMs': 5000,
+                        'database.poolTimeoutInMs': 5000,
                     }),
                 },
             ],
@@ -28,50 +28,50 @@ describe('DatabaseUtil', () => {
 
     describe('buildClientUrl', () => {
         it('appends both timeouts with a question mark to a url with no query', () => {
-            expect(util.buildClientUrl('mongodb://h:27017/db')).toBe(
-                'mongodb://h:27017/db?serverSelectionTimeoutMS=5000&connectTimeoutMS=5000'
+            expect(util.buildClientUrl('postgresql://h:5432/db')).toBe(
+                'postgresql://h:5432/db?connect_timeout=5&pool_timeout=5'
             );
         });
 
         it('appends both timeouts with an ampersand to a url with a query', () => {
             expect(
-                util.buildClientUrl('mongodb://h:27017/db?replicaSet=rs0')
+                util.buildClientUrl('postgresql://h:5432/db?schema=public')
             ).toBe(
-                'mongodb://h:27017/db?replicaSet=rs0&serverSelectionTimeoutMS=5000&connectTimeoutMS=5000'
+                'postgresql://h:5432/db?schema=public&connect_timeout=5&pool_timeout=5'
             );
         });
 
-        it('carries the configured server selection and connect timeouts', async () => {
+        it('carries the configured connect and pool timeouts rounded up to whole seconds', async () => {
             const module: TestingModule = await Test.createTestingModule({
                 providers: [
                     DatabaseUtil,
                     {
                         provide: ConfigService,
                         useValue: buildConfigService({
-                            'database.serverSelectionTimeoutInMs': 1000,
                             'database.connectTimeoutInMs': 2000,
+                            'database.poolTimeoutInMs': 1500,
                         }),
                     },
                 ],
             }).compile();
 
             expect(
-                module.get(DatabaseUtil).buildClientUrl('mongodb://h:27017/db')
-            ).toBe(
-                'mongodb://h:27017/db?serverSelectionTimeoutMS=1000&connectTimeoutMS=2000'
-            );
+                module
+                    .get(DatabaseUtil)
+                    .buildClientUrl('postgresql://h:5432/db')
+            ).toBe('postgresql://h:5432/db?connect_timeout=2&pool_timeout=2');
         });
     });
 
     describe('checkIdIsValid', () => {
-        it('returns true for a valid ObjectId string', () => {
-            const id = new ObjectId().toHexString();
+        it('returns true for a valid UUID string', () => {
+            const id = v7();
 
             expect(util.checkIdIsValid(id)).toBe(true);
         });
 
-        it('returns false for an invalid ObjectId string', () => {
-            expect(util.checkIdIsValid('not-an-object-id')).toBe(false);
+        it('returns false for an invalid UUID string', () => {
+            expect(util.checkIdIsValid('not-a-uuid')).toBe(false);
         });
     });
 
@@ -128,12 +128,12 @@ describe('DatabaseUtil', () => {
     });
 
     describe('createId', () => {
-        it('returns a fresh, valid ObjectId hex string every call', () => {
+        it('returns a fresh, valid UUID every call', () => {
             const first = util.createId();
             const second = util.createId();
 
-            expect(ObjectId.isValid(first)).toBe(true);
-            expect(ObjectId.isValid(second)).toBe(true);
+            expect(validate(first)).toBe(true);
+            expect(validate(second)).toBe(true);
             expect(first).not.toBe(second);
         });
     });
@@ -196,9 +196,30 @@ describe('DatabaseUtil', () => {
     });
 
     describe('isUnavailableError', () => {
-        it('returns true for a P2010 error with the server selection timeout text', () => {
+        it('returns true for a Prisma initialization error', () => {
+            const error = new Prisma.PrismaClientInitializationError(
+                "Can't reach database server",
+                '6.19.0'
+            );
+
+            expect(util.isUnavailableError(error)).toBe(true);
+        });
+
+        it.each(['P1001', 'P1002', 'P1008', 'P1017', 'P2024'])(
+            'returns true for a %s error',
+            code => {
+                const error = new Prisma.PrismaClientKnownRequestError('boom', {
+                    code,
+                    clientVersion: '6.19.0',
+                });
+
+                expect(util.isUnavailableError(error)).toBe(true);
+            }
+        );
+
+        it('returns true for a P2010 error naming an unreachable server', () => {
             const error = new Prisma.PrismaClientKnownRequestError(
-                'Raw query failed. Server selection timeout: No available servers.',
+                "Raw query failed. Can't reach database server at localhost:5432",
                 { code: 'P2010', clientVersion: '6.19.0' }
             );
 
@@ -207,7 +228,7 @@ describe('DatabaseUtil', () => {
 
         it('returns false for a P2010 error with another message', () => {
             const error = new Prisma.PrismaClientKnownRequestError(
-                'Raw query failed. Code: 40324, Message: Unrecognized pipeline stage name',
+                'Raw query failed. Code: 42601, Message: syntax error',
                 { code: 'P2010', clientVersion: '6.19.0' }
             );
 
@@ -248,16 +269,9 @@ describe('DatabaseUtil', () => {
             expect(result).toEqual(data);
             expect(result).not.toBe(data);
         });
-    });
 
-    describe('toPlainArray', () => {
-        it('deep-clones the array into a distinct, structurally equal instance', () => {
-            const data = [{ a: 1 }, { b: 2 }];
-
-            const result = util.toPlainArray(data);
-
-            expect(result).toEqual(data);
-            expect(result).not.toBe(data);
+        it('returns Prisma.DbNull for null', () => {
+            expect(util.toPlainObject(null)).toBe(Prisma.DbNull);
         });
     });
 });

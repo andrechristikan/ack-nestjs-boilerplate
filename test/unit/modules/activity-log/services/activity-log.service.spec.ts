@@ -11,7 +11,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import type { UserAgent } from '@generated/prisma-client/client';
+import type { IRequestUserAgent } from '@common/request/interfaces/request.interface';
 import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
 import type { IActivityLogCreate } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ActivityLogRepository } from '@modules/activity-log/repositories/activity-log.repository';
@@ -23,7 +23,7 @@ describe('ActivityLogService', () => {
     const retentionInMs = 31536000000;
     const now = new Date('2027-01-01T00:00:00.000Z');
 
-    const userAgent: UserAgent = {
+    const userAgent: IRequestUserAgent = {
         ua: null,
         browser: null,
         cpu: { architecture: null },

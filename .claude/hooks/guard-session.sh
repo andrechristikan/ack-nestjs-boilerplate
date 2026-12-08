@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse mcp__mongodb__*|mcp__redis-cache__*|mcp__redis-queue__*|WebSearch|WebFetch: denies the session's own data reads
+# PreToolUse mcp__postgres__*|mcp__redis-cache__*|mcp__redis-queue__*|WebSearch|WebFetch: denies the session's own data reads
 # and web calls; a subagent's call carries agent_id and passes.
 set -euo pipefail
 

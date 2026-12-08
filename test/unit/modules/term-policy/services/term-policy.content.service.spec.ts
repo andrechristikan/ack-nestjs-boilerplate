@@ -41,7 +41,7 @@ import {
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import type { TermPolicyContent } from '@generated/prisma-client/client';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyContentExistException } from '@modules/term-policy/exceptions/term-policy.content-exist.exception';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
@@ -53,6 +53,7 @@ import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/ter
 import { TermPolicyStatusInvalidException } from '@modules/term-policy/exceptions/term-policy.status-invalid.exception';
 import { EnumTermPolicyStatusCodeError } from '@modules/term-policy/enums/term-policy.status-code.enum';
 import type {
+    ITermPolicy,
     ITermPolicyContent,
     ITermPolicyContentCheck,
     ITermPolicyContentConfirm,
@@ -130,6 +131,16 @@ describe('TermPolicyContentService', () => {
         size: 1024,
     };
 
+    const storedContent: TermPolicyContent = {
+        ...existingContent,
+        id: 'content-1',
+        termPolicyId: 'term-policy-1',
+        createdAt: timestamp,
+        createdBy: null,
+        updatedAt: timestamp,
+        updatedBy: null,
+    };
+
     const uploadedItem: IAwsS3 = {
         bucket: 'sample-bucket',
         key: 'term-policies/privacy/v1/en-2.hbs',
@@ -141,10 +152,10 @@ describe('TermPolicyContentService', () => {
         size: 2048,
     };
 
-    const draftTermPolicy: TermPolicy = {
+    const draftTermPolicy: ITermPolicy = {
         id: 'term-policy-1',
         type: EnumTermPolicyType.privacy,
-        contents: [existingContent],
+        contents: [storedContent],
         version: 1,
         status: EnumTermPolicyStatus.draft,
         publishedAt: null,
@@ -154,12 +165,12 @@ describe('TermPolicyContentService', () => {
         updatedBy: null,
     };
 
-    const editedDraftTermPolicy: TermPolicy = {
+    const editedDraftTermPolicy: ITermPolicy = {
         ...draftTermPolicy,
         updatedAt: new Date('2026-01-02T00:00:00.000Z'),
     };
 
-    const writtenTermPolicy: TermPolicy = {
+    const writtenTermPolicy: ITermPolicy = {
         ...draftTermPolicy,
         version: 2,
     };
@@ -169,17 +180,17 @@ describe('TermPolicyContentService', () => {
         termPolicyVersion: 2,
     };
 
-    const emptyDraftTermPolicy: TermPolicy = {
+    const emptyDraftTermPolicy: ITermPolicy = {
         ...draftTermPolicy,
         contents: [],
     };
 
-    const invalidContentTermPolicy: TermPolicy = {
+    const invalidContentTermPolicy: ITermPolicy = {
         ...draftTermPolicy,
-        contents: [{ ...existingContent, language: 'xx' }],
+        contents: [{ ...storedContent, language: 'xx' }],
     };
 
-    const publishedTermPolicy: TermPolicy = {
+    const publishedTermPolicy: ITermPolicy = {
         ...draftTermPolicy,
         status: EnumTermPolicyStatus.published,
         publishedAt: timestamp,
@@ -601,7 +612,7 @@ describe('TermPolicyContentService', () => {
             });
         });
 
-        it('returns the draft, its contents, the existing content, the content carrying the size S3 reports, and the verdicts', async () => {
+        it('returns the draft,the existing content, the content carrying the size S3 reports, and the verdicts', async () => {
             const result = await service.prepareUpdateContentByAdmin(
                 'term-policy-1',
                 content
@@ -609,7 +620,6 @@ describe('TermPolicyContentService', () => {
 
             expect(result).toEqual({
                 termPolicy: draftTermPolicy,
-                contents: [existingContent],
                 existingContent,
                 checks: [
                     {
@@ -653,7 +663,6 @@ describe('TermPolicyContentService', () => {
         const replacing: ITermPolicyContentUploadPrepared<ITermPolicyContent> =
             {
                 termPolicy: draftTermPolicy,
-                contents: [existingContent],
                 existingContent,
                 checks: [
                     {
@@ -670,7 +679,7 @@ describe('TermPolicyContentService', () => {
             );
         });
 
-        it('passes the contents, the mapped content, and the updatedAt of the draft to the guarded write on the tx', async () => {
+        it('passes the mapped content, the updatedAt of the draft, and the actor to the guarded write on the tx', async () => {
             await service.updateContentByAdminInTx(
                 tx,
                 requestContext,
@@ -682,9 +691,9 @@ describe('TermPolicyContentService', () => {
             expect(termPolicyRepository.updateContentInTx).toHaveBeenCalledWith(
                 tx,
                 'term-policy-1',
-                [existingContent],
                 replacingContent,
-                draftTermPolicy.updatedAt
+                draftTermPolicy.updatedAt,
+                authContext.userId
             );
         });
 
@@ -867,7 +876,7 @@ describe('TermPolicyContentService', () => {
             ]);
         });
 
-        it('returns the draft, its contents, a null existing content, the content carrying the size S3 reports, and the verdicts', async () => {
+        it('returns the draft,a null existing content, the content carrying the size S3 reports, and the verdicts', async () => {
             const result = await service.prepareAddContentByAdmin(
                 'term-policy-1',
                 content
@@ -875,7 +884,6 @@ describe('TermPolicyContentService', () => {
 
             expect(result).toEqual({
                 termPolicy: emptyDraftTermPolicy,
-                contents: [],
                 existingContent: null,
                 checks: [
                     {
@@ -899,7 +907,6 @@ describe('TermPolicyContentService', () => {
         };
         const adding: ITermPolicyContentUploadPrepared<null> = {
             termPolicy: emptyDraftTermPolicy,
-            contents: [],
             existingContent: null,
             checks: [
                 {
@@ -928,7 +935,8 @@ describe('TermPolicyContentService', () => {
             expect(termPolicyRepository.addContentInTx).toHaveBeenCalledWith(
                 tx,
                 'term-policy-1',
-                addingContent
+                addingContent,
+                authContext.userId
             );
         });
 
@@ -1045,7 +1053,7 @@ describe('TermPolicyContentService', () => {
             });
         });
 
-        it('returns the draft, its contents, and the existing content', async () => {
+        it('returns the draft,and the existing content', async () => {
             const result = await service.prepareRemoveContentByAdmin(
                 'term-policy-1',
                 EnumMessageLanguage.en
@@ -1053,7 +1061,6 @@ describe('TermPolicyContentService', () => {
 
             expect(result).toEqual({
                 termPolicy: draftTermPolicy,
-                contents: [existingContent],
                 existingContent,
             });
         });
@@ -1062,7 +1069,6 @@ describe('TermPolicyContentService', () => {
     describe('removeContentByAdminInTx', () => {
         const removing: ITermPolicyContentPrepared<ITermPolicyContent> = {
             termPolicy: editedDraftTermPolicy,
-            contents: [existingContent],
             existingContent,
         };
 
@@ -1072,7 +1078,7 @@ describe('TermPolicyContentService', () => {
             );
         });
 
-        it('passes the contents, the language, and the updatedAt of the draft to the guarded write on the tx', async () => {
+        it('passes the language, the updatedAt of the draft, and the actor to the guarded write on the tx', async () => {
             await service.removeContentByAdminInTx(
                 tx,
                 requestContext,
@@ -1084,9 +1090,9 @@ describe('TermPolicyContentService', () => {
             expect(termPolicyRepository.removeContentInTx).toHaveBeenCalledWith(
                 tx,
                 'term-policy-1',
-                [existingContent],
                 EnumMessageLanguage.en,
-                editedDraftTermPolicy.updatedAt
+                editedDraftTermPolicy.updatedAt,
+                authContext.userId
             );
         });
 

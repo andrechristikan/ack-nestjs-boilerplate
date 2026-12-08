@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import geoIp from 'geoip-lite';
 import { UAParser } from 'ua-parser-js';
 import { RequestUtil } from '@common/request/utils/request.util';
-import type { UserAgent } from '@generated/prisma-client/client';
+import type { IRequestUserAgent } from '@common/request/interfaces/request.interface';
 
 vi.mock('ua-parser-js', () => ({
     UAParser: vi.fn(),
@@ -156,7 +156,7 @@ describe('RequestUtil', () => {
                 device: null,
                 engine: null,
                 os: null,
-            } as UserAgent);
+            } as IRequestUserAgent);
         });
 
         it('leaves geo-location null when geoip has no match for the resolved IP', () => {

@@ -9,7 +9,7 @@ import {
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import type { ITermPolicy } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
 import { TermPolicyStatusInvalidException } from '@modules/term-policy/exceptions/term-policy.status-invalid.exception';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
@@ -36,7 +36,7 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
         mock<IDatabaseTransactionClient>();
 
     const timestamp = new Date('2026-01-01T00:00:00.000Z');
-    const termPolicy: TermPolicy = {
+    const termPolicy: ITermPolicy = {
         id: 'term-policy-1',
         type: EnumTermPolicyType.privacy,
         contents: [],
@@ -48,7 +48,7 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
         updatedAt: timestamp,
         updatedBy: null,
     };
-    const deleted: TermPolicy = { ...termPolicy, updatedAt: new Date(0) };
+    const deleted: ITermPolicy = { ...termPolicy, updatedAt: new Date(0) };
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthJwtAccessContext('admin-1');

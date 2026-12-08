@@ -12,7 +12,7 @@ import {
     RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -457,7 +457,7 @@ export class WorkspaceUserController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
-        @Param('workspaceMemberId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceMemberId', { schema: DatabaseUuidSchema })
         workspaceMemberId: string,
         @Body({ schema: WorkspaceMemberUpdateRoleRequestSchema })
         body: WorkspaceMemberUpdateRoleRequestDto
@@ -487,7 +487,7 @@ export class WorkspaceUserController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
-        @Param('workspaceMemberId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceMemberId', { schema: DatabaseUuidSchema })
         workspaceMemberId: string
     ): Promise<IResponseReturn<void>> {
         return this.workspaceRemoveMemberUseCase.execute(
@@ -581,7 +581,7 @@ export class WorkspaceUserController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
-        @Param('workspaceInviteId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceInviteId', { schema: DatabaseUuidSchema })
         workspaceInviteId: string,
         @Body({ schema: WorkspaceInviteResendRequestSchema })
         body: WorkspaceInviteResendRequestDto
@@ -612,7 +612,7 @@ export class WorkspaceUserController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
-        @Param('workspaceInviteId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceInviteId', { schema: DatabaseUuidSchema })
         workspaceInviteId: string
     ): Promise<IResponseReturn<void>> {
         return this.workspaceRevokeInviteUseCase.execute(
@@ -730,7 +730,7 @@ export class WorkspaceUserController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
-        @Param('workspaceJoinRequestId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceJoinRequestId', { schema: DatabaseUuidSchema })
         workspaceJoinRequestId: string
     ): Promise<IResponseReturn<void>> {
         return this.workspaceAcceptJoinRequestUseCase.execute(
@@ -758,7 +758,7 @@ export class WorkspaceUserController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
-        @Param('workspaceJoinRequestId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceJoinRequestId', { schema: DatabaseUuidSchema })
         workspaceJoinRequestId: string,
         @Body({ schema: WorkspaceJoinRequestRejectRequestSchema })
         body: WorkspaceJoinRequestRejectRequestDto

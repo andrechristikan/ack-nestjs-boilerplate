@@ -29,8 +29,13 @@ export const TermPolicyUserAcceptanceRefSelect = {
 } satisfies Prisma.TermPolicyUserAcceptanceSelect;
 
 /** @public */
+export const TermPolicyWithContentsInclude = {
+    contents: true,
+} satisfies Prisma.TermPolicyInclude;
+
+/** @public */
 export const TermPolicyAcceptanceInclude = {
-    termPolicy: true,
+    termPolicy: { include: TermPolicyWithContentsInclude },
     user: { select: UserRefSelect },
 } satisfies Prisma.TermPolicyUserAcceptanceInclude;
 

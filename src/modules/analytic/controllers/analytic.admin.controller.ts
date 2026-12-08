@@ -108,7 +108,7 @@ import { AnalyticAnomalyImpossibleTravelSummaryResponseSchema } from '@modules/a
 import { AnalyticAnomalyLoginSpikeIpSummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.anomaly-login-spike-ip-summary.response.dto';
 import { AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.anomaly-failed-login-spike-summary.response.dto';
 import { AnalyticAnomalyDeviceProliferationSummaryResponseSchema } from '@modules/analytic/dtos/response/analytic.anomaly-device-proliferation-summary.response.dto';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { AnalyticFraudRiskScoreResponseSchema } from '@modules/analytic/dtos/response/analytic.fraud-risk-score.response.dto';
 import { AnalyticFraudRiskScoreUserResponseSchema } from '@modules/analytic/dtos/response/analytic.fraud-risk-score-user.response.dto';
 import { AnalyticAccountTakeoverResponseSchema } from '@modules/analytic/dtos/response/analytic.account-takeover.response.dto';
@@ -1319,7 +1319,7 @@ export class AnalyticAdminController {
     @ApiKeyProtected()
     @Get('/fraud/risk-score/user/:userId')
     async fraudRiskScore(
-        @Param('userId', { schema: DatabaseMongoIdSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string
     ): Promise<IResponseReturn<IAnalyticFraudRiskScoreUser>> {
         return this.analyticFraudRiskScoreUseCase.execute(userId);

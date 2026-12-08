@@ -22,6 +22,7 @@ import {
     UserProfileInclude,
     UserRecipientSelect,
     UserStateSelect,
+    UserWithPhotoInclude,
     UserWithRoleInclude,
 } from '@modules/user/constants/user.constant';
 import type {
@@ -33,6 +34,7 @@ import type {
     IUserRecipient,
     IUserUpdateProfile,
     IUserUpdateStatus,
+    IUserWithPhoto,
 } from '@modules/user/interfaces/user.interface';
 import type { IUserRepository } from '@modules/user/interfaces/user.repository.interface';
 import { Injectable } from '@nestjs/common';
@@ -164,9 +166,10 @@ export class UserRepository
         });
     }
 
-    async findOneById(id: string): Promise<User | null> {
+    async findOneById(id: string): Promise<IUserWithPhoto | null> {
         return this.databaseService.client.user.findUnique({
             where: { id, deletedAt: null },
+            include: UserWithPhotoInclude,
         });
     }
 
@@ -328,14 +331,28 @@ export class UserRepository
     async updatePhotoProfileInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        photo: IAwsS3
+        { bucket, key, cdnUrl, completedUrl, mime, extension, access }: IAwsS3
     ): Promise<User> {
-        const plainPhoto = this.databaseUtil.toPlainObject(photo);
+        const photo = {
+            bucket,
+            key,
+            cdnUrl: cdnUrl ?? null,
+            completedUrl,
+            mime,
+            extension,
+            access,
+            updatedBy: userId,
+        };
 
         return tx.user.update({
             where: { id: userId, deletedAt: null },
             data: {
-                photo: plainPhoto,
+                photo: {
+                    upsert: {
+                        create: { ...photo, createdBy: userId },
+                        update: photo,
+                    },
+                },
             },
         });
     }
@@ -346,29 +363,31 @@ export class UserRepository
         { email, username }: IUserDeletedIdentity,
         deletedAt: Date
     ): Promise<void> {
-        await tx.user.softDelete({
-            where: { id: userId, deletedAt: null },
-            data: {
-                email,
-                username,
-                deletedAt,
-                deletedBy: userId,
-                updatedBy: userId,
-                status: EnumUserStatus.inactive,
-                password: null,
-                passwordCreated: null,
-                passwordExpired: null,
-                passwordAttempt: 0,
-                passwordLockedUntil: null,
-                name: null,
-                gender: null,
-                photo: null,
-                lastIpAddress: null,
-                lastLoginAt: null,
-                lastLoginFrom: null,
-                lastLoginWith: null,
-            },
-        });
+        await Promise.all([
+            tx.userPhoto.deleteMany({ where: { userId } }),
+            tx.user.softDelete({
+                where: { id: userId, deletedAt: null },
+                data: {
+                    email,
+                    username,
+                    deletedAt,
+                    deletedBy: userId,
+                    updatedBy: userId,
+                    status: EnumUserStatus.inactive,
+                    password: null,
+                    passwordCreated: null,
+                    passwordExpired: null,
+                    passwordAttempt: 0,
+                    passwordLockedUntil: null,
+                    name: null,
+                    gender: null,
+                    lastIpAddress: null,
+                    lastLoginAt: null,
+                    lastLoginFrom: null,
+                    lastLoginWith: null,
+                },
+            }),
+        ]);
     }
 
     async claimUsernameInTx(

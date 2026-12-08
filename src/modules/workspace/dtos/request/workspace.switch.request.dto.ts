@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 
 /** @public */
 export const WorkspaceSwitchRequestSchema = z.strictObject({
-    workspaceId: DatabaseMongoIdSchema.meta({
+    workspaceId: DatabaseUuidSchema.meta({
         description:
             'Workspace to switch into; caller must already be a member',
-        example: faker.database.mongodbObjectId(),
+        example: faker.string.uuid(),
     }),
 });
 

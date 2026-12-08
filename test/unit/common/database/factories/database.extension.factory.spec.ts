@@ -395,7 +395,7 @@ describe('DatabaseExtensionFactory', () => {
 
     describe('buildUnavailable', () => {
         const outage = new Prisma.PrismaClientKnownRequestError(
-            'Raw query failed. Server selection timeout: No available servers.',
+            "Raw query failed. Can't reach database server at localhost:5432",
             { code: 'P2010', clientVersion: '6.19.0' }
         );
 

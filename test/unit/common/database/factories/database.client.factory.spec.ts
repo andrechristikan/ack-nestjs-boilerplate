@@ -23,7 +23,7 @@ describe('DatabaseClientFactory', () => {
                     provide: ConfigService,
                     useValue: buildConfigService({
                         ...TestUnitKitConfigValues,
-                        'database.url': 'mongodb://h:27017/db',
+                        'database.url': 'postgresql://h:5432/db',
                     }),
                 },
                 DatabaseUtil,
@@ -48,7 +48,7 @@ describe('DatabaseClientFactory', () => {
             )._engineConfig;
 
             expect(engineConfig.overrideDatasources.db.url).toBe(
-                'mongodb://h:27017/db?serverSelectionTimeoutMS=5000&connectTimeoutMS=5000'
+                'postgresql://h:5432/db?connect_timeout=5&pool_timeout=5'
             );
         });
     });

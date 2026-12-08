@@ -13,7 +13,6 @@ import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type {
     EnumUserSocialProvider,
     EnumUserStatus,
-    UserPhoto,
 } from '@generated/prisma-client/client';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
 import type {
@@ -22,6 +21,7 @@ import type {
     IUserExportByAdminEffect,
     IUserImport,
     IUserImportByAdminEffect,
+    IUserPhotoRef,
     IUserRevokeSocialTokenEffect,
 } from '@modules/user/interfaces/user.interface';
 
@@ -44,7 +44,7 @@ export class UserQueue extends QueueBase {
 
     deletePhotoEffect(
         userId: string,
-        photo: UserPhoto
+        photo: IUserPhotoRef
     ): IUserDeletePhotoEffect {
         return {
             queue: EnumUserQueue.user,

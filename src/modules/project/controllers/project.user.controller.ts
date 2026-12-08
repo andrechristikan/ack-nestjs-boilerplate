@@ -8,7 +8,7 @@ import {
     RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -364,7 +364,7 @@ export class ProjectUserController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @ProjectContext() projectContext: IProjectContext,
-        @Param('projectMemberId', { schema: DatabaseMongoIdSchema })
+        @Param('projectMemberId', { schema: DatabaseUuidSchema })
         projectMemberId: string,
         @Body({ schema: ProjectMemberUpdateRoleRequestSchema })
         body: ProjectMemberUpdateRoleRequestDto
@@ -400,7 +400,7 @@ export class ProjectUserController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @ProjectContext() projectContext: IProjectContext,
-        @Param('projectMemberId', { schema: DatabaseMongoIdSchema })
+        @Param('projectMemberId', { schema: DatabaseUuidSchema })
         projectMemberId: string
     ): Promise<IResponseReturn<void>> {
         return this.projectRemoveMemberUseCase.execute(

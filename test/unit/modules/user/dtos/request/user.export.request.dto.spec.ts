@@ -3,8 +3,8 @@ import { UserExportRequestSchema } from '@modules/user/dtos/request/user.export.
 describe('UserExportRequestSchema', () => {
     const payload = {
         status: 'active,inactive',
-        roleId: '507f1f77bcf86cd799439011',
-        countryId: '507f1f77bcf86cd799439012',
+        roleId: '019b0000-0000-7000-8000-000000000011',
+        countryId: '019b0000-0000-7000-8000-000000000012',
     };
 
     it('parses a payload into exactly the declared fields', () => {
@@ -19,25 +19,31 @@ describe('UserExportRequestSchema', () => {
         expect(result).toEqual({});
     });
 
-    it('rejects a roleId that is not a MongoDB ObjectId', () => {
+    it('rejects a roleId that is not a UUID', () => {
         const result = UserExportRequestSchema.safeParse({
             ...payload,
             roleId: 'abc',
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({ path: ['roleId'], code: 'too_small' }),
+            expect.objectContaining({
+                path: ['roleId'],
+                code: 'invalid_format',
+            }),
         ]);
     });
 
-    it('rejects a countryId that is not a MongoDB ObjectId', () => {
+    it('rejects a countryId that is not a UUID', () => {
         const result = UserExportRequestSchema.safeParse({
             ...payload,
             countryId: 'abc',
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({ path: ['countryId'], code: 'too_small' }),
+            expect.objectContaining({
+                path: ['countryId'],
+                code: 'invalid_format',
+            }),
         ]);
     });
 

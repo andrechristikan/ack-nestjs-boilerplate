@@ -54,7 +54,7 @@ Rule: `.claude/agents/reviewer.md`; `.claude/skills/ack-build/SKILL.md`, Review.
 - The session running the gates and the boot: their output lands in the context every later call re-reads.
 - A run-only dispatch in the build and a read-only one in the review: two agents orient on the same diff.
 
-### Agents read MongoDB and Redis through read-only MCP servers
+### Agents read PostgreSQL and Redis through read-only MCP servers
 
 Rule: `AGENTS.md`, Prisma schema; `.claude/agents/reviewer.md` and `.claude/agents/debugger.md`, `tools:`; `.claude/hooks/guard-session.sh`.
 

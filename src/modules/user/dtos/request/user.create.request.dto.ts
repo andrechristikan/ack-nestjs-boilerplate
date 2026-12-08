@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
 import { RequestEmailSchema } from '@common/request/validations/request.email.validation';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { UserClaimUsernameRequestSchema } from '@modules/user/dtos/request/user.claim-username.request.dto';
 
 /** @public */
@@ -17,17 +17,17 @@ export const UserCreateRequestSchema = UserClaimUsernameRequestSchema.extend({
             example: faker.internet.email(),
         })
         .transform(value => value as Lowercase<string>),
-    roleId: DatabaseMongoIdSchema.meta({
+    roleId: DatabaseUuidSchema.meta({
         description: 'Identifier of the role to assign',
-        example: faker.database.mongodbObjectId(),
+        example: faker.string.uuid(),
     }),
     name: z.string().trim().toLowerCase().min(1).max(100).optional().meta({
         description: 'Display name of the user to create',
         example: faker.person.fullName().toLowerCase(),
     }),
-    countryId: DatabaseMongoIdSchema.meta({
+    countryId: DatabaseUuidSchema.meta({
         description: 'Identifier of the user country',
-        example: faker.database.mongodbObjectId(),
+        example: faker.string.uuid(),
     }),
 });
 

@@ -9,7 +9,7 @@ describe('WorkspaceInviteCreateRequestSchema', () => {
     const payload = {
         email: 'invitee@example.com',
         workspaceRole: EnumWorkspaceMemberRole.member,
-        projectId: '507f1f77bcf86cd799439011',
+        projectId: '01920000-0000-7000-8000-6cd799439011',
         projectRole: EnumProjectMemberRole.member,
         expiryDuration: EnumWorkspaceInviteExpiry.sevenDays,
     };
@@ -97,14 +97,13 @@ describe('WorkspaceInviteCreateRequestSchema', () => {
         ]);
     });
 
-    it('rejects a projectId that is not a MongoID', () => {
+    it('rejects a projectId that is not a UUID', () => {
         const result = WorkspaceInviteCreateRequestSchema.safeParse({
             ...payload,
             projectId: 'not-an-id',
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({ path: ['projectId'], code: 'too_small' }),
             expect.objectContaining({
                 path: ['projectId'],
                 code: 'invalid_format',

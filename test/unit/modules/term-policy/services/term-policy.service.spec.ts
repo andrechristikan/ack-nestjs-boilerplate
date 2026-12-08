@@ -10,6 +10,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
+import type { TermPolicyContent } from '@generated/prisma-client/client';
 import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { AwsS3Service } from '@common/aws/services/aws.s3.service';
@@ -36,7 +37,7 @@ import {
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import type { ITermPolicy } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
 import { TermPolicyContentEmptyException } from '@modules/term-policy/exceptions/term-policy.content-empty.exception';
 import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
@@ -141,10 +142,20 @@ describe('TermPolicyService', () => {
         size: 1024,
     };
 
-    const draftTermPolicy: TermPolicy = {
+    const storedContentEn: TermPolicyContent = {
+        ...contentEn,
+        id: 'content-1',
+        termPolicyId: 'term-policy-1',
+        createdAt: timestamp,
+        createdBy: null,
+        updatedAt: timestamp,
+        updatedBy: null,
+    };
+
+    const draftTermPolicy: ITermPolicy = {
         id: 'term-policy-1',
         type: EnumTermPolicyType.privacy,
-        contents: [contentEn],
+        contents: [storedContentEn],
         version: 1,
         status: EnumTermPolicyStatus.draft,
         publishedAt: null,
@@ -154,20 +165,20 @@ describe('TermPolicyService', () => {
         updatedBy: null,
     };
 
-    const publishedTermPolicy: TermPolicy = {
+    const publishedTermPolicy: ITermPolicy = {
         ...draftTermPolicy,
         status: EnumTermPolicyStatus.published,
         publishedAt: timestamp,
     };
 
-    const emptyDraftTermPolicy: TermPolicy = {
+    const emptyDraftTermPolicy: ITermPolicy = {
         ...draftTermPolicy,
         contents: [],
     };
 
-    const invalidContentTermPolicy: TermPolicy = {
+    const invalidContentTermPolicy: ITermPolicy = {
         ...draftTermPolicy,
-        contents: [{ ...contentEn, language: 'xx' }],
+        contents: [{ ...storedContentEn, language: 'xx' }],
     };
 
     const publicEnKey: ITermPolicyContentUpload = {
@@ -246,7 +257,7 @@ describe('TermPolicyService', () => {
                 totalPage: 0,
                 hasNext: false,
                 hasPrevious: false,
-                data: [] as TermPolicy[],
+                data: [] as ITermPolicy[],
             };
             termPolicyRepository.find.mockResolvedValue(page);
 
@@ -270,7 +281,7 @@ describe('TermPolicyService', () => {
                 limit: 20,
                 orderBy: [],
             };
-            const page: IResponsePaginationReturn<TermPolicy> = {
+            const page: IResponsePaginationReturn<ITermPolicy> = {
                 type: EnumPaginationType.offset,
                 count: 0,
                 perPage: 20,
@@ -304,7 +315,7 @@ describe('TermPolicyService', () => {
                 type: EnumPaginationType.cursor as const,
                 perPage: 20,
                 hasNext: false,
-                data: [] as TermPolicy[],
+                data: [] as ITermPolicy[],
             };
             termPolicyRepository.findPublished.mockResolvedValue(page);
 
@@ -325,7 +336,7 @@ describe('TermPolicyService', () => {
                 limit: 20,
                 orderBy: [],
             };
-            const page: IResponsePaginationReturn<TermPolicy> = {
+            const page: IResponsePaginationReturn<ITermPolicy> = {
                 type: EnumPaginationType.cursor,
                 perPage: 20,
                 hasNext: false,
@@ -487,7 +498,8 @@ describe('TermPolicyService', () => {
                 'term-policy-1',
                 EnumTermPolicyType.privacy,
                 1,
-                contents
+                contents,
+                authContext.userId
             );
         });
 
@@ -811,7 +823,8 @@ describe('TermPolicyService', () => {
                 tx,
                 'term-policy-1',
                 prepared.publicContents,
-                timestamp
+                timestamp,
+                authContext.userId
             );
             expect(
                 termPolicyRepository.archivePublishedByTypeInTx

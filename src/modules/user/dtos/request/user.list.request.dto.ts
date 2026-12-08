@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { PaginationMaxFilterLength } from '@common/pagination/constants/pagination.constant';
 import { PaginationOffsetQuerySchema } from '@common/pagination/dtos/pagination.offset-query.dto';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { UserDefaultAvailableSearch } from '@modules/user/constants/user.list.constant';
 import { faker } from '@faker-js/faker';
 import { EnumUserStatus } from '@generated/prisma-client/client';
@@ -28,13 +28,13 @@ export const UserListRequestSchema = PaginationOffsetQuerySchema.extend({
             description: `value with ',' delimiter, at most ${PaginationMaxFilterLength} characters`,
             example: Object.values(EnumUserStatus).join(','),
         }),
-    roleId: DatabaseMongoIdSchema.optional().meta({
+    roleId: DatabaseUuidSchema.optional().meta({
         description: 'Filter by roleId',
-        example: faker.database.mongodbObjectId(),
+        example: faker.string.uuid(),
     }),
-    countryId: DatabaseMongoIdSchema.optional().meta({
+    countryId: DatabaseUuidSchema.optional().meta({
         description: 'Filter by countryId',
-        example: faker.database.mongodbObjectId(),
+        example: faker.string.uuid(),
     }),
 });
 

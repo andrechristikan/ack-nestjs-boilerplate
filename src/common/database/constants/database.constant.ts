@@ -1,3 +1,5 @@
+import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
+
 /** @public */
 export const DatabaseClient = Symbol('DatabaseClient');
 
@@ -5,10 +7,19 @@ export const DatabaseClient = Symbol('DatabaseClient');
 export const DatabaseQueryTargetRegex = /^db\.(\w+)\.(\w+)\(/;
 
 /** @public */
-export const DatabaseServerSelectionTimeoutMessage = 'Server selection timeout';
+export const DatabaseUnavailableCodes: ReadonlySet<string> = new Set<string>([
+    EnumDatabasePrismaErrorCode.serverUnreachable,
+    EnumDatabasePrismaErrorCode.serverTimeout,
+    EnumDatabasePrismaErrorCode.operationTimeout,
+    EnumDatabasePrismaErrorCode.connectionClosed,
+    EnumDatabasePrismaErrorCode.poolTimeout,
+]);
+
+/** @public */
+export const DatabaseUnavailableMessages: readonly string[] = [
+    "Can't reach database server",
+    'Timed out fetching a new connection',
+];
 
 /** @public */
 export const DatabaseUrlCensoredValue = '***';
-
-/** @public */
-export const DatabaseMongoIdRegex = /^[0-9a-fA-F]+$/;

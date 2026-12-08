@@ -3,6 +3,7 @@ import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
+import { Prisma } from '@generated/prisma-client/client';
 import type {
     EnumMfaChallengePurpose,
     MfaChallenge,
@@ -25,9 +26,22 @@ export class MfaChallengeRepository
         super();
     }
 
+    private buildCreateData(
+        data: IMfaChallengeCreateData
+    ): Prisma.MfaChallengeUncheckedCreateInput {
+        return {
+            ...data,
+            device: data.device ?? Prisma.DbNull,
+            createdBy: data.userId,
+            consumedAt: null,
+        };
+    }
+
     async create(data: IMfaChallengeCreateData): Promise<void> {
+        const createData = this.buildCreateData(data);
+
         await this.databaseService.client.mfaChallenge.create({
-            data: { ...data, createdBy: data.userId, consumedAt: null },
+            data: createData,
         });
     }
 
@@ -35,9 +49,9 @@ export class MfaChallengeRepository
         tx: IDatabaseTransactionClient,
         data: IMfaChallengeCreateData
     ): Promise<void> {
-        await tx.mfaChallenge.create({
-            data: { ...data, createdBy: data.userId, consumedAt: null },
-        });
+        const createData = this.buildCreateData(data);
+
+        await tx.mfaChallenge.create({ data: createData });
     }
 
     async findActiveByTokenHash(
