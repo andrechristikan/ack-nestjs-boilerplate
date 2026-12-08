@@ -89,7 +89,7 @@ describe('UserDeletePhotoProfileUseCase', () => {
                 userProfileService.clearPhotoProfileInTx
             ).not.toHaveBeenCalled();
             expect(
-                userProfileService.deleteOwnedPhotoInTx
+                userProfileService.deleteOwnedPhotoObjectInTx
             ).not.toHaveBeenCalled();
             expect(activityLogQueue.recordEffect).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
@@ -120,7 +120,7 @@ describe('UserDeletePhotoProfileUseCase', () => {
                 userProfileService.clearPhotoProfileInTx
             ).toHaveBeenCalledWith(tx, authContext.userId);
             expect(
-                userProfileService.deleteOwnedPhotoInTx
+                userProfileService.deleteOwnedPhotoObjectInTx
             ).toHaveBeenCalledWith(tx, authContext.userId, photo);
         });
 
@@ -163,7 +163,9 @@ describe('UserDeletePhotoProfileUseCase', () => {
 
         it('rejects with the delete error and adds no entry when the delete row fails', async () => {
             const cause = new Error('delete exploded');
-            userProfileService.deleteOwnedPhotoInTx.mockRejectedValue(cause);
+            userProfileService.deleteOwnedPhotoObjectInTx.mockRejectedValue(
+                cause
+            );
 
             await expect(
                 useCase.execute(

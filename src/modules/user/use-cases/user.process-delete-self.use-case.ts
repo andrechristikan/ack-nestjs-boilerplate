@@ -141,7 +141,7 @@ export class UserProcessDeleteSelfUseCase implements IAppUseCase<
                                 now
                             ),
                             this.userService.deleteSelfInTx(tx, userId, now),
-                            this.userProfileService.deleteOwnedPhotoInTx(
+                            this.userProfileService.deleteOwnedPhotoObjectInTx(
                                 tx,
                                 userId,
                                 user.photo

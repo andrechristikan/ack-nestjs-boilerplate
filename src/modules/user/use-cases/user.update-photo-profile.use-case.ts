@@ -44,7 +44,7 @@ export class UserUpdatePhotoProfileUseCase implements IAppUseCase<
                 this.userProfileService.isPhotoProfileRejected(check);
             if (isRejected) {
                 await this.databaseService.withTransaction(async tx =>
-                    this.userProfileService.deleteRejectedPhotoInTx(
+                    this.userProfileService.deleteRejectedPhotoObjectInTx(
                         tx,
                         authContext.userId,
                         check.photo
