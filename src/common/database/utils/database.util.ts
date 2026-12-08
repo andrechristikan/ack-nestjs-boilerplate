@@ -3,25 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@generated/prisma-client/client';
 import { v7, validate } from 'uuid';
 import {
-    DatabaseIdInvalidCode,
-    DatabaseRawQueryFailedCode,
-    DatabaseTransactionExpiredCode,
     DatabaseUnavailableCodes,
     DatabaseUnavailableMessages,
-    DatabaseUniqueConstraintCode,
     DatabaseUrlCensoredValue,
-    DatabaseWriteConflictCode,
 } from '@common/database/constants/database.constant';
-import type { AppBaseException } from '@app/exceptions/app.base.exception';
+import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
 import type { IDatabaseScalarField } from '@common/database/interfaces/database.interface';
-import { DatabaseIdInvalidException } from '@common/database/exceptions/database.id-invalid.exception';
-import { DatabaseTransactionExpiredException } from '@common/database/exceptions/database.transaction-expired.exception';
-import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 
-/**
- * UUID helpers, database error mapping and deep-clone casts to Prisma JSON input types.
- */
 @Injectable()
 export class DatabaseUtil {
     private readonly connectTimeoutInMs: number;
@@ -90,7 +78,7 @@ export class DatabaseUtil {
     isUniqueCollision(error: unknown, field: IDatabaseScalarField): boolean {
         if (
             !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-            error.code !== DatabaseUniqueConstraintCode
+            error.code !== EnumDatabasePrismaErrorCode.uniqueConstraint
         ) {
             return false;
         }
@@ -105,73 +93,30 @@ export class DatabaseUtil {
         );
     }
 
-    /** Maps a Prisma write conflict, malformed id, expired transaction, connection failure, or server-selection timeout to its exception; null for any other error. */
-    toException(error: unknown): AppBaseException | null {
+    isUnavailableError(error: unknown): boolean {
         if (error instanceof Prisma.PrismaClientInitializationError) {
-            return new DatabaseUnavailableException();
+            return true;
         }
 
         if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
-            return null;
+            return false;
         }
 
-        if (error.code === DatabaseWriteConflictCode) {
-            return new DatabaseWriteConflictException();
-        }
-
-        if (error.code === DatabaseIdInvalidCode) {
-            return new DatabaseIdInvalidException();
-        }
-
-        if (error.code === DatabaseTransactionExpiredCode) {
-            return new DatabaseTransactionExpiredException();
-        }
-
-        if (DatabaseUnavailableCodes.includes(error.code)) {
-            return new DatabaseUnavailableException();
-        }
-
-        if (
-            error.code === DatabaseRawQueryFailedCode &&
-            DatabaseUnavailableMessages.some(message =>
-                error.message.includes(message)
-            )
-        ) {
-            return new DatabaseUnavailableException();
-        }
-
-        return null;
+        return (
+            DatabaseUnavailableCodes.has(error.code) ||
+            (error.code === EnumDatabasePrismaErrorCode.rawQueryFailed &&
+                DatabaseUnavailableMessages.some(message =>
+                    error.message.includes(message)
+                ))
+        );
     }
 
-    /**
-     * Deep-clones `data` and casts it to a Prisma-compatible plain object.
-     * `null` is converted to `Prisma.DbNull` (SQL NULL) because Prisma JSON
-     * writes reject raw null and `IS NULL` filters must match the stored value.
-     */
+    /** Deep-clones the value into a Prisma JSON input; a null value returns `Prisma.DbNull`. */
     toPlainObject<T, N = Prisma.JsonObject>(data: T): N {
         if (data === null) {
             return Prisma.DbNull as N;
         }
 
         return structuredClone(data as unknown) as N;
-    }
-
-    toPlainArray<T, N = Prisma.JsonObject>(data: T): N[] {
-        return structuredClone(data) as N[];
-    }
-
-    /**
-     * Nested-write fragment for a to-many relation that is rewritten wholesale:
-     * every existing row is deleted and the relation is repopulated from `rows`.
-     * An empty list produces a pure delete, so `createMany` is omitted.
-     */
-    replaceMany<T>(rows: T[]): {
-        deleteMany: Record<string, never>;
-        createMany?: { data: T[] };
-    } {
-        return {
-            deleteMany: {},
-            ...(rows.length > 0 ? { createMany: { data: rows } } : {}),
-        };
     }
 }

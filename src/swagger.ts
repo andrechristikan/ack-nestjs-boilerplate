@@ -13,12 +13,7 @@ import {
     ApiKeyDocSecurityName,
     ApiKeyHeaderName,
 } from '@modules/api-key/constants/api-key.constant';
-import {
-    AuthJwtAccessDocSecurityName,
-    AuthJwtRefreshDocSecurityName,
-    AuthSocialAppleDocSecurityName,
-    AuthSocialGoogleDocSecurityName,
-} from '@modules/auth/constants/auth.constant';
+import { EnumAuthDocSecurityName } from '@modules/auth/enums/auth.enum';
 
 export default async function (app: NestApplication): Promise<void> {
     const configService = app.get(ConfigService);
@@ -30,14 +25,14 @@ export default async function (app: NestApplication): Promise<void> {
     const appUrl: string = configService.get<string>('app.url')!;
 
     const appAuthorName: string = configService.get<string>('app.author.name')!;
-    const appAuthorEmailAddress: string = configService.get<string>(
+    const emailAddress: string = configService.get<string>(
         'app.author.emailAddress'
     )!;
 
     const docName: string = configService.get<string>('doc.name')!;
     const docVersion: string = configService.get<string>('doc.version')!;
     const docPrefix: string = configService.get<string>('doc.prefix')!;
-    const docJsonUrlPattern: string =
+    const jsonUrlPattern: string =
         configService.get<string>('doc.jsonUrlPattern')!;
 
     const logger = new Logger(`${appName}-Doc`);
@@ -54,23 +49,15 @@ export default async function (app: NestApplication): Promise<void> {
                     },
                 })
             )
-            .setContact(appAuthorName, appUrl, appAuthorEmailAddress)
+            .setContact(appAuthorName, appUrl, emailAddress)
             .addServer('/')
             .addBearerAuth(
                 { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-                AuthJwtAccessDocSecurityName
+                EnumAuthDocSecurityName.jwtAccess
             )
             .addBearerAuth(
                 { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-                AuthJwtRefreshDocSecurityName
-            )
-            .addBearerAuth(
-                { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-                AuthSocialGoogleDocSecurityName
-            )
-            .addBearerAuth(
-                { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-                AuthSocialAppleDocSecurityName
+                EnumAuthDocSecurityName.jwtRefresh
             )
             .addApiKey(
                 { type: 'apiKey', in: 'header', name: ApiKeyHeaderName },
@@ -101,7 +88,7 @@ export default async function (app: NestApplication): Promise<void> {
         app.use(docPrefix, helmet.referrerPolicy({ policy: 'no-referrer' }));
 
         SwaggerModule.setup(docPrefix, app, document, {
-            jsonDocumentUrl: docJsonUrlPattern.replace(
+            jsonDocumentUrl: jsonUrlPattern.replace(
                 '{docPrefix}',
                 () => docPrefix
             ),
@@ -121,6 +108,6 @@ export default async function (app: NestApplication): Promise<void> {
             },
         });
 
-        logger.log(`Docs will serve on ${docPrefix}`, 'NestApplication');
+        logger.log({ docPrefix }, 'Docs will serve', 'NestApplication');
     }
 }

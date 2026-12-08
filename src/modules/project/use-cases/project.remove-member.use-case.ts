@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
@@ -23,7 +24,8 @@ export class ProjectRemoveMemberUseCase implements IAppUseCase<
 > {
     constructor(
         private readonly projectMemberService: ProjectMemberService,
-        private readonly projectUtil: ProjectUtil
+        private readonly projectUtil: ProjectUtil,
+        private readonly databaseService: DatabaseService
     ) {}
 
     async execute(
@@ -37,13 +39,22 @@ export class ProjectRemoveMemberUseCase implements IAppUseCase<
         const actor = this.projectUtil.mapMemberActor(
             workspaceContext.workspaceMember
         );
-        await this.projectMemberService.removeMember(
-            requestContext,
-            apiKeyContext,
+        const targetMember = await this.projectMemberService.getRemovableMember(
             authContext,
             projectContext.project,
             actor,
             targetMemberId
+        );
+
+        await this.databaseService.withTransaction(async tx =>
+            this.projectMemberService.removeMemberInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                projectContext.project,
+                targetMember
+            )
         );
 
         return {};

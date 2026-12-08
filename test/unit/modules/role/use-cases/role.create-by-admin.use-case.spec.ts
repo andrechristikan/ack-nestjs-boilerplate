@@ -4,30 +4,36 @@ import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import {
     EnumActivityLogAction,
     EnumRoleType,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { Role } from '@generated/prisma-client/client';
 import type { RoleCreateRequestDto } from '@modules/role/dtos/request/role.create.request.dto';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import {
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
+import { RoleExistException } from '@modules/role/exceptions/role.exist.exception';
+import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-forbidden.exception';
 import { RoleService } from '@modules/role/services/role.service';
 import { RoleUtil } from '@modules/role/utils/role.util';
 import type { IUser } from '@modules/user/interfaces/user.interface';
@@ -39,12 +45,9 @@ import { RoleCreateByAdminUseCase } from '@modules/role/use-cases/role.create-by
 
 describe('RoleCreateByAdminUseCase', () => {
     const roleService: MockProxy<RoleService> = mock<RoleService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const roleUtil: MockProxy<RoleUtil> = mock<RoleUtil>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const tx: MockProxy<IDatabaseTransactionClient> =
         mock<IDatabaseTransactionClient>();
@@ -68,44 +71,20 @@ describe('RoleCreateByAdminUseCase', () => {
         type: EnumRoleType.superAdmin,
     };
     const actorUser: IUser = {
-        id: 'user-actor',
-        name: null,
-        username: 'actor',
-        isVerified: true,
-        verifiedAt: now,
-        email: 'actor@example.com',
+        ...buildUser('user-actor', 'actor@example.com'),
         roleId: actorRole.id,
-        password: null,
-        passwordExpired: null,
-        passwordCreated: null,
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: now,
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-1',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: now,
-        createdBy: null,
-        updatedAt: now,
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
         role: actorRole,
     };
     const actor: IRoleActor = {
         roleId: actorRole.id,
         roleType: EnumRoleType.superAdmin,
     };
-    const metadata = { roleId: role.id };
+    const metadata = {
+        roleId: role.id,
+        roleName: role.name,
+        roleType: role.type,
+        timestamp: now,
+    };
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(actorUser);
@@ -119,13 +98,20 @@ describe('RoleCreateByAdminUseCase', () => {
     };
 
     let useCase: RoleCreateByAdminUseCase;
+    let databaseUtil: DatabaseUtil;
+
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        helperDateService.create.mockReturnValue(now);
-        roleUtil.mapActivityLogMetadata.mockReturnValue(metadata);
-        activityLogService.recordEffect.mockReturnValue(effect);
-        outboxService.withTransaction.mockImplementation(
+        activityLogQueue.recordEffect.mockReturnValue(effect);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
 
@@ -133,15 +119,20 @@ describe('RoleCreateByAdminUseCase', () => {
             providers: [
                 RoleCreateByAdminUseCase,
                 { provide: RoleService, useValue: roleService },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: RoleUtil, useValue: roleUtil },
+                RoleUtil,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
         useCase = module.get(RoleCreateByAdminUseCase);
+        databaseUtil = module.get(DatabaseUtil);
     });
 
     describe('execute', () => {
@@ -150,8 +141,46 @@ describe('RoleCreateByAdminUseCase', () => {
             type: EnumRoleType.admin,
         };
 
+        it('throws RoleRankForbiddenException from assertActorOutranks and opens no transaction', async () => {
+            const failure = new RoleRankForbiddenException();
+            roleService.assertActorOutranks.mockImplementation(() => {
+                throw failure;
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    body
+                )
+            ).rejects.toBe(failure);
+            expect(roleService.assertActorOutranks).toHaveBeenCalledWith(
+                actor.roleType,
+                body.type
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('passes any other rejection through untouched', async () => {
+            const cause = new Error('boom');
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(role.id);
+            roleService.createByAdminInTx.mockRejectedValue(cause);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    body
+                )
+            ).rejects.toBe(cause);
+        });
+
         it('creates the role on the outbox transaction and wraps the result', async () => {
-            databaseUtil.createId.mockReturnValue(role.id);
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(role.id);
             roleService.createByAdminInTx.mockResolvedValue(roleWithPolicies);
 
             const result = await useCase.execute(
@@ -170,13 +199,12 @@ describe('RoleCreateByAdminUseCase', () => {
                     name: 'manager',
                     description: null,
                     type: EnumRoleType.admin,
-                },
-                actor
+                }
             );
         });
 
         it('adds the create activity entry from the drawn id and the passed context on the same tx', async () => {
-            databaseUtil.createId.mockReturnValue(role.id);
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(role.id);
             roleService.createByAdminInTx.mockResolvedValue(roleWithPolicies);
 
             await useCase.execute(
@@ -187,28 +215,19 @@ describe('RoleCreateByAdminUseCase', () => {
                 body
             );
 
-            expect(roleUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                {
-                    id: role.id,
-                    name: 'manager',
-                    type: EnumRoleType.admin,
-                    isImmutable: false,
-                },
-                now
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
-                { action: EnumActivityLogAction.adminRoleCreate, metadata }
+                { action: EnumActivityLogAction.adminRoleCreated, metadata }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);
         });
 
-        it('adds no entry when the write throws', async () => {
-            const failure = new Error('create failed');
-            databaseUtil.createId.mockReturnValue(role.id);
+        it('passes a rejected exception of the write through untouched and adds no entry', async () => {
+            const failure = new RoleExistException();
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(role.id);
             roleService.createByAdminInTx.mockRejectedValue(failure);
 
             await expect(

@@ -1,5 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { RoleDatabaseErrorContract } from '@modules/role/contracts/role.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type {
     IPaginationIn,
     IPaginationQueryCursorParams,
@@ -11,10 +14,12 @@ import {
     RoleSelect,
     RoleWithPoliciesInclude,
     RoleWithPolicyCountInclude,
+    RoleWithUserIdInclude,
 } from '@modules/role/constants/role.constant';
 import type {
     IRole,
     IRoleCreate,
+    IRoleDeletable,
     IRoleUpdate,
     IRoleWithPolicies,
     IRoleWithPolicyCount,
@@ -24,11 +29,19 @@ import { Injectable } from '@nestjs/common';
 import { EnumRoleType } from '@generated/prisma-client/client';
 
 @Injectable()
-export class RoleRepository implements IRoleRepository {
+export class RoleRepository
+    extends DatabaseRepositoryBase
+    implements IRoleRepository
+{
+    protected override readonly errorContract = RoleDatabaseErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
-        private readonly paginationService: PaginationService
-    ) {}
+        private readonly paginationService: PaginationService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
 
     async findWithPaginationOffsetByAdmin(
         { where, ...params }: IPaginationQueryOffsetParams,
@@ -74,6 +87,13 @@ export class RoleRepository implements IRoleRepository {
         });
     }
 
+    async findOneDeletableById(id: string): Promise<IRoleDeletable | null> {
+        return this.databaseService.client.role.findUnique({
+            where: { id },
+            include: RoleWithUserIdInclude,
+        });
+    }
+
     async findOneByName(name: string): Promise<IRole | null> {
         return this.databaseService.client.role.findFirst({
             where: { name },
@@ -81,36 +101,10 @@ export class RoleRepository implements IRoleRepository {
         });
     }
 
-    async findOneByUserId(userId: string): Promise<IRole | null> {
-        return this.databaseService.client.role.findFirst({
-            where: { users: { some: { id: userId, deletedAt: null } } },
-            select: RoleSelect,
-        });
-    }
-
-    async existsById(id: string): Promise<boolean> {
-        const count = await this.databaseService.client.role.count({
-            where: { id },
-        });
-
-        return count > 0;
-    }
-
-    async findOneByIdInTx(
-        tx: IDatabaseTransactionClient,
-        id: string
-    ): Promise<IRole | null> {
-        return tx.role.findUnique({
-            where: { id },
-            select: RoleSelect,
-        });
-    }
-
-    async findOneWithPolicyCountByIdInTx(
-        tx: IDatabaseTransactionClient,
+    async findOneWithPolicyCountById(
         id: string
     ): Promise<IRoleWithPolicyCount | null> {
-        return tx.role.findUnique({
+        return this.databaseService.client.role.findUnique({
             where: { id },
             include: RoleWithPolicyCountInclude,
         });
@@ -121,13 +115,17 @@ export class RoleRepository implements IRoleRepository {
         roleId: string,
         data: IRoleCreate
     ): Promise<IRoleWithPolicies> {
-        return tx.role.create({
-            data: {
-                ...data,
-                id: roleId,
-            },
-            include: RoleWithPoliciesInclude,
-        });
+        try {
+            return await tx.role.create({
+                data: {
+                    ...data,
+                    id: roleId,
+                },
+                include: RoleWithPoliciesInclude,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async updateInTx(
@@ -135,29 +133,29 @@ export class RoleRepository implements IRoleRepository {
         id: string,
         expectedType: EnumRoleType,
         { description, type }: IRoleUpdate
-    ): Promise<IRoleWithPolicies | null> {
-        const { count } = await tx.role.updateMany({
-            where: { id, type: expectedType },
-            data: { description, type },
-        });
-        if (count === 0) {
-            return null;
+    ): Promise<IRoleWithPolicies> {
+        try {
+            return await tx.role.update({
+                where: { id, type: expectedType },
+                data: { description, type },
+                include: RoleWithPoliciesInclude,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        return tx.role.findUnique({
-            where: { id },
-            include: RoleWithPoliciesInclude,
-        });
     }
 
     async deleteUnusedInTx(
         tx: IDatabaseTransactionClient,
         id: string
-    ): Promise<boolean> {
-        const { count } = await tx.role.deleteMany({
-            where: { id, isImmutable: false, users: { none: {} } },
-        });
-
-        return count > 0;
+    ): Promise<IRole> {
+        try {
+            return await tx.role.delete({
+                where: { id, isImmutable: false, users: { none: {} } },
+                select: RoleSelect,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 }

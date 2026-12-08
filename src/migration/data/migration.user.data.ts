@@ -1,5 +1,8 @@
 import { EnumAppEnvironment } from '@app/enums/app.enum';
-import type { IMigrationUserData } from '@migration/interfaces/migration.interface';
+import type {
+    IMigrationEnvironmentData,
+    IMigrationUserData,
+} from '@migration/interfaces/migration.interface';
 
 export const MigrationUserSuperAdminId = 'e838f465-4713-4cec-9519-00ca2288e5f3';
 
@@ -9,7 +12,7 @@ const UserData: IMigrationUserData[] = [
         country: 'ID',
         email: 'superadmin@mail.com',
         username: 'superadmin',
-        name: 'Super Admin',
+        name: 'super admin',
         role: 'superadmin',
         password: 'aaAA@123',
     },
@@ -18,7 +21,7 @@ const UserData: IMigrationUserData[] = [
         country: 'ID',
         email: 'admin@mail.com',
         username: 'admin',
-        name: 'Admin',
+        name: 'admin',
         role: 'admin',
         password: 'aaAA@123',
     },
@@ -27,7 +30,7 @@ const UserData: IMigrationUserData[] = [
         country: 'ID',
         email: 'user@mail.com',
         username: 'user',
-        name: 'User',
+        name: 'user',
         role: 'user',
         password: 'aaAA@123',
     },
@@ -38,8 +41,7 @@ const MigrationUserDeployedData: IMigrationUserData[] = UserData.map(user => ({
     password: null,
 }));
 
-export const MigrationUserData: Record<
-    EnumAppEnvironment,
+export const MigrationUserData: IMigrationEnvironmentData<
     IMigrationUserData[]
 > = {
     [EnumAppEnvironment.local]: UserData,

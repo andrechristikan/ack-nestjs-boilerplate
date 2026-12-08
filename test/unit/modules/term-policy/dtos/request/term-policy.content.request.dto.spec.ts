@@ -4,7 +4,6 @@ import { TermPolicyContentRequestSchema } from '@modules/term-policy/dtos/reques
 describe('TermPolicyContentRequestSchema', () => {
     const payload = {
         language: EnumMessageLanguage.en,
-        size: 1024,
         key: 'term-policies/privacy/v1/en.hbs',
     };
 
@@ -15,17 +14,36 @@ describe('TermPolicyContentRequestSchema', () => {
     });
 
     it('rejects an undeclared key', () => {
-        expect(() =>
-            TermPolicyContentRequestSchema.parse({
-                ...payload,
-                type: 'privacy',
-            })
-        ).toThrow();
+        const result = TermPolicyContentRequestSchema.safeParse({
+            ...payload,
+            type: 'privacy',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
+    });
+
+    it('rejects a size the request states', () => {
+        const result = TermPolicyContentRequestSchema.safeParse({
+            ...payload,
+            size: 1024,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 
     it('rejects a key failing the object-key pattern', () => {
-        expect(() =>
-            TermPolicyContentRequestSchema.parse({ ...payload, key: '' })
-        ).toThrow();
+        const result = TermPolicyContentRequestSchema.safeParse({
+            ...payload,
+            key: '',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['key'], code: 'too_small' }),
+            expect.objectContaining({ path: ['key'], code: 'invalid_format' }),
+        ]);
     });
 });

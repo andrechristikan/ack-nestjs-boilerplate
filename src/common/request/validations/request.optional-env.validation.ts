@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { RequestEmailSchema } from '@common/request/validations/request.email.validation';
 import { RequestRequiredStringSchema } from '@common/request/validations/request.required-string.validation';
-import { RequestSesIdentityArnSchema } from '@common/request/validations/request.ses-identity-arn.validation';
 import { RequestTrustedProxySchema } from '@common/request/validations/request.trusted-proxy.validation';
 import { RequestUrlNoTrailingSlashSchema } from '@common/request/validations/request.url-no-trailing-slash.validation';
 
@@ -20,10 +19,6 @@ export const RequestOptionalEnvStringSchema = RequestOptionalEnvSchema.pipe(
 export const RequestOptionalEnvEmailSchema = RequestOptionalEnvSchema.pipe(
     RequestEmailSchema.nullable()
 );
-
-/** @public */
-export const RequestOptionalEnvSesIdentityArnSchema =
-    RequestOptionalEnvSchema.pipe(RequestSesIdentityArnSchema.nullable());
 
 /** @public */
 export const RequestOptionalEnvUrlNoTrailingSlashSchema =

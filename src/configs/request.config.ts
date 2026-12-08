@@ -1,24 +1,13 @@
 import { FileSizeInBytes } from '@common/file/constants/file.constant';
 import {
-    RequestCorrelationIdHeaderName,
-    RequestCustomLangHeaderName,
-    RequestIdHeaderName,
-    RequestThrottleHeaderName,
-    RequestWorkspaceIdHeaderName,
-} from '@common/request/constants/request.constant';
-import {
+    EnumRequestHeader,
     EnumRequestThrottleName,
     EnumRequestThrottleRoute,
 } from '@common/request/enums/request.enum';
-import {
-    ResponseRepoVersionHeaderName,
-    ResponseTimestampHeaderName,
-    ResponseTimezoneHeaderName,
-    ResponseVersionHeaderName,
-} from '@common/response/constants/response.constant';
 import { ApiKeyHeaderName } from '@modules/api-key/constants/api-key.constant';
-import { AuthHeaderName } from '@modules/auth/constants/auth.constant';
+import { EnumAuthHeader } from '@modules/auth/enums/auth.enum';
 import { FeatureFlagAnonymousIdHeaderName } from '@modules/feature-flag/constants/feature-flag.constant';
+import { WorkspaceIdHeaderName } from '@modules/workspace/constants/workspace.constant';
 import type {
     IRequestThrottlePolicy,
     IRequestThrottleRoutePolicies,
@@ -26,6 +15,7 @@ import type {
 import { registerAs } from '@nestjs/config';
 import bytes from 'bytes';
 import ms from 'ms';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 
 export interface IConfigRequest {
     body: {
@@ -100,22 +90,22 @@ export default registerAs('request', (): IConfigRequest => {
                 'Content-Language',
                 'Content-Type',
                 'Origin',
-                AuthHeaderName,
+                EnumAuthHeader.authorization,
                 'Access-Control-Request-Method',
                 'Access-Control-Request-Headers',
                 'Referer',
                 'Host',
                 'X-Requested-With',
-                RequestCustomLangHeaderName,
-                ResponseTimestampHeaderName,
+                EnumRequestHeader.customLang,
+                EnumResponseHeader.timestamp,
                 ApiKeyHeaderName,
-                ResponseTimezoneHeaderName,
-                RequestWorkspaceIdHeaderName,
+                EnumResponseHeader.timezone,
+                WorkspaceIdHeaderName,
                 FeatureFlagAnonymousIdHeaderName,
-                RequestIdHeaderName,
-                RequestCorrelationIdHeaderName,
-                ResponseVersionHeaderName,
-                ResponseRepoVersionHeaderName,
+                EnumRequestHeader.id,
+                EnumRequestHeader.correlationId,
+                EnumResponseHeader.version,
+                EnumResponseHeader.repoVersion,
                 'X-Response-Time',
                 'user-agent',
             ],
@@ -123,16 +113,17 @@ export default registerAs('request', (): IConfigRequest => {
                 'Retry-After',
                 ...throttleHeaderSuffixes.flatMap(suffix =>
                     ['Limit', 'Remaining', 'Reset'].map(
-                        name => `${RequestThrottleHeaderName}-${name}${suffix}`
+                        name =>
+                            `${EnumRequestHeader.rateLimit}-${name}${suffix}`
                     )
                 ),
-                RequestCustomLangHeaderName,
-                ResponseTimestampHeaderName,
-                ResponseTimezoneHeaderName,
-                ResponseVersionHeaderName,
-                ResponseRepoVersionHeaderName,
-                RequestIdHeaderName,
-                RequestCorrelationIdHeaderName,
+                EnumRequestHeader.customLang,
+                EnumResponseHeader.timestamp,
+                EnumResponseHeader.timezone,
+                EnumResponseHeader.version,
+                EnumResponseHeader.repoVersion,
+                EnumRequestHeader.id,
+                EnumRequestHeader.correlationId,
             ],
             maxAgeInSeconds: ms('1d') / 1000,
         },

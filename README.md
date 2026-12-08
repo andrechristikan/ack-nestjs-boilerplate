@@ -2,44 +2,35 @@
 
 [![NestJs][nestjs-shield]][ref-nestjs] [![NodeJs][nodejs-shield]][ref-nodejs] [![Typescript][typescript-shield]][ref-typescript] [![PostgreSQL][postgresql-shield]][ref-postgresql] [![JWT][jwt-shield]][ref-jwt] [![Vitest][vitest-shield]][ref-vitest] [![PNPM][pnpm-shield]][ref-pnpm] [![Docker][docker-shield]][ref-docker]
 
-# ACK NestJs Boilerplate 🔥 🚀
+# ACK NestJs Boilerplate
 
-[ACK NestJs][ref-ack] is a [NestJs v12.x][ref-nestjs] boilerplate with JWT, OAuth (Google & Apple), TOTP/2FA, and RBAC. It runs Prisma on **PostgreSQL**, uses native ESM, and stays modular with a repository layer for data access.
+[ACK NestJs][ref-ack] is a [NestJs v12.x][ref-nestjs] boilerplate with JWT, GitHub and Google sign-in, MFA (TOTP and passkeys), and RBAC. It runs Prisma on PostgreSQL, uses native ESM, and stays modular with a repository layer for data access.
 
 _[Request a feature][ref-ack-issues] or [report a bug][ref-ack-issues]._
 
-### Ideal For
+## Ideal For
 
 A good fit when you are building:
 
-- 🏢 **Enterprise apps**: Auth with roles, CASL policies, and an activity log
-- 🔐 **Auth services**: JWT, Google and Apple sign-in, and TOTP 2FA
-- 📱 **Mobile backends**: REST API with social login, device tracking, and push notifications
-- 🌐 **Multi-tenant SaaS**: Every user belongs to a workspace. Projects stay workspace-scoped, with invites and join requests
-- 💼 **Startup MVPs**: Auth, workspaces, notifications, and file upload already wired
+- Enterprise apps: auth with roles, CASL policies, and an activity log
+- Auth services: JWT, GitHub and Google sign-in, and MFA
+- Mobile backends: a REST API with social login, device tracking, and push notifications
+- Multi-tenant SaaS: every user belongs to a workspace, and projects stay workspace-scoped, with invites and join requests
+- Startup MVPs: auth, workspaces, notifications, and file upload already wired
 
 ## Table of Contents
 
-- [ACK NestJs Boilerplate 🔥 🚀](#ack-nestjs-boilerplate--)
+- [ACK NestJs Boilerplate](#ack-nestjs-boilerplate)
     - [Ideal For](#ideal-for)
     - [Table of Contents](#table-of-contents)
     - [Important](#important)
     - [TODO](#todo)
-        - [Next Features](#next-features)
     - [Prerequisites](#prerequisites)
     - [Build with](#build-with)
     - [Objective](#objective)
     - [Features](#features)
-        - [🔐 Authentication \& Security](#-authentication--security)
-        - [🌐 Workspaces \& Projects](#-workspaces--projects)
-        - [📊 Database \& Storage](#-database--storage)
-        - [🔔 Notifications](#-notifications)
-        - [📈 Analytics](#-analytics)
-        - [🩺 Monitoring](#-monitoring)
-        - [🛠 Development](#-development)
     - [Quick Start](#quick-start)
     - [Database](#database)
-    - [Installation](#installation)
     - [Release](#release)
     - [License](#license)
     - [Contribute](#contribute)
@@ -49,96 +40,53 @@ A good fit when you are building:
 
 ## Important
 
-- The schema is applied through `prisma migrate`; commit the generated files under `prisma/migrations/`.
-- Third-party integrations (AWS S3, AWS SES, Firebase, Google and Apple sign-in, Sentry) are optional. A blank `.env` line leaves one unset.
-    - S3 and SES turn on when their IAM credential key or secret is set.
-    - Firebase turns on when any of its three keys is set.
-    - Once S3, SES, or Firebase is on, a missing member of its group fails startup validation.
-    - Google, Apple, and Sentry each turn on from their own id or DSN and need nothing else.
-    - A region, bucket, or `EMAIL_*` value set alone boots fine.
-    - A route that needs S3, or a social sign-in, answers 404 when that integration is unset.
-- When `APP_ENV` is `production`:
-    - Swagger is off.
-    - Sentry Logs only get `warn`, `error`, and `fatal` (other environments send every level).
-- Protection decorators follow a fixed stack. A route carries only the ones it needs, in this relative order:
-
-    ```typescript
-    @Doc({ summary: '…' })
-    @Response('example.get')          // or @ResponsePagination / @ResponseFile
-    @TermPolicyAcceptanceProtected(...)
-    @PolicyProtected({...})
-    @RoleProtected(...)
-    @ProjectMemberProtected(...)      // never on /admin
-    @ProjectProtected()               // never on /admin
-    @WorkspaceMemberProtected(...)    // never on /admin
-    @WorkspaceProtected()             // never on /admin
-    @UserProtected()
-    @FeatureFlagProtected(...)
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @Get('/some-endpoint')
-    ```
-
-    Nest runs the stack bottom-up, so a decorator that needs state from another one sits above it:
-
-    - `@FeatureFlagProtected()` sits above `@AuthJwtAccessProtected()` so the flag guard can see `request.user`
-    - if you flip that order:
-        - there is no user yet
-        - `targetUserIds` is skipped
-        - rollout keys off the anonymous-ID header instead
-
-    Full detail: [Authorization Documentation][ref-doc-authorization].
-
-- Activity logging is separate from the stack: use cases stage events, and a global interceptor enqueues them as a job that writes them.
+- Schema changes are committed migrations under `prisma/migrations/`: [Dependencies][ref-doc-dependencies].
+- AWS S3 and AWS SES are required: a random value in each credential key boots the application, provided each bucket ARN has the S3 bucket ARN shape and each `EMAIL_*_ADDRESS` is an email address, and a template seed, an upload, and an email then fail until your own AWS dev account's keys are set. Firebase, GitHub and Google sign-in, and Sentry are optional, and a blank `.env` line leaves one unset: [Integration triggers][ref-doc-integration-triggers].
+- A route carries only the protection decorators it needs, in a fixed order: [Authorization][ref-doc-authorization].
+- Swagger and the settings of a deployed environment: [Production][ref-doc-production].
 
 ## TODO
 
 - [ ] Move to a monorepo (backend application and a separate documentation website)
 - [ ] Publish the documentation website with Fumadocs, API reference rendered from the OpenAPI document
-
-### Next Features
-
-- [ ] Login with biometrics (fingerprint or face detection)
-- [ ] Login with passkey
-- [ ] Login with Github SSO
 - [ ] Mobile number verification by WhatsApp and/or SMS
-- [ ] Versioning System (force the frontend to update, especially mobile)
 
 ## Prerequisites
 
 You will get more out of this project if you already know:
 
-1. **[NestJs Fundamentals][ref-nestjs]**: Decorators, modules, services, and dependency injection
-2. **[TypeScript][ref-typescript]**: Strong typing, interfaces, and generics
-3. **[Prisma ORM][ref-prisma]**: Schema design, `prisma migrate`, and type-safe queries
-4. **[PostgreSQL][ref-postgresql]**: Relational basics, foreign keys, indexes, and transactions
-5. **[Redis][ref-redis]**: Caching, session storage, and queues
-6. **Repository Design Pattern**: Keeping data access behind a clear layer
-7. **SOLID Principles**: Clean architecture and dependencies
-8. **Queue Systems**: Background jobs with [BullMQ][ref-bullmq]
-9. **[Docker][ref-docker]** (optional): Handy for running the local stack
+1. [NestJs Fundamentals][ref-nestjs]: decorators, modules, services, and dependency injection
+2. [TypeScript][ref-typescript]: strong typing, interfaces, and generics
+3. [Prisma ORM][ref-prisma]: schema design, `prisma migrate`, and type-safe queries
+4. [PostgreSQL][ref-postgresql]: relational basics, foreign keys, indexes, and transactions
+5. [Redis][ref-redis]: caching, session storage, and queues
+6. Repository Design Pattern: keeping data access behind a clear layer
+7. SOLID Principles: clean architecture and dependencies
+8. Queue Systems: background jobs with [BullMQ][ref-bullmq]
+9. [Docker][ref-docker] (optional): handy for running the local stack
 
 ## Build with
 
 Versions this project expects:
 
-| Name           | Version                          |
-| -------------- | -------------------------------- |
-| NestJs         | v12.x                            |
-| NodeJs         | 26.13.x+                         |
-| PNPM           | 10.25.x+ (pin pnpm 12.5.x+)      |
-| TypeScript     | 6.0.x+                           |
-| Prisma         | 6.19.x+                          |
-| PostgreSQL     | 18.x (compose: `postgres:18`)    |
-| Redis          | 6.2.x+ (compose: `redis:latest`) |
-| Docker         | 28.5.x+                          |
-| Docker Compose | 2.40.x+                          |
+| Name           | Version                                      |
+| -------------- | -------------------------------------------- |
+| NestJs         | v12.x                                        |
+| NodeJs         | 26.13.x+                                     |
+| PNPM           | 12.5.x+                                      |
+| TypeScript     | 6.0.x+                                       |
+| Prisma         | 6.19.x+                                      |
+| PostgreSQL     | 18.x (compose: `postgres:18`)                |
+| Redis          | 6.2.x+ (compose: `redis:latest`)             |
+| Docker         | 28.5.x+                                      |
+| Docker Compose | 2.40.x+                                      |
 
 See [package.json][ref-package-json] for the full list.
 
 ## Objective
 
 - Modular, component-based folder structure
+- Modular monolith: one deployable split by domain, running as several instances
 - Stateful authentication and authorization
 - Repository Design Pattern
 - Twelve-Factor App practices
@@ -147,120 +95,48 @@ See [package.json][ref-package-json] for the full list.
 
 ## Features
 
-### 🔐 Authentication & Security
+- Identity and auth
+    - JWT access and refresh tokens with JWKS
+    - GitHub and Google sign-in
+    - Sessions and devices
+    - MFA: TOTP, passkeys, and backup codes
+    - API keys
+- Access control
+    - Roles and CASL policies
+    - Term-policy gating
+    - Feature flags
+- Workspace and project
+    - Mandatory multi-workspace
+    - Invites and join requests
+    - Workspace-scoped projects
+- Platform
+    - Notifications: email, push, and in-app
+    - File upload and S3 presign
+    - Activity log
+    - Analytic
+    - I18n
+    - Health checks
+    - Country data
 
-- **JWT + stateful sessions**: ES256 access and ES512 refresh tokens, Redis-backed sessions, and instant revocation
-- **Social sign-in**: Google OAuth and Apple Sign In for mobile and web
-- **TOTP 2FA**: Authenticator apps, encrypted secrets, and backup recovery codes
-- **RBAC & CASL policies**: Roles and fine-grained abilities on top of workspace and project membership
-- **API keys & rate limits**: `x-api-key` guards plus Redis sliding-window limits (per IP, per user, per route)
-
-### 🌐 Workspaces & Projects
-
-- **Multi-workspace tenancy**: Every user gets a workspace. It is personal by default, or the inviting workspace when the user joins through an invite
-- **Projects inside workspaces**: Membership, invites, and join requests, with a feature flag when you want the surface off
-- **Feature flags**: On/off, target users, and percentage rollout by user or anonymous ID
-
-### 📊 Database & Storage
-
-- **Prisma on PostgreSQL**: Type-safe queries, migrations, and transactions
-- **Redis cache**: Shared across instances, with configurable TTLs
-- **AWS S3**: Presigned upload and download for public and private buckets
-- **Offset & cursor pagination**: List endpoints that still feel fast as data grows
-
-### 🔔 Notifications
-
-- **Multi-channel delivery**: Email, push, in-app, and silent, with per-type and per-channel preferences
-- **AWS SES + Firebase FCM**: Templated email and multicast push, including token cleanup and retry of transient send failures
-- **BullMQ workers**: Async delivery and other background jobs in the same process as the API
-
-📖 [Notification Documentation][ref-doc-notification] covers setup and usage.
-
-### 📈 Analytics
-
-- **Activity log**: Use cases stage user actions. A global interceptor enqueues them after the request settles and a queue processor writes them, including actor/target pairs
-- **Analytic dashboard**: Admin metrics, anomaly and fraud reports, and current-workspace user metrics ([docs][ref-doc-analytic])
-
-### 🩺 Monitoring
-
-- **Sentry**: Errors, performance, and Pino logs, with credentials scrubbed before send
-- **Health checks**: `/api/system/health/{database,aws,third-party,instance}` behind a system API key. Each answers 200 and reports an unconfigured integration as down
-
-### 🛠 Development
-
-- **NestJS 12 + TypeScript 6**: Strict mode, SWC builds, and hot reload next to a typecheck
-- **OpenAPI 3.1**: Swagger UI and `generated/swagger.json` from the same route schemas (off in production)
-- **Zod contracts**: Request and response shapes checked end to end
-- **i18n**: Localized messages via `x-custom-lang`
-- **Vitest**: Unit suite under `test/unit/`. `pnpm test:cov` enforces 100% coverage. The integration suite is held.
-- **Lint & hooks**: ESLint (incl. security), Prettier, cspell, knip, Husky, and commitlint
-- **Docker Compose**: PostgreSQL, Redis, BullBoard, and JWKS locally, with optional `apis` and `vault` profiles. A separate production Compose file and image run the stack on one Docker host ([release][ref-doc-release])
-- **HashiCorp Vault**: Optional secret sync into `.env` ([docs][ref-doc-vault])
-- **Docs**: 30+ guides, including the [status code catalog][ref-doc-status-codes]
-- **AI harness**: Claude Code skills, agents, rules, and hooks for a design, plan, and build flow, with a Copilot digest ([docs][ref-doc-ai-harness])
+Every feature with its pages: [Features][ref-doc-features].
 
 ## Quick Start
 
 ```bash
-# Clone repository
-git clone https://github.com/andrechristikan/ack-nestjs-boilerplate
-
-# Install dependencies
+git clone https://github.com/andrechristikan/ack-nestjs-boilerplate && cd ack-nestjs-boilerplate
 pnpm install
-
-# Setup environment
-cp .env.example .env
-touch .env.docker
-
-# Set the required secrets and integration values in .env
-
-# Generate the JWT keys, and JWKS files under keys/,
-# and write the JWT keys and encryption secrets into .env
 pnpm generate:secret --direct-insert
-
-# Generate the Prisma client and src/generated/package/package.ts
-pnpm generate
-
-# Start PostgreSQL, the two Redis instances, BullBoard, and JWKS
-docker compose --env-file .env.docker --profile deps up -d
-
-# Apply the migrations (needs the PostgreSQL service above already running)
-pnpm db:migrate
-
-# Build the seeds, then seed the initial data, including the API keys
-pnpm migration:build
-pnpm migration:seed
-
-# Run the API on the host
-pnpm start:dev
 ```
 
-Swagger UI: `http://localhost:3000/docs`.
-
-The API also runs inside Compose through the `apis` profile: `docker compose --env-file .env.docker --profile deps --profile apis up -d`. The container mounts the same `.env` the host app reads, so for it:
-
-- `APP_HTTP_HOST` is `0.0.0.0`.
-- `DATABASE_URL`, `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, and the two JWKS URIs point at the Compose service hosts `postgres`, `redis-cache`, `redis-queue`, and `jwks-server`.
-
-The values and the steps are in [Installation][ref-doc-installation].
+The tutorial continues with the Docker dependencies, the migrations, the seeds, and the first run: [Installation][ref-doc-installation].
 
 ## Database
 
-This boilerplate uses **PostgreSQL** (`prisma/schema.prisma` `provider = "postgresql"`).
-
-- Schema sync: `pnpm db:migrate` (`prisma migrate dev`) locally, `pnpm db:migrate:prod` (`prisma migrate deploy`) in a release
-- Ids are `uuidv7()` columns, so records sort by creation time
-- Seeds and transactions run through `DatabaseService`
-
-Setup and seeding: [Database Documentation][ref-doc-database].
-
-## Installation
-
-Docker is the recommended setup. Step-by-step (Compose first, then PostgreSQL + Redis if you cannot use Docker): [Installation][ref-doc-installation].
+This boilerplate uses PostgreSQL and applies the schema with `prisma migrate`: [Commands][ref-doc-commands] and [Database][ref-doc-database].
 
 ## Release
 
-Releasing the application against existing PostgreSQL, Redis, and JWKS services, on one host with Docker Compose, or through the CI/CD workflows: [Release][ref-doc-release].
+Releasing the application against existing services, on one Docker Compose host, or through the release workflow: [Production][ref-doc-production].
 
 ## License
 
@@ -272,23 +148,17 @@ Contributions are welcome. Start with [CONTRIBUTING.md][ref-doc-contributing].
 
 ## Contributors
 
-- [Gzerox][ref-contributor-gzerox]
-    - [Workspace][ref-doc-workspace]: main contributor
-    - [Project][ref-doc-project]: main contributor
-- [ak2g][ref-contributor-ak2g]
-    - [Two-Factor Authentication][ref-doc-two-factor]
-    - [Notification][ref-doc-notification]
+The contributors and the features they built: [Contributors][ref-doc-contributors].
 
 ## Contact
 
-**Andre Christi Kan**  
-📧 [andrechristikan@gmail.com][ref-author-email]
+Andre Christi Kan [andrechristikan@gmail.com][ref-author-email]
 
 [![Github][github-shield]][ref-author-github] [![LinkedIn][linkedin-shield]][ref-author-linkedin]
 
 ### Support This Project
 
-If this boilerplate helped you, buy me a coffee to keep this project alive.
+ACK NestJs Boilerplate is free and open source. If it saved you some setup time, a coffee is a nice way to say thanks, and a [star on GitHub][ref-ack-stars] helps too.
 
 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
   <a href='https://ko-fi.com/andrechristikan' target='_blank'>
@@ -296,7 +166,7 @@ If this boilerplate helped you, buy me a coffee to keep this project alive.
   </a>
 </div>
 
-**Or via PayPal**
+PayPal works as well:
 
 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
   <a href='https://www.paypal.me/andrechristikan' target='_blank'>
@@ -329,13 +199,6 @@ If this boilerplate helped you, buy me a coffee to keep this project alive.
 [ref-author-linkedin]: https://linkedin.com/in/andrechristikan
 [ref-author-email]: mailto:andrechristikan@gmail.com
 [ref-author-github]: https://github.com/andrechristikan
-[ref-author-paypal]: https://www.paypal.me/andrechristikan
-[ref-author-kofi]: https://ko-fi.com/andrechristikan
-
-<!-- CONTRIBUTORS -->
-
-[ref-contributor-gzerox]: https://github.com/Gzerox
-[ref-contributor-ak2g]: https://github.com/ak2g
 
 <!-- Repo LINKS -->
 
@@ -363,35 +226,13 @@ If this boilerplate helped you, buy me a coffee to keep this project alive.
 
 <!-- DOCS LINKS -->
 
-[ref-doc-activity-log]: docs/activity-log.md
-[ref-doc-authentication]: docs/authentication.md
-[ref-doc-authorization]: docs/authorization.md
-[ref-doc-cache]: docs/cache.md
-[ref-doc-configuration]: docs/configuration.md
-[ref-doc-database]: docs/database.md
-[ref-doc-environment]: docs/environment.md
-[ref-doc-feature-flag]: docs/feature-flag.md
-[ref-doc-file-upload]: docs/file-upload.md
-[ref-doc-handling-error]: docs/handling-error.md
-[ref-doc-installation]: docs/installation.md
-[ref-doc-release]: docs/release.md
-[ref-doc-logger]: docs/logger.md
-[ref-doc-message]: docs/language-message.md
-[ref-doc-notification]: docs/notification.md
-[ref-doc-pagination]: docs/pagination.md
-[ref-doc-project-structure]: docs/project-structure.md
-[ref-doc-queue]: docs/queue.md
-[ref-doc-request-validation]: docs/request-validation.md
-[ref-doc-response]: docs/response.md
-[ref-doc-security-and-middleware]: docs/security-and-middleware.md
-[ref-doc-third-party-integration]: docs/third-party-integration.md
-[ref-doc-term-policy]: docs/term-policy.md
-[ref-doc-two-factor]: docs/two-factor.md
-[ref-doc-vault]: docs/vault.md
+[ref-doc-features]: docs/features.md
+[ref-doc-installation]: docs/getting-started/installation.md
+[ref-doc-commands]: docs/reference/commands.md
+[ref-doc-database]: docs/concepts/database.md
+[ref-doc-dependencies]: docs/concepts/dependencies.md
+[ref-doc-integration-triggers]: docs/reference/configuration.md#integration-triggers
+[ref-doc-authorization]: docs/reference/decorators-and-guards.md#decorator-order
+[ref-doc-production]: docs/production.md
+[ref-doc-contributors]: docs/contributors.md
 [ref-doc-contributing]: CONTRIBUTING.md
-[ref-doc-doc]: docs/doc.md
-[ref-doc-workspace]: docs/workspace.md
-[ref-doc-project]: docs/project.md
-[ref-doc-analytic]: docs/analytic.md
-[ref-doc-status-codes]: docs/status-codes.md
-[ref-doc-ai-harness]: docs/ai-harness.md

@@ -3,12 +3,13 @@ import { ActivityLogAdminListRequestSchema } from '@modules/activity-log/dtos/re
 import type { ActivityLogAdminWorkspaceListRequestDto } from '@modules/activity-log/dtos/request/activity-log.admin-workspace-list.request.dto';
 import { ActivityLogAdminWorkspaceListRequestSchema } from '@modules/activity-log/dtos/request/activity-log.admin-workspace-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { RequestThrottle } from '@common/request/decorators/request.decorator';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { RequestThrottleProtected } from '@common/request/decorators/request.decorator';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { ResponsePagination } from '@common/response/decorators/response.decorator';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { ActivityLogResponseSchema } from '@modules/activity-log/dtos/response/activity-log.response.dto';
 import type { IActivityLog } from '@modules/activity-log/interfaces/activity-log.interface';
+import { ActivityLogGetListOffsetByApiKeyUseCase } from '@modules/activity-log/use-cases/activity-log.get-list-offset-by-api-key.use-case';
 import { ActivityLogGetListOffsetByUserUseCase } from '@modules/activity-log/use-cases/activity-log.get-list-offset-by-user.use-case';
 import { ActivityLogGetListOffsetByWorkspaceUseCase } from '@modules/activity-log/use-cases/activity-log.get-list-offset-by-workspace.use-case';
 import { ApiKeyProtected } from '@modules/api-key/decorators/api-key.decorator';
@@ -32,11 +33,15 @@ import {
 })
 export class ActivityLogAdminController {
     constructor(
+        private readonly activityLogGetListOffsetByApiKeyUseCase: ActivityLogGetListOffsetByApiKeyUseCase,
         private readonly activityLogGetListOffsetByUserUseCase: ActivityLogGetListOffsetByUserUseCase,
         private readonly activityLogGetListOffsetByWorkspaceUseCase: ActivityLogGetListOffsetByWorkspaceUseCase
     ) {}
 
-    @Doc({ summary: 'get all activity logs of a user' })
+    @Doc({
+        summary: 'get all activity logs of a user',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
     @ResponsePagination('activityLog.listByUser', {
         schema: ActivityLogResponseSchema,
     })
@@ -53,12 +58,12 @@ export class ActivityLogAdminController {
     )
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/user/:userId/list')
     async listByUser(
-        @Param('userId', { schema: RequestUuidSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
         @Query({ schema: ActivityLogAdminListRequestSchema })
         query: ActivityLogAdminListRequestDto
@@ -69,7 +74,10 @@ export class ActivityLogAdminController {
         );
     }
 
-    @Doc({ summary: 'get all activity logs of a workspace' })
+    @Doc({
+        summary: 'get all activity logs of a workspace',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
     @ResponsePagination('activityLog.listByWorkspace', {
         schema: ActivityLogResponseSchema,
     })
@@ -86,18 +94,54 @@ export class ActivityLogAdminController {
     )
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/workspace/:workspaceId/list')
     async listByWorkspace(
-        @Param('workspaceId', { schema: RequestUuidSchema })
+        @Param('workspaceId', { schema: DatabaseUuidSchema })
         workspaceId: string,
         @Query({ schema: ActivityLogAdminWorkspaceListRequestSchema })
         query: ActivityLogAdminWorkspaceListRequestDto
     ): Promise<IResponsePaginationReturn<IActivityLog>> {
         return this.activityLogGetListOffsetByWorkspaceUseCase.execute(
             workspaceId,
+            query
+        );
+    }
+
+    @Doc({
+        summary: 'get all activity logs of an api key',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
+    @ResponsePagination('activityLog.listByApiKey', {
+        schema: ActivityLogResponseSchema,
+    })
+    @TermPolicyAcceptanceProtected()
+    @PolicyProtected(
+        {
+            subject: EnumPolicySubject.apiKey,
+            action: [EnumPolicyAction.read],
+        },
+        {
+            subject: EnumPolicySubject.activityLog,
+            action: [EnumPolicyAction.read],
+        }
+    )
+    @RoleProtected(EnumRoleType.admin)
+    @UserProtected()
+    @RequestThrottleProtected({ user: true })
+    @AuthJwtAccessProtected()
+    @ApiKeyProtected()
+    @Get('/api-key/:apiKeyId/list')
+    async listByApiKey(
+        @Param('apiKeyId', { schema: DatabaseUuidSchema })
+        apiKeyId: string,
+        @Query({ schema: ActivityLogAdminListRequestSchema })
+        query: ActivityLogAdminListRequestDto
+    ): Promise<IResponsePaginationReturn<IActivityLog>> {
+        return this.activityLogGetListOffsetByApiKeyUseCase.execute(
+            apiKeyId,
             query
         );
     }

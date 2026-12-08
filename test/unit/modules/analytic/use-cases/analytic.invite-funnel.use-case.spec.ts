@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AnalyticWorkspaceUserService } from '@modules/analytic/services/analytic.workspace-user.service';
+import { AnalyticWorkspaceService } from '@modules/analytic/services/analytic.workspace.service';
 import { AnalyticDateService } from '@modules/analytic/services/analytic.date.service';
 import { AnalyticInviteFunnelUseCase } from '@modules/analytic/use-cases/analytic.invite-funnel.use-case';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
@@ -17,8 +17,8 @@ describe('AnalyticInviteFunnelUseCase', () => {
         buildWorkspace(),
         buildWorkspaceMember('user-1', EnumWorkspaceMemberRole.admin)
     );
-    const analyticWorkspaceUserService: MockProxy<AnalyticWorkspaceUserService> =
-        mock<AnalyticWorkspaceUserService>();
+    const analyticWorkspaceService: MockProxy<AnalyticWorkspaceService> =
+        mock<AnalyticWorkspaceService>();
 
     const analyticDateService: MockProxy<AnalyticDateService> =
         mock<AnalyticDateService>();
@@ -30,14 +30,12 @@ describe('AnalyticInviteFunnelUseCase', () => {
     let useCase: AnalyticInviteFunnelUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 AnalyticInviteFunnelUseCase,
                 {
-                    provide: AnalyticWorkspaceUserService,
-                    useValue: analyticWorkspaceUserService,
+                    provide: AnalyticWorkspaceService,
+                    useValue: analyticWorkspaceService,
                 },
                 { provide: AnalyticDateService, useValue: analyticDateService },
             ],
@@ -52,7 +50,7 @@ describe('AnalyticInviteFunnelUseCase', () => {
                 startDate,
                 endDate,
             });
-            analyticWorkspaceUserService.inviteFunnel.mockResolvedValue([
+            analyticWorkspaceService.getInviteFunnel.mockResolvedValue([
                 { status: 'pending', count: 2 },
             ]);
 
@@ -65,7 +63,7 @@ describe('AnalyticInviteFunnelUseCase', () => {
                 data: { statuses: [{ status: 'pending', count: 2 }] },
             });
             expect(
-                analyticWorkspaceUserService.inviteFunnel
+                analyticWorkspaceService.getInviteFunnel
             ).toHaveBeenCalledWith('workspace-1', startDate, endDate);
         });
 
@@ -74,7 +72,7 @@ describe('AnalyticInviteFunnelUseCase', () => {
                 startDate,
                 endDate,
             });
-            analyticWorkspaceUserService.inviteFunnel.mockResolvedValue([]);
+            analyticWorkspaceService.getInviteFunnel.mockResolvedValue([]);
 
             await useCase.execute(workspaceContext, { startDate, endDate });
 

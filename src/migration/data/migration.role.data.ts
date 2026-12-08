@@ -1,30 +1,32 @@
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { EnumRoleType } from '@generated/prisma-client/client';
-import type { IMigrationRoleData } from '@migration/interfaces/migration.interface';
+import type {
+    IMigrationEnvironmentData,
+    IMigrationRoleData,
+} from '@migration/interfaces/migration.interface';
 
 const RoleData: IMigrationRoleData[] = [
     {
         name: 'superadmin',
-        description: 'Super Admin Role',
+        description: 'super admin role',
         type: EnumRoleType.superAdmin,
         isImmutable: true,
     },
     {
         name: 'admin',
-        description: 'Admin Role',
+        description: 'admin role',
         type: EnumRoleType.admin,
         isImmutable: true,
     },
     {
         name: 'user',
-        description: 'User Role',
+        description: 'user role',
         type: EnumRoleType.user,
         isImmutable: true,
     },
 ];
 
-export const MigrationRoleData: Record<
-    EnumAppEnvironment,
+export const MigrationRoleData: IMigrationEnvironmentData<
     IMigrationRoleData[]
 > = {
     [EnumAppEnvironment.local]: RoleData,

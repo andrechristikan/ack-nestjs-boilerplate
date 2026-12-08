@@ -1,3 +1,6 @@
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { setImmediate } from 'node:timers/promises';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import { Test } from '@nestjs/testing';
@@ -6,11 +9,11 @@ import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUniqueValueGenerationFailedException } from '@common/database/exceptions/database.unique-value-generation-failed.exception';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { MessageService } from '@common/message/services/message.service';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
+import { QueueUnrecoverableException } from '@common/queue/exceptions/queue.unrecoverable.exception';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumActivityLogProcess,
@@ -20,13 +23,11 @@ import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
     EnumRoleType,
-    EnumTermPolicyType,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
-    EnumUserStatus,
     EnumVerificationType,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IAuthPasswordTemporary } from '@modules/auth/interfaces/auth.interface';
 import { CountryService } from '@modules/country/services/country.service';
 import { CountryNotFoundException } from '@modules/country/exceptions/country.not-found.exception';
@@ -34,65 +35,74 @@ import { EnumCountryStatusCodeError } from '@modules/country/enums/country.statu
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
+    EnumNotificationProcessResultStatus,
     EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { RoleService } from '@modules/role/services/role.service';
 import { RoleNotFoundException } from '@modules/role/exceptions/role.not-found.exception';
 import { EnumRoleStatusCodeError } from '@modules/role/enums/role.status-code.enum';
 import type { IRole } from '@modules/role/interfaces/role.interface';
-import { TermPolicyAcceptanceService } from '@modules/term-policy/services/term-policy.acceptance.service';
-import { EnumUserSignUpWorkspaceContextType } from '@modules/user/enums/user.enum';
-import { UserEmailExistException } from '@modules/user/exceptions/user.email-exist.exception';
-import { UserUsernameExistException } from '@modules/user/exceptions/user.username-exist.exception';
+import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type {
-    IUser,
     IUserCreateWithWorkspaceInput,
     IUserImport,
-    IUserImportByAdminPayload,
-    IUserSignUpWorkspacePersonal,
+    IUserImportByAdminEncryptedPayload,
+    IUserCreateWorkspacePersonal,
 } from '@modules/user/interfaces/user.interface';
 import { UserImportService } from '@modules/user/services/user.import.service';
-import { UserRegistrationService } from '@modules/user/services/user.registration.service';
+import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
+import { NotificationService } from '@modules/notification/services/notification.service';
+import { MfaService } from '@modules/mfa/services/mfa.service';
+import { UserService } from '@modules/user/services/user.service';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserProcessImportByAdminUseCase } from '@modules/user/use-cases/user.process-import-by-admin.use-case';
+import { UserEmailExistException } from '@modules/user/exceptions/user.email-exist.exception';
+import { UserUsernameExistException } from '@modules/user/exceptions/user.username-exist.exception';
+import { WorkspaceSlugAlreadyExistsException } from '@modules/workspace/exceptions/workspace.slug-already-exists.exception';
 import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
+import {
+    TestUnitUserConfigValues,
+    buildSealedImportRows,
+} from '@test/unit/helpers/test.unit.user.helper';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { buildRequestLog } from '@test/unit/helpers/test.unit.request.helper';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
+import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 
 describe('UserProcessImportByAdminUseCase', () => {
     const userImportService: MockProxy<UserImportService> =
         mock<UserImportService>();
-    const userCreateUtil: MockProxy<UserCreateUtil> = mock<UserCreateUtil>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
     const workspaceService: MockProxy<WorkspaceService> =
         mock<WorkspaceService>();
     const roleService: MockProxy<RoleService> = mock<RoleService>();
     const countryService: MockProxy<CountryService> = mock<CountryService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const workspaceUtil: MockProxy<WorkspaceUtil> = mock<WorkspaceUtil>();
-    const userRegistrationService: MockProxy<UserRegistrationService> =
-        mock<UserRegistrationService>();
-    const termPolicyAcceptanceService: MockProxy<TermPolicyAcceptanceService> =
-        mock<TermPolicyAcceptanceService>();
+    const userService: MockProxy<UserService> = mock<UserService>();
+    const mfaService: MockProxy<MfaService> = mock<MfaService>();
+    const passwordHistoryService: MockProxy<PasswordHistoryService> =
+        mock<PasswordHistoryService>();
+    const notificationService: MockProxy<NotificationService> =
+        mock<NotificationService>();
     const tx = {} as IDatabaseTransactionClient;
     let useCase: UserProcessImportByAdminUseCase;
 
     const configValues: Record<string, unknown> = {
+        ...TestUnitUserConfigValues,
         'user.default.role': 'user',
         'user.default.country': 'ID',
-        'user.create.bulkTimeoutInMs': 30000,
+        'user.createBulkTimeoutInMs': 30000,
     };
     const activityLog: IActivityLogActorPayload = {
         apiKeyId: 'api-key-1',
@@ -107,8 +117,8 @@ describe('UserProcessImportByAdminUseCase', () => {
             name: null,
         },
     ];
-    const payload: IUserImportByAdminPayload = {
-        rows,
+    const payload: IUserImportByAdminEncryptedPayload = {
+        rows: buildSealedImportRows(rows, activityLog.actorUserId),
         activityLog,
         created: null,
     };
@@ -158,8 +168,8 @@ describe('UserProcessImportByAdminUseCase', () => {
         passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
         passwordPeriodExpired: new Date('2026-04-01T00:00:00.000Z'),
     };
-    const personalContext: IUserSignUpWorkspacePersonal = {
-        type: EnumUserSignUpWorkspaceContextType.personal,
+    const personalContext: IUserCreateWorkspacePersonal = {
+        type: EnumUserCreateWorkspaceContextType.personal,
         workspaceId: 'workspace-bramble',
         slugCandidates: ['w-bramble', 'w-bramble-b'],
         name: "bramble2fox's Workspace",
@@ -175,7 +185,7 @@ describe('UserProcessImportByAdminUseCase', () => {
         signUpWith: EnumUserSignUpWith.credential,
         isVerified: true,
         verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        acceptedTermPolicyTypes: [EnumTermPolicyType.termsOfService],
+        acceptedTermPolicyTypes: [],
         password,
         passwordHistoryType: EnumPasswordHistoryType.signUp,
         verification: {
@@ -189,53 +199,10 @@ describe('UserProcessImportByAdminUseCase', () => {
             verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
             isUsed: true,
         },
+        login: null,
         workspaceContext: personalContext,
+        createdAt: new Date('2026-03-01T00:00:00.000Z'),
         createdBy: 'admin-bramble',
-    };
-    const committedUser: IUser = {
-        id: 'user-bramble',
-        name: 'Bramble Fox',
-        username: 'bramble2fox',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'bramble@example.com',
-        roleId: 'role-bramble',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.admin,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-bramble',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: 'admin-bramble',
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-bramble',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
     };
     const stageInput = {
         action: EnumActivityLogAction.userSignedUp,
@@ -243,34 +210,24 @@ describe('UserProcessImportByAdminUseCase', () => {
         createdBy: 'admin-bramble',
         metadata: {},
     };
-    const acceptanceEntry = {
-        userId: 'user-bramble',
-        types: [],
-        createdBy: 'admin-bramble',
-    };
     const owned = {
         userId: 'user-bramble',
         workspaceId: 'workspace-bramble',
-        name: 'Bramble',
+        name: "bramble2fox's Workspace",
         slug: 'w-bramble',
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        helperDateService.formatToIso.mockReturnValue(
-            '2026-03-05T07:00:00.000+07:00'
-        );
         messageService.setMessage.mockImplementation((path: string) => path);
-        activityLogService.recordEffectFromPayload.mockReturnValue(
+        activityLogQueue.recordEffectFromPayload.mockReturnValue(
             activityEffect
         );
-        notificationService.notify.mockImplementation(kind =>
-            kind === EnumNotificationKind.userImportResult
+        notificationQueue.notifyEffect.mockImplementation(kind =>
+            kind === EnumNotificationKind.processResult
                 ? resultEffect
                 : welcomeEffect
         );
-        outboxService.withTransaction.mockImplementation(async fn => fn(tx));
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
         roleService.getByName.mockResolvedValue(role);
         countryService.getIdByAlpha2Code.mockResolvedValue('country-bramble');
         userImportService.prepareImportByAdmin.mockResolvedValue({
@@ -281,35 +238,34 @@ describe('UserProcessImportByAdminUseCase', () => {
         userImportService.buildImportByAdminStages.mockReturnValue([
             stageInput,
         ]);
-        userRegistrationService.createInTx.mockResolvedValue([committedUser]);
-        userCreateUtil.buildTermPolicyAcceptanceEntries.mockReturnValue([
-            acceptanceEntry,
-        ]);
-        workspaceUtil.countSlugAttempts.mockReturnValue(2);
-        workspaceUtil.buildOwnedUsers.mockReturnValue([owned]);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserProcessImportByAdminUseCase,
                 { provide: UserImportService, useValue: userImportService },
                 { provide: WorkspaceService, useValue: workspaceService },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: WorkspaceUtil, useValue: workspaceUtil },
+                DatabaseUtil,
+                WorkspaceUtil,
+                { provide: UserService, useValue: userService },
+                { provide: MfaService, useValue: mfaService },
                 {
-                    provide: UserRegistrationService,
-                    useValue: userRegistrationService,
+                    provide: PasswordHistoryService,
+                    useValue: passwordHistoryService,
                 },
                 {
-                    provide: TermPolicyAcceptanceService,
-                    useValue: termPolicyAcceptanceService,
+                    provide: NotificationService,
+                    useValue: notificationService,
                 },
                 { provide: RoleService, useValue: roleService },
                 { provide: CountryService, useValue: countryService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: NotificationService, useValue: notificationService },
-                { provide: UserCreateUtil, useValue: userCreateUtil },
-                { provide: HelperDateService, useValue: helperDateService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                UserCreateUtil,
+                HelperStringService,
+                HelperDateService,
+                HelperEncryptionService,
                 { provide: MessageService, useValue: messageService },
                 {
                     provide: ConfigService,
@@ -327,7 +283,6 @@ describe('UserProcessImportByAdminUseCase', () => {
             expect(response).toEqual({
                 message: 'user.queue.importByAdmin',
                 created: 1,
-                failed: 0,
             });
             expect(roleService.getByName).toHaveBeenCalledWith('user');
             expect(countryService.getIdByAlpha2Code).toHaveBeenCalledWith('ID');
@@ -337,26 +292,22 @@ describe('UserProcessImportByAdminUseCase', () => {
                 role,
                 'country-bramble'
             );
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(outboxService.withTransaction).toHaveBeenCalledWith(
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledWith(
                 expect.any(Function),
                 { timeout: 30000 }
             );
-            expect(userRegistrationService.createInTx).toHaveBeenCalledWith(
-                tx,
-                [input]
-            );
+            expect(userService.createManyInTx).toHaveBeenCalledWith(tx, [
+                input,
+            ]);
             expect(
                 workspaceService.createOwnedForUsersInTx
             ).toHaveBeenCalledWith(tx, [owned]);
             expect(
-                termPolicyAcceptanceService.acceptPublishedManyInTx
-            ).toHaveBeenCalledWith(tx, [acceptanceEntry]);
-            expect(
                 userImportService.buildImportByAdminStages
-            ).toHaveBeenCalledWith([input], [committedUser]);
+            ).toHaveBeenCalledWith([input]);
             expect(
-                activityLogService.recordEffectFromPayload
+                activityLogQueue.recordEffectFromPayload
             ).toHaveBeenCalledWith(activityLog, stageInput);
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
@@ -365,22 +316,81 @@ describe('UserProcessImportByAdminUseCase', () => {
                 resultEffect,
             ]);
             expect(
-                termPolicyAcceptanceService.acceptPublishedManyInTx
+                workspaceService.createOwnedForUsersInTx
             ).toHaveBeenCalledBefore(outboxService.addManyInTx);
-            expect(outboxService.add).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('writes the Mfa rows, password history, and notification defaults on tx right after the users', async () => {
+            await useCase.execute('outbox-bramble', payload);
+
+            expect(mfaService.createManyInTx).toHaveBeenCalledTimes(1);
+            expect(mfaService.createManyInTx).toHaveBeenCalledWith(tx, [input]);
+            expect(passwordHistoryService.createManyInTx).toHaveBeenCalledWith(
+                tx,
+                [
+                    {
+                        userId: 'user-bramble',
+                        password: 'hashed',
+                        type: EnumPasswordHistoryType.signUp,
+                        expiredAt: new Date('2026-04-01T00:00:00.000Z'),
+                        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                        createdBy: 'admin-bramble',
+                    },
+                ]
+            );
+            expect(
+                notificationService.createDefaultsManyInTx
+            ).toHaveBeenCalledWith(tx, ['user-bramble'], 'admin-bramble');
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                mfaService.createManyInTx
+            );
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                passwordHistoryService.createManyInTx
+            );
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                notificationService.createDefaultsManyInTx
+            );
+            expect(mfaService.createManyInTx).toHaveBeenCalledBefore(
+                workspaceService.createOwnedForUsersInTx
+            );
         });
 
         it('records the created count on the outbox row inside the transaction that creates the users', async () => {
             await useCase.execute('outbox-bramble', payload);
 
-            expect(outboxService.updateDataInTx).toHaveBeenCalledTimes(1);
-            expect(outboxService.updateDataInTx).toHaveBeenCalledWith(
+            expect(outboxService.replaceDataInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.replaceDataInTx).toHaveBeenCalledWith(
                 tx,
                 'outbox-bramble',
-                { created: 1 }
+                { ...payload, created: 1 }
             );
-            expect(userRegistrationService.createInTx).toHaveBeenCalledBefore(
-                outboxService.updateDataInTx
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                outboxService.replaceDataInTx
+            );
+        });
+
+        it('records the created count while the effects are still being added', async () => {
+            const added = buildDeferred<string[]>();
+            outboxService.addManyInTx.mockReturnValue(added.promise);
+
+            const running = useCase.execute('outbox-bramble', payload);
+            await setImmediate();
+
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.replaceDataInTx).toHaveBeenCalledWith(
+                tx,
+                'outbox-bramble',
+                { ...payload, created: 1 }
+            );
+
+            added.resolve(['outbox-id']);
+
+            await expect(running).resolves.toMatchObject({ created: 1 });
+            expect(outboxService.replaceDataInTx).toHaveBeenCalledWith(
+                tx,
+                'outbox-bramble',
+                { ...payload, created: 1 }
             );
         });
 
@@ -393,47 +403,53 @@ describe('UserProcessImportByAdminUseCase', () => {
             expect(response).toEqual({
                 message: 'user.queue.importByAdmin',
                 created: 3,
-                failed: 0,
             });
             expect(roleService.getByName).not.toHaveBeenCalled();
             expect(countryService.getIdByAlpha2Code).not.toHaveBeenCalled();
             expect(
                 userImportService.prepareImportByAdmin
             ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.updateDataInTx).not.toHaveBeenCalled();
-            expect(outboxService.add).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.replaceDataInTx).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-            expect(notificationService.notify).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
         });
 
         it('notifies each created user with a welcome carrying the admin as the proceeding user', async () => {
             await useCase.execute('outbox-bramble', payload);
 
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeByAdmin,
                 {
                     userId: 'user-bramble',
                     proceedBy: 'admin-bramble',
                     password: 'random-password',
-                    passwordCreatedAt: '2026-03-05T07:00:00.000+07:00',
-                    passwordExpiredAt: '2026-03-05T07:00:00.000+07:00',
+                    passwordCreatedAt: '2026-01-01T00:00:00.000Z',
+                    passwordExpiredAt: '2026-06-01T00:00:00.000Z',
                 }
             );
         });
 
-        it('notifies the admin with a result of the created count, no failures, and no reasons keyed by the row id', async () => {
+        it('notifies the admin with a success processResult of the created count and no link keyed by the row id', async () => {
             await useCase.execute('outbox-bramble', payload);
 
-            expect(notificationService.notify).toHaveBeenCalledWith(
-                EnumNotificationKind.userImportResult,
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'user.processResult.importByAdmin.success.description',
+                { properties: { created: 1 } }
+            );
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
+                EnumNotificationKind.processResult,
                 {
                     userId: 'admin-bramble',
                     proceedBy: 'admin-bramble',
                     reference: 'outbox-bramble',
-                    created: 1,
-                    failed: 0,
-                    reasons: [],
+                    status: EnumNotificationProcessResultStatus.success,
+                    title: 'user.processResult.importByAdmin.success.title',
+                    description:
+                        'user.processResult.importByAdmin.success.description',
+                    link: null,
+                    linkExpiredAt: null,
                 }
             );
         });
@@ -449,7 +465,7 @@ describe('UserProcessImportByAdminUseCase', () => {
                 'country-bramble'
             );
             expect(
-                activityLogService.recordEffectFromPayload
+                activityLogQueue.recordEffectFromPayload
             ).toHaveBeenCalledWith(payload.activityLog, stageInput);
         });
 
@@ -485,115 +501,102 @@ describe('UserProcessImportByAdminUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('adds the result effect alone with one username reason and resolves when a username collides', async () => {
-            const collision = new Error('duplicate username');
-            outboxService.withTransaction.mockRejectedValue(collision);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(
-                new UserUsernameExistException()
-            );
+        it.each([
+            {
+                label: 'username',
+                collision: new UserUsernameExistException(),
+                reason: 'user.error.usernameExist',
+            },
+            {
+                label: 'email',
+                collision: new UserEmailExistException(),
+                reason: 'user.error.emailExist',
+            },
+        ])(
+            'adds the error processResult alone and throws an unrecoverable non-fatal QueueException when the $label collides',
+            async ({ collision, reason }) => {
+                userService.createManyInTx.mockRejectedValueOnce(collision);
 
-            await expect(
-                useCase.execute('outbox-bramble', payload)
-            ).resolves.toEqual({
-                message: 'user.queue.importByAdmin',
-                created: 0,
-                failed: 1,
-            });
+                await expect(
+                    useCase.execute('outbox-bramble', payload)
+                ).rejects.toMatchObject({
+                    constructor: QueueUnrecoverableException,
+                    message: 'user.queue.error.importConflict',
+                    isFatal: false,
+                    rawError: collision,
+                });
 
-            expect(userCreateUtil.mapCreateCollision).toHaveBeenCalledWith(
-                collision
-            );
-            expect(messageService.setMessage).toHaveBeenCalledWith(
-                'user.error.usernameExist'
-            );
-            expect(notificationService.notify).toHaveBeenCalledWith(
-                EnumNotificationKind.userImportResult,
-                {
-                    userId: 'admin-bramble',
-                    proceedBy: 'admin-bramble',
-                    reference: 'outbox-bramble',
-                    created: 0,
-                    failed: 1,
-                    reasons: ['user.error.usernameExist'],
-                }
-            );
-            expect(outboxService.add).toHaveBeenCalledTimes(1);
-            expect(outboxService.add).toHaveBeenCalledWith(resultEffect);
-            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-        });
-
-        it('adds the result effect alone with one email reason and resolves when an email collides', async () => {
-            outboxService.withTransaction.mockRejectedValue(
-                new Error('duplicate email')
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(
-                new UserEmailExistException()
-            );
-
-            await expect(
-                useCase.execute('outbox-bramble', payload)
-            ).resolves.toEqual({
-                message: 'user.queue.importByAdmin',
-                created: 0,
-                failed: 1,
-            });
-
-            expect(notificationService.notify).toHaveBeenCalledWith(
-                EnumNotificationKind.userImportResult,
-                expect.objectContaining({
-                    created: 0,
-                    failed: 1,
-                    reasons: ['user.error.emailExist'],
-                })
-            );
-            expect(outboxService.add).toHaveBeenCalledWith(resultEffect);
-        });
+                expect(messageService.setMessage).toHaveBeenCalledWith(
+                    collision.messagePath
+                );
+                expect(messageService.setMessage).toHaveBeenCalledWith(
+                    'user.processResult.importByAdmin.error.description',
+                    { properties: { reason } }
+                );
+                expect(messageService.setMessage).toHaveBeenCalledWith(
+                    'user.queue.error.importConflict',
+                    { properties: { reason } }
+                );
+                expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
+                    EnumNotificationKind.processResult,
+                    {
+                        userId: 'admin-bramble',
+                        proceedBy: 'admin-bramble',
+                        reference: 'outbox-bramble',
+                        status: EnumNotificationProcessResultStatus.error,
+                        title: 'user.processResult.importByAdmin.error.title',
+                        description:
+                            'user.processResult.importByAdmin.error.description',
+                        link: null,
+                        linkExpiredAt: null,
+                    }
+                );
+                expect(databaseService.withTransaction).toHaveBeenCalledTimes(
+                    2
+                );
+                expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
+                expect(outboxService.addInTx).toHaveBeenCalledWith(
+                    tx,
+                    resultEffect
+                );
+                expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+            }
+        );
 
         it('retries with the next slug attempt after a slug collision', async () => {
-            const collision = new Error('slug collision');
-            outboxService.withTransaction
+            const collision = new WorkspaceSlugAlreadyExistsException();
+            databaseService.withTransaction
                 .mockRejectedValueOnce(collision)
                 .mockImplementationOnce(async fn => fn(tx));
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
 
             await expect(
                 useCase.execute('outbox-bramble', payload)
-            ).resolves.toMatchObject({ created: 1, failed: 0 });
+            ).resolves.toMatchObject({ created: 1 });
 
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(2);
-            expect(workspaceUtil.buildOwnedUsers).toHaveBeenCalledWith(
-                [input],
-                1
-            );
-            expect(databaseUtil.isUniqueCollision).toHaveBeenCalledWith(
-                collision,
-                'slug'
-            );
-            expect(outboxService.add).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
+            expect(
+                workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenLastCalledWith(tx, [{ ...owned, slug: 'w-bramble-b' }]);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('throws DatabaseUniqueValueGenerationFailedException after the last slug attempt and adds no result', async () => {
-            outboxService.withTransaction.mockRejectedValue(
-                new Error('slug collision')
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
+        it('throws AppUnknownException carrying the last collision after the last slug attempt and adds no result', async () => {
+            const collision = new WorkspaceSlugAlreadyExistsException();
+            databaseService.withTransaction.mockRejectedValue(collision);
 
             await expect(
                 useCase.execute('outbox-bramble', payload)
-            ).rejects.toBeInstanceOf(
-                DatabaseUniqueValueGenerationFailedException
-            );
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(2);
-            expect(outboxService.add).not.toHaveBeenCalled();
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: collision,
+            });
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('throws a QueueException wrapping an unmapped error and adds no result', async () => {
+        it('throws a QueueException wrapping an untyped error and adds no result', async () => {
             const unexpected = new Error('unexpected');
-            outboxService.withTransaction.mockRejectedValue(unexpected);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(unexpected);
+            databaseService.withTransaction.mockRejectedValue(unexpected);
 
             await expect(
                 useCase.execute('outbox-bramble', payload)
@@ -603,21 +606,17 @@ describe('UserProcessImportByAdminUseCase', () => {
                 isFatal: true,
                 rawError: unexpected,
             });
-            expect(outboxService.add).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('rethrows a mapped exception that is not a collision and adds no result', async () => {
+        it('rethrows a typed exception that is neither collision and adds no result', async () => {
             const notCollision = new WorkspaceNotFoundException();
-            outboxService.withTransaction.mockRejectedValue(
-                new Error('failed inside')
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(notCollision);
+            databaseService.withTransaction.mockRejectedValue(notCollision);
 
             await expect(
                 useCase.execute('outbox-bramble', payload)
             ).rejects.toBe(notCollision);
-            expect(outboxService.add).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
     });
 });

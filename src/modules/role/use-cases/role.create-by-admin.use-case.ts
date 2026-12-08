@@ -2,7 +2,8 @@ import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { RoleCreateRequestDto } from '@modules/role/dtos/request/role.create.request.dto';
@@ -29,7 +30,8 @@ export class RoleCreateByAdminUseCase implements IAppUseCase<
     constructor(
         private readonly roleService: RoleService,
         private readonly roleUtil: RoleUtil,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
         private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService
@@ -42,23 +44,20 @@ export class RoleCreateByAdminUseCase implements IAppUseCase<
         userContext: IUserContext,
         body: RoleCreateRequestDto
     ): Promise<IResponseReturn<RoleDto>> {
-        const roleId = this.databaseUtil.createId();
-        const created = await this.outboxService.withTransaction(async tx => {
-            const role = await this.roleService.createByAdminInTx(
-                tx,
-                roleId,
-                {
-                    name: body.name,
-                    description: body.description ?? null,
-                    type: body.type,
-                },
-                {
-                    roleId: userContext.user.roleId,
-                    roleType: userContext.user.role.type,
-                }
-            );
+        this.roleService.assertActorOutranks(
+            userContext.user.role.type,
+            body.type
+        );
 
-            const timestamp = this.helperDateService.create();
+        const roleId = this.databaseUtil.createId();
+        const created = await this.databaseService.withTransaction(async tx => {
+            const role = await this.roleService.createByAdminInTx(tx, roleId, {
+                name: body.name,
+                description: body.description ?? null,
+                type: body.type,
+            });
+
+            const timestamp = this.helperDateService.now();
             const metadata = this.roleUtil.mapActivityLogMetadata(
                 {
                     id: roleId,
@@ -68,13 +67,13 @@ export class RoleCreateByAdminUseCase implements IAppUseCase<
                 },
                 timestamp
             );
-            const effect = this.activityLogService.recordEffect(
+            const effect = this.activityLogQueue.recordEffect(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminRoleCreate,
+                    action: EnumActivityLogAction.adminRoleCreated,
                     metadata,
                 }
             );

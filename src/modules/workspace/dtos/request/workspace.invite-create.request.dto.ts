@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { RequestEmailSchema } from '@common/request/validations/request.email.validation';
 import {
     EnumProjectMemberRole,
@@ -28,7 +28,7 @@ export const WorkspaceInviteCreateRequestSchema = z.strictObject({
                 'Workspace role granted once the invite is accepted; owner can never be invited',
             example: EnumWorkspaceMemberRole.member,
         }),
-    projectId: RequestUuidSchema.optional().meta({
+    projectId: DatabaseUuidSchema.optional().meta({
         description:
             'Project to also join; must belong to the current workspace. Requires projectRole',
         example: faker.string.uuid(),

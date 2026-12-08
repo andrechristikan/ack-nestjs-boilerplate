@@ -1,17 +1,22 @@
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import type { ITermPolicyPublishEffect } from '@modules/term-policy/interfaces/term-policy.interface';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
-import type { ITermPolicy } from '@modules/term-policy/interfaces/term-policy.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import type { TermPolicy } from '@generated/prisma-client/client';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
@@ -27,28 +32,30 @@ import {
     EnumTermPolicyProcess,
     EnumTermPolicyQueue,
 } from '@modules/term-policy/enums/term-policy.enum';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
+import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
 import { TermPolicyResendEmailByAdminUseCase } from '@modules/term-policy/use-cases/term-policy.resend-email-by-admin.use-case';
 
 describe('TermPolicyResendEmailByAdminUseCase', () => {
     const termPolicyService: MockProxy<TermPolicyService> =
         mock<TermPolicyService>();
-    const termPolicyUtil: MockProxy<TermPolicyUtil> = mock<TermPolicyUtil>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const termPolicyQueue: MockProxy<TermPolicyQueue> = mock<TermPolicyQueue>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
+    const tx = {} as IDatabaseTransactionClient;
 
     const timestamp = new Date('2026-01-01T00:00:00.000Z');
-    const termPolicy: ITermPolicy = {
+    const termPolicy: TermPolicy = {
         id: 'term-policy-1',
         type: EnumTermPolicyType.privacy,
-        contents: [],
         version: 1,
         status: EnumTermPolicyStatus.draft,
         publishedAt: null,
@@ -59,7 +66,7 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
     };
     const publishedAt = new Date('2026-01-02T00:00:00.000Z');
     const updatedAt = new Date('2026-01-03T00:00:00.000Z');
-    const publishedTermPolicy: ITermPolicy = {
+    const publishedTermPolicy: TermPolicy = {
         ...termPolicy,
         status: EnumTermPolicyStatus.published,
         publishedAt,
@@ -104,25 +111,34 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
 
     let useCase: TermPolicyResendEmailByAdminUseCase;
 
-    beforeEach(async () => {
-        vi.resetAllMocks();
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(timestamp);
+    });
 
-        helperDateService.create.mockReturnValue(timestamp);
-        helperDateService.formatToIso.mockImplementation((date: Date) =>
-            date.toISOString()
-        );
-        termPolicyUtil.mapActivityLogMetadata.mockReturnValue(metadata);
-        activityLogService.recordEffect.mockReturnValue(entryEffect);
-        termPolicyService.resendPublishEffect.mockReturnValue(resendEffect);
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
+        activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        termPolicyQueue.resendPublishEffect.mockReturnValue(resendEffect);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 TermPolicyResendEmailByAdminUseCase,
                 { provide: TermPolicyService, useValue: termPolicyService },
-                { provide: TermPolicyUtil, useValue: termPolicyUtil },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: TermPolicyQueue, useValue: termPolicyQueue },
+                TermPolicyUtil,
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
@@ -143,7 +159,7 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
             );
 
             expect(result).toEqual({});
-            expect(termPolicyService.resendPublishEffect).toHaveBeenCalledWith(
+            expect(termPolicyQueue.resendPublishEffect).toHaveBeenCalledWith(
                 {
                     termPolicyId: 'term-policy-1',
                     type: EnumTermPolicyType.privacy,
@@ -152,25 +168,39 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
                 },
                 'user-1'
             );
-            expect(termPolicyUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                publishedTermPolicy,
-                timestamp
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminTermPolicyResendEmail,
+                    action: EnumActivityLogAction.adminTermPolicyEmailResent,
                     metadata,
                 }
             );
-            expect(outboxService.addMany).toHaveBeenCalledTimes(1);
-            expect(outboxService.addMany).toHaveBeenCalledWith([
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 resendEffect,
                 entryEffect,
             ]);
+        });
+
+        it('builds the activity entry inside the transaction, after the resend effect', async () => {
+            termPolicyService.getPublishedByAdmin.mockResolvedValue(
+                publishedTermPolicy
+            );
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'term-policy-1'
+            );
+
+            expect(databaseService.withTransaction).toHaveBeenCalledBefore(
+                activityLogQueue.recordEffect
+            );
         });
 
         it('lets a failed insert propagate unchanged', async () => {
@@ -178,7 +208,7 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
                 publishedTermPolicy
             );
             const cause = new Error('database down');
-            outboxService.addMany.mockRejectedValue(cause);
+            outboxService.addManyInTx.mockRejectedValue(cause);
 
             await expect(
                 useCase.execute(
@@ -202,7 +232,8 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
                     'term-policy-1'
                 )
             ).rejects.toBe(error);
-            expect(outboxService.addMany).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
     });
 });

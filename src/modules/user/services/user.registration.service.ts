@@ -1,133 +1,52 @@
-import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
-    EnumTermPolicyType,
-    EnumUserLoginWith,
     EnumUserSignUpWith,
+    EnumUserSocialProvider,
     EnumVerificationType,
 } from '@generated/prisma-client/client';
 import type { IActivityLogInput } from '@modules/activity-log/interfaces/activity-log.interface';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
+import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
-import { UserTermPolicyContract } from '@modules/user/contracts/user.term-policy.contract';
-import {
-    EnumFeatureFlagKey,
-    EnumFeatureFlagMetadataKey,
-} from '@modules/feature-flag/enums/feature-flag.enum';
+import { UserSocialLoginContract } from '@modules/user/contracts/user.social-login.contract';
+import { EnumFeatureFlagMetadataKey } from '@modules/feature-flag/enums/feature-flag.enum';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
-import { NotificationService } from '@modules/notification/services/notification.service';
-import type { IPasswordHistoryCreate } from '@modules/password-history/interfaces/password-history.interface';
-import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
 import type {
     IUser,
+    IUserCreateLogin,
     IUserCreateWithWorkspaceInput,
     IUserLoginSocial,
-    IUserSignUp,
-    IUserSignUpPrepared,
-    IUserSignUpResolved,
+    IUserRegistration,
+    IUserRegistrationPrepared,
+    IUserRegistrationResolved,
 } from '@modules/user/interfaces/user.interface';
-import { UserAuthService } from '@modules/user/services/user.auth.service';
-import { UserService } from '@modules/user/services/user.service';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
+import { UserUtil } from '@modules/user/utils/user.util';
 import { UserVerificationUtil } from '@modules/user/utils/user.verification.util';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
 export class UserRegistrationService {
     constructor(
-        private readonly userService: UserService,
-        private readonly userAuthService: UserAuthService,
-        private readonly passwordHistoryService: PasswordHistoryService,
-        private readonly notificationService: NotificationService,
         private readonly featureFlagService: FeatureFlagService,
         private readonly userCreateUtil: UserCreateUtil,
-        private readonly authPasswordUtil: AuthPasswordUtil,
+        private readonly userUtil: UserUtil,
+        private readonly authPasswordService: AuthPasswordService,
         private readonly userVerificationUtil: UserVerificationUtil,
         private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService
     ) {}
 
-    private buildAcceptedTermPolicyTypes(
-        cookies: boolean,
-        marketing: boolean
-    ): EnumTermPolicyType[] {
-        return [
-            ...UserTermPolicyContract.requiredTypes,
-            ...(cookies ? [EnumTermPolicyType.cookies] : []),
-            ...(marketing ? [EnumTermPolicyType.marketing] : []),
-        ];
-    }
-
-    private buildPasswordHistoryEntries(
-        inputs: IUserCreateWithWorkspaceInput[]
-    ): IPasswordHistoryCreate[] {
-        const entries: IPasswordHistoryCreate[] = [];
-
-        for (const {
-            userId,
-            password,
-            passwordHistoryType,
-            createdBy,
-        } of inputs) {
-            if (password && passwordHistoryType) {
-                entries.push({
-                    userId,
-                    password: password.passwordHash,
-                    type: passwordHistoryType,
-                    expiredAt: password.passwordPeriodExpired,
-                    createdAt: password.passwordCreated,
-                    createdBy,
-                });
-            }
-        }
-
-        return entries;
-    }
-
-    private buildUserIds(inputs: IUserCreateWithWorkspaceInput[]): string[] {
-        return inputs.map(({ userId }) => userId);
-    }
-
-    private resolveSocialFeatureFlagKey(
-        loginWith: EnumUserLoginWith
-    ): EnumFeatureFlagKey {
-        return loginWith === EnumUserLoginWith.socialGoogle
-            ? EnumFeatureFlagKey.loginWithGoogle
-            : EnumFeatureFlagKey.loginWithApple;
-    }
-
-    /** Creates the users with their first password-history entries and default notification settings on the caller's transaction. */
-    async createInTx(
-        tx: IDatabaseTransactionClient,
-        inputs: IUserCreateWithWorkspaceInput[]
-    ): Promise<IUser[]> {
-        const passwordHistories = this.buildPasswordHistoryEntries(inputs);
-        const userIds = this.buildUserIds(inputs);
-
-        const created = await this.userService.createManyInTx(tx, inputs);
-        await this.passwordHistoryService.createManyInTx(tx, passwordHistories);
-        await this.notificationService.createDefaultsManyInTx(tx, userIds);
-
-        return created;
-    }
-
-    /** False when a user already holds the normalized email or the provider flag's signUpAllowed sub-key is not set. */
+    /** False when the email already has a user row, or the provider flag is off or its signUpAllowed sub-key is not true. */
     async isSocialSignUpAllowed(
-        email: string,
-        loginWith: EnumUserLoginWith
+        existing: IUser | null,
+        loginWith: EnumUserSocialProvider
     ): Promise<boolean> {
-        const featureFlagKey = this.resolveSocialFeatureFlagKey(loginWith);
-        const [featureFlag, existing] = await Promise.all([
-            this.featureFlagService.getMetadataByKey<{
-                [EnumFeatureFlagMetadataKey.signUpAllowed]: boolean;
-            }>(featureFlagKey),
-            this.userAuthService.getOneByEmail(email),
-        ]);
-
-        const signUpAllowed =
-            featureFlag?.[EnumFeatureFlagMetadataKey.signUpAllowed] === true;
+        const signUpAllowed = await this.featureFlagService.isMetadataAllowed(
+            UserSocialLoginContract[loginWith].featureFlagKey,
+            EnumFeatureFlagMetadataKey.signUpAllowed
+        );
 
         return existing === null && signUpAllowed;
     }
@@ -142,17 +61,18 @@ export class UserRegistrationService {
             from,
             cookies,
             marketing,
-        }: IUserSignUp,
-        { roleId, workspaceContext }: IUserSignUpResolved
-    ): Promise<IUserSignUpPrepared> {
+        }: IUserRegistration,
+        { roleId, workspaceContext }: IUserRegistrationResolved
+    ): Promise<IUserRegistrationPrepared> {
         const userId = this.databaseUtil.createId();
-        const password =
-            await this.authPasswordUtil.createPassword(passwordString);
+        const createdAt = this.helperDateService.now();
+        const password = await this.authPasswordService.create(passwordString);
         const emailVerification = this.userVerificationUtil.createEmail();
-        const acceptedTermPolicyTypes = this.buildAcceptedTermPolicyTypes(
-            cookies,
-            marketing
-        );
+        const acceptedTermPolicyTypes =
+            this.userCreateUtil.buildAcceptedTermPolicyTypes(
+                cookies,
+                marketing
+            );
 
         return {
             input: {
@@ -181,7 +101,9 @@ export class UserRegistrationService {
                     verifiedAt: null,
                     isUsed: false,
                 },
+                login: null,
                 workspaceContext,
+                createdAt,
                 createdBy: userId,
             },
             emailVerification,
@@ -190,7 +112,7 @@ export class UserRegistrationService {
 
     buildSocialCreate(
         email: string,
-        loginWith: EnumUserLoginWith,
+        loginWith: EnumUserSocialProvider,
         {
             from,
             username,
@@ -199,55 +121,55 @@ export class UserRegistrationService {
             cookies,
             marketing,
         }: IUserLoginSocial,
-        { roleId, workspaceContext }: IUserSignUpResolved
+        { roleId, workspaceContext }: IUserRegistrationResolved,
+        login: IUserCreateLogin
     ): IUserCreateWithWorkspaceInput {
         const userId = this.databaseUtil.createId();
-        const verifiedAt = this.helperDateService.create();
-        const acceptedTermPolicyTypes = this.buildAcceptedTermPolicyTypes(
-            cookies,
-            marketing
-        );
+        const normalizedEmail = this.userUtil.normalizeEmail(email);
+        const createdAt = this.helperDateService.now();
+        const acceptedTermPolicyTypes =
+            this.userCreateUtil.buildAcceptedTermPolicyTypes(
+                cookies,
+                marketing
+            );
 
         return {
             userId,
-            email: email.trim().toLowerCase(),
+            email: normalizedEmail,
             name,
             username,
             countryId,
             roleId,
             signUpFrom: from,
-            signUpWith:
-                loginWith === EnumUserLoginWith.socialApple
-                    ? EnumUserSignUpWith.socialApple
-                    : EnumUserSignUpWith.socialGoogle,
+            signUpWith: UserSocialLoginContract[loginWith].signUpWith,
             isVerified: true,
-            verifiedAt,
+            verifiedAt: createdAt,
             acceptedTermPolicyTypes,
             password: null,
             passwordHistoryType: UserCreateContract.social.passwordHistoryType,
             verification: null,
+            login,
             workspaceContext,
+            createdAt,
             createdBy: userId,
         };
     }
 
     buildCreateByAdminStages(
-        input: IUserCreateWithWorkspaceInput,
-        user: IUser
+        input: IUserCreateWithWorkspaceInput
     ): IActivityLogInput<EnumActivityLogAction>[] {
         const stages = this.userCreateUtil.buildStages(
             UserCreateContract.admin,
-            [input],
-            [user]
+            [input]
         );
 
         return [
             {
-                action: EnumActivityLogAction.adminUserCreate,
+                action: EnumActivityLogAction.adminUserCreated,
                 metadata: {
-                    targetUserId: user.id,
-                    targetUsername: user.username,
-                    timestamp: user.createdAt,
+                    targetUserId: input.userId,
+                    targetUsername: input.username,
+                    timestamp: input.createdAt,
                 },
             },
             ...stages,

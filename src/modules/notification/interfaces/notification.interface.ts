@@ -1,8 +1,9 @@
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type { SendTemplatedEmailCommandOutput } from '@aws-sdk/client-ses';
+import type { IAwsSesSendResult } from '@common/aws/interfaces/aws.ses.interface';
 import type {
     EnumNotificationEmailProcess,
     EnumNotificationProcess,
+    EnumNotificationProcessResultStatus,
     EnumNotificationPushProcess,
     EnumNotificationQueue,
     EnumNotificationSmsProcess,
@@ -21,18 +22,24 @@ import {
     Prisma,
 } from '@generated/prisma-client/client';
 import {
+    EnumNotificationChangeMfaAction,
     EnumNotificationKeyPattern,
     EnumNotificationKind,
     EnumNotificationLoginLockedMethod,
     EnumNotificationStep,
 } from '@modules/notification/enums/notification.enum';
 import type { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import type { NotificationReadStateSelect } from '@modules/notification/constants/notification.constant';
+import type { NotificationRefSelect } from '@modules/notification/constants/notification.constant';
 import type { ITermPolicyPublishPayload } from '@modules/term-policy/interfaces/term-policy.interface';
 import type { NotificationUserSetting } from '@generated/prisma-client/client';
 
+export type INotificationSendProcess =
+    | EnumNotificationEmailProcess
+    | EnumNotificationPushProcess
+    | EnumNotificationSmsProcess;
+
 export type INotificationReadState = Prisma.NotificationGetPayload<{
-    select: typeof NotificationReadStateSelect;
+    select: typeof NotificationRefSelect;
 }>;
 
 export interface INotificationContextBase {
@@ -110,10 +117,12 @@ export interface INotificationTermPolicyContext extends INotificationContextBase
     version: number;
 }
 
-export interface INotificationUserImportResultContext extends INotificationReferenceContext {
-    created: number;
-    failed: number;
-    reasons: string[];
+export interface INotificationProcessResultContext extends INotificationReferenceContext {
+    status: EnumNotificationProcessResultStatus;
+    title: string;
+    description: string;
+    link: string | null;
+    linkExpiredAt: string | null;
 }
 
 export interface INotificationWorkspaceInviteFields {
@@ -154,6 +163,11 @@ export interface INotificationLoginLockedContext extends INotificationContextBas
     lockedUntil: string;
 }
 
+export interface INotificationChangeMfaContext extends INotificationContextBase {
+    action: EnumNotificationChangeMfaAction;
+    actionLabel: string;
+}
+
 export interface INotificationContextMap {
     [EnumNotificationKind.welcome]: INotificationContextBase;
     [EnumNotificationKind.welcomeSocial]: INotificationContextBase;
@@ -168,11 +182,12 @@ export interface INotificationContextMap {
     [EnumNotificationKind.forgotPassword]: INotificationVerificationLinkContext;
     [EnumNotificationKind.resetPassword]: INotificationSnapshotContext;
     [EnumNotificationKind.resetMfaByAdmin]: INotificationSnapshotContext;
+    [EnumNotificationKind.changeMfa]: INotificationChangeMfaContext;
     [EnumNotificationKind.loginLocked]: INotificationLoginLockedContext;
     [EnumNotificationKind.newDeviceLogin]: INotificationNewDeviceLoginContext;
     [EnumNotificationKind.publishTermPolicy]: INotificationTermPolicyContext;
     [EnumNotificationKind.userAcceptTermPolicy]: INotificationTermPolicyContext;
-    [EnumNotificationKind.userImportResult]: INotificationUserImportResultContext;
+    [EnumNotificationKind.processResult]: INotificationProcessResultContext;
     [EnumNotificationKind.workspaceInvite]: INotificationWorkspaceInviteContext;
     [EnumNotificationKind.workspaceJoinRequest]: INotificationWorkspaceJoinRequestContext;
     [EnumNotificationKind.workspaceJoinAccepted]: INotificationWorkspaceJoinAcceptedContext;
@@ -207,6 +222,11 @@ export interface INotificationKindContract<
 
 export type INotificationKeyPatterns = Record<
     EnumNotificationKeyPattern,
+    string
+>;
+
+export type INotificationProcessResultStatusColor = Record<
+    EnumNotificationProcessResultStatus,
     string
 >;
 
@@ -319,11 +339,6 @@ export interface INotificationUserSettingUpdate {
     isActive: boolean;
 }
 
-export interface INotificationPushCleanupTokenEncryptedPayload {
-    userId: string;
-    encryptedFailureTokens: string[];
-}
-
 export interface INotificationEmailBulkQueuePayload<T = null> {
     data: T;
     batchId: string;
@@ -360,21 +375,6 @@ export type INotificationUserSettingPreference = Pick<
 
 export type INotificationKindContracts = {
     [K in EnumNotificationKind]: INotificationKindContract<K>;
-};
-
-export type INotificationEmailPublishTermPolicyResult = {
-    message: string;
-};
-
-export type INotificationPushCleanupTokensResult = {
-    message: string;
-    countRequestedTokens: number;
-    countRemovedTokens: number;
-};
-
-export type INotificationPushCleanupStaleTokensResult = {
-    message: string;
-    countRemovedTokens: number;
 };
 
 export type INotificationTemplateName = Exclude<
@@ -424,16 +424,10 @@ export interface INotificationSmsSendEffect extends IOutboxEffect {
     data: INotificationSmsSendPayload;
 }
 
-export interface INotificationPushCleanupTokensEffect extends IOutboxEffect {
-    queue: EnumNotificationQueue.notificationPush;
-    name: EnumNotificationPushProcess.cleanupTokens;
-    data: INotificationPushCleanupTokenEncryptedPayload;
-}
-
 export interface INotificationEmailSendQueueResponse extends IQueueResponse {
-    result: SendTemplatedEmailCommandOutput | null;
+    result: IAwsSesSendResult | null;
 }
 
 export interface INotificationEmailSendUnregisteredQueueResponse extends IQueueResponse {
-    result: SendTemplatedEmailCommandOutput | null;
+    result: IAwsSesSendResult;
 }

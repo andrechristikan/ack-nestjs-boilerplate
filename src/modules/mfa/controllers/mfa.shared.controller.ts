@@ -1,8 +1,8 @@
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
@@ -32,8 +32,6 @@ import { MfaTotpDisableRequestSchema } from '@modules/mfa/dtos/request/mfa.totp-
 import type { MfaTotpDisableRequestDto } from '@modules/mfa/dtos/request/mfa.totp-disable.request.dto';
 import { MfaTotpEnableRequestSchema } from '@modules/mfa/dtos/request/mfa.totp-enable.request.dto';
 import type { MfaTotpEnableRequestDto } from '@modules/mfa/dtos/request/mfa.totp-enable.request.dto';
-import { MfaTotpSetupRequestSchema } from '@modules/mfa/dtos/request/mfa.totp-setup.request.dto';
-import type { MfaTotpSetupRequestDto } from '@modules/mfa/dtos/request/mfa.totp-setup.request.dto';
 import { MfaBackupCodesResponseSchema } from '@modules/mfa/dtos/response/mfa.backup-codes.response.dto';
 import type { MfaBackupCodesResponseDto } from '@modules/mfa/dtos/response/mfa.backup-codes.response.dto';
 import { MfaPasskeyReauthenticationGenerateResponseSchema } from '@modules/mfa/dtos/response/mfa.passkey-reauthentication-generate.response.dto';
@@ -98,25 +96,27 @@ export class MfaSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/status/get')
     async getStatus(
-        @UserContext() userContext: IUserContext
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext
     ): Promise<IResponseReturn<MfaStatusResponseDto>> {
-        return this.mfaGetStatusUseCase.execute(userContext);
+        return this.mfaGetStatusUseCase.execute(authContext);
     }
 
     @Doc({
-        summary:
-            'start authenticator app setup with the current proof and receive the secret',
+        summary: 'start authenticator app setup and receive the secret',
     })
     @Response('mfa.totp.setup', { schema: MfaTotpSetupResponseSchema })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -125,16 +125,13 @@ export class MfaSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @UserContext() userContext: IUserContext,
-        @Body({ schema: MfaTotpSetupRequestSchema })
-        body: MfaTotpSetupRequestDto
+        @UserContext() userContext: IUserContext
     ): Promise<IResponseReturn<IMfaTotpSetup>> {
         return this.mfaSetupTotpUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,
-            userContext,
-            body
+            userContext
         );
     }
 
@@ -146,7 +143,10 @@ export class MfaSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -173,7 +173,10 @@ export class MfaSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -202,7 +205,10 @@ export class MfaSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -234,7 +240,10 @@ export class MfaSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -259,7 +268,10 @@ export class MfaSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -279,10 +291,12 @@ export class MfaSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @HttpCode(HttpStatus.OK)
     @Post('/passkey/register')
     async registerPasskey(
         @RequestContext() requestContext: IRequestContext,
@@ -306,7 +320,10 @@ export class MfaSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/passkey/:passkeyId/update')
@@ -314,7 +331,7 @@ export class MfaSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('passkeyId', { schema: RequestUuidSchema })
+        @Param('passkeyId', { schema: DatabaseUuidSchema })
         passkeyId: string,
         @Body({ schema: MfaPasskeyUpdateRequestSchema })
         body: MfaPasskeyUpdateRequestDto
@@ -333,7 +350,10 @@ export class MfaSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.mfa)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -343,7 +363,7 @@ export class MfaSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('passkeyId', { schema: RequestUuidSchema })
+        @Param('passkeyId', { schema: DatabaseUuidSchema })
         passkeyId: string,
         @Body({ schema: MfaPasskeyDeleteRequestSchema })
         body: MfaPasskeyDeleteRequestDto

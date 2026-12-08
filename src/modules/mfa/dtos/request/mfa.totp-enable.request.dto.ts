@@ -1,16 +1,24 @@
+import { HelperNumberDigitsRegex } from '@common/helper/constants/helper.constant';
+import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { z } from 'zod';
 import { UserReauthenticationRequestSchema } from '@modules/user/dtos/request/user.reauthentication.request.dto';
 
 /** @public */
 export const MfaTotpEnableRequestSchema =
-    UserReauthenticationRequestSchema.omit({
-        method: true,
-    }).extend({
+    UserReauthenticationRequestSchema.extend({
+        method: z
+            .enum([EnumMfaMethod.backupCode, EnumMfaMethod.passkey])
+            .meta({
+                description:
+                    'enrolled MFA method that proves the enable while multi-factor authentication is on',
+                example: EnumMfaMethod.backupCode,
+            })
+            .optional(),
         code: z
             .string()
             .min(1)
             .max(32)
-            .regex(/^[0-9]+$/, {
+            .regex(HelperNumberDigitsRegex, {
                 error: () => 'mfa.error.codeRequired',
             })
             .meta({

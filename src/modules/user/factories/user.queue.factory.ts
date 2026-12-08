@@ -10,21 +10,23 @@ export class UserQueueFactory implements RegisterQueueOptionsFactory {
     constructor(private readonly configService: ConfigService) {}
 
     createRegisterQueueOptions(): RegisterQueueOptions {
-        const attempts = this.configService.get<number>('queue.job.attempts')!;
-        const keepLogs = this.configService.get<number>('queue.job.keepLogs')!;
+        const maxAttempts = this.configService.get<number>(
+            'user.queue.maxAttempts'
+        )!;
+        const keepLogs = this.configService.get<number>('user.queue.keepLogs')!;
         const backoffDelayInMs = this.configService.get<number>(
-            'queue.job.userBackoffDelayInMs'
+            'user.queue.backoffDelayInMs'
         )!;
         const removeOnCompleteAgeInSeconds = this.configService.get<number>(
-            'queue.job.removeOnCompleteAgeInSeconds'
+            'user.queue.removeOnCompleteAgeInSeconds'
         )!;
         const removeOnFailAgeInSeconds = this.configService.get<number>(
-            'queue.job.removeOnFailAgeInSeconds'
+            'user.queue.removeOnFailAgeInSeconds'
         )!;
 
         return {
             defaultJobOptions: {
-                attempts,
+                attempts: maxAttempts,
                 keepLogs,
                 backoff: {
                     type: 'exponential',

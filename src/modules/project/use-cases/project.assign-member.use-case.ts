@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { ProjectMemberAssignRequestDto } from '@modules/project/dtos/request/project.member-assign.request.dto';
@@ -29,7 +30,8 @@ export class ProjectAssignMemberUseCase implements IAppUseCase<
     constructor(
         private readonly projectMemberService: ProjectMemberService,
         private readonly workspaceMemberService: WorkspaceMemberService,
-        private readonly projectUtil: ProjectUtil
+        private readonly projectUtil: ProjectUtil,
+        private readonly databaseService: DatabaseService
     ) {}
 
     async execute(
@@ -48,14 +50,23 @@ export class ProjectAssignMemberUseCase implements IAppUseCase<
                 projectContext.project.workspaceId,
                 userId
             );
-        const member = await this.projectMemberService.assignMember(
-            requestContext,
-            apiKeyContext,
-            authContext,
+        const assignable = this.projectMemberService.assertAssignable(
             projectContext.project,
             actor,
             targetMember,
             role
+        );
+
+        const member = await this.databaseService.withTransaction(async tx =>
+            this.projectMemberService.assignMemberInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                projectContext.project,
+                assignable,
+                role
+            )
         );
 
         return { data: member };

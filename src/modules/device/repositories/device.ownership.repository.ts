@@ -1,5 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { DeviceOwnershipDatabaseErrorContract } from '@modules/device/contracts/device.ownership.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
     IPaginationEqual,
@@ -8,19 +11,15 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import { Prisma } from '@generated/prisma-client/client';
 import type { EnumDeviceNotificationProvider } from '@generated/prisma-client/client';
-import {
-    DeviceOwnershipDeviceIdSelect,
-    DeviceOwnershipNotificationTokenSelect,
-    DeviceOwnershipRevokedSelect,
-    DeviceOwnershipSessionIdSelect,
-} from '@modules/device/constants/device.constant';
+import { DeviceOwnershipRefSelect } from '@modules/device/constants/device.constant';
+import { SessionRefSelect } from '@modules/session/constants/session.constant';
 import type {
     IDeviceOwnership,
     IDeviceOwnershipInclude,
     IDeviceOwnershipLoginUpsert,
     IDeviceOwnershipWithSession,
+    IDeviceOwnershipWithSessionInclude,
     IDeviceRefresh,
 } from '@modules/device/interfaces/device.interface';
 import { UserRefSelect } from '@modules/user/constants/user.constant';
@@ -29,12 +28,21 @@ import { Injectable } from '@nestjs/common';
 import { Duration } from 'luxon';
 
 @Injectable()
-export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
+export class DeviceOwnershipRepository
+    extends DatabaseRepositoryBase
+    implements IDeviceOwnershipRepository
+{
+    protected override readonly errorContract =
+        DeviceOwnershipDatabaseErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
         private readonly helperDateService: HelperDateService,
-        private readonly paginationService: PaginationService
-    ) {}
+        private readonly paginationService: PaginationService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
 
     private ownershipInclude(
         today: Date,
@@ -64,6 +72,23 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
         };
     }
 
+    private ownershipWithSessionInclude(
+        today: Date,
+        idleSince: Date,
+        sessionId: string
+    ): IDeviceOwnershipWithSessionInclude {
+        const ownershipInclude = this.ownershipInclude(today, idleSince);
+
+        return {
+            ...ownershipInclude,
+            sessions: {
+                where: { id: sessionId },
+                take: 1,
+                select: SessionRefSelect,
+            },
+        };
+    }
+
     async upsertActiveInTx(
         tx: IDatabaseTransactionClient,
         deviceId: string,
@@ -75,7 +100,7 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
         const where = { deviceId_userId: { deviceId, userId } };
         const existing = await tx.deviceOwnership.findUnique({
             where,
-            select: DeviceOwnershipRevokedSelect,
+            select: DeviceOwnershipRefSelect,
         });
         const isNewOwnership = existing === null || existing.isRevoked;
 
@@ -139,31 +164,28 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
         removedBy: string,
         now: Date,
         idleSince: Date
-    ): Promise<IDeviceOwnership | null> {
-        const { count } = await tx.deviceOwnership.updateMany({
-            where: {
-                id: deviceOwnershipId,
-                userId,
-                isRevoked: false,
-            },
-            data: {
-                isRevoked: true,
-                revokedAt: now,
-                revokedById: removedBy,
-                notificationToken: null,
-                notificationProvider: null,
-            },
-        });
-        if (count === 0) {
-            return null;
+    ): Promise<IDeviceOwnership> {
+        const include = this.ownershipInclude(now, idleSince);
+
+        try {
+            return await tx.deviceOwnership.update({
+                where: {
+                    id: deviceOwnershipId,
+                    userId,
+                    isRevoked: false,
+                },
+                data: {
+                    isRevoked: true,
+                    revokedAt: now,
+                    revokedById: removedBy,
+                    notificationToken: null,
+                    notificationProvider: null,
+                },
+                include,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        const ownershipInclude = this.ownershipInclude(now, idleSince);
-
-        return tx.deviceOwnership.findUnique({
-            where: { id: deviceOwnershipId },
-            include: ownershipInclude,
-        });
     }
 
     async revokeAllByUserInTx(
@@ -194,7 +216,7 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
         isRevoked: Record<string, IPaginationEqual> | null,
         idleSince: Date
     ): Promise<IResponsePaginationReturn<IDeviceOwnership>> {
-        const today = this.helperDateService.create();
+        const today = this.helperDateService.now();
         const ownershipInclude = this.ownershipInclude(today, idleSince);
 
         return this.paginationService.offset(
@@ -217,8 +239,12 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
         { where, ...others }: IPaginationQueryCursorParams,
         idleSince: Date
     ): Promise<IResponsePaginationReturn<IDeviceOwnershipWithSession>> {
-        const today = this.helperDateService.create();
-        const ownershipInclude = this.ownershipInclude(today, idleSince);
+        const today = this.helperDateService.now();
+        const include = this.ownershipWithSessionInclude(
+            today,
+            idleSince,
+            sessionId
+        );
 
         return this.paginationService.cursor(
             this.databaseService.client.deviceOwnership,
@@ -229,16 +255,7 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
                     userId,
                     isRevoked: false,
                 },
-                include: {
-                    ...ownershipInclude,
-                    sessions: {
-                        where: {
-                            id: sessionId,
-                        },
-                        take: 1,
-                        select: DeviceOwnershipSessionIdSelect,
-                    },
-                },
+                include,
             }
         );
     }
@@ -262,7 +279,7 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
                         },
                     },
                 },
-                select: DeviceOwnershipNotificationTokenSelect,
+                select: DeviceOwnershipRefSelect,
             }
         );
 
@@ -278,29 +295,26 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
         { notificationToken }: IDeviceRefresh,
         notificationProvider: EnumDeviceNotificationProvider | null,
         now: Date
-    ): Promise<string | null> {
-        const { count } = await tx.deviceOwnership.updateMany({
-            where: {
-                id: deviceOwnershipId,
-                userId,
-                isRevoked: false,
-            },
-            data: {
-                lastActiveAt: now,
-                notificationToken,
-                notificationProvider,
-            },
-        });
-        if (count === 0) {
-            return null;
+    ): Promise<string> {
+        try {
+            const ownership = await tx.deviceOwnership.update({
+                where: {
+                    id: deviceOwnershipId,
+                    userId,
+                    isRevoked: false,
+                },
+                data: {
+                    lastActiveAt: now,
+                    notificationToken,
+                    notificationProvider,
+                },
+                select: DeviceOwnershipRefSelect,
+            });
+
+            return ownership.deviceId;
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        const ownership = await tx.deviceOwnership.findUnique({
-            where: { id: deviceOwnershipId },
-            select: DeviceOwnershipDeviceIdSelect,
-        });
-
-        return ownership?.deviceId ?? null;
     }
 
     async touchInTx(
@@ -308,25 +322,22 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
         userId: string,
         deviceOwnershipId: string,
         now: Date
-    ): Promise<string | null> {
-        const { count } = await tx.deviceOwnership.updateMany({
-            where: {
-                id: deviceOwnershipId,
-                userId,
-                isRevoked: false,
-            },
-            data: { lastActiveAt: now },
-        });
-        if (count === 0) {
-            return null;
+    ): Promise<string> {
+        try {
+            const ownership = await tx.deviceOwnership.update({
+                where: {
+                    id: deviceOwnershipId,
+                    userId,
+                    isRevoked: false,
+                },
+                data: { lastActiveAt: now },
+                select: DeviceOwnershipRefSelect,
+            });
+
+            return ownership.deviceId;
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        const ownership = await tx.deviceOwnership.findUnique({
-            where: { id: deviceOwnershipId },
-            select: DeviceOwnershipDeviceIdSelect,
-        });
-
-        return ownership?.deviceId ?? null;
     }
 
     async clearTokenFromOtherUsersInTx(
@@ -358,17 +369,18 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
                 userId: { not: userId },
                 isRevoked: false,
             },
-            select: { id: true },
+            select: DeviceOwnershipRefSelect,
         });
 
         return ownerships.map(ownership => ownership.id);
     }
 
-    async clearTokens(
+    async clearTokensInTx(
+        tx: IDatabaseTransactionClient,
         userId: string,
         tokens: string[]
-    ): Promise<Prisma.BatchPayload> {
-        return this.databaseService.client.deviceOwnership.updateMany({
+    ): Promise<void> {
+        await tx.deviceOwnership.updateMany({
             where: {
                 userId,
                 notificationToken: { in: tokens },
@@ -381,50 +393,25 @@ export class DeviceOwnershipRepository implements IDeviceOwnershipRepository {
         });
     }
 
-    async clearTokensWithoutLiveSession(
-        userId: string,
-        now: Date,
-        idleSince: Date
-    ): Promise<Prisma.BatchPayload> {
-        return this.databaseService.client.deviceOwnership.updateMany({
-            where: {
-                userId,
-                isRevoked: false,
-                notificationToken: { not: null },
-                sessions: {
-                    none: {
-                        isRevoked: false,
-                        expiredAt: { gt: now },
-                        lastActiveAt: { gte: idleSince },
-                    },
-                },
-            },
-            data: {
-                notificationToken: null,
-                notificationProvider: null,
-                updatedBy: userId,
-            },
-        });
-    }
-
-    async clearStaleTokens(
-        thresholdInMs: number
-    ): Promise<Prisma.BatchPayload> {
-        const today = this.helperDateService.create();
+    async clearStaleTokens(thresholdInMs: number): Promise<number> {
+        const today = this.helperDateService.now();
         const thresholdDate = this.helperDateService.backward(
             today,
             Duration.fromMillis(thresholdInMs)
         );
 
-        return this.databaseService.client.deviceOwnership.updateMany({
-            where: {
-                notificationToken: { not: null },
-                lastActiveAt: { lt: thresholdDate },
-            },
-            data: {
-                notificationToken: null,
-                notificationProvider: null,
-            },
-        });
+        const { count } =
+            await this.databaseService.client.deviceOwnership.updateMany({
+                where: {
+                    notificationToken: { not: null },
+                    lastActiveAt: { lt: thresholdDate },
+                },
+                data: {
+                    notificationToken: null,
+                    notificationProvider: null,
+                },
+            });
+
+        return count;
     }
 }

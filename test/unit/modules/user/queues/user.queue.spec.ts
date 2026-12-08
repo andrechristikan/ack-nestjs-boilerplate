@@ -1,65 +1,202 @@
 import { getQueueToken } from '@nestjs/bullmq';
 import { Test } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
 import type { Queue } from 'bullmq';
-import { CacheService } from '@common/cache/services/cache.service';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
+import {
+    EnumUserEncryptionPurpose,
+    EnumUserProcess,
+    EnumUserQueue,
+} from '@modules/user/enums/user.enum';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import {
+    EnumAwsS3Accessibility,
+    EnumUserSocialProvider,
+    EnumUserStatus,
+} from '@generated/prisma-client/client';
+import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
+import { buildRequestContext } from '@test/unit/helpers/test.unit.request.helper';
+import { ConfigService } from '@nestjs/config';
+import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
+import { TestUnitKitEncryptionSecret } from '@test/unit/helpers/test.unit.kit.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('UserQueue', () => {
     const userQueue: MockProxy<Queue> = mock<Queue>();
-    const cacheService: MockProxy<CacheService> = mock<CacheService>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>();
+    const helperEncryptionService = new HelperEncryptionService();
     let queue: UserQueue;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        vi.mocked(configService.get).mockImplementation((key: string) => {
-            const values: Record<string, unknown> = {
-                'app.timezone': 'UTC',
-                'user.purgeExpiredCron': '0 3 * * *',
-            };
-
-            return values[key];
-        });
         const module = await Test.createTestingModule({
             providers: [
                 UserQueue,
+                HelperEncryptionService,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        'app.encryptionSecret': TestUnitKitEncryptionSecret,
+                    }),
+                },
                 {
                     provide: getQueueToken(EnumUserQueue.user),
                     useValue: userQueue,
                 },
-                { provide: CacheService, useValue: cacheService },
-                { provide: ConfigService, useValue: configService },
             ],
         }).compile();
         queue = module.get(UserQueue);
     });
 
-    describe('onModuleInit', () => {
-        it('schedules the recurring purge of expired identity rows', async () => {
-            await queue.onModuleInit();
+    describe('deletePhotoEffect', () => {
+        it('returns the low-priority deletePhoto effect carrying the user, key, and access and no business key', () => {
+            const effect = queue.deletePhotoEffect('user-persimmon', {
+                key: 'photo-profile/user-persimmon/previous.png',
+                access: EnumAwsS3Accessibility.public,
+            });
 
-            expect(userQueue.upsertJobScheduler).toHaveBeenCalledTimes(1);
-            expect(userQueue.upsertJobScheduler).toHaveBeenCalledWith(
-                EnumUserProcess.purgeExpired,
-                { pattern: '0 3 * * *', tz: 'UTC' },
-                {
-                    name: EnumUserProcess.purgeExpired,
-                    data: {},
-                    opts: { priority: EnumQueuePriority.low },
-                }
-            );
+            expect(effect).toEqual({
+                queue: EnumUserQueue.user,
+                name: EnumUserProcess.deletePhoto,
+                data: {
+                    userId: 'user-persimmon',
+                    key: 'photo-profile/user-persimmon/previous.png',
+                    access: EnumAwsS3Accessibility.public,
+                },
+                priority: EnumQueuePriority.low,
+                idempotencyKey: null,
+            });
         });
+    });
 
-        it('rejects when the scheduler upsert rejects', async () => {
-            const error = new Error('redis down');
-            userQueue.upsertJobScheduler.mockRejectedValue(error);
+    describe('importByAdminEffect', () => {
+        it('returns the medium-priority importByAdmin effect sealing each row email against the actor id, created null, no business key', () => {
+            const rows = [
+                {
+                    username: 'bramble2fox',
+                    email: 'bramble@example.com',
+                    name: null,
+                },
+            ];
+            const activityLog: IActivityLogActorPayload = {
+                actorUserId: 'admin-bramble',
+                workspaceId: null,
+                apiKeyId: 'api-key-1',
+                requestLog: buildRequestContext().requestLog,
+            };
 
-            await expect(queue.onModuleInit()).rejects.toBe(error);
+            const effect = queue.importByAdminEffect(rows, activityLog);
+
+            expect(effect).toEqual({
+                queue: EnumUserQueue.user,
+                name: EnumUserProcess.importByAdmin,
+                data: {
+                    rows: [
+                        {
+                            username: 'bramble2fox',
+                            encryptedEmail: expect.any(String),
+                            name: null,
+                        },
+                    ],
+                    activityLog,
+                    created: null,
+                },
+                priority: EnumQueuePriority.medium,
+                idempotencyKey: null,
+            });
+            expect(effect.data.rows[0]).not.toHaveProperty('email');
+            expect(
+                helperEncryptionService.aes256Decrypt(
+                    effect.data.rows[0]!.encryptedEmail,
+                    TestUnitKitEncryptionSecret,
+                    EnumUserEncryptionPurpose.import,
+                    'admin-bramble'
+                )
+            ).toBe('bramble@example.com');
+        });
+    });
+
+    describe('exportByAdminEffect', () => {
+        it('returns the medium-priority exportByAdmin effect holding the filters and the activity payload given, exported null, no business key', () => {
+            const activityLog: IActivityLogActorPayload = {
+                actorUserId: 'admin-bramble',
+                workspaceId: null,
+                apiKeyId: 'api-key-1',
+                requestLog: buildRequestContext().requestLog,
+            };
+
+            const effect = queue.exportByAdminEffect(
+                [EnumUserStatus.active],
+                'role-bramble',
+                null,
+                activityLog
+            );
+
+            expect(effect).toEqual({
+                queue: EnumUserQueue.user,
+                name: EnumUserProcess.exportByAdmin,
+                data: {
+                    status: [EnumUserStatus.active],
+                    roleId: 'role-bramble',
+                    countryId: null,
+                    activityLog,
+                    exported: null,
+                },
+                priority: EnumQueuePriority.medium,
+                idempotencyKey: null,
+            });
+        });
+    });
+
+    describe('revokeSocialTokenEffect', () => {
+        it('returns the low-priority revokeSocialToken effect carrying the stored ciphertext as given and no business key', () => {
+            const effect = queue.revokeSocialTokenEffect(
+                'user-bramble',
+                EnumUserSocialProvider.socialGithub,
+                'client-bramble',
+                'sealed-bramble'
+            );
+
+            expect(effect).toEqual({
+                queue: EnumUserQueue.user,
+                name: EnumUserProcess.revokeSocialToken,
+                data: {
+                    userId: 'user-bramble',
+                    provider: EnumUserSocialProvider.socialGithub,
+                    tokenClientId: 'client-bramble',
+                    encryptedToken: 'sealed-bramble',
+                },
+                priority: EnumQueuePriority.low,
+                idempotencyKey: null,
+            });
+        });
+    });
+
+    describe('deleteSelfEffect', () => {
+        it('returns the high-priority deleteSelf effect holding the user id, the owned workspace ids, and the activity payload only, no business key', () => {
+            const activityLog: IActivityLogActorPayload = {
+                actorUserId: 'user-bramble',
+                workspaceId: null,
+                apiKeyId: 'api-key-1',
+                requestLog: buildRequestContext().requestLog,
+            };
+
+            const effect = queue.deleteSelfEffect(
+                'user-bramble',
+                ['workspace-one', 'workspace-two'],
+                activityLog
+            );
+
+            expect(effect).toEqual({
+                queue: EnumUserQueue.user,
+                name: EnumUserProcess.deleteSelf,
+                data: {
+                    userId: 'user-bramble',
+                    ownedWorkspaceIds: ['workspace-one', 'workspace-two'],
+                    activityLog,
+                },
+                priority: EnumQueuePriority.high,
+                idempotencyKey: null,
+            });
         });
     });
 });

@@ -1,10 +1,10 @@
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { Response } from '@common/response/decorators/response.decorator';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import {
@@ -75,12 +75,12 @@ export class PolicyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
     async list(
-        @Param('roleId', { schema: RequestUuidSchema })
+        @Param('roleId', { schema: DatabaseUuidSchema })
         roleId: string
     ): Promise<IResponseReturn<PolicyListResponseDto>> {
         return this.policyListByRoleUseCase.execute(roleId);
@@ -95,7 +95,7 @@ export class PolicyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Post('/create')
@@ -104,7 +104,7 @@ export class PolicyAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('roleId', { schema: RequestUuidSchema })
+        @Param('roleId', { schema: DatabaseUuidSchema })
         roleId: string,
         @Body({ schema: PolicyRequestSchema })
         body: PolicyRequestDto
@@ -128,7 +128,7 @@ export class PolicyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/update/:policyId')
@@ -137,9 +137,9 @@ export class PolicyAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('roleId', { schema: RequestUuidSchema })
+        @Param('roleId', { schema: DatabaseUuidSchema })
         roleId: string,
-        @Param('policyId', { schema: RequestUuidSchema })
+        @Param('policyId', { schema: DatabaseUuidSchema })
         policyId: string,
         @Body({ schema: PolicyUpdateRequestSchema })
         body: PolicyUpdateRequestDto
@@ -164,7 +164,7 @@ export class PolicyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Delete('/delete/:policyId')
@@ -173,9 +173,9 @@ export class PolicyAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('roleId', { schema: RequestUuidSchema })
+        @Param('roleId', { schema: DatabaseUuidSchema })
         roleId: string,
-        @Param('policyId', { schema: RequestUuidSchema })
+        @Param('policyId', { schema: DatabaseUuidSchema })
         policyId: string
     ): Promise<IResponseReturn<void>> {
         return this.policyDeleteByAdminUseCase.execute(

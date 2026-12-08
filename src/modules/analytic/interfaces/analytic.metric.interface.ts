@@ -1,3 +1,8 @@
+import type {
+    EnumNotificationChannel,
+    EnumVerificationType,
+} from '@generated/prisma-client/client';
+
 export interface IAnalyticDateRange {
     startDate: Date;
     endDate: Date;
@@ -12,15 +17,10 @@ export interface IAnalyticCounted {
     count: number;
 }
 
-export interface IAnalyticCountBucket {
+export type IAnalyticCountBucket = {
     key: string;
     count: number;
-}
-
-export interface IAnalyticSortedPage<T> {
-    data: T[];
-    total: number;
-}
+};
 
 export interface IAnalyticCountRange {
     key: string;
@@ -32,6 +32,10 @@ export interface IAnalyticBucketsResult {
     buckets: IAnalyticCountBucket[];
 }
 
+export interface IAnalyticSnapshotBucketsResult extends IAnalyticBucketsResult {
+    computedAt: Date | null;
+}
+
 export interface IAnalyticMetricCount {
     count: number;
 }
@@ -40,6 +44,17 @@ export interface IAnalyticMetricRate {
     count: number;
     total: number;
     rate: number;
+}
+
+export interface IAnalyticActiveUsersCount {
+    daily: number;
+    weekly: number;
+    monthly: number;
+}
+
+export interface IAnalyticActiveUsers extends IAnalyticActiveUsersCount {
+    windowEnd: Date;
+    computedAt: Date | null;
 }
 
 export interface IAnalyticBlockedUsers {
@@ -58,15 +73,14 @@ export interface IAnalyticForgotPasswordConversion {
     rate: number;
 }
 
-export interface IAnalyticMfaAdoption {
+export interface IAnalyticMfaAdoptionRate {
     enabled: number;
     total: number;
     rate: number;
 }
 
-export interface IAnalyticMfaAttemptSnapshot {
-    usersWithAttempts: number;
-    totalAttempts: number;
+export interface IAnalyticMfaAdoption extends IAnalyticMfaAdoptionRate {
+    computedAt: Date | null;
 }
 
 export interface IAnalyticVerificationFunnel {
@@ -81,23 +95,9 @@ export interface IAnalyticVerificationFunnels {
     mobile: IAnalyticVerificationFunnel;
 }
 
-export interface IAnalyticMobileChurn {
-    added: number;
-    updated: number;
-    deleted: number;
-}
-
-export interface IAnalyticSessionDeviceRatio {
-    sessions: number;
-    devices: number;
-    ratio: number;
-}
-
-export interface IAnalyticApiKeyLifecycle {
-    created: number;
-    reset: number;
-    updated: number;
-    deleted: number;
+export interface IAnalyticDevicePushTokenCount {
+    total: number;
+    withToken: number;
 }
 
 export interface IAnalyticApiKeyActiveExpired {
@@ -113,9 +113,10 @@ export interface IAnalyticTermPolicyAcceptanceRate {
     rate: number;
 }
 
-export interface IAnalyticTermPolicyTimeToAccept {
-    count: number;
-    averageMs: number;
+export interface IAnalyticTermPolicyAcceptanceCount {
+    published: number;
+    acceptances: number;
+    users: number;
 }
 
 export interface IAnalyticProjectCreation {
@@ -123,15 +124,22 @@ export interface IAnalyticProjectCreation {
     perWorkspace: IAnalyticWorkspaceCount[];
 }
 
-export interface IAnalyticWorkspaceCount {
-    workspaceId: string;
-    count: number;
+export interface IAnalyticNotificationDelivery {
+    channel: EnumNotificationChannel;
+    total: number;
+    sent: number;
+    failed: number;
+    pending: number;
 }
 
-export interface IAnalyticProjectCount {
-    projectId: string;
-    count: number;
+export interface IAnalyticNotificationDeliveryResult {
+    channels: IAnalyticNotificationDelivery[];
 }
+
+export type IAnalyticWorkspaceCount = {
+    workspaceId: string;
+    count: number;
+};
 
 export interface IAnalyticRoleCount {
     role: string;
@@ -156,3 +164,50 @@ export interface IAnalyticWorkspaceSummary {
     projectCount: number;
     activityCount: number;
 }
+
+export type IAnalyticPipelineDate = {
+    $date: string;
+};
+
+export type IAnalyticPipelineObjectId = {
+    $oid: string;
+};
+
+export type IAnalyticPipelineSortStage = {
+    $sort: Record<string, 1 | -1>;
+};
+
+export interface IAnalyticChurnCount {
+    deleted: number;
+    total: number;
+}
+
+export interface IAnalyticVerifiedGroupCount {
+    isVerified: boolean;
+    count: number;
+}
+
+export interface IAnalyticGroupCount {
+    key: string | null;
+    count: number;
+}
+
+export interface IAnalyticUsedGroupCount {
+    isUsed: boolean;
+    count: number;
+}
+
+export interface IAnalyticVerificationGroupCount {
+    type: EnumVerificationType;
+    isUsed: boolean;
+    count: number;
+}
+
+export type IAnalyticMfaAdoptionCount = {
+    enabled: number;
+    total: number;
+};
+
+export type IAnalyticBucketsSnapshotMeta = {
+    buckets: IAnalyticCountBucket[];
+};

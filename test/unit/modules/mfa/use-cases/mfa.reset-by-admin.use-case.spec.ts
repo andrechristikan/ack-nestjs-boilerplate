@@ -1,5 +1,12 @@
 import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
+import { ConfigService } from '@nestjs/config';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -7,16 +14,17 @@ import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
     EnumRoleType,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { DeviceService } from '@modules/device/services/device.service';
+import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { buildUnsealedNotificationPayloads } from '@test/unit/helpers/test.unit.notification-push.helper';
+import type { MockInstance } from 'vitest';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { SessionService } from '@modules/session/services/session.service';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
@@ -30,75 +38,37 @@ import { UserService } from '@modules/user/services/user.service';
 import { UserUtil } from '@modules/user/utils/user.util';
 import type { IUser } from '@modules/user/interfaces/user.interface';
 import { MfaNotEnabledException } from '@modules/mfa/exceptions/mfa.not-enabled.exception';
+import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { MfaResetByAdminUseCase } from '@modules/mfa/use-cases/mfa.reset-by-admin.use-case';
 import {
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('MfaResetByAdminUseCase', () => {
-    const userUtil: MockProxy<UserUtil> = mock<UserUtil>();
     const userService: MockProxy<UserService> = mock<UserService>();
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
+    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const roleService: MockProxy<RoleService> = mock<RoleService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
 
+    let notificationUtil: NotificationUtil;
+    let sealSnapshot: MockInstance<NotificationUtil['sealSnapshot']>;
     let useCase: MfaResetByAdminUseCase;
 
     const user: IUser = {
-        id: 'user-marten',
-        name: 'Marten Cole',
+        ...buildUser('user-marten', 'marten@example.com'),
         username: 'martenCole',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'marten@example.com',
-        roleId: 'role-marten',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-marten',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-marten',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
     };
     const adminEntry = buildActivityLogCreateManyEffect('admin-entry');
     const targetEntry = buildActivityLogCreateManyEffect('target-entry');
@@ -124,13 +94,21 @@ describe('MfaResetByAdminUseCase', () => {
         priority: EnumQueuePriority.high,
         idempotencyKey: null,
     };
-    const revoked: ISessionRef[] = [{ id: 'session-one' }];
+    const revoked: ISessionRef[] = [{ id: 'session-one', userId: 'user-1' }];
     const tx = {} as IDatabaseTransactionClient;
     const now = new Date('2026-03-05T00:00:00.000Z');
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        activityLogService.recordEffect.mockImplementation(
+        activityLogQueue.recordEffect.mockImplementation(
             (
                 _requestContext,
                 _apiKeyContext,
@@ -138,34 +116,44 @@ describe('MfaResetByAdminUseCase', () => {
                 _workspaceContext,
                 input
             ) =>
-                input.action === EnumActivityLogAction.adminUserResetMfa
+                input.action === EnumActivityLogAction.adminUserMfaReset
                     ? adminEntry
                     : targetEntry
         );
-        helperDateService.create.mockReturnValue(now);
-        outboxService.withTransaction.mockImplementation(
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        notificationService.getSnapshot.mockResolvedValue(snapshot);
-        notificationService.notify.mockReturnValue(notifyEffect);
+        deviceService.getNotificationTokens.mockResolvedValue(['token-one']);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 MfaResetByAdminUseCase,
                 { provide: MfaService, useValue: mfaService },
-                { provide: UserUtil, useValue: userUtil },
+                UserUtil,
                 { provide: UserService, useValue: userService },
                 { provide: SessionService, useValue: sessionService },
-                {
-                    provide: NotificationService,
-                    useValue: notificationService,
-                },
+                { provide: DeviceService, useValue: deviceService },
+                NotificationUtil,
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'message.availableLanguages': ['en'],
+                    }),
+                },
                 { provide: RoleService, useValue: roleService },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
             ],
         }).compile();
+        notificationUtil = module.get(NotificationUtil);
+        sealSnapshot = vi
+            .spyOn(notificationUtil, 'sealSnapshot')
+            .mockReturnValue(snapshot);
         useCase = module.get(MfaResetByAdminUseCase);
     });
 
@@ -183,17 +171,11 @@ describe('MfaResetByAdminUseCase', () => {
         beforeEach(() => {
             mfaService.assertHasFactor.mockResolvedValue();
             userService.getOneWithRole.mockResolvedValue(user);
-            userUtil.mapActivityLogActorMetadata.mockReturnValue({
-                targetUserId: 'user-marten',
-            });
-            userUtil.mapActivityLogTargetMetadata.mockReturnValue({
-                actorUserId: 'admin-marten',
-            });
         });
 
         it('gates the rank, resets and revokes on one transaction, and adds both entries and the notification on it', async () => {
             const calls: string[] = [];
-            outboxService.withTransaction.mockImplementation(async fn => {
+            databaseService.withTransaction.mockImplementation(async fn => {
                 calls.push('begin');
                 const value = await fn(tx);
                 calls.push('commit');
@@ -203,10 +185,10 @@ describe('MfaResetByAdminUseCase', () => {
             mfaService.resetByAdminInTx.mockImplementation(async () => {
                 calls.push('resetInTx');
             });
-            notificationService.getSnapshot.mockImplementation(async () => {
-                calls.push('snapshot');
+            deviceService.getNotificationTokens.mockImplementation(async () => {
+                calls.push('readTokens');
 
-                return snapshot;
+                return ['token-one'];
             });
             sessionService.revokeActiveByUserInTx.mockImplementation(
                 async () => {
@@ -246,7 +228,10 @@ describe('MfaResetByAdminUseCase', () => {
                 'user-marten'
             );
             expect(mfaService.isEnabled).not.toHaveBeenCalled();
-            expect(notificationService.getSnapshot).toHaveBeenCalledWith(user);
+            expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
+                'user-marten'
+            );
+            expect(sealSnapshot).toHaveBeenCalledWith(user, ['token-one']);
             expect(mfaService.resetByAdminInTx).toHaveBeenCalledWith(
                 tx,
                 'user-marten'
@@ -258,39 +243,46 @@ describe('MfaResetByAdminUseCase', () => {
                 now
             );
             expect(calls).toEqual([
+                'readTokens',
                 'begin',
-                'snapshot',
                 'resetInTx',
                 'revokeSessions',
                 'addEffects',
                 'commit',
             ]);
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetMfaByAdmin,
                 { userId: 'user-marten', proceedBy: 'admin-marten', snapshot }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminUserResetMfa,
-                    metadata: { targetUserId: 'user-marten' },
+                    action: EnumActivityLogAction.adminUserMfaReset,
+                    metadata: {
+                        targetUserId: 'user-marten',
+                        targetUsername: 'martenCole',
+                        timestamp: user.updatedAt,
+                    },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 2,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userResetMfaByAdmin,
+                    action: EnumActivityLogAction.userMfaResetByAdmin,
                     userId: 'user-marten',
                     createdBy: 'admin-marten',
-                    metadata: { actorUserId: 'admin-marten' },
+                    metadata: {
+                        actorUserId: 'admin-marten',
+                        timestamp: user.updatedAt,
+                    },
                 }
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
@@ -300,21 +292,73 @@ describe('MfaResetByAdminUseCase', () => {
             ]);
         });
 
-        it('starts the snapshot read while the first statement is pending and reads it before the revoke', async () => {
-            let snapshotStarted = false;
-            let startedWhenFirstSettles = false;
-            notificationService.getSnapshot.mockImplementation(async () => {
-                snapshotStarted = true;
+        it('revokes the sessions while the factor reset is still pending', async () => {
+            const reset = buildDeferred<void>();
+            mfaService.resetByAdminInTx.mockReturnValue(reset.promise);
+            sessionService.revokeActiveByUserInTx.mockResolvedValue(revoked);
 
-                return snapshot;
-            });
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
+            const running = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-marten'
             );
-            mfaService.resetByAdminInTx.mockImplementation(async () => {
-                await Promise.resolve();
-                startedWhenFirstSettles = snapshotStarted;
-            });
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(mfaService.resetByAdminInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marten'
+            );
+            expect(sessionService.revokeActiveByUserInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marten',
+                authContext.userId,
+                expect.any(Date)
+            );
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+
+            reset.resolve();
+            await running;
+
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+        });
+
+        it('reads the device tokens before the transaction opens and hands the sealed snapshot to the notification effect', async () => {
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-marten'
+            );
+
+            expect(deviceService.getNotificationTokens).toHaveBeenCalledBefore(
+                databaseService.withTransaction
+            );
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
+                EnumNotificationKind.resetMfaByAdmin,
+                expect.objectContaining({ snapshot })
+            );
+        });
+
+        it('seals each distinct device token against the user id for the notification effect', async () => {
+            sealSnapshot.mockRestore();
+            deviceService.getNotificationTokens.mockResolvedValue([
+                'a',
+                'a',
+                'b',
+            ]);
+            let encryptedTokens: string[] = [];
+            notificationQueue.notifyEffect.mockImplementation(
+                (_kind, context) => {
+                    if ('snapshot' in context) {
+                        encryptedTokens = context.snapshot.encryptedTokens;
+                    }
+
+                    return notifyEffect;
+                }
+            );
 
             await useCase.execute(
                 requestContext,
@@ -324,10 +368,12 @@ describe('MfaResetByAdminUseCase', () => {
                 'user-marten'
             );
 
-            expect(startedWhenFirstSettles).toBe(true);
-            expect(notificationService.getSnapshot).toHaveBeenCalledBefore(
-                sessionService.revokeActiveByUserInTx
-            );
+            expect(
+                buildUnsealedNotificationPayloads(
+                    encryptedTokens,
+                    'user-marten'
+                )
+            ).toEqual(['a', 'b']);
         });
 
         it('reads the actor id from the context actorUserId', async () => {
@@ -349,7 +395,7 @@ describe('MfaResetByAdminUseCase', () => {
                 'admin-other',
                 expect.anything()
             );
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetMfaByAdmin,
                 expect.objectContaining({ proceedBy: 'admin-other' })
             );
@@ -370,11 +416,11 @@ describe('MfaResetByAdminUseCase', () => {
                 )
             ).rejects.toThrow('rank');
             expect(userService.assertUnblocked).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('revokes nothing and adds no effect when the snapshot read rejects', async () => {
-            notificationService.getSnapshot.mockRejectedValue(
+        it('revokes nothing and adds no effect when the token read rejects', async () => {
+            deviceService.getNotificationTokens.mockRejectedValue(
                 new Error('read')
             );
 
@@ -387,6 +433,7 @@ describe('MfaResetByAdminUseCase', () => {
                     'user-marten'
                 )
             ).rejects.toThrow('read');
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 sessionService.revokeActiveByUserInTx
             ).not.toHaveBeenCalled();
@@ -406,16 +453,54 @@ describe('MfaResetByAdminUseCase', () => {
                     userContext,
                     'user-marten'
                 )
-            ).rejects.toBeInstanceOf(MfaNotEnabledException);
-            expect(userService.assertUnblocked).toHaveBeenCalledBefore(
-                mfaService.assertHasFactor
+            ).rejects.toMatchObject({
+                module: 'mfa',
+                statusCode: EnumMfaStatusCodeError.notEnabled,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('starts the target read, the token read, and the factor assert while all three are still pending', async () => {
+            const targetRead = buildDeferred<IUser>();
+            const tokensRead = buildDeferred<string[]>();
+            const factorAsserted = buildDeferred<void>();
+            userService.getOneWithRole.mockReturnValue(targetRead.promise);
+            deviceService.getNotificationTokens.mockReturnValue(
+                tokensRead.promise
             );
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            mfaService.assertHasFactor.mockReturnValue(factorAsserted.promise);
+
+            const pending = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-marten'
+            );
+            await Promise.resolve();
+
+            expect(userService.getOneWithRole).toHaveBeenCalledWith(
+                'user-marten'
+            );
+            expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
+                'user-marten'
+            );
+            expect(mfaService.assertHasFactor).toHaveBeenCalledWith(
+                'user-marten'
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+
+            targetRead.resolve(user);
+            tokensRead.resolve(['token-one']);
+            factorAsserted.resolve();
+
+            await expect(pending).resolves.toEqual({});
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
         });
 
         it('adds nothing when the transaction fails', async () => {
             const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
+            databaseService.withTransaction.mockRejectedValue(cause);
 
             await expect(
                 useCase.execute(

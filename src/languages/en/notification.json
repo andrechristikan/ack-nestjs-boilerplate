@@ -49,9 +49,13 @@
             "title": "Term Policy Update",
             "body": "A new {type} term policy version {version} has been published. Please review it."
         },
-        "userImportResult": {
-            "title": "User import result",
-            "body": "Hi {username}, your user import has finished. The result is in your email."
+        "processResult": {
+            "title": "{title}",
+            "body": "{description}"
+        },
+        "changeMfa": {
+            "title": "Multi-factor Authentication Changed",
+            "body": "Hi {username}, your multi-factor authentication changed: {actionLabel}. If this was not you, secure your account now."
         },
         "loginLocked": {
             "title": "Sign-in Locked",
@@ -101,6 +105,13 @@
         "password": "Password",
         "mfa": "Multi-factor authentication"
     },
+    "changeMfaAction": {
+        "totpEnabled": "an authenticator app was turned on",
+        "totpDisabled": "the authenticator app was turned off",
+        "passkeyRegistered": "a passkey was added",
+        "passkeyDeleted": "a passkey was removed",
+        "backupCodesRegenerated": "new backup codes were generated"
+    },
     "rejectReason": {
         "notAFit": "Not a good fit",
         "incompleteProfile": "Incomplete profile",
@@ -122,7 +133,6 @@
             "publishTermPolicy": "Publish term policy email processed.",
             "error": {
                 "unknownProcess": "No {process} job handler exists.",
-                "sesNotInitialized": "Email not sent: AWS SES is not configured.",
                 "batchFailed": "Term policy email batch {batchId} failed for {failedCount} of {claimedCount} recipients.",
                 "deliveryUnknown": "Email batch {batchId} has {unknownCount} recipients with an unknown delivery outcome."
             },
@@ -130,8 +140,7 @@
             "sendUnregistered": "Email invitation for an unregistered invitee sent."
         },
         "push": {
-            "cleanupTokens": "Processed token cleanup for invalid tokens.",
-            "cleanupStaleTokens": "Processed stale token cleanup.",
+            "cleanupStaleTokens": "Processed stale token cleanup: {count} removed.",
             "error": {
                 "firebaseNotInitialized": "Firebase not initialized, skipping {process} notification.",
                 "unknownProcess": "No {process} job handler exists.",

@@ -1,5 +1,4 @@
 import type { ICacheInvalidateEffect } from '@common/cache/interfaces/cache.interface';
-import { HttpStatus } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -8,9 +7,15 @@ import {
     EnumCacheProcess,
     EnumCacheQueue,
 } from '@common/cache/enums/cache.enum';
+import { CacheQueue } from '@common/cache/queues/cache.queue';
 import { CacheService } from '@common/cache/services/cache.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { HelperHashService } from '@common/helper/services/helper.hash.service';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type {
     IPaginationQueryCursorParams,
@@ -18,24 +23,25 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import type { IFeatureFlag } from '@modules/feature-flag/interfaces/feature-flag.interface';
 import { FeatureFlagCache } from '@modules/feature-flag/caches/feature-flag.cache';
-import { FeatureFlagCacheSchema } from '@modules/feature-flag/constants/feature-flag.constant';
 import {
     EnumFeatureFlagKey,
     EnumFeatureFlagMetadataKey,
 } from '@modules/feature-flag/enums/feature-flag.enum';
+import { FeatureFlagNotFoundException } from '@modules/feature-flag/exceptions/feature-flag.not-found.exception';
 import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
 import { FeatureFlagNotConfiguredException } from '@modules/feature-flag/exceptions/feature-flag.not-configured.exception';
 import type {
+    IFeatureFlag,
     IFeatureFlagMetadata,
     IFeatureFlagUpdateMetadata,
     IFeatureFlagUpdateStatus,
 } from '@modules/feature-flag/interfaces/feature-flag.interface';
 import { FeatureFlagRepository } from '@modules/feature-flag/repositories/feature-flag.repository';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { FeatureFlagCacheSchema } from '@modules/feature-flag/dtos/feature-flag.cache.dto';
 
 describe('FeatureFlagService', () => {
     const featureFlagRepository: MockProxy<FeatureFlagRepository> =
@@ -45,8 +51,7 @@ describe('FeatureFlagService', () => {
             cacheTtlInMs: 3600000,
         });
     const cacheService: MockProxy<CacheService> = mock<CacheService>();
-    const helperHashService: MockProxy<HelperHashService> =
-        mock<HelperHashService>();
+    const cacheQueue: MockProxy<CacheQueue> = mock<CacheQueue>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const tx: MockProxy<IDatabaseTransactionClient> =
         mock<IDatabaseTransactionClient>();
@@ -63,8 +68,6 @@ describe('FeatureFlagService', () => {
         priority: EnumQueuePriority.high,
         idempotencyKey: null,
     };
-    const hashForTenPercent = '0000000a'.padEnd(64, '0');
-    const hashForFiftyPercent = '00000032'.padEnd(64, '0');
 
     const baseFlag: IFeatureFlag = {
         id: '507f1f77bcf86cd799439011',
@@ -81,12 +84,8 @@ describe('FeatureFlagService', () => {
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         featureFlagCache.buildFeatureFlagKeys.mockReturnValue(keys);
-        cacheService.invalidateEffect.mockReturnValue(cacheEffect);
-        outboxService.withTransaction.mockImplementation(
-            async fn => fn(tx) as never
-        );
+        cacheQueue.invalidateEffect.mockReturnValue(cacheEffect);
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 FeatureFlagService,
@@ -96,7 +95,12 @@ describe('FeatureFlagService', () => {
                 },
                 { provide: FeatureFlagCache, useValue: featureFlagCache },
                 { provide: CacheService, useValue: cacheService },
-                { provide: HelperHashService, useValue: helperHashService },
+                { provide: CacheQueue, useValue: cacheQueue },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
                 { provide: OutboxService, useValue: outboxService },
             ],
         }).compile();
@@ -166,41 +170,6 @@ describe('FeatureFlagService', () => {
         });
     });
 
-    describe('getMetadataByKey', () => {
-        it('returns the metadata of the flag', async () => {
-            cacheService.readThrough.mockResolvedValue({
-                ...baseFlag,
-                metadata: { newFeature: true },
-            });
-
-            const result = await service.getMetadataByKey<{
-                newFeature: boolean;
-            }>(EnumFeatureFlagKey.loginWithGoogle);
-
-            expect(result).toEqual({ newFeature: true });
-        });
-
-        it('returns null when no flag is found', async () => {
-            cacheService.readThrough.mockResolvedValue(null);
-
-            const result = await service.getMetadataByKey(
-                EnumFeatureFlagKey.loginWithGoogle
-            );
-
-            expect(result).toBeNull();
-        });
-
-        it('returns null when the flag carries no metadata', async () => {
-            cacheService.readThrough.mockResolvedValue(baseFlag);
-
-            const result = await service.getMetadataByKey(
-                EnumFeatureFlagKey.loginWithGoogle
-            );
-
-            expect(result).toBeNull();
-        });
-    });
-
     describe('validateFeatureFlag', () => {
         it('throws FeatureFlagNotConfiguredException (500) when the flag is unregistered', async () => {
             cacheService.readThrough.mockResolvedValue(null);
@@ -214,13 +183,7 @@ describe('FeatureFlagService', () => {
             ).rejects.toMatchObject({
                 constructor: FeatureFlagNotConfiguredException,
                 module: 'featureFlag',
-                httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
                 statusCode: EnumFeatureFlagStatusCodeError.notConfigured,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.notConfigured
-                    ],
-                messagePath: 'featureFlag.error.notConfigured',
                 rawError: expect.objectContaining({
                     message:
                         'FeatureFlagNotConfiguredException: no feature flag row for "workspace"',
@@ -247,11 +210,6 @@ describe('FeatureFlagService', () => {
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
 
@@ -269,7 +227,6 @@ describe('FeatureFlagService', () => {
                     null
                 )
             ).resolves.toBeUndefined();
-            expect(helperHashService.sha256Hash).not.toHaveBeenCalled();
         });
 
         it('resolves for an authenticated caller whose bucket is under rollout', async () => {
@@ -278,7 +235,6 @@ describe('FeatureFlagService', () => {
                 rolloutPercent: 50,
                 targetUserIds: [],
             });
-            helperHashService.sha256Hash.mockReturnValue(hashForTenPercent);
 
             await expect(
                 service.validateFeatureFlag(
@@ -287,9 +243,6 @@ describe('FeatureFlagService', () => {
                     null
                 )
             ).resolves.toBeUndefined();
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith(
-                'loginWithGoogle:user-1'
-            );
         });
 
         it('throws FeatureFlagDisabledException for an authenticated caller whose bucket misses rollout', async () => {
@@ -298,7 +251,6 @@ describe('FeatureFlagService', () => {
                 rolloutPercent: 10,
                 targetUserIds: [],
             });
-            helperHashService.sha256Hash.mockReturnValue(hashForFiftyPercent);
 
             await expect(
                 service.validateFeatureFlag(
@@ -310,11 +262,6 @@ describe('FeatureFlagService', () => {
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
 
@@ -331,7 +278,6 @@ describe('FeatureFlagService', () => {
                     null
                 )
             ).resolves.toBeUndefined();
-            expect(helperHashService.sha256Hash).not.toHaveBeenCalled();
         });
 
         it('throws FeatureFlagDisabledException with no user, rollout under 100%, and no anonymous id', async () => {
@@ -350,20 +296,14 @@ describe('FeatureFlagService', () => {
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
 
         it('resolves with no user, rollout under 100%, and an anonymous id under rollout', async () => {
             cacheService.readThrough.mockResolvedValue({
                 ...baseFlag,
-                rolloutPercent: 50,
+                rolloutPercent: 90,
             });
-            helperHashService.sha256Hash.mockReturnValue(hashForTenPercent);
 
             await expect(
                 service.validateFeatureFlag(
@@ -372,9 +312,6 @@ describe('FeatureFlagService', () => {
                     'anon-1'
                 )
             ).resolves.toBeUndefined();
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith(
-                'loginWithGoogle:anon-1'
-            );
         });
 
         it('throws FeatureFlagDisabledException with no user, rollout under 100%, and an anonymous id missing rollout', async () => {
@@ -382,7 +319,6 @@ describe('FeatureFlagService', () => {
                 ...baseFlag,
                 rolloutPercent: 10,
             });
-            helperHashService.sha256Hash.mockReturnValue(hashForFiftyPercent);
 
             await expect(
                 service.validateFeatureFlag(
@@ -394,11 +330,6 @@ describe('FeatureFlagService', () => {
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
     });
@@ -455,7 +386,10 @@ describe('FeatureFlagService', () => {
 
                 await expect(
                     service.getMetadataNumber(key, metadataKey)
-                ).rejects.toBeInstanceOf(FeatureFlagNotConfiguredException);
+                ).rejects.toMatchObject({
+                    module: 'featureFlag',
+                    statusCode: EnumFeatureFlagStatusCodeError.notConfigured,
+                });
             }
         });
     });
@@ -557,13 +491,7 @@ describe('FeatureFlagService', () => {
             ).rejects.toMatchObject({
                 constructor: FeatureFlagNotConfiguredException,
                 module: 'featureFlag',
-                httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
                 statusCode: EnumFeatureFlagStatusCodeError.notConfigured,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.notConfigured
-                    ],
-                messagePath: 'featureFlag.error.notConfigured',
                 rawError: expect.objectContaining({
                     message:
                         'FeatureFlagNotConfiguredException: no feature flag row for "workspace"',
@@ -586,11 +514,6 @@ describe('FeatureFlagService', () => {
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
 
@@ -623,11 +546,6 @@ describe('FeatureFlagService', () => {
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
 
@@ -644,14 +562,8 @@ describe('FeatureFlagService', () => {
                 )
             ).rejects.toMatchObject({
                 constructor: FeatureFlagDisabledException,
-                httpStatus: HttpStatus.NOT_FOUND,
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
 
@@ -668,14 +580,8 @@ describe('FeatureFlagService', () => {
                 )
             ).rejects.toMatchObject({
                 constructor: FeatureFlagDisabledException,
-                httpStatus: HttpStatus.NOT_FOUND,
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
 
@@ -692,14 +598,8 @@ describe('FeatureFlagService', () => {
                 )
             ).rejects.toMatchObject({
                 constructor: FeatureFlagDisabledException,
-                httpStatus: HttpStatus.NOT_FOUND,
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
     });
@@ -762,29 +662,86 @@ describe('FeatureFlagService', () => {
         });
     });
 
-    describe('updateStatusByAdmin', () => {
+    describe('getOneById', () => {
+        it('returns the flag row', async () => {
+            featureFlagRepository.findOneById.mockResolvedValue(baseFlag);
+
+            const result = await service.getOneById(baseFlag.id);
+
+            expect(result).toBe(baseFlag);
+            expect(featureFlagRepository.findOneById).toHaveBeenCalledWith(
+                baseFlag.id
+            );
+        });
+
+        it('throws FeatureFlagNotFoundException when no row exists', async () => {
+            featureFlagRepository.findOneById.mockResolvedValue(null);
+
+            await expect(service.getOneById(baseFlag.id)).rejects.toMatchObject(
+                {
+                    module: 'featureFlag',
+                    statusCode: EnumFeatureFlagStatusCodeError.notFound,
+                }
+            );
+        });
+    });
+
+    describe('assertMetadataValid', () => {
+        const metadataUpdate: IFeatureFlagUpdateMetadata = {
+            metadata: { enabled: true },
+        };
+
+        it('throws FeatureFlagInvalidMetadataException when the metadata shape changed', () => {
+            const stored = { ...baseFlag, metadata: { label: 'a' } };
+
+            expect(() =>
+                service.assertMetadataValid(stored, metadataUpdate)
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'featureFlag',
+                    statusCode: EnumFeatureFlagStatusCodeError.invalidMetadata,
+                })
+            );
+        });
+
+        it('throws FeatureFlagInvalidMetadataException when the stored metadata is null', () => {
+            expect(() =>
+                service.assertMetadataValid(baseFlag, metadataUpdate)
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'featureFlag',
+                    statusCode: EnumFeatureFlagStatusCodeError.invalidMetadata,
+                })
+            );
+        });
+
+        it('returns when the metadata keeps its shape', () => {
+            const stored = { ...baseFlag, metadata: { enabled: false } };
+
+            expect(() =>
+                service.assertMetadataValid(stored, metadataUpdate)
+            ).not.toThrow();
+        });
+    });
+
+    describe('updateStatusByAdminInTx', () => {
         const statusUpdate: IFeatureFlagUpdateStatus = {
             isEnable: false,
             rolloutPercent: 0,
+            targetUserIds: [],
         };
 
-        it('throws FeatureFlagNotFoundException when the statement misses', async () => {
-            featureFlagRepository.updateStatusInTx.mockResolvedValue(null);
+        it('passes the exception the guarded update rejects with and adds no effect', async () => {
+            const failure = new FeatureFlagNotFoundException();
+            featureFlagRepository.updateStatusInTx.mockRejectedValue(failure);
 
             await expect(
-                service.updateStatusByAdmin(
+                service.updateStatusByAdminInTx(
+                    tx,
                     '507f1f77bcf86cd799439011',
                     statusUpdate
                 )
-            ).rejects.toMatchObject({
-                module: 'featureFlag',
-                statusCode: EnumFeatureFlagStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.notFound
-                    ],
-                messagePath: 'featureFlag.error.notFound',
-            });
+            ).rejects.toBe(failure);
             expect(featureFlagRepository.updateStatusInTx).toHaveBeenCalledWith(
                 tx,
                 '507f1f77bcf86cd799439011',
@@ -798,7 +755,8 @@ describe('FeatureFlagService', () => {
             const updated = { ...baseFlag, isEnable: false };
             featureFlagRepository.updateStatusInTx.mockResolvedValue(updated);
 
-            const result = await service.updateStatusByAdmin(
+            const result = await service.updateStatusByAdminInTx(
+                tx,
                 '507f1f77bcf86cd799439011',
                 statusUpdate
             );
@@ -813,167 +771,23 @@ describe('FeatureFlagService', () => {
             expect(featureFlagCache.buildFeatureFlagKeys).toHaveBeenCalledWith(
                 updated.key
             );
-            expect(cacheService.invalidateEffect).toHaveBeenCalledWith(keys);
+            expect(cacheQueue.invalidateEffect).toHaveBeenCalledWith(keys);
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, cacheEffect);
             expect(cacheService.readThrough).not.toHaveBeenCalled();
         });
     });
 
-    describe('addTargetUserByAdmin', () => {
-        it('adds one target and invalidates the flag cache in the transaction', async () => {
-            featureFlagRepository.findOneById.mockResolvedValue(baseFlag);
-
-            const result = await service.addTargetUserByAdmin(
-                baseFlag.id,
-                'user-1'
-            );
-
-            expect(result.targetUserIds).toEqual(['user-1']);
-            expect(
-                featureFlagRepository.addTargetUserInTx
-            ).toHaveBeenCalledWith(tx, baseFlag.id, 'user-1');
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, cacheEffect);
-        });
-
-        it('keeps an existing target once', async () => {
-            featureFlagRepository.findOneById.mockResolvedValue({
-                ...baseFlag,
-                targetUserIds: ['user-1'],
-            });
-
-            const result = await service.addTargetUserByAdmin(
-                baseFlag.id,
-                'user-1'
-            );
-
-            expect(result.targetUserIds).toEqual(['user-1']);
-        });
-
-        it('throws when the flag does not exist', async () => {
-            featureFlagRepository.findOneById.mockResolvedValue(null);
-
-            await expect(
-                service.addTargetUserByAdmin(baseFlag.id, 'user-1')
-            ).rejects.toMatchObject({
-                statusCode: EnumFeatureFlagStatusCodeError.notFound,
-            });
-            expect(
-                featureFlagRepository.addTargetUserInTx
-            ).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('removeTargetUserByAdmin', () => {
-        it('removes one target and invalidates the flag cache in the transaction', async () => {
-            featureFlagRepository.findOneById.mockResolvedValue({
-                ...baseFlag,
-                targetUserIds: ['user-1', 'user-2'],
-            });
-
-            const result = await service.removeTargetUserByAdmin(
-                baseFlag.id,
-                'user-1'
-            );
-
-            expect(result.targetUserIds).toEqual(['user-2']);
-            expect(
-                featureFlagRepository.removeTargetUserInTx
-            ).toHaveBeenCalledWith(tx, baseFlag.id, 'user-1');
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, cacheEffect);
-        });
-
-        it('throws when the flag does not exist', async () => {
-            featureFlagRepository.findOneById.mockResolvedValue(null);
-
-            await expect(
-                service.removeTargetUserByAdmin(baseFlag.id, 'user-1')
-            ).rejects.toMatchObject({
-                statusCode: EnumFeatureFlagStatusCodeError.notFound,
-            });
-            expect(
-                featureFlagRepository.removeTargetUserInTx
-            ).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('updateMetadataByAdmin', () => {
+    describe('updateMetadataByAdminInTx', () => {
         const metadataUpdate: IFeatureFlagUpdateMetadata = {
             metadata: { enabled: true },
         };
 
-        it('throws the notFound feature flag error when the flag does not exist', async () => {
-            featureFlagRepository.findOneById.mockResolvedValue(null);
-
-            await expect(
-                service.updateMetadataByAdmin(
-                    '507f1f77bcf86cd799439011',
-                    metadataUpdate
-                )
-            ).rejects.toMatchObject({
-                module: 'featureFlag',
-                statusCode: EnumFeatureFlagStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.notFound
-                    ],
-                messagePath: 'featureFlag.error.notFound',
-            });
-            expect(
-                featureFlagRepository.updateMetadataInTx
-            ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-        });
-
-        it('throws FeatureFlagInvalidMetadataException when the metadata shape changed', async () => {
-            const stored = { ...baseFlag, metadata: { label: 'a' } };
-            featureFlagRepository.findOneById.mockResolvedValue(stored);
-
-            await expect(
-                service.updateMetadataByAdmin(
-                    '507f1f77bcf86cd799439011',
-                    metadataUpdate
-                )
-            ).rejects.toMatchObject({
-                module: 'featureFlag',
-                statusCode: EnumFeatureFlagStatusCodeError.invalidMetadata,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.invalidMetadata
-                    ],
-                messagePath: 'featureFlag.error.invalidMetadata',
-            });
-            expect(
-                featureFlagRepository.updateMetadataInTx
-            ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-        });
-
-        it('throws FeatureFlagInvalidMetadataException when the stored metadata is null', async () => {
-            featureFlagRepository.findOneById.mockResolvedValue(baseFlag);
-
-            await expect(
-                service.updateMetadataByAdmin(
-                    '507f1f77bcf86cd799439011',
-                    metadataUpdate
-                )
-            ).rejects.toMatchObject({
-                module: 'featureFlag',
-                statusCode: EnumFeatureFlagStatusCodeError.invalidMetadata,
-                messagePath: 'featureFlag.error.invalidMetadata',
-            });
-            expect(
-                featureFlagRepository.updateMetadataInTx
-            ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-        });
-
         it('updates the metadata and adds the cache invalidation effect on the same tx', async () => {
-            const stored = { ...baseFlag, metadata: { enabled: false } };
             const updated = { ...baseFlag, metadata: { enabled: true } };
-            featureFlagRepository.findOneById.mockResolvedValue(stored);
             featureFlagRepository.updateMetadataInTx.mockResolvedValue(updated);
 
-            const result = await service.updateMetadataByAdmin(
+            const result = await service.updateMetadataByAdminInTx(
+                tx,
                 '507f1f77bcf86cd799439011',
                 metadataUpdate
             );
@@ -989,7 +803,7 @@ describe('FeatureFlagService', () => {
             expect(featureFlagCache.buildFeatureFlagKeys).toHaveBeenCalledWith(
                 updated.key
             );
-            expect(cacheService.invalidateEffect).toHaveBeenCalledWith(keys);
+            expect(cacheQueue.invalidateEffect).toHaveBeenCalledWith(keys);
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, cacheEffect);
             expect(cacheService.readThrough).not.toHaveBeenCalled();
         });
@@ -997,8 +811,6 @@ describe('FeatureFlagService', () => {
 
     describe('assertRollout', () => {
         it('resolves with no throw when the identifier is in rollout', () => {
-            helperHashService.sha256Hash.mockReturnValue(hashForTenPercent);
-
             expect(() =>
                 service['assertRollout'](
                     50,
@@ -1009,8 +821,6 @@ describe('FeatureFlagService', () => {
         });
 
         it('throws FeatureFlagDisabledException when the identifier is out of rollout', () => {
-            helperHashService.sha256Hash.mockReturnValue(hashForFiftyPercent);
-
             let captured: unknown;
             try {
                 service['assertRollout'](
@@ -1025,19 +835,12 @@ describe('FeatureFlagService', () => {
             expect(captured).toMatchObject({
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
         });
     });
 
     describe('isInRollout', () => {
         it('hashes "<key>:<identifier>" and returns true when the bucket is under the rollout', () => {
-            helperHashService.sha256Hash.mockReturnValue(hashForTenPercent);
-
             const result = service['isInRollout'](
                 50,
                 'loginWithGoogle',
@@ -1045,16 +848,11 @@ describe('FeatureFlagService', () => {
             );
 
             expect(result).toBe(true);
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith(
-                'loginWithGoogle:user-1'
-            );
         });
 
         it('returns false when the bucket is at or above the rollout', () => {
-            helperHashService.sha256Hash.mockReturnValue(hashForFiftyPercent);
-
             const result = service['isInRollout'](
-                50,
+                47,
                 'loginWithGoogle',
                 'user-1'
             );

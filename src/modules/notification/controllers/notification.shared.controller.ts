@@ -3,10 +3,10 @@ import { NotificationListRequestSchema } from '@modules/notification/dtos/reques
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -63,13 +63,16 @@ export class NotificationSharedController {
         private readonly notificationUpdateUserSettingUseCase: NotificationUpdateUserSettingUseCase
     ) {}
 
-    @Doc({ summary: 'get all notifications for current user' })
+    @Doc({
+        summary: 'get all notifications for current user',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
     @ResponsePagination('notification.list', {
         schema: NotificationResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
@@ -92,7 +95,7 @@ export class NotificationSharedController {
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/setting/list')
@@ -106,13 +109,13 @@ export class NotificationSharedController {
     @Response('notification.markAsRead')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Patch('/update/:notificationId/read')
     async markAsRead(
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('notificationId', { schema: RequestUuidSchema })
+        @Param('notificationId', { schema: DatabaseUuidSchema })
         notificationId: string
     ): Promise<IResponseReturn<void>> {
         return this.notificationMarkAsReadUseCase.execute(
@@ -125,7 +128,7 @@ export class NotificationSharedController {
     @Response('notification.markAllAsRead')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Patch('/read-all')
@@ -139,7 +142,7 @@ export class NotificationSharedController {
     @Response('notification.updateUserSetting')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/setting/update')

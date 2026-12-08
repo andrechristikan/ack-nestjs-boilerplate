@@ -26,7 +26,6 @@ describe('UserLoginGeneratePasskeyUseCase', () => {
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         mfaPasskeyService.getAssertionOptions.mockResolvedValue(passkeyOptions);
         mfaChallengeService.create.mockResolvedValue({
             challengeToken: 'token-bramble',
@@ -55,7 +54,7 @@ describe('UserLoginGeneratePasskeyUseCase', () => {
             });
 
             expect(mfaPasskeyService.getAssertionOptions).toHaveBeenCalledWith(
-                null
+                []
             );
             expect(mfaChallengeService.create).toHaveBeenCalledWith({
                 purpose: EnumMfaChallengePurpose.passwordless,

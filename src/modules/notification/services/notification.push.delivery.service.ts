@@ -16,10 +16,10 @@ import type {
     INotificationPushTokenPair,
     INotificationStepFailure,
 } from '@modules/notification/interfaces/notification.interface';
+import { NotificationPushDeliveryNotFoundException } from '@modules/notification/exceptions/notification.push-delivery-not-found.exception';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
 import { NotificationRepository } from '@modules/notification/repositories/notification.repository';
 import { Injectable } from '@nestjs/common';
-import { UnrecoverableError } from 'bullmq';
 
 @Injectable()
 export class NotificationPushDeliveryService {
@@ -37,15 +37,17 @@ export class NotificationPushDeliveryService {
             { properties: { process } }
         );
 
-        throw new UnrecoverableError(message);
+        throw new NotificationPushDeliveryNotFoundException(message);
     }
 
     private toEncryptedTokens(
         pairs: INotificationPushTokenPair[],
         tokens: string[]
     ): string[] {
+        const wanted = new Set(tokens);
+
         return pairs
-            .filter(pair => tokens.includes(pair.token))
+            .filter(pair => wanted.has(pair.token))
             .map(pair => pair.encrypted);
     }
 
@@ -114,7 +116,7 @@ export class NotificationPushDeliveryService {
         process: EnumNotificationPushProcess,
         proceedBy: string
     ): Promise<void> {
-        const processedAt = this.helperDateService.create();
+        const processedAt = this.helperDateService.now();
         const stamped =
             await this.notificationRepository.updateDeliveryProcessedAt(
                 notificationId,
@@ -127,7 +129,7 @@ export class NotificationPushDeliveryService {
         }
     }
 
-    /** Sends to the pending tokens when any are recorded, else to every token; a rejected send returns the recorded tokens unchanged with the failure. */
+    /** Sends to the recorded pending tokens, or to every token when no pending list is recorded (null); a rejected send returns the recorded tokens unchanged with the failure. */
     async sendMulticast(
         userId: string,
         encryptedTokens: string[],
@@ -163,18 +165,18 @@ export class NotificationPushDeliveryService {
     async stampSentInTx(
         tx: IDatabaseTransactionClient,
         notificationId: string,
-        failureTokens: string[],
+        failureTokenCount: number,
         process: EnumNotificationPushProcess,
         proceedBy: string
     ): Promise<void> {
-        const sentAt = this.helperDateService.create();
+        const sentAt = this.helperDateService.now();
         const stamped =
             await this.notificationRepository.updateDeliverySentAtInTx(
                 tx,
                 notificationId,
                 EnumNotificationChannel.push,
                 sentAt,
-                failureTokens,
+                failureTokenCount,
                 proceedBy
             );
         if (!stamped) {

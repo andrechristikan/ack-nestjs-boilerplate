@@ -1,12 +1,18 @@
 import { z } from 'zod';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
+import { AwsS3BucketArnSchema } from '@common/aws/validations/aws.s3-bucket-arn.validation';
+import { AwsOptionalEnvSesIdentityArnSchema } from '@common/aws/validations/aws.ses-identity-arn.validation';
+import { HelperEncryptionSecretSchema } from '@common/helper/validations/helper.encryption-secret.validation';
 import { EnumLoggerLevel } from '@common/logger/enums/logger.enum';
+import {
+    RequestPasskeyWildcardOriginPrefix,
+    RequestWildcard,
+} from '@common/request/constants/request.constant';
 import { RequestBooleanStringSchema } from '@common/request/validations/request.boolean-string.validation';
-import { RequestEncryptionSecretSchema } from '@common/request/validations/request.encryption-secret.validation';
+import { RequestEmailSchema } from '@common/request/validations/request.email.validation';
 import { RequestUrlNoTrailingSlashSchema } from '@common/request/validations/request.url-no-trailing-slash.validation';
 import {
     RequestOptionalEnvEmailSchema,
-    RequestOptionalEnvSesIdentityArnSchema,
     RequestOptionalEnvStringSchema,
     RequestOptionalEnvTrustedProxySchema,
     RequestOptionalEnvUrlNoTrailingSlashSchema,
@@ -18,10 +24,10 @@ export const AppEnvSchema = z
     .object({
         APP_NAME: z.string().min(1),
         APP_ENV: z.enum(EnumAppEnvironment),
-        APP_ENCRYPTION_SECRET: RequestEncryptionSecretSchema,
+        APP_ENCRYPTION_SECRET: HelperEncryptionSecretSchema,
 
-        EMAIL_NO_REPLY_ADDRESS: RequestOptionalEnvEmailSchema,
-        EMAIL_SUPPORT_ADDRESS: RequestOptionalEnvEmailSchema,
+        EMAIL_NO_REPLY_ADDRESS: RequestEmailSchema,
+        EMAIL_SUPPORT_ADDRESS: RequestEmailSchema,
 
         FRONTEND_NAME: z.string().min(1),
         FRONTEND_BASE_URL: RequestUrlNoTrailingSlashSchema,
@@ -46,34 +52,35 @@ export const AppEnvSchema = z
         AUTH_JWT_ACCESS_TOKEN_JWKS_URI: z.url(),
         AUTH_JWT_ACCESS_TOKEN_KID: z.string().min(1),
         AUTH_JWT_ACCESS_TOKEN_PRIVATE_KEY: z.string().min(1),
-        AUTH_JWT_ACCESS_TOKEN_PUBLIC_KEY: z.string().min(1),
         AUTH_JWT_REFRESH_TOKEN_JWKS_URI: z.url(),
         AUTH_JWT_REFRESH_TOKEN_KID: z.string().min(1),
         AUTH_JWT_REFRESH_TOKEN_PRIVATE_KEY: z.string().min(1),
-        AUTH_JWT_REFRESH_TOKEN_PUBLIC_KEY: z.string().min(1),
 
         MFA_TOTP_ISSUER: z.string().min(1),
-        MFA_TOTP_ENCRYPTION_SECRET: RequestEncryptionSecretSchema,
+        MFA_TOTP_ENCRYPTION_SECRET: HelperEncryptionSecretSchema,
         MFA_PASSKEY_RP_ID: z.string().min(1),
         MFA_PASSKEY_ORIGINS: z.string().min(1),
 
         AUTH_SOCIAL_GOOGLE_CLIENT_ID: RequestOptionalEnvStringSchema,
-        AUTH_SOCIAL_APPLE_CLIENT_IDS: RequestOptionalEnvStringSchema,
+        AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: RequestOptionalEnvStringSchema,
+        AUTH_SOCIAL_GITHUB_CLIENT_ID: RequestOptionalEnvStringSchema,
+        AUTH_SOCIAL_GITHUB_CLIENT_SECRET: RequestOptionalEnvStringSchema,
 
-        AWS_S3_ACCESS_KEY_ID: RequestOptionalEnvStringSchema,
-        AWS_S3_SECRET_ACCESS_KEY: RequestOptionalEnvStringSchema,
-        AWS_S3_IAM_PRINCIPAL_ARN: RequestOptionalEnvStringSchema,
-        AWS_S3_REGION: RequestOptionalEnvStringSchema,
+        AWS_S3_ACCESS_KEY_ID: z.string().min(1),
+        AWS_S3_SECRET_ACCESS_KEY: z.string().min(1),
+        AWS_S3_REGION: z.string().min(1),
         AWS_S3_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
-        AWS_S3_PUBLIC_BUCKET: RequestOptionalEnvStringSchema,
+        AWS_S3_PUBLIC_BUCKET: z.string().min(1),
+        AWS_S3_PUBLIC_ARN: AwsS3BucketArnSchema,
         AWS_S3_PUBLIC_CDN_URL: RequestOptionalEnvUrlNoTrailingSlashSchema,
-        AWS_S3_PRIVATE_BUCKET: RequestOptionalEnvStringSchema,
+        AWS_S3_PRIVATE_BUCKET: z.string().min(1),
+        AWS_S3_PRIVATE_ARN: AwsS3BucketArnSchema,
         AWS_S3_PRIVATE_CDN_URL: RequestOptionalEnvUrlNoTrailingSlashSchema,
 
-        AWS_SES_ACCESS_KEY_ID: RequestOptionalEnvStringSchema,
-        AWS_SES_SECRET_ACCESS_KEY: RequestOptionalEnvStringSchema,
-        AWS_SES_IDENTITY_ARN: RequestOptionalEnvSesIdentityArnSchema,
-        AWS_SES_REGION: RequestOptionalEnvStringSchema,
+        AWS_SES_ACCESS_KEY_ID: z.string().min(1),
+        AWS_SES_SECRET_ACCESS_KEY: z.string().min(1),
+        AWS_SES_IDENTITY_ARN: AwsOptionalEnvSesIdentityArnSchema,
+        AWS_SES_REGION: z.string().min(1),
         AWS_SES_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
 
         REDIS_CACHE_URL: z.string().min(1),
@@ -81,10 +88,10 @@ export const AppEnvSchema = z
 
         SENTRY_DSN: RequestOptionalEnvUrlSchema,
         SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1),
-        SENTRY_PROFILES_SAMPLE_RATE: z.coerce.number().min(0).max(1),
+        SENTRY_PROFILE_SESSION_SAMPLE_RATE: z.coerce.number().min(0).max(1),
 
         FIREBASE_PROJECT_ID: RequestOptionalEnvStringSchema,
-        FIREBASE_CLIENT_EMAIL: RequestOptionalEnvEmailSchema,
+        FIREBASE_CLIENT_EMAIL_ADDRESS: RequestOptionalEnvEmailSchema,
         FIREBASE_PRIVATE_KEY: RequestOptionalEnvStringSchema,
     })
     .superRefine((env, ctx) => {
@@ -109,47 +116,41 @@ export const AppEnvSchema = z
         };
 
         requireAll(
-            env.AWS_S3_ACCESS_KEY_ID !== null ||
-                env.AWS_S3_SECRET_ACCESS_KEY !== null,
-            [
-                'AWS_S3_ACCESS_KEY_ID',
-                'AWS_S3_SECRET_ACCESS_KEY',
-                'AWS_S3_REGION',
-                'AWS_S3_PUBLIC_BUCKET',
-                'AWS_S3_PRIVATE_BUCKET',
-            ],
-            'an AWS S3 credential is set'
-        );
-
-        requireAll(
-            env.AWS_SES_ACCESS_KEY_ID !== null ||
-                env.AWS_SES_SECRET_ACCESS_KEY !== null,
-            [
-                'AWS_SES_ACCESS_KEY_ID',
-                'AWS_SES_SECRET_ACCESS_KEY',
-                'AWS_SES_REGION',
-                'EMAIL_NO_REPLY_ADDRESS',
-                'EMAIL_SUPPORT_ADDRESS',
-            ],
-            'an AWS SES credential is set'
-        );
-
-        requireAll(
             env.FIREBASE_PROJECT_ID !== null ||
-                env.FIREBASE_CLIENT_EMAIL !== null ||
+                env.FIREBASE_CLIENT_EMAIL_ADDRESS !== null ||
                 env.FIREBASE_PRIVATE_KEY !== null,
             [
                 'FIREBASE_PROJECT_ID',
-                'FIREBASE_CLIENT_EMAIL',
+                'FIREBASE_CLIENT_EMAIL_ADDRESS',
                 'FIREBASE_PRIVATE_KEY',
             ],
             'a Firebase key is set'
         );
 
+        requireAll(
+            env.AUTH_SOCIAL_GITHUB_CLIENT_ID !== null ||
+                env.AUTH_SOCIAL_GITHUB_CLIENT_SECRET !== null,
+            [
+                'AUTH_SOCIAL_GITHUB_CLIENT_ID',
+                'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
+            ],
+            'a GitHub sign-in key is set'
+        );
+
+        requireAll(
+            env.AUTH_SOCIAL_GOOGLE_CLIENT_ID !== null ||
+                env.AUTH_SOCIAL_GOOGLE_CLIENT_SECRET !== null,
+            [
+                'AUTH_SOCIAL_GOOGLE_CLIENT_ID',
+                'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET',
+            ],
+            'a Google sign-in key is set'
+        );
+
         if (
             env.APP_ENV === EnumAppEnvironment.production &&
             env.REQUEST_CORS_ALLOWED_ORIGINS.split(',').some(
-                origin => origin.trim() === '*'
+                origin => origin.trim() === RequestWildcard
             )
         ) {
             ctx.addIssue({
@@ -181,19 +182,23 @@ export const AppEnvSchema = z
             });
         }
         for (const origin of passkeyOrigins) {
-            const wildcardPrefix = 'https://*.';
             const androidPrefix = 'android:apk-key-hash:';
             let isAllowed = false;
-            if (origin === '*') {
+            if (origin === RequestWildcard) {
                 isAllowed = env.APP_ENV !== EnumAppEnvironment.production;
             } else if (origin.startsWith(androidPrefix)) {
                 isAllowed = origin.length > androidPrefix.length;
-            } else if (origin.startsWith(wildcardPrefix)) {
-                const domain = origin.slice(wildcardPrefix.length);
+            } else if (origin.startsWith(RequestPasskeyWildcardOriginPrefix)) {
+                const domain = origin.slice(
+                    RequestPasskeyWildcardOriginPrefix.length
+                );
                 isAllowed =
                     domain === env.MFA_PASSKEY_RP_ID ||
                     domain.endsWith(`.${env.MFA_PASSKEY_RP_ID}`);
-            } else if (!origin.includes('*') && URL.canParse(origin)) {
+            } else if (
+                !origin.includes(RequestWildcard) &&
+                URL.canParse(origin)
+            ) {
                 const url = new URL(origin);
                 isAllowed =
                     (url.protocol === 'https:' || url.protocol === 'http:') &&

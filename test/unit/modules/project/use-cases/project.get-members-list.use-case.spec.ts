@@ -1,39 +1,51 @@
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
+import {
+    EnumPaginationOrderDirectionType,
+    EnumPaginationType,
+} from '@common/pagination/enums/pagination.enum';
 import { PaginationStoreKey } from '@common/pagination/constants/pagination.constant';
-import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.util';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import { EnumProjectMemberRole } from '@generated/prisma-client/client';
+import {
+    EnumProjectMemberRole,
+    EnumWorkspaceMemberRole,
+} from '@generated/prisma-client/client';
 import type { Project } from '@generated/prisma-client/client';
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
 import type { ProjectMemberListRequestDto } from '@modules/project/dtos/request/project.member-list.request.dto';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
 import type { IProjectMember } from '@modules/project/interfaces/project.interface';
-import {
-    ProjectMemberDefaultAvailableOrderBy,
-    ProjectMemberUserListCursorScope,
-} from '@modules/project/constants/project.list.constant';
+import { ProjectMemberOrderBy } from '@modules/project/constants/project.list.constant';
 import { ProjectGetMembersListUseCase } from '@modules/project/use-cases/project.get-members-list.use-case';
-import { buildProjectContext } from '@test/unit/helpers/test.unit.request.helper';
+import { ProjectUtil } from '@modules/project/utils/project.util';
+import {
+    buildProjectContext,
+    buildProjectMember,
+    buildWorkspace,
+    buildWorkspaceContext,
+    buildWorkspaceMember,
+} from '@test/unit/helpers/test.unit.request.helper';
+import { EnumProjectMemberOrderBy } from '@modules/project/enums/project.enum';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('ProjectGetMembersListUseCase', () => {
     const projectMemberService: MockProxy<ProjectMemberService> =
         mock<ProjectMemberService>();
 
-    const paginationQueryUtil: MockProxy<PaginationQueryUtil> =
-        mock<PaginationQueryUtil>();
-
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
 
     const pagination: IPaginationQueryCursorParams = {
-        fingerprint: 'aaaaaaaaaaaaaaaa',
-        where: { OR: [] },
-        orderBy: [],
+        fingerprint: '511e62f8636f8271',
+        orderBy: [{ createdAt: EnumPaginationOrderDirectionType.desc }],
         limit: 20,
     };
 
@@ -65,6 +77,7 @@ describe('ProjectGetMembersListUseCase', () => {
         updatedBy: null,
         user: {
             id: '507f1f77bcf86cd799439022',
+            email: 'jane@example.com',
             name: 'Jane Smith',
             username: 'meadowlark',
             photo: null,
@@ -77,19 +90,28 @@ describe('ProjectGetMembersListUseCase', () => {
         },
     };
 
+    const workspace = { ...buildWorkspace(), id: project.workspaceId };
+    const callerId = '507f1f77bcf86cd799439033';
+    const workspaceContext = buildWorkspaceContext(
+        workspace,
+        buildWorkspaceMember(callerId, EnumWorkspaceMemberRole.member)
+    );
     const projectContext = buildProjectContext(project, null);
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ProjectGetMembersListUseCase,
+                ProjectUtil,
                 {
                     provide: ProjectMemberService,
                     useValue: projectMemberService,
                 },
-                { provide: PaginationQueryUtil, useValue: paginationQueryUtil },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
                 { provide: RequestStoreService, useValue: requestStoreService },
             ],
         }).compile();
@@ -100,10 +122,6 @@ describe('ProjectGetMembersListUseCase', () => {
     describe('execute', () => {
         it('parses the cursor query, merges the store patch, and returns the domain page', async () => {
             const query: ProjectMemberListRequestDto = { perPage: 20 };
-            paginationQueryUtil.cursor.mockReturnValue({
-                params: pagination,
-                storePatch: { cursor: 'next' },
-            });
             const page: IResponsePaginationReturn<IProjectMember> = {
                 type: EnumPaginationType.cursor,
                 perPage: 20,
@@ -112,21 +130,105 @@ describe('ProjectGetMembersListUseCase', () => {
             };
             projectMemberService.getMembersList.mockResolvedValue(page);
 
-            const result = await useCase.execute(projectContext, query);
+            const result = await useCase.execute(
+                workspaceContext,
+                projectContext,
+                query
+            );
 
-            expect(result).toEqual(page);
-            expect(paginationQueryUtil.cursor).toHaveBeenCalledWith(query, {
-                scope: ProjectMemberUserListCursorScope,
-                availableOrderBy: ProjectMemberDefaultAvailableOrderBy,
+            expect(result).toEqual({
+                ...page,
+                data: [
+                    {
+                        ...projectMemberRow,
+                        user: {
+                            ...projectMemberRow.user,
+                            email: '****@e**********',
+                        },
+                    },
+                ],
             });
             expect(requestStoreService.merge).toHaveBeenCalledWith(
                 PaginationStoreKey,
-                { cursor: 'next' }
+                {
+                    perPage: 20,
+                    orderBy: EnumProjectMemberOrderBy.latest,
+                    availableSearch: [],
+                    availableOrderBy: Object.keys(ProjectMemberOrderBy),
+                }
             );
             expect(projectMemberService.getMembersList).toHaveBeenCalledWith(
                 project,
                 pagination
             );
         });
+
+        it.each([
+            {
+                label: 'a project admin who is a workspace member',
+                workspaceRole: EnumWorkspaceMemberRole.member,
+                projectRole: EnumProjectMemberRole.admin,
+                email: 'jane@example.com',
+            },
+            {
+                label: 'a project member who is a workspace member',
+                workspaceRole: EnumWorkspaceMemberRole.member,
+                projectRole: EnumProjectMemberRole.member,
+                email: '****@e**********',
+            },
+            {
+                label: 'a project viewer who is a workspace member',
+                workspaceRole: EnumWorkspaceMemberRole.member,
+                projectRole: EnumProjectMemberRole.viewer,
+                email: '****@e**********',
+            },
+            {
+                label: 'a workspace admin with a project viewer row',
+                workspaceRole: EnumWorkspaceMemberRole.admin,
+                projectRole: EnumProjectMemberRole.viewer,
+                email: 'jane@example.com',
+            },
+            {
+                label: 'a workspace owner with no project row',
+                workspaceRole: EnumWorkspaceMemberRole.owner,
+                projectRole: null,
+                email: 'jane@example.com',
+            },
+        ])(
+            'returns the member email for $label as $email',
+            async ({ workspaceRole, projectRole, email }) => {
+                const page: IResponsePaginationReturn<IProjectMember> = {
+                    type: EnumPaginationType.cursor,
+                    perPage: 20,
+                    hasNext: false,
+                    data: [projectMemberRow],
+                };
+                projectMemberService.getMembersList.mockResolvedValue(page);
+
+                const result = await useCase.execute(
+                    buildWorkspaceContext(
+                        workspace,
+                        buildWorkspaceMember(callerId, workspaceRole)
+                    ),
+                    buildProjectContext(
+                        project,
+                        projectRole === null
+                            ? null
+                            : buildProjectMember(callerId, projectRole)
+                    ),
+                    { perPage: 20 }
+                );
+
+                expect(result).toEqual({
+                    ...page,
+                    data: [
+                        {
+                            ...projectMemberRow,
+                            user: { ...projectMemberRow.user, email },
+                        },
+                    ],
+                });
+            }
+        );
     });
 });

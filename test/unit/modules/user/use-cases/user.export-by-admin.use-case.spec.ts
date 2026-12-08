@@ -1,98 +1,93 @@
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumAwsS3Accessibility,
-    EnumRoleType,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
-} from '@generated/prisma-client/client';
-import { EnumFileExtensionDocument } from '@common/file/enums/file.enum';
-import { FileService } from '@common/file/services/file.service';
-import { PaginationStoreKey } from '@common/pagination/constants/pagination.constant';
-import { PaginationFilterUtil } from '@common/pagination/utils/pagination.filter.util';
-import { RequestStoreService } from '@common/request/services/request.store.service';
+import { EnumUserStatus } from '@generated/prisma-client/client';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
+import { OutboxService } from '@common/outbox/services/outbox.service';
+import { FileExceedMaxDataExportException } from '@common/file/exceptions/file.exceed-max-data-export.exception';
+import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enum';
+import { EnumPaginationStatusCodeError } from '@common/pagination/enums/pagination.status-code.enum';
+import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { UserDefaultStatus } from '@modules/user/constants/user.list.constant';
-import { UserImportService } from '@modules/user/services/user.import.service';
 import type { UserExportRequestDto } from '@modules/user/dtos/request/user.export.request.dto';
-import type { IUser } from '@modules/user/interfaces/user.interface';
+import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
+import type { IUserExportByAdminEffect } from '@modules/user/interfaces/user.interface';
+import { UserQueue } from '@modules/user/queues/user.queue';
+import { UserImportService } from '@modules/user/services/user.import.service';
 import { UserExportByAdminUseCase } from '@modules/user/use-cases/user.export-by-admin.use-case';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import {
+    buildApiKeyContext,
+    buildAuthJwtAccessContext,
+    buildRequestContext,
+} from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserExportByAdminUseCase', () => {
+    const userQueue: MockProxy<UserQueue> = mock<UserQueue>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const userImportService: MockProxy<UserImportService> =
         mock<UserImportService>();
-    const fileService: MockProxy<FileService> = mock<FileService>();
-    const paginationFilterUtil: MockProxy<PaginationFilterUtil> =
-        mock<PaginationFilterUtil>();
-    const requestStoreService: MockProxy<RequestStoreService> =
-        mock<RequestStoreService>();
-
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
+    const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const tx = mock<IDatabaseTransactionClient>();
     let useCase: UserExportByAdminUseCase;
 
-    const baseUser: IUser = {
-        id: 'user-fable',
-        name: 'Fable Sterling',
-        username: 'fable2sterling',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'fable@example.com',
-        roleId: 'role-fable',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.admin,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-fable',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-fable',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
+    const requestContext = buildRequestContext();
+    const apiKeyContext = buildApiKeyContext();
+    const authContext = buildAuthJwtAccessContext('admin-fable');
+    const activityLog: IActivityLogActorPayload = {
+        apiKeyId: apiKeyContext.apiKey.id,
+        actorUserId: authContext.userId,
+        workspaceId: null,
+        requestLog: requestContext.requestLog,
+    };
+    const exportEffect: IUserExportByAdminEffect = {
+        queue: EnumUserQueue.user,
+        name: EnumUserProcess.exportByAdmin,
+        data: {
+            status: [EnumUserStatus.active],
+            roleId: 'role-fable',
+            countryId: 'country-fable',
+            activityLog,
+            exported: null,
         },
+        priority: EnumQueuePriority.medium,
+        idempotencyKey: null,
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
+        outboxService.addInTx.mockResolvedValue('outbox-fable');
+        activityLogQueue.toPayload.mockReturnValue(activityLog);
+        userQueue.exportByAdminEffect.mockReturnValue(exportEffect);
+        userImportService.resolveExportByAdminStatus.mockReturnValue(
+            UserDefaultStatus
+        );
+        userImportService.assertExportByAdminWithinCap.mockResolvedValue();
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserExportByAdminUseCase,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
+                { provide: UserQueue, useValue: userQueue },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: UserImportService, useValue: userImportService },
-                { provide: FileService, useValue: fileService },
-                {
-                    provide: PaginationFilterUtil,
-                    useValue: paginationFilterUtil,
-                },
-                {
-                    provide: RequestStoreService,
-                    useValue: requestStoreService,
-                },
+                { provide: DatabaseService, useValue: databaseService },
+                { provide: OutboxService, useValue: outboxService },
             ],
         }).compile();
         useCase = module.get(UserExportByAdminUseCase);
@@ -101,89 +96,104 @@ describe('UserExportByAdminUseCase', () => {
     describe('execute', () => {
         const query: UserExportRequestDto = {};
 
-        it('merges every filter into the pagination store and writes a csv', async () => {
-            paginationFilterUtil.inEnum.mockReturnValue({
-                where: { status: { in: [EnumUserStatus.active] } },
-                storeFilter: { status: [EnumUserStatus.active] },
-            });
-            paginationFilterUtil.equalString
-                .mockReturnValueOnce({
-                    where: { roleId: { equals: 'role-fable' } },
-                    storeFilter: { roleId: 'role-fable' },
-                })
-                .mockReturnValueOnce({
-                    where: { countryId: { equals: 'country-fable' } },
-                    storeFilter: { countryId: 'country-fable' },
-                });
-            const user = {
-                ...baseUser,
-                photo: {
-                    id: 'photo-fable',
-                    userId: 'user-fable',
-                    bucket: 'bucket',
-                    key: 'photo.png',
-                    cdnUrl: null,
-                    completedUrl: 'https://cdn.example.com/photo.png',
-                    mime: 'image/png',
-                    extension: 'png',
-                    access: EnumAwsS3Accessibility.public,
-                },
-            };
-            userImportService.exportByAdmin.mockResolvedValue([user]);
-            fileService.writeCsv.mockReturnValue('csv-content');
-
-            const result = await useCase.execute(query);
-
-            expect(result).toEqual({
-                data: 'csv-content',
-                extension: EnumFileExtensionDocument.csv,
-            });
-            expect(requestStoreService.merge).toHaveBeenCalledWith(
-                PaginationStoreKey,
-                expect.objectContaining({
-                    filters: expect.objectContaining({
-                        status: [EnumUserStatus.active],
-                        roleId: 'role-fable',
-                        countryId: 'country-fable',
-                    }),
-                })
-            );
-            expect(userImportService.exportByAdmin).toHaveBeenCalledWith(
-                { status: { in: [EnumUserStatus.active] } },
-                { roleId: { equals: 'role-fable' } },
-                { countryId: { equals: 'country-fable' } }
-            );
-            expect(fileService.writeCsv).toHaveBeenCalledWith([
-                expect.objectContaining({
-                    id: user.id,
-                    photo: 'https://cdn.example.com/photo.png',
-                    role: user.role.name,
-                }),
+        it('adds one export effect in one transaction and returns the outbox id', async () => {
+            userImportService.resolveExportByAdminStatus.mockReturnValue([
+                EnumUserStatus.active,
             ]);
-        });
 
-        it('defaults the status filter and a missing photo when no filter or photo applies', async () => {
-            paginationFilterUtil.inEnum.mockReturnValue(null);
-            paginationFilterUtil.equalString.mockReturnValue(null);
-            const user = { ...baseUser, photo: null };
-            userImportService.exportByAdmin.mockResolvedValue([user]);
-            fileService.writeCsv.mockReturnValue('csv-content');
-
-            await useCase.execute(query);
-
-            expect(paginationFilterUtil.inEnum).toHaveBeenCalledWith(
-                'status',
-                query.status,
-                UserDefaultStatus
+            const result = await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                {
+                    status: EnumUserStatus.active,
+                    roleId: 'role-fable',
+                    countryId: 'country-fable',
+                }
             );
-            expect(userImportService.exportByAdmin).toHaveBeenCalledWith(
-                null,
-                null,
+
+            expect(result).toEqual({ data: { outboxId: 'outbox-fable' } });
+            expect(
+                userImportService.resolveExportByAdminStatus
+            ).toHaveBeenCalledWith({
+                status: { in: [EnumUserStatus.active] },
+            });
+            expect(
+                userImportService.assertExportByAdminWithinCap
+            ).toHaveBeenCalledWith(
+                [EnumUserStatus.active],
+                'role-fable',
+                'country-fable'
+            );
+            expect(activityLogQueue.toPayload).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContext,
                 null
             );
-            expect(fileService.writeCsv).toHaveBeenCalledWith([
-                expect.objectContaining({ photo: null }),
-            ]);
+            expect(userQueue.exportByAdminEffect).toHaveBeenCalledWith(
+                [EnumUserStatus.active],
+                'role-fable',
+                'country-fable',
+                activityLog
+            );
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(
+                tx,
+                exportEffect
+            );
+        });
+
+        it('queues every status and no role or country when the query has no filter', async () => {
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                query
+            );
+
+            expect(
+                userImportService.resolveExportByAdminStatus
+            ).toHaveBeenCalledWith(null);
+            expect(userQueue.exportByAdminEffect).toHaveBeenCalledWith(
+                UserDefaultStatus,
+                null,
+                null,
+                activityLog
+            );
+        });
+
+        it('throws FileExceedMaxDataExportException and opens no transaction', async () => {
+            userImportService.assertExportByAdminWithinCap.mockRejectedValue(
+                new FileExceedMaxDataExportException()
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    query
+                )
+            ).rejects.toMatchObject({
+                module: 'file',
+                statusCode: EnumFileStatusCodeError.exceedMaxDataExport,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('throws PaginationFilterInvalidValueEnumException on an invalid status before any check', async () => {
+            await expect(
+                useCase.execute(requestContext, apiKeyContext, authContext, {
+                    status: 'not-a-status',
+                })
+            ).rejects.toMatchObject({
+                module: 'pagination',
+                statusCode: EnumPaginationStatusCodeError.filterInvalidValue,
+            });
+            expect(
+                userImportService.assertExportByAdminWithinCap
+            ).not.toHaveBeenCalled();
         });
     });
 });

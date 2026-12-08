@@ -8,30 +8,32 @@ import type {
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import type { WorkspaceMember } from '@generated/prisma-client/client';
-import type { IWorkspaceMember } from '@modules/workspace/interfaces/workspace.interface';
+import type {
+    IWorkspaceMember,
+    IWorkspaceMemberWithEmail,
+    IWorkspaceOwnedUser,
+    IWorkspaceTransferMember,
+} from '@modules/workspace/interfaces/workspace.interface';
 
 export interface IWorkspaceMemberRepository {
     findOneByWorkspaceAndUser(
         workspaceId: string,
         userId: string
     ): Promise<WorkspaceMember | null>;
-    findOneOwnerByWorkspace(
-        workspaceId: string
-    ): Promise<WorkspaceMember | null>;
+    findOneByWorkspaceAndUserWithUser(
+        workspaceId: string,
+        userId: string
+    ): Promise<IWorkspaceTransferMember | null>;
+    existsActiveByWorkspaceAndUser(
+        workspaceId: string,
+        userId: string
+    ): Promise<boolean>;
     findByIdAndWorkspace(
         workspaceMemberId: string,
         workspaceId: string
-    ): Promise<WorkspaceMember | null>;
-    findReviewerUserIdsByWorkspace(workspaceId: string): Promise<string[]>;
-    findWorkspaceIdsByUser(
-        userId: string,
-        role: EnumWorkspaceMemberRole | null
-    ): Promise<string[]>;
-    findWorkspaceIdsByUserInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string,
-        role: EnumWorkspaceMemberRole | null
-    ): Promise<string[]>;
+    ): Promise<IWorkspaceMemberWithEmail | null>;
+    findLiveOwnedWorkspaceIdsByUser(userId: string): Promise<string[]>;
+    countOwnedActiveByUser(userId: string): Promise<number>;
     findWithPaginationOffset(
         workspaceId: string,
         { where, ...others }: IPaginationQueryOffsetParams,
@@ -47,6 +49,10 @@ export interface IWorkspaceMemberRepository {
         workspaceId: string,
         userId: string
     ): Promise<WorkspaceMember>;
+    createOwnersInTx(
+        tx: IDatabaseTransactionClient,
+        users: IWorkspaceOwnedUser[]
+    ): Promise<void>;
     createInTx(
         tx: IDatabaseTransactionClient,
         workspaceId: string,
@@ -59,12 +65,12 @@ export interface IWorkspaceMemberRepository {
         targetMemberId: string,
         expectedRole: EnumWorkspaceMemberRole,
         newRole: EnumWorkspaceMemberRole
-    ): Promise<boolean>;
+    ): Promise<WorkspaceMember>;
     removeMemberInTx(
         tx: IDatabaseTransactionClient,
         targetMemberId: string,
         expectedRole: EnumWorkspaceMemberRole
-    ): Promise<boolean>;
+    ): Promise<IWorkspaceMemberWithEmail>;
     removeByUserInTx(
         tx: IDatabaseTransactionClient,
         userId: string
@@ -74,10 +80,10 @@ export interface IWorkspaceMemberRepository {
         workspaceId: string,
         fromMemberId: string,
         toMemberId: string
-    ): Promise<boolean>;
+    ): Promise<WorkspaceMember>;
     demoteOwnerInTx(
         tx: IDatabaseTransactionClient,
         workspaceId: string,
         fromMemberId: string
-    ): Promise<boolean>;
+    ): Promise<WorkspaceMember>;
 }

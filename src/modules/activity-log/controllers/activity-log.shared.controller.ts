@@ -1,7 +1,7 @@
 import type { ActivityLogSharedListRequestDto } from '@modules/activity-log/dtos/request/activity-log.shared-list.request.dto';
 import { ActivityLogSharedListRequestSchema } from '@modules/activity-log/dtos/request/activity-log.shared-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { RequestThrottle } from '@common/request/decorators/request.decorator';
+import { RequestThrottleProtected } from '@common/request/decorators/request.decorator';
 import { ResponsePagination } from '@common/response/decorators/response.decorator';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { ActivityLogResponseSchema } from '@modules/activity-log/dtos/response/activity-log.response.dto';
@@ -19,7 +19,6 @@ import { TermPolicyAcceptanceProtected } from '@modules/term-policy/decorators/t
 import { UserProtected } from '@modules/user/decorators/user.decorator';
 import {
     WorkspaceContext,
-    WorkspaceMemberProtected,
     WorkspaceProtected,
 } from '@modules/workspace/decorators/workspace.decorator';
 import { Controller, Get, Query } from '@nestjs/common';
@@ -38,13 +37,16 @@ export class ActivityLogSharedController {
         private readonly activityLogGetListCursorByWorkspaceUseCase: ActivityLogGetListCursorByWorkspaceUseCase
     ) {}
 
-    @Doc({ summary: 'get my own activity logs' })
+    @Doc({
+        summary: 'get my own activity logs',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
     @ResponsePagination('activityLog.listSelf', {
         schema: ActivityLogResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
@@ -59,16 +61,18 @@ export class ActivityLogSharedController {
         );
     }
 
-    @Doc({ summary: 'get my own activity logs in the current workspace' })
+    @Doc({
+        summary: 'get my own activity logs in the current workspace',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
     @ResponsePagination('activityLog.listSelfByWorkspace', {
         schema: ActivityLogResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @WorkspaceMemberProtected()
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/workspace/list')

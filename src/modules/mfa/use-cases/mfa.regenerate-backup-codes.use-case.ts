@@ -1,7 +1,5 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import { DatabaseService } from '@common/database/services/database.service';
+import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
@@ -9,11 +7,15 @@ import {
     EnumActivityLogAction,
     EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { MfaBackupCodeRegenerateRequestDto } from '@modules/mfa/dtos/request/mfa.backup-code-regenerate.request.dto';
 import type { MfaBackupCodesResponseDto } from '@modules/mfa/dtos/response/mfa.backup-codes.response.dto';
-import { MfaNotEnabledException } from '@modules/mfa/exceptions/mfa.not-enabled.exception';
 import { MfaService } from '@modules/mfa/services/mfa.service';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+} from '@modules/notification/enums/notification.enum';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -35,9 +37,11 @@ export class MfaRegenerateBackupCodesUseCase implements IAppUseCase<
     constructor(
         private readonly mfaService: MfaService,
         private readonly userAuthService: UserAuthService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
-        private readonly databaseUtil: DatabaseUtil
+        private readonly notificationQueue: NotificationQueue,
+        private readonly messageService: MessageService
     ) {}
 
     async execute(
@@ -56,67 +60,116 @@ export class MfaRegenerateBackupCodesUseCase implements IAppUseCase<
         }: MfaBackupCodeRegenerateRequestDto
     ): Promise<IResponseReturn<MfaBackupCodesResponseDto>> {
         const { user } = userContext;
-        // Sequential by design: gate before the work it guards
-        await this.mfaService.assertEnabled(authContext.userId);
-        const check = await this.userAuthService.assertReauthentication(
-            requestContext,
-            apiKeyContext,
-            user,
-            {
-                action: EnumUserReauthenticationAction.mfaBackupCodeRegenerate,
-                password: password ?? null,
-                method: method ?? null,
-                code: code ?? null,
-                backupCode: backupCode ?? null,
-                passkeyChallengeToken: passkeyChallengeToken ?? null,
-                passkeyResponse: passkeyResponse ?? null,
-                otp: otp ?? null,
-            }
-        );
-
-        try {
-            const backupCodes = await this.outboxService.withTransaction(
-                async tx => {
-                    await this.userAuthService.completeReauthenticationInTx(
+        const state = await this.mfaService.getFactorState(authContext.userId);
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
+        await this.mfaService.assertEnabled(state);
+        const input = {
+            action: EnumUserReauthenticationAction.mfaBackupCodeRegenerate,
+            password: password ?? null,
+            method: method ?? null,
+            code: code ?? null,
+            backupCode: backupCode ?? null,
+            passkeyChallengeToken: passkeyChallengeToken ?? null,
+            passkeyResponse: passkeyResponse ?? null,
+            otp: otp ?? null,
+        };
+        const passwordCheck =
+            await this.userAuthService.checkReauthenticationPassword(
+                user,
+                input
+            );
+        if (passwordCheck.limit !== null) {
+            const limit = passwordCheck.limit;
+            const isLocked = await this.databaseService.withTransaction(
+                async tx =>
+                    this.userAuthService.countFailedReauthenticationInTx(
                         tx,
                         requestContext,
                         apiKeyContext,
                         authContext,
-                        check
-                    );
-
-                    const codes =
-                        await this.mfaService.regenerateBackupCodesInTx(
-                            tx,
-                            authContext.userId
-                        );
-                    const entry = this.activityLogService.recordEffect(
-                        requestContext,
-                        apiKeyContext,
-                        authContext,
-                        null,
-                        {
-                            action: EnumActivityLogAction.userRegenerateMfaBackupCodes,
-                        }
-                    );
-                    await this.outboxService.addInTx(tx, entry);
-
-                    return codes;
-                }
+                        limit
+                    )
             );
 
-            return { data: { backupCodes } };
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new MfaNotEnabledException();
-            }
-
-            throw new AppUnknownException(err);
+            return this.userAuthService.throwFailedReauthentication(isLocked);
         }
+
+        const mfaCheck = await this.mfaService.checkReauthentication(
+            user.id,
+            input,
+            state
+        );
+        if (mfaCheck.failure !== null) {
+            const failure = mfaCheck.failure;
+            const isLocked = await this.databaseService.withTransaction(
+                async tx =>
+                    this.mfaService.countFailedAttemptInTx(
+                        tx,
+                        requestContext,
+                        apiKeyContext,
+                        authContext.userId,
+                        failure
+                    )
+            );
+
+            return this.mfaService.throwFailedAttempt(failure, isLocked);
+        }
+
+        const verificationId =
+            await this.userAuthService.getReauthenticationVerificationId(
+                user,
+                input,
+                mfaCheck.isEnabled
+            );
+
+        const backupCodes = await this.databaseService.withTransaction(
+            async tx => {
+                await this.userAuthService.completeReauthenticationInTx(
+                    tx,
+                    authContext,
+                    passwordCheck.isPasswordChecked,
+                    verificationId,
+                    false
+                );
+                await this.mfaService.completeReauthenticationInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    mfaCheck
+                );
+
+                const codes = await this.mfaService.regenerateBackupCodesInTx(
+                    tx,
+                    authContext.userId
+                );
+                const entry = this.activityLogQueue.recordEffect(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    null,
+                    {
+                        action: EnumActivityLogAction.userMfaBackupCodesRegenerated,
+                    }
+                );
+                const actionLabel = this.messageService.setMessage(
+                    'notification.changeMfaAction.backupCodesRegenerated'
+                );
+                const effect = this.notificationQueue.notifyEffect(
+                    EnumNotificationKind.changeMfa,
+                    {
+                        userId: authContext.userId,
+                        proceedBy: authContext.userId,
+                        action: EnumNotificationChangeMfaAction.backupCodesRegenerated,
+                        actionLabel,
+                    }
+                );
+                await this.outboxService.addManyInTx(tx, [entry, effect]);
+
+                return codes;
+            }
+        );
+
+        return { data: { backupCodes } };
     }
 }

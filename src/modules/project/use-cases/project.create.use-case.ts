@@ -1,7 +1,11 @@
+import { AppBaseException } from '@app/exceptions/app.base.exception';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { Project } from '@generated/prisma-client/client';
 import type { ProjectCreateRequestDto } from '@modules/project/dtos/request/project.create.request.dto';
+import { ProjectSlugAlreadyExistsException } from '@modules/project/exceptions/project.slug-already-exists.exception';
 import { ProjectService } from '@modules/project/services/project.service';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -20,7 +24,10 @@ export class ProjectCreateUseCase implements IAppUseCase<
     ],
     IResponseReturn<Project>
 > {
-    constructor(private readonly projectService: ProjectService) {}
+    constructor(
+        private readonly projectService: ProjectService,
+        private readonly databaseService: DatabaseService
+    ) {}
 
     async execute(
         requestContext: IRequestContext,
@@ -29,17 +36,41 @@ export class ProjectCreateUseCase implements IAppUseCase<
         workspaceContext: IWorkspaceContext,
         { name, description }: ProjectCreateRequestDto
     ): Promise<IResponseReturn<Project>> {
-        const project = await this.projectService.createProject(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            workspaceContext.workspace.id,
-            {
-                name,
-                description: description ?? null,
-            }
-        );
+        const create = { name, description: description ?? null };
+        const slugCandidates = this.projectService.drawSlugCandidates();
 
-        return { data: project };
+        let collision: ProjectSlugAlreadyExistsException | null = null;
+
+        for (const slug of slugCandidates) {
+            try {
+                const project = await this.databaseService.withTransaction(
+                    async tx =>
+                        this.projectService.createProjectInTx(
+                            tx,
+                            requestContext,
+                            apiKeyContext,
+                            authContext,
+                            workspaceContext.workspace.id,
+                            create,
+                            slug
+                        )
+                );
+
+                return { data: project };
+            } catch (error: unknown) {
+                if (error instanceof ProjectSlugAlreadyExistsException) {
+                    collision = error;
+                    continue;
+                }
+
+                if (error instanceof AppBaseException) {
+                    throw error;
+                }
+
+                throw new AppUnknownException(error);
+            }
+        }
+
+        throw new AppUnknownException(collision);
     }
 }

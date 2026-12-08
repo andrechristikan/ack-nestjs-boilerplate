@@ -1,24 +1,24 @@
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
-import { Duration } from 'luxon';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type { IPaginationQueryOffsetParams } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
@@ -29,7 +29,6 @@ import {
 } from '@generated/prisma-client/client';
 import type { Device, DeviceOwnership } from '@generated/prisma-client/client';
 import { DeviceService } from '@modules/device/services/device.service';
-import { EnumDeviceStatusCodeError } from '@modules/device/enums/device.status-code.enum';
 import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
 import type {
     IDeviceIdentity,
@@ -49,18 +48,9 @@ describe('DeviceService', () => {
     const deviceRepository: MockProxy<DeviceRepository> =
         mock<DeviceRepository>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-
-    const configGet = vi.fn<(key: string) => number | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const idleTimeoutInMs = 604800000;
-    const idleDuration = Duration.fromObject({ milliseconds: idleTimeoutInMs });
 
     const now: Date = new Date('2026-01-01T00:00:00.000Z');
     const idleSince: Date = new Date('2025-12-25T00:00:00.000Z');
@@ -112,24 +102,34 @@ describe('DeviceService', () => {
 
     let service: DeviceService;
 
-    beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockReturnValue(idleTimeoutInMs);
-        helperDateService.backward.mockReturnValue(idleSince);
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
 
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 DeviceService,
-                { provide: ConfigService, useValue: configService },
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'session.idleTimeoutInMs': idleTimeoutInMs,
+                    }),
+                },
                 {
                     provide: DeviceOwnershipRepository,
                     useValue: deviceOwnershipRepository,
                 },
                 { provide: DeviceRepository, useValue: deviceRepository },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                ...TestUnitKitProviders,
             ],
         }).compile();
 
@@ -149,7 +149,6 @@ describe('DeviceService', () => {
                 totalPage: 1,
                 data: [deviceOwnershipDetail],
             };
-            helperDateService.create.mockReturnValue(now);
             deviceOwnershipRepository.findWithPaginationOffsetByAdmin.mockResolvedValue(
                 page
             );
@@ -168,10 +167,6 @@ describe('DeviceService', () => {
                 pagination,
                 { isRevoked: { equals: true } },
                 idleSince
-            );
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                idleDuration
             );
         });
 
@@ -220,7 +215,6 @@ describe('DeviceService', () => {
                 hasNext: false,
                 data: [{ ...deviceOwnershipDetail, sessions: [] }],
             };
-            helperDateService.create.mockReturnValue(now);
             deviceOwnershipRepository.findActiveWithPaginationCursor.mockResolvedValue(
                 page
             );
@@ -240,10 +234,6 @@ describe('DeviceService', () => {
                 pagination,
                 idleSince
             );
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                idleDuration
-            );
         });
     });
 
@@ -254,8 +244,6 @@ describe('DeviceService', () => {
                 'b',
             ]);
 
-            helperDateService.create.mockReturnValue(now);
-
             const result = await service.getNotificationTokens('user-1');
 
             expect(result).toEqual(['a', 'b']);
@@ -265,47 +253,23 @@ describe('DeviceService', () => {
         });
     });
 
-    describe('clearNotificationsWithoutLiveSession', () => {
-        it('clears the tokens of the user devices left without a live session', async () => {
-            deviceOwnershipRepository.clearTokensWithoutLiveSession.mockResolvedValue(
-                { count: 1 }
-            );
+    describe('cleanupNotificationTokensInTx', () => {
+        it('clears the given tokens on the ownership rows of the user on the given tx', async () => {
+            deviceOwnershipRepository.clearTokensInTx.mockResolvedValue();
 
-            await service.clearNotificationsWithoutLiveSession('user-1', now);
-
-            expect(
-                deviceOwnershipRepository.clearTokensWithoutLiveSession
-            ).toHaveBeenCalledWith('user-1', now, idleSince);
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                idleDuration
-            );
-        });
-    });
-
-    describe('cleanupNotificationTokens', () => {
-        it('clears the given tokens on the ownership rows of the user', async () => {
-            deviceOwnershipRepository.clearTokens.mockResolvedValue({
-                count: 2,
-            });
-
-            const result = await service.cleanupNotificationTokens('user-1', [
+            await service.cleanupNotificationTokensInTx(tx, 'user-1', [
                 'token-1',
             ]);
 
-            expect(result).toBe(2);
-            expect(deviceOwnershipRepository.clearTokens).toHaveBeenCalledWith(
-                'user-1',
-                ['token-1']
-            );
+            expect(
+                deviceOwnershipRepository.clearTokensInTx
+            ).toHaveBeenCalledWith(tx, 'user-1', ['token-1']);
         });
     });
 
     describe('cleanupStaleNotificationTokens', () => {
         it('clears ownership tokens stale beyond the given threshold', async () => {
-            deviceOwnershipRepository.clearStaleTokens.mockResolvedValue({
-                count: 5,
-            });
+            deviceOwnershipRepository.clearStaleTokens.mockResolvedValue(5);
 
             const result = await service.cleanupStaleNotificationTokens(1000);
 
@@ -324,12 +288,15 @@ describe('DeviceService', () => {
             notificationToken: 'token-1',
         };
 
-        it('creates or updates the device by fingerprint without token fields then the ownership with the token and reports newness', async () => {
+        it('creates or updates the device by fingerprint without token fields then the ownership with the token and reports newness and the other users ownership ids', async () => {
             deviceRepository.upsertByFingerprintInTx.mockResolvedValue(device);
             deviceOwnershipRepository.upsertActiveInTx.mockResolvedValue({
                 deviceOwnership,
                 isNewOwnership: true,
             });
+            deviceOwnershipRepository.findOtherIdsByDeviceInTx.mockResolvedValue(
+                ['device-ownership-2', 'device-ownership-3']
+            );
 
             const result = await service.upsertForLoginInTx(
                 tx,
@@ -342,7 +309,11 @@ describe('DeviceService', () => {
                 device,
                 deviceOwnership,
                 isNewDevice: true,
+                otherOwnershipIds: ['device-ownership-2', 'device-ownership-3'],
             });
+            expect(
+                deviceOwnershipRepository.findOtherIdsByDeviceInTx
+            ).toHaveBeenCalledWith(tx, device.id, 'user-1');
             expect(
                 deviceRepository.upsertByFingerprintInTx
             ).toHaveBeenCalledWith(tx, 'user-1', identity, now);
@@ -358,7 +329,7 @@ describe('DeviceService', () => {
             );
         });
 
-        it('clears the pushed token from every other user ownership row after writing it', async () => {
+        it('clears the pushed token from every other user ownership row', async () => {
             deviceRepository.upsertByFingerprintInTx.mockResolvedValue(device);
             deviceOwnershipRepository.upsertActiveInTx.mockResolvedValue({
                 deviceOwnership,
@@ -370,10 +341,44 @@ describe('DeviceService', () => {
             expect(
                 deviceOwnershipRepository.clearTokenFromOtherUsersInTx
             ).toHaveBeenCalledWith(tx, 'token-1', 'user-1');
+        });
+
+        it('clears the pushed token from other users while the device upsert is still pending', async () => {
+            const upsert = buildDeferred<Device>();
+            deviceRepository.upsertByFingerprintInTx.mockReturnValue(
+                upsert.promise
+            );
+            deviceOwnershipRepository.upsertActiveInTx.mockResolvedValue({
+                deviceOwnership,
+                isNewOwnership: false,
+            });
+
+            const pending = service.upsertForLoginInTx(
+                tx,
+                'user-1',
+                identity,
+                now
+            );
+
+            expect(
+                deviceOwnershipRepository.clearTokenFromOtherUsersInTx
+            ).toHaveBeenCalledWith(tx, 'token-1', 'user-1');
             expect(
                 deviceOwnershipRepository.upsertActiveInTx
-            ).toHaveBeenCalledBefore(
-                deviceOwnershipRepository.clearTokenFromOtherUsersInTx
+            ).not.toHaveBeenCalled();
+
+            upsert.resolve(device);
+            await pending;
+
+            expect(
+                deviceOwnershipRepository.upsertActiveInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                device.id,
+                'user-1',
+                'token-1',
+                EnumDeviceNotificationProvider.apns,
+                now
             );
         });
 
@@ -496,26 +501,6 @@ describe('DeviceService', () => {
         });
     });
 
-    describe('getOtherOwnershipIdsByDeviceInTx', () => {
-        it("reads the other users' ownership ids of the device on the caller transaction", async () => {
-            const ids = ['device-ownership-2', 'device-ownership-3'];
-            deviceOwnershipRepository.findOtherIdsByDeviceInTx.mockResolvedValue(
-                ids
-            );
-
-            const result = await service.getOtherOwnershipIdsByDeviceInTx(
-                tx,
-                'device-1',
-                'user-1'
-            );
-
-            expect(
-                deviceOwnershipRepository.findOtherIdsByDeviceInTx
-            ).toHaveBeenCalledWith(tx, 'device-1', 'user-1');
-            expect(result).toEqual(ids);
-        });
-    });
-
     describe('clearNotificationInTx', () => {
         it('clears the notification token on the live ownership', async () => {
             deviceOwnershipRepository.clearNotificationInTx.mockResolvedValue(
@@ -587,18 +572,19 @@ describe('DeviceService', () => {
             );
         });
 
-        it('stamps no device and throws nothing when the ownership touch matches no live ownership', async () => {
-            deviceOwnershipRepository.touchInTx.mockResolvedValue(null);
+        it('passes a rejection of the ownership touch through and stamps no device', async () => {
+            const error = new DeviceNotFoundException();
+            deviceOwnershipRepository.touchInTx.mockRejectedValue(error);
 
             await expect(
                 service.touchOwnershipInTx(tx, 'user-1', 'ownership-1', now)
-            ).resolves.toBeUndefined();
+            ).rejects.toBe(error);
 
             expect(deviceRepository.touchInTx).not.toHaveBeenCalled();
         });
     });
 
-    describe('refresh', () => {
+    describe('refreshInTx', () => {
         const requestContext: IRequestContext = {
             requestLog: {
                 userAgent: {
@@ -630,46 +616,32 @@ describe('DeviceService', () => {
             notificationToken: null,
         };
 
-        it('throws DeviceNotFoundException when the guarded refresh matches no live ownership, writing no device row', async () => {
-            helperDateService.create.mockReturnValue(now);
-            deviceOwnershipRepository.refreshInTx.mockResolvedValue(null);
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
+        it('rethrows the DeviceNotFoundException of the guarded refresh untouched, writing no device row', async () => {
+            const notFound = new DeviceNotFoundException();
+            deviceOwnershipRepository.refreshInTx.mockRejectedValue(notFound);
 
             await expect(
-                service.refresh(
+                service.refreshInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
                     authContext,
                     'device-ownership-1',
                     data
                 )
-            ).rejects.toMatchObject({
-                constructor: DeviceNotFoundException,
-                module: 'device',
-                statusCode: EnumDeviceStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumDeviceStatusCodeError[
-                        EnumDeviceStatusCodeError.notFound
-                    ],
-                messagePath: 'device.error.notFound',
-            });
+            ).rejects.toBe(notFound);
             expect(deviceRepository.refreshInTx).not.toHaveBeenCalled();
             expect(
                 deviceOwnershipRepository.clearTokenFromOtherUsersInTx
             ).not.toHaveBeenCalled();
         });
 
-        it('adds the userDeviceRefresh entry from the passed context on the same tx after the writes', async () => {
-            helperDateService.create.mockReturnValue(now);
+        it('adds the userDeviceRefreshed entry from the passed context on the same tx after the writes', async () => {
             deviceOwnershipRepository.refreshInTx.mockResolvedValue('device-1');
-            activityLogService.recordEffect.mockReturnValue(entry);
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
+            activityLogQueue.recordEffect.mockReturnValue(entry);
 
-            await service.refresh(
+            await service.refreshInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -677,25 +649,24 @@ describe('DeviceService', () => {
                 data
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
-                { action: EnumActivityLogAction.userDeviceRefresh }
+                { action: EnumActivityLogAction.userDeviceRefreshed }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
         });
 
-        it('adds no entry when the guarded refresh matches no live ownership', async () => {
-            helperDateService.create.mockReturnValue(now);
-            deviceOwnershipRepository.refreshInTx.mockResolvedValue(null);
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
+        it('adds no entry when the guarded refresh throws', async () => {
+            deviceOwnershipRepository.refreshInTx.mockRejectedValue(
+                new DeviceNotFoundException()
             );
 
             await expect(
-                service.refresh(
+                service.refreshInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
                     authContext,
@@ -707,18 +678,15 @@ describe('DeviceService', () => {
         });
 
         it('refreshes the ownership token and the device on success', async () => {
-            helperDateService.create.mockReturnValue(now);
             deviceOwnershipRepository.refreshInTx.mockResolvedValue('device-1');
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
 
             const refreshed: IDeviceRefresh = {
                 ...data,
                 notificationToken: 'token-9',
             };
 
-            await service.refresh(
+            await service.refreshInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -743,13 +711,10 @@ describe('DeviceService', () => {
         });
 
         it('clears the refreshed token from every other user ownership row in the same transaction', async () => {
-            helperDateService.create.mockReturnValue(now);
             deviceOwnershipRepository.refreshInTx.mockResolvedValue('device-1');
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
 
-            await service.refresh(
+            await service.refreshInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -765,14 +730,42 @@ describe('DeviceService', () => {
             ).toHaveBeenCalledWith(tx, 'token-9', 'user-1');
         });
 
-        it('clears no other row when the refresh carries no token', async () => {
-            helperDateService.create.mockReturnValue(now);
+        it('clears the refreshed token from other users while the device refresh is still pending', async () => {
+            const started = buildDeferred<void>();
+            const release = buildDeferred<void>();
             deviceOwnershipRepository.refreshInTx.mockResolvedValue('device-1');
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
+            deviceRepository.refreshInTx.mockImplementation(() => {
+                started.resolve();
 
-            await service.refresh(
+                return release.promise;
+            });
+
+            const pending = service.refreshInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'device-ownership-1',
+                { ...data, notificationToken: 'token-9' }
+            );
+            await started.promise;
+
+            expect(
+                deviceOwnershipRepository.clearTokenFromOtherUsersInTx
+            ).toHaveBeenCalledWith(tx, 'token-9', 'user-1');
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+
+            release.resolve();
+            await pending;
+
+            expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
+        });
+
+        it('clears no other row when the refresh carries no token', async () => {
+            deviceOwnershipRepository.refreshInTx.mockResolvedValue('device-1');
+
+            await service.refreshInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -786,13 +779,10 @@ describe('DeviceService', () => {
         });
 
         it('resolves the notification provider from the platform and the token', async () => {
-            helperDateService.create.mockReturnValue(now);
             deviceOwnershipRepository.refreshInTx.mockResolvedValue('device-1');
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
 
-            await service.refresh(
+            await service.refreshInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -814,13 +804,10 @@ describe('DeviceService', () => {
         });
 
         it('writes a null name, a null token, and a null provider as given when the refresh clears them', async () => {
-            helperDateService.create.mockReturnValue(now);
             deviceOwnershipRepository.refreshInTx.mockResolvedValue('device-1');
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
 
-            await service.refresh(
+            await service.refreshInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -850,76 +837,6 @@ describe('DeviceService', () => {
                 },
                 now
             );
-        });
-
-        it('rethrows an AppBaseException raised inside the transaction unchanged', async () => {
-            helperDateService.create.mockReturnValue(now);
-            const notFound = new DeviceNotFoundException();
-            outboxService.withTransaction.mockRejectedValue(notFound);
-
-            await expect(
-                service.refresh(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'device-ownership-1',
-                    data
-                )
-            ).rejects.toBe(notFound);
-        });
-
-        it('answers DeviceNotFoundException on a write conflict', async () => {
-            helperDateService.create.mockReturnValue(now);
-            const conflict = new Error('conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.refresh(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'device-ownership-1',
-                    data
-                )
-            ).rejects.toMatchObject({
-                constructor: DeviceNotFoundException,
-                module: 'device',
-                statusCode: EnumDeviceStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumDeviceStatusCodeError[
-                        EnumDeviceStatusCodeError.notFound
-                    ],
-                messagePath: 'device.error.notFound',
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('wraps a non-application error raised inside the transaction', async () => {
-            helperDateService.create.mockReturnValue(now);
-            const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                service.refresh(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'device-ownership-1',
-                    data
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                module: 'app',
-                statusCode: EnumAppStatusCodeError.unknown,
-                statusCodeKey:
-                    EnumAppStatusCodeError[EnumAppStatusCodeError.unknown],
-                messagePath: 'http.serverError.internalServerError',
-                rawError: cause,
-            });
         });
     });
 
@@ -948,15 +865,12 @@ describe('DeviceService', () => {
                 now,
                 idleSince
             );
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                idleDuration
-            );
         });
 
-        it('throws DeviceNotFoundException when the guarded revoke matches no live ownership, as on a second removal', async () => {
-            deviceOwnershipRepository.removeOwnershipInTx.mockResolvedValue(
-                null
+        it('rethrows the DeviceNotFoundException of the guarded revoke untouched, as on a second removal', async () => {
+            const notFound = new DeviceNotFoundException();
+            deviceOwnershipRepository.removeOwnershipInTx.mockRejectedValue(
+                notFound
             );
 
             await expect(
@@ -967,16 +881,7 @@ describe('DeviceService', () => {
                     'admin-1',
                     now
                 )
-            ).rejects.toMatchObject({
-                constructor: DeviceNotFoundException,
-                module: 'device',
-                statusCode: EnumDeviceStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumDeviceStatusCodeError[
-                        EnumDeviceStatusCodeError.notFound
-                    ],
-                messagePath: 'device.error.notFound',
-            });
+            ).rejects.toBe(notFound);
         });
     });
 

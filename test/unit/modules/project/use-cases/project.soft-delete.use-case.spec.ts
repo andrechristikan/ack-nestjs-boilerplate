@@ -1,16 +1,15 @@
 import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import type { Project } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import type { IProjectRef } from '@modules/project/interfaces/project.interface';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { ProjectService } from '@modules/project/services/project.service';
 import { ProjectNotFoundException } from '@modules/project/exceptions/project.not-found.exception';
@@ -27,24 +26,25 @@ import {
     buildWorkspaceContext,
     buildProjectContext,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('ProjectSoftDeleteUseCase', () => {
     const projectService: MockProxy<ProjectService> = mock<ProjectService>();
 
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
 
     const workspaceInviteService: MockProxy<WorkspaceInviteService> =
         mock<WorkspaceInviteService>();
 
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const firstEntry = buildActivityLogCreateManyEffect('first-entry');
     const secondEntry = buildActivityLogCreateManyEffect('second-entry');
-
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
 
     const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
 
@@ -66,6 +66,11 @@ describe('ProjectSoftDeleteUseCase', () => {
         deletedBy: null,
     };
 
+    const softDeleted: IProjectRef = {
+        id: project.id,
+        workspaceId: '507f1f77bcf86cd799439099',
+    };
+
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -78,13 +83,17 @@ describe('ProjectSoftDeleteUseCase', () => {
     );
     const projectContext = buildProjectContext(project, null);
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        activityLogService.recordEffect
+        activityLogQueue.recordEffect
             .mockReturnValueOnce(firstEntry)
             .mockReturnValueOnce(secondEntry);
-        helperDateService.create.mockReturnValue(deletedAt);
-        outboxService.withTransaction.mockImplementation(async fn => fn(tx));
+        vi.setSystemTime(deletedAt);
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
+        projectService.softDeleteProjectInTx.mockResolvedValue(softDeleted);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -94,14 +103,22 @@ describe('ProjectSoftDeleteUseCase', () => {
                     provide: WorkspaceInviteService,
                     useValue: workspaceInviteService,
                 },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
         useCase = module.get(ProjectSoftDeleteUseCase);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
     });
 
     describe('execute', () => {
@@ -110,6 +127,8 @@ describe('ProjectSoftDeleteUseCase', () => {
             projectService.softDeleteProjectInTx.mockImplementation(
                 async () => {
                     callOrder.push('project');
+
+                    return softDeleted;
                 }
             );
             workspaceInviteService.clearProjectInTx.mockImplementation(
@@ -127,7 +146,7 @@ describe('ProjectSoftDeleteUseCase', () => {
             );
 
             expect(result).toEqual({});
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(projectService.softDeleteProjectInTx).toHaveBeenCalledWith(
                 tx,
                 project,
@@ -140,7 +159,7 @@ describe('ProjectSoftDeleteUseCase', () => {
             expect(callOrder).toEqual(['project', 'invites']);
         });
 
-        it('adds the deleted entry on the same tx after the cascade', async () => {
+        it('adds the deleted entry on the same tx after the cascade, with the workspace id the soft delete returned', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -149,7 +168,7 @@ describe('ProjectSoftDeleteUseCase', () => {
                 projectContext
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -158,7 +177,7 @@ describe('ProjectSoftDeleteUseCase', () => {
                     action: EnumActivityLogAction.projectDeleted,
                     userId: '507f1f77bcf86cd799439015',
                     createdBy: '507f1f77bcf86cd799439015',
-                    workspaceId: project.workspaceId,
+                    workspaceId: softDeleted.workspaceId,
                 }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, firstEntry);
@@ -183,44 +202,6 @@ describe('ProjectSoftDeleteUseCase', () => {
             expect(
                 workspaceInviteService.clearProjectInTx
             ).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('answers ProjectNotFoundException on a write conflict', async () => {
-            const conflict = new Error('conflict');
-            projectService.softDeleteProjectInTx.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    workspaceContext,
-                    projectContext
-                )
-            ).rejects.toBeInstanceOf(ProjectNotFoundException);
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('wraps an unknown error', async () => {
-            projectService.softDeleteProjectInTx.mockRejectedValue(
-                new Error('boom')
-            );
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    workspaceContext,
-                    projectContext
-                )
-            ).rejects.toBeInstanceOf(AppUnknownException);
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
     });

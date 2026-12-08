@@ -1,7 +1,3 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
@@ -9,11 +5,12 @@ import {
     EnumActivityLogAction,
     EnumMfaChallengePurpose,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
-import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
+import { DeviceService } from '@modules/device/services/device.service';
 import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import type { UserLoginVerifyMfaRequestDto } from '@modules/user/dtos/request/user.login-verify-mfa.request.dto';
@@ -30,10 +27,11 @@ export class UserLoginVerifyMfaUseCase implements IAppUseCase<
         private readonly userAuthService: UserAuthService,
         private readonly mfaService: MfaService,
         private readonly mfaChallengeService: MfaChallengeService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly deviceService: DeviceService,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
-        private readonly helperDateService: HelperDateService,
-        private readonly databaseUtil: DatabaseUtil
+        private readonly helperDateService: HelperDateService
     ) {}
 
     async execute(
@@ -50,10 +48,13 @@ export class UserLoginVerifyMfaUseCase implements IAppUseCase<
         const { userId, device, loginFrom, loginWith, webAuthnChallenge } =
             await this.mfaChallengeService.getLogin(challengeToken);
 
-        const user = await this.userAuthService.getOneForMfaLogin(userId);
-        const checked = await this.mfaService.check(
-            requestContext,
-            apiKeyContext,
+        const [user, state] = await Promise.all([
+            this.userAuthService.getOneForMfaLogin(userId),
+            this.mfaService.getFactorState(userId),
+        ]);
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
+        await this.mfaService.assertEnabled(state);
+        const { check, failure } = await this.mfaService.check(
             user.id,
             {
                 code: code ?? null,
@@ -61,57 +62,67 @@ export class UserLoginVerifyMfaUseCase implements IAppUseCase<
                 method,
                 passkeyResponse: passkeyResponse ?? null,
             },
-            webAuthnChallenge
+            webAuthnChallenge,
+            state
         );
-        const loginAt = this.helperDateService.create();
-        try {
-            const { tokens } = await this.outboxService.withTransaction(
-                async tx => {
-                    await this.mfaChallengeService.consumeInTx(
-                        tx,
-                        challengeToken,
-                        EnumMfaChallengePurpose.login,
-                        user.id
-                    );
-                    await this.mfaService.completeInTx(tx, user.id, checked);
-                    const entry = this.activityLogService.recordEffect(
-                        requestContext,
-                        apiKeyContext,
-                        null,
-                        null,
-                        {
-                            action: EnumActivityLogAction.userVerifyMfa,
-                            userId: user.id,
-                            createdBy: user.id,
-                        }
-                    );
-                    await this.outboxService.addInTx(tx, entry);
-
-                    return this.userAuthService.createTokenAndSessionInTx(
+        if (failure !== null) {
+            const isLocked = await this.databaseService.withTransaction(
+                async tx =>
+                    this.mfaService.countFailedAttemptInTx(
                         tx,
                         requestContext,
                         apiKeyContext,
-                        user,
-                        device,
-                        loginFrom,
-                        loginWith,
-                        loginAt
-                    );
-                }
+                        user.id,
+                        failure
+                    )
             );
 
-            return { data: tokens };
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new MfaChallengeInvalidException();
-            }
-
-            throw new AppUnknownException(err);
+            return this.mfaService.throwFailedAttempt(failure, isLocked);
         }
+        const loginAt = this.helperDateService.now();
+        const { tokens } = await this.databaseService.withTransaction(
+            async tx => {
+                await this.mfaService.completeChallengeInTx(
+                    tx,
+                    user.id,
+                    challengeToken,
+                    EnumMfaChallengePurpose.login,
+                    check
+                );
+                const entry = this.activityLogQueue.recordEffect(
+                    requestContext,
+                    apiKeyContext,
+                    null,
+                    null,
+                    {
+                        action: EnumActivityLogAction.userMfaVerified,
+                        userId: user.id,
+                        createdBy: user.id,
+                    }
+                );
+                await this.outboxService.addInTx(tx, entry);
+                const upserted = await this.deviceService.upsertForLoginInTx(
+                    tx,
+                    user.id,
+                    device,
+                    loginAt
+                );
+
+                return this.userAuthService.createTokenAndSessionInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    user,
+                    upserted,
+                    loginFrom,
+                    loginWith,
+                    loginAt,
+                    false,
+                    false
+                );
+            }
+        );
+
+        return { data: tokens };
     }
 }

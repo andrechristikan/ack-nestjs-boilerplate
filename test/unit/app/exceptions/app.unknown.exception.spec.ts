@@ -19,6 +19,12 @@ describe('AppUnknownException', () => {
             });
         });
 
+        it('names itself after its class', () => {
+            const exception = new AppUnknownException(null);
+
+            expect(exception.name).toBe('AppUnknownException');
+        });
+
         it('keeps the wrapped cause in rawError', () => {
             const rawError = new Error('boom');
 

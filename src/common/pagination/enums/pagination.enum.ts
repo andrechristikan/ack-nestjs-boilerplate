@@ -15,3 +15,9 @@ export enum EnumPaginationType {
     offset = 'offset',
     cursor = 'cursor',
 }
+
+/** @public */
+export enum EnumPaginationFilterBoolean {
+    true = 'true',
+    false = 'false',
+}

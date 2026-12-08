@@ -1,8 +1,4 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseUniqueValueGenerationFailedException } from '@common/database/exceptions/database.unique-value-generation-failed.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
@@ -17,45 +13,37 @@ import {
     EnumActivityLogAction,
     EnumWorkspaceInviteStatus,
 } from '@generated/prisma-client/client';
-import type {
-    Project,
-    Workspace,
-    WorkspaceInvite,
-} from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import type { Project, WorkspaceInvite } from '@generated/prisma-client/client';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import {
     EnumFeatureFlagKey,
     EnumFeatureFlagMetadataKey,
 } from '@modules/feature-flag/enums/feature-flag.enum';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationEmailQueue } from '@modules/notification/queues/notification.email.queue';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { UserService } from '@modules/user/services/user.service';
-import type {
-    IUserName,
-    IUserSignUpWorkspaceInvite,
-} from '@modules/user/interfaces/user.interface';
-import { WorkspaceInviteNoncePattern } from '@modules/workspace/constants/workspace.constant';
+import type { IUserCreateWorkspaceInvite } from '@modules/user/interfaces/user.interface';
 import type { EnumWorkspaceInviteExpiry } from '@modules/workspace/enums/workspace.enum';
 import { WorkspaceInviteAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.invite-already-processed.exception';
-import { WorkspaceInviteDuplicateException } from '@modules/workspace/exceptions/workspace.invite-duplicate.exception';
 import { WorkspaceInviteInvalidException } from '@modules/workspace/exceptions/workspace.invite-invalid.exception';
+import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
 import { WorkspaceInviteNotFoundException } from '@modules/workspace/exceptions/workspace.invite-not-found.exception';
 import { WorkspaceInviteProjectMismatchException } from '@modules/workspace/exceptions/workspace.invite-project-mismatch.exception';
 import { WorkspaceInviteRoleRequiredException } from '@modules/workspace/exceptions/workspace.invite-role-required.exception';
 import { WorkspaceMemberAlreadyExistsException } from '@modules/workspace/exceptions/workspace.member-already-exists.exception';
 import type {
     IWorkspaceInviteCreate,
-    IWorkspaceInviteIssued,
     IWorkspaceInviteList,
     IWorkspaceInviteNotice,
+    IWorkspaceInvitePrepared,
+    IWorkspaceInvitePreview,
     IWorkspaceInvitePreviewSummary,
     IWorkspaceInviteTokenData,
 } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceInviteRepository } from '@modules/workspace/repositories/workspace.invite.repository';
-import { WorkspaceRepository } from '@modules/workspace/repositories/workspace.repository';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -65,21 +53,20 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 
 @Injectable()
 export class WorkspaceInviteService {
-    private readonly referenceMaxAttempts: number;
     private readonly baseUrl: string;
     private readonly tokenLength: number;
     private readonly referencePrefix: string;
     private readonly referenceRandomLength: number;
     private readonly linkPattern: string;
     private readonly signUpLinkPattern: string;
+    private readonly noncePattern: string;
 
     constructor(
         private readonly workspaceInviteRepository: WorkspaceInviteRepository,
-        private readonly workspaceRepository: WorkspaceRepository,
         private readonly workspaceMemberService: WorkspaceMemberService,
-        private readonly userService: UserService,
-        private readonly notificationService: NotificationService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly notificationEmailQueue: NotificationEmailQueue,
+        private readonly notificationQueue: NotificationQueue,
+        private readonly activityLogQueue: ActivityLogQueue,
         private readonly featureFlagService: FeatureFlagService,
         private readonly databaseUtil: DatabaseUtil,
         private readonly outboxService: OutboxService,
@@ -88,9 +75,6 @@ export class WorkspaceInviteService {
         private readonly helperStringService: HelperStringService,
         private readonly configService: ConfigService
     ) {
-        this.referenceMaxAttempts = this.configService.get<number>(
-            'workspace.invite.referenceMaxAttempts'
-        )!;
         this.baseUrl = this.configService.get<string>('frontend.baseUrl')!;
         this.tokenLength = this.configService.get<number>(
             'workspace.invite.tokenLength'
@@ -107,16 +91,97 @@ export class WorkspaceInviteService {
         this.signUpLinkPattern = this.configService.get<string>(
             'workspace.invite.signUpLinkPattern'
         )!;
+        this.noncePattern = this.configService.get<string>(
+            'workspace.invite.noncePattern'
+        )!;
     }
 
-    private resolveInviterName(
-        inviter: IUserName | null,
-        workspace: Workspace
-    ): string {
-        return inviter?.name ?? inviter?.username ?? workspace.name;
+    private inviteEffect(
+        invite: IWorkspaceInviteList,
+        { claimLink, signUpLink }: IWorkspaceInviteTokenData,
+        actorId: string,
+        { workspaceName, inviterName, inviteeUserId }: IWorkspaceInviteNotice
+    ): IOutboxEffect {
+        const expiredAt = this.helperDateService.formatToIso(invite.expiredAt);
+        const fields = {
+            workspaceId: invite.workspaceId,
+            workspaceName,
+            inviterName,
+            reference: invite.reference,
+            workspaceMemberRole: invite.workspaceRole,
+            expiredAt,
+        };
+        if (inviteeUserId === null) {
+            return this.notificationEmailQueue.notifyUnregisteredInviteEffect(
+                invite.email,
+                { ...fields, inviteAcceptLink: signUpLink }
+            );
+        }
+
+        return this.notificationQueue.notifyEffect(
+            EnumNotificationKind.workspaceInvite,
+            {
+                userId: inviteeUserId,
+                proceedBy: actorId,
+                ...fields,
+                inviteAcceptLink: claimLink,
+            }
+        );
     }
 
-    private async resolveExpiresInDays(
+    private inviteActivityEffects(
+        requestContext: IRequestContext,
+        apiKeyContext: IApiKeyContext,
+        authContext: IAuthJwtAccessContext,
+        action: EnumActivityLogAction,
+        byAdminAction: EnumActivityLogAction,
+        workspaceId: string,
+        workspaceInviteId: string,
+        inviteeUserId: string | null
+    ): IOutboxEffect[] {
+        const actorId = authContext.userId;
+        const actorEntry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action,
+                userId: actorId,
+                createdBy: actorId,
+                workspaceId,
+                metadata:
+                    inviteeUserId === null
+                        ? { workspaceInviteId }
+                        : { workspaceInviteId, targetUserId: inviteeUserId },
+            }
+        );
+        if (inviteeUserId === null || inviteeUserId === actorId) {
+            return [actorEntry];
+        }
+
+        const inviteeEntry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: byAdminAction,
+                userId: inviteeUserId,
+                createdBy: actorId,
+                workspaceId,
+                metadata: { actorUserId: actorId },
+            }
+        );
+
+        return [actorEntry, inviteeEntry];
+    }
+
+    private isInviteEmailMatch(inviteEmail: string, email: string): boolean {
+        return inviteEmail.toLowerCase() === email.toLowerCase();
+    }
+
+    async resolveExpiresInDays(
         expiryDuration: EnumWorkspaceInviteExpiry | null
     ): Promise<number> {
         if (expiryDuration !== null) {
@@ -131,16 +196,14 @@ export class WorkspaceInviteService {
         return expiresInDays;
     }
 
-    private createInviteTokenData(
-        expiresInDays: number
-    ): IWorkspaceInviteTokenData {
+    createInviteTokenData(expiresInDays: number): IWorkspaceInviteTokenData {
         const token = this.helperStringService.random(this.tokenLength);
         const hashedToken = this.helperHashService.sha256Hash(token);
         const referenceRandom = this.helperStringService.random(
             this.referenceRandomLength
         );
         const reference = `${this.referencePrefix}-${referenceRandom}`;
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const expiredAt = this.helperDateService.forward(
             now,
             Duration.fromObject({
@@ -166,129 +229,44 @@ export class WorkspaceInviteService {
         };
     }
 
-    private inviteEffect(
-        invite: WorkspaceInvite,
-        { claimLink, signUpLink }: IWorkspaceInviteTokenData,
-        actorId: string,
-        { workspaceName, inviterName, inviteeUserId }: IWorkspaceInviteNotice
-    ): IOutboxEffect {
-        const expiredAt = this.helperDateService.formatToIso(invite.expiredAt);
-        const fields = {
-            workspaceId: invite.workspaceId,
-            workspaceName,
-            inviterName,
-            reference: invite.reference,
-            workspaceMemberRole: invite.workspaceRole,
-            expiredAt,
-        };
-        if (inviteeUserId === null) {
-            return this.notificationService.notifyUnregisteredInvite(
-                invite.email,
-                { ...fields, inviteAcceptLink: signUpLink }
-            );
-        }
-
-        return this.notificationService.notify(
-            EnumNotificationKind.workspaceInvite,
-            {
-                userId: inviteeUserId,
-                proceedBy: actorId,
-                ...fields,
-                inviteAcceptLink: claimLink,
-            }
-        );
-    }
-
-    private inviteActivityEffects(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext,
-        action: EnumActivityLogAction,
-        byAdminAction: EnumActivityLogAction,
-        workspaceId: string,
-        workspaceInviteId: string,
-        inviteeUserId: string | null
-    ): IOutboxEffect[] {
-        const actorId = authContext.userId;
-        const actorEntry = this.activityLogService.recordEffect(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            null,
-            {
-                action,
-                userId: actorId,
-                createdBy: actorId,
-                workspaceId,
-                metadata:
-                    inviteeUserId === null
-                        ? { workspaceInviteId }
-                        : { workspaceInviteId, targetUserId: inviteeUserId },
-            }
-        );
-        if (inviteeUserId === null || inviteeUserId === actorId) {
-            return [actorEntry];
-        }
-
-        const inviteeEntry = this.activityLogService.recordEffect(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            null,
-            {
-                action: byAdminAction,
-                userId: inviteeUserId,
-                createdBy: actorId,
-                workspaceId,
-                metadata: { actorUserId: actorId },
-            }
-        );
-
-        return [actorEntry, inviteeEntry];
-    }
-
-    private isInviteEmailMatch(inviteEmail: string, email: string): boolean {
-        return inviteEmail.toLowerCase() === email.toLowerCase();
-    }
-
     mapInvitePreview(
-        workspace: Workspace,
-        invite: WorkspaceInvite,
-        inviter: IUserName | null
+        invite: IWorkspaceInvitePreview,
+        inviterName: string
     ): IWorkspaceInvitePreviewSummary {
-        const inviterName = this.resolveInviterName(inviter, workspace);
+        if (invite.invitedBy.deletedAt !== null) {
+            return {
+                workspaceName: invite.workspace.name,
+                inviterName: invite.workspace.name,
+                workspaceRole: invite.workspaceRole,
+                expiredAt: invite.expiredAt,
+            };
+        }
 
         return {
-            workspaceName: workspace.name,
+            workspaceName: invite.workspace.name,
             inviterName,
             workspaceRole: invite.workspaceRole,
             expiredAt: invite.expiredAt,
         };
     }
 
-    async getInviterName(
-        workspace: Workspace,
-        actorId: string
-    ): Promise<string> {
-        const inviter = await this.userService.getNameById(actorId);
-
-        return this.resolveInviterName(inviter, workspace);
-    }
-
-    /** Gates on `workspace.invitationAllowed`, then reads the pending invite of a token. */
-    async validateInviteToken(token: string): Promise<WorkspaceInvite> {
-        // Sequential by design: gate before the work it guards
-        await this.featureFlagService.validateFeatureFlagMetadata(
-            EnumFeatureFlagKey.workspace,
-            EnumFeatureFlagMetadataKey.invitationAllowed
-        );
+    /** Gates on `workspace.invitationAllowed` and reads the pending invite of a token with its workspace and inviter name; a soft-deleted workspace throws the workspace-not-found exception. */
+    async validateInviteToken(token: string): Promise<IWorkspaceInvitePreview> {
         const hashedToken = this.helperHashService.sha256Hash(token);
-        const invite =
-            await this.workspaceInviteRepository.findPendingByHashedToken(
+        const [invite] = await Promise.all([
+            this.workspaceInviteRepository.findPendingByHashedToken(
                 hashedToken
-            );
+            ),
+            this.featureFlagService.validateFeatureFlagMetadata(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.invitationAllowed
+            ),
+        ]);
         if (!invite) {
             throw new WorkspaceInviteInvalidException();
+        }
+        if (invite.workspace.deletedAt !== null) {
+            throw new WorkspaceNotFoundException();
         }
 
         return invite;
@@ -338,13 +316,15 @@ export class WorkspaceInviteService {
         return this.workspaceInviteRepository.expireStalePending();
     }
 
-    async revokePendingByWorkspaceInTx(
+    async revokePendingByWorkspacesInTx(
         tx: IDatabaseTransactionClient,
-        workspaceId: string
+        workspaceIds: string[],
+        updatedBy: string
     ): Promise<void> {
-        await this.workspaceInviteRepository.revokePendingByWorkspaceInTx(
+        await this.workspaceInviteRepository.revokePendingByWorkspacesInTx(
             tx,
-            workspaceId
+            workspaceIds,
+            updatedBy
         );
     }
 
@@ -362,11 +342,13 @@ export class WorkspaceInviteService {
 
     async revokeAllPendingByEmailInTx(
         tx: IDatabaseTransactionClient,
-        email: string
+        email: string,
+        updatedBy: string
     ): Promise<void> {
         await this.workspaceInviteRepository.revokeAllPendingByEmailInTx(
             tx,
-            email
+            email,
+            updatedBy
         );
     }
 
@@ -382,17 +364,19 @@ export class WorkspaceInviteService {
         pagination: IPaginationQueryCursorParams,
         status?: Record<string, IPaginationIn>
     ): Promise<IResponsePaginationReturn<IWorkspaceInviteList>> {
-        // Sequential by design: gate before the work it guards
-        await this.featureFlagService.validateFeatureFlagMetadata(
-            EnumFeatureFlagKey.workspace,
-            EnumFeatureFlagMetadataKey.invitationAllowed
-        );
+        const [page] = await Promise.all([
+            this.workspaceInviteRepository.findWithPaginationCursor(
+                workspaceId,
+                pagination,
+                status ?? null
+            ),
+            this.featureFlagService.validateFeatureFlagMetadata(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.invitationAllowed
+            ),
+        ]);
 
-        return this.workspaceInviteRepository.findWithPaginationCursor(
-            workspaceId,
-            pagination,
-            status ?? null
-        );
+        return page;
     }
 
     /** Gates on `workspace.invitationAllowed`, then asserts the project id and role are both set or both null. */
@@ -420,124 +404,83 @@ export class WorkspaceInviteService {
         }
     }
 
-    /** Creates the pending invite and adds its notification row and activity entries in one transaction per attempt, dispatched after the commit. */
-    async createInvite(
+    /** Draws the invite id, hashes the workspace-and-email nonce, and resolves the lifetime; call it before the transaction. */
+    async prepareInvite(
+        workspaceId: string,
+        create: IWorkspaceInviteCreate
+    ): Promise<IWorkspaceInvitePrepared> {
+        const workspaceInviteId = this.databaseUtil.createId();
+        const nonceInput = this.helperStringService.fillPattern(
+            this.noncePattern,
+            { workspaceId, email: create.email }
+        );
+        const nonce = this.helperHashService.sha256Hash(nonceInput);
+        const expiresInDays = await this.resolveExpiresInDays(
+            create.expiryDuration
+        );
+
+        return { workspaceInviteId, nonce, expiresInDays };
+    }
+
+    async createInviteInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         workspaceId: string,
         create: IWorkspaceInviteCreate,
+        { workspaceInviteId, nonce }: IWorkspaceInvitePrepared,
+        tokenData: IWorkspaceInviteTokenData,
         notice: IWorkspaceInviteNotice
-    ): Promise<IWorkspaceInviteIssued> {
+    ): Promise<IWorkspaceInviteList> {
         const actorId = authContext.userId;
-        const workspaceInviteId = this.databaseUtil.createId();
-        const noncePattern = this.helperStringService.fillPattern(
-            WorkspaceInviteNoncePattern,
-            { workspaceId, email: create.email }
-        );
-        const nonce = this.helperHashService.sha256Hash(noncePattern);
-
-        const expiresInDays = await this.resolveExpiresInDays(
-            create.expiryDuration
-        );
-
-        for (let attempt = 0; attempt < this.referenceMaxAttempts; attempt++) {
-            const tokenData = this.createInviteTokenData(expiresInDays);
-
-            try {
-                const invite = await this.outboxService.withTransaction(
-                    async tx => {
-                        const created =
-                            await this.workspaceInviteRepository.createPendingInTx(
-                                tx,
-                                {
-                                    workspaceInviteId,
-                                    workspaceId,
-                                    email: create.email,
-                                    workspaceRole: create.workspaceRole,
-                                    projectId: create.projectId,
-                                    projectRole: create.projectRole,
-                                    hashedToken: tokenData.hashedToken,
-                                    reference: tokenData.reference,
-                                    expiredAt: tokenData.expiredAt,
-                                    invitedByUserId: actorId,
-                                    nonce,
-                                }
-                            );
-                        const effect = this.inviteEffect(
-                            created,
-                            tokenData,
-                            actorId,
-                            notice
-                        );
-                        await this.outboxService.addInTx(tx, effect);
-                        const entries = this.inviteActivityEffects(
-                            requestContext,
-                            apiKeyContext,
-                            authContext,
-                            EnumActivityLogAction.workspaceInviteCreated,
-                            EnumActivityLogAction.workspaceInviteCreatedByAdmin,
-                            workspaceId,
-                            created.id,
-                            notice.inviteeUserId
-                        );
-                        await this.outboxService.addManyInTx(tx, entries);
-
-                        return created;
-                    }
-                );
-
-                return { invite, tokenData };
-            } catch (err: unknown) {
-                const isDuplicate = this.databaseUtil.isUniqueCollision(
-                    err,
-                    'nonce'
-                );
-                if (isDuplicate) {
-                    throw new WorkspaceInviteDuplicateException();
-                }
-
-                const isTokenCollision = this.databaseUtil.isUniqueCollision(
-                    err,
-                    'token'
-                );
-                const isReferenceCollision =
-                    this.databaseUtil.isUniqueCollision(err, 'reference');
-                if (isTokenCollision || isReferenceCollision) {
-                    continue;
-                }
-
-                if (err instanceof AppBaseException) {
-                    throw err;
-                }
-
-                const mapped = this.databaseUtil.toException(err);
-                if (mapped instanceof DatabaseWriteConflictException) {
-                    throw new WorkspaceInviteDuplicateException();
-                }
-
-                throw new AppUnknownException(err);
+        const created = await this.workspaceInviteRepository.createPendingInTx(
+            tx,
+            {
+                workspaceInviteId,
+                workspaceId,
+                email: create.email,
+                workspaceRole: create.workspaceRole,
+                projectId: create.projectId,
+                projectRole: create.projectRole,
+                hashedToken: tokenData.hashedToken,
+                reference: tokenData.reference,
+                expiredAt: tokenData.expiredAt,
+                invitedByUserId: actorId,
+                nonce,
             }
-        }
+        );
+        const effect = this.inviteEffect(created, tokenData, actorId, notice);
+        const entries = this.inviteActivityEffects(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            EnumActivityLogAction.workspaceInviteCreated,
+            EnumActivityLogAction.workspaceInviteCreatedByAdmin,
+            workspaceId,
+            created.id,
+            notice.inviteeUserId
+        );
+        await this.outboxService.addManyInTx(tx, [effect, ...entries]);
 
-        throw new DatabaseUniqueValueGenerationFailedException();
+        return created;
     }
 
-    /** Gates on `workspace.invitationAllowed`, then reads the invite of the workspace; a missing one throws not-found and a non-pending one already-processed. */
+    /** Gates on `workspace.invitationAllowed` and reads the invite of the workspace; a missing one throws not-found and a non-pending one already-processed. */
     async getPendingById(
         workspaceInviteId: string,
         workspaceId: string
     ): Promise<WorkspaceInvite> {
-        // Sequential by design: gate before the work it guards
-        await this.featureFlagService.validateFeatureFlagMetadata(
-            EnumFeatureFlagKey.workspace,
-            EnumFeatureFlagMetadataKey.invitationAllowed
-        );
-        const existing =
-            await this.workspaceInviteRepository.findByIdAndWorkspace(
+        const [existing] = await Promise.all([
+            this.workspaceInviteRepository.findByIdAndWorkspace(
                 workspaceInviteId,
                 workspaceId
-            );
+            ),
+            this.featureFlagService.validateFeatureFlagMetadata(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.invitationAllowed
+            ),
+        ]);
         if (!existing) {
             throw new WorkspaceInviteNotFoundException();
         } else if (existing.status !== EnumWorkspaceInviteStatus.pending) {
@@ -555,7 +498,7 @@ export class WorkspaceInviteService {
             workspaceInviteId,
             workspaceId
         );
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         if (existing.expiredAt <= now) {
             throw new WorkspaceInviteInvalidException();
         }
@@ -563,92 +506,45 @@ export class WorkspaceInviteService {
         return existing;
     }
 
-    /** Rotates the invite token and adds its notification row and activity entries in one transaction per attempt, dispatched after the commit. */
-    async resendInvite(
+    async resendInviteInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         workspaceInviteId: string,
-        expiryDuration: EnumWorkspaceInviteExpiry | null,
+        tokenData: IWorkspaceInviteTokenData,
         notice: IWorkspaceInviteNotice
-    ): Promise<IWorkspaceInviteIssued> {
+    ): Promise<IWorkspaceInviteList> {
         const actorId = authContext.userId;
-        const resentAt = this.helperDateService.create();
+        const resentAt = this.helperDateService.now();
+        const rotated =
+            await this.workspaceInviteRepository.rotateForResendInTx(
+                tx,
+                workspaceInviteId,
+                tokenData.hashedToken,
+                tokenData.reference,
+                tokenData.expiredAt,
+                resentAt
+            );
 
-        const expiresInDays = await this.resolveExpiresInDays(expiryDuration);
+        const effect = this.inviteEffect(rotated, tokenData, actorId, notice);
+        const entries = this.inviteActivityEffects(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            EnumActivityLogAction.workspaceInviteResent,
+            EnumActivityLogAction.workspaceInviteResentByAdmin,
+            rotated.workspaceId,
+            workspaceInviteId,
+            notice.inviteeUserId
+        );
+        await this.outboxService.addManyInTx(tx, [effect, ...entries]);
 
-        for (let attempt = 0; attempt < this.referenceMaxAttempts; attempt++) {
-            const tokenData = this.createInviteTokenData(expiresInDays);
-
-            try {
-                const invite = await this.outboxService.withTransaction(
-                    async tx => {
-                        const rotated =
-                            await this.workspaceInviteRepository.rotateForResendInTx(
-                                tx,
-                                workspaceInviteId,
-                                tokenData.hashedToken,
-                                tokenData.reference,
-                                tokenData.expiredAt,
-                                resentAt
-                            );
-                        if (!rotated) {
-                            throw new WorkspaceInviteAlreadyProcessedException();
-                        }
-
-                        const effect = this.inviteEffect(
-                            rotated,
-                            tokenData,
-                            actorId,
-                            notice
-                        );
-                        await this.outboxService.addInTx(tx, effect);
-                        const entries = this.inviteActivityEffects(
-                            requestContext,
-                            apiKeyContext,
-                            authContext,
-                            EnumActivityLogAction.workspaceInviteResent,
-                            EnumActivityLogAction.workspaceInviteResentByAdmin,
-                            rotated.workspaceId,
-                            workspaceInviteId,
-                            notice.inviteeUserId
-                        );
-                        await this.outboxService.addManyInTx(tx, entries);
-
-                        return rotated;
-                    }
-                );
-
-                return { invite, tokenData };
-            } catch (err: unknown) {
-                if (err instanceof AppBaseException) {
-                    throw err;
-                }
-
-                const isTokenCollision = this.databaseUtil.isUniqueCollision(
-                    err,
-                    'token'
-                );
-                const isReferenceCollision =
-                    this.databaseUtil.isUniqueCollision(err, 'reference');
-                if (isTokenCollision || isReferenceCollision) {
-                    continue;
-                }
-
-                const mapped = this.databaseUtil.toException(err);
-                if (mapped instanceof DatabaseWriteConflictException) {
-                    throw new WorkspaceInviteAlreadyProcessedException();
-                }
-
-                throw new AppUnknownException(err);
-            }
-        }
-
-        throw new DatabaseUniqueValueGenerationFailedException();
+        return rotated;
     }
 
-    /** Revokes the pending invite and adds its activity entries in one transaction, dispatched after the commit. */
-    async revokeInvite(
+    async revokeInviteInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
@@ -656,40 +552,25 @@ export class WorkspaceInviteService {
         workspaceId: string,
         inviteeUserId: string | null
     ): Promise<void> {
-        try {
-            await this.outboxService.withTransaction(async tx => {
-                const revoked = await this.workspaceInviteRepository.revokeInTx(
-                    tx,
-                    workspaceInviteId
-                );
-                if (!revoked) {
-                    throw new WorkspaceInviteAlreadyProcessedException();
-                }
-
-                const entries = this.inviteActivityEffects(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    EnumActivityLogAction.workspaceInviteRevoked,
-                    EnumActivityLogAction.workspaceInviteRevokedByAdmin,
-                    workspaceId,
-                    workspaceInviteId,
-                    inviteeUserId
-                );
-                await this.outboxService.addManyInTx(tx, entries);
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new WorkspaceInviteAlreadyProcessedException();
-            }
-
-            throw new AppUnknownException(err);
+        const revoked = await this.workspaceInviteRepository.revokeInTx(
+            tx,
+            workspaceInviteId
+        );
+        if (!revoked) {
+            throw new WorkspaceInviteAlreadyProcessedException();
         }
+
+        const entries = this.inviteActivityEffects(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            EnumActivityLogAction.workspaceInviteRevoked,
+            EnumActivityLogAction.workspaceInviteRevokedByAdmin,
+            workspaceId,
+            workspaceInviteId,
+            inviteeUserId
+        );
+        await this.outboxService.addManyInTx(tx, entries);
     }
 
     async acceptPendingInTx(
@@ -697,39 +578,23 @@ export class WorkspaceInviteService {
         workspaceInviteId: string,
         userId: string,
         acceptedAt: Date
-    ): Promise<void> {
-        try {
-            const accepted = await this.workspaceInviteRepository.acceptInTx(
-                tx,
-                workspaceInviteId,
-                userId,
-                acceptedAt
-            );
-            if (!accepted) {
-                throw new WorkspaceInviteAlreadyProcessedException();
-            }
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new WorkspaceInviteAlreadyProcessedException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+    ): Promise<WorkspaceInvite> {
+        return this.workspaceInviteRepository.acceptInTx(
+            tx,
+            workspaceInviteId,
+            userId,
+            acceptedAt
+        );
     }
 
     async acceptOnSignUpInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        context: IUserSignUpWorkspaceInvite
+        context: IUserCreateWorkspaceInvite
     ): Promise<void> {
-        const acceptedAt = this.helperDateService.create();
+        const acceptedAt = this.helperDateService.now();
 
-        await this.acceptPendingInTx(
+        const accepted = await this.acceptPendingInTx(
             tx,
             context.workspaceInviteId,
             userId,
@@ -737,21 +602,10 @@ export class WorkspaceInviteService {
         );
         await this.workspaceMemberService.createInTx(
             tx,
-            context.workspaceId,
+            accepted.workspaceId,
             userId,
-            context.workspaceMemberRole,
+            accepted.workspaceRole,
             userId
         );
-    }
-
-    async getWorkspaceOfInvite(invite: WorkspaceInvite): Promise<Workspace> {
-        const workspace = await this.workspaceRepository.findActiveById(
-            invite.workspaceId
-        );
-        if (!workspace) {
-            throw new WorkspaceInviteInvalidException();
-        }
-
-        return workspace;
     }
 }

@@ -6,6 +6,7 @@ export enum EnumActivityLogQueue {
 /** @public */
 export enum EnumActivityLogProcess {
     createMany = 'createMany',
+    purgeExpired = 'purgeExpired',
 }
 
 /** @public */
@@ -17,6 +18,10 @@ export enum EnumActivityLogUser {
 /** @public */
 export enum EnumActivityLogWorkspace {
     none = 'none',
-    payload = 'payload',
     target = 'target',
+}
+
+/** @public */
+export enum EnumActivityLogOrderBy {
+    latest = 'latest',
 }

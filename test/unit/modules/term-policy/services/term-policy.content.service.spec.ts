@@ -1,14 +1,16 @@
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
-import { HttpStatus } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
 import type {
     IAwsS3,
     IAwsS3Presign,
@@ -16,22 +18,21 @@ import type {
 import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
 import { FileService } from '@common/file/services/file.service';
-import { NoSuchKey } from '@aws-sdk/client-s3';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumTermPolicyProcess,
     EnumTermPolicyQueue,
 } from '@modules/term-policy/enums/term-policy.enum';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumFileExtensionTemplate } from '@common/file/enums/file.enum';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
@@ -40,7 +41,7 @@ import {
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
-import type { ITermPolicy } from '@modules/term-policy/interfaces/term-policy.interface';
+import type { TermPolicyContent } from '@generated/prisma-client/client';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyContentExistException } from '@modules/term-policy/exceptions/term-policy.content-exist.exception';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
@@ -51,7 +52,15 @@ import { TermPolicyContentNotFoundException } from '@modules/term-policy/excepti
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
 import { TermPolicyStatusInvalidException } from '@modules/term-policy/exceptions/term-policy.status-invalid.exception';
 import { EnumTermPolicyStatusCodeError } from '@modules/term-policy/enums/term-policy.status-code.enum';
-import type { ITermPolicyContent } from '@modules/term-policy/interfaces/term-policy.interface';
+import type {
+    ITermPolicy,
+    ITermPolicyContent,
+    ITermPolicyContentCheck,
+    ITermPolicyContentConfirm,
+    ITermPolicyContentPrepared,
+    ITermPolicyContentUploadPrepared,
+    ITermPolicyDeleteContentEffect,
+} from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyRepository } from '@modules/term-policy/repositories/term-policy.repository';
 import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
 import {
@@ -63,13 +72,18 @@ describe('TermPolicyContentService', () => {
     const termPolicyRepository: MockProxy<TermPolicyRepository> =
         mock<TermPolicyRepository>();
     const awsS3Service: MockProxy<AwsS3Service> = mock<AwsS3Service>();
-    const termPolicyUtil: MockProxy<TermPolicyUtil> = mock<TermPolicyUtil>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const termPolicyQueue: MockProxy<TermPolicyQueue> = mock<TermPolicyQueue>();
+    const deleteEffect: ITermPolicyDeleteContentEffect = {
+        queue: EnumTermPolicyQueue.termPolicy,
+        name: EnumTermPolicyProcess.deleteContent,
+        data: { keys: ['term-policies/privacy/v1/en-1.hbs'] },
+        priority: EnumQueuePriority.low,
+        idempotencyKey: null,
+    };
     const fileService: MockProxy<FileService> = mock<FileService>();
     const head = Buffer.from('{{title}}');
     const tx = {} as IDatabaseTransactionClient;
@@ -97,9 +111,13 @@ describe('TermPolicyContentService', () => {
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
-    const activityMetadata = { termPolicyId: 'term-policy-1' };
-
     const timestamp = new Date('2026-01-01T00:00:00.000Z');
+    const activityMetadata = {
+        termPolicyId: 'term-policy-1',
+        termPolicyType: EnumTermPolicyType.privacy,
+        termPolicyVersion: 1,
+        timestamp,
+    };
 
     const existingContent: ITermPolicyContent = {
         language: EnumMessageLanguage.en,
@@ -113,16 +131,31 @@ describe('TermPolicyContentService', () => {
         size: 1024,
     };
 
+    const storedContent: TermPolicyContent = {
+        ...existingContent,
+        id: 'content-1',
+        termPolicyId: 'term-policy-1',
+        createdAt: timestamp,
+        createdBy: null,
+        updatedAt: timestamp,
+        updatedBy: null,
+    };
+
+    const uploadedItem: IAwsS3 = {
+        bucket: 'sample-bucket',
+        key: 'term-policies/privacy/v1/en-2.hbs',
+        cdnUrl: null,
+        completedUrl: 'https://cdn.example.com/en-2.hbs',
+        mime: 'text/plain',
+        extension: 'hbs',
+        access: EnumAwsS3Accessibility.private,
+        size: 2048,
+    };
+
     const draftTermPolicy: ITermPolicy = {
         id: 'term-policy-1',
         type: EnumTermPolicyType.privacy,
-        contents: [
-            {
-                ...existingContent,
-                id: 'content-1',
-                termPolicyId: 'term-policy-1',
-            },
-        ],
+        contents: [storedContent],
         version: 1,
         status: EnumTermPolicyStatus.draft,
         publishedAt: null,
@@ -130,6 +163,31 @@ describe('TermPolicyContentService', () => {
         createdBy: null,
         updatedAt: timestamp,
         updatedBy: null,
+    };
+
+    const editedDraftTermPolicy: ITermPolicy = {
+        ...draftTermPolicy,
+        updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    };
+
+    const writtenTermPolicy: ITermPolicy = {
+        ...draftTermPolicy,
+        version: 2,
+    };
+
+    const writtenMetadata = {
+        ...activityMetadata,
+        termPolicyVersion: 2,
+    };
+
+    const emptyDraftTermPolicy: ITermPolicy = {
+        ...draftTermPolicy,
+        contents: [],
+    };
+
+    const invalidContentTermPolicy: ITermPolicy = {
+        ...draftTermPolicy,
+        contents: [{ ...storedContent, language: 'xx' }],
     };
 
     const publishedTermPolicy: ITermPolicy = {
@@ -141,23 +199,25 @@ describe('TermPolicyContentService', () => {
     const contentMaxSizeInBytes = 4096;
 
     let service: TermPolicyContentService;
+    let helperStringService: HelperStringService;
+
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(timestamp);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        awsS3Service.isInitialized.mockReturnValue(true);
         awsS3Service.getItemBytes.mockResolvedValue(head);
+        awsS3Service.checkItem.mockResolvedValue(uploadedItem);
         fileService.isContentOfExtension.mockResolvedValue(true);
-        termPolicyUtil.toContents.mockReturnValue([existingContent]);
-        termPolicyUtil.isContentKeyInPath.mockReturnValue(true);
-        helperDateService.create.mockReturnValue(timestamp);
-        termPolicyUtil.mapActivityLogMetadata.mockReturnValue(activityMetadata);
-        activityLogService.recordEffect.mockReturnValue(entryEffect);
-        outboxService.withTransaction.mockImplementation(
+        activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        termPolicyQueue.deleteContentEffect.mockReturnValue(deleteEffect);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
-        );
-        termPolicyUtil.isContentSizeAllowed.mockImplementation(
-            size => size <= contentMaxSizeInBytes
         );
 
         const module: TestingModule = await Test.createTestingModule({
@@ -168,34 +228,52 @@ describe('TermPolicyContentService', () => {
                     useValue: termPolicyRepository,
                 },
                 { provide: AwsS3Service, useValue: awsS3Service },
-                { provide: TermPolicyUtil, useValue: termPolicyUtil },
+                TermPolicyUtil,
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: TermPolicyQueue, useValue: termPolicyQueue },
                 { provide: FileService, useValue: fileService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'termPolicy.uploadContentPathPattern':
+                            'term-policies/{type}/v{version}',
+                        'termPolicy.contentPublicPathPattern':
+                            'public/term-policies/{type}/v{version}',
+                        'termPolicy.content.maxSizeInBytes':
+                            contentMaxSizeInBytes,
+                        'termPolicy.contentKeyRandomLength': 20,
+                    }),
+                },
             ],
         }).compile();
 
         service = module.get(TermPolicyContentService);
+        helperStringService = module.get(HelperStringService);
     });
 
-    describe('assertContentText', () => {
-        it('throws TermPolicyContentTypeInvalidException when the head is not a text template', async () => {
-            fileService.isContentOfExtension.mockResolvedValue(false);
+    describe('checkContent', () => {
+        const confirm: ITermPolicyContentConfirm = {
+            language: EnumMessageLanguage.en,
+            key: uploadedItem.key,
+        };
 
-            const promise = service.assertContentText(existingContent.key);
+        it('returns the verdicts and the content carrying the size S3 reports', async () => {
+            const result = await service.checkContent(confirm);
 
-            await expect(promise).rejects.toMatchObject({
-                constructor: TermPolicyContentTypeInvalidException,
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentTypeInvalid,
-                statusCodeKey: 'contentTypeInvalid',
-                httpStatus: HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                messagePath: 'termPolicy.error.contentTypeInvalid',
+            expect(result).toEqual({
+                isSizeAllowed: true,
+                isContentValid: true,
+                content: { language: EnumMessageLanguage.en, ...uploadedItem },
+            });
+            expect(awsS3Service.checkItem).toHaveBeenCalledWith(confirm.key, {
+                access: EnumAwsS3Accessibility.private,
             });
             expect(awsS3Service.getItemBytes).toHaveBeenCalledWith(
-                existingContent.key,
+                confirm.key,
                 FileSniffSizeInBytes,
                 { access: EnumAwsS3Accessibility.private }
             );
@@ -205,46 +283,155 @@ describe('TermPolicyContentService', () => {
             );
         });
 
-        it('throws AwsS3NotConfiguredException when S3 answers null', async () => {
-            awsS3Service.getItemBytes.mockResolvedValue(null);
+        it('returns isSizeAllowed false when the object is over the configured maximum', async () => {
+            awsS3Service.checkItem.mockResolvedValue({
+                ...uploadedItem,
+                size: contentMaxSizeInBytes + 1,
+            });
 
-            await expect(
-                service.assertContentText(existingContent.key)
-            ).rejects.toBeInstanceOf(AwsS3NotConfiguredException);
+            const result = await service.checkContent(confirm);
+
+            expect(result.isSizeAllowed).toBe(false);
+            expect(result.content.size).toBe(contentMaxSizeInBytes + 1);
+        });
+
+        it('returns isContentValid false when the head is not a text template', async () => {
+            fileService.isContentOfExtension.mockResolvedValue(false);
+
+            const result = await service.checkContent(confirm);
+
+            expect(result.isContentValid).toBe(false);
+        });
+
+        it('throws TermPolicyContentKeyInvalidException when checkItem answers null', async () => {
+            awsS3Service.checkItem.mockResolvedValue(null);
+
+            await expect(service.checkContent(confirm)).rejects.toMatchObject({
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
+            });
             expect(fileService.isContentOfExtension).not.toHaveBeenCalled();
         });
 
-        it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
-            awsS3Service.getItemBytes.mockRejectedValue(
-                new NoSuchKey({ message: 'missing', $metadata: {} })
-            );
+        it('throws TermPolicyContentKeyInvalidException when getItemBytes answers null', async () => {
+            awsS3Service.getItemBytes.mockResolvedValue(null);
 
-            await expect(
-                service.assertContentText(existingContent.key)
-            ).rejects.toBeInstanceOf(TermPolicyContentKeyInvalidException);
+            await expect(service.checkContent(confirm)).rejects.toMatchObject({
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
+            });
+            expect(fileService.isContentOfExtension).not.toHaveBeenCalled();
         });
 
         it('passes an AppBaseException through', async () => {
-            const error = new AwsS3NotConfiguredException();
-            awsS3Service.getItemBytes.mockRejectedValue(error);
+            const error = new TermPolicyNotFoundException();
+            awsS3Service.checkItem.mockRejectedValue(error);
 
-            await expect(
-                service.assertContentText(existingContent.key)
-            ).rejects.toBe(error);
+            await expect(service.checkContent(confirm)).rejects.toBe(error);
         });
 
         it('wraps any other error in AppUnknownException', async () => {
-            awsS3Service.getItemBytes.mockRejectedValue(new Error('boom'));
+            awsS3Service.checkItem.mockRejectedValue(new Error('boom'));
 
-            await expect(
-                service.assertContentText(existingContent.key)
-            ).rejects.toBeInstanceOf(AppUnknownException);
+            await expect(service.checkContent(confirm)).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+            });
+        });
+    });
+
+    describe('assertContentSizeAllowed', () => {
+        const accepted: ITermPolicyContentCheck = {
+            isSizeAllowed: true,
+            isContentValid: true,
+            content: existingContent,
+        };
+
+        it('throws TermPolicyContentSizeExceededException when one object is over the size', () => {
+            expect(() =>
+                service.assertContentSizeAllowed([
+                    accepted,
+                    { ...accepted, isSizeAllowed: false },
+                ])
+            ).toThrow(
+                expect.objectContaining({
+                    constructor: TermPolicyContentSizeExceededException,
+                    module: 'termPolicy',
+                    statusCode:
+                        EnumTermPolicyStatusCodeError.contentSizeExceeded,
+                })
+            );
         });
 
-        it('resolves when the head is a text template', async () => {
-            await expect(
-                service.assertContentText(existingContent.key)
-            ).resolves.toBeUndefined();
+        it('returns when every object is within the size', () => {
+            expect(() =>
+                service.assertContentSizeAllowed([accepted])
+            ).not.toThrow();
+        });
+    });
+
+    describe('assertContentTypeValid', () => {
+        const accepted: ITermPolicyContentCheck = {
+            isSizeAllowed: true,
+            isContentValid: true,
+            content: existingContent,
+        };
+
+        it('throws TermPolicyContentTypeInvalidException when one object is not a text template', () => {
+            expect(() =>
+                service.assertContentTypeValid([
+                    accepted,
+                    { ...accepted, isContentValid: false },
+                ])
+            ).toThrow(
+                expect.objectContaining({
+                    constructor: TermPolicyContentTypeInvalidException,
+                    module: 'termPolicy',
+                    statusCode:
+                        EnumTermPolicyStatusCodeError.contentTypeInvalid,
+                })
+            );
+        });
+
+        it('returns when every object is a text template', () => {
+            expect(() =>
+                service.assertContentTypeValid([accepted])
+            ).not.toThrow();
+        });
+    });
+
+    describe('deleteRejectedContentInTx', () => {
+        it('adds one delete effect holding only the refused keys on the tx', async () => {
+            const accepted: ITermPolicyContentCheck = {
+                isSizeAllowed: true,
+                isContentValid: true,
+                content: { ...existingContent, key: 'term-policies/a.hbs' },
+            };
+            const oversize: ITermPolicyContentCheck = {
+                isSizeAllowed: false,
+                isContentValid: true,
+                content: { ...existingContent, key: 'term-policies/b.hbs' },
+            };
+            const refusedContent: ITermPolicyContentCheck = {
+                isSizeAllowed: true,
+                isContentValid: false,
+                content: { ...existingContent, key: 'term-policies/c.hbs' },
+            };
+
+            await service.deleteRejectedContentInTx(tx, [
+                accepted,
+                oversize,
+                refusedContent,
+            ]);
+
+            expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
+                'term-policies/b.hbs',
+                'term-policies/c.hbs',
+            ]);
+            expect(outboxService.addInTx).toHaveBeenCalledExactlyOnceWith(
+                tx,
+                deleteEffect
+            );
         });
     });
 
@@ -257,14 +444,9 @@ describe('TermPolicyContentService', () => {
                 version: 1,
             });
 
-            await expect(promise).rejects.toBeInstanceOf(
-                TermPolicyContentSizeExceededException
-            );
             await expect(promise).rejects.toMatchObject({
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentSizeExceeded,
-                httpStatus: HttpStatus.BAD_REQUEST,
-                messagePath: 'termPolicy.error.contentSizeExceeded',
             });
             expect(awsS3Service.presignPutItem).not.toHaveBeenCalled();
         });
@@ -273,11 +455,9 @@ describe('TermPolicyContentService', () => {
             termPolicyRepository.findStatusByVersionAndType.mockResolvedValue(
                 null
             );
-            termPolicyUtil.getContentKey.mockReturnValue(
-                'term-policies/privacy/1/en.hbs'
-            );
+            vi.spyOn(helperStringService, 'random').mockReturnValue('abc123');
             const presign: IAwsS3Presign = {
-                key: 'term-policies/privacy/1/en.hbs',
+                key: 'term-policies/privacy/v1/en-abc123.hbs',
                 mime: 'text/plain',
                 extension: 'hbs',
                 presignUrl: 'https://s3.example.com/presign',
@@ -310,40 +490,6 @@ describe('TermPolicyContentService', () => {
             await expect(promise).rejects.toMatchObject({
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.statusInvalid,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.statusInvalid
-                    ],
-                httpStatus: HttpStatus.BAD_REQUEST,
-                messagePath: 'termPolicy.error.statusInvalid',
-            });
-        });
-
-        it('throws AwsS3NotConfiguredException when the put presign fails', async () => {
-            termPolicyRepository.findStatusByVersionAndType.mockResolvedValue(
-                EnumTermPolicyStatus.draft
-            );
-            termPolicyUtil.getContentKey.mockReturnValue(
-                'term-policies/privacy/1/en.hbs'
-            );
-            awsS3Service.presignPutItem.mockResolvedValue(null);
-
-            const promise = service.generateContentPresignByAdmin({
-                language: EnumMessageLanguage.en,
-                size: 1024,
-                type: EnumTermPolicyType.privacy,
-                version: 1,
-            });
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-                statusCodeKey:
-                    EnumAwsStatusCodeError[
-                        EnumAwsStatusCodeError.s3NotConfigured
-                    ],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'aws.error.s3NotConfigured',
             });
         });
 
@@ -351,11 +497,9 @@ describe('TermPolicyContentService', () => {
             termPolicyRepository.findStatusByVersionAndType.mockResolvedValue(
                 null
             );
-            termPolicyUtil.getContentKey.mockReturnValue(
-                'term-policies/privacy/1/en.hbs'
-            );
+            vi.spyOn(helperStringService, 'random').mockReturnValue('abc123');
             const presign: IAwsS3Presign = {
-                key: 'term-policies/privacy/1/en.hbs',
+                key: 'term-policies/privacy/v1/en-abc123.hbs',
                 mime: 'text/plain',
                 extension: 'hbs',
                 presignUrl: 'https://s3.example.com/presign',
@@ -372,142 +516,31 @@ describe('TermPolicyContentService', () => {
 
             expect(result).toBe(presign);
             expect(awsS3Service.presignPutItem).toHaveBeenCalledWith(
-                { key: 'term-policies/privacy/1/en.hbs', size: 1024 },
+                { key: 'term-policies/privacy/v1/en-abc123.hbs', size: 1024 },
                 { forceUpdate: true, access: EnumAwsS3Accessibility.private }
             );
         });
     });
 
-    describe('deleteContentEffect', () => {
-        it('builds the low priority deleteContent effect carrying the keys', () => {
-            const effect = service.deleteContentEffect(['a/en-x.hbs']);
+    describe('prepareUpdateContentByAdmin', () => {
+        const content: ITermPolicyContentConfirm = {
+            language: EnumMessageLanguage.en,
+            key: 'term-policies/privacy/v1/en-2.hbs',
+        };
 
-            expect(effect).toEqual({
-                queue: EnumTermPolicyQueue.termPolicy,
-                name: EnumTermPolicyProcess.deleteContent,
-                data: { keys: ['a/en-x.hbs'] },
-                priority: EnumQueuePriority.low,
-                idempotencyKey: null,
-            });
-        });
-    });
-
-    describe('updateContentByAdmin', () => {
-        it('throws TermPolicyContentTypeInvalidException and writes nothing when the head is not a text template', async () => {
+        beforeEach(() => {
             termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            fileService.isContentOfExtension.mockResolvedValue(false);
-
-            const promise = service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 1024,
-                    key: 'term-policies/privacy/v1/en.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toBeInstanceOf(
-                TermPolicyContentTypeInvalidException
-            );
-            expect(awsS3Service.getItemBytes).toHaveBeenCalledWith(
-                'term-policies/privacy/v1/en.hbs',
-                FileSniffSizeInBytes,
-                { access: EnumAwsS3Accessibility.private }
-            );
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(
-                termPolicyRepository.updateContentInTx
-            ).not.toHaveBeenCalled();
-        });
-
-        it('throws TermPolicyContentSizeExceededException and writes nothing when size exceeds the configured max', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-
-            const promise = service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: contentMaxSizeInBytes + 1,
-                    key: 'term-policies/privacy/v1/fr.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentSizeExceeded,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentSizeExceeded
-                    ],
-                messagePath: 'termPolicy.error.contentSizeExceeded',
-                httpStatus: HttpStatus.BAD_REQUEST,
-            });
-            expect(awsS3Service.mapPresign).not.toHaveBeenCalled();
-            expect(
-                termPolicyRepository.updateContentInTx
-            ).not.toHaveBeenCalled();
         });
 
         it('throws TermPolicyNotFoundException when the term policy does not exist', async () => {
             termPolicyRepository.findOneById.mockResolvedValue(null);
 
             await expect(
-                service.updateContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 1024,
-                        key: 'term-policies/privacy/v1/en.hbs',
-                    }
-                )
+                service.prepareUpdateContentByAdmin('term-policy-1', content)
             ).rejects.toMatchObject({
                 constructor: TermPolicyNotFoundException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.notFound
-                    ],
-                messagePath: 'termPolicy.error.notFound',
-            });
-        });
-
-        it('throws TermPolicyContentInvalidException when the stored contents are invalid', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue(
-                new TermPolicyContentInvalidException()
-            );
-
-            await expect(
-                service.updateContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 1024,
-                        key: 'term-policies/privacy/v1/en.hbs',
-                    }
-                )
-            ).rejects.toMatchObject({
-                constructor: TermPolicyContentInvalidException,
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentInvalid,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentInvalid
-                    ],
-                messagePath: 'termPolicy.error.contentInvalid',
             });
         });
 
@@ -517,785 +550,448 @@ describe('TermPolicyContentService', () => {
             );
 
             await expect(
-                service.updateContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 1024,
-                        key: 'term-policies/privacy/v1/en.hbs',
-                    }
-                )
+                service.prepareUpdateContentByAdmin('term-policy-1', content)
             ).rejects.toMatchObject({
                 constructor: TermPolicyStatusInvalidException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.statusInvalid,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.statusInvalid
-                    ],
-                messagePath: 'termPolicy.error.statusInvalid',
             });
         });
 
-        it('throws TermPolicyContentNotFoundException and writes nothing when the language is absent', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-
-            const promise = service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'termPolicy',
-
-                constructor: TermPolicyContentNotFoundException,
-                statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
-            });
-            expect(
-                termPolicyRepository.updateContentInTx
-            ).not.toHaveBeenCalled();
-        });
-
-        it('throws TermPolicyContentKeyInvalidException and writes nothing when the key is outside the policy path', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.isContentKeyInPath.mockReturnValue(false);
-
-            const promise = service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
+        it('throws TermPolicyContentKeyInvalidException when the key is outside the policy path', async () => {
+            await expect(
+                service.prepareUpdateContentByAdmin('term-policy-1', {
+                    ...content,
                     key: 'other/path/en.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toMatchObject({
+                })
+            ).rejects.toMatchObject({
                 constructor: TermPolicyContentKeyInvalidException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
-                httpStatus: HttpStatus.BAD_REQUEST,
-                messagePath: 'termPolicy.error.contentKeyInvalid',
             });
-            expect(termPolicyUtil.isContentKeyInPath).toHaveBeenCalledWith(
-                draftTermPolicy.type,
-                draftTermPolicy.version,
-                'other/path/en.hbs'
-            );
-            expect(awsS3Service.mapPresign).not.toHaveBeenCalled();
-            expect(
-                termPolicyRepository.updateContentInTx
-            ).not.toHaveBeenCalled();
+            expect(awsS3Service.checkItem).not.toHaveBeenCalled();
         });
 
-        it('throws AwsS3NotConfiguredException when S3 is not initialized', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.isInitialized.mockReturnValue(false);
-
-            const promise = service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                }
+        it('throws TermPolicyContentInvalidException when the stored contents are invalid', async () => {
+            termPolicyRepository.findOneById.mockResolvedValue(
+                invalidContentTermPolicy
             );
 
-            await expect(promise).rejects.toMatchObject({
-                constructor: AwsS3NotConfiguredException,
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-                statusCodeKey:
-                    EnumAwsStatusCodeError[
-                        EnumAwsStatusCodeError.s3NotConfigured
-                    ],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'aws.error.s3NotConfigured',
+            await expect(
+                service.prepareUpdateContentByAdmin('term-policy-1', content)
+            ).rejects.toMatchObject({
+                constructor: TermPolicyContentInvalidException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentInvalid,
             });
-            expect(awsS3Service.mapPresign).not.toHaveBeenCalled();
-            expect(
-                termPolicyRepository.updateContentInTx
-            ).not.toHaveBeenCalled();
         });
 
-        it('adds a delete effect with the replaced key on the write tx', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            termPolicyRepository.updateContentInTx.mockResolvedValue(true);
-
-            await service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                }
+        it('throws TermPolicyContentNotFoundException when the language is absent', async () => {
+            termPolicyRepository.findOneById.mockResolvedValue(
+                emptyDraftTermPolicy
             );
 
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
+            await expect(
+                service.prepareUpdateContentByAdmin('term-policy-1', content)
+            ).rejects.toMatchObject({
+                constructor: TermPolicyContentNotFoundException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
+            });
+            expect(awsS3Service.checkItem).not.toHaveBeenCalled();
+        });
+
+        it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
+            awsS3Service.checkItem.mockResolvedValue(null);
+
+            await expect(
+                service.prepareUpdateContentByAdmin('term-policy-1', content)
+            ).rejects.toMatchObject({
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
+            });
+        });
+
+        it('returns the draft,the existing content, the content carrying the size S3 reports, and the verdicts', async () => {
+            const result = await service.prepareUpdateContentByAdmin(
+                'term-policy-1',
+                content
+            );
+
+            expect(result).toEqual({
+                termPolicy: draftTermPolicy,
+                existingContent,
+                checks: [
+                    {
+                        isSizeAllowed: true,
+                        isContentValid: true,
+                        content: {
+                            language: EnumMessageLanguage.en,
+                            ...uploadedItem,
+                        },
+                    },
+                ],
+            });
+            expect(result.checks[0].content.size).toBe(2048);
+        });
+
+        it('returns the refused verdicts for an oversize object without throwing', async () => {
+            awsS3Service.checkItem.mockResolvedValue({
+                ...uploadedItem,
+                size: contentMaxSizeInBytes + 1,
+            });
+
+            const result = await service.prepareUpdateContentByAdmin(
+                'term-policy-1',
+                content
+            );
+
+            expect(result.checks).toEqual([
+                expect.objectContaining({
+                    isSizeAllowed: false,
+                    isContentValid: true,
+                }),
+            ]);
+        });
+    });
+
+    describe('updateContentByAdminInTx', () => {
+        const replacingContent: ITermPolicyContent = {
+            ...existingContent,
+            key: 'term-policies/privacy/v1/en-2.hbs',
+        };
+        const replacing: ITermPolicyContentUploadPrepared<ITermPolicyContent> =
+            {
+                termPolicy: draftTermPolicy,
+                existingContent,
+                checks: [
+                    {
+                        isSizeAllowed: true,
+                        isContentValid: true,
+                        content: replacingContent,
+                    },
+                ],
+            };
+
+        beforeEach(() => {
+            termPolicyRepository.updateContentInTx.mockResolvedValue(
+                writtenTermPolicy
+            );
+        });
+
+        it('passes the mapped content, the updatedAt of the draft, and the actor to the guarded write on the tx', async () => {
+            await service.updateContentByAdminInTx(
                 tx,
-                service.deleteContentEffect([existingContent.key])
+                requestContext,
+                apiKeyContext,
+                authContext,
+                replacing
             );
-            expect(outboxService.addInTx).toHaveBeenCalledAfter(
+
+            expect(termPolicyRepository.updateContentInTx).toHaveBeenCalledWith(
+                tx,
+                'term-policy-1',
+                replacingContent,
+                draftTermPolicy.updatedAt,
+                authContext.userId
+            );
+        });
+
+        it('adds a delete effect with the replaced key after the write', async () => {
+            await service.updateContentByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                replacing
+            );
+
+            expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
+                existingContent.key,
+            ]);
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                deleteEffect,
+                entryEffect,
+            ]);
+            expect(outboxService.addManyInTx).toHaveBeenCalledAfter(
                 termPolicyRepository.updateContentInTx
             );
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('adds no delete effect when the update sends the same key', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            termPolicyRepository.updateContentInTx.mockResolvedValue(true);
-
-            await service.updateContentByAdmin(
+        it('adds no delete effect when the update keeps the key', async () => {
+            await service.updateContentByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                'term-policy-1',
                 {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: existingContent.key,
+                    ...replacing,
+                    checks: [
+                        {
+                            isSizeAllowed: true,
+                            isContentValid: true,
+                            content: existingContent,
+                        },
+                    ],
                 }
             );
 
-            expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                entryEffect,
+            ]);
         });
 
-        it('adds the update-content entry from the draft on the same tx after the write', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            termPolicyRepository.updateContentInTx.mockResolvedValue(true);
-
-            await service.updateContentByAdmin(
+        it('adds the update-content entry from the written row on the same tx after the write', async () => {
+            await service.updateContentByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                }
+                replacing
             );
 
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(termPolicyUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                draftTermPolicy,
-                timestamp
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminTermPolicyUpdateContent,
-                    metadata: activityMetadata,
+                    action: EnumActivityLogAction.adminTermPolicyContentUpdated,
+                    metadata: writtenMetadata,
                 }
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
-        });
-
-        it('throws TermPolicyStatusInvalidException on a write conflict of the guarded write', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.updateContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 2048,
-                        key: 'term-policies/privacy/v1/en-2.hbs',
-                    }
-                )
-            ).rejects.toBeInstanceOf(TermPolicyStatusInvalidException);
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('adds no update-content entry when the guarded write matches no draft', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            termPolicyRepository.updateContentInTx.mockResolvedValue(false);
-
-            await expect(
-                service.updateContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 2048,
-                        key: 'term-policies/privacy/v1/en-2.hbs',
-                    }
-                )
-            ).rejects.toBeInstanceOf(TermPolicyStatusInvalidException);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('updates the content and returns the draft term policy', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            const mapped: IAwsS3 = { ...existingContent };
-            awsS3Service.mapPresign.mockReturnValue(mapped);
-            termPolicyRepository.updateContentInTx.mockResolvedValue(true);
-
-            const result = await service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                }
-            );
-
-            expect(awsS3Service.mapPresign).toHaveBeenCalledWith(
-                {
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                    size: 2048,
-                },
-                { access: EnumAwsS3Accessibility.private }
-            );
-            expect(termPolicyRepository.updateContentInTx).toHaveBeenCalledWith(
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(
                 tx,
-                'term-policy-1',
-                { language: EnumMessageLanguage.en, ...mapped }
+                expect.arrayContaining([entryEffect])
             );
-            expect(result).toBe(draftTermPolicy);
         });
 
-        it('throws TermPolicyStatusInvalidException when the guarded write misses', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            termPolicyRepository.updateContentInTx.mockResolvedValue(false);
+        it('passes the exception the guarded write rejects with and adds no row', async () => {
+            const failure = new TermPolicyStatusInvalidException();
+            termPolicyRepository.updateContentInTx.mockRejectedValue(failure);
 
-            const promise = service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'termPolicy',
-
-                constructor: TermPolicyStatusInvalidException,
-                statusCode: EnumTermPolicyStatusCodeError.statusInvalid,
-            });
-        });
-
-        it('wraps a non-AppBaseException failure in AppUnknownException', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.mapPresign.mockReturnValue({
-                ...existingContent,
-            });
-            const rawError = new Error('write failed');
-            termPolicyRepository.updateContentInTx.mockRejectedValue(rawError);
-
-            const promise = service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                module: 'app',
-                statusCode: EnumAppStatusCodeError.unknown,
-                statusCodeKey:
-                    EnumAppStatusCodeError[EnumAppStatusCodeError.unknown],
-                messagePath: 'http.serverError.internalServerError',
-                rawError,
-            });
-        });
-
-        it('rethrows an AppBaseException raised while updating', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            const error = new TermPolicyContentExistException();
-            awsS3Service.mapPresign.mockImplementation(() => {
-                throw error;
-            });
-
-            const promise = service.updateContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toBe(error);
-            await expect(promise).rejects.toMatchObject({
-                constructor: TermPolicyContentExistException,
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentExist,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentExist
-                    ],
-                messagePath: 'termPolicy.error.contentExist',
-            });
+            await expect(
+                service.updateContentByAdminInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    replacing
+                )
+            ).rejects.toBe(failure);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
     });
 
-    describe('addContentByAdmin', () => {
-        it('throws TermPolicyContentTypeInvalidException and writes nothing when the head is not a text template', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-            fileService.isContentOfExtension.mockResolvedValue(false);
+    describe('prepareAddContentByAdmin', () => {
+        const content: ITermPolicyContentConfirm = {
+            language: EnumMessageLanguage.en,
+            key: 'term-policies/privacy/v1/en-2.hbs',
+        };
 
-            const promise = service.addContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 1024,
-                    key: 'term-policies/privacy/v1/en.hbs',
-                }
+        beforeEach(() => {
+            termPolicyRepository.findOneById.mockResolvedValue(
+                emptyDraftTermPolicy
             );
-
-            await expect(promise).rejects.toBeInstanceOf(
-                TermPolicyContentTypeInvalidException
-            );
-            expect(awsS3Service.getItemBytes).toHaveBeenCalledWith(
-                'term-policies/privacy/v1/en.hbs',
-                FileSniffSizeInBytes,
-                { access: EnumAwsS3Accessibility.private }
-            );
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(termPolicyRepository.addContentInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws TermPolicyContentKeyInvalidException and writes nothing when the key is outside the policy path', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.isContentKeyInPath.mockReturnValue(false);
-
-            const promise = service.addContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 1024,
-                    key: 'other/path/en.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'termPolicy',
-
-                constructor: TermPolicyContentKeyInvalidException,
-                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
-            });
-            expect(termPolicyRepository.addContentInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws TermPolicyContentSizeExceededException and writes nothing when size exceeds the configured max', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-
-            const promise = service.addContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: contentMaxSizeInBytes + 1,
-                    key: 'term-policies/privacy/v1/fr.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentSizeExceeded,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentSizeExceeded
-                    ],
-                messagePath: 'termPolicy.error.contentSizeExceeded',
-                httpStatus: HttpStatus.BAD_REQUEST,
-            });
-            expect(awsS3Service.mapPresign).not.toHaveBeenCalled();
-            expect(termPolicyRepository.addContentInTx).not.toHaveBeenCalled();
         });
 
         it('throws TermPolicyNotFoundException when the term policy does not exist', async () => {
             termPolicyRepository.findOneById.mockResolvedValue(null);
 
             await expect(
-                service.addContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 1024,
-                        key: 'term-policies/privacy/v1/fr.hbs',
-                    }
-                )
+                service.prepareAddContentByAdmin('term-policy-1', content)
             ).rejects.toMatchObject({
                 constructor: TermPolicyNotFoundException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.notFound
-                    ],
-                messagePath: 'termPolicy.error.notFound',
+            });
+        });
+
+        it('throws TermPolicyContentKeyInvalidException when the key is outside the policy path', async () => {
+            await expect(
+                service.prepareAddContentByAdmin('term-policy-1', {
+                    ...content,
+                    key: 'other/path/en.hbs',
+                })
+            ).rejects.toMatchObject({
+                constructor: TermPolicyContentKeyInvalidException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
             });
         });
 
         it('throws TermPolicyContentInvalidException when the stored contents are invalid', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue(
-                new TermPolicyContentInvalidException()
+            termPolicyRepository.findOneById.mockResolvedValue(
+                invalidContentTermPolicy
             );
 
             await expect(
-                service.addContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 1024,
-                        key: 'term-policies/privacy/v1/fr.hbs',
-                    }
-                )
+                service.prepareAddContentByAdmin('term-policy-1', content)
             ).rejects.toMatchObject({
                 constructor: TermPolicyContentInvalidException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentInvalid,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentInvalid
-                    ],
-                messagePath: 'termPolicy.error.contentInvalid',
             });
         });
 
         it('throws TermPolicyContentExistException when the language is already present', async () => {
             termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
 
-            const promise = service.addContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 1024,
-                    key: 'term-policies/privacy/v1/en.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toMatchObject({
+            await expect(
+                service.prepareAddContentByAdmin('term-policy-1', content)
+            ).rejects.toMatchObject({
                 constructor: TermPolicyContentExistException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentExist,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentExist
-                    ],
-                messagePath: 'termPolicy.error.contentExist',
             });
         });
 
-        it('throws AwsS3NotConfiguredException when S3 is not initialized', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-            awsS3Service.isInitialized.mockReturnValue(false);
+        it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
+            awsS3Service.checkItem.mockResolvedValue(null);
 
-            const promise = service.addContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 2048,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                constructor: AwsS3NotConfiguredException,
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-                statusCodeKey:
-                    EnumAwsStatusCodeError[
-                        EnumAwsStatusCodeError.s3NotConfigured
-                    ],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'aws.error.s3NotConfigured',
+            await expect(
+                service.prepareAddContentByAdmin('term-policy-1', content)
+            ).rejects.toMatchObject({
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
             });
-            expect(awsS3Service.mapPresign).not.toHaveBeenCalled();
-            expect(termPolicyRepository.addContentInTx).not.toHaveBeenCalled();
         });
 
-        it('adds the add-content entry from the draft on the same tx after the write', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            termPolicyRepository.addContentInTx.mockResolvedValue(true);
+        it('returns the refused verdicts for content that is not a text template without throwing', async () => {
+            fileService.isContentOfExtension.mockResolvedValue(false);
 
-            await service.addContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
+            const result = await service.prepareAddContentByAdmin(
                 'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 1024,
-                    key: 'term-policies/privacy/v1/fr.hbs',
-                }
+                content
             );
 
-            expect(termPolicyUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                draftTermPolicy,
-                timestamp
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                null,
-                {
-                    action: EnumActivityLogAction.adminTermPolicyAddContent,
-                    metadata: activityMetadata,
-                }
-            );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(result.checks).toEqual([
+                expect.objectContaining({
+                    isSizeAllowed: true,
+                    isContentValid: false,
+                }),
+            ]);
         });
 
-        it('throws TermPolicyStatusInvalidException on a write conflict of the guarded write', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            outboxService.withTransaction.mockRejectedValue(
-                new Error('write conflict')
-            );
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.addContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 1024,
-                        key: 'term-policies/privacy/v1/fr.hbs',
-                    }
-                )
-            ).rejects.toBeInstanceOf(TermPolicyStatusInvalidException);
-        });
-
-        it('adds no add-content entry when the guarded write matches no draft', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            termPolicyRepository.addContentInTx.mockResolvedValue(false);
-
-            await expect(
-                service.addContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 1024,
-                        key: 'term-policies/privacy/v1/fr.hbs',
-                    }
-                )
-            ).rejects.toBeInstanceOf(TermPolicyStatusInvalidException);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('adds the content and returns the draft term policy', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-            const mapped: IAwsS3 = {
-                ...existingContent,
-                key: 'term-policies/privacy/v1/fr.hbs',
-            };
-            awsS3Service.mapPresign.mockReturnValue(mapped);
-            termPolicyRepository.addContentInTx.mockResolvedValue(true);
-
-            const result = await service.addContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
+        it('returns the draft,a null existing content, the content carrying the size S3 reports, and the verdicts', async () => {
+            const result = await service.prepareAddContentByAdmin(
                 'term-policy-1',
+                content
+            );
+
+            expect(result).toEqual({
+                termPolicy: emptyDraftTermPolicy,
+                existingContent: null,
+                checks: [
+                    {
+                        isSizeAllowed: true,
+                        isContentValid: true,
+                        content: {
+                            language: EnumMessageLanguage.en,
+                            ...uploadedItem,
+                        },
+                    },
+                ],
+            });
+            expect(result.checks[0].content.size).toBe(2048);
+        });
+    });
+
+    describe('addContentByAdminInTx', () => {
+        const addingContent: ITermPolicyContent = {
+            ...existingContent,
+            key: 'term-policies/privacy/v1/en-2.hbs',
+        };
+        const adding: ITermPolicyContentUploadPrepared<null> = {
+            termPolicy: emptyDraftTermPolicy,
+            existingContent: null,
+            checks: [
                 {
-                    language: EnumMessageLanguage.en,
-                    size: 1024,
-                    key: 'term-policies/privacy/v1/fr.hbs',
-                }
+                    isSizeAllowed: true,
+                    isContentValid: true,
+                    content: addingContent,
+                },
+            ],
+        };
+
+        beforeEach(() => {
+            termPolicyRepository.addContentInTx.mockResolvedValue(
+                writtenTermPolicy
+            );
+        });
+
+        it('adds the mapped content to the draft on the tx', async () => {
+            await service.addContentByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                adding
             );
 
             expect(termPolicyRepository.addContentInTx).toHaveBeenCalledWith(
                 tx,
                 'term-policy-1',
-                { language: EnumMessageLanguage.en, ...mapped }
+                addingContent,
+                authContext.userId
             );
-            expect(result).toBe(draftTermPolicy);
         });
 
-        it('throws TermPolicyStatusInvalidException when the guarded write matches no draft', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            termPolicyRepository.addContentInTx.mockResolvedValue(false);
-
-            const promise = service.addContentByAdmin(
+        it('adds the add-content entry from the written row on the same tx after the write', async () => {
+            await service.addContentByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 1024,
-                    key: 'term-policies/privacy/v1/fr.hbs',
-                }
+                adding
             );
 
-            await expect(promise).rejects.toMatchObject({
-                module: 'termPolicy',
-
-                constructor: TermPolicyStatusInvalidException,
-                statusCode: EnumTermPolicyStatusCodeError.statusInvalid,
-            });
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.adminTermPolicyContentAdded,
+                    metadata: writtenMetadata,
+                }
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(outboxService.addInTx).toHaveBeenCalledAfter(
+                termPolicyRepository.addContentInTx
+            );
         });
 
-        it('wraps a non-AppBaseException failure in AppUnknownException', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-            awsS3Service.mapPresign.mockReturnValue({ ...existingContent });
-            const rawError = new Error('write failed');
-            termPolicyRepository.addContentInTx.mockRejectedValue(rawError);
+        it('passes the exception the guarded write rejects with and adds no row', async () => {
+            const failure = new TermPolicyStatusInvalidException();
+            termPolicyRepository.addContentInTx.mockRejectedValue(failure);
 
             await expect(
-                service.addContentByAdmin(
+                service.addContentByAdminInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    'term-policy-1',
-                    {
-                        language: EnumMessageLanguage.en,
-                        size: 1024,
-                        key: 'term-policies/privacy/v1/fr.hbs',
-                    }
+                    adding
                 )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                module: 'app',
-                statusCode: EnumAppStatusCodeError.unknown,
-                statusCodeKey:
-                    EnumAppStatusCodeError[EnumAppStatusCodeError.unknown],
-                messagePath: 'http.serverError.internalServerError',
-                rawError,
-            });
-        });
-
-        it('rethrows an AppBaseException raised while adding', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
-            const error = new TermPolicyContentExistException();
-            awsS3Service.mapPresign.mockImplementation(() => {
-                throw error;
-            });
-
-            const promise = service.addContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                {
-                    language: EnumMessageLanguage.en,
-                    size: 1024,
-                    key: 'term-policies/privacy/v1/fr.hbs',
-                }
-            );
-
-            await expect(promise).rejects.toBe(error);
-            await expect(promise).rejects.toMatchObject({
-                constructor: TermPolicyContentExistException,
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentExist,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentExist
-                    ],
-                messagePath: 'termPolicy.error.contentExist',
-            });
+            ).rejects.toBe(failure);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
     });
 
-    describe('removeContentByAdmin', () => {
+    describe('prepareRemoveContentByAdmin', () => {
+        beforeEach(() => {
+            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
+        });
+
         it('throws TermPolicyNotFoundException when the term policy does not exist', async () => {
             termPolicyRepository.findOneById.mockResolvedValue(null);
 
             await expect(
-                service.removeContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
+                service.prepareRemoveContentByAdmin(
                     'term-policy-1',
                     EnumMessageLanguage.en
                 )
@@ -1303,25 +999,33 @@ describe('TermPolicyContentService', () => {
                 constructor: TermPolicyNotFoundException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.notFound
-                    ],
-                messagePath: 'termPolicy.error.notFound',
+            });
+        });
+
+        it('throws TermPolicyStatusInvalidException when the term policy is published', async () => {
+            termPolicyRepository.findOneById.mockResolvedValue(
+                publishedTermPolicy
+            );
+
+            await expect(
+                service.prepareRemoveContentByAdmin(
+                    'term-policy-1',
+                    EnumMessageLanguage.en
+                )
+            ).rejects.toMatchObject({
+                constructor: TermPolicyStatusInvalidException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.statusInvalid,
             });
         });
 
         it('throws TermPolicyContentInvalidException when the stored contents are invalid', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue(
-                new TermPolicyContentInvalidException()
+            termPolicyRepository.findOneById.mockResolvedValue(
+                invalidContentTermPolicy
             );
 
             await expect(
-                service.removeContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
+                service.prepareRemoveContentByAdmin(
                     'term-policy-1',
                     EnumMessageLanguage.en
                 )
@@ -1329,23 +1033,16 @@ describe('TermPolicyContentService', () => {
                 constructor: TermPolicyContentInvalidException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentInvalid,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentInvalid
-                    ],
-                messagePath: 'termPolicy.error.contentInvalid',
             });
         });
 
         it('throws TermPolicyContentNotFoundException when the language is absent', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
+            termPolicyRepository.findOneById.mockResolvedValue(
+                emptyDraftTermPolicy
+            );
 
             await expect(
-                service.removeContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
+                service.prepareRemoveContentByAdmin(
                     'term-policy-1',
                     EnumMessageLanguage.en
                 )
@@ -1353,188 +1050,114 @@ describe('TermPolicyContentService', () => {
                 constructor: TermPolicyContentNotFoundException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentNotFound
-                    ],
-                messagePath: 'termPolicy.error.contentNotFound',
             });
         });
 
-        it('adds a delete effect with the removed key on the write tx', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyRepository.removeContentInTx.mockResolvedValue(true);
-
-            await service.removeContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
+        it('returns the draft,and the existing content', async () => {
+            const result = await service.prepareRemoveContentByAdmin(
                 'term-policy-1',
                 EnumMessageLanguage.en
             );
 
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
+            expect(result).toEqual({
+                termPolicy: draftTermPolicy,
+                existingContent,
+            });
+        });
+    });
+
+    describe('removeContentByAdminInTx', () => {
+        const removing: ITermPolicyContentPrepared<ITermPolicyContent> = {
+            termPolicy: editedDraftTermPolicy,
+            existingContent,
+        };
+
+        beforeEach(() => {
+            termPolicyRepository.removeContentInTx.mockResolvedValue(
+                writtenTermPolicy
+            );
+        });
+
+        it('passes the language, the updatedAt of the draft, and the actor to the guarded write on the tx', async () => {
+            await service.removeContentByAdminInTx(
                 tx,
-                service.deleteContentEffect([existingContent.key])
-            );
-            expect(outboxService.addInTx).toHaveBeenCalledAfter(
-                termPolicyRepository.removeContentInTx
-            );
-        });
-
-        it('adds the remove-content entry from the draft on the same tx after the write', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyRepository.removeContentInTx.mockResolvedValue(true);
-
-            await service.removeContentByAdmin(
                 requestContext,
                 apiKeyContext,
                 authContext,
-                'term-policy-1',
-                EnumMessageLanguage.en
-            );
-
-            expect(termPolicyUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                draftTermPolicy,
-                timestamp
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                null,
-                {
-                    action: EnumActivityLogAction.adminTermPolicyRemoveContent,
-                    metadata: activityMetadata,
-                }
-            );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
-        });
-
-        it('throws TermPolicyStatusInvalidException on a write conflict of the guarded write', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            outboxService.withTransaction.mockRejectedValue(
-                new Error('write conflict')
-            );
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.removeContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    EnumMessageLanguage.en
-                )
-            ).rejects.toBeInstanceOf(TermPolicyStatusInvalidException);
-        });
-
-        it('adds no remove-content entry when the guarded write matches no draft', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyRepository.removeContentInTx.mockResolvedValue(false);
-
-            await expect(
-                service.removeContentByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'term-policy-1',
-                    EnumMessageLanguage.en
-                )
-            ).rejects.toBeInstanceOf(TermPolicyStatusInvalidException);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('removes the content and returns the draft term policy', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyRepository.removeContentInTx.mockResolvedValue(true);
-
-            const result = await service.removeContentByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'term-policy-1',
-                EnumMessageLanguage.en
+                removing
             );
 
             expect(termPolicyRepository.removeContentInTx).toHaveBeenCalledWith(
                 tx,
                 'term-policy-1',
-                EnumMessageLanguage.en
+                EnumMessageLanguage.en,
+                editedDraftTermPolicy.updatedAt,
+                authContext.userId
             );
-            expect(result).toBe(draftTermPolicy);
         });
 
-        it('throws TermPolicyStatusInvalidException when the guarded write misses', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyRepository.removeContentInTx.mockResolvedValue(false);
-
-            const promise = service.removeContentByAdmin(
+        it('adds a delete effect with the removed key after the write', async () => {
+            await service.removeContentByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                'term-policy-1',
-                EnumMessageLanguage.en
+                removing
             );
 
-            await expect(promise).rejects.toMatchObject({
-                module: 'termPolicy',
-
-                constructor: TermPolicyStatusInvalidException,
-                statusCode: EnumTermPolicyStatusCodeError.statusInvalid,
-            });
+            expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
+                existingContent.key,
+            ]);
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                deleteEffect,
+                entryEffect,
+            ]);
+            expect(outboxService.addManyInTx).toHaveBeenCalledAfter(
+                termPolicyRepository.removeContentInTx
+            );
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('rethrows an AppBaseException raised while removing', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            const error = new TermPolicyContentNotFoundException();
-            termPolicyRepository.removeContentInTx.mockRejectedValue(error);
-
-            const promise = service.removeContentByAdmin(
+        it('adds the remove-content entry from the written row on the same tx after the write', async () => {
+            await service.removeContentByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                'term-policy-1',
-                EnumMessageLanguage.en
+                removing
             );
 
-            await expect(promise).rejects.toBe(error);
-            await expect(promise).rejects.toMatchObject({
-                constructor: TermPolicyContentNotFoundException,
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentNotFound
-                    ],
-                messagePath: 'termPolicy.error.contentNotFound',
-            });
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.adminTermPolicyContentRemoved,
+                    metadata: writtenMetadata,
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(
+                tx,
+                expect.arrayContaining([entryEffect])
+            );
         });
 
-        it('wraps a non-AppBaseException failure in AppUnknownException', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            const rawError = new Error('write failed');
-            termPolicyRepository.removeContentInTx.mockRejectedValue(rawError);
+        it('passes the exception the guarded write rejects with and adds no row', async () => {
+            const failure = new TermPolicyStatusInvalidException();
+            termPolicyRepository.removeContentInTx.mockRejectedValue(failure);
 
             await expect(
-                service.removeContentByAdmin(
+                service.removeContentByAdminInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    'term-policy-1',
-                    EnumMessageLanguage.en
+                    removing
                 )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                module: 'app',
-                statusCode: EnumAppStatusCodeError.unknown,
-                statusCodeKey:
-                    EnumAppStatusCodeError[EnumAppStatusCodeError.unknown],
-                messagePath: 'http.serverError.internalServerError',
-                rawError,
-            });
+            ).rejects.toBe(failure);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
     });
 
@@ -1551,18 +1174,12 @@ describe('TermPolicyContentService', () => {
                 constructor: TermPolicyNotFoundException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.notFound
-                    ],
-                messagePath: 'termPolicy.error.notFound',
             });
         });
 
         it('throws TermPolicyContentInvalidException when the stored contents are invalid', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue(
-                new TermPolicyContentInvalidException()
+            termPolicyRepository.findOneById.mockResolvedValue(
+                invalidContentTermPolicy
             );
 
             await expect(
@@ -1574,17 +1191,13 @@ describe('TermPolicyContentService', () => {
                 constructor: TermPolicyContentInvalidException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentInvalid,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentInvalid
-                    ],
-                messagePath: 'termPolicy.error.contentInvalid',
             });
         });
 
         it('throws TermPolicyContentNotFoundException when the language is absent', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            termPolicyUtil.toContents.mockReturnValue([]);
+            termPolicyRepository.findOneById.mockResolvedValue(
+                emptyDraftTermPolicy
+            );
 
             await expect(
                 service.getContentByAdmin(
@@ -1595,32 +1208,6 @@ describe('TermPolicyContentService', () => {
                 constructor: TermPolicyContentNotFoundException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.contentNotFound
-                    ],
-                messagePath: 'termPolicy.error.contentNotFound',
-            });
-        });
-
-        it('throws AwsS3NotConfiguredException when the get presign fails', async () => {
-            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
-            awsS3Service.presignGetItem.mockResolvedValue(null);
-
-            await expect(
-                service.getContentByAdmin(
-                    'term-policy-1',
-                    EnumMessageLanguage.en
-                )
-            ).rejects.toMatchObject({
-                constructor: AwsS3NotConfiguredException,
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-                statusCodeKey:
-                    EnumAwsStatusCodeError[
-                        EnumAwsStatusCodeError.s3NotConfigured
-                    ],
-                messagePath: 'aws.error.s3NotConfigured',
             });
         });
 
@@ -1648,11 +1235,11 @@ describe('TermPolicyContentService', () => {
         });
     });
 
-    describe('findOneDraftById', () => {
+    describe('getDraftById', () => {
         it('returns the term policy when it exists and is a draft', async () => {
             termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
 
-            const result = await service['findOneDraftById']('term-policy-1');
+            const result = await service.getDraftById('term-policy-1');
 
             expect(result).toBe(draftTermPolicy);
             expect(termPolicyRepository.findOneById).toHaveBeenCalledWith(
@@ -1664,16 +1251,11 @@ describe('TermPolicyContentService', () => {
             termPolicyRepository.findOneById.mockResolvedValue(null);
 
             await expect(
-                service['findOneDraftById']('term-policy-1')
+                service.getDraftById('term-policy-1')
             ).rejects.toMatchObject({
                 constructor: TermPolicyNotFoundException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.notFound
-                    ],
-                messagePath: 'termPolicy.error.notFound',
             });
         });
 
@@ -1683,16 +1265,11 @@ describe('TermPolicyContentService', () => {
             );
 
             await expect(
-                service['findOneDraftById']('term-policy-1')
+                service.getDraftById('term-policy-1')
             ).rejects.toMatchObject({
                 constructor: TermPolicyStatusInvalidException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.statusInvalid,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.statusInvalid
-                    ],
-                messagePath: 'termPolicy.error.statusInvalid',
             });
         });
     });

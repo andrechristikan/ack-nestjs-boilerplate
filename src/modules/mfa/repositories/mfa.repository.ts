@@ -1,19 +1,34 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
-import { MfaInclude } from '@modules/mfa/constants/mfa.constant';
-import type { IMfa } from '@modules/mfa/interfaces/mfa.interface';
-import type { Mfa } from '@generated/prisma-client/client';
+import { DatabaseUtil } from '@common/database/utils/database.util';
+import {
+    MfaRefSelect,
+    MfaWithBackupCodesInclude,
+} from '@modules/mfa/constants/mfa.constant';
+import type { IMfa, IMfaCreate } from '@modules/mfa/interfaces/mfa.interface';
 import type { IMfaRepository } from '@modules/mfa/interfaces/mfa.repository.interface';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
-export class MfaRepository implements IMfaRepository {
-    constructor(private readonly databaseService: DatabaseService) {}
+export class MfaRepository
+    extends DatabaseRepositoryBase
+    implements IMfaRepository
+{
+    protected override readonly errorContract = DatabaseEmptyErrorContract;
+
+    constructor(
+        private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
 
     async findOneByUserId(userId: string): Promise<IMfa | null> {
         return this.databaseService.client.mfa.findUnique({
             where: { userId },
-            include: MfaInclude,
+            include: MfaWithBackupCodesInclude,
         });
     }
 
@@ -21,16 +36,22 @@ export class MfaRepository implements IMfaRepository {
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<IMfa | null> {
-        return tx.mfa.findUnique({ where: { userId }, include: MfaInclude });
+        return tx.mfa.findUnique({
+            where: { userId },
+            include: MfaWithBackupCodesInclude,
+        });
     }
 
-    async createInTx(
+    async createManyInTx(
         tx: IDatabaseTransactionClient,
-        userId: string,
-        createdBy: string
-    ): Promise<Mfa> {
-        return tx.mfa.create({
-            data: { userId, lockedUntil: null, createdBy },
+        entries: IMfaCreate[]
+    ): Promise<void> {
+        await tx.mfa.createMany({
+            data: entries.map(({ userId, createdBy }) => ({
+                userId,
+                lockedUntil: null,
+                createdBy,
+            })),
         });
     }
 
@@ -51,7 +72,7 @@ export class MfaRepository implements IMfaRepository {
         const { attempt } = await tx.mfa.update({
             where: { userId },
             data: { attempt: { increment: 1 }, updatedBy },
-            select: { attempt: true },
+            select: MfaRefSelect,
         });
         if (attempt < maxAttempt) {
             return false;
@@ -82,8 +103,8 @@ export class MfaRepository implements IMfaRepository {
         backupCodesHashed: string[]
     ): Promise<boolean> {
         const mfa = await tx.mfa.findUnique({
-            where: { userId },
-            select: { id: true },
+            where: { userId, backupCodes: { none: { usedAt: null } } },
+            select: MfaRefSelect,
         });
         if (mfa === null) {
             return false;
@@ -106,21 +127,21 @@ export class MfaRepository implements IMfaRepository {
     ): Promise<boolean> {
         const mfa = await tx.mfa.findUnique({
             where: { userId },
-            select: { id: true },
+            select: MfaRefSelect,
         });
         if (mfa === null) {
             return false;
         }
 
         await tx.mfaBackupCode.deleteMany({ where: { mfaId: mfa.id } });
-        await tx.mfaBackupCode.createMany({
+        const { count } = await tx.mfaBackupCode.createMany({
             data: backupCodesHashed.map(codeHash => ({
                 mfaId: mfa.id,
                 codeHash,
             })),
         });
 
-        return true;
+        return count > 0;
     }
 
     async clearBackupCodesInTx(
@@ -134,24 +155,35 @@ export class MfaRepository implements IMfaRepository {
         tx: IDatabaseTransactionClient,
         userId: string,
         backupCodeHash: string,
-        usedAt: Date
+        usedAt: Date,
+        updatedBy: string
     ): Promise<boolean> {
-        const { count } = await tx.mfaBackupCode.updateMany({
-            where: { codeHash: backupCodeHash, usedAt: null, mfa: { userId } },
-            data: { usedAt },
-        });
+        try {
+            const { count } = await tx.mfaBackupCode.updateMany({
+                where: {
+                    codeHash: backupCodeHash,
+                    usedAt: null,
+                    mfa: { userId },
+                },
+                data: { usedAt, updatedBy },
+            });
 
-        return count > 0;
+            return count > 0;
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async resetByAdminInTx(
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        await tx.mfaBackupCode.deleteMany({ where: { mfa: { userId } } });
-        await tx.mfa.updateMany({
-            where: { userId },
-            data: { attempt: 0, lockedUntil: null },
-        });
+        await Promise.all([
+            tx.mfaBackupCode.deleteMany({ where: { mfa: { userId } } }),
+            tx.mfa.updateMany({
+                where: { userId },
+                data: { attempt: 0, lockedUntil: null },
+            }),
+        ]);
     }
 }

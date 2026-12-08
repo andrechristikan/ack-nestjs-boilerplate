@@ -5,7 +5,7 @@ import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { EnumMfaChallengePurpose } from '@generated/prisma-client/client';
 import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
-import { MfaChallengeEncryptionPurpose } from '@modules/mfa/constants/mfa.constant';
+import { EnumMfaEncryptionPurpose } from '@modules/mfa/enums/mfa.enum';
 import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
 import type {
     IMfaChallenge,
@@ -22,7 +22,7 @@ import { Duration } from 'luxon';
 
 @Injectable()
 export class MfaChallengeService {
-    private readonly challengeTtlInMs: number;
+    private readonly challengeExpiresInMs: number;
     private readonly retentionInMs: number;
     private readonly encryptionSecret: string;
 
@@ -34,8 +34,8 @@ export class MfaChallengeService {
         private readonly helperDateService: HelperDateService,
         private readonly configService: ConfigService
     ) {
-        this.challengeTtlInMs = this.configService.get<number>(
-            'mfa.challengeTtlInMs'
+        this.challengeExpiresInMs = this.configService.get<number>(
+            'mfa.challengeExpiresInMs'
         )!;
         this.retentionInMs = this.configService.get<number>(
             'mfa.challengeRetentionInMs'
@@ -67,7 +67,7 @@ export class MfaChallengeService {
             this.helperEncryptionService.aes256Encrypt(
                 notificationToken,
                 this.encryptionSecret,
-                MfaChallengeEncryptionPurpose,
+                EnumMfaEncryptionPurpose.challengeNotificationToken,
                 userId
             );
 
@@ -91,7 +91,7 @@ export class MfaChallengeService {
         const notificationToken = this.helperEncryptionService.aes256Decrypt(
             encryptedNotificationToken,
             this.encryptionSecret,
-            MfaChallengeEncryptionPurpose,
+            EnumMfaEncryptionPurpose.challengeNotificationToken,
             userId
         );
 
@@ -108,10 +108,10 @@ export class MfaChallengeService {
     }: IMfaChallengeCreate): IMfaChallengePrepared {
         const challengeToken = this.helperStringService.random(48);
         const tokenHash = this.helperHashService.sha256Hash(challengeToken);
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const expiredAt = this.helperDateService.forward(
             now,
-            Duration.fromObject({ milliseconds: this.challengeTtlInMs })
+            Duration.fromObject({ milliseconds: this.challengeExpiresInMs })
         );
 
         const sealedDevice = this.sealDevice(device, userId);
@@ -131,15 +131,15 @@ export class MfaChallengeService {
         };
     }
 
-    /** Stores the challenge row under the SHA-256 hash of a new token and answers the raw token; the push token is stored encrypted. */
+    /** Stores the challenge row under the SHA-256 hash of a freshly drawn token and answers the raw token; the push token is stored encrypted. */
     async create(input: IMfaChallengeCreate): Promise<IMfaChallengeToken> {
         const { challengeToken, data } = this.prepareCreate(input);
         await this.mfaChallengeRepository.create(data);
 
-        return { challengeToken, expiresInMs: this.challengeTtlInMs };
+        return { challengeToken, expiresInMs: this.challengeExpiresInMs };
     }
 
-    /** Stores the challenge row on the given tx under the SHA-256 hash of a new token and answers the raw token; the push token is stored encrypted. */
+    /** Stores the challenge row on the given tx under the SHA-256 hash of a freshly drawn token and answers the raw token; the push token is stored encrypted. */
     async createInTx(
         tx: IDatabaseTransactionClient,
         input: IMfaChallengeCreate
@@ -147,7 +147,7 @@ export class MfaChallengeService {
         const { challengeToken, data } = this.prepareCreate(input);
         await this.mfaChallengeRepository.createInTx(tx, data);
 
-        return { challengeToken, expiresInMs: this.challengeTtlInMs };
+        return { challengeToken, expiresInMs: this.challengeExpiresInMs };
     }
 
     /** Reads the live challenge of a token and purpose without claiming it; no live row throws MfaChallengeInvalidException. */
@@ -156,7 +156,7 @@ export class MfaChallengeService {
         purpose: EnumMfaChallengePurpose
     ): Promise<IMfaChallenge> {
         const tokenHash = this.helperHashService.sha256Hash(challengeToken);
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const row = await this.mfaChallengeRepository.findActiveByTokenHash(
             tokenHash,
             purpose,
@@ -222,7 +222,7 @@ export class MfaChallengeService {
         updatedBy: string
     ): Promise<void> {
         const tokenHash = this.helperHashService.sha256Hash(challengeToken);
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const isClaimed = await this.mfaChallengeRepository.consumeInTx(
             tx,
             tokenHash,
@@ -237,7 +237,7 @@ export class MfaChallengeService {
 
     /** Deletes the challenges that expired longer ago than mfa.challengeRetentionInMs; returns the count. */
     async purgeExpired(): Promise<number> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const retention = this.helperDateService.createDuration({
             milliseconds: this.retentionInMs,
         });

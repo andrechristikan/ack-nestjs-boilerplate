@@ -1,41 +1,38 @@
-import { Test } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
+import { TestUnitKitEncryptionSecret } from '@test/unit/helpers/test.unit.kit.helper';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperEncryptionSecretInvalidException } from '@common/helper/exceptions/helper.encryption-secret-invalid.exception';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
-import { HelperDecryptFailedException } from '@common/helper/exceptions/helper.decrypt-failed.exception';
+import { EnumHelperStatusCodeError } from '@common/helper/enums/helper.status-code.enum';
 import { SentryService } from '@common/sentry/services/sentry.service';
 import type { MfaTotp } from '@generated/prisma-client/client';
+import { EnumMfaEncryptionPurpose } from '@modules/mfa/enums/mfa.enum';
 import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
-import { MfaTotpSecretEncryptionPurpose } from '@modules/mfa/constants/mfa.constant';
 import { MfaTotpRepository } from '@modules/mfa/repositories/mfa.totp.repository';
-import { createTotpCode } from '@test/unit/helpers/test.unit.mfa.helper';
+import {
+    createMfaTotpService,
+    createTotpCode,
+    buildSealedMfaTotpSecret,
+} from '@test/unit/helpers/test.unit.mfa.helper';
 import { MfaTotpService } from '@modules/mfa/services/mfa.totp.service';
 
 describe('MfaTotpService', () => {
     const mfaTotpRepository: MockProxy<MfaTotpRepository> =
         mock<MfaTotpRepository>();
-    const helperEncryptionService: MockProxy<HelperEncryptionService> =
-        mock<HelperEncryptionService>();
-    const configGet = vi.fn<(key: string) => string | number | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    const helperEncryptionService = new HelperEncryptionService();
     const sentryService: MockProxy<SentryService> = mock<SentryService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
 
     let service: MfaTotpService;
 
     const tx = {} as IDatabaseTransactionClient;
+    const base32Secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    const stepInSeconds = 30;
     const now = new Date('2026-03-01T00:00:00.000Z');
     const confirmedTotp: MfaTotp = {
         id: 'totp-quartz',
         userId: 'user-quartz',
-        secret: 'encrypted-secret',
+        secret: buildSealedMfaTotpSecret(base32Secret, 'user-quartz'),
         pendingSecret: null,
         confirmedAt: new Date('2026-01-05T00:00:00.000Z'),
         lastUsedAt: new Date('2026-02-01T00:00:00.000Z'),
@@ -48,15 +45,12 @@ describe('MfaTotpService', () => {
     const pendingTotp: MfaTotp = {
         ...confirmedTotp,
         secret: null,
-        pendingSecret: 'encrypted-pending',
+        pendingSecret: buildSealedMfaTotpSecret(base32Secret, 'user-quartz'),
         confirmedAt: null,
         lastUsedAt: null,
         lastUsedStep: null,
     };
 
-    // cspell:disable-next-line
-    const base32Secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
-    const stepInSeconds = 30;
     const nowInSeconds = now.getTime() / 1000;
     const nowStep = nowInSeconds / stepInSeconds;
 
@@ -70,37 +64,11 @@ describe('MfaTotpService', () => {
     });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        helperDateService.create.mockReturnValue(now);
-        configGet.mockImplementation((key: string) => {
-            const values: Record<string, string | number> = {
-                'mfa.totp.strategy': 'totp',
-                'mfa.totp.algorithm': 'sha1',
-                'mfa.totp.issuer': 'AckBoilerplate',
-                'mfa.totp.digits': 6,
-                'mfa.totp.periodInSeconds': stepInSeconds,
-                'mfa.totp.window': 1,
-                'mfa.totp.secretLength': 20,
-                'mfa.totp.encryptionSecret': 'encryption-key',
-            };
-
-            return values[key];
-        });
-
-        const module = await Test.createTestingModule({
-            providers: [
-                MfaTotpService,
-                { provide: MfaTotpRepository, useValue: mfaTotpRepository },
-                {
-                    provide: HelperEncryptionService,
-                    useValue: helperEncryptionService,
-                },
-                { provide: ConfigService, useValue: configService },
-                { provide: SentryService, useValue: sentryService },
-                { provide: HelperDateService, useValue: helperDateService },
-            ],
-        }).compile();
-        service = module.get(MfaTotpService);
+        service = await createMfaTotpService(
+            mfaTotpRepository,
+            sentryService,
+            TestUnitKitEncryptionSecret
+        );
     });
 
     describe('getStatus', () => {
@@ -151,30 +119,54 @@ describe('MfaTotpService', () => {
         });
     });
 
-    describe('assertConfirmed', () => {
-        it('resolves when the user has a confirmed TOTP', async () => {
-            mfaTotpRepository.existsConfirmed.mockResolvedValue(true);
+    describe('getOneByUser', () => {
+        it('answers the row the repository finds for the user', async () => {
+            mfaTotpRepository.findOneByUserId.mockResolvedValue(confirmedTotp);
 
-            await expect(
-                service.assertConfirmed('user-quartz')
-            ).resolves.toBeUndefined();
-            expect(mfaTotpRepository.existsConfirmed).toHaveBeenCalledWith(
+            await expect(service.getOneByUser('user-quartz')).resolves.toBe(
+                confirmedTotp
+            );
+            expect(mfaTotpRepository.findOneByUserId).toHaveBeenCalledWith(
                 'user-quartz'
             );
         });
 
-        it('throws MfaTotpNotEnabledException when the user has none', async () => {
-            mfaTotpRepository.existsConfirmed.mockResolvedValue(false);
+        it('answers null for a user without a row', async () => {
+            mfaTotpRepository.findOneByUserId.mockResolvedValue(null);
 
             await expect(
-                service.assertConfirmed('user-quartz')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-                statusCode: EnumMfaStatusCodeError.totpNotEnabled,
-                statusCodeKey: 'totpNotEnabled',
-                messagePath: 'mfa.error.totpNotEnabled',
-            });
+                service.getOneByUser('user-quartz')
+            ).resolves.toBeNull();
         });
+    });
+
+    describe('assertConfirmed', () => {
+        it('returns for a row with a confirmed secret, reading nothing', () => {
+            expect(() => service.assertConfirmed(confirmedTotp)).not.toThrow();
+            expect(mfaTotpRepository.findOneByUserId).not.toHaveBeenCalled();
+            expect(mfaTotpRepository.existsConfirmed).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['no row', null],
+            ['a pending row', pendingTotp],
+        ])(
+            'throws MfaTotpNotEnabledException for %s, reading nothing',
+            (_label, totp) => {
+                expect(() => service.assertConfirmed(totp)).toThrowError(
+                    expect.objectContaining({
+                        module: 'mfa',
+                        statusCode: EnumMfaStatusCodeError.totpNotEnabled,
+                    })
+                );
+                expect(
+                    mfaTotpRepository.findOneByUserId
+                ).not.toHaveBeenCalled();
+                expect(
+                    mfaTotpRepository.existsConfirmed
+                ).not.toHaveBeenCalled();
+            }
+        );
     });
 
     describe('existsConfirmedInTx', () => {
@@ -204,9 +196,11 @@ describe('MfaTotpService', () => {
 
     describe('setupInTx', () => {
         it('stores the encrypted pending secret under the configured key and the user id, and answers the secret and the URL', async () => {
-            mfaTotpRepository.findOneByUserIdInTx.mockResolvedValue(null);
-            helperEncryptionService.aes256Encrypt.mockReturnValue(
-                'encrypted-secret'
+            let stored = '';
+            mfaTotpRepository.setupInTx.mockImplementation(
+                async (_tx, _userId, encryptedSecret) => {
+                    stored = encryptedSecret;
+                }
             );
 
             const result = await service.setupInTx(
@@ -216,25 +210,22 @@ describe('MfaTotpService', () => {
             );
 
             expect(result.secret).toMatch(/^[A-Z2-7]{32}$/);
-            expect(helperEncryptionService.aes256Encrypt).toHaveBeenCalledWith(
-                result.secret,
-                'encryption-key',
-                MfaTotpSecretEncryptionPurpose,
-                'user-quartz'
-            );
             expect(mfaTotpRepository.setupInTx).toHaveBeenCalledWith(
                 tx,
                 'user-quartz',
-                'encrypted-secret'
+                stored
             );
+            expect(
+                helperEncryptionService.aes256Decrypt(
+                    stored,
+                    TestUnitKitEncryptionSecret,
+                    EnumMfaEncryptionPurpose.totpSecret,
+                    'user-quartz'
+                )
+            ).toBe(result.secret);
         });
 
         it('carries the issuer once, the email, and the secret in the otpauth URL', async () => {
-            mfaTotpRepository.findOneByUserIdInTx.mockResolvedValue(null);
-            helperEncryptionService.aes256Encrypt.mockReturnValue(
-                'encrypted-secret'
-            );
-
             const { secret, otpauthUrl } = await service.setupInTx(
                 tx,
                 'user-quartz',
@@ -248,41 +239,38 @@ describe('MfaTotpService', () => {
             expect(url.searchParams.get('issuer')).toBe('AckBoilerplate');
         });
 
-        it('replaces an unconfirmed pending secret', async () => {
-            mfaTotpRepository.findOneByUserIdInTx.mockResolvedValue(
-                pendingTotp
-            );
-            helperEncryptionService.aes256Encrypt.mockReturnValue(
-                'encrypted-secret'
-            );
-
+        it('reads no row', async () => {
             await service.setupInTx(tx, 'user-quartz', 'quartz@example.com');
 
             expect(mfaTotpRepository.setupInTx).toHaveBeenCalledTimes(1);
+            expect(mfaTotpRepository.findOneByUserId).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('assertSetupAllowed', () => {
+        it('takes the row from the state, reads nothing, and returns for none', () => {
+            expect(() => service.assertSetupAllowed(null)).not.toThrow();
+
+            expect(mfaTotpRepository.findOneByUserId).not.toHaveBeenCalled();
         });
 
-        it('throws MfaTotpAlreadyEnabledException with a confirmed TOTP and writes nothing', async () => {
-            mfaTotpRepository.findOneByUserIdInTx.mockResolvedValue(
-                confirmedTotp
+        it('returns for an unconfirmed pending secret', () => {
+            expect(() => service.assertSetupAllowed(pendingTotp)).not.toThrow();
+        });
+
+        it('throws MfaTotpAlreadyEnabledException with a confirmed TOTP', () => {
+            expect(() => service.assertSetupAllowed(confirmedTotp)).toThrow(
+                expect.objectContaining({
+                    module: 'mfa',
+                    statusCode: EnumMfaStatusCodeError.totpAlreadyEnabled,
+                })
             );
 
-            await expect(
-                service.setupInTx(tx, 'user-quartz', 'quartz@example.com')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.totpAlreadyEnabled,
-            });
-            expect(mfaTotpRepository.setupInTx).not.toHaveBeenCalled();
+            expect(mfaTotpRepository.findOneByUserId).not.toHaveBeenCalled();
         });
     });
 
     describe('checkCode', () => {
-        beforeEach(() => {
-            mfaTotpRepository.findOneByUserId.mockResolvedValue(confirmedTotp);
-            helperEncryptionService.aes256Decrypt.mockReturnValue(base32Secret);
-        });
-
         it('answers the step of a code generated for the current step, decrypting the stored secret for the user', async () => {
             const code = createTotpCode(
                 base32Secret,
@@ -290,15 +278,10 @@ describe('MfaTotpService', () => {
                 stepInSeconds
             );
 
-            await expect(
-                service.checkCode('user-quartz', ` ${code} `)
-            ).resolves.toBe(nowStep);
-            expect(helperEncryptionService.aes256Decrypt).toHaveBeenCalledWith(
-                'encrypted-secret',
-                'encryption-key',
-                MfaTotpSecretEncryptionPurpose,
-                'user-quartz'
-            );
+            expect(
+                service.checkCode(confirmedTotp, 'user-quartz', ` ${code} `)
+            ).toBe(nowStep);
+            expect(mfaTotpRepository.findOneByUserId).not.toHaveBeenCalled();
         });
 
         it('answers the previous step for a code inside the configured window', async () => {
@@ -308,7 +291,7 @@ describe('MfaTotpService', () => {
                 stepInSeconds
             );
 
-            await expect(service.checkCode('user-quartz', code)).resolves.toBe(
+            expect(service.checkCode(confirmedTotp, 'user-quartz', code)).toBe(
                 nowStep - 1
             );
         });
@@ -320,87 +303,96 @@ describe('MfaTotpService', () => {
                 stepInSeconds
             );
 
-            await expect(
-                service.checkCode('user-quartz', code)
-            ).resolves.toBeNull();
+            expect(
+                service.checkCode(confirmedTotp, 'user-quartz', code)
+            ).toBeNull();
         });
 
         it('answers null for a wrong code', async () => {
-            await expect(
-                service.checkCode('user-quartz', '000000')
-            ).resolves.toBeNull();
+            expect(
+                service.checkCode(confirmedTotp, 'user-quartz', '000000')
+            ).toBeNull();
         });
 
         it('answers null for a blank code without decrypting', async () => {
-            await expect(
-                service.checkCode('user-quartz', '  ')
-            ).resolves.toBeNull();
-            await expect(
-                service.checkCode('user-quartz', null)
-            ).resolves.toBeNull();
             expect(
-                helperEncryptionService.aes256Decrypt
-            ).not.toHaveBeenCalled();
+                service.checkCode(confirmedTotp, 'user-quartz', '  ')
+            ).toBeNull();
+            expect(
+                service.checkCode(confirmedTotp, 'user-quartz', null)
+            ).toBeNull();
         });
 
-        it('throws MfaMethodUnavailableException without a row or a confirmed secret', async () => {
-            mfaTotpRepository.findOneByUserId.mockResolvedValueOnce(null);
-            mfaTotpRepository.findOneByUserId.mockResolvedValueOnce(
-                pendingTotp
-            );
-
-            await expect(
-                service.checkCode('user-quartz', '123456')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.methodUnavailable,
-            });
-            await expect(
-                service.checkCode('user-quartz', '123456')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.methodUnavailable,
-            });
-        });
+        it.each([
+            ['no row', null],
+            ['a pending secret only', pendingTotp],
+        ])(
+            'throws MfaMethodUnavailableException for %s, reading nothing',
+            (_label, totp) => {
+                expect(() =>
+                    service.checkCode(totp, 'user-quartz', '123456')
+                ).toThrowError(
+                    expect.objectContaining({
+                        module: 'mfa',
+                        statusCode: EnumMfaStatusCodeError.methodUnavailable,
+                    })
+                );
+                expect(
+                    mfaTotpRepository.findOneByUserId
+                ).not.toHaveBeenCalled();
+            }
+        );
 
         it('captures a secret that fails decryption to Sentry and throws MfaTotpSecretUnavailableException', async () => {
-            const cause = new HelperDecryptFailedException();
-            helperEncryptionService.aes256Decrypt.mockImplementation(() => {
-                throw cause;
-            });
-
-            await expect(
-                service.checkCode('user-quartz', '123456')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.totpSecretUnavailable,
-            });
-            expect(sentryService.captureException).toHaveBeenCalledWith(cause);
+            expect(() =>
+                service.checkCode(
+                    { ...confirmedTotp, secret: 'not-a-cipher' },
+                    'user-quartz',
+                    '123456'
+                )
+            ).toThrowError(
+                expect.objectContaining({
+                    module: 'mfa',
+                    statusCode: EnumMfaStatusCodeError.totpSecretUnavailable,
+                })
+            );
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    module: 'helper',
+                    statusCode: EnumHelperStatusCodeError.decryptFailed,
+                }),
+                null
+            );
         });
 
-        it('wraps any other decrypt error in AppUnknownException', async () => {
-            const cause = new Error('boom');
-            helperEncryptionService.aes256Decrypt.mockImplementation(() => {
-                throw cause;
-            });
+        it('rethrows any other decrypt error unchanged', async () => {
+            const invalidSecretService = await createMfaTotpService(
+                mfaTotpRepository,
+                sentryService,
+                'short'
+            );
 
-            await expect(
-                service.checkCode('user-quartz', '123456')
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
+            expect(() =>
+                invalidSecretService.checkCode(
+                    confirmedTotp,
+                    'user-quartz',
+                    '123456'
+                )
+            ).toThrowError(
+                expect.objectContaining({
+                    constructor: HelperEncryptionSecretInvalidException,
+                    module: 'helper',
+                    statusCode:
+                        EnumHelperStatusCodeError.encryptionSecretInvalid,
+                })
+            );
             expect(sentryService.captureException).not.toHaveBeenCalled();
         });
     });
 
     describe('checkSetupCode', () => {
-        it('answers the step of a correct code against the pending secret', async () => {
+        it('answers the step and the stored encrypted pending secret of a correct code', async () => {
             mfaTotpRepository.findOneByUserId.mockResolvedValue(pendingTotp);
-            helperEncryptionService.aes256Decrypt.mockReturnValue(base32Secret);
             const code = createTotpCode(
                 base32Secret,
                 nowInSeconds,
@@ -409,22 +401,21 @@ describe('MfaTotpService', () => {
 
             await expect(
                 service.checkSetupCode('user-quartz', ` ${code} `)
-            ).resolves.toBe(nowStep);
-            expect(helperEncryptionService.aes256Decrypt).toHaveBeenCalledWith(
-                'encrypted-pending',
-                'encryption-key',
-                MfaTotpSecretEncryptionPurpose,
-                'user-quartz'
-            );
+            ).resolves.toEqual({
+                totpStep: nowStep,
+                pendingSecret: pendingTotp.pendingSecret,
+            });
         });
 
-        it('answers null for a wrong code', async () => {
+        it('answers a null step with the stored pending secret for a wrong code', async () => {
             mfaTotpRepository.findOneByUserId.mockResolvedValue(pendingTotp);
-            helperEncryptionService.aes256Decrypt.mockReturnValue(base32Secret);
 
             await expect(
                 service.checkSetupCode('user-quartz', '000000')
-            ).resolves.toBeNull();
+            ).resolves.toEqual({
+                totpStep: null,
+                pendingSecret: pendingTotp.pendingSecret,
+            });
         });
 
         it('throws MfaTotpAlreadyEnabledException when no secret is pending and one is confirmed', async () => {
@@ -481,46 +472,36 @@ describe('MfaTotpService', () => {
     });
 
     describe('enableInTx', () => {
-        it('moves the pending secret into the confirmed one with the step', async () => {
-            mfaTotpRepository.findOneByUserIdInTx.mockResolvedValue(
-                pendingTotp
-            );
+        it('moves the given pending secret into the confirmed one with the step, reading no row', async () => {
             mfaTotpRepository.enableInTx.mockResolvedValue(true);
 
-            await service.enableInTx(tx, 'user-quartz', 7);
+            await service.enableInTx(
+                tx,
+                'user-quartz',
+                pendingTotp.pendingSecret!,
+                7
+            );
 
             expect(mfaTotpRepository.enableInTx).toHaveBeenCalledWith(
                 tx,
                 'user-quartz',
-                'encrypted-pending',
+                pendingTotp.pendingSecret,
                 7,
                 now
             );
-        });
-
-        it('throws MfaTotpSetupRequiredException without a pending secret', async () => {
-            mfaTotpRepository.findOneByUserIdInTx.mockResolvedValue(
-                confirmedTotp
-            );
-
-            await expect(
-                service.enableInTx(tx, 'user-quartz', 7)
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.totpSetupRequired,
-            });
-            expect(mfaTotpRepository.enableInTx).not.toHaveBeenCalled();
+            expect(mfaTotpRepository.findOneByUserId).not.toHaveBeenCalled();
         });
 
         it('throws MfaTotpSetupRequiredException when the pending secret changed', async () => {
-            mfaTotpRepository.findOneByUserIdInTx.mockResolvedValue(
-                pendingTotp
-            );
             mfaTotpRepository.enableInTx.mockResolvedValue(false);
 
             await expect(
-                service.enableInTx(tx, 'user-quartz', 7)
+                service.enableInTx(
+                    tx,
+                    'user-quartz',
+                    pendingTotp.pendingSecret!,
+                    7
+                )
             ).rejects.toMatchObject({
                 module: 'mfa',
 

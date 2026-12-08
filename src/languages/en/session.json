@@ -3,6 +3,7 @@
     "revoke": "Session revoked successfully.",
     "revokeAll": "All sessions revoked successfully.",
     "queue": {
+        "purgeExpired": "Purged expired sessions.",
         "purgeLogins": "Purged revoked session logins.",
         "error": {
             "unknownProcess": "No {process} job handler exists."

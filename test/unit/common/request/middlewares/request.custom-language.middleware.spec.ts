@@ -6,20 +6,14 @@ import type { MockProxy } from 'vitest-mock-extended';
 import type { NextFunction, Response } from 'express';
 import { HelperArrayService } from '@common/helper/services/helper.array.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
-import {
-    RequestCustomLangHeaderName,
-    RequestLanguageStoreKey,
-} from '@common/request/constants/request.constant';
+import { RequestLanguageStoreKey } from '@common/request/constants/request.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import { RequestCustomLanguageMiddleware } from '@common/request/middlewares/request.custom-language.middleware';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 describe('RequestCustomLanguageMiddleware', () => {
-    const configGet = vi.fn<(key: string) => string | string[] | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
-    const helperArrayService: MockProxy<HelperArrayService> =
-        mock<HelperArrayService>();
+    let configService: MockProxy<ConfigService>;
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
 
@@ -28,21 +22,16 @@ describe('RequestCustomLanguageMiddleware', () => {
     let next: NextFunction;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        configGet.mockImplementation((key: string) => {
-            const values: Record<string, string | string[]> = {
-                'message.availableLanguages': ['en', 'id'],
-                'message.defaultLanguage': 'en',
-            };
-            return values[key];
+        configService = buildConfigService({
+            'message.availableLanguages': ['en', 'id'],
+            'message.defaultLanguage': 'en',
         });
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 RequestCustomLanguageMiddleware,
                 { provide: ConfigService, useValue: configService },
-                { provide: HelperArrayService, useValue: helperArrayService },
+                HelperArrayService,
                 {
                     provide: RequestStoreService,
                     useValue: requestStoreService,
@@ -59,21 +48,15 @@ describe('RequestCustomLanguageMiddleware', () => {
     describe('use', () => {
         it('stores and echoes back a supported custom language header', async () => {
             const req = {
-                headers: { [RequestCustomLangHeaderName]: 'id' },
+                headers: { [EnumRequestHeader.customLang]: 'id' },
             } as unknown as IRequestApp;
-            helperArrayService.intersection.mockReturnValue(['id']);
 
             await middleware.use(req, res, next);
-
-            expect(helperArrayService.intersection).toHaveBeenCalledWith(
-                ['id'],
-                ['en', 'id']
-            );
             expect(requestStoreService.set).toHaveBeenCalledWith(
                 RequestLanguageStoreKey,
                 'id'
             );
-            expect(req.headers[RequestCustomLangHeaderName]).toBe('id');
+            expect(req.headers[EnumRequestHeader.customLang]).toBe('id');
             expect(next).toHaveBeenCalledTimes(1);
         });
 
@@ -86,29 +69,22 @@ describe('RequestCustomLanguageMiddleware', () => {
             'checks the primary subtag of the custom language header %s against the supported languages',
             async (header, primary) => {
                 const req = {
-                    headers: { [RequestCustomLangHeaderName]: header },
+                    headers: { [EnumRequestHeader.customLang]: header },
                 } as unknown as IRequestApp;
-                helperArrayService.intersection.mockReturnValue([primary]);
 
                 await middleware.use(req, res, next);
-
-                expect(helperArrayService.intersection).toHaveBeenCalledWith(
-                    [primary],
-                    ['en', 'id']
-                );
                 expect(requestStoreService.set).toHaveBeenCalledWith(
                     RequestLanguageStoreKey,
                     primary
                 );
-                expect(req.headers[RequestCustomLangHeaderName]).toBe(primary);
+                expect(req.headers[EnumRequestHeader.customLang]).toBe(primary);
             }
         );
 
         it('falls back to the default language for an unsupported custom language header', async () => {
             const req = {
-                headers: { [RequestCustomLangHeaderName]: 'fr' },
+                headers: { [EnumRequestHeader.customLang]: 'fr' },
             } as unknown as IRequestApp;
-            helperArrayService.intersection.mockReturnValue([]);
 
             await middleware.use(req, res, next);
 
@@ -116,7 +92,7 @@ describe('RequestCustomLanguageMiddleware', () => {
                 RequestLanguageStoreKey,
                 'en'
             );
-            expect(req.headers[RequestCustomLangHeaderName]).toBe('en');
+            expect(req.headers[EnumRequestHeader.customLang]).toBe('en');
         });
 
         it('falls back to the default language when no custom language header is present', async () => {
@@ -124,12 +100,11 @@ describe('RequestCustomLanguageMiddleware', () => {
 
             await middleware.use(req, res, next);
 
-            expect(helperArrayService.intersection).not.toHaveBeenCalled();
             expect(requestStoreService.set).toHaveBeenCalledWith(
                 RequestLanguageStoreKey,
                 'en'
             );
-            expect(req.headers[RequestCustomLangHeaderName]).toBe('en');
+            expect(req.headers[EnumRequestHeader.customLang]).toBe('en');
         });
     });
 
@@ -142,14 +117,9 @@ describe('RequestCustomLanguageMiddleware', () => {
     });
 
     describe('filterLanguage', () => {
-        it('intersects the given language with the available languages', () => {
-            helperArrayService.intersection.mockReturnValue(['id']);
-
+        it('returns the given language only when it is available', () => {
             expect(middleware['filterLanguage']('id')).toEqual(['id']);
-            expect(helperArrayService.intersection).toHaveBeenCalledWith(
-                ['id'],
-                ['en', 'id']
-            );
+            expect(middleware['filterLanguage']('fr')).toEqual([]);
         });
     });
 });

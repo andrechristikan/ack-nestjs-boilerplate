@@ -1,4 +1,10 @@
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
+import type {
+    IMfaAttemptFailure,
+    IMfaFactorState,
+} from '@modules/mfa/interfaces/mfa.interface';
+import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
 import { MfaAttemptMaxException } from '@modules/mfa/exceptions/mfa.attempt-max.exception';
 import { Test } from '@nestjs/testing';
@@ -10,20 +16,19 @@ import {
     EnumActivityLogAction,
     EnumMfaChallengePurpose,
     EnumPasswordHistoryType,
-    EnumRoleType,
-    EnumUserLoginFrom,
-    EnumUserLoginWith,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
 } from '@generated/prisma-client/client';
-import type { PasswordHistory, User } from '@generated/prisma-client/client';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
+import type {
+    ForgotPassword,
+    PasswordHistory,
+    User,
+} from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import type { MockInstance } from 'vitest';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
@@ -36,7 +41,14 @@ import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
 import { AuthPasswordCommonException } from '@modules/auth/exceptions/auth.password-common.exception';
 import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { DeviceService } from '@modules/device/services/device.service';
+import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperHashService } from '@common/helper/services/helper.hash.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
+import { buildUnsealedNotificationPayloads } from '@test/unit/helpers/test.unit.notification-push.helper';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
@@ -47,13 +59,11 @@ import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
 import { SessionService } from '@modules/session/services/session.service';
 import type { ISessionRef } from '@modules/session/interfaces/session.interface';
-import { UserService } from '@modules/user/services/user.service';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
 import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
-import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
 import type { UserForgotPasswordResetRequestDto } from '@modules/user/dtos/request/user.forgot-password-reset.request.dto';
 import type {
@@ -62,12 +72,12 @@ import type {
 } from '@modules/user/interfaces/user.interface';
 import { UserResetPasswordUseCase } from '@modules/user/use-cases/user.reset-password.use-case';
 import {
-    buildRequestContext,
     buildApiKeyContext,
+    buildRequestContext,
+    buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserResetPasswordUseCase', () => {
-    const userService: MockProxy<UserService> = mock<UserService>();
     const userPasswordService: MockProxy<UserPasswordService> =
         mock<UserPasswordService>();
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
@@ -76,65 +86,26 @@ describe('UserResetPasswordUseCase', () => {
     const passwordHistoryService: MockProxy<PasswordHistoryService> =
         mock<PasswordHistoryService>();
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
+    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
     const authPasswordService: MockProxy<AuthPasswordService> =
         mock<AuthPasswordService>();
-    const authPasswordUtil: MockProxy<AuthPasswordUtil> =
-        mock<AuthPasswordUtil>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
 
+    let notificationUtil: NotificationUtil;
+    let sealSnapshot: MockInstance<NotificationUtil['sealSnapshot']>;
     let useCase: UserResetPasswordUseCase;
 
     const user: IUser = {
-        id: 'user-linden',
+        ...buildUser('user-linden', 'linden@example.com'),
         name: 'Linden Frost',
         username: 'lindenFrost',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'linden@example.com',
-        roleId: 'role-linden',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-linden',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: EnumUserLoginFrom.website,
-        lastLoginWith: EnumUserLoginWith.credential,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-linden',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
     };
     const password: IAuthPassword = {
         passwordHash: 'hashed',
@@ -175,9 +146,10 @@ describe('UserResetPasswordUseCase', () => {
         priority: EnumQueuePriority.medium,
         idempotencyKey: null,
     };
-    const revoked: ISessionRef[] = [{ id: 'session-one' }];
+    const revoked: ISessionRef[] = [{ id: 'session-one', userId: 'user-1' }];
     const tx = {} as IDatabaseTransactionClient;
     const passwordHistory = { id: 'history-linden' } as PasswordHistory;
+    const factorState = buildMfaFactorState('user-linden');
     const mfaChecked: IMfaCheck = {
         method: EnumMfaMethod.totp,
         totpStep: 58123456,
@@ -191,12 +163,38 @@ describe('UserResetPasswordUseCase', () => {
     const resetRow = {
         id: 'forgot-linden',
         userId: 'user-linden',
-        user,
+        user: {
+            id: user.id,
+            email: user.email,
+            username: user.username,
+            name: user.name,
+        },
     } as IUserForgotPassword;
+    const consumedReset: ForgotPassword = {
+        id: 'forgot-linden',
+        userId: 'user-linden',
+        to: 'linden@example.com',
+        token: 'hashed-token',
+        expiredAt: new Date('2026-01-01T00:15:00.000Z'),
+        resetAt: new Date('2026-01-01T00:00:00.000Z'),
+        isUsed: true,
+        reference: 'FGT-linden',
+        createdAt: new Date('2025-12-31T23:59:00.000Z'),
+        createdBy: null,
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedBy: 'user-linden',
+    };
+
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        activityLogService.recordEffect.mockImplementation(
+        activityLogQueue.recordEffect.mockImplementation(
             (
                 _requestContext,
                 _apiKeyContext,
@@ -204,25 +202,22 @@ describe('UserResetPasswordUseCase', () => {
                 _workspaceContext,
                 input
             ) =>
-                input.action === EnumActivityLogAction.userVerifyMfa
+                input.action === EnumActivityLogAction.userMfaVerified
                     ? verifyEntry
                     : resetEntry
         );
-        outboxService.withTransaction.mockImplementation(
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        notificationService.getSnapshot.mockResolvedValue(snapshot);
-        notificationService.notify.mockReturnValue(notifyEffect);
+        deviceService.getNotificationTokens.mockResolvedValue(['token-one']);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
+        mfaService.getFactorState.mockResolvedValue(factorState);
         mfaService.isEnabled.mockResolvedValue(false);
-        authPasswordUtil.createContextWords.mockReturnValue([
-            'ACK Boilerplate',
-            'linden',
-        ]);
+        vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserResetPasswordUseCase,
-                { provide: UserService, useValue: userService },
                 { provide: UserPasswordService, useValue: userPasswordService },
                 {
                     provide: MfaService,
@@ -234,23 +229,31 @@ describe('UserResetPasswordUseCase', () => {
                     useValue: passwordHistoryService,
                 },
                 { provide: SessionService, useValue: sessionService },
-                {
-                    provide: NotificationService,
-                    useValue: notificationService,
-                },
+                { provide: DeviceService, useValue: deviceService },
+                NotificationUtil,
+                { provide: NotificationQueue, useValue: notificationQueue },
                 { provide: AuthPasswordService, useValue: authPasswordService },
-                { provide: AuthPasswordUtil, useValue: authPasswordUtil },
+                AuthPasswordUtil,
+                HelperHashService,
+                HelperEncryptionService,
+                HelperDateService,
+                HelperStringService,
                 {
                     provide: ConfigService,
                     useValue: buildConfigService({
+                        ...TestUnitUserConfigValues,
                         'app.name': 'ACK Boilerplate',
                     }),
                 },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
             ],
         }).compile();
+        notificationUtil = module.get(NotificationUtil);
+        sealSnapshot = vi
+            .spyOn(notificationUtil, 'sealSnapshot')
+            .mockReturnValue(snapshot);
         useCase = module.get(UserResetPasswordUseCase);
     });
 
@@ -262,8 +265,11 @@ describe('UserResetPasswordUseCase', () => {
 
         beforeEach(() => {
             userPasswordService.getOneActiveReset.mockResolvedValue(resetRow);
-            authPasswordUtil.createPassword.mockResolvedValue(password);
-            userService.updatePasswordInTx.mockResolvedValue(updatedRow);
+            userPasswordService.markResetUsedInTx.mockResolvedValue(
+                consumedReset
+            );
+            authPasswordService.create.mockResolvedValue(password);
+            userPasswordService.replaceInTx.mockResolvedValue(updatedRow);
             passwordHistoryService.createInTx.mockResolvedValue(
                 passwordHistory
             );
@@ -278,30 +284,24 @@ describe('UserResetPasswordUseCase', () => {
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toBe(refused);
 
-            expect(authPasswordUtil.createContextWords).toHaveBeenCalledWith(
-                'ACK Boilerplate',
-                'linden@example.com',
-                'lindenFrost',
-                'Linden Frost'
-            );
             expect(authPasswordService.assertAllowed).toHaveBeenCalledWith(
                 'new-password',
-                ['ACK Boilerplate', 'linden']
+                ['ACK Boilerplate', 'linden', 'lindenFrost', 'Linden Frost']
             );
-            expect(authPasswordUtil.createPassword).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(authPasswordService.create).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('checks the history, hashes, and writes the reset, its entry, and the notification on one transaction', async () => {
             const calls: string[] = [];
-            outboxService.withTransaction.mockImplementation(async fn => {
+            databaseService.withTransaction.mockImplementation(async fn => {
                 calls.push('begin');
                 const value = await fn(tx);
                 calls.push('commit');
 
                 return value as never;
             });
-            userService.updatePasswordInTx.mockImplementation(async () => {
+            userPasswordService.replaceInTx.mockImplementation(async () => {
                 calls.push('updatePassword');
 
                 return updatedRow;
@@ -314,17 +314,14 @@ describe('UserResetPasswordUseCase', () => {
             userPasswordService.markResetUsedInTx.mockImplementation(
                 async () => {
                     calls.push('markResetUsed');
-                }
-            );
-            userPasswordService.markUnusedResetsUsedInTx.mockImplementation(
-                async () => {
-                    calls.push('markUnusedResetsUsed');
-                }
-            );
-            notificationService.getSnapshot.mockImplementation(async () => {
-                calls.push('snapshot');
 
-                return snapshot;
+                    return consumedReset;
+                }
+            );
+            deviceService.getNotificationTokens.mockImplementation(async () => {
+                calls.push('readTokens');
+
+                return ['token-one'];
             });
             outboxService.addManyInTx.mockImplementation(async () => {
                 calls.push('addEffects');
@@ -351,27 +348,36 @@ describe('UserResetPasswordUseCase', () => {
                 'new-password'
             );
             expect(passwordHistoryService.assertNew).toHaveBeenCalledBefore(
-                authPasswordUtil.createPassword
+                authPasswordService.create
             );
-            expect(mfaService.isEnabled).toHaveBeenCalledWith('user-linden');
+            expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
+            expect(mfaService.getFactorState).toHaveBeenCalledWith(
+                'user-linden'
+            );
+            expect(mfaService.isEnabled).toHaveBeenCalledWith(factorState);
             expect(mfaService.check).not.toHaveBeenCalled();
-            expect(authPasswordUtil.createPassword).toHaveBeenCalledWith(
+            expect(authPasswordService.create).toHaveBeenCalledWith(
                 'new-password'
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userResetPassword,
+                    action: EnumActivityLogAction.userPasswordReset,
                     userId: 'user-linden',
                     createdBy: 'user-linden',
                 }
             );
-            expect(notificationService.getSnapshot).toHaveBeenCalledWith(user);
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
+                'user-linden'
+            );
+            expect(sealSnapshot).toHaveBeenCalledWith(resetRow.user, [
+                'token-one',
+            ]);
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetPassword,
                 {
                     userId: 'user-linden',
@@ -383,7 +389,7 @@ describe('UserResetPasswordUseCase', () => {
                 resetEntry,
                 notifyEffect,
             ]);
-            expect(userService.updatePasswordInTx).toHaveBeenCalledWith(
+            expect(userPasswordService.replaceInTx).toHaveBeenCalledWith(
                 tx,
                 'user-linden',
                 password,
@@ -404,9 +410,6 @@ describe('UserResetPasswordUseCase', () => {
                 password.passwordCreated,
                 'user-linden'
             );
-            expect(
-                userPasswordService.markUnusedResetsUsedInTx
-            ).toHaveBeenCalledWith(tx, 'user-linden', 'user-linden');
             expect(sessionService.revokeActiveByUserInTx).toHaveBeenCalledWith(
                 tx,
                 'user-linden',
@@ -415,47 +418,100 @@ describe('UserResetPasswordUseCase', () => {
             );
             expect(mfaService.completeInTx).not.toHaveBeenCalled();
             expect(calls).toEqual([
+                'readTokens',
                 'begin',
-                'snapshot',
+                'markResetUsed',
                 'updatePassword',
                 'createHistory',
-                'markResetUsed',
-                'markUnusedResetsUsed',
                 'revokeSessions',
                 'addEffects',
                 'commit',
             ]);
         });
 
-        it('starts the snapshot read while the first statement is pending and reads it before the revoke', async () => {
-            let snapshotStarted = false;
-            let startedWhenFirstSettles = false;
-            notificationService.getSnapshot.mockImplementation(async () => {
-                snapshotStarted = true;
-
-                return snapshot;
-            });
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
+        it('marks the reset used alone, then starts the history and the session revoke while the password update is pending', async () => {
+            const marked = buildDeferred<ForgotPassword>();
+            const update = buildDeferred<User>();
+            userPasswordService.markResetUsedInTx.mockReturnValue(
+                marked.promise
             );
-            userService.updatePasswordInTx.mockImplementation(async () => {
-                await Promise.resolve();
-                startedWhenFirstSettles = snapshotStarted;
+            userPasswordService.replaceInTx.mockReturnValue(update.promise);
 
-                return updatedRow;
-            });
+            const running = useCase.execute(requestContext, apiKeyContext, dto);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(userPasswordService.replaceInTx).not.toHaveBeenCalled();
+            expect(passwordHistoryService.createInTx).not.toHaveBeenCalled();
+            expect(
+                sessionService.revokeActiveByUserInTx
+            ).not.toHaveBeenCalled();
+
+            marked.resolve(consumedReset);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(passwordHistoryService.createInTx).toHaveBeenCalledWith(
+                tx,
+                'user-linden',
+                'hashed',
+                EnumPasswordHistoryType.forgot,
+                password.passwordPeriodExpired,
+                password.passwordCreated,
+                'user-linden'
+            );
+            expect(sessionService.revokeActiveByUserInTx).toHaveBeenCalledWith(
+                tx,
+                'user-linden',
+                'user-linden',
+                password.passwordCreated
+            );
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+
+            update.resolve(updatedRow);
+            await running;
+
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                resetEntry,
+                notifyEffect,
+            ]);
+        });
+
+        it('reads the device tokens before it opens the transaction and hands the sealed tokens to the notification effect', async () => {
+            sealSnapshot.mockRestore();
+            deviceService.getNotificationTokens.mockResolvedValue([
+                'a',
+                'a',
+                'b',
+            ]);
+            let encryptedTokens: string[] = [];
+            notificationQueue.notifyEffect.mockImplementation(
+                (_kind, context) => {
+                    if ('snapshot' in context) {
+                        encryptedTokens = context.snapshot.encryptedTokens;
+                    }
+
+                    return notifyEffect;
+                }
+            );
 
             await useCase.execute(requestContext, apiKeyContext, dto);
 
-            expect(startedWhenFirstSettles).toBe(true);
-            expect(notificationService.getSnapshot).toHaveBeenCalledBefore(
-                sessionService.revokeActiveByUserInTx
+            expect(deviceService.getNotificationTokens).toHaveBeenCalledBefore(
+                databaseService.withTransaction
             );
+            expect(
+                buildUnsealedNotificationPayloads(
+                    encryptedTokens,
+                    'user-linden'
+                )
+            ).toEqual(['a', 'b']);
         });
 
         it('checks the MFA proof of the reset user, completes it on the transaction, and adds the verify entry', async () => {
             mfaService.isEnabled.mockResolvedValue(true);
-            mfaService.check.mockResolvedValue(mfaChecked);
+            mfaService.check.mockResolvedValue({
+                check: mfaChecked,
+                failure: null,
+            });
 
             await useCase.execute(requestContext, apiKeyContext, {
                 ...dto,
@@ -464,8 +520,6 @@ describe('UserResetPasswordUseCase', () => {
             });
 
             expect(mfaService.check).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
                 'user-linden',
                 {
                     method: EnumMfaMethod.totp,
@@ -473,7 +527,8 @@ describe('UserResetPasswordUseCase', () => {
                     backupCode: null,
                     passkeyResponse: null,
                 },
-                null
+                null,
+                factorState
             );
             expect(mfaService.completeInTx).toHaveBeenCalledWith(
                 tx,
@@ -481,15 +536,15 @@ describe('UserResetPasswordUseCase', () => {
                 mfaChecked
             );
             expect(mfaService.completeInTx).toHaveBeenCalledBefore(
-                userService.updatePasswordInTx
+                userPasswordService.replaceInTx
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userVerifyMfa,
+                    action: EnumActivityLogAction.userMfaVerified,
                     userId: 'user-linden',
                     createdBy: 'user-linden',
                 }
@@ -531,7 +586,10 @@ describe('UserResetPasswordUseCase', () => {
                 mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
                     'webauthn-challenge'
                 );
-                mfaService.check.mockResolvedValue(passkeyChecked);
+                mfaService.check.mockResolvedValue({
+                    check: passkeyChecked,
+                    failure: null,
+                });
             });
 
             it('checks the assertion against the resetPassword challenge, claims it and completes the check on the transaction before the password write', async () => {
@@ -549,8 +607,6 @@ describe('UserResetPasswordUseCase', () => {
                     'user-linden'
                 );
                 expect(mfaService.check).toHaveBeenCalledWith(
-                    requestContext,
-                    apiKeyContext,
                     'user-linden',
                     {
                         method: EnumMfaMethod.passkey,
@@ -558,25 +614,21 @@ describe('UserResetPasswordUseCase', () => {
                         backupCode: null,
                         passkeyResponse,
                     },
-                    'webauthn-challenge'
+                    'webauthn-challenge',
+                    factorState
                 );
-                expect(mfaChallengeService.consumeInTx).toHaveBeenCalledWith(
-                    tx,
-                    'challenge-token',
-                    EnumMfaChallengePurpose.resetPassword,
-                    'user-linden'
-                );
-                expect(mfaService.completeInTx).toHaveBeenCalledWith(
+                expect(mfaService.completeChallengeInTx).toHaveBeenCalledWith(
                     tx,
                     'user-linden',
+                    'challenge-token',
+                    EnumMfaChallengePurpose.resetPassword,
                     passkeyChecked
                 );
-                expect(mfaChallengeService.consumeInTx).toHaveBeenCalledBefore(
-                    mfaService.completeInTx
+                expect(mfaService.completeChallengeInTx).toHaveBeenCalledBefore(
+                    userPasswordService.replaceInTx
                 );
-                expect(mfaService.completeInTx).toHaveBeenCalledBefore(
-                    userService.updatePasswordInTx
-                );
+                expect(mfaService.completeInTx).not.toHaveBeenCalled();
+                expect(mfaChallengeService.consumeInTx).not.toHaveBeenCalled();
             });
 
             it('throws MfaChallengeInvalidException and checks nothing when the challenge service rejects the token', async () => {
@@ -586,7 +638,10 @@ describe('UserResetPasswordUseCase', () => {
 
                 await expect(
                     useCase.execute(requestContext, apiKeyContext, passkeyDto)
-                ).rejects.toBeInstanceOf(MfaChallengeInvalidException);
+                ).rejects.toMatchObject({
+                    module: 'mfa',
+                    statusCode: EnumMfaStatusCodeError.challengeInvalid,
+                });
 
                 expect(
                     mfaChallengeService.getWebAuthnChallengeForUser
@@ -596,19 +651,46 @@ describe('UserResetPasswordUseCase', () => {
                     'user-linden'
                 );
                 expect(mfaService.check).not.toHaveBeenCalled();
-                expect(outboxService.withTransaction).not.toHaveBeenCalled();
+                expect(databaseService.withTransaction).not.toHaveBeenCalled();
             });
 
-            it('rethrows the failure the check counts and writes and claims nothing on a wrong passkey', async () => {
-                const mismatch = new MfaInvalidException();
-                mfaService.check.mockRejectedValue(mismatch);
+            it('commits the failed count in a transaction of its own, then throws, and writes and claims nothing on a wrong passkey', async () => {
+                const refusal = new MfaInvalidException();
+                const failure: IMfaAttemptFailure = {
+                    method: EnumMfaMethod.passkey,
+                    maxAttempts: 5,
+                    lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
+                };
+                mfaService.check.mockResolvedValue({ check: null, failure });
+                mfaService.countFailedAttemptInTx.mockResolvedValue(false);
+                mfaService.throwFailedAttempt.mockImplementation(() => {
+                    throw refusal;
+                });
 
                 await expect(
                     useCase.execute(requestContext, apiKeyContext, passkeyDto)
-                ).rejects.toBe(mismatch);
+                ).rejects.toBe(refusal);
 
-                expect(outboxService.withTransaction).not.toHaveBeenCalled();
-                expect(mfaChallengeService.consumeInTx).not.toHaveBeenCalled();
+                expect(databaseService.withTransaction).toHaveBeenCalledTimes(
+                    1
+                );
+                expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledWith(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    'user-linden',
+                    failure
+                );
+                expect(
+                    mfaService.countFailedAttemptInTx
+                ).toHaveBeenCalledBefore(mfaService.throwFailedAttempt);
+                expect(mfaService.throwFailedAttempt).toHaveBeenCalledWith(
+                    failure,
+                    false
+                );
+                expect(mfaService.completeChallengeInTx).not.toHaveBeenCalled();
+                expect(mfaService.completeInTx).not.toHaveBeenCalled();
+                expect(userPasswordService.replaceInTx).not.toHaveBeenCalled();
             });
 
             it('sends no WebAuthn challenge to the check and claims nothing when the token is missing', async () => {
@@ -618,22 +700,27 @@ describe('UserResetPasswordUseCase', () => {
 
                 await expect(
                     useCase.execute(requestContext, apiKeyContext, withoutToken)
-                ).rejects.toBeInstanceOf(MfaInvalidException);
+                ).rejects.toMatchObject({
+                    module: 'mfa',
+                    statusCode: EnumMfaStatusCodeError.invalid,
+                });
 
                 expect(
                     mfaChallengeService.getWebAuthnChallengeForUser
                 ).not.toHaveBeenCalled();
                 expect(mfaService.check).toHaveBeenCalledWith(
-                    requestContext,
-                    apiKeyContext,
                     'user-linden',
                     expect.objectContaining({ method: EnumMfaMethod.passkey }),
-                    null
+                    null,
+                    factorState
                 );
             });
 
             it('reads and claims no challenge for a TOTP proof', async () => {
-                mfaService.check.mockResolvedValue(mfaChecked);
+                mfaService.check.mockResolvedValue({
+                    check: mfaChecked,
+                    failure: null,
+                });
 
                 await useCase.execute(requestContext, apiKeyContext, {
                     ...passkeyDto,
@@ -644,13 +731,17 @@ describe('UserResetPasswordUseCase', () => {
                 expect(
                     mfaChallengeService.getWebAuthnChallengeForUser
                 ).not.toHaveBeenCalled();
-                expect(mfaChallengeService.consumeInTx).not.toHaveBeenCalled();
+                expect(mfaService.completeChallengeInTx).not.toHaveBeenCalled();
+                expect(mfaService.completeInTx).toHaveBeenCalledWith(
+                    tx,
+                    'user-linden',
+                    mfaChecked
+                );
                 expect(mfaService.check).toHaveBeenCalledWith(
-                    requestContext,
-                    apiKeyContext,
                     'user-linden',
                     expect.objectContaining({ method: EnumMfaMethod.totp }),
-                    null
+                    null,
+                    factorState
                 );
             });
 
@@ -667,7 +758,8 @@ describe('UserResetPasswordUseCase', () => {
                     mfaChallengeService.getWebAuthnChallengeForUser
                 ).not.toHaveBeenCalled();
                 expect(mfaService.check).not.toHaveBeenCalled();
-                expect(mfaChallengeService.consumeInTx).not.toHaveBeenCalled();
+                expect(mfaService.completeChallengeInTx).not.toHaveBeenCalled();
+                expect(mfaService.completeInTx).not.toHaveBeenCalled();
             });
         });
 
@@ -685,7 +777,7 @@ describe('UserResetPasswordUseCase', () => {
                 })
             ).rejects.toBe(limit);
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('throws the method-required exception and writes nothing', async () => {
@@ -703,14 +795,9 @@ describe('UserResetPasswordUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.methodRequired,
-                statusCodeKey:
-                    EnumMfaStatusCodeError[
-                        EnumMfaStatusCodeError.methodRequired
-                    ],
-                messagePath: 'mfa.error.methodRequired',
             });
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('checks and writes nothing when the reset lookup rejects', async () => {
@@ -721,7 +808,27 @@ describe('UserResetPasswordUseCase', () => {
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toBe(failure);
             expect(passwordHistoryService.assertNew).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('calls the history and allowed-password checks while the factor state read is still pending', async () => {
+            const mfaLookup = buildDeferred<IMfaFactorState>();
+            mfaService.getFactorState.mockReturnValue(mfaLookup.promise);
+
+            const running = useCase.execute(requestContext, apiKeyContext, dto);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(passwordHistoryService.assertNew).toHaveBeenCalledWith(
+                'user-linden',
+                'new-password'
+            );
+            expect(authPasswordService.assertAllowed).toHaveBeenCalledWith(
+                'new-password',
+                ['ACK Boilerplate', 'linden', 'lindenFrost', 'Linden Frost']
+            );
+
+            mfaLookup.resolve(factorState);
+            await running;
         });
 
         it('writes nothing when the history check rejects', async () => {
@@ -731,18 +838,17 @@ describe('UserResetPasswordUseCase', () => {
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toBe(failure);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('revokes nothing and adds no effect when the snapshot read rejects', async () => {
+        it('revokes nothing and adds no effect when the token read rejects', async () => {
             const cause = new Error('read');
-            notificationService.getSnapshot.mockRejectedValue(cause);
+            deviceService.getNotificationTokens.mockRejectedValue(cause);
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toMatchObject({
-                rawError: cause,
-            });
+            ).rejects.toBe(cause);
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 sessionService.revokeActiveByUserInTx
             ).not.toHaveBeenCalled();
@@ -751,40 +857,52 @@ describe('UserResetPasswordUseCase', () => {
 
         it('rethrows a typed exception the transaction raises', async () => {
             const failure = new UserTokenInvalidException();
-            outboxService.withTransaction.mockRejectedValue(failure);
+            databaseService.withTransaction.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toBe(failure);
         });
 
-        it('maps a write conflict to UserTokenInvalidException', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
+        it('writes the password, history, revoke, entry, and notification for the user id of the consumed reset row', async () => {
+            userPasswordService.markResetUsedInTx.mockResolvedValue({
+                ...consumedReset,
+                userId: 'user-consumed',
+            });
+
+            await useCase.execute(requestContext, apiKeyContext, dto);
+
+            expect(userPasswordService.replaceInTx).toHaveBeenCalledWith(
+                tx,
+                'user-consumed',
+                password,
+                'user-consumed'
             );
-
-            await expect(
-                useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.tokenInvalid,
-                messagePath: 'user.error.verificationTokenInvalid',
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('wraps an unknown transaction failure in AppUnknownException', async () => {
-            const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toMatchObject({
-                rawError: cause,
-            });
+            expect(sessionService.revokeActiveByUserInTx).toHaveBeenCalledWith(
+                tx,
+                'user-consumed',
+                'user-consumed',
+                password.passwordCreated
+            );
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                null,
+                null,
+                {
+                    action: EnumActivityLogAction.userPasswordReset,
+                    userId: 'user-consumed',
+                    createdBy: 'user-consumed',
+                }
+            );
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
+                EnumNotificationKind.resetPassword,
+                {
+                    userId: 'user-consumed',
+                    proceedBy: 'user-consumed',
+                    snapshot,
+                }
+            );
         });
     });
 });

@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { ProjectMemberUpdateRoleRequestDto } from '@modules/project/dtos/request/project.member-update-role.request.dto';
@@ -25,7 +26,8 @@ export class ProjectUpdateMemberRoleUseCase implements IAppUseCase<
 > {
     constructor(
         private readonly projectMemberService: ProjectMemberService,
-        private readonly projectUtil: ProjectUtil
+        private readonly projectUtil: ProjectUtil,
+        private readonly databaseService: DatabaseService
     ) {}
 
     async execute(
@@ -40,14 +42,24 @@ export class ProjectUpdateMemberRoleUseCase implements IAppUseCase<
         const actor = this.projectUtil.mapMemberActor(
             workspaceContext.workspaceMember
         );
-        await this.projectMemberService.updateMemberRole(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            projectContext.project,
-            actor,
-            targetMemberId,
-            role
+        const targetMember =
+            await this.projectMemberService.getRoleUpdatableMember(
+                projectContext.project,
+                actor,
+                targetMemberId,
+                role
+            );
+
+        await this.databaseService.withTransaction(async tx =>
+            this.projectMemberService.updateMemberRoleInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                projectContext.project,
+                targetMember,
+                role
+            )
         );
 
         return {};

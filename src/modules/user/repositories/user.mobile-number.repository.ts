@@ -1,6 +1,13 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
-import { UserMobileNumberSummarySelect } from '@modules/user/constants/user.constant';
+import { DatabaseUtil } from '@common/database/utils/database.util';
+import {
+    UserMobileNumberRefSelect,
+    UserMobileNumberSummarySelect,
+    UserMobileNumberWithCountryInclude,
+} from '@modules/user/constants/user.constant';
 import type { UserAddMobileNumberRequestDto } from '@modules/user/dtos/request/user.add-mobile-number.request.dto';
 import type {
     IUserMobileNumber,
@@ -8,10 +15,28 @@ import type {
 } from '@modules/user/interfaces/user.interface';
 import type { IUserMobileNumberRepository } from '@modules/user/interfaces/user.mobile-number-repository.interface';
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 @Injectable()
-export class UserMobileNumberRepository implements IUserMobileNumberRepository {
-    constructor(private readonly databaseService: DatabaseService) {}
+export class UserMobileNumberRepository
+    extends DatabaseRepositoryBase
+    implements IUserMobileNumberRepository
+{
+    private readonly deletedMobileNumberPattern: string;
+
+    protected override readonly errorContract = DatabaseEmptyErrorContract;
+
+    constructor(
+        private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil,
+        private readonly configService: ConfigService
+    ) {
+        super();
+
+        this.deletedMobileNumberPattern = this.configService.get<string>(
+            'user.deletedMobileNumberPattern'
+        )!;
+    }
 
     async findOneMobileNumber(
         userId: string,
@@ -21,8 +46,16 @@ export class UserMobileNumberRepository implements IUserMobileNumberRepository {
             where: {
                 id: mobileNumberId,
                 userId,
+                deletedAt: null,
             },
             select: UserMobileNumberSummarySelect,
+        });
+    }
+
+    async findManyByUser(userId: string): Promise<IUserMobileNumber[]> {
+        return this.databaseService.client.userMobileNumber.findMany({
+            where: { userId, deletedAt: null },
+            include: UserMobileNumberWithCountryInclude,
         });
     }
 
@@ -37,6 +70,7 @@ export class UserMobileNumberRepository implements IUserMobileNumberRepository {
                 countryId,
                 phoneCode,
                 userId,
+                deletedAt: null,
                 ...(excludeId !== null && { id: { not: excludeId } }),
             },
         });
@@ -55,10 +89,9 @@ export class UserMobileNumberRepository implements IUserMobileNumberRepository {
                 countryId,
                 number,
                 phoneCode,
+                deletedAt: null,
             },
-            include: {
-                country: true,
-            },
+            include: UserMobileNumberWithCountryInclude,
         });
     }
 
@@ -68,26 +101,21 @@ export class UserMobileNumberRepository implements IUserMobileNumberRepository {
         mobileNumberId: string,
         { number, countryId, phoneCode }: UserAddMobileNumberRequestDto,
         isVerified: boolean
-    ): Promise<IUserMobileNumber | null> {
-        const { count } = await tx.userMobileNumber.updateMany({
-            where: { id: mobileNumberId, userId },
-            data: {
-                countryId,
-                number,
-                phoneCode,
-                isVerified,
-            },
-        });
-        if (count === 0) {
-            return null;
+    ): Promise<IUserMobileNumber> {
+        try {
+            return await tx.userMobileNumber.update({
+                where: { id: mobileNumberId, userId, deletedAt: null },
+                data: {
+                    countryId,
+                    number,
+                    phoneCode,
+                    isVerified,
+                },
+                include: UserMobileNumberWithCountryInclude,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        return tx.userMobileNumber.findFirst({
-            where: { id: mobileNumberId, userId },
-            include: {
-                country: true,
-            },
-        });
     }
 
     async markVerifiedInTx(
@@ -96,42 +124,74 @@ export class UserMobileNumberRepository implements IUserMobileNumberRepository {
         mobileNumberId: string,
         verifiedAt: Date
     ): Promise<boolean> {
-        const { count } = await tx.userMobileNumber.updateMany({
-            where: { id: mobileNumberId, userId, isVerified: false },
-            data: { isVerified: true, verifiedAt },
-        });
+        try {
+            const { count } = await tx.userMobileNumber.updateMany({
+                where: {
+                    id: mobileNumberId,
+                    userId,
+                    isVerified: false,
+                    deletedAt: null,
+                },
+                data: { isVerified: true, verifiedAt },
+            });
 
-        return count > 0;
+            return count > 0;
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async deleteInTx(
+    async softDeleteInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        mobileNumberId: string
-    ): Promise<IUserMobileNumber | null> {
-        const row = await tx.userMobileNumber.findFirst({
-            where: { id: mobileNumberId, userId },
-            include: {
-                country: true,
-            },
-        });
-        if (!row) {
-            return null;
+        mobileNumberId: string,
+        deletedAt: Date
+    ): Promise<boolean> {
+        const deletedMobileNumberPattern = this.deletedMobileNumberPattern;
+        try {
+            const { count } = await tx.userMobileNumber.updateMany({
+                where: { id: mobileNumberId, userId, deletedAt: null },
+                data: {
+                    number: deletedMobileNumberPattern.replace(
+                        '{id}',
+                        () => mobileNumberId
+                    ),
+                    deletedAt,
+                    deletedBy: userId,
+                },
+            });
+
+            return count > 0;
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        const { count } = await tx.userMobileNumber.deleteMany({
-            where: { id: mobileNumberId, userId },
-        });
-
-        return count > 0 ? row : null;
     }
 
-    async deleteByUserInTx(
+    async softDeleteByUserInTx(
         tx: IDatabaseTransactionClient,
-        userId: string
+        userId: string,
+        deletedAt: Date
     ): Promise<void> {
-        await tx.userMobileNumber.deleteMany({
-            where: { userId },
+        const mobileNumbers = await tx.userMobileNumber.findMany({
+            where: { userId, deletedAt: null },
+            select: UserMobileNumberRefSelect,
         });
+
+        const deletedMobileNumberPattern = this.deletedMobileNumberPattern;
+        await Promise.all(
+            mobileNumbers.map(({ id }) =>
+                tx.userMobileNumber.updateMany({
+                    where: { id, deletedAt: null },
+                    data: {
+                        number: deletedMobileNumberPattern.replace(
+                            '{id}',
+                            () => id
+                        ),
+                        deletedAt,
+                        deletedBy: userId,
+                    },
+                })
+            )
+        );
     }
 }

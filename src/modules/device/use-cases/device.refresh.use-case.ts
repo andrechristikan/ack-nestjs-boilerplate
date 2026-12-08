@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { DeviceRefreshRequestDto } from '@modules/device/dtos/request/device.refresh.request.dto';
@@ -17,7 +18,10 @@ export class DeviceRefreshUseCase implements IAppUseCase<
     ],
     IResponseReturn<void>
 > {
-    constructor(private readonly deviceService: DeviceService) {}
+    constructor(
+        private readonly deviceService: DeviceService,
+        private readonly databaseService: DatabaseService
+    ) {}
 
     async execute(
         requestContext: IRequestContext,
@@ -25,12 +29,15 @@ export class DeviceRefreshUseCase implements IAppUseCase<
         authContext: IAuthJwtAccessContext,
         body: DeviceRefreshRequestDto
     ): Promise<IResponseReturn<void>> {
-        await this.deviceService.refresh(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            authContext.deviceOwnershipId,
-            body
+        await this.databaseService.withTransaction(async tx =>
+            this.deviceService.refreshInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                authContext.deviceOwnershipId,
+                body
+            )
         );
 
         return {};

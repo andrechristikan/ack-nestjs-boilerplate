@@ -2,13 +2,13 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AnalyticDashboardService } from '@modules/analytic/services/analytic.dashboard.service';
+import { AnalyticAuthService } from '@modules/analytic/services/analytic.auth.service';
 import { AnalyticDateService } from '@modules/analytic/services/analytic.date.service';
 import { AnalyticAuthPasswordChangeUseCase } from '@modules/analytic/use-cases/analytic.auth-password-change.use-case';
 
 describe('AnalyticAuthPasswordChangeUseCase', () => {
-    const analyticDashboardService: MockProxy<AnalyticDashboardService> =
-        mock<AnalyticDashboardService>();
+    const analyticAuthService: MockProxy<AnalyticAuthService> =
+        mock<AnalyticAuthService>();
 
     const analyticDateService: MockProxy<AnalyticDateService> =
         mock<AnalyticDateService>();
@@ -20,14 +20,12 @@ describe('AnalyticAuthPasswordChangeUseCase', () => {
     let useCase: AnalyticAuthPasswordChangeUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 AnalyticAuthPasswordChangeUseCase,
                 {
-                    provide: AnalyticDashboardService,
-                    useValue: analyticDashboardService,
+                    provide: AnalyticAuthService,
+                    useValue: analyticAuthService,
                 },
                 { provide: AnalyticDateService, useValue: analyticDateService },
             ],
@@ -42,7 +40,7 @@ describe('AnalyticAuthPasswordChangeUseCase', () => {
                 startDate,
                 endDate,
             });
-            analyticDashboardService.authPasswordChange.mockResolvedValue({
+            analyticAuthService.getAuthPasswordChange.mockResolvedValue({
                 count: 12,
             });
 
@@ -53,7 +51,7 @@ describe('AnalyticAuthPasswordChangeUseCase', () => {
 
             expect(result).toEqual({ data: { count: 12 } });
             expect(
-                analyticDashboardService.authPasswordChange
+                analyticAuthService.getAuthPasswordChange
             ).toHaveBeenCalledWith(startDate, endDate);
         });
         it('passes the query dates to the range check', async () => {
@@ -61,7 +59,7 @@ describe('AnalyticAuthPasswordChangeUseCase', () => {
                 startDate,
                 endDate,
             });
-            analyticDashboardService.authPasswordChange.mockResolvedValue({
+            analyticAuthService.getAuthPasswordChange.mockResolvedValue({
                 count: 12,
             });
 

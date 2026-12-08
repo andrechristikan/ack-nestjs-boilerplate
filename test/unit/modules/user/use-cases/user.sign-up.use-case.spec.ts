@@ -1,13 +1,16 @@
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { setImmediate } from 'node:timers/promises';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
 import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { EnumDatabaseStatusCodeError } from '@common/database/enums/database.status-code.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import {
@@ -18,13 +21,12 @@ import {
     EnumTermPolicyType,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
-    EnumUserStatus,
     EnumVerificationType,
     EnumWorkspaceInviteStatus,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
 import type { Country, WorkspaceInvite } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
 import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
@@ -40,58 +42,68 @@ import {
     EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationVerificationLinkContext } from '@modules/notification/interfaces/notification.interface';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
 import { RoleService } from '@modules/role/services/role.service';
 import { RoleNotFoundException } from '@modules/role/exceptions/role.not-found.exception';
 import { EnumRoleStatusCodeError } from '@modules/role/enums/role.status-code.enum';
 import type { IRole } from '@modules/role/interfaces/role.interface';
 import { TermPolicyAcceptanceService } from '@modules/term-policy/services/term-policy.acceptance.service';
-import type { ITermPolicyAcceptanceCreate } from '@modules/term-policy/interfaces/term-policy.interface';
+import type {
+    ITermPolicyAcceptanceCreate,
+    ITermPolicyRef,
+} from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyRequiredNotPublishedException } from '@modules/term-policy/exceptions/term-policy.required-not-published.exception';
+import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
+import { NotificationService } from '@modules/notification/services/notification.service';
+import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserRegistrationService } from '@modules/user/services/user.registration.service';
 import { UserService } from '@modules/user/services/user.service';
 import type { UserSignUpRequestDto } from '@modules/user/dtos/request/user.sign-up.request.dto';
-import { EnumUserSignUpWorkspaceContextType } from '@modules/user/enums/user.enum';
+import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import { UserEmailExistException } from '@modules/user/exceptions/user.email-exist.exception';
 import { UserUsernameExistException } from '@modules/user/exceptions/user.username-exist.exception';
 import type {
-    IUser,
     IUserCheckUsername,
     IUserCreateWithWorkspaceInput,
-    IUserSignUp,
-    IUserSignUpWorkspaceInvite,
-    IUserSignUpWorkspacePersonal,
+    IUserRegistration,
+    IUserCreateWorkspaceInvite,
+    IUserCreateWorkspacePersonal,
     IUserVerificationEmailCreate,
 } from '@modules/user/interfaces/user.interface';
-import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserVerificationUtil } from '@modules/user/utils/user.verification.util';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
+import { WorkspaceInviteAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.invite-already-processed.exception';
+import { WorkspaceSlugAlreadyExistsException } from '@modules/workspace/exceptions/workspace.slug-already-exists.exception';
 import { WorkspaceInviteInvalidException } from '@modules/workspace/exceptions/workspace.invite-invalid.exception';
 import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperHashService } from '@common/helper/services/helper.hash.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
 import { UserSignUpUseCase } from '@modules/user/use-cases/user.sign-up.use-case';
 import {
-    buildRequestContext,
     buildApiKeyContext,
+    buildRequestContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserSignUpUseCase', () => {
     const userService: MockProxy<UserService> = mock<UserService>();
     const authPasswordService: MockProxy<AuthPasswordService> =
         mock<AuthPasswordService>();
-    const authPasswordUtil: MockProxy<AuthPasswordUtil> =
-        mock<AuthPasswordUtil>();
-    const userCreateUtil: MockProxy<UserCreateUtil> = mock<UserCreateUtil>();
-    const userVerificationUtil: MockProxy<UserVerificationUtil> =
-        mock<UserVerificationUtil>();
     const userRegistrationService: MockProxy<UserRegistrationService> =
         mock<UserRegistrationService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const mfaService: MockProxy<MfaService> = mock<MfaService>();
+    const passwordHistoryService: MockProxy<PasswordHistoryService> =
+        mock<PasswordHistoryService>();
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
     const termPolicyAcceptanceService: MockProxy<TermPolicyAcceptanceService> =
@@ -100,26 +112,34 @@ describe('UserSignUpUseCase', () => {
         mock<WorkspaceService>();
     const workspaceInviteService: MockProxy<WorkspaceInviteService> =
         mock<WorkspaceInviteService>();
-    const workspaceUtil: MockProxy<WorkspaceUtil> = mock<WorkspaceUtil>();
     const projectMemberService: MockProxy<ProjectMemberService> =
         mock<ProjectMemberService>();
     const roleService: MockProxy<RoleService> = mock<RoleService>();
     const countryService: MockProxy<CountryService> = mock<CountryService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
     let useCase: UserSignUpUseCase;
+    let databaseUtil: DatabaseUtil;
+    let helperStringService: HelperStringService;
 
     const tx = {} as IDatabaseTransactionClient;
     const configValues: Record<string, unknown> = {
+        ...TestUnitUserConfigValues,
+        'workspace.slugMaxAttempts': 2,
         'app.name': 'ACK Boilerplate',
         'user.default.role': 'user',
         'user.default.country': 'ID',
-        'user.create.timeoutInMs': 5000,
-        'user.create.bulkTimeoutInMs': 30000,
+        'user.createTimeoutInMs': 5000,
+        'user.createBulkTimeoutInMs': 30000,
     };
-    const contextWords = ['ACK Boilerplate', 'bramble', 'Bramble Fox'];
+    const contextWords = [
+        'ACK Boilerplate',
+        'bramble',
+        'bramble2fox',
+        'Bramble Fox',
+    ];
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const activityEntry = buildActivityLogCreateManyEffect('activity-entry');
@@ -148,52 +168,6 @@ describe('UserSignUpUseCase', () => {
         },
         idempotencyKey: 'verificationEmail-VRF-bramble',
     };
-    const baseUser: IUser = {
-        id: 'user-bramble',
-        name: 'Bramble Fox',
-        username: 'bramble2fox',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'bramble@example.com',
-        roleId: 'role-bramble',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-bramble',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-bramble',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
-    };
-    const committedUser: IUser = baseUser;
     const country: Country = {
         id: 'country-bramble',
         name: 'Indonesia',
@@ -207,14 +181,14 @@ describe('UserSignUpUseCase', () => {
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedBy: null,
     };
-    const personalContext: IUserSignUpWorkspacePersonal = {
-        type: EnumUserSignUpWorkspaceContextType.personal,
+    const personalContext: IUserCreateWorkspacePersonal = {
+        type: EnumUserCreateWorkspaceContextType.personal,
         workspaceId: 'workspace-bramble',
         slugCandidates: ['w-bramble', 'w-bramble-b'],
         name: "bramble2fox's Workspace",
     };
-    const inviteContext: IUserSignUpWorkspaceInvite = {
-        type: EnumUserSignUpWorkspaceContextType.invite,
+    const inviteContext: IUserCreateWorkspaceInvite = {
+        type: EnumUserCreateWorkspaceContextType.invite,
         workspaceId: 'workspace-invite',
         workspaceInviteId: 'invite-bramble',
         invitedByUserId: 'user-inviter',
@@ -253,7 +227,9 @@ describe('UserSignUpUseCase', () => {
             verifiedAt: null,
             isUsed: false,
         },
+        login: null,
         workspaceContext: personalContext,
+        createdAt: new Date('2026-03-01T00:00:00.000Z'),
         createdBy: 'user-bramble',
     };
     const inviteInput: IUserCreateWithWorkspaceInput = {
@@ -268,13 +244,13 @@ describe('UserSignUpUseCase', () => {
         reference: 'VRF-bramble',
         token: 'raw-token',
         hashedToken: 'hashed-token',
-        link: 'https://example.com/verify?token=raw-token',
+        link: 'https://example.com/verify-email?token=raw-token',
     };
     const verificationContext: INotificationVerificationLinkContext = {
         userId: 'user-bramble',
         proceedBy: 'user-bramble',
-        link: 'https://example.com/verify?token=raw-token',
-        expiredAt: '2026-03-05T07:00:00.000+07:00',
+        link: 'https://example.com/verify-email?token=raw-token',
+        expiredAt: '2026-03-05T00:00:00.000Z',
         expiredInMinutes: 15,
         reference: 'VRF-bramble',
     };
@@ -283,6 +259,13 @@ describe('UserSignUpUseCase', () => {
         types: [EnumTermPolicyType.termsOfService],
         createdBy: 'user-bramble',
     };
+    const termPolicyRefs: ITermPolicyRef[] = [
+        {
+            id: 'term-policy-terms',
+            type: EnumTermPolicyType.termsOfService,
+            version: 1,
+        },
+    ];
     const stageInput = {
         action: EnumActivityLogAction.userSignedUp,
         userId: 'user-bramble',
@@ -322,36 +305,36 @@ describe('UserSignUpUseCase', () => {
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        outboxService.withTransaction.mockImplementation(
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        activityLogService.recordEffect.mockReturnValue(activityEntry);
-        notificationService.notify.mockImplementation(kind =>
+        activityLogQueue.recordEffect.mockReturnValue(activityEntry);
+        notificationQueue.notifyEffect.mockImplementation(kind =>
             kind === EnumNotificationKind.welcome
                 ? welcomeEffect
                 : verificationEffect
         );
-        userRegistrationService.createInTx.mockResolvedValue([committedUser]);
-        userCreateUtil.buildTermPolicyAcceptanceEntries.mockReturnValue([
-            acceptanceEntry,
-        ]);
-        workspaceUtil.countSlugAttempts.mockReturnValue(2);
-        workspaceUtil.buildOwnedUsers.mockReturnValue([]);
         roleService.getByName.mockResolvedValue(role);
         countryService.getOne.mockResolvedValue(country);
-        authPasswordUtil.createContextWords.mockReturnValue(contextWords);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserSignUpUseCase,
                 { provide: UserService, useValue: userService },
                 { provide: AuthPasswordService, useValue: authPasswordService },
-                { provide: AuthPasswordUtil, useValue: authPasswordUtil },
+                AuthPasswordUtil,
                 {
                     provide: UserRegistrationService,
                     useValue: userRegistrationService,
+                },
+                { provide: MfaService, useValue: mfaService },
+                {
+                    provide: PasswordHistoryService,
+                    useValue: passwordHistoryService,
+                },
+                {
+                    provide: NotificationService,
+                    useValue: notificationService,
                 },
                 {
                     provide: TermPolicyAcceptanceService,
@@ -368,16 +351,17 @@ describe('UserSignUpUseCase', () => {
                 },
                 { provide: RoleService, useValue: roleService },
                 { provide: CountryService, useValue: countryService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: NotificationService, useValue: notificationService },
-                { provide: UserCreateUtil, useValue: userCreateUtil },
-                {
-                    provide: UserVerificationUtil,
-                    useValue: userVerificationUtil,
-                },
-                { provide: WorkspaceUtil, useValue: workspaceUtil },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                UserCreateUtil,
+                UserVerificationUtil,
+                WorkspaceUtil,
+                HelperStringService,
+                HelperDateService,
+                HelperHashService,
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                DatabaseUtil,
                 {
                     provide: ConfigService,
                     useValue: buildConfigService(configValues),
@@ -385,6 +369,8 @@ describe('UserSignUpUseCase', () => {
             ],
         }).compile();
         useCase = module.get(UserSignUpUseCase);
+        databaseUtil = module.get(DatabaseUtil);
+        helperStringService = module.get(HelperStringService);
     });
 
     describe('execute', () => {
@@ -397,7 +383,7 @@ describe('UserSignUpUseCase', () => {
             cookies: true,
             from: EnumUserSignUpFrom.website,
         };
-        const signUpInput: IUserSignUp = {
+        const signUpInput: IUserRegistration = {
             username: 'bramble2fox',
             email: 'bramble@example.com',
             name: null,
@@ -411,18 +397,20 @@ describe('UserSignUpUseCase', () => {
 
         beforeEach(() => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(null);
-            userCreateUtil.buildSignUpWorkspaceContext.mockReturnValue(
-                personalContext
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(
+                'workspace-bramble'
             );
+            vi.spyOn(helperStringService, 'random')
+                .mockReturnValueOnce('bramble')
+                .mockReturnValueOnce('bramble-b');
             userRegistrationService.prepareSignUp.mockResolvedValue({
                 input,
                 emailVerification,
             });
             userService.existsByEmail.mockResolvedValue(false);
             userService.checkUsername.mockResolvedValue(clearUsername);
-            userCreateUtil.buildStages.mockReturnValue([stageInput]);
-            userVerificationUtil.mapEmailContext.mockReturnValue(
-                verificationContext
+            termPolicyAcceptanceService.getPublishedForAcceptance.mockResolvedValue(
+                termPolicyRefs
             );
         });
 
@@ -435,54 +423,59 @@ describe('UserSignUpUseCase', () => {
                 null,
                 'bramble@example.com'
             );
-            expect(
-                userCreateUtil.buildSignUpWorkspaceContext
-            ).toHaveBeenCalledWith(null, 'bramble2fox');
             expect(roleService.getByName).toHaveBeenCalledWith('user');
             expect(countryService.getOne).toHaveBeenCalledWith(
                 'country-bramble'
+            );
+            expect(
+                termPolicyAcceptanceService.getPublishedForAcceptance
+            ).toHaveBeenCalledWith(
+                [EnumTermPolicyType.termsOfService, EnumTermPolicyType.privacy],
+                [
+                    EnumTermPolicyType.termsOfService,
+                    EnumTermPolicyType.privacy,
+                    EnumTermPolicyType.cookies,
+                    EnumTermPolicyType.marketing,
+                ]
             );
             expect(userRegistrationService.prepareSignUp).toHaveBeenCalledWith(
                 signUpInput,
                 { roleId: 'role-bramble', workspaceContext: personalContext }
             );
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(outboxService.withTransaction).toHaveBeenCalledWith(
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledWith(
                 expect.any(Function),
                 { timeout: 5000 }
             );
-            expect(userCreateUtil.buildStages).toHaveBeenCalledWith(
-                UserCreateContract.signUp,
-                [input],
-                [committedUser]
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                1,
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 stageInput
             );
-            expect(userVerificationUtil.mapEmailContext).toHaveBeenCalledWith(
-                'user-bramble',
-                emailVerification
-            );
-            expect(notificationService.notify).toHaveBeenCalledTimes(2);
-            expect(notificationService.notify).toHaveBeenNthCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledTimes(2);
+            expect(notificationQueue.notifyEffect).toHaveBeenNthCalledWith(
                 1,
                 EnumNotificationKind.welcome,
                 { userId: 'user-bramble', proceedBy: 'user-bramble' }
             );
-            expect(notificationService.notify).toHaveBeenNthCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenNthCalledWith(
                 2,
                 EnumNotificationKind.verificationEmail,
                 verificationContext
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 activityEntry,
+                activityEntry,
+                activityEntry,
                 welcomeEffect,
                 verificationEffect,
             ]);
+            expect(
+                termPolicyAcceptanceService.acceptPublishedManyInTx
+            ).toHaveBeenCalledWith(tx, termPolicyRefs, [acceptanceEntry]);
         });
 
         it('refuses a disallowed password with the application name, the email local part, the username, and the name before it prepares the user', async () => {
@@ -496,12 +489,6 @@ describe('UserSignUpUseCase', () => {
                 })
             ).rejects.toBe(refused);
 
-            expect(authPasswordUtil.createContextWords).toHaveBeenCalledWith(
-                'ACK Boilerplate',
-                'bramble@example.com',
-                'bramble2fox',
-                'Bramble Fox'
-            );
             expect(authPasswordService.assertAllowed).toHaveBeenCalledWith(
                 'plainPassword123!',
                 contextWords
@@ -509,7 +496,7 @@ describe('UserSignUpUseCase', () => {
             expect(
                 userRegistrationService.prepareSignUp
             ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('adds the effects after the last write and before the commit returns', async () => {
@@ -520,11 +507,8 @@ describe('UserSignUpUseCase', () => {
             ).toHaveBeenCalledBefore(outboxService.addManyInTx);
         });
 
-        it('forwards the name and reads the invite before the role when a token is present', async () => {
+        it('forwards the name and the invite token when a token is present', async () => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
-            userCreateUtil.buildSignUpWorkspaceContext.mockReturnValue(
-                inviteContext
-            );
 
             await useCase.execute(requestContext, apiKeyContext, {
                 ...dto,
@@ -536,9 +520,6 @@ describe('UserSignUpUseCase', () => {
                 'raw-token',
                 'bramble@example.com'
             );
-            expect(
-                userCreateUtil.buildSignUpWorkspaceContext
-            ).toHaveBeenCalledWith(invite, 'bramble2fox');
             expect(userRegistrationService.prepareSignUp).toHaveBeenCalledWith(
                 {
                     ...signUpInput,
@@ -549,7 +530,7 @@ describe('UserSignUpUseCase', () => {
             );
         });
 
-        it('throws the disabled exception before any read when invitations are closed', async () => {
+        it('throws the disabled exception when invitations are closed', async () => {
             workspaceInviteService.getSignUpInvite.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -562,19 +543,10 @@ describe('UserSignUpUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'featureFlag',
                 statusCode: EnumFeatureFlagStatusCodeError.disabled,
-                statusCodeKey:
-                    EnumFeatureFlagStatusCodeError[
-                        EnumFeatureFlagStatusCodeError.disabled
-                    ],
-                messagePath: 'featureFlag.error.disabled',
             });
-            expect(
-                userCreateUtil.buildSignUpWorkspaceContext
-            ).not.toHaveBeenCalled();
-            expect(roleService.getByName).not.toHaveBeenCalled();
         });
 
-        it('throws the invite exception before the role read when the invite does not resolve', async () => {
+        it('throws the invite exception when the invite does not resolve', async () => {
             workspaceInviteService.getSignUpInvite.mockRejectedValue(
                 new WorkspaceInviteInvalidException()
             );
@@ -587,13 +559,34 @@ describe('UserSignUpUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteInvalid,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.inviteInvalid
-                    ],
-                messagePath: 'workspace.error.inviteInvalid',
             });
-            expect(roleService.getByName).not.toHaveBeenCalled();
+        });
+
+        it('calls the role, email, username, country, password, and term policy checks while the invite read is still pending', async () => {
+            const inviteRead = buildDeferred<null>();
+            workspaceInviteService.getSignUpInvite.mockReturnValue(
+                inviteRead.promise
+            );
+
+            const running = useCase.execute(requestContext, apiKeyContext, dto);
+
+            expect(roleService.getByName).toHaveBeenCalledWith('user');
+            expect(userService.existsByEmail).toHaveBeenCalledWith(
+                'bramble@example.com'
+            );
+            expect(userService.checkUsername).toHaveBeenCalledWith(
+                'bramble2fox'
+            );
+            expect(countryService.getOne).toHaveBeenCalledWith(
+                'country-bramble'
+            );
+            expect(authPasswordService.assertAllowed).toHaveBeenCalled();
+            expect(
+                termPolicyAcceptanceService.getPublishedForAcceptance
+            ).toHaveBeenCalled();
+
+            inviteRead.resolve(null);
+            await running;
         });
 
         it('answers the role gate before the email and username gates', async () => {
@@ -609,7 +602,6 @@ describe('UserSignUpUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'role',
                 statusCode: EnumRoleStatusCodeError.notFound,
-                messagePath: 'role.error.notFound',
             });
             expect(userService.assertEmailAvailable).not.toHaveBeenCalled();
             expect(
@@ -630,10 +622,9 @@ describe('UserSignUpUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'country',
                 statusCode: EnumCountryStatusCodeError.notFound,
-                messagePath: 'country.error.notFound',
             });
             expect(userService.assertEmailAvailable).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('answers the email gate before the username gate and opens no transaction', async () => {
@@ -647,13 +638,10 @@ describe('UserSignUpUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.emailExist,
-                statusCodeKey:
-                    EnumUserStatusCodeError[EnumUserStatusCodeError.emailExist],
-                messagePath: 'user.error.emailExist',
             });
             expect(userService.assertEmailAvailable).toHaveBeenCalledWith(true);
             expect(userService.assertUsernameAvailable).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('opens no transaction when the username gate rejects', async () => {
@@ -666,23 +654,42 @@ describe('UserSignUpUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.usernameExist,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.usernameExist
-                    ],
-                messagePath: 'user.error.usernameExist',
             });
             expect(userService.assertUsernameAvailable).toHaveBeenCalledWith(
                 clearUsername
             );
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('asserts the required term policies are published before it prepares the user and opens no transaction when one is not', async () => {
+            const failure = new TermPolicyRequiredNotPublishedException();
+            termPolicyAcceptanceService.getPublishedForAcceptance.mockRejectedValue(
+                failure
+            );
+
+            await expect(
+                useCase.execute(requestContext, apiKeyContext, dto)
+            ).rejects.toBe(failure);
+            expect(
+                termPolicyAcceptanceService.getPublishedForAcceptance
+            ).toHaveBeenCalledWith(
+                [EnumTermPolicyType.termsOfService, EnumTermPolicyType.privacy],
+                [
+                    EnumTermPolicyType.termsOfService,
+                    EnumTermPolicyType.privacy,
+                    EnumTermPolicyType.cookies,
+                    EnumTermPolicyType.marketing,
+                ]
+            );
+            expect(
+                userRegistrationService.prepareSignUp
+            ).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('adds no entry or effect outside the transaction when the commit throws', async () => {
             const failure = new UserEmailExistException();
-            outboxService.withTransaction.mockRejectedValue(failure);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(failure);
+            databaseService.withTransaction.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
@@ -692,45 +699,23 @@ describe('UserSignUpUseCase', () => {
     });
 
     describe('createSignUpUser', () => {
-        beforeEach(() => {
-            userCreateUtil.buildStages.mockReturnValue([stageInput]);
-        });
-
         it('runs every write on one transaction in sign-up order', async () => {
-            const owned = {
-                userId: 'user-bramble',
-                workspaceId: 'workspace-invite',
-                name: 'Bramble',
-                slug: 'w-bramble',
-            };
-            workspaceUtil.buildOwnedUsers.mockReturnValue([owned]);
-
             await expect(
                 useCase['createSignUpUser'](
                     requestContext,
                     apiKeyContext,
                     inviteInput,
-                    emailVerification
+                    emailVerification,
+                    termPolicyRefs
                 )
             ).resolves.toBeUndefined();
 
-            expect(
-                termPolicyAcceptanceService.assertRequiredPublishedInTx
-            ).toHaveBeenCalledWith(tx, [
-                EnumTermPolicyType.termsOfService,
-                EnumTermPolicyType.privacy,
+            expect(userService.createManyInTx).toHaveBeenCalledWith(tx, [
+                inviteInput,
             ]);
-            expect(userRegistrationService.createInTx).toHaveBeenCalledWith(
-                tx,
-                [inviteInput]
-            );
-            expect(workspaceUtil.buildOwnedUsers).toHaveBeenCalledWith(
-                [inviteInput],
-                0
-            );
             expect(
                 workspaceService.createOwnedForUsersInTx
-            ).toHaveBeenCalledWith(tx, [owned]);
+            ).toHaveBeenCalledWith(tx, []);
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
             ).toHaveBeenCalledWith(tx, 'user-bramble', inviteContext);
@@ -743,12 +728,9 @@ describe('UserSignUpUseCase', () => {
             );
             expect(
                 termPolicyAcceptanceService.acceptPublishedManyInTx
-            ).toHaveBeenCalledWith(tx, [acceptanceEntry]);
+            ).toHaveBeenCalledWith(tx, termPolicyRefs, [acceptanceEntry]);
 
-            expect(
-                termPolicyAcceptanceService.assertRequiredPublishedInTx
-            ).toHaveBeenCalledBefore(userRegistrationService.createInTx);
-            expect(userRegistrationService.createInTx).toHaveBeenCalledBefore(
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
                 workspaceService.createOwnedForUsersInTx
             );
             expect(
@@ -757,61 +739,136 @@ describe('UserSignUpUseCase', () => {
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
             ).toHaveBeenCalledBefore(projectMemberService.createInTx);
-            expect(projectMemberService.createInTx).toHaveBeenCalledBefore(
+            expect(
+                workspaceInviteService.acceptOnSignUpInTx
+            ).toHaveBeenCalledBefore(
                 termPolicyAcceptanceService.acceptPublishedManyInTx
             );
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(outboxService.withTransaction).toHaveBeenCalledWith(
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledWith(
                 expect.any(Function),
                 { timeout: 5000 }
             );
         });
 
-        it("runs createInTx on each attempt's tx after a slug collision", async () => {
+        it('writes the Mfa rows, password history, and notification defaults on tx right after the users', async () => {
+            await useCase['createSignUpUser'](
+                requestContext,
+                apiKeyContext,
+                input,
+                emailVerification,
+                termPolicyRefs
+            );
+
+            expect(mfaService.createManyInTx).toHaveBeenCalledTimes(1);
+            expect(mfaService.createManyInTx).toHaveBeenCalledWith(tx, [input]);
+            expect(passwordHistoryService.createManyInTx).toHaveBeenCalledWith(
+                tx,
+                [
+                    {
+                        userId: 'user-bramble',
+                        password: 'hashed',
+                        type: EnumPasswordHistoryType.signUp,
+                        expiredAt: new Date('2026-04-01T00:00:00.000Z'),
+                        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                        createdBy: 'user-bramble',
+                    },
+                ]
+            );
+            expect(
+                notificationService.createDefaultsManyInTx
+            ).toHaveBeenCalledWith(tx, ['user-bramble'], 'user-bramble');
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                mfaService.createManyInTx
+            );
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                passwordHistoryService.createManyInTx
+            );
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                notificationService.createDefaultsManyInTx
+            );
+            expect(mfaService.createManyInTx).toHaveBeenCalledBefore(
+                workspaceService.createOwnedForUsersInTx
+            );
+        });
+
+        it("runs createManyInTx on each attempt's tx after a slug collision", async () => {
             const retryTx = {} as IDatabaseTransactionClient;
-            outboxService.withTransaction
+            databaseService.withTransaction
                 .mockImplementationOnce(async fn => {
                     await fn(tx);
-                    throw new Error('slug collision');
+                    throw new WorkspaceSlugAlreadyExistsException();
                 })
                 .mockImplementationOnce(async fn => fn(retryTx) as never);
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
 
             await useCase['createSignUpUser'](
                 requestContext,
                 apiKeyContext,
                 input,
-                emailVerification
+                emailVerification,
+                termPolicyRefs
             );
 
-            expect(userRegistrationService.createInTx).toHaveBeenNthCalledWith(
-                1,
-                tx,
-                [input]
-            );
-            expect(userRegistrationService.createInTx).toHaveBeenNthCalledWith(
+            expect(userService.createManyInTx).toHaveBeenNthCalledWith(1, tx, [
+                input,
+            ]);
+            expect(userService.createManyInTx).toHaveBeenNthCalledWith(
                 2,
                 retryTx,
                 [input]
             );
         });
 
-        it('asserts the published term policy before createInTx and accepts it last', async () => {
+        it('accepts the published term policy after the owned workspace is created', async () => {
             await useCase['createSignUpUser'](
                 requestContext,
                 apiKeyContext,
                 input,
-                emailVerification
+                emailVerification,
+                termPolicyRefs
             );
 
-            expect(
-                termPolicyAcceptanceService.assertRequiredPublishedInTx
-            ).toHaveBeenCalledBefore(userRegistrationService.createInTx);
             expect(
                 workspaceService.createOwnedForUsersInTx
             ).toHaveBeenCalledBefore(
                 termPolicyAcceptanceService.acceptPublishedManyInTx
             );
+        });
+
+        it('accepts the term policy alone, then creates the project membership, and adds no effect when it fails', async () => {
+            const acceptance = buildDeferred<void>();
+            const membership = buildDeferred<never>();
+            termPolicyAcceptanceService.acceptPublishedManyInTx.mockReturnValue(
+                acceptance.promise
+            );
+            projectMemberService.createInTx.mockReturnValue(membership.promise);
+
+            const running = useCase['createSignUpUser'](
+                requestContext,
+                apiKeyContext,
+                inviteInput,
+                emailVerification,
+                termPolicyRefs
+            );
+            await setImmediate();
+
+            expect(
+                termPolicyAcceptanceService.acceptPublishedManyInTx
+            ).toHaveBeenCalledWith(tx, termPolicyRefs, [acceptanceEntry]);
+            expect(projectMemberService.createInTx).not.toHaveBeenCalled();
+
+            acceptance.resolve();
+            await setImmediate();
+
+            expect(projectMemberService.createInTx).toHaveBeenCalledTimes(1);
+
+            membership.reject(new Error('membership failed'));
+
+            await expect(running).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+            });
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
         it('creates the project membership only when the invite carries a project and role', async () => {
@@ -826,7 +883,8 @@ describe('UserSignUpUseCase', () => {
                         projectMemberRole: null,
                     },
                 },
-                emailVerification
+                emailVerification,
+                termPolicyRefs
             );
 
             expect(
@@ -840,117 +898,124 @@ describe('UserSignUpUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 input,
-                emailVerification
+                emailVerification,
+                termPolicyRefs
             );
 
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
             ).not.toHaveBeenCalled();
-            expect(
-                termPolicyAcceptanceService.assertRequiredPublishedInTx
-            ).toHaveBeenCalledTimes(1);
-        });
-
-        it('inserts nothing when a required term policy is not published', async () => {
-            const failure = new TermPolicyRequiredNotPublishedException();
-            termPolicyAcceptanceService.assertRequiredPublishedInTx.mockRejectedValue(
-                failure
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(failure);
-
-            await expect(
-                useCase['createSignUpUser'](
-                    requestContext,
-                    apiKeyContext,
-                    input,
-                    emailVerification
-                )
-            ).rejects.toBe(failure);
-            expect(userRegistrationService.createInTx).not.toHaveBeenCalled();
         });
 
         it('retries with the next slug candidate after a slug collision and commits', async () => {
-            const collision = new Error('slug collision');
-            outboxService.withTransaction
+            const collision = new WorkspaceSlugAlreadyExistsException();
+            databaseService.withTransaction
                 .mockRejectedValueOnce(collision)
                 .mockImplementationOnce(async fn => fn(tx) as never);
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
 
             await expect(
                 useCase['createSignUpUser'](
                     requestContext,
                     apiKeyContext,
                     input,
-                    emailVerification
+                    emailVerification,
+                    termPolicyRefs
                 )
             ).resolves.toBeUndefined();
 
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(2);
-            expect(workspaceUtil.buildOwnedUsers).toHaveBeenCalledWith(
-                [input],
-                1
-            );
-            expect(databaseUtil.isUniqueCollision).toHaveBeenCalledWith(
-                collision,
-                'slug'
-            );
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
+            expect(
+                workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenLastCalledWith(tx, [
+                {
+                    userId: 'user-bramble',
+                    workspaceId: 'workspace-bramble',
+                    name: "bramble2fox's Workspace",
+                    slug: 'w-bramble-b',
+                },
+            ]);
         });
 
-        it('throws DatabaseUniqueValueGenerationFailedException when every slug candidate collides', async () => {
-            outboxService.withTransaction.mockRejectedValue(
-                new Error('slug collision')
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
+        it('throws AppUnknownException carrying the last collision when every slug candidate collides', async () => {
+            const collision = new WorkspaceSlugAlreadyExistsException();
+            databaseService.withTransaction.mockRejectedValue(collision);
 
             await expect(
                 useCase['createSignUpUser'](
                     requestContext,
                     apiKeyContext,
                     input,
-                    emailVerification
+                    emailVerification,
+                    termPolicyRefs
                 )
             ).rejects.toMatchObject({
-                module: 'database',
-                statusCode:
-                    EnumDatabaseStatusCodeError.uniqueValueGenerationFailed,
-                messagePath: 'database.error.uniqueValueGenerationFailed',
+                constructor: AppUnknownException,
+                rawError: collision,
             });
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(2);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
         });
 
-        it('throws the exception the create util maps a non-slug collision to', async () => {
-            const otherError = new Error('duplicate email');
-            outboxService.withTransaction.mockRejectedValue(otherError);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            const mapped = new UserEmailExistException();
-            userCreateUtil.mapCreateCollision.mockReturnValue(mapped);
+        it('passes a rejected UserEmailExistException through untouched', async () => {
+            const collision = new UserEmailExistException();
+            databaseService.withTransaction.mockRejectedValue(collision);
 
             await expect(
                 useCase['createSignUpUser'](
                     requestContext,
                     apiKeyContext,
                     input,
-                    emailVerification
+                    emailVerification,
+                    termPolicyRefs
                 )
-            ).rejects.toBe(mapped);
-            expect(userCreateUtil.mapCreateCollision).toHaveBeenCalledWith(
-                otherError
-            );
+            ).rejects.toBe(collision);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
         });
 
-        it('wraps a non-collision error the create util leaves unmapped in the unknown exception', async () => {
-            const otherError = new Error('unexpected');
-            outboxService.withTransaction.mockRejectedValue(otherError);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(otherError);
+        it('passes a rejected WorkspaceInviteAlreadyProcessedException through untouched', async () => {
+            const processed = new WorkspaceInviteAlreadyProcessedException();
+            databaseService.withTransaction.mockRejectedValue(processed);
+
+            await expect(
+                useCase['createSignUpUser'](
+                    requestContext,
+                    apiKeyContext,
+                    inviteInput,
+                    emailVerification,
+                    termPolicyRefs
+                )
+            ).rejects.toBe(processed);
+        });
+
+        it('wraps a raw write conflict in the unknown exception', async () => {
+            const conflict = new Error('write conflict');
+            databaseService.withTransaction.mockRejectedValue(conflict);
 
             await expect(
                 useCase['createSignUpUser'](
                     requestContext,
                     apiKeyContext,
                     input,
-                    emailVerification
+                    emailVerification,
+                    termPolicyRefs
+                )
+            ).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+                rawError: conflict,
+            });
+        });
+
+        it('wraps an untyped error in the unknown exception', async () => {
+            const otherError = new Error('unexpected');
+            databaseService.withTransaction.mockRejectedValue(otherError);
+
+            await expect(
+                useCase['createSignUpUser'](
+                    requestContext,
+                    apiKeyContext,
+                    input,
+                    emailVerification,
+                    termPolicyRefs
                 )
             ).rejects.toMatchObject({
                 module: 'app',

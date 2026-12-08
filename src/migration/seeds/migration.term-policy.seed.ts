@@ -1,4 +1,5 @@
 import { CacheService } from '@common/cache/services/cache.service';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
@@ -41,7 +42,7 @@ export class MigrationTermPolicySeed
     private readonly seedTransactionTimeoutInMs: number;
 
     constructor(
-        protected readonly cacheService: CacheService,
+        protected override readonly cacheService: CacheService,
         private readonly databaseService: DatabaseService,
         private readonly configService: ConfigService,
         private readonly awsS3Service: AwsS3Service,
@@ -95,26 +96,10 @@ export class MigrationTermPolicySeed
             { extension: EnumFileExtensionTemplate.hbs }
         );
 
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            const presign = this.awsS3Service.mapPresign(
-                { key, size: file.length },
-                { access: EnumAwsS3Accessibility.public }
-            );
-
-            return { language: EnumMessageLanguage.en, ...presign };
-        }
-
         const privateItem = await this.awsS3Service.putItem(
             { file, key, size: file.length },
             { forceUpdate: true, access: EnumAwsS3Accessibility.private }
         );
-        if (!privateItem) {
-            throw new AppUnknownException(
-                null,
-                `Uploading the ${type} term policy template failed`
-            );
-        }
 
         const publicPath = this.termPolicyUtil.getContentPublicPath(
             type,
@@ -128,12 +113,6 @@ export class MigrationTermPolicySeed
                 accessTo: EnumAwsS3Accessibility.public,
             }
         );
-        if (!publicItem) {
-            throw new AppUnknownException(
-                null,
-                `Copying the ${type} term policy template failed`
-            );
-        }
 
         return { language: EnumMessageLanguage.en, ...publicItem };
     }
@@ -141,15 +120,9 @@ export class MigrationTermPolicySeed
     async seed(): Promise<void> {
         this.logger.log('Seeding TermPolicies...');
         this.logger.log(
-            `Found ${this.termPolicies.length} TermPolicies to seed.`
+            { count: this.termPolicies.length },
+            'Found term policies to seed'
         );
-
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            this.logger.warn(
-                'AWS S3 is not configured. Seeding term policies without uploading their content.'
-            );
-        }
 
         try {
             const keys = this.termPolicies.map(({ type, version }) => ({
@@ -163,12 +136,13 @@ export class MigrationTermPolicySeed
                     },
                     select: { type: true, version: true },
                 });
+            const existingKeys = new Set(
+                existing.map(row => `${row.type}:${row.version}`)
+            );
             const missing = this.termPolicies.filter(
                 termPolicy =>
-                    !existing.some(
-                        row =>
-                            row.type === termPolicy.type &&
-                            row.version === termPolicy.version
+                    !existingKeys.has(
+                        `${termPolicy.type}:${termPolicy.version}`
                     )
             );
 
@@ -176,30 +150,40 @@ export class MigrationTermPolicySeed
                 missing.map(async termPolicy => {
                     const content = await this.buildContent(termPolicy);
 
-                    return { ...termPolicy, contents: [content] };
+                    return { ...termPolicy, content };
                 })
             );
-            const publishedAt = this.helperDateService.create();
+            const publishedAt = this.helperDateService.now();
 
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const { type, version, contents } of rows) {
-                        await tx.termPolicy.upsert({
-                            where: { type_version: { type, version } },
-                            create: {
-                                type,
-                                version,
-                                contents: { create: contents },
-                                status: EnumTermPolicyStatus.published,
-                                publishedAt,
-                                createdBy: MigrationUserSuperAdminId,
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                            update: {
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                        });
-                    }
+                    await Promise.all(
+                        rows.map(({ type, version, content }) =>
+                            tx.termPolicy.upsert({
+                                where: { type_version: { type, version } },
+                                create: {
+                                    type,
+                                    version,
+                                    contents: {
+                                        create: {
+                                            ...content,
+                                            createdBy:
+                                                MigrationUserSuperAdminId,
+                                            updatedBy:
+                                                MigrationUserSuperAdminId,
+                                        },
+                                    },
+                                    status: EnumTermPolicyStatus.published,
+                                    publishedAt,
+                                    createdBy: MigrationUserSuperAdminId,
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                                update: {
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                            })
+                        )
+                    );
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
@@ -223,7 +207,7 @@ export class MigrationTermPolicySeed
                 );
             }
         } catch (error: unknown) {
-            if (error instanceof AppUnknownException) {
+            if (error instanceof AppBaseException) {
                 throw error;
             }
 
@@ -251,6 +235,10 @@ export class MigrationTermPolicySeed
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Removing term policies failed'

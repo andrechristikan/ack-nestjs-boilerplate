@@ -1,18 +1,18 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 
 /** @public */
 export const WorkspaceJoinRequestCreateRequestSchema = z.strictObject({
-    workspaceId: RequestUuidSchema.meta({
+    workspaceId: DatabaseUuidSchema.meta({
         description:
             'Workspace to request joining; must be isPublic and not soft-deleted',
         example: faker.string.uuid(),
     }),
-    message: z.string().max(500).optional().meta({
+    message: z.string().trim().toLowerCase().max(500).optional().meta({
         description:
             'Optional note to the workspace owners/admins reviewing the request',
-        example: faker.lorem.sentence(),
+        example: faker.lorem.sentence().toLowerCase(),
     }),
 });
 

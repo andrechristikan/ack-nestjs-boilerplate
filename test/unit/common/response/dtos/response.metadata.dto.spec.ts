@@ -4,7 +4,7 @@ import { ResponseMetadataSchema } from '@common/response/dtos/response.metadata.
 describe('ResponseMetadataSchema', () => {
     const payload = {
         language: EnumMessageLanguage.en,
-        timestamp: 1660190937231,
+        timestamp: '2026-01-01T00:00:00.000Z',
         timezone: 'Asia/Jakarta',
         version: '1',
         repoVersion: '1.0.0',
@@ -31,19 +31,40 @@ describe('ResponseMetadataSchema', () => {
     it('rejects a missing required field', () => {
         const { language: _language, ...incomplete } = payload;
 
-        expect(() => ResponseMetadataSchema.parse(incomplete)).toThrow();
+        const result = ResponseMetadataSchema.safeParse(incomplete);
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['language'],
+                code: 'invalid_value',
+            }),
+        ]);
     });
 
     it('rejects a missing requestId', () => {
         const { requestId: _requestId, ...incomplete } = payload;
 
-        expect(() => ResponseMetadataSchema.parse(incomplete)).toThrow();
+        const result = ResponseMetadataSchema.safeParse(incomplete);
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['requestId'],
+                code: 'invalid_type',
+            }),
+        ]);
     });
 
     it('rejects a missing correlationId', () => {
         const { correlationId: _correlationId, ...incomplete } = payload;
 
-        expect(() => ResponseMetadataSchema.parse(incomplete)).toThrow();
+        const result = ResponseMetadataSchema.safeParse(incomplete);
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['correlationId'],
+                code: 'invalid_type',
+            }),
+        ]);
     });
 
     it('accepts a null requestId', () => {
@@ -65,8 +86,39 @@ describe('ResponseMetadataSchema', () => {
     });
 
     it('rejects a language outside the enum', () => {
-        expect(() =>
-            ResponseMetadataSchema.parse({ ...payload, language: 'klingon' })
-        ).toThrow();
+        const result = ResponseMetadataSchema.safeParse({
+            ...payload,
+            language: 'klingon',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['language'],
+                code: 'invalid_value',
+            }),
+        ]);
+    });
+
+    it('accepts an ISO timestamp with an offset', () => {
+        const result = ResponseMetadataSchema.parse({
+            ...payload,
+            timestamp: '2026-01-01T07:00:00.000+07:00',
+        });
+
+        expect(result.timestamp).toBe('2026-01-01T07:00:00.000+07:00');
+    });
+
+    it('rejects a numeric timestamp', () => {
+        const result = ResponseMetadataSchema.safeParse({
+            ...payload,
+            timestamp: Date.UTC(2022, 7, 10),
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['timestamp'],
+                code: 'invalid_type',
+            }),
+        ]);
     });
 });

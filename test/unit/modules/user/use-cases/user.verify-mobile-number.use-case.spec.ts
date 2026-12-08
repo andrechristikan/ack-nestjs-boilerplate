@@ -1,3 +1,4 @@
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -7,12 +8,10 @@ import {
     EnumVerificationType,
 } from '@generated/prisma-client/client';
 import type { Verification } from '@generated/prisma-client/client';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumNotificationKind,
@@ -20,10 +19,11 @@ import {
     EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { UserMobileNumberAlreadyVerifiedException } from '@modules/user/exceptions/user.mobile-number-already-verified.exception';
 import { UserMobileNumberNotFoundException } from '@modules/user/exceptions/user.mobile-number-not-found.exception';
 import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
+import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import type { IUserMobileNumberSummary } from '@modules/user/interfaces/user.interface';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
@@ -34,18 +34,21 @@ import {
     buildAuthJwtAccessContext,
     buildRequestContext,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('UserVerifyMobileNumberUseCase', () => {
     const userMobileNumberService: MockProxy<UserMobileNumberService> =
         mock<UserMobileNumberService>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
 
     let useCase: UserVerifyMobileNumberUseCase;
 
@@ -94,22 +97,27 @@ describe('UserVerifyMobileNumberUseCase', () => {
         updatedAt: new Date('2026-03-01T00:00:00.000Z'),
         updatedBy: null,
     };
+    const consumed: Verification = {
+        ...verification,
+        reference: 'VRF-consumed',
+        to: '+6281200000000',
+        isUsed: true,
+    };
     const dto = { otp: '482913' };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        outboxService.withTransaction.mockImplementation(
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        activityLogService.recordEffect.mockReturnValue(entry);
-        notificationService.notify.mockReturnValue(notifyEffect);
+        activityLogQueue.recordEffect.mockReturnValue(entry);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         userMobileNumberService.getOneUnverifiedMobileNumber.mockResolvedValue(
             mobileNumber
         );
         userVerificationService.getOneActiveByMobileOtp.mockResolvedValue(
             verification
         );
-        userVerificationService.markMobileUsedInTx.mockResolvedValue();
+        userVerificationService.markMobileUsedInTx.mockResolvedValue(consumed);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -122,17 +130,21 @@ describe('UserVerifyMobileNumberUseCase', () => {
                     provide: UserVerificationService,
                     useValue: userVerificationService,
                 },
-                { provide: NotificationService, useValue: notificationService },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(UserVerifyMobileNumberUseCase);
     });
 
     describe('execute', () => {
-        it('marks the row used and the number verified on one tx, then adds the verifiedMobileNumber effect and the entry', async () => {
+        it('marks the row used and the number verified on one tx, then reads the reference and number from the consumed row for the verifiedMobileNumber effect and the entry', async () => {
             const result = await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -144,28 +156,28 @@ describe('UserVerifyMobileNumberUseCase', () => {
             expect(
                 userVerificationService.getOneActiveByMobileOtp
             ).toHaveBeenCalledWith('user-swift', 'mobile-swift', '482913');
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 userVerificationService.markMobileUsedInTx
             ).toHaveBeenCalledWith(tx, 'verification-swift', 'user-swift');
             expect(
                 userMobileNumberService.markVerifiedInTx
             ).toHaveBeenCalledWith(tx, 'user-swift', 'mobile-swift');
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.verifiedMobileNumber,
                 {
                     userId: 'user-swift',
                     proceedBy: 'user-swift',
-                    reference: 'VRF-swift',
-                    mobileNumber: '+6281234567890',
+                    reference: 'VRF-consumed',
+                    mobileNumber: '+6281200000000',
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
-                { action: EnumActivityLogAction.userVerifiedMobileNumber }
+                { action: EnumActivityLogAction.userMobileNumberVerified }
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 entry,
@@ -174,7 +186,7 @@ describe('UserVerifyMobileNumberUseCase', () => {
             expect(result).toEqual({});
         });
 
-        it('throws UserMobileNumberNotFoundException first and reads no code', async () => {
+        it('throws UserMobileNumberNotFoundException and writes nothing', async () => {
             userMobileNumberService.getOneUnverifiedMobileNumber.mockRejectedValue(
                 new UserMobileNumberNotFoundException()
             );
@@ -187,13 +199,36 @@ describe('UserVerifyMobileNumberUseCase', () => {
                     'mobile-other',
                     dto
                 )
-            ).rejects.toBeInstanceOf(UserMobileNumberNotFoundException);
-            expect(
-                userVerificationService.getOneActiveByMobileOtp
-            ).not.toHaveBeenCalled();
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.mobileNumberNotFound,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('throws UserMobileNumberAlreadyVerifiedException before it reads the code', async () => {
+        it('reads the code while the unverified number read is still pending', async () => {
+            const numberRead = buildDeferred<IUserMobileNumberSummary>();
+            userMobileNumberService.getOneUnverifiedMobileNumber.mockReturnValue(
+                numberRead.promise
+            );
+
+            const running = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'mobile-swift',
+                dto
+            );
+
+            expect(
+                userVerificationService.getOneActiveByMobileOtp
+            ).toHaveBeenCalledWith('user-swift', 'mobile-swift', '482913');
+
+            numberRead.resolve(mobileNumber);
+            await running;
+        });
+
+        it('throws UserMobileNumberAlreadyVerifiedException and writes nothing', async () => {
             userMobileNumberService.getOneUnverifiedMobileNumber.mockRejectedValue(
                 new UserMobileNumberAlreadyVerifiedException()
             );
@@ -206,10 +241,11 @@ describe('UserVerifyMobileNumberUseCase', () => {
                     'mobile-swift',
                     dto
                 )
-            ).rejects.toBeInstanceOf(UserMobileNumberAlreadyVerifiedException);
-            expect(
-                userVerificationService.getOneActiveByMobileOtp
-            ).not.toHaveBeenCalled();
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.mobileNumberAlreadyVerified,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('throws UserTokenInvalidException for a code sent before a number change and writes nothing', async () => {
@@ -225,8 +261,11 @@ describe('UserVerifyMobileNumberUseCase', () => {
                     'mobile-swift',
                     dto
                 )
-            ).rejects.toBeInstanceOf(UserTokenInvalidException);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.tokenInvalid,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('passes on the UserTokenInvalidException of a lost row guard and adds nothing', async () => {
@@ -242,49 +281,14 @@ describe('UserVerifyMobileNumberUseCase', () => {
                     'mobile-swift',
                     dto
                 )
-            ).rejects.toBeInstanceOf(UserTokenInvalidException);
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.tokenInvalid,
+            });
             expect(
                 userMobileNumberService.markVerifiedInTx
             ).not.toHaveBeenCalled();
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-        });
-
-        it('maps a write conflict to UserTokenInvalidException', async () => {
-            const conflict = new Error('write-conflict');
-            userVerificationService.markMobileUsedInTx.mockRejectedValue(
-                conflict
-            );
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'mobile-swift',
-                    dto
-                )
-            ).rejects.toBeInstanceOf(UserTokenInvalidException);
-        });
-
-        it('wraps an unknown error in AppUnknownException', async () => {
-            const failure = new Error('boom');
-            userVerificationService.markMobileUsedInTx.mockRejectedValue(
-                failure
-            );
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'mobile-swift',
-                    dto
-                )
-            ).rejects.toBeInstanceOf(AppUnknownException);
         });
     });
 });

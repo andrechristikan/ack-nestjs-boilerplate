@@ -1,5 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { PolicyDatabaseErrorContract } from '@modules/policy/contracts/policy.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type { Policy } from '@generated/prisma-client/client';
 import type { PolicyRequestDto } from '@modules/policy/dtos/request/policy.request.dto';
 import type { PolicyUpdateRequestDto } from '@modules/policy/dtos/request/policy.update.request.dto';
@@ -7,13 +10,17 @@ import type { IPolicyRepository } from '@modules/policy/interfaces/policy.reposi
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
-export class PolicyRepository implements IPolicyRepository {
-    constructor(private readonly databaseService: DatabaseService) {}
+export class PolicyRepository
+    extends DatabaseRepositoryBase
+    implements IPolicyRepository
+{
+    protected override readonly errorContract = PolicyDatabaseErrorContract;
 
-    async findManyByRoleId(roleId: string): Promise<Policy[]> {
-        return this.databaseService.client.policy.findMany({
-            where: { roleId },
-        });
+    constructor(
+        private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
     }
 
     async findOneByRoleIdAndId(
@@ -25,24 +32,18 @@ export class PolicyRepository implements IPolicyRepository {
         });
     }
 
-    async findOneByRoleIdAndIdInTx(
-        tx: IDatabaseTransactionClient,
-        roleId: string,
-        id: string
-    ): Promise<Policy | null> {
-        return tx.policy.findFirst({
-            where: { id, roleId },
-        });
-    }
-
     async createInTx(
         tx: IDatabaseTransactionClient,
         roleId: string,
         data: PolicyRequestDto
     ): Promise<Policy> {
-        return tx.policy.create({
-            data: { ...data, roleId },
-        });
+        try {
+            return await tx.policy.create({
+                data: { ...data, roleId },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async updateInTx(
@@ -50,27 +51,28 @@ export class PolicyRepository implements IPolicyRepository {
         roleId: string,
         id: string,
         data: PolicyUpdateRequestDto
-    ): Promise<Policy | null> {
-        const { count } = await tx.policy.updateMany({
-            where: { id, roleId },
-            data,
-        });
-        if (count === 0) {
-            return null;
+    ): Promise<Policy> {
+        try {
+            return await tx.policy.update({
+                where: { id, roleId },
+                data,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        return this.findOneByRoleIdAndIdInTx(tx, roleId, id);
     }
 
     async deleteInTx(
         tx: IDatabaseTransactionClient,
         roleId: string,
         id: string
-    ): Promise<boolean> {
-        const { count } = await tx.policy.deleteMany({
-            where: { id, roleId },
-        });
-
-        return count > 0;
+    ): Promise<Policy> {
+        try {
+            return await tx.policy.delete({
+                where: { id, roleId },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 }

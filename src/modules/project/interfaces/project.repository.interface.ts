@@ -8,7 +8,9 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import type { Project } from '@generated/prisma-client/client';
 import type {
     IProjectCreate,
+    IProjectRef,
     IProjectUpdate,
+    IProjectWithMembers,
 } from '@modules/project/interfaces/project.interface';
 
 export interface IProjectRepository {
@@ -16,6 +18,11 @@ export interface IProjectRepository {
         projectId: string,
         workspaceId: string
     ): Promise<Project | null>;
+    findActiveByIdAndWorkspaceWithMember(
+        projectId: string,
+        workspaceId: string,
+        userId: string
+    ): Promise<IProjectWithMembers | null>;
     findByIdByAdmin(projectId: string): Promise<Project | null>;
     findWithPaginationCursorForWorkspace(
         workspaceId: string,
@@ -47,11 +54,11 @@ export interface IProjectRepository {
         projectId: string,
         deletedAt: Date,
         deletedBy: string
-    ): Promise<boolean>;
-    softDeleteByWorkspaceInTx(
-        tx: IDatabaseTransactionClient,
-        workspaceId: string,
+    ): Promise<IProjectRef>;
+    softDeleteChunkByWorkspaces(
+        workspaceIds: string[],
         deletedAt: Date,
-        deletedBy: string
-    ): Promise<void>;
+        deletedBy: string,
+        take: number
+    ): Promise<number>;
 }

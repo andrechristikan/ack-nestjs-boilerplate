@@ -1,8 +1,7 @@
 import { EnumActivityLogQueue } from '@modules/activity-log/enums/activity-log.enum';
 import { ActivityLogQueueFactory } from '@modules/activity-log/factories/activity-log.queue.factory';
-import { ActivityLogAnalyticRepository } from '@modules/activity-log/repositories/activity-log.analytic.repository';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { ActivityLogRepository } from '@modules/activity-log/repositories/activity-log.repository';
-import { ActivityLogAnalyticService } from '@modules/activity-log/services/activity-log.analytic.service';
 import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
 import { ActivityLogUtil } from '@modules/activity-log/utils/activity-log.util';
 import { BullModule } from '@nestjs/bullmq';
@@ -12,12 +11,15 @@ import { Module } from '@nestjs/common';
     controllers: [],
     providers: [
         ActivityLogRepository,
-        ActivityLogAnalyticRepository,
         ActivityLogService,
         ActivityLogUtil,
-        ActivityLogAnalyticService,
+        ActivityLogQueue,
+        {
+            provide: EnumActivityLogQueue.activityLog,
+            useExisting: ActivityLogQueue,
+        },
     ],
-    exports: [ActivityLogService, ActivityLogUtil, ActivityLogAnalyticService],
+    exports: [ActivityLogService, ActivityLogUtil, ActivityLogQueue],
     imports: [
         BullModule.registerQueueAsync({
             name: EnumActivityLogQueue.activityLog,

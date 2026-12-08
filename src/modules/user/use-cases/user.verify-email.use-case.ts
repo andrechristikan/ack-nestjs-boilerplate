@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { UserVerifyEmailRequestDto } from '@modules/user/dtos/request/user.verify-email.request.dto';
@@ -12,7 +13,8 @@ export class UserVerifyEmailUseCase implements IAppUseCase<
     IResponseReturn<void>
 > {
     constructor(
-        private readonly userVerificationService: UserVerificationService
+        private readonly userVerificationService: UserVerificationService,
+        private readonly databaseService: DatabaseService
     ) {}
 
     async execute(
@@ -23,10 +25,13 @@ export class UserVerifyEmailUseCase implements IAppUseCase<
         const { verification } =
             await this.userVerificationService.getOneActiveByEmailToken(token);
 
-        await this.userVerificationService.verifyEmail(
-            requestContext,
-            apiKeyContext,
-            verification
+        await this.databaseService.withTransaction(async tx =>
+            this.userVerificationService.verifyEmailInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                verification
+            )
         );
 
         return {};

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { UnrecoverableError } from 'bullmq';
 import { EnumOutboxStatus } from '@generated/prisma-client/client';
 import type { Outbox } from '@generated/prisma-client/client';
@@ -7,10 +8,14 @@ import type { Mock } from 'vitest';
 import { CacheService } from '@common/cache/services/cache.service';
 import { MessageService } from '@common/message/services/message.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
-import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
 import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
+import { QueueUnrecoverableException } from '@common/queue/exceptions/queue.unrecoverable.exception';
+import { HelperDecryptFailedException } from '@common/helper/exceptions/helper.decrypt-failed.exception';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     buildProcessorJob,
     buildQueueProcessor,
@@ -26,14 +31,14 @@ describe('QueueProcessorBase', () => {
     let processor: QueueProcessorBase;
 
     beforeEach(() => {
-        vi.resetAllMocks();
         messageService.setMessage.mockImplementation((path: string) => path);
 
         ({ processor, handle } = buildQueueProcessor(
             sentryService,
             messageService,
             cacheService,
-            outboxService
+            outboxService,
+            buildConfigService({ 'logger.redactMaxDepth': 5 })
         ));
     });
 
@@ -54,6 +59,7 @@ describe('QueueProcessorBase', () => {
             sweptAt: null,
             completedAt: null,
             failedAt: null,
+            scrubbedAt: null,
             createdAt: new Date('2026-11-11T00:00:00.000Z'),
             createdBy: null,
             updatedAt: new Date('2026-11-11T00:00:00.000Z'),
@@ -129,7 +135,7 @@ describe('QueueProcessorBase', () => {
             expect(outboxService.fail).toHaveBeenCalledWith(
                 outboxId,
                 3,
-                'send failed'
+                'QueueException'
             );
             expect(outboxService.complete).not.toHaveBeenCalled();
         });
@@ -149,7 +155,7 @@ describe('QueueProcessorBase', () => {
             expect(outboxService.fail).toHaveBeenCalledWith(
                 outboxId,
                 1,
-                'hopeless'
+                'UnrecoverableError'
             );
         });
 
@@ -169,7 +175,7 @@ describe('QueueProcessorBase', () => {
             expect(outboxService.fail).toHaveBeenCalledWith(
                 outboxId,
                 1,
-                'send failed'
+                'QueueException'
             );
         });
 
@@ -242,13 +248,10 @@ describe('QueueProcessorBase', () => {
                 cause: error,
             });
 
-            expect(job.log).toHaveBeenNthCalledWith(
-                3,
-                'Job failed handle failed'
-            );
+            expect(job.log).toHaveBeenNthCalledWith(3, 'Job failed Error');
         });
 
-        it('logs the failure line with String(error) and wraps a non-Error raised by the handler', async () => {
+        it('logs the failure line with the typeof and wraps a non-Error raised by the handler', async () => {
             const job = buildProcessorJob({});
             handle.mockRejectedValue('raw failure reason');
 
@@ -258,10 +261,7 @@ describe('QueueProcessorBase', () => {
                 cause: 'raw failure reason',
             });
 
-            expect(job.log).toHaveBeenNthCalledWith(
-                3,
-                'Job failed raw failure reason'
-            );
+            expect(job.log).toHaveBeenNthCalledWith(3, 'Job failed string');
         });
 
         it('rethrows a QueueException raised by the handler unchanged', async () => {
@@ -272,12 +272,160 @@ describe('QueueProcessorBase', () => {
             await expect(processor.process(job)).rejects.toBe(error);
         });
 
+        it('rejects with an UnrecoverableError caused by the QueueUnrecoverableException and stamps the row failed on attempt 1 of 3', async () => {
+            const job = buildProcessorJob({
+                data: { outboxId },
+                opts: { attempts: 3 },
+                attemptsMade: 0,
+            });
+            const error = new QueueUnrecoverableException('hopeless');
+            outboxService.load.mockResolvedValue(row);
+            handle.mockRejectedValue(error);
+
+            const result = processor.process(job);
+
+            await expect(result).rejects.toBeInstanceOf(UnrecoverableError);
+            await expect(result).rejects.toMatchObject({
+                message: 'hopeless',
+                cause: error,
+            });
+            expect(outboxService.fail).toHaveBeenCalledWith(
+                outboxId,
+                1,
+                'QueueUnrecoverableException'
+            );
+        });
+
+        it('rejects with an UnrecoverableError caused by the HelperDecryptFailedException and stamps the row failed on attempt 1 of 3', async () => {
+            const job = buildProcessorJob({
+                data: { outboxId },
+                opts: { attempts: 3 },
+                attemptsMade: 0,
+            });
+            const error = new HelperDecryptFailedException();
+            outboxService.load.mockResolvedValue(row);
+            handle.mockRejectedValue(error);
+
+            const result = processor.process(job);
+
+            await expect(result).rejects.toBeInstanceOf(UnrecoverableError);
+            await expect(result).rejects.toMatchObject({
+                message: error.message,
+                cause: error,
+            });
+            expect(outboxService.fail).toHaveBeenCalledWith(
+                outboxId,
+                1,
+                'HelperDecryptFailedException 52200'
+            );
+        });
+
         it('rethrows an AppBaseException raised by the handler unchanged', async () => {
             const job = buildProcessorJob({});
-            const error = new DatabaseUnavailableException();
+            const error = new RedisUnavailableException();
             handle.mockRejectedValue(error);
 
             await expect(processor.process(job)).rejects.toBe(error);
+        });
+
+        it('stamps the row and logs the identifier chain of a wrapped provider fault, with no message text', async () => {
+            const job = buildProcessorJob({
+                data: { outboxId },
+                opts: { attempts: 1 },
+                attemptsMade: 0,
+            });
+            const fault = Object.assign(new Error('rejected user@mail.com'), {
+                name: 'MessageRejected',
+            });
+            outboxService.load.mockResolvedValue(row);
+            handle.mockRejectedValue(new AppUnknownException(fault));
+
+            await expect(processor.process(job)).rejects.toBeInstanceOf(
+                AppUnknownException
+            );
+
+            expect(outboxService.fail).toHaveBeenCalledWith(
+                outboxId,
+                1,
+                'AppUnknownException 50000 > MessageRejected'
+            );
+            expect(job.log).toHaveBeenCalledWith(
+                'Job failed AppUnknownException 50000 > MessageRejected'
+            );
+        });
+
+        it('writes the foreign code, string or number, after its level type', async () => {
+            const job = buildProcessorJob({
+                data: { outboxId },
+                opts: { attempts: 1 },
+                attemptsMade: 0,
+            });
+            const prisma = Object.assign(new Error('unique'), {
+                name: 'PrismaClientKnownRequestError',
+                code: 'P2002',
+            });
+            const socket = Object.assign(
+                new Error('reset', { cause: prisma }),
+                { name: 'SocketError', code: 104 }
+            );
+            outboxService.load.mockResolvedValue(row);
+            handle.mockRejectedValue(new AppUnknownException(socket));
+
+            await expect(processor.process(job)).rejects.toBeInstanceOf(
+                AppUnknownException
+            );
+
+            expect(outboxService.fail).toHaveBeenCalledWith(
+                outboxId,
+                1,
+                'AppUnknownException 50000 > SocketError 104 > PrismaClientKnownRequestError P2002'
+            );
+        });
+
+        it('ends the chain with the typeof of a non-Error cause', async () => {
+            const job = buildProcessorJob({
+                data: { outboxId },
+                opts: { attempts: 1 },
+                attemptsMade: 0,
+            });
+            outboxService.load.mockResolvedValue(row);
+            handle.mockRejectedValue(
+                new AppUnknownException('secret@mail.com')
+            );
+
+            await expect(processor.process(job)).rejects.toBeInstanceOf(
+                AppUnknownException
+            );
+
+            expect(outboxService.fail).toHaveBeenCalledWith(
+                outboxId,
+                1,
+                'AppUnknownException 50000 > string'
+            );
+        });
+
+        it('stops the chain five levels below the caught error', async () => {
+            const job = buildProcessorJob({
+                data: { outboxId },
+                opts: { attempts: 1 },
+                attemptsMade: 0,
+            });
+            let cause = new Error('level');
+            for (let i = 0; i < 7; i++) {
+                cause = new Error('level', { cause });
+            }
+            outboxService.load.mockResolvedValue(row);
+            handle.mockRejectedValue(new AppUnknownException(cause));
+
+            await expect(processor.process(job)).rejects.toBeInstanceOf(
+                AppUnknownException
+            );
+
+            expect(outboxService.fail).toHaveBeenCalledWith(
+                outboxId,
+                1,
+                'AppUnknownException 50000 > Error > Error > Error > Error > Error'
+            );
         });
 
         it('rethrows an UnrecoverableError raised by the handler unchanged', async () => {
@@ -296,7 +444,10 @@ describe('QueueProcessorBase', () => {
             processor.onFailed(undefined, error);
 
             expect(sentryService.captureException).toHaveBeenCalledTimes(1);
-            expect(sentryService.captureException).toHaveBeenCalledWith(error);
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                error,
+                null
+            );
         });
 
         it('reports to Sentry with the job tag and context when the error is an UnrecoverableError instance', () => {
@@ -316,6 +467,31 @@ describe('QueueProcessorBase', () => {
                     },
                 },
             });
+        });
+
+        it('reports an UnrecoverableError whose cause is a fatal QueueException', () => {
+            const job = buildProcessorJob({ opts: {}, attemptsMade: 0 });
+            const error = new UnrecoverableError('hopeless');
+            error.cause = new QueueUnrecoverableException('hopeless', true);
+
+            processor.onFailed(job, error);
+
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                error,
+                expect.objectContaining({
+                    tags: { 'job.name': jobName },
+                })
+            );
+        });
+
+        it('skips an UnrecoverableError whose cause is a non-fatal QueueException', () => {
+            const job = buildProcessorJob({ opts: {}, attemptsMade: 0 });
+            const error = new UnrecoverableError('hopeless');
+            error.cause = new QueueUnrecoverableException('hopeless', false);
+
+            processor.onFailed(job, error);
+
+            expect(sentryService.captureException).not.toHaveBeenCalled();
         });
 
         it('reports to Sentry when the error carries the UnrecoverableError name without being an instance', () => {
@@ -390,20 +566,20 @@ describe('QueueProcessorBase', () => {
     });
 
     describe('onError', () => {
-        it('classifies a connection error and returns without throwing', () => {
+        it('logs a warning for a connection error', () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn');
             const error = new Error('connect ECONNREFUSED 127.0.0.1:6379');
-            cacheService.isConnectionError.mockReturnValue(true);
 
             expect(() => processor.onError(error)).not.toThrow();
-            expect(cacheService.isConnectionError).toHaveBeenCalledWith(error);
+            expect(warn).toHaveBeenCalledWith(error, 'Queue worker error');
         });
 
-        it('classifies any other error and handles it without throwing', () => {
+        it('logs a warning for any other error', () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn');
             const error = new Error('worker failure');
-            cacheService.isConnectionError.mockReturnValue(false);
 
             expect(() => processor.onError(error)).not.toThrow();
-            expect(cacheService.isConnectionError).toHaveBeenCalledWith(error);
+            expect(warn).toHaveBeenCalledWith(error, 'Queue worker error');
         });
     });
 
@@ -466,6 +642,21 @@ describe('QueueProcessorBase', () => {
             await processor['writeJobLog'](job, 'a message');
 
             expect(job.log).toHaveBeenCalledWith('a message');
+        });
+
+        it('warns with the error first and the sentence second when job.log rejects', async () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn');
+            const error = new Error('log failed');
+            const job = buildProcessorJob({
+                log: vi.fn().mockRejectedValue(error),
+            });
+
+            await processor['writeJobLog'](job, 'a message');
+
+            expect(warn).toHaveBeenCalledWith(
+                error,
+                'Queue job log write failed'
+            );
         });
 
         it('swallows an Error raised by job.log', async () => {

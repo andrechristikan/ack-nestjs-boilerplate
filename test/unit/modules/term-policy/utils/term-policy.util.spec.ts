@@ -1,57 +1,25 @@
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
+import type { MockInstance } from 'vitest';
+import { createTermPolicyUtilModule } from '@test/unit/helpers/test.unit.term-policy.helper';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumFileExtensionTemplate } from '@common/file/enums/file.enum';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
+import type { ITermPolicyContentCheck } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
 
 describe('TermPolicyUtil', () => {
-    const configGet = vi.fn<(key: string) => string | number | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
-
     let util: TermPolicyUtil;
+    let helperStringService: HelperStringService;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        configGet.mockImplementation((key: string) => {
-            if (key === 'termPolicy.uploadContentPathPattern') {
-                return 'term-policies/{type}/{version}';
-            }
-            if (key === 'termPolicy.contentPublicPathPattern') {
-                return 'public/term-policies/{type}/{version}';
-            }
-            if (key === 'termPolicy.content.maxSizeInBytes') {
-                return 4096;
-            }
-            if (key === 'termPolicy.contentKeyRandomLength') {
-                return 20;
-            }
-            return undefined;
-        });
-
-        const module: TestingModule = await Test.createTestingModule({
-            providers: [
-                TermPolicyUtil,
-                { provide: ConfigService, useValue: configService },
-                {
-                    provide: HelperStringService,
-                    useValue: helperStringService,
-                },
-            ],
-        }).compile();
+        const module = await createTermPolicyUtilModule(
+            'term-policies/{type}/{version}'
+        );
 
         util = module.get(TermPolicyUtil);
+        helperStringService = module.get(HelperStringService);
     });
 
     describe('isContentSizeAllowed', () => {
@@ -64,13 +32,48 @@ describe('TermPolicyUtil', () => {
         });
     });
 
-    describe('isContentKeyInPath', () => {
-        beforeEach(() => {
-            helperStringService.fillPattern.mockReturnValue(
-                'term-policies/privacy/1'
-            );
+    describe('isContentRejected', () => {
+        const accepted: ITermPolicyContentCheck = {
+            isSizeAllowed: true,
+            isContentValid: true,
+            content: {
+                language: EnumMessageLanguage.en,
+                bucket: 'bucket',
+                key: 'term-policies/privacy/1/en.hbs',
+                cdnUrl: null,
+                completedUrl: 'https://bucket/term-policies/privacy/1/en.hbs',
+                mime: 'text/plain',
+                extension: 'hbs',
+                access: EnumAwsS3Accessibility.private,
+                size: 10,
+            },
+        };
+
+        it('returns false when every check passes', () => {
+            expect(util.isContentRejected([accepted, accepted])).toBe(false);
         });
 
+        it('returns false for no check', () => {
+            expect(util.isContentRejected([])).toBe(false);
+        });
+
+        it('returns true when one object is over the size', () => {
+            expect(
+                util.isContentRejected([
+                    accepted,
+                    { ...accepted, isSizeAllowed: false },
+                ])
+            ).toBe(true);
+        });
+
+        it('returns true when one object is not a text template', () => {
+            expect(
+                util.isContentRejected([{ ...accepted, isContentValid: false }])
+            ).toBe(true);
+        });
+    });
+
+    describe('isContentKeyInPath', () => {
         it('returns true when the key sits under the path of the type and version', () => {
             const result = util.isContentKeyInPath(
                 EnumTermPolicyType.privacy,
@@ -123,11 +126,12 @@ describe('TermPolicyUtil', () => {
     });
 
     describe('getContentKey', () => {
+        let random: MockInstance<HelperStringService['random']>;
+
         beforeEach(() => {
-            helperStringService.fillPattern.mockReturnValue(
-                'term-policies/privacy/1'
-            );
-            helperStringService.random.mockReturnValue('abc123');
+            random = vi
+                .spyOn(helperStringService, 'random')
+                .mockReturnValue('abc123');
         });
 
         it('builds the key under the version path as language, random part, and extension', () => {
@@ -139,11 +143,12 @@ describe('TermPolicyUtil', () => {
             );
 
             expect(result).toBe('term-policies/privacy/1/en-abc123.hbs');
-            expect(helperStringService.random).toHaveBeenCalledWith(20);
+            expect(random).toHaveBeenCalledWith(20);
         });
 
         it('returns a different key on each call', () => {
-            helperStringService.random
+            random
+                .mockReset()
                 .mockReturnValueOnce('first111')
                 .mockReturnValueOnce('second22');
 
@@ -165,17 +170,22 @@ describe('TermPolicyUtil', () => {
             expect(first).not.toBe(second);
         });
 
-        it('strips a single leading slash from the filled path', () => {
-            helperStringService.fillPattern.mockReturnValue(
-                '/term-policies/privacy/1'
+        it('strips a single leading slash from the filled path', async () => {
+            const module = await createTermPolicyUtilModule(
+                '/term-policies/{type}/{version}'
+            );
+            vi.spyOn(module.get(HelperStringService), 'random').mockReturnValue(
+                'abc123'
             );
 
-            const result = util.getContentKey(
-                EnumTermPolicyType.privacy,
-                1,
-                EnumMessageLanguage.en,
-                { extension: EnumFileExtensionTemplate.hbs }
-            );
+            const result = module
+                .get(TermPolicyUtil)
+                .getContentKey(
+                    EnumTermPolicyType.privacy,
+                    1,
+                    EnumMessageLanguage.en,
+                    { extension: EnumFileExtensionTemplate.hbs }
+                );
 
             expect(result).toBe('term-policies/privacy/1/en-abc123.hbs');
         });
@@ -205,6 +215,10 @@ describe('TermPolicyUtil', () => {
             extension: 'pdf',
             access: EnumAwsS3Accessibility.private,
             size: 10,
+            createdAt: new Date('2026-01-01T00:00:00.000Z'),
+            createdBy: 'admin-1',
+            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+            updatedBy: 'admin-1',
         };
 
         it('returns the contents typed when every language is known', () => {
@@ -234,20 +248,12 @@ describe('TermPolicyUtil', () => {
 
     describe('getContentPublicPath', () => {
         it('fills the content public path with type and version', () => {
-            helperStringService.fillPattern.mockReturnValue(
-                'public/term-policies/privacy/1'
-            );
-
             const result = util.getContentPublicPath(
                 EnumTermPolicyType.privacy,
                 1
             );
 
             expect(result).toBe('public/term-policies/privacy/1');
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'public/term-policies/{type}/{version}',
-                { type: EnumTermPolicyType.privacy, version: '1' }
-            );
         });
     });
 
@@ -273,17 +279,9 @@ describe('TermPolicyUtil', () => {
 
     describe('getPath', () => {
         it('fills the upload content path with type and version', () => {
-            helperStringService.fillPattern.mockReturnValue(
-                'term-policies/privacy/1'
-            );
-
             const result = util['getPath'](EnumTermPolicyType.privacy, 1);
 
             expect(result).toBe('term-policies/privacy/1');
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'term-policies/{type}/{version}',
-                { type: EnumTermPolicyType.privacy, version: '1' }
-            );
         });
     });
 });

@@ -7,12 +7,12 @@ export const TermPolicyContentsRequestSchema = z.strictObject({
     contents: z
         .array(TermPolicyContentRequestSchema)
         .min(1)
-        .max(Object.values(EnumMessageLanguage).length)
         .refine(
             contents =>
                 new Set(contents.map(content => content.language)).size ===
                 contents.length
         )
+        .max(Object.values(EnumMessageLanguage).length)
         .meta({
             description:
                 'Contents of the terms policy, one per language, at most the number of message languages',

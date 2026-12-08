@@ -33,4 +33,5 @@ export enum EnumUserStatusCodeError {
     reauthenticationOtpInvalid = 51030,
     photoContentInvalid = 51031,
     mobileNumberAlreadyVerified = 51032,
+    passwordNotSet = 51033,
 }

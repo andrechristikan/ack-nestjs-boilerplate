@@ -1,10 +1,10 @@
-import { DeviceService } from '@modules/device/services/device.service';
-import { SessionService } from '@modules/session/services/session.service';
-import type { ISessionPurgeLoginsPayload } from '@modules/session/interfaces/session.interface';
-import { Injectable } from '@nestjs/common';
-import type { ISessionPurgeLoginsQueueResponse } from '@modules/session/interfaces/session.interface';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { MessageService } from '@common/message/services/message.service';
+import { SessionService } from '@modules/session/services/session.service';
+import { Injectable } from '@nestjs/common';
+import type {
+    ISessionPurgeLoginsPayload,
+    ISessionPurgeLoginsQueueResponse,
+} from '@modules/session/interfaces/session.interface';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 
 @Injectable()
@@ -14,8 +14,6 @@ export class SessionProcessPurgeLoginsUseCase implements IAppUseCase<
 > {
     constructor(
         private readonly sessionService: SessionService,
-        private readonly deviceService: DeviceService,
-        private readonly helperDateService: HelperDateService,
         private readonly messageService: MessageService
     ) {}
 
@@ -23,14 +21,7 @@ export class SessionProcessPurgeLoginsUseCase implements IAppUseCase<
         data: ISessionPurgeLoginsPayload
     ): Promise<ISessionPurgeLoginsQueueResponse> {
         const { userId, sessions } = data;
-        const now = this.helperDateService.create();
-        await Promise.all([
-            this.sessionService.deleteLogins(userId, sessions),
-            this.deviceService.clearNotificationsWithoutLiveSession(
-                userId,
-                now
-            ),
-        ]);
+        await this.sessionService.deleteLogins(userId, sessions);
 
         const message = this.messageService.setMessage(
             'session.queue.purgeLogins'

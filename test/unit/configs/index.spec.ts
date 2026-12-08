@@ -4,8 +4,10 @@ import { EnumRequestTimezone } from '@common/request/enums/request.enum';
 import AppConfig from '@configs/app.config';
 import AuthConfig from '@configs/auth.config';
 import AwsConfig from '@configs/aws.config';
+import LoggerConfig from '@configs/logger.config';
 import MessageConfig from '@configs/message.config';
 import SentryConfig from '@configs/sentry.config';
+import WorkspaceConfig from '@configs/workspace.config';
 import {
     expectEnvKeyAtPath,
     sortedRowKeys,
@@ -71,7 +73,7 @@ const SentryRows: IEnvKeyRow[] = [
         derivedPaths: [],
     },
     {
-        key: 'SENTRY_PROFILES_SAMPLE_RATE',
+        key: 'SENTRY_PROFILE_SESSION_SAMPLE_RATE',
         alternateValue: '0.5',
         derivedPaths: [],
     },
@@ -134,11 +136,6 @@ const AuthRows: IEnvKeyRow[] = [
         derivedPaths: [],
     },
     {
-        key: 'AUTH_JWT_ACCESS_TOKEN_PUBLIC_KEY',
-        alternateValue: 'other-access-public-key',
-        derivedPaths: [],
-    },
-    {
         key: 'AUTH_JWT_REFRESH_TOKEN_JWKS_URI',
         alternateValue: 'http://localhost:3012/.well-known',
         derivedPaths: [],
@@ -154,18 +151,23 @@ const AuthRows: IEnvKeyRow[] = [
         derivedPaths: [],
     },
     {
-        key: 'AUTH_JWT_REFRESH_TOKEN_PUBLIC_KEY',
-        alternateValue: 'other-refresh-public-key',
-        derivedPaths: [],
-    },
-    {
         key: 'AUTH_SOCIAL_GOOGLE_CLIENT_ID',
         alternateValue: 'other-google',
         derivedPaths: [],
     },
     {
-        key: 'AUTH_SOCIAL_APPLE_CLIENT_IDS',
-        alternateValue: 'other-apple',
+        key: 'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET',
+        alternateValue: 'other-google-secret',
+        derivedPaths: [],
+    },
+    {
+        key: 'AUTH_SOCIAL_GITHUB_CLIENT_ID',
+        alternateValue: 'other-github',
+        derivedPaths: [],
+    },
+    {
+        key: 'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
+        alternateValue: 'other-github-secret',
         derivedPaths: [],
     },
 ];
@@ -213,11 +215,6 @@ const AwsRows: IEnvKeyRow[] = [
         alternateValue: 'other-s3-secret',
         derivedPaths: [],
     },
-    {
-        key: 'AWS_S3_IAM_PRINCIPAL_ARN',
-        alternateValue: 'arn:aws:iam::123456789012:user/other',
-        derivedPaths: [],
-    },
     { key: 'AWS_S3_REGION', alternateValue: 'eu-west-1', derivedPaths: [] },
     {
         key: 'AWS_S3_ENDPOINT',
@@ -227,7 +224,12 @@ const AwsRows: IEnvKeyRow[] = [
     {
         key: 'AWS_S3_PUBLIC_BUCKET',
         alternateValue: 'other-public-bucket',
-        derivedPaths: ['aws.s3.public.arn'],
+        derivedPaths: [],
+    },
+    {
+        key: 'AWS_S3_PUBLIC_ARN',
+        alternateValue: 'arn:aws-cn:s3:::other-public-bucket',
+        derivedPaths: [],
     },
     {
         key: 'AWS_S3_PUBLIC_CDN_URL',
@@ -237,7 +239,12 @@ const AwsRows: IEnvKeyRow[] = [
     {
         key: 'AWS_S3_PRIVATE_BUCKET',
         alternateValue: 'other-private-bucket',
-        derivedPaths: ['aws.s3.private.arn'],
+        derivedPaths: [],
+    },
+    {
+        key: 'AWS_S3_PRIVATE_ARN',
+        alternateValue: 'arn:aws-cn:s3:::other-private-bucket',
+        derivedPaths: [],
     },
     {
         key: 'AWS_S3_PRIVATE_CDN_URL',
@@ -274,7 +281,7 @@ const FirebaseRows: IEnvKeyRow[] = [
         derivedPaths: [],
     },
     {
-        key: 'FIREBASE_CLIENT_EMAIL',
+        key: 'FIREBASE_CLIENT_EMAIL_ADDRESS',
         alternateValue: 'other-firebase@example.com',
         derivedPaths: [],
     },
@@ -300,15 +307,43 @@ describe('config factories', () => {
     });
 
     describe('auth', () => {
-        it('splits the Apple client id list, trimmed and without blanks', () => {
-            vi.stubEnv('AUTH_SOCIAL_APPLE_CLIENT_IDS', 'a, b');
+        it('reads the GitHub keys, null when blank, and bounds a provider call at 10 seconds', () => {
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_CLIENT_ID', 'github-id');
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_CLIENT_SECRET', 'github-secret');
             const config = AuthConfig();
-            vi.stubEnv('AUTH_SOCIAL_APPLE_CLIENT_IDS', '');
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_CLIENT_ID', '');
+            vi.stubEnv('AUTH_SOCIAL_GITHUB_CLIENT_SECRET', '');
             const blankConfig = AuthConfig();
             vi.unstubAllEnvs();
 
-            expect(config.social.apple.clientIds).toEqual(['a', 'b']);
-            expect(blankConfig.social.apple.clientIds).toEqual([]);
+            expect(config.social.github).toEqual({
+                clientId: 'github-id',
+                clientSecret: 'github-secret',
+            });
+            expect(blankConfig.social.github).toEqual({
+                clientId: null,
+                clientSecret: null,
+            });
+            expect(config.social.timeoutInMs).toBe(10000);
+        });
+
+        it('reads the Google keys, null when blank', () => {
+            vi.stubEnv('AUTH_SOCIAL_GOOGLE_CLIENT_ID', 'google-id');
+            vi.stubEnv('AUTH_SOCIAL_GOOGLE_CLIENT_SECRET', 'google-secret');
+            const config = AuthConfig();
+            vi.stubEnv('AUTH_SOCIAL_GOOGLE_CLIENT_ID', '');
+            vi.stubEnv('AUTH_SOCIAL_GOOGLE_CLIENT_SECRET', '');
+            const blankConfig = AuthConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.social.google).toEqual({
+                clientId: 'google-id',
+                clientSecret: 'google-secret',
+            });
+            expect(blankConfig.social.google).toEqual({
+                clientId: null,
+                clientSecret: null,
+            });
         });
 
         it('holds both token lifetimes as config values', () => {
@@ -319,9 +354,72 @@ describe('config factories', () => {
             expect(config.jwt.accessToken.expiresInSeconds).toBe(3600);
             expect(config.jwt.refreshToken.expiresInSeconds).toBe(2592000);
         });
+
+        it('holds no public key under either token', () => {
+            const config = AuthConfig();
+
+            expect(config.jwt.accessToken).not.toHaveProperty('publicKey');
+            expect(config.jwt.refreshToken).not.toHaveProperty('publicKey');
+        });
     });
 
     describe('aws', () => {
+        beforeEach(() => {
+            vi.stubEnv('AWS_S3_REGION', 'us-east-1');
+        });
+
+        afterEach(() => {
+            vi.unstubAllEnvs();
+        });
+
+        it('holds each bucket ARN as given, never derived from the bucket name', () => {
+            vi.stubEnv('AWS_S3_PUBLIC_BUCKET', 'public');
+            vi.stubEnv('AWS_S3_PUBLIC_ARN', 'arn:aws-cn:s3:::other-public');
+            vi.stubEnv('AWS_S3_PRIVATE_BUCKET', 'private');
+            vi.stubEnv(
+                'AWS_S3_PRIVATE_ARN',
+                'arn:aws-us-gov:s3:::other-private'
+            );
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.s3.public.arn).toBe('arn:aws-cn:s3:::other-public');
+            expect(config.s3.private.arn).toBe(
+                'arn:aws-us-gov:s3:::other-private'
+            );
+        });
+
+        it('builds the object base URL on the China domain for a cn- region', () => {
+            vi.stubEnv('AWS_S3_ENDPOINT', '');
+            vi.stubEnv('AWS_S3_REGION', 'cn-north-1');
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.s3.baseUrlPattern).toBe(
+                'https://{bucket}.s3.{region}.amazonaws.com.cn'
+            );
+        });
+
+        it('builds the object base URL on the global domain for any other region', () => {
+            vi.stubEnv('AWS_S3_ENDPOINT', '');
+            vi.stubEnv('AWS_S3_REGION', 'us-east-1');
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.s3.baseUrlPattern).toBe(
+                'https://{bucket}.s3.{region}.amazonaws.com'
+            );
+        });
+
+        it('builds the object base URL from the endpoint when one is set, whatever the region', () => {
+            vi.stubEnv('AWS_S3_ENDPOINT', 'http://localhost:4566');
+            vi.stubEnv('AWS_S3_REGION', 'cn-north-1');
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.s3.baseUrlPattern).toBe('{endpoint}/{bucket}');
+        });
+
         it('holds each CDN URL as given, with nothing prepended', () => {
             vi.stubEnv('AWS_S3_PUBLIC_CDN_URL', 'https://cdn.example.com');
             vi.stubEnv('AWS_S3_PRIVATE_CDN_URL', '');
@@ -342,6 +440,21 @@ describe('config factories', () => {
             expect(config.ses.maxAttempts).toBe(1);
             expect(config.ses.timeoutInMs).toBe(30000);
         });
+
+        it('holds the SES template pacing as a config literal', () => {
+            const config = AwsConfig();
+
+            expect(config.ses.templateIntervalInMs).toBe(1000);
+        });
+    });
+
+    describe('logger', () => {
+        it('holds the redaction limits as config values', () => {
+            const config = LoggerConfig();
+
+            expect(config.redactMaxDepth).toBe(5);
+            expect(config.redactMaxArrayLength).toBe(10);
+        });
     });
 
     describe('message', () => {
@@ -358,13 +471,24 @@ describe('config factories', () => {
     describe('sentry', () => {
         it('holds the three SDK limits as config values', () => {
             vi.stubEnv('SENTRY_TRACES_SAMPLE_RATE', '0.3');
-            vi.stubEnv('SENTRY_PROFILES_SAMPLE_RATE', '0.3');
+            vi.stubEnv('SENTRY_PROFILE_SESSION_SAMPLE_RATE', '0.3');
             const config = SentryConfig();
             vi.unstubAllEnvs();
 
             expect(config.maxBreadcrumbs).toBe(30);
             expect(config.normalizeDepth).toBe(3);
             expect(config.maxValueLength).toBe(1000);
+        });
+    });
+
+    describe('workspace', () => {
+        it('holds the invite and join-request nonce patterns as config values', () => {
+            const config = WorkspaceConfig();
+
+            expect(config.invite.noncePattern).toBe('{workspaceId}:{email}');
+            expect(config.joinRequest.noncePattern).toBe(
+                '{workspaceId}:{userId}'
+            );
         });
     });
 

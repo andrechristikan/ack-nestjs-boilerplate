@@ -1,15 +1,12 @@
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
     IPaginationCursorReturn,
     IPaginationEqual,
     IPaginationIn,
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { ActivityLogUtil } from '@modules/activity-log/utils/activity-log.util';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import {
     EnumActivityLogAction,
@@ -26,11 +23,8 @@ import type {
     IAuthPassword,
     IAuthPasswordTemporary,
 } from '@modules/auth/interfaces/auth.interface';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
-import type { IUserImportByAdminEffect } from '@modules/user/interfaces/user.interface';
+import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
-import { UserTermPolicyContract } from '@modules/user/contracts/user.term-policy.contract';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import { UserBlockedForbiddenException } from '@modules/user/exceptions/user.blocked-forbidden.exception';
 import { UserBlockedInvalidException } from '@modules/user/exceptions/user.blocked-invalid.exception';
 import { UserDeleteSelfForbiddenException } from '@modules/user/exceptions/user.delete-self-forbidden.exception';
@@ -54,22 +48,20 @@ import type {
     IUserCreateRole,
     IUserCreateWithWorkspaceInput,
     IUserDeletedIdentity,
-    IUserImport,
     IUserList,
-    IUserName,
     IUserProfile,
     IUserRecipient,
+    IUserWithPhoto,
 } from '@modules/user/interfaces/user.interface';
-import { RoleService } from '@modules/role/services/role.service';
-import { MfaService } from '@modules/mfa/services/mfa.service';
+import type { IUserCreateVerificationEntry } from '@modules/user/interfaces/user.create.interface';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { UserRepository } from '@modules/user/repositories/user.repository';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserVerificationUtil } from '@modules/user/utils/user.verification.util';
+import { UserUsernameRegex } from '@modules/user/constants/user.constant';
 import { UserUtil } from '@modules/user/utils/user.util';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 
 @Injectable()
 export class UserService {
@@ -79,36 +71,45 @@ export class UserService {
     constructor(
         private readonly userRepository: UserRepository,
         private readonly userVerificationService: UserVerificationService,
-        private readonly mfaService: MfaService,
         private readonly userUtil: UserUtil,
         private readonly userVerificationUtil: UserVerificationUtil,
         private readonly userCreateUtil: UserCreateUtil,
-        private readonly roleService: RoleService,
-        private readonly authPasswordUtil: AuthPasswordUtil,
+        private readonly authPasswordService: AuthPasswordService,
         private readonly databaseUtil: DatabaseUtil,
-        private readonly activityLogUtil: ActivityLogUtil,
-        private readonly helperStringService: HelperStringService,
+        private readonly helperDateService: HelperDateService,
         private readonly configService: ConfigService
     ) {
         this.deleteSelfEmailPattern = this.configService.get<string>(
-            'user.deleteSelf.emailPattern'
+            'user.deleteSelfEmailPattern'
         )!;
         this.deleteSelfUsernamePattern = this.configService.get<string>(
-            'user.deleteSelf.usernamePattern'
+            'user.deleteSelfUsernamePattern'
         )!;
     }
 
-    private createDeletedIdentity({ id }: IUser): IUserDeletedIdentity {
-        const deletedEmail = this.helperStringService.fillPattern(
-            this.deleteSelfEmailPattern,
-            { id }
+    private createDeletedIdentity(id: string): IUserDeletedIdentity {
+        const deletedEmail = this.deleteSelfEmailPattern.replace(
+            '{id}',
+            () => id
         );
-        const deletedUsername = this.helperStringService.fillPattern(
-            this.deleteSelfUsernamePattern,
-            { id }
+        const deletedUsername = this.deleteSelfUsernamePattern.replace(
+            '{id}',
+            () => id
         );
 
         return { email: deletedEmail, username: deletedUsername };
+    }
+
+    private buildVerificationEntries({
+        userId,
+        createdBy,
+        verification,
+    }: IUserCreateWithWorkspaceInput): IUserCreateVerificationEntry[] {
+        return verification ? [{ userId, createdBy, ...verification }] : [];
+    }
+
+    private isUsernamePatternInvalid(username: string): boolean {
+        return !!username.search(UserUsernameRegex);
     }
 
     private isDeleteSelfRefused({ role }: IUser): boolean {
@@ -126,7 +127,9 @@ export class UserService {
         authContext: IAuthJwtAccessContext,
         requiredVerified: boolean
     ): Promise<IUser> {
-        const user = await this.userRepository.findOneById(authContext.userId);
+        const user = await this.userRepository.findOneWithRoleById(
+            authContext.userId
+        );
         if (!user) {
             throw new UserAccountNotFoundException();
         } else if (user.status === EnumUserStatus.blocked) {
@@ -139,8 +142,9 @@ export class UserService {
             authContext.loginWith
         );
         if (gatesPasswordExpiry) {
-            const isPasswordExpired: boolean =
-                this.authPasswordUtil.isPasswordExpired(user.passwordExpired);
+            const isPasswordExpired: boolean = this.userUtil.isPasswordExpired(
+                user.passwordExpired
+            );
             if (isPasswordExpired) {
                 throw new UserPasswordExpiredException();
             }
@@ -150,9 +154,7 @@ export class UserService {
             throw new UserEmailNotVerifiedException();
         }
 
-        const role = await this.roleService.getOne(user.roleId);
-
-        return { ...user, role };
+        return user;
     }
 
     async getListOffsetByAdmin(
@@ -177,32 +179,38 @@ export class UserService {
         return this.userRepository.findOneActiveByEmail(email);
     }
 
-    async getNameById(userId: string): Promise<IUserName | null> {
-        return this.userRepository.findNameById(userId);
-    }
-
     async createManyInTx(
         tx: IDatabaseTransactionClient,
         inputs: IUserCreateWithWorkspaceInput[]
-    ): Promise<IUser[]> {
-        const users = await this.userRepository.createManyInTx(tx, inputs);
-        const rows: IUser[] = [];
+    ): Promise<void> {
+        const verifications = inputs.flatMap(input =>
+            this.buildVerificationEntries(input)
+        );
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+        await this.userRepository.createManyInTx(tx, inputs);
+        if (verifications.length > 0) {
+            await this.userVerificationService.createManyInTx(
+                tx,
+                verifications
+            );
+        }
+    }
 
-        for (const [index, input] of inputs.entries()) {
-            if (input.verification) {
-                await this.userVerificationService.createInTx(
-                    tx,
-                    input.userId,
-                    input.verification,
-                    input.createdBy
-                );
-            }
-
-            await this.mfaService.createInTx(tx, input.userId, input.createdBy);
-            rows.push(users[index]!);
+    async createInTx(
+        tx: IDatabaseTransactionClient,
+        input: IUserCreateWithWorkspaceInput
+    ): Promise<IUser> {
+        const verifications = this.buildVerificationEntries(input);
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+        const user = await this.userRepository.createInTx(tx, input);
+        if (verifications.length > 0) {
+            await this.userVerificationService.createManyInTx(
+                tx,
+                verifications
+            );
         }
 
-        return rows;
+        return user;
     }
 
     async setLastWorkspaceInTx(
@@ -223,13 +231,6 @@ export class UserService {
             userId,
             workspaceId
         );
-    }
-
-    async getEmailByIdInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string
-    ): Promise<string | null> {
-        return this.userRepository.findEmailByIdInTx(tx, userId);
     }
 
     async resetPasswordAttemptInTx(
@@ -259,7 +260,8 @@ export class UserService {
         loginFrom: EnumUserLoginFrom,
         loginWith: EnumUserLoginWith,
         ipAddress: string | null,
-        loginAt: Date
+        loginAt: Date,
+        isPasswordAttemptReset: boolean
     ): Promise<User> {
         return this.userRepository.updateLoginInTx(
             tx,
@@ -267,15 +269,21 @@ export class UserService {
             loginFrom,
             loginWith,
             ipAddress,
-            loginAt
+            loginAt,
+            isPasswordAttemptReset
         );
     }
 
     async touchUpdatedByInTx(
         tx: IDatabaseTransactionClient,
-        userId: string
+        userId: string,
+        isPasswordChecked: boolean
     ): Promise<void> {
-        await this.userRepository.touchUpdatedByInTx(tx, userId);
+        await this.userRepository.touchUpdatedByInTx(
+            tx,
+            userId,
+            isPasswordChecked
+        );
     }
 
     async getListActiveRecipientCursor(
@@ -315,15 +323,16 @@ export class UserService {
         role: IUserCreateRole
     ): Promise<IUserCreateByAdminPrepared> {
         const userId = this.databaseUtil.createId();
-        const passwordString = this.authPasswordUtil.createPasswordRandom();
+        const passwordString = this.authPasswordService.createRandom();
         const password: IAuthPasswordTemporary =
-            await this.authPasswordUtil.createPassword(passwordString, {
+            await this.authPasswordService.create(passwordString, {
                 temporary: true,
             });
         const workspaceContexts =
             this.userCreateUtil.buildPersonalWorkspaceContexts([username]);
         const workspaceContext = workspaceContexts[0]!;
         const verification = this.userVerificationUtil.createVerified(email);
+        const createdAt = this.helperDateService.now();
 
         return {
             input: {
@@ -337,14 +346,14 @@ export class UserService {
                 signUpWith: EnumUserSignUpWith.credential,
                 isVerified: true,
                 verifiedAt: verification.verifiedAt,
-                acceptedTermPolicyTypes: [
-                    ...UserTermPolicyContract.requiredTypes,
-                ],
+                acceptedTermPolicyTypes: [],
                 password,
                 passwordHistoryType:
                     UserCreateContract.admin.passwordHistoryType,
                 verification,
+                login: null,
                 workspaceContext,
+                createdAt,
                 createdBy,
             },
             password,
@@ -354,6 +363,18 @@ export class UserService {
 
     async existsByEmail(email: string): Promise<boolean> {
         return this.userRepository.existsByEmail(email);
+    }
+
+    /** Counts a soft-deleted user's row as existing; an empty list reads nothing. */
+    async assertAllExist(userIds: string[]): Promise<void> {
+        if (userIds.length === 0) {
+            return;
+        }
+
+        const count = await this.userRepository.countByIds(userIds);
+        if (count !== userIds.length) {
+            throw new UserNotFoundException();
+        }
     }
 
     assertEmailAvailable(emailExist: boolean): void {
@@ -404,7 +425,16 @@ export class UserService {
         }
     }
 
-    /** Writes the status guarded on the target's current one; activating a user resets its password and MFA attempt counters and clears both locks. */
+    assertStatusChangeable(
+        { status: currentStatus }: IUser,
+        status: EnumUserStatus
+    ): void {
+        if (currentStatus === status) {
+            throw new UserStatusInvalidException();
+        }
+    }
+
+    /** Writes the status guarded on the target's current one, a status changed first rejecting with UserStatusInvalidException; activating a user resets its password attempt counter and clears its lock. */
     async updateStatusByAdminInTx(
         tx: IDatabaseTransactionClient,
         {
@@ -415,11 +445,7 @@ export class UserService {
         }: IUser,
         status: EnumUserStatus
     ): Promise<User> {
-        if (currentStatus === status) {
-            throw new UserStatusInvalidException();
-        }
-
-        const row = await this.userRepository.updateStatusByAdminInTx(
+        return this.userRepository.updateStatusByAdminInTx(
             tx,
             id,
             currentStatus,
@@ -433,20 +459,11 @@ export class UserService {
                         : passwordLockedUntil,
             }
         );
-        if (!row) {
-            throw new UserStatusInvalidException();
-        }
-
-        if (status === EnumUserStatus.active) {
-            await this.mfaService.resetAttemptInTx(tx, id);
-        }
-
-        return row;
     }
 
     async checkUsername(username: string): Promise<IUserCheckUsername> {
         const isUsernamePatternInvalid =
-            this.userUtil.isUsernamePatternInvalid(username);
+            this.isUsernamePatternInvalid(username);
         const hasBadWord = this.userUtil.hasBadWord(username);
         const isExist = await this.userRepository.existsByUsername(username);
 
@@ -469,50 +486,37 @@ export class UserService {
 
     async deleteSelfInTx(
         tx: IDatabaseTransactionClient,
-        user: IUser,
+        userId: string,
         deletedAt: Date
     ): Promise<void> {
-        const identity = this.createDeletedIdentity(user);
+        const identity = this.createDeletedIdentity(userId);
 
         await this.userRepository.deleteSelfInTx(
             tx,
-            user.id,
+            userId,
             identity,
             deletedAt
         );
+    }
+
+    /** Returns the live row of any status, or `null` when the user is deleted or missing. */
+    async getOneLive(userId: string): Promise<IUserWithPhoto | null> {
+        return this.userRepository.findOneById(userId);
     }
 
     revokesSessionsOn(status: EnumUserStatus): boolean {
         return status !== EnumUserStatus.active;
     }
 
+    resetsMfaAttemptOn(status: EnumUserStatus): boolean {
+        return status === EnumUserStatus.active;
+    }
+
     resolveStatusActivityLogAction(
         status: EnumUserStatus
     ): EnumActivityLogAction {
         return status === EnumUserStatus.blocked
-            ? EnumActivityLogAction.userBlocked
-            : EnumActivityLogAction.userUpdateStatus;
-    }
-
-    importByAdminEffect(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext,
-        rows: IUserImport[]
-    ): IUserImportByAdminEffect {
-        const activityLog = this.activityLogUtil.toPayload(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            null
-        );
-
-        return {
-            queue: EnumUserQueue.user,
-            name: EnumUserProcess.importByAdmin,
-            data: { rows, activityLog, created: null },
-            priority: EnumQueuePriority.medium,
-            idempotencyKey: null,
-        };
+            ? EnumActivityLogAction.userBlockedByAdmin
+            : EnumActivityLogAction.userStatusUpdatedByAdmin;
     }
 }

@@ -9,7 +9,7 @@ export class DatabaseUnavailableException extends AppBaseException {
     readonly statusCodeKey = EnumDatabaseStatusCodeError[this.statusCode];
     readonly httpStatus = HttpStatus.SERVICE_UNAVAILABLE;
 
-    constructor() {
-        super('database.error.unavailable');
+    constructor(override readonly rawError: unknown = null) {
+        super('database.error.unavailable', { rawError });
     }
 }

@@ -20,25 +20,22 @@ export const TermPolicyRefSelect = {
     id: true,
     type: true,
     version: true,
-} as const;
+    status: true,
+} satisfies Prisma.TermPolicySelect;
 
 /** @public */
-export const TermPolicyInclude = {
+export const TermPolicyUserAcceptanceRefSelect = {
+    id: true,
+} satisfies Prisma.TermPolicyUserAcceptanceSelect;
+
+/** @public */
+export const TermPolicyWithContentsInclude = {
     contents: true,
 } satisfies Prisma.TermPolicyInclude;
 
 /** @public */
-export const TermPolicyAcceptanceAnalyticSelect = {
-    id: true,
-    userId: true,
-    termPolicyId: true,
-    acceptedAt: true,
-    termPolicy: { select: { publishedAt: true } },
-} as const;
-
-/** @public */
 export const TermPolicyAcceptanceInclude = {
-    termPolicy: true,
+    termPolicy: { include: TermPolicyWithContentsInclude },
     user: { select: UserRefSelect },
 } satisfies Prisma.TermPolicyUserAcceptanceInclude;
 
@@ -69,9 +66,4 @@ export const TermPolicyRecipientStateSelect = {
     batchId: true,
     sentAt: true,
     claimedAt: true,
-} satisfies Prisma.TermPolicyRecipientSelect;
-
-/** @public */
-export const TermPolicyRecipientSendSelect = {
-    userId: true,
 } satisfies Prisma.TermPolicyRecipientSelect;

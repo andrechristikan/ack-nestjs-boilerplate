@@ -4,13 +4,7 @@ import type { PolicyRequestDto } from '@modules/policy/dtos/request/policy.reque
 import type { PolicyUpdateRequestDto } from '@modules/policy/dtos/request/policy.update.request.dto';
 
 export interface IPolicyRepository {
-    findManyByRoleId(roleId: string): Promise<Policy[]>;
     findOneByRoleIdAndId(roleId: string, id: string): Promise<Policy | null>;
-    findOneByRoleIdAndIdInTx(
-        tx: IDatabaseTransactionClient,
-        roleId: string,
-        id: string
-    ): Promise<Policy | null>;
     createInTx(
         tx: IDatabaseTransactionClient,
         roleId: string,
@@ -21,10 +15,10 @@ export interface IPolicyRepository {
         roleId: string,
         id: string,
         data: PolicyUpdateRequestDto
-    ): Promise<Policy | null>;
+    ): Promise<Policy>;
     deleteInTx(
         tx: IDatabaseTransactionClient,
         roleId: string,
         id: string
-    ): Promise<boolean>;
+    ): Promise<Policy>;
 }

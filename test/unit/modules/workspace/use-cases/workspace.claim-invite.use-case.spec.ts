@@ -1,13 +1,15 @@
 import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
     EnumProjectMemberRole,
@@ -18,7 +20,8 @@ import type {
     WorkspaceInvite,
     WorkspaceMember,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
@@ -33,12 +36,14 @@ import { WorkspaceInviteInvalidException } from '@modules/workspace/exceptions/w
 import { WorkspaceMemberAlreadyExistsException } from '@modules/workspace/exceptions/workspace.member-already-exists.exception';
 import { WorkspaceClaimInviteUseCase } from '@modules/workspace/use-cases/workspace.claim-invite.use-case';
 import {
-    buildUser,
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
+    buildWorkspaceMember,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
 
 describe('WorkspaceClaimInviteUseCase', () => {
     const workspaceInviteService: MockProxy<WorkspaceInviteService> =
@@ -50,14 +55,12 @@ describe('WorkspaceClaimInviteUseCase', () => {
     const projectMemberService: MockProxy<ProjectMemberService> =
         mock<ProjectMemberService>();
     const userService: MockProxy<UserService> = mock<UserService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const firstEntry = buildActivityLogCreateManyEffect('first-entry');
     const secondEntry = buildActivityLogCreateManyEffect('second-entry');
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const invite: WorkspaceInvite = {
         id: 'invite-1',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -78,17 +81,13 @@ describe('WorkspaceClaimInviteUseCase', () => {
         acceptedByUserId: null,
         nonce: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     };
-    const existingMember: WorkspaceMember = {
-        id: 'member-1',
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        workspaceId: 'workspace-1',
-        userId: 'user-2',
-        role: EnumWorkspaceMemberRole.member,
-        joinedAt: new Date('2026-01-01T00:00:00.000Z'),
+    const accepted: WorkspaceInvite = {
+        ...invite,
+        status: EnumWorkspaceInviteStatus.accepted,
+        acceptedAt: new Date('2026-01-01T00:00:00.000Z'),
+        acceptedByUserId: 'user-2',
     };
+    const existingMember: WorkspaceMember = buildWorkspaceMember('user-2');
     const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
     const now = new Date('2026-01-01T00:00:00.000Z');
     const requestContext = buildRequestContext();
@@ -100,13 +99,16 @@ describe('WorkspaceClaimInviteUseCase', () => {
 
     let useCase: WorkspaceClaimInviteUseCase;
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        activityLogService.recordEffect
+        activityLogQueue.recordEffect
             .mockReturnValueOnce(firstEntry)
             .mockReturnValueOnce(secondEntry);
-        helperDateService.create.mockReturnValue(now);
-        outboxService.withTransaction.mockImplementation(async fn => fn(tx));
+        vi.setSystemTime(now);
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -128,14 +130,22 @@ describe('WorkspaceClaimInviteUseCase', () => {
                     useValue: projectMemberService,
                 },
                 { provide: UserService, useValue: userService },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: ActivityLogService, useValue: activityLogService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
             ],
         }).compile();
 
         useCase = module.get(WorkspaceClaimInviteUseCase);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
     });
 
     describe('execute', () => {
@@ -146,6 +156,9 @@ describe('WorkspaceClaimInviteUseCase', () => {
         beforeEach(() => {
             workspaceInviteService.validateInviteForEmail.mockResolvedValue(
                 invite
+            );
+            workspaceInviteService.acceptPendingInTx.mockResolvedValue(
+                accepted
             );
         });
 
@@ -158,9 +171,16 @@ describe('WorkspaceClaimInviteUseCase', () => {
                     return invite;
                 }
             );
+            workspaceInviteService.assertInviteeNotMember.mockImplementation(
+                async () => {
+                    callOrder.push('assertNotMember');
+                }
+            );
             workspaceInviteService.acceptPendingInTx.mockImplementation(
                 async () => {
                     callOrder.push('acceptInvite');
+
+                    return accepted;
                 }
             );
             workspaceMemberService.createInTx.mockImplementation(async () => {
@@ -195,6 +215,7 @@ describe('WorkspaceClaimInviteUseCase', () => {
             expect(result).toEqual({});
             expect(callOrder).toEqual([
                 'validate',
+                'assertNotMember',
                 'acceptInvite',
                 'createMember',
                 'cancelJoinRequest',
@@ -206,8 +227,8 @@ describe('WorkspaceClaimInviteUseCase', () => {
             ).toHaveBeenCalledWith('raw-token', userContext.user.email);
             expect(
                 workspaceInviteService.assertInviteeNotMember
-            ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            ).toHaveBeenCalledWith('workspace-1', 'user-2');
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 workspaceInviteService.acceptPendingInTx
             ).toHaveBeenCalledWith(tx, 'invite-1', 'user-2', now);
@@ -227,7 +248,7 @@ describe('WorkspaceClaimInviteUseCase', () => {
                 'workspace-1'
             );
             expect(projectMemberService.createInTx).not.toHaveBeenCalled();
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
@@ -241,7 +262,7 @@ describe('WorkspaceClaimInviteUseCase', () => {
                     metadata: { targetUserId: 'user-1' },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 2,
                 requestContext,
                 apiKeyContext,
@@ -261,23 +282,99 @@ describe('WorkspaceClaimInviteUseCase', () => {
             ]);
         });
 
-        it('creates the project membership last on the same transaction when the invite carries a project and role', async () => {
-            const projectInvite: WorkspaceInvite = {
-                ...invite,
+        it('awaits the accept and the member insert in turn, then starts the join request cancel, the last workspace set, and the project membership together', async () => {
+            const projectFields = {
                 projectId: 'project-1',
                 projectRole: EnumProjectMemberRole.member,
             };
-            workspaceInviteService.validateInviteForEmail.mockResolvedValue(
-                projectInvite
+            workspaceInviteService.validateInviteForEmail.mockResolvedValue({
+                ...invite,
+                ...projectFields,
+            });
+            const events: string[] = [];
+            workspaceInviteService.acceptPendingInTx.mockImplementation(
+                async () => {
+                    events.push('start:accept');
+                    await Promise.resolve();
+                    events.push('end:accept');
+
+                    return { ...accepted, ...projectFields };
+                }
             );
+            workspaceMemberService.createInTx.mockImplementation(async () => {
+                events.push('start:member');
+                await Promise.resolve();
+                events.push('end:member');
+
+                return existingMember;
+            });
+            workspaceJoinRequestService.cancelPendingByUserInTx.mockImplementation(
+                async () => {
+                    events.push('start:cancel');
+                    await Promise.resolve();
+                    events.push('end:cancel');
+
+                    return 1;
+                }
+            );
+            userService.setLastWorkspaceInTx.mockImplementation(async () => {
+                events.push('start:setLast');
+                await Promise.resolve();
+                events.push('end:setLast');
+            });
+            projectMemberService.createInTx.mockImplementation(async () => {
+                events.push('start:projectMember');
+                await Promise.resolve();
+                events.push('end:projectMember');
+            });
+            outboxService.addManyInTx.mockImplementation(async () => {
+                events.push('addEntries');
+
+                return [];
+            });
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                body
+            );
+
+            expect(events).toEqual([
+                'start:accept',
+                'end:accept',
+                'start:member',
+                'end:member',
+                'start:projectMember',
+                'start:cancel',
+                'start:setLast',
+                'end:projectMember',
+                'end:cancel',
+                'end:setLast',
+                'addEntries',
+            ]);
+        });
+
+        it('creates the project membership on the same transaction when the invite carries a project and role', async () => {
+            const projectFields = {
+                projectId: 'project-1',
+                projectRole: EnumProjectMemberRole.member,
+            };
+            workspaceInviteService.validateInviteForEmail.mockResolvedValue({
+                ...invite,
+                ...projectFields,
+            });
+            workspaceInviteService.acceptPendingInTx.mockResolvedValue({
+                ...accepted,
+                ...projectFields,
+            });
             const callOrder: string[] = [];
             userService.setLastWorkspaceInTx.mockImplementation(async () => {
                 callOrder.push('setLastWorkspace');
             });
             projectMemberService.createInTx.mockImplementation(async () => {
                 callOrder.push('createProjectMember');
-
-                return mock();
             });
 
             await useCase.execute(
@@ -289,8 +386,8 @@ describe('WorkspaceClaimInviteUseCase', () => {
             );
 
             expect(callOrder).toEqual([
-                'setLastWorkspace',
                 'createProjectMember',
+                'setLastWorkspace',
             ]);
             expect(projectMemberService.createInTx).toHaveBeenCalledWith(
                 tx,
@@ -306,6 +403,10 @@ describe('WorkspaceClaimInviteUseCase', () => {
                 ...invite,
                 invitedByUserId: 'user-2',
             });
+            workspaceInviteService.acceptPendingInTx.mockResolvedValue({
+                ...accepted,
+                invitedByUserId: 'user-2',
+            });
 
             await useCase.execute(
                 requestContext,
@@ -315,10 +416,30 @@ describe('WorkspaceClaimInviteUseCase', () => {
                 body
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 firstEntry,
             ]);
+        });
+
+        it('throws WorkspaceMemberAlreadyExistsException and opens no transaction when the caller is already a member', async () => {
+            workspaceInviteService.assertInviteeNotMember.mockRejectedValue(
+                new WorkspaceMemberAlreadyExistsException()
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    body
+                )
+            ).rejects.toMatchObject({
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.memberAlreadyExists,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('opens no transaction when the invite validation answers the closed invitation flag', async () => {
@@ -334,8 +455,11 @@ describe('WorkspaceClaimInviteUseCase', () => {
                     userContext,
                     body
                 )
-            ).rejects.toBeInstanceOf(FeatureFlagDisabledException);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            ).rejects.toMatchObject({
+                module: 'featureFlag',
+                statusCode: EnumFeatureFlagStatusCodeError.disabled,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
@@ -352,68 +476,17 @@ describe('WorkspaceClaimInviteUseCase', () => {
                     userContext,
                     body
                 )
-            ).rejects.toBeInstanceOf(WorkspaceInviteInvalidException);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-        });
-
-        it('maps a unique collision on the member insert to WorkspaceMemberAlreadyExistsException and adds no entry', async () => {
-            const collision = new Error('unique');
-            workspaceMemberService.createInTx.mockRejectedValue(collision);
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    body
-                )
             ).rejects.toMatchObject({
-                constructor: WorkspaceMemberAlreadyExistsException,
                 module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.memberAlreadyExists,
-                messagePath: 'workspace.error.memberAlreadyExists',
+                statusCode: EnumWorkspaceStatusCodeError.inviteInvalid,
             });
-            expect(databaseUtil.isUniqueCollision).toHaveBeenCalledWith(
-                collision,
-                'userId'
-            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
-        it('answers WorkspaceInviteAlreadyProcessedException on a write conflict after the accept', async () => {
-            const conflict = new Error('write-conflict');
-            workspaceMemberService.createInTx.mockRejectedValue(conflict);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    body
-                )
-            ).rejects.toMatchObject({
-                constructor: WorkspaceInviteAlreadyProcessedException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
-                messagePath: 'workspace.error.inviteAlreadyProcessed',
-            });
-            expect(workspaceInviteService.acceptPendingInTx).toHaveBeenCalled();
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-        });
-
-        it('wraps another transaction failure in AppUnknownException and adds no entry', async () => {
-            const failure = new Error('db-down');
+        it('lets the exception the member insert throws reach the caller untouched and adds no entry', async () => {
+            const failure = new WorkspaceMemberAlreadyExistsException();
             workspaceMemberService.createInTx.mockRejectedValue(failure);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
 
             await expect(
                 useCase.execute(
@@ -423,11 +496,62 @@ describe('WorkspaceClaimInviteUseCase', () => {
                     userContext,
                     body
                 )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: failure,
-            });
+            ).rejects.toBe(failure);
+            expect(workspaceInviteService.acceptPendingInTx).toHaveBeenCalled();
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+        });
+
+        it('takes the workspace, roles, project, and inviter from the accepted row', async () => {
+            workspaceInviteService.acceptPendingInTx.mockResolvedValue({
+                ...accepted,
+                workspaceId: 'workspace-9',
+                workspaceRole: EnumWorkspaceMemberRole.admin,
+                projectId: 'project-9',
+                projectRole: EnumProjectMemberRole.member,
+                invitedByUserId: 'user-9',
+            });
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                body
+            );
+
+            expect(workspaceMemberService.createInTx).toHaveBeenCalledWith(
+                tx,
+                'workspace-9',
+                'user-2',
+                EnumWorkspaceMemberRole.admin,
+                'user-2'
+            );
+            expect(projectMemberService.createInTx).toHaveBeenCalledWith(
+                tx,
+                'project-9',
+                'user-2',
+                EnumProjectMemberRole.member,
+                'user-2'
+            );
+            expect(
+                workspaceJoinRequestService.cancelPendingByUserInTx
+            ).toHaveBeenCalledWith(tx, 'workspace-9', 'user-2');
+            expect(userService.setLastWorkspaceInTx).toHaveBeenCalledWith(
+                tx,
+                'user-2',
+                'workspace-9'
+            );
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                1,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                expect.objectContaining({
+                    workspaceId: 'workspace-9',
+                    metadata: { targetUserId: 'user-9' },
+                })
+            );
         });
 
         it('propagates WorkspaceInviteAlreadyProcessedException from the guarded accept, writes nothing after it, and adds no entry', async () => {
@@ -443,7 +567,10 @@ describe('WorkspaceClaimInviteUseCase', () => {
                     userContext,
                     body
                 )
-            ).rejects.toBeInstanceOf(WorkspaceInviteAlreadyProcessedException);
+            ).rejects.toMatchObject({
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
+            });
             expect(workspaceMemberService.createInTx).not.toHaveBeenCalled();
             expect(userService.setLastWorkspaceInTx).not.toHaveBeenCalled();
             expect(projectMemberService.createInTx).not.toHaveBeenCalled();

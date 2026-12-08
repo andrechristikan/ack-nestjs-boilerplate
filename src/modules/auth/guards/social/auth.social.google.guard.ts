@@ -1,11 +1,8 @@
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
-import {
-    AuthBearerScheme,
-    AuthHeaderName,
-    AuthSocialContextStoreKey,
-} from '@modules/auth/constants/auth.constant';
-import type { IAuthSocialContext } from '@modules/auth/interfaces/auth.interface';
+import { AuthSocialContextStoreKey } from '@modules/auth/constants/auth.constant';
+import { AuthSocialGoogleRequestSchema } from '@modules/auth/dtos/request/auth.social-google.request.dto';
 import { AuthSocialGoogleRequiredException } from '@modules/auth/exceptions/auth.social-google-required.exception';
+import type { IAuthSocialContext } from '@modules/auth/interfaces/auth.interface';
 import { AuthService } from '@modules/auth/services/auth.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import { Injectable } from '@nestjs/common';
@@ -21,19 +18,23 @@ export class AuthSocialGoogleGuard implements CanActivate {
     async canActivate(context: ExecutionContext): Promise<boolean> {
         const request = context.switchToHttp().getRequest<IRequestApp>();
 
-        const requestHeaders =
-            (request.headers[AuthHeaderName.toLowerCase()] as string)?.split(
-                `${AuthBearerScheme} `
-            ) ?? [];
-        if (requestHeaders.length !== 2) {
+        const body: Record<string, unknown> | null = request.body ?? null;
+        const parsed = AuthSocialGoogleRequestSchema.safeParse({
+            code: body?.code,
+            redirectUri: body?.redirectUri,
+            codeVerifier: body?.codeVerifier,
+            nonce: body?.nonce,
+        });
+        if (!parsed.success) {
             throw new AuthSocialGoogleRequiredException();
         }
 
-        const { email, emailVerified, subject } =
-            await this.authService.validateOAuthGoogle(requestHeaders[1]!);
+        const authContext = await this.authService.validateOauthGoogle(
+            parsed.data
+        );
         this.requestStoreService.set<IAuthSocialContext>(
             AuthSocialContextStoreKey,
-            { email, emailVerified, subject }
+            authContext
         );
 
         return true;

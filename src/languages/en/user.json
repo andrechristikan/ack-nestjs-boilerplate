@@ -3,12 +3,13 @@
     "get": "User details fetched successfully.",
     "create": "New user created successfully.",
     "profile": "User profile retrieved successfully.",
+    "socialList": "Linked social providers retrieved successfully.",
     "updateProfile": "User profile updated successfully.",
     "updateNotificationSetting": "Notification settings updated successfully.",
     "uploadPhotoProfile": "Profile photo upload request successful.",
     "updatePhotoProfile": "Profile picture uploaded successfully.",
     "generatePhotoProfilePresign": "Presigned URL for profile photo upload generated successfully.",
-    "deleteSelf": "User deleted successfully.",
+    "deleteSelf": "User deletion queued successfully.",
     "addMobileNumber": "Mobile number added successfully.",
     "updateMobileNumber": "Mobile number updated successfully.",
     "deleteMobileNumber": "Mobile number deleted successfully.",
@@ -27,7 +28,7 @@
     "loginGeneratePasskey": "Passkey login options generated successfully.",
     "loginWithPasskey": "Logged in successfully with a passkey.",
     "loginWithSocialGoogle": "Logged in successfully with Google.",
-    "loginWithSocialApple": "Logged in successfully with Apple.",
+    "loginWithSocialGithub": "Logged in successfully with GitHub.",
     "verifyMfa": "Multi-factor authentication verification completed successfully.",
     "refresh": "Token refreshed successfully.",
     "sendEmailVerification": "Verification email has been sent.",
@@ -35,15 +36,46 @@
     "verifyEmail": "Email has been successfully verified.",
     "updateStatus": "User status updated successfully.",
     "import": "User import queued successfully.",
+    "export": "User export queued successfully.",
     "logout": "Logged out successfully.",
+    "processResult": {
+        "importByAdmin": {
+            "success": {
+                "title": "User import finished",
+                "description": "{created} users were created."
+            },
+            "error": {
+                "title": "User import failed",
+                "description": "No user was created: {reason}"
+            }
+        },
+        "exportByAdmin": {
+            "success": {
+                "title": "User export ready",
+                "description": "{count} users were exported."
+            }
+        }
+    },
     "queue": {
         "deletePhoto": "Deleted previous user photo.",
         "importByAdmin": "Imported users by admin.",
-        "purgeExpired": "Purged expired identity rows.",
+        "exportByAdmin": "Exported users by admin.",
+        "deleteSelf": "Deleted the user account on its own request.",
+        "revokeSocialToken": "Revoked the stored social provider token.",
+        "auth": {
+            "purgeExpired": "Purged expired verifications and forgot-password requests.",
+            "error": {
+                "unknownProcess": "No {process} job handler exists."
+            }
+        },
         "error": {
             "unknownProcess": "No {process} job handler exists.",
             "importFailed": "The user import job failed.",
-            "outboxIdMissing": "The import job carries no outbox row id."
+            "importConflict": "The user import created no user: {reason}",
+            "exportFailed": "The user export job failed.",
+            "deleteSelfFailed": "The user self-deletion job failed.",
+            "revokeSocialTokenNotConfigured": "The {provider} sign-in is not configured, so its stored token cannot be revoked.",
+            "outboxIdMissing": "The job carries no outbox row id."
         }
     },
     "error": {
@@ -59,6 +91,7 @@
         "passwordExpired": "Your password has expired.",
         "passwordAttemptMax": "Maximum password attempts exceeded.",
         "passwordNotMatch": "Passwords do not match.",
+        "passwordNotSet": "Set a password before you turn on multi-factor authentication.",
         "mobileNumberExist": "This mobile number already exists.",
         "mobileNumberInvalid": "This mobile number is invalid.",
         "mobileNumberNotFound": "Mobile number not found.",
@@ -69,14 +102,14 @@
         "verificationTokenInvalid": "Verification token is invalid or expired.",
         "importEmailExist": "There are existing users with the provided email addresses. Email: {emails}",
         "importUsernameExist": "There are existing users with the provided usernames. Username: {usernames}",
-        "accountNotFound": "The account of this session no longer exists.",
+        "accountNotFound": "The account of this session does not exist.",
         "guardMissing": "Your account could not be verified. Please sign in again.",
         "photoKeyInvalid": "This photo does not belong to your profile.",
         "photoContentInvalid": "This photo is not a valid image.",
         "photoSizeExceeded": "This photo is larger than the allowed size.",
         "credentialInvalid": "The email or password is incorrect.",
         "deleteSelfForbidden": "An administrator account cannot delete itself.",
-        "reauthenticationOtpNotAllowed": "A one-time code is not available for an account with a password or multi-factor authentication.",
+        "reauthenticationOtpNotAllowed": "A one-time code is not available for an account with multi-factor authentication.",
         "reauthenticationOtpResendLimit": "A one-time code for this action was sent recently. Please wait before requesting another.",
         "reauthenticationOtpRequired": "A one-time code is required for this action.",
         "reauthenticationOtpInvalid": "The one-time code is invalid or expired."

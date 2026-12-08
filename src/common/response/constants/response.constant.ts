@@ -19,18 +19,6 @@ export const ResponseFileMediaTypes: IResponseFileMediaTypes = {
 };
 
 /** @public */
-export const ResponseTimestampHeaderName = 'x-timestamp';
-
-/** @public */
-export const ResponseTimezoneHeaderName = 'x-timezone';
-
-/** @public */
-export const ResponseVersionHeaderName = 'x-version';
-
-/** @public */
-export const ResponseRepoVersionHeaderName = 'x-repo-version';
-
-/** @public */
 export const ResponseDocErrors: IDocResponseEntry[] = [
     {
         httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,

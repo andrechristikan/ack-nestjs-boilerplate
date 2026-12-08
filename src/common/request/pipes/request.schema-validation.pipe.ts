@@ -27,18 +27,14 @@ export class RequestSchemaValidationPipe extends StandardSchemaValidationPipe {
 
     private stampEmptyIssuePaths(
         issues: readonly StandardSchemaV1.Issue[],
-        data: string | undefined
+        path: string
     ): readonly StandardSchemaV1.Issue[] {
-        if (!data) {
-            return issues;
-        }
-
         return issues.map(issue =>
-            issue.path?.length ? issue : { ...issue, path: [data] }
+            issue.path?.length ? issue : { ...issue, path: [path] }
         );
     }
 
-    async transform<T = unknown>(
+    override async transform<T = unknown>(
         value: T,
         metadata: ArgumentMetadata
     ): Promise<T> {
@@ -64,7 +60,7 @@ export class RequestSchemaValidationPipe extends StandardSchemaValidationPipe {
         if (result.issues) {
             const stampedIssues = this.stampEmptyIssuePaths(
                 result.issues,
-                metadata.data
+                metadata.data ?? metadata.type
             );
             const exception = this.exceptionFactory(stampedIssues);
             if (exception instanceof AppBaseException) {

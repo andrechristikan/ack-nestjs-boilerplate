@@ -1,16 +1,14 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
+    EnumPasswordHistoryType,
     EnumProjectMemberRole,
     EnumRoleType,
     EnumTermPolicyType,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
-    EnumUserStatus,
     EnumWorkspaceInviteStatus,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
@@ -19,26 +17,30 @@ import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IRoleWithPolicies } from '@modules/role/interfaces/role.interface';
 import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
-import { EnumUserSignUpWorkspaceContextType } from '@modules/user/enums/user.enum';
-import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type {
     IUser,
     IUserCreateWithWorkspaceInput,
-    IUserSignUpWorkspaceInvite,
-    IUserSignUpWorkspacePersonal,
+    IUserCreateWorkspaceInvite,
+    IUserCreateWorkspacePersonal,
 } from '@modules/user/interfaces/user.interface';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserCreateUtil', () => {
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
+    let databaseUtil: DatabaseUtil;
+    let helperStringService: HelperStringService;
 
     let util: UserCreateUtil;
 
     const configValues: Record<string, number | string> = {
-        'workspace.personalNamePattern': "{username}'s Workspace",
+        ...TestUnitKitConfigValues,
+        'workspace.personalNamePattern': "{username}'s workspace",
         'workspace.slugPrefix': 'w-',
         'workspace.slugMaxLength': 30,
         'workspace.slugMaxAttempts': 3,
@@ -56,43 +58,10 @@ describe('UserCreateUtil', () => {
         updatedBy: null,
         policies: [],
     };
-    const user: IUser = {
-        id: 'user-harbor',
-        name: 'Harbor Quill',
-        username: 'harborFinch',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'harbor@example.com',
-        roleId: 'role-harbor',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-harbor',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-02T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role,
-    };
+    const user: IUser = buildUser('user-harbor', 'harbor@example.com');
 
-    const personalContext: IUserSignUpWorkspacePersonal = {
-        type: EnumUserSignUpWorkspaceContextType.personal,
+    const personalContext: IUserCreateWorkspacePersonal = {
+        type: EnumUserCreateWorkspaceContextType.personal,
         workspaceId: 'workspace-harbor',
         slugCandidates: ['w-harbor'],
         name: "harborFinch's Workspace",
@@ -116,21 +85,17 @@ describe('UserCreateUtil', () => {
         password: null,
         passwordHistoryType: null,
         verification: null,
+        login: null,
         workspaceContext: personalContext,
+        createdAt: new Date('2026-02-01T00:00:00.000Z'),
         createdBy: user.id,
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserCreateUtil,
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                {
-                    provide: HelperStringService,
-                    useValue: helperStringService,
-                },
+                ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
                     useValue: buildConfigService(configValues),
@@ -138,16 +103,23 @@ describe('UserCreateUtil', () => {
             ],
         }).compile();
         util = module.get(UserCreateUtil);
+        databaseUtil = module.get(DatabaseUtil);
+        helperStringService = module.get(HelperStringService);
     });
 
     describe('buildPersonalWorkspaceContexts', () => {
         it('builds one personal workspace context per username', () => {
-            databaseUtil.createId
+            vi.spyOn(databaseUtil, 'createId')
                 .mockReturnValueOnce('workspace-one')
                 .mockReturnValueOnce('workspace-two');
-            helperStringService.generateSlugCandidates
-                .mockReturnValueOnce(['w-one-a', 'w-one-b', 'w-one-c'])
-                .mockReturnValueOnce(['w-two-a', 'w-two-b', 'w-two-c']);
+            const random = vi
+                .spyOn(helperStringService, 'random')
+                .mockReturnValueOnce('one-a')
+                .mockReturnValueOnce('one-b')
+                .mockReturnValueOnce('one-c')
+                .mockReturnValueOnce('two-a')
+                .mockReturnValueOnce('two-b')
+                .mockReturnValueOnce('two-c');
 
             const result = util.buildPersonalWorkspaceContexts([
                 'harborFinch',
@@ -156,32 +128,32 @@ describe('UserCreateUtil', () => {
 
             expect(result).toEqual([
                 {
-                    type: EnumUserSignUpWorkspaceContextType.personal,
+                    type: EnumUserCreateWorkspaceContextType.personal,
                     workspaceId: 'workspace-one',
                     slugCandidates: ['w-one-a', 'w-one-b', 'w-one-c'],
-                    name: "harborFinch's Workspace",
+                    name: "harborFinch's workspace",
                 },
                 {
-                    type: EnumUserSignUpWorkspaceContextType.personal,
+                    type: EnumUserCreateWorkspaceContextType.personal,
                     workspaceId: 'workspace-two',
                     slugCandidates: ['w-two-a', 'w-two-b', 'w-two-c'],
-                    name: "marigoldFinch's Workspace",
+                    name: "marigoldFinch's workspace",
                 },
             ]);
-            expect(
-                helperStringService.generateSlugCandidates
-            ).toHaveBeenCalledWith('w-', 30, 3);
+            expect(random).toHaveBeenCalledTimes(6);
+            expect(random).toHaveBeenCalledWith(28);
         });
     });
 
     describe('buildSignUpWorkspaceContext', () => {
         it('builds the personal workspace context of the username when the sign-up carries no invite', () => {
-            databaseUtil.createId.mockReturnValueOnce('workspace-one');
-            helperStringService.generateSlugCandidates.mockReturnValueOnce([
-                'w-one-a',
-                'w-one-b',
-                'w-one-c',
-            ]);
+            vi.spyOn(databaseUtil, 'createId').mockReturnValueOnce(
+                'workspace-one'
+            );
+            vi.spyOn(helperStringService, 'random')
+                .mockReturnValueOnce('one-a')
+                .mockReturnValueOnce('one-b')
+                .mockReturnValueOnce('one-c');
 
             const result = util.buildSignUpWorkspaceContext(
                 null,
@@ -189,10 +161,10 @@ describe('UserCreateUtil', () => {
             );
 
             expect(result).toEqual({
-                type: EnumUserSignUpWorkspaceContextType.personal,
+                type: EnumUserCreateWorkspaceContextType.personal,
                 workspaceId: 'workspace-one',
                 slugCandidates: ['w-one-a', 'w-one-b', 'w-one-c'],
-                name: "harborFinch's Workspace",
+                name: "harborFinch's workspace",
             });
         });
 
@@ -224,7 +196,7 @@ describe('UserCreateUtil', () => {
             );
 
             expect(result).toEqual({
-                type: EnumUserSignUpWorkspaceContextType.invite,
+                type: EnumUserCreateWorkspaceContextType.invite,
                 workspaceId: 'workspace-harbor',
                 workspaceInviteId: 'invite-harbor',
                 invitedByUserId: 'inviter-harbor',
@@ -270,11 +242,9 @@ describe('UserCreateUtil', () => {
 
     describe('buildStages', () => {
         it('builds the stage inputs of every input, omitting a null workspace id', () => {
-            const result = util.buildStages(
-                UserCreateContract.signUp,
-                [personalInput],
-                [user]
-            );
+            const result = util.buildStages(UserCreateContract.signUp, [
+                personalInput,
+            ]);
 
             expect(result).toEqual([
                 {
@@ -284,7 +254,7 @@ describe('UserCreateUtil', () => {
                     metadata: {},
                 },
                 {
-                    action: EnumActivityLogAction.userSendVerificationEmail,
+                    action: EnumActivityLogAction.userVerificationEmailSent,
                     userId: user.id,
                     createdBy: user.id,
                     metadata: {},
@@ -296,6 +266,69 @@ describe('UserCreateUtil', () => {
                     workspaceId: personalContext.workspaceId,
                     metadata: {},
                 },
+            ]);
+        });
+
+        it('reads the created timestamp from each input', () => {
+            const second: IUserCreateWithWorkspaceInput = {
+                ...personalInput,
+                userId: 'user-second',
+                createdAt: new Date('2026-02-02T00:00:00.000Z'),
+                createdBy: 'admin-harbor',
+            };
+
+            const result = util.buildStages(UserCreateContract.admin, [
+                { ...personalInput, createdBy: 'admin-harbor' },
+                second,
+            ]);
+
+            expect(result[0]).toMatchObject({
+                action: UserCreateContract.admin.createdAction,
+                metadata: {
+                    actorUserId: 'admin-harbor',
+                    timestamp: new Date('2026-02-01T00:00:00.000Z'),
+                },
+            });
+            expect(result[2]).toMatchObject({
+                action: UserCreateContract.admin.createdAction,
+                metadata: {
+                    actorUserId: 'admin-harbor',
+                    timestamp: new Date('2026-02-02T00:00:00.000Z'),
+                },
+            });
+        });
+    });
+
+    describe('buildAcceptedTermPolicyTypes', () => {
+        it('returns the required types followed by cookies and marketing when both are accepted', () => {
+            expect(util.buildAcceptedTermPolicyTypes(true, true)).toEqual([
+                EnumTermPolicyType.termsOfService,
+                EnumTermPolicyType.privacy,
+                EnumTermPolicyType.cookies,
+                EnumTermPolicyType.marketing,
+            ]);
+        });
+
+        it('returns the required types alone when neither is accepted', () => {
+            expect(util.buildAcceptedTermPolicyTypes(false, false)).toEqual([
+                EnumTermPolicyType.termsOfService,
+                EnumTermPolicyType.privacy,
+            ]);
+        });
+
+        it('adds cookies alone when only cookies is accepted', () => {
+            expect(util.buildAcceptedTermPolicyTypes(true, false)).toEqual([
+                EnumTermPolicyType.termsOfService,
+                EnumTermPolicyType.privacy,
+                EnumTermPolicyType.cookies,
+            ]);
+        });
+
+        it('adds marketing alone when only marketing is accepted', () => {
+            expect(util.buildAcceptedTermPolicyTypes(false, true)).toEqual([
+                EnumTermPolicyType.termsOfService,
+                EnumTermPolicyType.privacy,
+                EnumTermPolicyType.marketing,
             ]);
         });
     });
@@ -317,58 +350,36 @@ describe('UserCreateUtil', () => {
         });
     });
 
-    describe('mapCreateCollision', () => {
-        it('returns UserUsernameExistException when the collision is on username', () => {
-            const error = new Error('collision');
-            databaseUtil.isUniqueCollision.mockImplementation(
-                (_err, field) => field === 'username'
-            );
+    describe('buildPasswordHistoryEntries', () => {
+        it('maps each input holding a password and a history type, skipping the rest', () => {
+            const withPassword: IUserCreateWithWorkspaceInput = {
+                ...personalInput,
+                password: {
+                    passwordHash: 'hashed-password',
+                    passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
+                    passwordPeriodExpired: new Date('2026-04-01T00:00:00.000Z'),
+                    passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
+                },
+                passwordHistoryType: EnumPasswordHistoryType.admin,
+                createdBy: 'admin-harbor',
+            };
+            const social: IUserCreateWithWorkspaceInput = {
+                ...personalInput,
+                userId: 'user-social',
+            };
 
-            const result = util.mapCreateCollision(error);
-
-            expect(result).toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.usernameExist,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.usernameExist
-                    ],
-                messagePath: 'user.error.usernameExist',
-            });
-            expect(databaseUtil.isUniqueCollision).toHaveBeenCalledWith(
-                error,
-                'username'
-            );
-        });
-
-        it('returns UserEmailExistException when the collision is on email', () => {
-            const error = new Error('collision');
-            databaseUtil.isUniqueCollision.mockImplementation(
-                (_err, field) => field === 'email'
-            );
-
-            const result = util.mapCreateCollision(error);
-
-            expect(result).toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.emailExist,
-                statusCodeKey:
-                    EnumUserStatusCodeError[EnumUserStatusCodeError.emailExist],
-                messagePath: 'user.error.emailExist',
-            });
-            expect(databaseUtil.isUniqueCollision).toHaveBeenCalledWith(
-                error,
-                'email'
-            );
-        });
-
-        it('returns the error untouched when it is neither collision', () => {
-            const error = new Error('unrelated');
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-
-            const result = util.mapCreateCollision(error);
-
-            expect(result).toBe(error);
+            expect(
+                util.buildPasswordHistoryEntries([withPassword, social])
+            ).toEqual([
+                {
+                    userId: 'user-harbor',
+                    password: 'hashed-password',
+                    type: EnumPasswordHistoryType.admin,
+                    expiredAt: new Date('2026-04-01T00:00:00.000Z'),
+                    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                    createdBy: 'admin-harbor',
+                },
+            ]);
         });
     });
 
@@ -378,8 +389,7 @@ describe('UserCreateUtil', () => {
 
             const result = util['buildActivities'](
                 UserCreateContract.signUp,
-                input,
-                user
+                input
             );
 
             expect(result).toEqual([
@@ -391,7 +401,7 @@ describe('UserCreateUtil', () => {
                     metadata: {},
                 },
                 {
-                    action: EnumActivityLogAction.userSendVerificationEmail,
+                    action: EnumActivityLogAction.userVerificationEmailSent,
                     userId: user.id,
                     workspaceId: null,
                     createdBy: user.id,
@@ -412,8 +422,7 @@ describe('UserCreateUtil', () => {
 
             const result = util['buildActivities'](
                 UserCreateContract.admin,
-                input,
-                user
+                input
             );
 
             expect(result).toEqual([
@@ -424,7 +433,7 @@ describe('UserCreateUtil', () => {
                     createdBy: 'admin-harbor',
                     metadata: {
                         actorUserId: 'admin-harbor',
-                        timestamp: user.createdAt,
+                        timestamp: personalInput.createdAt,
                     },
                 },
                 {
@@ -438,8 +447,8 @@ describe('UserCreateUtil', () => {
         });
 
         it('builds an invite create activity set, skipping the verification email request and adding the inviter row', () => {
-            const inviteContext: IUserSignUpWorkspaceInvite = {
-                type: EnumUserSignUpWorkspaceContextType.invite,
+            const inviteContext: IUserCreateWorkspaceInvite = {
+                type: EnumUserCreateWorkspaceContextType.invite,
                 workspaceId: 'workspace-harbor',
                 workspaceInviteId: 'invite-harbor',
                 invitedByUserId: 'inviter-harbor',
@@ -451,8 +460,7 @@ describe('UserCreateUtil', () => {
 
             const result = util['buildActivities'](
                 UserCreateContract.social,
-                input,
-                user
+                input
             );
 
             expect(result).toEqual([
@@ -481,8 +489,8 @@ describe('UserCreateUtil', () => {
         });
 
         it('builds an invite create activity set with no inviter row when the inviter is the new user', () => {
-            const inviteContext: IUserSignUpWorkspaceInvite = {
-                type: EnumUserSignUpWorkspaceContextType.invite,
+            const inviteContext: IUserCreateWorkspaceInvite = {
+                type: EnumUserCreateWorkspaceContextType.invite,
                 workspaceId: 'workspace-harbor',
                 workspaceInviteId: 'invite-harbor',
                 invitedByUserId: user.id,
@@ -494,8 +502,7 @@ describe('UserCreateUtil', () => {
 
             const result = util['buildActivities'](
                 UserCreateContract.social,
-                input,
-                user
+                input
             );
 
             expect(result).toEqual([

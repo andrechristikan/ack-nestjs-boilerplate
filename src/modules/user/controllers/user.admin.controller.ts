@@ -19,7 +19,6 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import {
     Response,
-    ResponseFile,
     ResponsePagination,
 } from '@common/response/decorators/response.decorator';
 import { UserGetListOffsetByAdminUseCase } from '@modules/user/use-cases/user.get-list-offset-by-admin.use-case';
@@ -54,12 +53,11 @@ import {
     ApiKeyProtected,
 } from '@modules/api-key/decorators/api-key.decorator';
 import type {
-    IResponseFileReturn,
     IResponsePaginationReturn,
     IResponseReturn,
 } from '@common/response/interfaces/response.interface';
 import { UserListResponseSchema } from '@modules/user/dtos/response/user.list.response.dto';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { UserProfileResponseSchema } from '@modules/user/dtos/response/user.profile.response.dto';
 import { UserCreateRequestSchema } from '@modules/user/dtos/request/user.create.request.dto';
 import type { UserCreateRequestDto } from '@modules/user/dtos/request/user.create.request.dto';
@@ -67,7 +65,7 @@ import { DatabaseIdResponseSchema } from '@common/database/dtos/response/databas
 import type { DatabaseIdResponseDto } from '@common/database/dtos/response/database.id.response.dto';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
     RequestTimeout,
 } from '@common/request/decorators/request.decorator';
 import { RequestUploadTimeout } from '@common/request/constants/request.constant';
@@ -84,6 +82,8 @@ import { FileCsvValidationPipe } from '@common/file/pipes/file.csv-validation.pi
 import { UserImportRequestSchema } from '@modules/user/dtos/request/user.import.request.dto';
 import type { UserImportRequestDto } from '@modules/user/dtos/request/user.import.request.dto';
 import { UserImportResponseSchema } from '@modules/user/dtos/response/user.import.response.dto';
+import { UserExportResponseSchema } from '@modules/user/dtos/response/user.export.response.dto';
+import type { UserExportResponseDto } from '@modules/user/dtos/response/user.export.response.dto';
 import type { UserImportResponseDto } from '@modules/user/dtos/response/user.import.response.dto';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
@@ -104,7 +104,11 @@ export class UserAdminController {
         private readonly userExportByAdminUseCase: UserExportByAdminUseCase
     ) {}
 
-    @Doc({ summary: 'get all users' })
+    @Doc({
+        summary: 'get all users',
+        description:
+            'orderBy presets: latest (createdAt descending, default), name (name ascending).',
+    })
     @ResponsePagination('user.list', { schema: UserListResponseSchema })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -113,7 +117,7 @@ export class UserAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
@@ -132,12 +136,12 @@ export class UserAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/get/:userId')
     async get(
-        @Param('userId', { schema: RequestUuidSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string
     ): Promise<IResponseReturn<IUserProfile>> {
         return this.userGetOneUseCase.execute(userId);
@@ -152,7 +156,7 @@ export class UserAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Post('/create')
@@ -182,7 +186,7 @@ export class UserAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Patch('/update/:userId/status')
@@ -191,7 +195,7 @@ export class UserAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('userId', { schema: RequestUuidSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
         @Body({ schema: UserUpdateStatusRequestSchema })
         body: UserUpdateStatusRequestDto
@@ -215,7 +219,7 @@ export class UserAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/update/:userId/password')
@@ -224,7 +228,7 @@ export class UserAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('userId', { schema: RequestUuidSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string
     ): Promise<IResponseReturn<void>> {
         return this.userUpdatePasswordByAdminUseCase.execute(
@@ -245,7 +249,7 @@ export class UserAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @FileImportSingle()
@@ -275,7 +279,7 @@ export class UserAdminController {
     }
 
     @Doc({ summary: 'export users via csv file' })
-    @ResponseFile({ maxDataExportConfigKey: 'user.maxDataExport' })
+    @Response('user.export', { schema: UserExportResponseSchema })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
         subject: EnumPolicySubject.user,
@@ -283,15 +287,23 @@ export class UserAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
     @Post('/export')
     async export(
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @Query({ schema: UserExportRequestSchema })
         query: UserExportRequestDto
-    ): Promise<IResponseFileReturn> {
-        return this.userExportByAdminUseCase.execute(query);
+    ): Promise<IResponseReturn<UserExportResponseDto>> {
+        return this.userExportByAdminUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            query
+        );
     }
 }

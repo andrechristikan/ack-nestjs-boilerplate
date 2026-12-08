@@ -6,10 +6,6 @@ import type { ProjectMember } from '@generated/prisma-client/client';
 import type { IProjectMember } from '@modules/project/interfaces/project.interface';
 
 export interface IProjectMemberRepository {
-    findOneByProjectAndUser(
-        projectId: string,
-        userId: string
-    ): Promise<ProjectMember | null>;
     findByIdAndProject(
         projectMemberId: string,
         projectId: string
@@ -24,22 +20,29 @@ export interface IProjectMemberRepository {
         userId: string,
         role: EnumProjectMemberRole,
         createdBy: string
+    ): Promise<void>;
+    createWithUserInTx(
+        tx: IDatabaseTransactionClient,
+        projectId: string,
+        userId: string,
+        role: EnumProjectMemberRole,
+        createdBy: string
     ): Promise<IProjectMember>;
     updateRoleInTx(
         tx: IDatabaseTransactionClient,
         targetMemberId: string,
         expectedRole: EnumProjectMemberRole,
         newRole: EnumProjectMemberRole
-    ): Promise<boolean>;
+    ): Promise<ProjectMember>;
     removeMemberInTx(
         tx: IDatabaseTransactionClient,
         targetMemberId: string,
         expectedRole: EnumProjectMemberRole
-    ): Promise<boolean>;
+    ): Promise<ProjectMember>;
     removeByIdInTx(
         tx: IDatabaseTransactionClient,
         memberId: string
-    ): Promise<boolean>;
+    ): Promise<ProjectMember>;
     removeByWorkspaceAndUserInTx(
         tx: IDatabaseTransactionClient,
         workspaceId: string,

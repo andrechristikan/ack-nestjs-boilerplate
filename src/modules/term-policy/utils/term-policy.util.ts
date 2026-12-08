@@ -6,6 +6,7 @@ import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptio
 import type {
     ITermPolicyActivityLogSubject,
     ITermPolicyContent,
+    ITermPolicyContentCheck,
 } from '@modules/term-policy/interfaces/term-policy.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -16,7 +17,7 @@ import type { TermPolicyContent } from '@generated/prisma-client/client';
 export class TermPolicyUtil {
     private readonly uploadContentPathPattern: string;
     private readonly contentPublicPathPattern: string;
-    private readonly contentMaxSizeInBytes: number;
+    private readonly maxSizeInBytes: number;
     private readonly contentKeyRandomLength: number;
 
     constructor(
@@ -29,7 +30,7 @@ export class TermPolicyUtil {
         this.contentPublicPathPattern = this.configService.get<string>(
             'termPolicy.contentPublicPathPattern'
         )!;
-        this.contentMaxSizeInBytes = this.configService.get<number>(
+        this.maxSizeInBytes = this.configService.get<number>(
             'termPolicy.content.maxSizeInBytes'
         )!;
         this.contentKeyRandomLength = this.configService.get<number>(
@@ -48,7 +49,14 @@ export class TermPolicyUtil {
     }
 
     isContentSizeAllowed(size: number): boolean {
-        return size <= this.contentMaxSizeInBytes;
+        return size <= this.maxSizeInBytes;
+    }
+
+    isContentRejected(checks: ITermPolicyContentCheck[]): boolean {
+        return checks.some(
+            ({ isSizeAllowed, isContentValid }) =>
+                !isSizeAllowed || !isContentValid
+        );
     }
 
     isContentKeyInPath(
@@ -62,7 +70,7 @@ export class TermPolicyUtil {
         return key.startsWith(prefix) && key.length > prefix.length;
     }
 
-    /** Builds the S3 key `{path}/{language}-{random}.{extension}` with the extension lowercased, dropping a leading slash. */
+    /** Builds the S3 key `{path}/{language}-{random}.{extension}` with the extension lowercased, dropping every leading slash. */
     getContentKey(
         type: EnumTermPolicyType,
         version: number,
@@ -75,12 +83,9 @@ export class TermPolicyUtil {
             this.contentKeyRandomLength
         );
 
-        let fullPath: string = `${path}/${language}-${random}.${extension.toLowerCase()}`;
-        if (fullPath.startsWith('/')) {
-            fullPath = fullPath.replace('/', '');
-        }
-
-        return fullPath;
+        return this.helperStringService.stripLeadingSlashes(
+            `${path}/${language}-${random}.${extension.toLowerCase()}`
+        );
     }
 
     toContents(
@@ -90,6 +95,10 @@ export class TermPolicyUtil {
         for (const {
             id: _id,
             termPolicyId: _termPolicyId,
+            createdAt: _createdAt,
+            createdBy: _createdBy,
+            updatedAt: _updatedAt,
+            updatedBy: _updatedBy,
             ...content
         } of stored) {
             const language =

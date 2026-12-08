@@ -2,14 +2,8 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumRoleType,
-    EnumUserLoginFrom,
-    EnumUserLoginWith,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
-} from '@generated/prisma-client/client';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
 import type { UserForgotPasswordRequestDto } from '@modules/user/dtos/request/user.forgot-password.request.dto';
 import type {
@@ -18,63 +12,22 @@ import type {
 } from '@modules/user/interfaces/user.interface';
 import { UserForgotPasswordUseCase } from '@modules/user/use-cases/user.forgot-password.use-case';
 import {
-    buildRequestContext,
     buildApiKeyContext,
+    buildRequestContext,
+    buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserForgotPasswordUseCase', () => {
     const userPasswordService: MockProxy<UserPasswordService> =
         mock<UserPasswordService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
+    const tx = {} as IDatabaseTransactionClient;
 
     let useCase: UserForgotPasswordUseCase;
 
-    const user: IUser = {
-        id: 'user-linden',
-        name: 'Linden Frost',
-        username: 'lindenFrost',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'linden@example.com',
-        roleId: 'role-linden',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-linden',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: EnumUserLoginFrom.website,
-        lastLoginWith: EnumUserLoginWith.credential,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-linden',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
-    };
+    const user: IUser = buildUser('user-linden', 'linden@example.com');
     const forgot: IUserForgotPasswordCreate = {
         reference: 'FGT-linden',
         expiredAt: new Date('2026-03-05T00:00:00.000Z'),
@@ -82,16 +35,19 @@ describe('UserForgotPasswordUseCase', () => {
         hashedToken: 'hashed-token',
         expiredInMinutes: 15,
         resendInMinutes: 5,
-        link: 'https://example.com/reset?token=raw-token',
+        link: 'https://example.com/forgot-password?token=raw-token',
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
+        databaseService.withTransaction.mockImplementation(
+            async fn => fn(tx) as never
+        );
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserForgotPasswordUseCase,
                 { provide: UserPasswordService, useValue: userPasswordService },
+                { provide: DatabaseService, useValue: databaseService },
             ],
         }).compile();
         useCase = module.get(UserForgotPasswordUseCase);
@@ -109,14 +65,16 @@ describe('UserForgotPasswordUseCase', () => {
             });
         });
 
-        it('creates the request with its notification and entry through the domain', async () => {
+        it('opens one transaction over createForgotPasswordInTx', async () => {
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).resolves.toEqual({});
 
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
-                userPasswordService.createForgotPassword
+                userPasswordService.createForgotPasswordInTx
             ).toHaveBeenCalledWith(
+                tx,
                 requestContext,
                 apiKeyContext,
                 'user-linden',
@@ -125,19 +83,20 @@ describe('UserForgotPasswordUseCase', () => {
             );
         });
 
-        it('answers empty and creates nothing when no active user holds the email', async () => {
+        it('answers empty and opens no transaction when no active user holds the email', async () => {
             userPasswordService.prepareForgotPassword.mockResolvedValue(null);
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).resolves.toEqual({});
 
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
-                userPasswordService.createForgotPassword
+                userPasswordService.createForgotPasswordInTx
             ).not.toHaveBeenCalled();
         });
 
-        it('creates nothing when the prepare rejects', async () => {
+        it('opens no transaction when the prepare rejects', async () => {
             userPasswordService.prepareForgotPassword.mockRejectedValue(
                 new Error('flag')
             );
@@ -145,9 +104,7 @@ describe('UserForgotPasswordUseCase', () => {
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toThrow('flag');
-            expect(
-                userPasswordService.createForgotPassword
-            ).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
     });
 });

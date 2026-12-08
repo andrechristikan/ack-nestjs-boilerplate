@@ -1,21 +1,12 @@
-import { Prisma } from '@generated/prisma-client/client';
+import type { Prisma } from '@generated/prisma-client/client';
+import { UserRefSelect } from '@modules/user/constants/user.constant';
 
 /** @public */
-export const ActivityLogAnalyticListSelect = {
+export const ActivityLogRefSelect = {
     id: true,
-    userId: true,
-    action: true,
-    ipAddress: true,
-    createdAt: true,
-    userAgent: true,
-    workspaceId: true,
 } satisfies Prisma.ActivityLogSelect;
 
 /** @public */
-export const ActivityLogAnalyticCreatedAtSelect = {
-    createdAt: true,
-} satisfies Prisma.ActivityLogSelect;
-
-/** @public */
-export const ActivityLogActionRangeCursorScope =
-    'ActivityLogActionRangeCursorScope';
+export const ActivityLogWithUserInclude = {
+    user: { select: UserRefSelect },
+} satisfies Prisma.ActivityLogInclude;

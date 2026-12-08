@@ -1,57 +1,48 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import {
     EnumAnalyticAnomalySignal,
     EnumAnalyticFraudSignal,
 } from '@modules/analytic/enums/analytic.enum';
+import { AnalyticCacheEmptyToken } from '@modules/analytic/constants/analytic.constant';
 import { AnalyticCache } from '@modules/analytic/caches/analytic.cache';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('AnalyticCache', () => {
-    const configGet = vi.fn<(key: string) => string | number | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
+    let configService: MockProxy<ConfigService>;
 
     let cache: AnalyticCache;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        configGet.mockImplementation((key: string) => {
-            const values: Record<string, string | number> = {
-                'analytic.cache.dashboardKeyPattern':
-                    'Dashboard:{metric}:{start}:{end}',
-                'analytic.cache.dashboardPageKeyPattern':
-                    'Dashboard:{metric}:{start}:{end}:{page}:{perPage}',
-                'analytic.cache.workspaceSummaryKeyPattern':
-                    'Workspace:{workspaceId}:Summary:{start}:{end}',
-                'analytic.cache.anomalySummaryKeyPattern':
-                    'Anomaly:{signal}:{window}',
-                'analytic.cache.fraudSummaryKeyPattern':
-                    'Fraud:{signal}:{window}',
-                'analytic.cache.riskScoreKeyPattern': 'RiskScore:{userId}',
-                'analytic.cache.dashboardTtlInMs': 1000,
-                'analytic.cache.anomalySummaryTtlInMs': 2000,
-                'analytic.cache.fraudSummaryTtlInMs': 3000,
-                'analytic.cache.riskScoreTtlInMs': 4000,
-            };
-            return values[key];
+        configService = buildConfigService({
+            'analytic.cache.dashboardKeyPattern':
+                'Dashboard:{metric}:{start}:{end}',
+            'analytic.cache.dashboardPageKeyPattern':
+                'Dashboard:{metric}:{start}:{end}:{page}:{perPage}',
+            'analytic.cache.workspaceSummaryKeyPattern':
+                'Workspace:{workspaceId}:Summary:{start}:{end}',
+            'analytic.cache.workspaceInviteFunnelKeyPattern':
+                'Workspace:{workspaceId}:InviteFunnel:{start}:{end}',
+            'analytic.cache.workspaceJoinOutcomesKeyPattern':
+                'Workspace:{workspaceId}:JoinOutcomes:{start}:{end}',
+            'analytic.cache.workspaceMemberRolesKeyPattern':
+                'Workspace:{workspaceId}:MemberRoles',
+            'analytic.cache.anomalySummaryKeyPattern':
+                'Anomaly:{signal}:{window}',
+            'analytic.cache.fraudSummaryKeyPattern': 'Fraud:{signal}:{window}',
+            'analytic.cache.dashboardTtlInMs': 1000,
+            'analytic.cache.anomalySummaryTtlInMs': 2000,
+            'analytic.cache.liveSummaryTtlInMs': 4000,
         });
-        helperStringService.fillPattern.mockImplementation((_pattern, tokens) =>
-            Object.values(tokens).join(':')
-        );
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 AnalyticCache,
                 { provide: ConfigService, useValue: configService },
-                { provide: HelperStringService, useValue: helperStringService },
+                HelperStringService,
             ],
         }).compile();
 
@@ -61,7 +52,7 @@ describe('AnalyticCache', () => {
     describe('dashboardTtlInMs', () => {
         it('reads dashboardTtlInMs from analytic.cache.dashboardTtlInMs', () => {
             expect(cache.dashboardTtlInMs).toBe(1000);
-            expect(configGet).toHaveBeenCalledWith(
+            expect(configService.get).toHaveBeenCalledWith(
                 'analytic.cache.dashboardTtlInMs'
             );
         });
@@ -70,46 +61,31 @@ describe('AnalyticCache', () => {
     describe('anomalySummaryTtlInMs', () => {
         it('reads anomalySummaryTtlInMs from analytic.cache.anomalySummaryTtlInMs', () => {
             expect(cache.anomalySummaryTtlInMs).toBe(2000);
-            expect(configGet).toHaveBeenCalledWith(
+            expect(configService.get).toHaveBeenCalledWith(
                 'analytic.cache.anomalySummaryTtlInMs'
             );
         });
     });
 
-    describe('fraudSummaryTtlInMs', () => {
-        it('reads fraudSummaryTtlInMs from analytic.cache.fraudSummaryTtlInMs', () => {
-            expect(cache.fraudSummaryTtlInMs).toBe(3000);
-            expect(configGet).toHaveBeenCalledWith(
-                'analytic.cache.fraudSummaryTtlInMs'
-            );
-        });
-    });
-
-    describe('riskScoreTtlInMs', () => {
-        it('reads riskScoreTtlInMs from analytic.cache.riskScoreTtlInMs', () => {
-            expect(cache.riskScoreTtlInMs).toBe(4000);
-            expect(configGet).toHaveBeenCalledWith(
-                'analytic.cache.riskScoreTtlInMs'
+    describe('liveSummaryTtlInMs', () => {
+        it('reads liveSummaryTtlInMs from analytic.cache.liveSummaryTtlInMs', () => {
+            expect(cache.liveSummaryTtlInMs).toBe(4000);
+            expect(configService.get).toHaveBeenCalledWith(
+                'analytic.cache.liveSummaryTtlInMs'
             );
         });
     });
 
     describe('buildDashboardKey', () => {
-        it('builds the dashboard key from the pattern', () => {
+        it('builds the dashboard key with the ISO string of a date and the empty token for null', () => {
             const result = cache.buildDashboardKey(
                 'users.registrations',
-                'start',
-                'end'
+                new Date('2025-01-01T00:00:00.000Z'),
+                null
             );
 
-            expect(result).toBe('users.registrations:start:end');
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'Dashboard:{metric}:{start}:{end}',
-                {
-                    metric: 'users.registrations',
-                    start: 'start',
-                    end: 'end',
-                }
+            expect(result).toBe(
+                `Dashboard:users.registrations:2025-01-01T00:00:00.000Z:${AnalyticCacheEmptyToken}`
             );
         });
     });
@@ -118,22 +94,14 @@ describe('AnalyticCache', () => {
         it('builds the paged dashboard key from its own pattern', () => {
             const result = cache.buildDashboardPageKey(
                 'workspaces.membership',
-                'start',
-                'end',
+                new Date('2025-01-01T00:00:00.000Z'),
+                null,
                 2,
                 20
             );
 
-            expect(result).toBe('workspaces.membership:start:end:2:20');
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'Dashboard:{metric}:{start}:{end}:{page}:{perPage}',
-                {
-                    metric: 'workspaces.membership',
-                    start: 'start',
-                    end: 'end',
-                    page: '2',
-                    perPage: '20',
-                }
+            expect(result).toBe(
+                `Dashboard:workspaces.membership:2025-01-01T00:00:00.000Z:${AnalyticCacheEmptyToken}:2:20`
             );
         });
     });
@@ -142,14 +110,55 @@ describe('AnalyticCache', () => {
         it('builds the workspace summary key from its own pattern', () => {
             const result = cache.buildWorkspaceSummaryKey(
                 'ws-1',
-                'start',
-                'end'
+                null,
+                new Date('2025-02-01T00:00:00.000Z')
             );
 
-            expect(result).toBe('ws-1:start:end');
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'Workspace:{workspaceId}:Summary:{start}:{end}',
-                { workspaceId: 'ws-1', start: 'start', end: 'end' }
+            expect(result).toBe(
+                `Workspace:ws-1:Summary:${AnalyticCacheEmptyToken}:2025-02-01T00:00:00.000Z`
+            );
+        });
+    });
+
+    describe('buildWorkspaceInviteFunnelKey', () => {
+        it('fills the pattern and separates two workspaces', () => {
+            const start = new Date('2025-01-01T00:00:00.000Z');
+            const end = new Date('2025-02-01T00:00:00.000Z');
+
+            expect(
+                cache.buildWorkspaceInviteFunnelKey('ws-1', start, end)
+            ).toBe(
+                'Workspace:ws-1:InviteFunnel:2025-01-01T00:00:00.000Z:2025-02-01T00:00:00.000Z'
+            );
+            expect(
+                cache.buildWorkspaceInviteFunnelKey('ws-2', start, end)
+            ).not.toBe(cache.buildWorkspaceInviteFunnelKey('ws-1', start, end));
+        });
+    });
+
+    describe('buildWorkspaceJoinOutcomesKey', () => {
+        it('fills the pattern and separates two workspaces', () => {
+            const start = new Date('2025-01-01T00:00:00.000Z');
+            const end = new Date('2025-02-01T00:00:00.000Z');
+
+            expect(
+                cache.buildWorkspaceJoinOutcomesKey('ws-1', start, end)
+            ).toBe(
+                'Workspace:ws-1:JoinOutcomes:2025-01-01T00:00:00.000Z:2025-02-01T00:00:00.000Z'
+            );
+            expect(
+                cache.buildWorkspaceJoinOutcomesKey('ws-2', start, end)
+            ).not.toBe(cache.buildWorkspaceJoinOutcomesKey('ws-1', start, end));
+        });
+    });
+
+    describe('buildWorkspaceMemberRolesKey', () => {
+        it('fills the pattern with the workspace id and no date', () => {
+            expect(cache.buildWorkspaceMemberRolesKey('ws-1')).toBe(
+                'Workspace:ws-1:MemberRoles'
+            );
+            expect(cache.buildWorkspaceMemberRolesKey('ws-2')).toBe(
+                'Workspace:ws-2:MemberRoles'
             );
         });
     });
@@ -157,45 +166,22 @@ describe('AnalyticCache', () => {
     describe('buildAnomalySummaryKey', () => {
         it('builds the anomaly summary key from the pattern', () => {
             const result = cache.buildAnomalySummaryKey(
-                EnumAnalyticAnomalySignal.impossibleTravel,
+                EnumAnalyticAnomalySignal.failedLoginSpike,
                 '3600000'
             );
 
-            expect(result).toBe('impossible-travel:3600000');
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'Anomaly:{signal}:{window}',
-                {
-                    signal: EnumAnalyticAnomalySignal.impossibleTravel,
-                    window: '3600000',
-                }
-            );
+            expect(result).toBe('Anomaly:failedLoginSpike:3600000');
         });
     });
 
     describe('buildFraudSummaryKey', () => {
         it('builds the fraud summary key from the pattern', () => {
             const result = cache.buildFraudSummaryKey(
-                EnumAnalyticFraudSignal.credentialStuffing,
+                EnumAnalyticFraudSignal.massRegistration,
                 '86400000'
             );
 
-            expect(result).toBe('credential-stuffing:86400000');
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'Fraud:{signal}:{window}',
-                {
-                    signal: EnumAnalyticFraudSignal.credentialStuffing,
-                    window: '86400000',
-                }
-            );
-        });
-    });
-
-    describe('buildRiskScoreKey', () => {
-        it('builds the risk score key from the pattern', () => {
-            const result = cache.buildRiskScoreKey('user-$&');
-
-            expect(result).toBe('RiskScore:user-$&');
-            expect(helperStringService.fillPattern).not.toHaveBeenCalled();
+            expect(result).toBe('Fraud:massRegistration:86400000');
         });
     });
 });

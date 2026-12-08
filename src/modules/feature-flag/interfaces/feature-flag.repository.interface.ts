@@ -22,18 +22,8 @@ export interface IFeatureFlagRepository {
     updateStatusInTx(
         tx: IDatabaseTransactionClient,
         id: string,
-        data: IFeatureFlagUpdateStatus
-    ): Promise<IFeatureFlag | null>;
-    addTargetUserInTx(
-        tx: IDatabaseTransactionClient,
-        featureFlagId: string,
-        userId: string
-    ): Promise<void>;
-    removeTargetUserInTx(
-        tx: IDatabaseTransactionClient,
-        featureFlagId: string,
-        userId: string
-    ): Promise<void>;
+        { isEnable, rolloutPercent, targetUserIds }: IFeatureFlagUpdateStatus
+    ): Promise<IFeatureFlag>;
     updateMetadataInTx(
         tx: IDatabaseTransactionClient,
         id: string,

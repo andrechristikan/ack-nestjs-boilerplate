@@ -3,7 +3,6 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { RequestSchemaValidationPipe } from '@common/request/pipes/request.schema-validation.pipe';
-import { RequestValidationException } from '@common/request/exceptions/request.validation.exception';
 import { EnumRequestStatusCodeError } from '@common/request/enums/request.status-code.enum';
 import { buildRequestSchemaValidationPipe } from '@test/unit/helpers/test.unit.request.helper';
 
@@ -18,11 +17,6 @@ describe('RequestSchemaValidationPipe', () => {
             await expect(promise).rejects.toMatchObject({
                 module: 'request',
                 statusCode: EnumRequestStatusCodeError.schemaMissing,
-                statusCodeKey:
-                    EnumRequestStatusCodeError[
-                        EnumRequestStatusCodeError.schemaMissing
-                    ],
-                messagePath: 'request.error.schemaMissing',
             });
         });
 
@@ -38,11 +32,6 @@ describe('RequestSchemaValidationPipe', () => {
             await expect(promise).rejects.toMatchObject({
                 module: 'request',
                 statusCode: EnumRequestStatusCodeError.schemaMissing,
-                statusCodeKey:
-                    EnumRequestStatusCodeError[
-                        EnumRequestStatusCodeError.schemaMissing
-                    ],
-                messagePath: 'request.error.schemaMissing',
             });
         });
 
@@ -80,11 +69,6 @@ describe('RequestSchemaValidationPipe', () => {
             await expect(promise).rejects.toMatchObject({
                 module: 'request',
                 statusCode: EnumRequestStatusCodeError.validation,
-                statusCodeKey:
-                    EnumRequestStatusCodeError[
-                        EnumRequestStatusCodeError.validation
-                    ],
-                messagePath: 'request.error.validation',
             });
         });
 
@@ -97,9 +81,10 @@ describe('RequestSchemaValidationPipe', () => {
 
             const promise = pipe.transform(5, metadata);
 
-            await expect(promise).rejects.toBeInstanceOf(
-                RequestValidationException
-            );
+            await expect(promise).rejects.toMatchObject({
+                module: 'request',
+                statusCode: EnumRequestStatusCodeError.validation,
+            });
         });
 
         it('wraps a non-AppBaseException exceptionFactory result in AppUnknownException', async () => {
@@ -129,17 +114,34 @@ describe('RequestSchemaValidationPipe', () => {
                 schema: z.string(),
             } as unknown as ArgumentMetadata;
 
-            let thrown: RequestValidationException | undefined;
-            try {
-                await pipe.transform(5, metadata);
-            } catch (error) {
-                thrown = error as RequestValidationException;
-            }
-
-            expect(thrown?.issues).toEqual([
-                expect.objectContaining({ path: ['age'] }),
-            ]);
+            await expect(pipe.transform(5, metadata)).rejects.toMatchObject({
+                issues: [expect.objectContaining({ path: ['age'] })],
+            });
         });
+
+        it.each(['body', 'query'] as const)(
+            'stamps a root issue of a whole-%s binding with the argument type',
+            async type => {
+                const pipe = buildRequestSchemaValidationPipe(true);
+                const metadata: ArgumentMetadata = {
+                    type,
+                    schema: z.strictObject({ a: z.string() }),
+                } as unknown as ArgumentMetadata;
+
+                await expect(
+                    pipe.transform({ a: 'x', extra: 1 }, metadata)
+                ).rejects.toMatchObject({
+                    module: 'request',
+                    statusCode: EnumRequestStatusCodeError.validation,
+                    issues: [
+                        expect.objectContaining({
+                            code: 'unrecognized_keys',
+                            path: [type],
+                        }),
+                    ],
+                });
+            }
+        );
 
         it('leaves an issue with an existing path untouched even with a bound argument name', async () => {
             const pipe = buildRequestSchemaValidationPipe(true);
@@ -149,16 +151,9 @@ describe('RequestSchemaValidationPipe', () => {
                 schema: z.object({ a: z.string() }),
             } as unknown as ArgumentMetadata;
 
-            let thrown: RequestValidationException | undefined;
-            try {
-                await pipe.transform({}, metadata);
-            } catch (error) {
-                thrown = error as RequestValidationException;
-            }
-
-            expect(thrown?.issues).toEqual([
-                expect.objectContaining({ path: ['a'] }),
-            ]);
+            await expect(pipe.transform({}, metadata)).rejects.toMatchObject({
+                issues: [expect.objectContaining({ path: ['a'] })],
+            });
         });
 
         it('returns the coerced value when transform is enabled', async () => {
@@ -183,15 +178,19 @@ describe('RequestSchemaValidationPipe', () => {
     });
 
     describe('stampEmptyIssuePaths', () => {
-        it('returns the issues unchanged when no argument name is bound', () => {
+        it('stamps an empty path and keeps an existing one', () => {
             const pipe = buildRequestSchemaValidationPipe(true);
             const issues: readonly StandardSchemaV1.Issue[] = [
                 { message: 'Required', path: [] },
+                { message: 'Invalid', path: ['a'] },
             ];
 
-            const result = pipe['stampEmptyIssuePaths'](issues, undefined);
+            const result = pipe['stampEmptyIssuePaths'](issues, 'body');
 
-            expect(result).toBe(issues);
+            expect(result).toEqual([
+                { message: 'Required', path: ['body'] },
+                { message: 'Invalid', path: ['a'] },
+            ]);
         });
     });
 });

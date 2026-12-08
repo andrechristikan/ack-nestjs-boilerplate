@@ -1,6 +1,8 @@
-import { WorkspaceActiveFilter } from '@modules/workspace/constants/workspace.constant';
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type {
     IPaginationCursorReturn,
     IPaginationIn,
@@ -14,17 +16,35 @@ import {
     Prisma,
 } from '@generated/prisma-client/client';
 import type { WorkspaceMember } from '@generated/prisma-client/client';
-import { UserRefSelect } from '@modules/user/constants/user.constant';
-import type { IWorkspaceMember } from '@modules/workspace/interfaces/workspace.interface';
+import {
+    WorkspaceMemberRefSelect,
+    WorkspaceMemberWithUserInclude,
+    WorkspaceMemberWithUserRecipientInclude,
+    WorkspaceMemberWithUserStateInclude,
+} from '@modules/workspace/constants/workspace.constant';
+import type {
+    IWorkspaceMember,
+    IWorkspaceMemberWithEmail,
+    IWorkspaceOwnedUser,
+    IWorkspaceTransferMember,
+} from '@modules/workspace/interfaces/workspace.interface';
 import type { IWorkspaceMemberRepository } from '@modules/workspace/interfaces/workspace.member-repository.interface';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
-export class WorkspaceMemberRepository implements IWorkspaceMemberRepository {
+export class WorkspaceMemberRepository
+    extends DatabaseRepositoryBase
+    implements IWorkspaceMemberRepository
+{
+    protected override readonly errorContract = DatabaseEmptyErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil,
         private readonly paginationService: PaginationService
-    ) {}
+    ) {
+        super();
+    }
 
     private buildWorkspaceScopedWhere(
         workspaceId: string,
@@ -50,74 +70,71 @@ export class WorkspaceMemberRepository implements IWorkspaceMemberRepository {
         });
     }
 
-    async findOneOwnerByWorkspace(
-        workspaceId: string
-    ): Promise<WorkspaceMember | null> {
+    async findOneByWorkspaceAndUserWithUser(
+        workspaceId: string,
+        userId: string
+    ): Promise<IWorkspaceTransferMember | null> {
         return this.databaseService.client.workspaceMember.findFirst({
             where: {
                 workspaceId,
-                role: EnumWorkspaceMemberRole.owner,
-                workspace: WorkspaceActiveFilter,
+                userId,
             },
+            include: WorkspaceMemberWithUserStateInclude,
         });
+    }
+
+    async existsActiveByWorkspaceAndUser(
+        workspaceId: string,
+        userId: string
+    ): Promise<boolean> {
+        const member =
+            await this.databaseService.client.workspaceMember.findFirst({
+                where: {
+                    workspaceId,
+                    userId,
+                    workspace: { is: { deletedAt: null } },
+                },
+                select: WorkspaceMemberRefSelect,
+            });
+
+        return member !== null;
     }
 
     async findByIdAndWorkspace(
         workspaceMemberId: string,
         workspaceId: string
-    ): Promise<WorkspaceMember | null> {
+    ): Promise<IWorkspaceMemberWithEmail | null> {
         return this.databaseService.client.workspaceMember.findFirst({
             where: {
                 id: workspaceMemberId,
                 workspaceId,
             },
+            include: WorkspaceMemberWithUserRecipientInclude,
         });
     }
 
-    async findReviewerUserIdsByWorkspace(
-        workspaceId: string
-    ): Promise<string[]> {
-        const reviewers =
-            await this.databaseService.client.workspaceMember.findMany({
-                where: {
-                    workspaceId,
-                    role: {
-                        in: [
-                            EnumWorkspaceMemberRole.owner,
-                            EnumWorkspaceMemberRole.admin,
-                        ],
-                    },
-                },
-                select: { userId: true },
-            });
-
-        return reviewers.map(reviewer => reviewer.userId);
-    }
-
-    async findWorkspaceIdsByUser(
-        userId: string,
-        role: EnumWorkspaceMemberRole | null
-    ): Promise<string[]> {
+    async findLiveOwnedWorkspaceIdsByUser(userId: string): Promise<string[]> {
         const members =
             await this.databaseService.client.workspaceMember.findMany({
-                where: { userId, ...(role !== null && { role }) },
-                select: { workspaceId: true },
+                where: {
+                    userId,
+                    role: EnumWorkspaceMemberRole.owner,
+                    workspace: { is: { deletedAt: null } },
+                },
+                select: WorkspaceMemberRefSelect,
             });
 
         return members.map(member => member.workspaceId);
     }
 
-    async findWorkspaceIdsByUserInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string,
-        role: EnumWorkspaceMemberRole | null
-    ): Promise<string[]> {
-        const members = await tx.workspaceMember.findMany({
-            where: { userId, ...(role !== null && { role }) },
-            select: { workspaceId: true },
+    async countOwnedActiveByUser(userId: string): Promise<number> {
+        return this.databaseService.client.workspaceMember.count({
+            where: {
+                userId,
+                role: EnumWorkspaceMemberRole.owner,
+                workspace: { is: { deletedAt: null } },
+            },
         });
-
-        return members.map(member => member.workspaceId);
     }
 
     async findWithPaginationOffset(
@@ -136,11 +153,7 @@ export class WorkspaceMemberRepository implements IWorkspaceMemberRepository {
             {
                 ...others,
                 where: scopedWhere,
-                include: {
-                    user: {
-                        select: UserRefSelect,
-                    },
-                },
+                include: WorkspaceMemberWithUserInclude,
             }
         );
     }
@@ -161,11 +174,7 @@ export class WorkspaceMemberRepository implements IWorkspaceMemberRepository {
             {
                 ...others,
                 where: scopedWhere,
-                include: {
-                    user: {
-                        select: UserRefSelect,
-                    },
-                },
+                include: WorkspaceMemberWithUserInclude,
             }
         );
     }
@@ -183,6 +192,21 @@ export class WorkspaceMemberRepository implements IWorkspaceMemberRepository {
                 createdBy: userId,
                 updatedBy: userId,
             },
+        });
+    }
+
+    async createOwnersInTx(
+        tx: IDatabaseTransactionClient,
+        users: IWorkspaceOwnedUser[]
+    ): Promise<void> {
+        await tx.workspaceMember.createMany({
+            data: users.map(({ userId, workspaceId }) => ({
+                workspaceId,
+                userId,
+                role: EnumWorkspaceMemberRole.owner,
+                createdBy: userId,
+                updatedBy: userId,
+            })),
         });
     }
 
@@ -209,27 +233,32 @@ export class WorkspaceMemberRepository implements IWorkspaceMemberRepository {
         targetMemberId: string,
         expectedRole: EnumWorkspaceMemberRole,
         newRole: EnumWorkspaceMemberRole
-    ): Promise<boolean> {
-        const { count } = await tx.workspaceMember.updateMany({
-            where: { id: targetMemberId, role: expectedRole },
-            data: {
-                role: newRole,
-            },
-        });
-
-        return count > 0;
+    ): Promise<WorkspaceMember> {
+        try {
+            return await tx.workspaceMember.update({
+                where: { id: targetMemberId, role: expectedRole },
+                data: {
+                    role: newRole,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async removeMemberInTx(
         tx: IDatabaseTransactionClient,
         targetMemberId: string,
         expectedRole: EnumWorkspaceMemberRole
-    ): Promise<boolean> {
-        const { count } = await tx.workspaceMember.deleteMany({
-            where: { id: targetMemberId, role: expectedRole },
-        });
-
-        return count > 0;
+    ): Promise<IWorkspaceMemberWithEmail> {
+        try {
+            return await tx.workspaceMember.delete({
+                where: { id: targetMemberId, role: expectedRole },
+                include: WorkspaceMemberWithUserRecipientInclude,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async removeByUserInTx(
@@ -248,45 +277,49 @@ export class WorkspaceMemberRepository implements IWorkspaceMemberRepository {
         workspaceId: string,
         fromMemberId: string,
         toMemberId: string
-    ): Promise<boolean> {
-        const { count } = await tx.workspaceMember.updateMany({
-            where: {
-                id: toMemberId,
-                workspaceId,
-                role: { not: EnumWorkspaceMemberRole.owner },
-                workspace: {
-                    members: {
-                        some: {
-                            id: fromMemberId,
-                            role: EnumWorkspaceMemberRole.owner,
+    ): Promise<WorkspaceMember> {
+        try {
+            return await tx.workspaceMember.update({
+                where: {
+                    id: toMemberId,
+                    workspaceId,
+                    role: { not: EnumWorkspaceMemberRole.owner },
+                    workspace: {
+                        members: {
+                            some: {
+                                id: fromMemberId,
+                                role: EnumWorkspaceMemberRole.owner,
+                            },
                         },
                     },
                 },
-            },
-            data: {
-                role: EnumWorkspaceMemberRole.owner,
-            },
-        });
-
-        return count > 0;
+                data: {
+                    role: EnumWorkspaceMemberRole.owner,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async demoteOwnerInTx(
         tx: IDatabaseTransactionClient,
         workspaceId: string,
         fromMemberId: string
-    ): Promise<boolean> {
-        const { count } = await tx.workspaceMember.updateMany({
-            where: {
-                id: fromMemberId,
-                workspaceId,
-                role: EnumWorkspaceMemberRole.owner,
-            },
-            data: {
-                role: EnumWorkspaceMemberRole.admin,
-            },
-        });
-
-        return count > 0;
+    ): Promise<WorkspaceMember> {
+        try {
+            return await tx.workspaceMember.update({
+                where: {
+                    id: fromMemberId,
+                    workspaceId,
+                    role: EnumWorkspaceMemberRole.owner,
+                },
+                data: {
+                    role: EnumWorkspaceMemberRole.admin,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 }

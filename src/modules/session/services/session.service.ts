@@ -1,8 +1,4 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
     IPaginationEqual,
@@ -17,43 +13,32 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import type { Session } from '@generated/prisma-client/client';
 import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type {
     IAuthJwtAccessContext,
     IAuthToken,
 } from '@modules/auth/interfaces/auth.interface';
-import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
-import type { IDeviceRemoveResult } from '@modules/device/interfaces/device.interface';
-import { DeviceService } from '@modules/device/services/device.service';
-import { DeviceUtil } from '@modules/device/utils/device.util';
-import {
-    EnumSessionProcess,
-    EnumSessionQueue,
-} from '@modules/session/enums/session.enum';
 import { SessionNotFoundException } from '@modules/session/exceptions/session.not-found.exception';
 import { SessionRevokedException } from '@modules/session/exceptions/session.revoked.exception';
 import type {
-    ISession,
     ISessionList,
     ISessionLogin,
     ISessionPurgeLoginsPayload,
     ISessionRef,
-    ISessionUserRef,
 } from '@modules/session/interfaces/session.interface';
 import { SessionCache } from '@modules/session/caches/session.cache';
-import { SessionLoginCacheSchema } from '@modules/session/constants/session.constant';
 import { SessionRepository } from '@modules/session/repositories/session.repository';
 import { SessionUtil } from '@modules/session/utils/session.util';
-import { UserNotSelfException } from '@modules/user/exceptions/user.not-self.exception';
+import { SessionQueue } from '@modules/session/queues/session.queue';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Duration } from 'luxon';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { CacheService } from '@common/cache/services/cache.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
-import type { ISessionPurgeLoginsEffect } from '@modules/session/interfaces/session.interface';
+import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
+import { SessionLoginCacheSchema } from '@modules/session/dtos/session.login-cache.dto';
 
 @Injectable()
 export class SessionService {
@@ -67,11 +52,9 @@ export class SessionService {
         private readonly cacheService: CacheService,
         private readonly helperDateService: HelperDateService,
         private readonly helperHashService: HelperHashService,
-        private readonly deviceService: DeviceService,
-        private readonly deviceUtil: DeviceUtil,
-        private readonly databaseUtil: DatabaseUtil,
         private readonly outboxService: OutboxService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly sessionQueue: SessionQueue,
         private readonly sessionUtil: SessionUtil
     ) {
         this.idleTimeoutInMs = this.configService.get<number>(
@@ -82,27 +65,14 @@ export class SessionService {
         )!;
     }
 
-    private purgeLoginsEffect(
-        userId: string,
-        sessions: ISessionRef[]
-    ): ISessionPurgeLoginsEffect {
-        return {
-            queue: EnumSessionQueue.session,
-            name: EnumSessionProcess.purgeLogins,
-            data: { userId, sessions },
-            priority: EnumQueuePriority.high,
-            idempotencyKey: null,
-        };
-    }
-
     private groupRefsByUser(
-        sessions: ISessionUserRef[]
+        sessions: ISessionRef[]
     ): ISessionPurgeLoginsPayload[] {
         const grouped = new Map<string, ISessionRef[]>();
-        for (const { id, userId } of sessions) {
-            const refs = grouped.get(userId) ?? [];
-            refs.push({ id });
-            grouped.set(userId, refs);
+        for (const session of sessions) {
+            const refs = grouped.get(session.userId) ?? [];
+            refs.push(session);
+            grouped.set(session.userId, refs);
         }
 
         return Array.from(grouped, ([userId, refs]) => ({
@@ -111,12 +81,26 @@ export class SessionService {
         }));
     }
 
+    private async loadLogin(
+        userId: string,
+        sessionId: string,
+        idleSince: Date
+    ): Promise<ISessionLogin | null> {
+        const session = await this.sessionRepository.findLoginById(
+            userId,
+            sessionId,
+            idleSince
+        );
+
+        return session === null ? null : { jtiDigest: session.jtiDigest };
+    }
+
     private async readLogin(
         userId: string,
         sessionId: string,
         key: string
     ): Promise<ISessionLogin | null> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const idleSince = this.helperDateService.backward(
             now,
             Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
@@ -126,17 +110,12 @@ export class SessionService {
             key,
             SessionLoginCacheSchema,
             this.sessionCache.loginCacheTtlInMs,
-            () =>
-                this.sessionRepository.findLoginById(
-                    userId,
-                    sessionId,
-                    idleSince
-                )
+            () => this.loadLogin(userId, sessionId, idleSince)
         );
     }
 
     private mapActivityLogActorMetadata(
-        session: ISession,
+        session: ISessionList,
         timestamp: Date
     ): IActivityLogMetadata {
         return {
@@ -148,7 +127,7 @@ export class SessionService {
     }
 
     private mapActivityLogTargetMetadata(
-        session: ISession,
+        session: ISessionList,
         actorUserId: string,
         timestamp: Date
     ): IActivityLogMetadata {
@@ -174,7 +153,10 @@ export class SessionService {
             revokedAt
         );
         if (sessions.length > 0) {
-            const effect = this.purgeLoginsEffect(userId, sessions);
+            const effect = this.sessionQueue.purgeLoginsEffect(
+                userId,
+                sessions
+            );
             await this.outboxService.addInTx(tx, effect);
         }
 
@@ -197,7 +179,7 @@ export class SessionService {
         userId: string,
         pagination: IPaginationQueryCursorParams
     ): Promise<IResponsePaginationReturn<ISessionList>> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const idleSince = this.helperDateService.backward(
             now,
             Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
@@ -210,7 +192,7 @@ export class SessionService {
         );
     }
 
-    /** True when the session row is live and holds the token's jti; a differing cached digest is invalidated and the row read once more; a Redis connection error throws. */
+    /** True when the login entry, read through from the live session row, holds the token's jti digest; a differing cached digest is invalidated and read through once more; a Redis connection error throws. */
     async isLoginActive(
         userId: string,
         sessionId: string,
@@ -243,9 +225,8 @@ export class SessionService {
         );
     }
 
-    /** Deletes the sessions that expired longer ago than session.retentionInMs; returns the count. */
     async purgeExpired(): Promise<number> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const retention = this.helperDateService.createDuration({
             milliseconds: this.retentionInMs,
         });
@@ -292,6 +273,22 @@ export class SessionService {
         return tokens;
     }
 
+    /** Answers whether the session row is unrevoked, inside its expiry and idle bounds, and holds the digest of the jti. */
+    async existsLiveByJti(sessionId: string, jti: string): Promise<boolean> {
+        const jtiDigest = this.helperHashService.sha256Hash(jti);
+        const now = this.helperDateService.now();
+        const idleSince = this.helperDateService.backward(
+            now,
+            Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
+        );
+
+        return this.sessionRepository.existsLiveByJtiDigest(
+            sessionId,
+            jtiDigest,
+            idleSince
+        );
+    }
+
     async updateJtiInTx(
         tx: IDatabaseTransactionClient,
         sessionId: string,
@@ -300,7 +297,7 @@ export class SessionService {
     ): Promise<boolean> {
         const oldJtiDigest = this.helperHashService.sha256Hash(oldJti);
         const newJtiDigest = this.helperHashService.sha256Hash(newJti);
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const idleSince = this.helperDateService.backward(
             now,
             Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
@@ -339,7 +336,9 @@ export class SessionService {
             return false;
         }
 
-        const effect = this.purgeLoginsEffect(userId, [{ id: sessionId }]);
+        const effect = this.sessionQueue.purgeLoginsEffect(userId, [
+            { id: sessionId, userId },
+        ]);
         await this.outboxService.addInTx(tx, effect);
 
         return true;
@@ -364,7 +363,9 @@ export class SessionService {
             throw new SessionNotFoundException();
         }
 
-        const effect = this.purgeLoginsEffect(userId, [{ id: sessionId }]);
+        const effect = this.sessionQueue.purgeLoginsEffect(userId, [
+            { id: sessionId, userId },
+        ]);
         await this.outboxService.addInTx(tx, effect);
     }
 
@@ -395,30 +396,7 @@ export class SessionService {
         );
     }
 
-    /** Revokes the user's active sessions with their cache purge row, then every device ownership, on the caller's transaction; returns the revoked session refs. */
-    async revokeAllByUserInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string,
-        revokedBy: string,
-        revokedAt: Date
-    ): Promise<ISessionRef[]> {
-        const sessions = await this.revokeActiveByUserInTx(
-            tx,
-            userId,
-            revokedBy,
-            revokedAt
-        );
-        await this.deviceService.revokeAllByUserInTx(
-            tx,
-            userId,
-            revokedBy,
-            revokedAt
-        );
-
-        return sessions;
-    }
-
-    /** Revokes the live sessions of a device ownership on the caller's transaction and adds their cache purge row when any was revoked; returns the revoked refs. */
+    /** Revokes the unrevoked sessions of a device ownership on the caller's transaction and adds their cache purge row when any was revoked; returns the revoked refs. */
     async revokeByDeviceOwnershipInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
@@ -435,20 +413,25 @@ export class SessionService {
                 revokedAt
             );
         if (sessions.length > 0) {
-            const effect = this.purgeLoginsEffect(userId, sessions);
+            const effect = this.sessionQueue.purgeLoginsEffect(
+                userId,
+                sessions
+            );
             await this.outboxService.addInTx(tx, effect);
         }
 
         return sessions;
     }
 
-    /** Revokes the live sessions of the device ownerships on the caller's transaction and adds one cache purge row per affected user; returns the revoked refs grouped per user. */
+    /** Revokes the unrevoked sessions of the device ownerships on the caller's transaction and adds, per affected user, the cache purge row and a userSessionRevokedByDeviceLogin entry; adds nothing when none was revoked. */
     async revokeByDeviceOwnershipIdsInTx(
         tx: IDatabaseTransactionClient,
+        requestContext: IRequestContext,
+        apiKeyContext: IApiKeyContext,
         deviceOwnershipIds: string[],
         revokedBy: string,
         revokedAt: Date
-    ): Promise<ISessionPurgeLoginsPayload[]> {
+    ): Promise<void> {
         const sessions =
             await this.sessionRepository.revokeByDeviceOwnershipIdsInTx(
                 tx,
@@ -459,130 +442,98 @@ export class SessionService {
 
         const grouped = this.groupRefsByUser(sessions);
         if (grouped.length > 0) {
-            const effects = grouped.map(group =>
-                this.purgeLoginsEffect(group.userId, group.sessions)
-            );
+            const effects: IOutboxEffect[] = [];
+            for (const { userId, sessions: refs } of grouped) {
+                const metadata =
+                    this.sessionUtil.mapActivityLogRevokeAllTargetMetadata(
+                        revokedBy,
+                        refs.length
+                    );
+                const purge = this.sessionQueue.purgeLoginsEffect(userId, refs);
+                const entry = this.activityLogQueue.recordEffect(
+                    requestContext,
+                    apiKeyContext,
+                    null,
+                    null,
+                    {
+                        action: EnumActivityLogAction.userSessionRevokedByDeviceLogin,
+                        userId,
+                        createdBy: revokedBy,
+                        metadata,
+                    }
+                );
+                effects.push(purge, entry);
+            }
             await this.outboxService.addManyInTx(tx, effects);
         }
-
-        return grouped;
     }
 
-    /** Revokes the live sessions of a device ownership with their cache purge row, then removes the ownership, on the caller's transaction; returns the removed ownership and the revoked refs. */
-    async removeDeviceOwnershipInTx(
+    /** Revokes the session as an admin on the caller's transaction, adds its cache purge row and activity entries, and returns it; no match throws SessionNotFoundException. */
+    async revokeByAdminInTx(
         tx: IDatabaseTransactionClient,
-        userId: string,
-        deviceOwnershipId: string,
-        removedBy: string,
-        now: Date
-    ): Promise<IDeviceRemoveResult> {
-        const revokedSessions = await this.revokeByDeviceOwnershipInTx(
-            tx,
-            userId,
-            deviceOwnershipId,
-            removedBy,
-            now
-        );
-        const deviceOwnership = await this.deviceService.removeOwnershipInTx(
-            tx,
-            userId,
-            deviceOwnershipId,
-            removedBy,
-            now
-        );
-
-        return { deviceOwnership, revokedSessions };
-    }
-
-    /** Revokes the session as an admin with its cache purge row and activity entries in one transaction; a write conflict throws SessionNotFoundException. */
-    async revokeByAdmin(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         userId: string,
         sessionId: string,
         revokedAt: Date
-    ): Promise<ISession> {
+    ): Promise<ISessionList> {
         const revokedBy = authContext.userId;
-        try {
-            return await this.outboxService.withTransaction(async tx => {
-                const session = await this.sessionRepository.revokeByAdminInTx(
-                    tx,
+        const session = await this.sessionRepository.revokeByAdminInTx(
+            tx,
+            userId,
+            sessionId,
+            revokedBy,
+            revokedAt
+        );
+
+        const actorMetadata = this.mapActivityLogActorMetadata(
+            session,
+            revokedAt
+        );
+        const effects: IOutboxEffect[] = [
+            this.sessionQueue.purgeLoginsEffect(userId, [
+                { id: sessionId, userId },
+            ]),
+            this.activityLogQueue.recordEffect(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.adminSessionRevoked,
+                    metadata: actorMetadata,
+                }
+            ),
+        ];
+        if (userId !== revokedBy) {
+            const targetMetadata = this.mapActivityLogTargetMetadata(
+                session,
+                revokedBy,
+                revokedAt
+            );
+            const targetEntry = this.activityLogQueue.recordEffect(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.userSessionRevokedByAdmin,
                     userId,
-                    sessionId,
-                    revokedBy,
-                    revokedAt
-                );
-                if (session === null) {
-                    throw new SessionNotFoundException();
+                    createdBy: revokedBy,
+                    metadata: targetMetadata,
                 }
-
-                const effect = this.purgeLoginsEffect(userId, [
-                    { id: sessionId },
-                ]);
-                await this.outboxService.addInTx(tx, effect);
-
-                const actorMetadata = this.mapActivityLogActorMetadata(
-                    session,
-                    revokedAt
-                );
-                const actorEntry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.adminSessionRevoke,
-                        metadata: actorMetadata,
-                    }
-                );
-                await this.outboxService.addInTx(tx, actorEntry);
-
-                if (userId !== revokedBy) {
-                    const targetMetadata = this.mapActivityLogTargetMetadata(
-                        session,
-                        revokedBy,
-                        revokedAt
-                    );
-                    const targetEntry = this.activityLogService.recordEffect(
-                        requestContext,
-                        apiKeyContext,
-                        authContext,
-                        null,
-                        {
-                            action: EnumActivityLogAction.userRevokeSessionByAdmin,
-                            userId,
-                            createdBy: revokedBy,
-                            metadata: targetMetadata,
-                        }
-                    );
-                    await this.outboxService.addInTx(tx, targetEntry);
-                }
-
-                return session;
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new SessionNotFoundException();
-            }
-
-            throw new AppUnknownException(err);
+            );
+            effects.push(targetEntry);
         }
+        await this.outboxService.addManyInTx(tx, effects);
+
+        return session;
     }
 
-    assertNotSelf(userId: string, revokedBy: string): void {
-        if (userId === revokedBy) {
-            throw new UserNotSelfException();
-        }
-    }
-
-    /** Revokes every active session of the user with one cache purge row and the activity entries in one transaction; none revoked or a write conflict throws SessionNotFoundException. */
-    async revokeAllByAdmin(
+    /** Revokes every active session of the user as an admin on the caller's transaction, adds their cache purge row and the activity entries, and returns the revoked refs; none revoked throws SessionNotFoundException. */
+    async revokeAllByAdminInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
@@ -590,143 +541,50 @@ export class SessionService {
         revokedAt: Date
     ): Promise<ISessionRef[]> {
         const revokedBy = authContext.userId;
-        try {
-            return await this.outboxService.withTransaction(async tx => {
-                const sessions = await this.revokeActiveByUserInTx(
-                    tx,
-                    userId,
-                    revokedBy,
-                    revokedAt
-                );
-                if (sessions.length === 0) {
-                    throw new SessionNotFoundException();
-                }
-
-                const actorMetadata =
-                    this.sessionUtil.mapActivityLogRevokeAllActorMetadata(
-                        userId,
-                        sessions.length
-                    );
-                const actorEntry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.adminSessionRevokeAll,
-                        metadata: actorMetadata,
-                    }
-                );
-                const targetMetadata =
-                    this.sessionUtil.mapActivityLogRevokeAllTargetMetadata(
-                        revokedBy,
-                        sessions.length
-                    );
-                const targetEntry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.userRevokeAllSessionsByAdmin,
-                        userId,
-                        createdBy: revokedBy,
-                        metadata: targetMetadata,
-                    }
-                );
-                await this.outboxService.addManyInTx(tx, [
-                    actorEntry,
-                    targetEntry,
-                ]);
-
-                return sessions;
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new SessionNotFoundException();
-            }
-
-            throw new AppUnknownException(err);
+        const sessions = await this.revokeActiveByUserInTx(
+            tx,
+            userId,
+            revokedBy,
+            revokedAt
+        );
+        if (sessions.length === 0) {
+            throw new SessionNotFoundException();
         }
-    }
 
-    /** Revokes the live sessions of a device ownership with their cache purge row and removes the ownership as an admin, adding the activity entries, in one transaction; a write conflict throws DeviceNotFoundException. */
-    async removeDeviceOwnershipByAdmin(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext,
-        userId: string,
-        deviceOwnershipId: string
-    ): Promise<void> {
-        const removedBy = authContext.userId;
-        const now = this.helperDateService.create();
-
-        try {
-            await this.outboxService.withTransaction(async tx => {
-                const { deviceOwnership, revokedSessions } =
-                    await this.removeDeviceOwnershipInTx(
-                        tx,
-                        userId,
-                        deviceOwnershipId,
-                        removedBy,
-                        now
-                    );
-
-                const actorMetadata =
-                    this.deviceUtil.mapActivityLogActorMetadata(
-                        deviceOwnership,
-                        revokedSessions.length
-                    );
-                const actorEntry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.adminDeviceRemove,
-                        metadata: actorMetadata,
-                    }
-                );
-                await this.outboxService.addInTx(tx, actorEntry);
-
-                if (userId !== removedBy) {
-                    const targetMetadata =
-                        this.deviceUtil.mapActivityLogTargetMetadata(
-                            deviceOwnership,
-                            removedBy,
-                            revokedSessions.length
-                        );
-                    const targetEntry = this.activityLogService.recordEffect(
-                        requestContext,
-                        apiKeyContext,
-                        authContext,
-                        null,
-                        {
-                            action: EnumActivityLogAction.userRemoveDeviceByAdmin,
-                            userId,
-                            createdBy: removedBy,
-                            metadata: targetMetadata,
-                        }
-                    );
-                    await this.outboxService.addInTx(tx, targetEntry);
-                }
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
+        const actorMetadata =
+            this.sessionUtil.mapActivityLogRevokeAllActorMetadata(
+                userId,
+                sessions.length
+            );
+        const actorEntry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.adminAllSessionsRevoked,
+                metadata: actorMetadata,
             }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new DeviceNotFoundException();
+        );
+        const targetMetadata =
+            this.sessionUtil.mapActivityLogRevokeAllTargetMetadata(
+                revokedBy,
+                sessions.length
+            );
+        const targetEntry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.userAllSessionsRevokedByAdmin,
+                userId,
+                createdBy: revokedBy,
+                metadata: targetMetadata,
             }
+        );
+        await this.outboxService.addManyInTx(tx, [actorEntry, targetEntry]);
 
-            throw new AppUnknownException(err);
-        }
+        return sessions;
     }
 }

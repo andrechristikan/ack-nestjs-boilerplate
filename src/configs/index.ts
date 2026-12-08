@@ -25,11 +25,12 @@ import FileConfig from '@configs/file.config';
 import WorkspaceConfig from '@configs/workspace.config';
 import ProjectConfig from '@configs/project.config';
 import AnalyticConfig from '@configs/analytic.config';
-import ActivityLogConfig from '@configs/activity-log.config';
 import OutboxConfig from '@configs/outbox.config';
-import RoleConfig from '@configs/role.config';
 import HelperConfig from '@configs/helper.config';
 import MfaConfig from '@configs/mfa.config';
+import ActivityLogConfig from '@configs/activity-log.config';
+import PasswordHistoryConfig from '@configs/password-history.config';
+import CacheConfig from '@configs/cache.config';
 
 export default [
     AppConfig,
@@ -59,9 +60,10 @@ export default [
     WorkspaceConfig,
     ProjectConfig,
     AnalyticConfig,
-    ActivityLogConfig,
     OutboxConfig,
-    RoleConfig,
     HelperConfig,
     MfaConfig,
+    ActivityLogConfig,
+    PasswordHistoryConfig,
+    CacheConfig,
 ];

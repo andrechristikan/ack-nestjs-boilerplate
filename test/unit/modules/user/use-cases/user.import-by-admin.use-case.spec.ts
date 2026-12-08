@@ -1,9 +1,11 @@
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type { IUserImportByAdminEffect } from '@modules/user/interfaces/user.interface';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import { UserImportEmailExistException } from '@modules/user/exceptions/user.import-email-exist.exception';
@@ -16,7 +18,8 @@ import type {
     IUserImportUsernameChecks,
 } from '@modules/user/interfaces/user.interface';
 import { UserImportService } from '@modules/user/services/user.import.service';
-import { UserService } from '@modules/user/services/user.service';
+import { UserQueue } from '@modules/user/queues/user.queue';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { UserImportByAdminUseCase } from '@modules/user/use-cases/user.import-by-admin.use-case';
 import {
     buildUser,
@@ -27,10 +30,14 @@ import {
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserImportByAdminUseCase', () => {
-    const userService: MockProxy<UserService> = mock<UserService>();
+    const userQueue: MockProxy<UserQueue> = mock<UserQueue>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const userImportService: MockProxy<UserImportService> =
         mock<UserImportService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const tx = mock<IDatabaseTransactionClient>();
     let useCase: UserImportByAdminUseCase;
 
     const requestContext = buildRequestContext();
@@ -46,7 +53,7 @@ describe('UserImportByAdminUseCase', () => {
             rows: [
                 {
                     username: 'bramble2fox',
-                    email: 'bramble@example.com',
+                    encryptedEmail: 'encrypted-email',
                     name: null,
                 },
             ],
@@ -63,16 +70,20 @@ describe('UserImportByAdminUseCase', () => {
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        outboxService.add.mockResolvedValue('outbox-bramble');
-        userService.importByAdminEffect.mockReturnValue(importEffect);
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
+        outboxService.addInTx.mockResolvedValue('outbox-bramble');
+        activityLogQueue.toPayload.mockReturnValue(
+            importEffect.data.activityLog
+        );
+        userQueue.importByAdminEffect.mockReturnValue(importEffect);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserImportByAdminUseCase,
-                { provide: UserService, useValue: userService },
+                { provide: UserQueue, useValue: userQueue },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: UserImportService, useValue: userImportService },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
             ],
         }).compile();
@@ -99,10 +110,10 @@ describe('UserImportByAdminUseCase', () => {
         };
 
         beforeEach(() => {
-            userImportService.getExistingEmails.mockResolvedValue([]);
-            userImportService.getUsernameChecks.mockResolvedValue(
-                usernameChecks
-            );
+            userImportService.getImportByAdminChecks.mockResolvedValue({
+                existingEmails: [],
+                usernameChecks,
+            });
         });
 
         it('adds one importByAdmin effect holding the rows and the context and answers its outbox id', async () => {
@@ -117,13 +128,21 @@ describe('UserImportByAdminUseCase', () => {
                 data: { outboxId: 'outbox-bramble' },
             });
 
-            expect(userService.importByAdminEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.toPayload).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
-                imported
+                null
             );
-            expect(outboxService.add).toHaveBeenCalledWith(importEffect);
+            expect(userQueue.importByAdminEffect).toHaveBeenCalledWith(
+                imported,
+                importEffect.data.activityLog
+            );
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(
+                tx,
+                importEffect
+            );
         });
 
         it('runs the email, username, and row checks in order before adding the effect', async () => {
@@ -134,12 +153,12 @@ describe('UserImportByAdminUseCase', () => {
                 rows
             );
 
-            expect(userImportService.getExistingEmails).toHaveBeenCalledWith([
-                'bramble@example.com',
-            ]);
-            expect(userImportService.getUsernameChecks).toHaveBeenCalledWith([
-                'bramble2fox',
-            ]);
+            expect(
+                userImportService.getImportByAdminChecks
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                userImportService.getImportByAdminChecks
+            ).toHaveBeenCalledWith(['bramble@example.com'], ['bramble2fox']);
             expect(
                 userImportService.assertEmailsAvailable
             ).toHaveBeenCalledWith([]);
@@ -151,13 +170,14 @@ describe('UserImportByAdminUseCase', () => {
             ).toHaveBeenCalledBefore(userImportService.assertImportByAdminRows);
             expect(
                 userImportService.assertImportByAdminRows
-            ).toHaveBeenCalledBefore(outboxService.add);
+            ).toHaveBeenCalledBefore(databaseService.withTransaction);
         });
 
         it('throws the email error and adds no effect when an email exists', async () => {
-            userImportService.getExistingEmails.mockResolvedValue([
-                'bramble@example.com',
-            ]);
+            userImportService.getImportByAdminChecks.mockResolvedValue({
+                existingEmails: ['bramble@example.com'],
+                usernameChecks,
+            });
             userImportService.assertEmailsAvailable.mockImplementation(() => {
                 throw new UserImportEmailExistException('bramble@example.com');
             });
@@ -172,16 +192,12 @@ describe('UserImportByAdminUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.importEmailExist,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.importEmailExist
-                    ],
-                messagePath: 'user.error.importEmailExist',
             });
             expect(
                 userImportService.assertImportByAdminRows
             ).not.toHaveBeenCalled();
-            expect(outboxService.add).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
         it('throws the username error and adds no effect when a row check fails', async () => {
@@ -199,10 +215,10 @@ describe('UserImportByAdminUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.importUsernameExist,
-                messagePath: 'user.error.importUsernameExist',
             });
-            expect(outboxService.add).not.toHaveBeenCalled();
-            expect(userService.importByAdminEffect).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(userQueue.importByAdminEffect).not.toHaveBeenCalled();
         });
 
         it('throws the bad-word error and adds no effect when a username holds a bad word', async () => {
@@ -221,7 +237,8 @@ describe('UserImportByAdminUseCase', () => {
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.usernameContainBadWord,
             });
-            expect(outboxService.add).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
     });
 });

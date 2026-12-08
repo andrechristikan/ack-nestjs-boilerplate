@@ -6,11 +6,7 @@ import type {
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import type { ActivityLog, Prisma } from '@generated/prisma-client/client';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import type { ActivityLogAnalyticListSelect } from '@modules/activity-log/constants/activity-log.constant';
-import type {
-    IRequestLog,
-    IRequestUserAgent,
-} from '@common/request/interfaces/request.interface';
+import type { IRequestLog } from '@common/request/interfaces/request.interface';
 import type { IUserRef } from '@modules/user/interfaces/user.interface';
 import {
     EnumActivityLogUser,
@@ -23,7 +19,7 @@ export interface IActivityLog extends ActivityLog {
 }
 
 export interface IActivityLogMasked extends Omit<IActivityLog, 'userAgent'> {
-    userAgent: IRequestUserAgent | null;
+    userAgent: Prisma.JsonValue | null;
 }
 
 export type IActivityLogMetadata = Record<
@@ -64,6 +60,7 @@ export interface IActivityLogCreate {
     userId: string;
     createdBy: string;
     workspaceId: string | null;
+    apiKeyId: string;
     action: EnumActivityLogAction;
     description: string;
     requestLog: IRequestLog;
@@ -87,26 +84,6 @@ export interface IActivityLogAnalyticActionCount {
     count: number;
 }
 
-export interface IActivityLogIpGroup {
-    ipAddress: string;
-    count: number;
-}
-
-export interface IActivityLogUserGroup {
-    userId: string;
-    count: number;
-}
-
-export interface IActivityLogIpUserGroup {
-    ipAddress: string | null;
-    userId: string;
-    count: number;
-}
-
-export type IActivityLogAnalyticList = Prisma.ActivityLogGetPayload<{
-    select: typeof ActivityLogAnalyticListSelect;
-}>;
-
 export type IActivityLogActionContracts = Record<
     EnumActivityLogAction,
     IActivityLogActionContract
@@ -120,4 +97,8 @@ export interface IActivityLogCreateManyEffect extends IOutboxEffect {
 
 export interface IActivityLogCreateManyQueueResponse extends IQueueResponse {
     countRows: number;
+}
+
+export interface IActivityLogPurgeExpiredQueueResponse extends IQueueResponse {
+    activityLogs: number;
 }

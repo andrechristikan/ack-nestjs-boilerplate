@@ -6,14 +6,17 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { EnumWorkspaceJoinRejectReason } from '@generated/prisma-client/client';
 import type { WorkspaceJoinRequest } from '@generated/prisma-client/client';
-import type { IWorkspaceJoinRequestCreateData } from '@modules/workspace/interfaces/workspace.interface';
+import type {
+    IWorkspaceJoinRequestCreateData,
+    IWorkspaceJoinRequestWithEmail,
+} from '@modules/workspace/interfaces/workspace.interface';
 
 export interface IWorkspaceJoinRequestRepository {
     expireStalePending(): Promise<number>;
     findByIdAndWorkspace(
         workspaceJoinRequestId: string,
         workspaceId: string
-    ): Promise<WorkspaceJoinRequest | null>;
+    ): Promise<IWorkspaceJoinRequestWithEmail | null>;
     findWithPaginationCursor(
         workspaceId: string,
         { where, ...others }: IPaginationQueryCursorParams,
@@ -34,21 +37,23 @@ export interface IWorkspaceJoinRequestRepository {
         workspaceJoinRequestId: string,
         reviewerId: string,
         reviewedAt: Date
-    ): Promise<boolean>;
+    ): Promise<IWorkspaceJoinRequestWithEmail>;
     rejectInTx(
         tx: IDatabaseTransactionClient,
         workspaceJoinRequestId: string,
         reviewerId: string,
         rejectReasonCode: EnumWorkspaceJoinRejectReason,
         reviewedAt: Date
-    ): Promise<boolean>;
-    cancelPendingByWorkspaceInTx(
+    ): Promise<WorkspaceJoinRequest>;
+    cancelPendingByWorkspacesInTx(
         tx: IDatabaseTransactionClient,
-        workspaceId: string
+        workspaceIds: string[],
+        updatedBy: string
     ): Promise<void>;
     cancelPendingByRequesterInTx(
         tx: IDatabaseTransactionClient,
-        userId: string
+        userId: string,
+        updatedBy: string
     ): Promise<void>;
     cancelPendingByUserInTx(
         tx: IDatabaseTransactionClient,

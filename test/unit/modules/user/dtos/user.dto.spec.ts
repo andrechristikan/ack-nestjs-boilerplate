@@ -70,7 +70,7 @@ describe('UserSchema', () => {
         countryId: 'country-1',
         gender: EnumUserGender.male,
         lastLoginAt: new Date('2026-02-01T00:00:00.000Z'),
-        lastIPAddress: '127.0.0.1',
+        lastIpAddress: '127.0.0.1',
         lastLoginFrom: EnumUserLoginFrom.website,
         lastLoginWith: EnumUserLoginWith.credential,
         photo,
@@ -91,7 +91,7 @@ describe('UserSchema', () => {
             passwordCreated: null,
             gender: null,
             lastLoginAt: null,
-            lastIPAddress: null,
+            lastIpAddress: null,
             lastLoginFrom: null,
             lastLoginWith: null,
             photo: null,
@@ -103,15 +103,28 @@ describe('UserSchema', () => {
     });
 
     it('rejects a null passwordAttempt', () => {
-        expect(() =>
-            UserSchema.parse({ ...row, passwordAttempt: null })
-        ).toThrow();
+        const result = UserSchema.safeParse({ ...row, passwordAttempt: null });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['passwordAttempt'],
+                code: 'invalid_type',
+            }),
+        ]);
     });
 
     it('rejects a status outside EnumUserStatus', () => {
-        expect(() =>
-            UserSchema.parse({ ...row, status: 'unknownStatus' })
-        ).toThrow();
+        const result = UserSchema.safeParse({
+            ...row,
+            status: 'unknownStatus',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['status'],
+                code: 'invalid_value',
+            }),
+        ]);
     });
 
     it('strips the mfa key', () => {

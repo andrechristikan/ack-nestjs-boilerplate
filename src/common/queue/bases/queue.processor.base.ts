@@ -1,12 +1,16 @@
 import { OnWorkerEvent, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Job, UnrecoverableError } from 'bullmq';
 import type { Prisma } from '@generated/prisma-client/client';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { CacheService } from '@common/cache/services/cache.service';
+import type { ILoggerError } from '@common/logger/interfaces/logger.interface';
 import { MessageService } from '@common/message/services/message.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
+import { QueueUnrecoverableException } from '@common/queue/exceptions/queue.unrecoverable.exception';
+import { HelperDecryptFailedException } from '@common/helper/exceptions/helper.decrypt-failed.exception';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 import type { IOutboxJobPayload } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -26,13 +30,56 @@ export abstract class QueueProcessorBase extends WorkerHost {
     @Inject(OutboxService)
     protected readonly outboxService: OutboxService;
 
+    @Inject(ConfigService)
+    protected readonly configService: ConfigService;
+
+    private describeFailure(error: unknown): string {
+        const redactMaxDepth = this.configService.get<number>(
+            'logger.redactMaxDepth'
+        )!;
+        const levels: string[] = [];
+        let current: unknown = error;
+        for (let depth = 0; depth <= redactMaxDepth; depth++) {
+            if (!(current instanceof Error)) {
+                levels.push(typeof current);
+
+                break;
+            }
+
+            const level = this.describeFailureLevel(current);
+            levels.push(level);
+            if (current.cause === undefined) {
+                break;
+            }
+
+            current = current.cause;
+        }
+
+        return levels.join(' > ');
+    }
+
+    private describeFailureLevel(error: Error): string {
+        let code: string | number | null = null;
+        if (error instanceof AppBaseException) {
+            code = error.statusCode;
+        } else {
+            const foreignCode = (error as ILoggerError).code;
+            if (
+                typeof foreignCode === 'string' ||
+                typeof foreignCode === 'number'
+            ) {
+                code = foreignCode;
+            }
+        }
+
+        return code === null ? error.name : `${error.name} ${code}`;
+    }
+
     private async writeJobLog(job: Job, message: string): Promise<void> {
         try {
             await job.log(message);
         } catch (error: unknown) {
-            this.logger.warn(
-                error instanceof Error ? error.message : String(error)
-            );
+            this.logger.warn(error, 'Queue job log write failed');
         }
     }
 
@@ -129,7 +176,7 @@ export abstract class QueueProcessorBase extends WorkerHost {
         const maxAttempts = job.opts.attempts ?? 1;
         const outboxId = this.getOutboxId(job);
 
-        // Sequential by design: side effects whose order is part of the contract; a write that must not happen if an earlier step throws
+        // Sequential by design: side effects whose order is part of the contract
         await this.writeJobLog(job, 'Job started');
         await this.writeJobLog(
             job,
@@ -148,29 +195,38 @@ export abstract class QueueProcessorBase extends WorkerHost {
                 `Job finished ${JSON.stringify(result)}`
             );
         } catch (error: unknown) {
-            const failureMessage =
-                error instanceof Error ? error.message : String(error);
+            const failureMessage = this.describeFailure(error);
 
             await this.writeJobLog(job, `Job failed ${failureMessage}`);
 
             this.logger.error(error, 'Queue job failed');
 
+            let thrown = error;
+            if (
+                error instanceof QueueUnrecoverableException ||
+                error instanceof HelperDecryptFailedException
+            ) {
+                const unrecoverable = new UnrecoverableError(error.message);
+                unrecoverable.cause = error;
+                thrown = unrecoverable;
+            }
+
             const attempts = job.attemptsMade + 1;
             const isLastAttempt =
-                error instanceof UnrecoverableError || attempts >= maxAttempts;
+                thrown instanceof UnrecoverableError || attempts >= maxAttempts;
             if (rowId !== null && isLastAttempt) {
                 await this.failRow(rowId, attempts, failureMessage);
             }
 
             if (
-                error instanceof QueueException ||
-                error instanceof AppBaseException ||
-                error instanceof UnrecoverableError
+                thrown instanceof QueueException ||
+                thrown instanceof AppBaseException ||
+                thrown instanceof UnrecoverableError
             ) {
-                throw error;
+                throw thrown;
             }
 
-            this.throwUnknownException(error);
+            this.throwUnknownException(thrown);
         }
 
         if (rowId !== null) {
@@ -183,7 +239,7 @@ export abstract class QueueProcessorBase extends WorkerHost {
     @OnWorkerEvent('failed')
     onFailed(job: Job<unknown, null, string> | undefined, error: Error): void {
         if (!job) {
-            this.sentryService.captureException(error);
+            this.sentryService.captureException(error, null);
 
             return;
         }
@@ -200,8 +256,10 @@ export abstract class QueueProcessorBase extends WorkerHost {
 
         let isFatal = true;
 
-        if (error instanceof QueueException) {
-            isFatal = !!error.isFatal;
+        const source =
+            error instanceof UnrecoverableError ? error.cause : error;
+        if (source instanceof QueueException) {
+            isFatal = source.isFatal;
         }
 
         if (!isFatal) {
@@ -223,11 +281,6 @@ export abstract class QueueProcessorBase extends WorkerHost {
 
     @OnWorkerEvent('error')
     onError(error: Error): void {
-        const isConnection = this.cacheService.isConnectionError(error);
-        if (isConnection) {
-            return;
-        }
-
         this.logger.warn(error, 'Queue worker error');
     }
 }

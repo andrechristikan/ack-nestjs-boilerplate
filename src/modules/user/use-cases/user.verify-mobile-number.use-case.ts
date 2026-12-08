@@ -1,16 +1,12 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import type { UserVerifyMobileNumberRequestDto } from '@modules/user/dtos/request/user.verify-mobile-number.request.dto';
-import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { Injectable } from '@nestjs/common';
@@ -32,10 +28,10 @@ export class UserVerifyMobileNumberUseCase implements IAppUseCase<
     constructor(
         private readonly userMobileNumberService: UserMobileNumberService,
         private readonly userVerificationService: UserVerificationService,
-        private readonly notificationService: NotificationService,
-        private readonly activityLogService: ActivityLogService,
-        private readonly outboxService: OutboxService,
-        private readonly databaseUtil: DatabaseUtil
+        private readonly notificationQueue: NotificationQueue,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly databaseService: DatabaseService,
+        private readonly outboxService: OutboxService
     ) {}
 
     async execute(
@@ -46,64 +42,53 @@ export class UserVerifyMobileNumberUseCase implements IAppUseCase<
         { otp }: UserVerifyMobileNumberRequestDto
     ): Promise<IResponseReturn<void>> {
         const { userId } = authContext;
-        // Sequential by design: gates before the write they guard
-        await this.userMobileNumberService.getOneUnverifiedMobileNumber(
-            userId,
-            mobileNumberId
-        );
-        const verification =
-            await this.userVerificationService.getOneActiveByMobileOtp(
+        const [verification] = await Promise.all([
+            this.userVerificationService.getOneActiveByMobileOtp(
                 userId,
                 mobileNumberId,
                 otp
-            );
+            ),
+            this.userMobileNumberService.getOneUnverifiedMobileNumber(
+                userId,
+                mobileNumberId
+            ),
+        ]);
 
-        try {
-            await this.outboxService.withTransaction(async tx => {
+        await this.databaseService.withTransaction(async tx => {
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+            const consumed =
                 await this.userVerificationService.markMobileUsedInTx(
                     tx,
                     verification.id,
                     userId
                 );
 
-                await this.userMobileNumberService.markVerifiedInTx(
-                    tx,
+            await this.userMobileNumberService.markVerifiedInTx(
+                tx,
+                userId,
+                mobileNumberId
+            );
+            const entry = this.activityLogQueue.recordEffect(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.userMobileNumberVerified,
+                }
+            );
+            const effect = this.notificationQueue.notifyEffect(
+                EnumNotificationKind.verifiedMobileNumber,
+                {
                     userId,
-                    mobileNumberId
-                );
-                const entry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.userVerifiedMobileNumber,
-                    }
-                );
-                const effect = this.notificationService.notify(
-                    EnumNotificationKind.verifiedMobileNumber,
-                    {
-                        userId,
-                        proceedBy: userId,
-                        reference: verification.reference,
-                        mobileNumber: verification.to,
-                    }
-                );
-                await this.outboxService.addManyInTx(tx, [entry, effect]);
-            });
+                    proceedBy: userId,
+                    reference: consumed.reference,
+                    mobileNumber: consumed.to,
+                }
+            );
+            await this.outboxService.addManyInTx(tx, [entry, effect]);
+        });
 
-            return {};
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new UserTokenInvalidException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+        return {};
     }
 }

@@ -8,13 +8,15 @@ import type { WorkspaceInvite } from '@generated/prisma-client/client';
 import type {
     IWorkspaceInviteCreateData,
     IWorkspaceInviteList,
+    IWorkspaceInvitePreview,
 } from '@modules/workspace/interfaces/workspace.interface';
 
 export interface IWorkspaceInviteRepository {
     expireStalePending(): Promise<number>;
-    revokePendingByWorkspaceInTx(
+    revokePendingByWorkspacesInTx(
         tx: IDatabaseTransactionClient,
-        workspaceId: string
+        workspaceIds: string[],
+        updatedBy: string
     ): Promise<void>;
     revokePendingByEmailInTx(
         tx: IDatabaseTransactionClient,
@@ -23,7 +25,8 @@ export interface IWorkspaceInviteRepository {
     ): Promise<void>;
     revokeAllPendingByEmailInTx(
         tx: IDatabaseTransactionClient,
-        email: string
+        email: string,
+        updatedBy: string
     ): Promise<void>;
     clearProjectInTx(
         tx: IDatabaseTransactionClient,
@@ -31,7 +34,7 @@ export interface IWorkspaceInviteRepository {
     ): Promise<void>;
     findPendingByHashedToken(
         hashedToken: string
-    ): Promise<WorkspaceInvite | null>;
+    ): Promise<IWorkspaceInvitePreview | null>;
     findByIdAndWorkspace(
         workspaceInviteId: string,
         workspaceId: string
@@ -56,7 +59,7 @@ export interface IWorkspaceInviteRepository {
             invitedByUserId,
             nonce,
         }: IWorkspaceInviteCreateData
-    ): Promise<WorkspaceInvite>;
+    ): Promise<IWorkspaceInviteList>;
     rotateForResendInTx(
         tx: IDatabaseTransactionClient,
         workspaceInviteId: string,
@@ -64,7 +67,7 @@ export interface IWorkspaceInviteRepository {
         reference: string,
         expiredAt: Date,
         resentAt: Date
-    ): Promise<WorkspaceInvite | null>;
+    ): Promise<IWorkspaceInviteList>;
     revokeInTx(
         tx: IDatabaseTransactionClient,
         workspaceInviteId: string
@@ -74,5 +77,5 @@ export interface IWorkspaceInviteRepository {
         workspaceInviteId: string,
         userId: string,
         acceptedAt: Date
-    ): Promise<boolean>;
+    ): Promise<WorkspaceInvite>;
 }

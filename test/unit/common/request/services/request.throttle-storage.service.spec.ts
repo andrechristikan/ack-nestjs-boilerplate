@@ -1,24 +1,20 @@
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { CacheService } from '@common/cache/services/cache.service';
+import type { MockInstance } from 'vitest';
 import { RedisCacheClient } from '@common/redis/constants/redis.constant';
 import { EnumRedisStatusCodeError } from '@common/redis/enums/redis.status-code.enum';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { RequestThrottleResponseInvalidException } from '@common/request/exceptions/request.throttle-response-invalid.exception';
 import { RequestThrottleStorageService } from '@common/request/services/request.throttle-storage.service';
 import type { IStubCacheClient } from '@test/unit/helpers/test.unit.cache.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('RequestThrottleStorageService', () => {
-    const configGet = vi.fn<(key: string) => string>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
-    const cacheService: MockProxy<CacheService> = mock<CacheService>();
+    let configService: MockProxy<ConfigService>;
     const failOpenRecord = {
         totalHits: 0,
         timeToExpire: 0,
@@ -28,38 +24,27 @@ describe('RequestThrottleStorageService', () => {
     const redis: MockProxy<IStubCacheClient> = mock<IStubCacheClient>();
 
     let service: RequestThrottleStorageService;
+    let warn: MockInstance<Logger['warn']>;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        configGet.mockImplementation((key: string) => {
-            const values: Record<string, string> = {
-                'request.throttle.keyPattern': 'Throttle:{name}:{tracker}',
-                'request.throttle.blockKeyPattern':
-                    'ThrottleBlock:{name}:{tracker}',
-                'request.throttle.sequenceKeyPattern':
-                    'ThrottleSeq:{name}:{tracker}',
-            };
-            return values[key]!;
+        configService = buildConfigService({
+            'request.throttle.keyPattern': 'Throttle:{name}:{tracker}',
+            'request.throttle.blockKeyPattern':
+                'ThrottleBlock:{name}:{tracker}',
+            'request.throttle.sequenceKeyPattern':
+                'ThrottleSeq:{name}:{tracker}',
         });
-        helperStringService.fillPattern.mockImplementation(
-            (pattern, tokens) => `${pattern}::${tokens.name}::${tokens.tracker}`
-        );
-        cacheService.isConnectionError.mockReturnValue(false);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 RequestThrottleStorageService,
                 { provide: RedisCacheClient, useValue: redis },
                 { provide: ConfigService, useValue: configService },
-                {
-                    provide: HelperStringService,
-                    useValue: helperStringService,
-                },
-                { provide: CacheService, useValue: cacheService },
+                HelperStringService,
             ],
         }).compile();
 
+        warn = vi.spyOn(Logger.prototype, 'warn');
         service = module.get(RequestThrottleStorageService);
     });
 
@@ -69,24 +54,12 @@ describe('RequestThrottleStorageService', () => {
 
             await service.increment('tracker-1', 1000, 5, 2000, 'default');
 
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'Throttle:{name}:{tracker}',
-                { name: 'default', tracker: 'tracker-1' }
-            );
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'ThrottleBlock:{name}:{tracker}',
-                { name: 'default', tracker: 'tracker-1' }
-            );
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'ThrottleSeq:{name}:{tracker}',
-                { name: 'default', tracker: 'tracker-1' }
-            );
             expect(redis.eval).toHaveBeenCalledWith(
                 expect.any(String),
                 3,
-                'Throttle:{name}:{tracker}::default::tracker-1',
-                'ThrottleBlock:{name}:{tracker}::default::tracker-1',
-                'ThrottleSeq:{name}:{tracker}::default::tracker-1',
+                'Throttle:default:tracker-1',
+                'ThrottleBlock:default:tracker-1',
+                'ThrottleSeq:default:tracker-1',
                 '1000',
                 '5',
                 '2000'
@@ -131,9 +104,16 @@ describe('RequestThrottleStorageService', () => {
             });
         });
 
-        it('fails open and warns once per throttler when the script result is not an array', async () => {
+        it('fails open and warns on every call when the script result is not an array', async () => {
             redis.eval.mockResolvedValue('not-an-array');
 
+            const first = await service.increment(
+                'tracker-1',
+                1000,
+                5,
+                2000,
+                'default'
+            );
             const result = await service.increment(
                 'tracker-1',
                 1000,
@@ -142,17 +122,30 @@ describe('RequestThrottleStorageService', () => {
                 'default'
             );
 
+            expect(first).toEqual(failOpenRecord);
             expect(result).toEqual(failOpenRecord);
-            expect(cacheService.warnOnce).toHaveBeenCalledWith(
-                'default',
-                new RequestThrottleResponseInvalidException('not-an-array'),
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledWith(
+                {
+                    key: 'default',
+                    err: new RequestThrottleResponseInvalidException(
+                        'not-an-array'
+                    ),
+                },
                 'Throttler got an invalid response, allowing request'
             );
         });
 
-        it('fails open and warns once per throttler when the script result is too short', async () => {
+        it('fails open and warns on every call when the script result is too short', async () => {
             redis.eval.mockResolvedValue([1, 2, 0]);
 
+            const first = await service.increment(
+                'tracker-1',
+                1000,
+                5,
+                2000,
+                'default'
+            );
             const result = await service.increment(
                 'tracker-1',
                 1000,
@@ -161,17 +154,28 @@ describe('RequestThrottleStorageService', () => {
                 'default'
             );
 
+            expect(first).toEqual(failOpenRecord);
             expect(result).toEqual(failOpenRecord);
-            expect(cacheService.warnOnce).toHaveBeenCalledWith(
-                'default',
-                new RequestThrottleResponseInvalidException([1, 2, 0]),
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledWith(
+                {
+                    key: 'default',
+                    err: new RequestThrottleResponseInvalidException([1, 2, 0]),
+                },
                 'Throttler got an invalid response, allowing request'
             );
         });
 
-        it('fails open and warns once per throttler when a script result value is non-numeric', async () => {
+        it('fails open and warns on every call when a script result value is non-numeric', async () => {
             redis.eval.mockResolvedValue([1, 'nope', 0, 0]);
 
+            const first = await service.increment(
+                'tracker-1',
+                1000,
+                5,
+                2000,
+                'default'
+            );
             const result = await service.increment(
                 'tracker-1',
                 1000,
@@ -180,94 +184,53 @@ describe('RequestThrottleStorageService', () => {
                 'default'
             );
 
+            expect(first).toEqual(failOpenRecord);
             expect(result).toEqual(failOpenRecord);
-            expect(cacheService.warnOnce).toHaveBeenCalledWith(
-                'default',
-                new RequestThrottleResponseInvalidException([1, 'nope', 0, 0]),
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledWith(
+                {
+                    key: 'default',
+                    err: new RequestThrottleResponseInvalidException([
+                        1,
+                        'nope',
+                        0,
+                        0,
+                    ]),
+                },
                 'Throttler got a non-numeric value, allowing request'
             );
         });
 
-        it('throws RedisUnavailableException carrying the caught error as rawError when the client rejects with a connection error', async () => {
-            const error = new Error('Connection is closed.');
-            redis.eval.mockRejectedValue(error);
-            cacheService.isConnectionError.mockReturnValue(true);
+        it.each([
+            ['a connection error', new Error('Connection is closed.')],
+            ['a script error', new Error('ERR Error running script')],
+            ['a non-Error value', 'script failed'],
+        ])(
+            'throws RedisUnavailableException carrying the rejection when the client rejects with %s',
+            async (_name, error) => {
+                redis.eval.mockRejectedValue(error);
 
-            await expect(
-                service.increment('tracker-1', 1000, 5, 2000, 'default')
-            ).rejects.toMatchObject({
-                module: 'redis',
-                statusCode: EnumRedisStatusCodeError.unavailable,
-                statusCodeKey:
-                    EnumRedisStatusCodeError[
-                        EnumRedisStatusCodeError.unavailable
-                    ],
-                messagePath: 'redis.error.unavailable',
-                rawError: error,
-            });
-            expect(cacheService.isConnectionError).toHaveBeenCalledWith(error);
-            expect(cacheService.warnOnce).not.toHaveBeenCalled();
-        });
-
-        it('fails open and warns once per throttler when the client rejects with any other error', async () => {
-            const error = new Error('ERR Error running script');
-            redis.eval.mockRejectedValue(error);
-
-            const result = await service.increment(
-                'tracker-1',
-                1000,
-                5,
-                2000,
-                'default'
-            );
-
-            expect(result).toEqual(failOpenRecord);
-            expect(cacheService.isConnectionError).toHaveBeenCalledWith(error);
-            expect(cacheService.warnOnce).toHaveBeenCalledWith(
-                'default',
-                error,
-                'Throttler storage failed, allowing request'
-            );
-        });
-
-        it('fails open and warns once per throttler when the client rejects with a non-Error value', async () => {
-            redis.eval.mockRejectedValue('script failed');
-
-            const result = await service.increment(
-                'tracker-1',
-                1000,
-                5,
-                2000,
-                'default'
-            );
-
-            expect(result).toEqual(failOpenRecord);
-            expect(cacheService.isConnectionError).toHaveBeenCalledWith(
-                'script failed'
-            );
-            expect(cacheService.warnOnce).toHaveBeenCalledWith(
-                'default',
-                'script failed',
-                'Throttler storage failed, allowing request'
-            );
-        });
+                await expect(
+                    service.increment('tracker-1', 1000, 5, 2000, 'default')
+                ).rejects.toMatchObject({
+                    module: 'redis',
+                    statusCode: EnumRedisStatusCodeError.unavailable,
+                    rawError: error,
+                });
+                expect(warn).not.toHaveBeenCalled();
+            }
+        );
     });
 
     describe('buildKey', () => {
         it('fills the given pattern with the throttler name and tracker', () => {
-            helperStringService.fillPattern.mockReturnValue('built-key');
-
             const result = service['buildKey'](
                 'Throttle:{name}:{tracker}',
                 'default',
                 'tracker-1'
             );
 
-            expect(result).toBe('built-key');
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                'Throttle:{name}:{tracker}',
-                { name: 'default', tracker: 'tracker-1' }
-            );
+            expect(result).toBe('Throttle:default:tracker-1');
         });
     });
 

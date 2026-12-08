@@ -1,11 +1,14 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { MfaService } from '@modules/mfa/services/mfa.service';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { DeviceService } from '@modules/device/services/device.service';
+import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import { RoleService } from '@modules/role/services/role.service';
 import { SessionService } from '@modules/session/services/session.service';
@@ -33,9 +36,12 @@ export class MfaResetByAdminUseCase implements IAppUseCase<
         private readonly userService: UserService,
         private readonly roleService: RoleService,
         private readonly sessionService: SessionService,
-        private readonly notificationService: NotificationService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly deviceService: DeviceService,
+        private readonly notificationUtil: NotificationUtil,
+        private readonly notificationQueue: NotificationQueue,
+        private readonly activityLogQueue: ActivityLogQueue,
         private readonly userUtil: UserUtil,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
         private readonly helperDateService: HelperDateService
     ) {}
@@ -49,29 +55,31 @@ export class MfaResetByAdminUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<void>> {
         this.userService.assertNotSelf(userId, authContext.userId);
 
-        // Sequential by design: gate before the work it guards; write must not run if an earlier step throws
-        const target = await this.userService.getOneWithRole(userId);
+        const [target, tokens] = await Promise.all([
+            this.userService.getOneWithRole(userId),
+            this.deviceService.getNotificationTokens(userId),
+            this.mfaService.assertHasFactor(userId),
+        ]);
         this.roleService.assertActorOutranks(
             userContext.user.role.type,
             target.role.type
         );
         this.userService.assertUnblocked(target);
 
-        await this.mfaService.assertHasFactor(userId);
+        const snapshot = this.notificationUtil.sealSnapshot(target, tokens);
 
-        const now = this.helperDateService.create();
-        await this.outboxService.withTransaction(async tx => {
-            const [snapshot] = await Promise.all([
-                this.notificationService.getSnapshot(target),
+        const now = this.helperDateService.now();
+        await this.databaseService.withTransaction(async tx => {
+            await Promise.all([
                 this.mfaService.resetByAdminInTx(tx, userId),
+                this.sessionService.revokeActiveByUserInTx(
+                    tx,
+                    userId,
+                    authContext.userId,
+                    now
+                ),
             ]);
-            await this.sessionService.revokeActiveByUserInTx(
-                tx,
-                userId,
-                authContext.userId,
-                now
-            );
-            const effect = this.notificationService.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.resetMfaByAdmin,
                 { userId, proceedBy: authContext.userId, snapshot }
             );
@@ -81,23 +89,23 @@ export class MfaResetByAdminUseCase implements IAppUseCase<
                 target,
                 authContext.userId
             );
-            const actorEntry = this.activityLogService.recordEffect(
+            const actorEntry = this.activityLogQueue.recordEffect(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminUserResetMfa,
+                    action: EnumActivityLogAction.adminUserMfaReset,
                     metadata: actorMetadata,
                 }
             );
-            const targetEntry = this.activityLogService.recordEffect(
+            const targetEntry = this.activityLogQueue.recordEffect(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userResetMfaByAdmin,
+                    action: EnumActivityLogAction.userMfaResetByAdmin,
                     userId,
                     createdBy: authContext.userId,
                     metadata: targetMetadata,

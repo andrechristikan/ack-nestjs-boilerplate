@@ -13,7 +13,6 @@ import type {
     IUserCreateWithWorkspaceInput,
     IUserDeletedIdentity,
     IUserList,
-    IUserName,
     IUserProfile,
     IUserRecipient,
     IUserUpdateProfile,
@@ -47,23 +46,25 @@ export interface IUserRepository {
     findOneById(id: string): Promise<IUserWithPhoto | null>;
     findOneActiveById(id: string): Promise<User | null>;
     findOneActiveByEmail(email: string): Promise<User | null>;
-    findNameById(userId: string): Promise<IUserName | null>;
-    findEmailByIdInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string
-    ): Promise<string | null>;
     findOneWithRoleByEmail(email: string): Promise<IUser | null>;
     findOneProfileById(id: string): Promise<IUserProfile | null>;
-    findOneActiveProfileById(id: string): Promise<IUserProfile | null>;
     findOneWithRoleById(id: string): Promise<IUser | null>;
-    findByEmails(emails: string[]): Promise<IUser[]>;
-    findByUsernames(usernames: string[]): Promise<IUser[]>;
+    findByEmailsOrUsernames(
+        emails: string[],
+        usernames: string[]
+    ): Promise<IUserRecipient[]>;
     findExport(
-        status: Record<string, IPaginationIn> | null,
-        roleId: Record<string, IPaginationEqual> | null,
-        countryId: Record<string, IPaginationEqual> | null,
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null,
         take: number
-    ): Promise<IUser[]>;
+    ): Promise<IUserList[]>;
+    countExport(
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null
+    ): Promise<number>;
+    countByIds(userIds: string[]): Promise<number>;
     existsByEmail(email: string): Promise<boolean>;
     existsByUsername(username: string): Promise<boolean>;
     createInTx(
@@ -73,13 +74,13 @@ export interface IUserRepository {
     createManyInTx(
         tx: IDatabaseTransactionClient,
         inputs: IUserCreateWithWorkspaceInput[]
-    ): Promise<IUser[]>;
+    ): Promise<void>;
     updateStatusByAdminInTx(
         tx: IDatabaseTransactionClient,
         id: string,
         currentStatus: EnumUserStatus,
         { status, passwordAttempt, passwordLockedUntil }: IUserUpdateStatus
-    ): Promise<User | null>;
+    ): Promise<User>;
     updateProfileInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
@@ -143,10 +144,12 @@ export interface IUserRepository {
         loginFrom: EnumUserLoginFrom,
         loginWith: EnumUserLoginWith,
         ipAddress: string | null,
-        loginAt: Date
+        loginAt: Date,
+        isPasswordAttemptReset: boolean
     ): Promise<User>;
     touchUpdatedByInTx(
         tx: IDatabaseTransactionClient,
-        userId: string
+        userId: string,
+        isPasswordChecked: boolean
     ): Promise<void>;
 }

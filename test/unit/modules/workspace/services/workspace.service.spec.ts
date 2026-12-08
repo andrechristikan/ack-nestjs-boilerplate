@@ -1,14 +1,11 @@
 import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
-import { HttpStatus } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseUniqueValueGenerationFailedException } from '@common/database/exceptions/database.unique-value-generation-failed.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type {
     IPaginationQueryCursorParams,
@@ -17,9 +14,8 @@ import type {
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import type { Workspace } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import {
@@ -29,10 +25,8 @@ import {
 import { FeatureFlagNotConfiguredException } from '@modules/feature-flag/exceptions/feature-flag.not-configured.exception';
 import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
 import { WorkspaceCapReachedException } from '@modules/workspace/exceptions/workspace.cap-reached.exception';
-import { WorkspaceHeaderMissingException } from '@modules/workspace/exceptions/workspace.header-missing.exception';
 import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
 import { WorkspaceOwnerTransferRequiredException } from '@modules/workspace/exceptions/workspace.owner-transfer-required.exception';
-import { WorkspaceSlugAlreadyExistsException } from '@modules/workspace/exceptions/workspace.slug-already-exists.exception';
 import { WorkspaceSlugInvalidException } from '@modules/workspace/exceptions/workspace.slug-invalid.exception';
 import type {
     IWorkspaceCreate,
@@ -42,24 +36,38 @@ import type {
 import { WorkspaceMemberRepository } from '@modules/workspace/repositories/workspace.member.repository';
 import { WorkspaceRepository } from '@modules/workspace/repositories/workspace.repository';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
+import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
+import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import {
-    buildUser,
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
+    buildWorkspace,
 } from '@test/unit/helpers/test.unit.request.helper';
-import { EnumDatabaseStatusCodeError } from '@common/database/enums/database.status-code.enum';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import { buildPrismaKnownRequestError } from '@test/unit/helpers/test.unit.database.helper';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
+import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
 
 describe('WorkspaceService', () => {
     const workspaceRepository: MockProxy<WorkspaceRepository> =
         mock<WorkspaceRepository>();
     const workspaceMemberRepository: MockProxy<WorkspaceMemberRepository> =
         mock<WorkspaceMemberRepository>();
+    const workspaceInviteService: MockProxy<WorkspaceInviteService> =
+        mock<WorkspaceInviteService>();
+    const workspaceJoinRequestService: MockProxy<WorkspaceJoinRequestService> =
+        mock<WorkspaceJoinRequestService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -67,43 +75,22 @@ describe('WorkspaceService', () => {
     );
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
     const entry = buildActivityLogCreateManyEffect('entry');
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
+    let helperStringService: HelperStringService;
     const featureFlagService: MockProxy<FeatureFlagService> =
         mock<FeatureFlagService>();
-    const configGet = vi.fn<(key: string) => unknown>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
 
     const configValues: Record<string, unknown> = {
-        'workspace.slugRegex': /^[a-z0-9-]+$/,
         'workspace.slugPrefix': 'ws-',
         'workspace.slugMaxLength': 12,
         'workspace.slugMaxAttempts': 3,
     };
 
-    const workspace: Workspace = {
-        id: 'workspace-1',
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: 'user-1',
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: 'user-1',
-        deletedAt: null,
-        deletedBy: null,
-        name: 'Acme',
-        slug: 'acme-team',
-        description: null,
-        isPublic: false,
-    };
+    const workspace: Workspace = buildWorkspace();
 
     let service: WorkspaceService;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockImplementation((key: string) => configValues[key]);
-        activityLogService.recordEffect.mockReturnValue(entry);
+        activityLogQueue.recordEffect.mockReturnValue(entry);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -113,63 +100,30 @@ describe('WorkspaceService', () => {
                     provide: WorkspaceMemberRepository,
                     useValue: workspaceMemberRepository,
                 },
+                {
+                    provide: WorkspaceInviteService,
+                    useValue: workspaceInviteService,
+                },
+                {
+                    provide: WorkspaceJoinRequestService,
+                    useValue: workspaceJoinRequestService,
+                },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperStringService, useValue: helperStringService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                ...TestUnitKitProviders,
                 { provide: FeatureFlagService, useValue: featureFlagService },
-                { provide: ConfigService, useValue: configService },
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        ...configValues,
+                    }),
+                },
             ],
         }).compile();
 
         service = module.get(WorkspaceService);
-    });
-
-    describe('validateWorkspaceGuard', () => {
-        it('throws WorkspaceHeaderMissingException when the id is null', async () => {
-            await expect(
-                service.validateWorkspaceGuard(null)
-            ).rejects.toMatchObject({
-                constructor: WorkspaceHeaderMissingException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.headerMissing,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.headerMissing
-                    ],
-                httpStatus: HttpStatus.BAD_REQUEST,
-                messagePath: 'workspace.error.headerMissing',
-            });
-            expect(workspaceRepository.findActiveById).not.toHaveBeenCalled();
-        });
-
-        it('throws WorkspaceNotFoundException when no active workspace matches the id', async () => {
-            workspaceRepository.findActiveById.mockResolvedValue(null);
-
-            await expect(
-                service.validateWorkspaceGuard('workspace-1')
-            ).rejects.toMatchObject({
-                constructor: WorkspaceNotFoundException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.notFound
-                    ],
-                messagePath: 'workspace.error.notFound',
-            });
-        });
-
-        it('returns the active workspace resolved by id', async () => {
-            workspaceRepository.findActiveById.mockResolvedValue(workspace);
-
-            const result = await service.validateWorkspaceGuard('workspace-1');
-
-            expect(result).toBe(workspace);
-            expect(workspaceRepository.findActiveById).toHaveBeenCalledWith(
-                'workspace-1'
-            );
-        });
+        helperStringService = module.get(HelperStringService);
     });
 
     describe('getListCursorByMember', () => {
@@ -179,17 +133,13 @@ describe('WorkspaceService', () => {
             orderBy: [],
         };
 
-        it('reads the member workspace ids and lists the workspaces by them', async () => {
+        it('lists the workspaces of the user through one cursor read', async () => {
             const page: IResponsePaginationReturn<Workspace> = {
                 type: EnumPaginationType.cursor,
                 perPage: 20,
                 hasNext: false,
                 data: [workspace],
             };
-            workspaceMemberRepository.findWorkspaceIdsByUser.mockResolvedValue([
-                'workspace-1',
-                'workspace-2',
-            ]);
             workspaceRepository.findWithPaginationCursorByMember.mockResolvedValue(
                 page
             );
@@ -201,23 +151,8 @@ describe('WorkspaceService', () => {
 
             expect(result).toBe(page);
             expect(
-                workspaceMemberRepository.findWorkspaceIdsByUser
-            ).toHaveBeenCalledWith('user-1', null);
-            expect(
                 workspaceRepository.findWithPaginationCursorByMember
-            ).toHaveBeenCalledWith(['workspace-1', 'workspace-2'], pagination);
-        });
-
-        it('passes an empty id list to the repository unchanged', async () => {
-            workspaceMemberRepository.findWorkspaceIdsByUser.mockResolvedValue(
-                []
-            );
-
-            await service.getListCursorByMember('user-1', pagination);
-
-            expect(
-                workspaceRepository.findWithPaginationCursorByMember
-            ).toHaveBeenCalledWith([], pagination);
+            ).toHaveBeenCalledWith('user-1', pagination);
         });
     });
 
@@ -253,39 +188,19 @@ describe('WorkspaceService', () => {
         });
     });
 
-    describe('createPersonalInTx', () => {
-        it('creates the workspace with only a name', async () => {
-            const tx = {} as IDatabaseTransactionClient;
-            workspaceRepository.createInTx.mockResolvedValue(workspace);
-
-            await service.createPersonalInTx(
-                tx,
-                'user-1',
-                'Acme',
-                'acme-team',
-                'workspace-1'
-            );
-
-            expect(workspaceRepository.createInTx).toHaveBeenCalledWith(
-                tx,
-                'user-1',
-                { name: 'Acme', description: null, isPublic: null },
-                'acme-team',
-                'workspace-1'
-            );
-        });
-    });
-
     describe('createOwnedForUsersInTx', () => {
-        it('does nothing for an empty user list', async () => {
+        it('issues no statement for an empty user list', async () => {
             const tx = {} as IDatabaseTransactionClient;
 
             await service.createOwnedForUsersInTx(tx, []);
 
-            expect(workspaceRepository.createInTx).not.toHaveBeenCalled();
+            expect(workspaceRepository.createManyInTx).not.toHaveBeenCalled();
+            expect(
+                workspaceMemberRepository.createOwnersInTx
+            ).not.toHaveBeenCalled();
         });
 
-        it('creates a personal workspace for every owned user', async () => {
+        it('creates every personal workspace with one call, then every owner membership with one call', async () => {
             const tx = {} as IDatabaseTransactionClient;
             const owned: IWorkspaceOwnedUser[] = [
                 {
@@ -301,86 +216,66 @@ describe('WorkspaceService', () => {
                     slug: 'user-two',
                 },
             ];
-            workspaceRepository.createInTx.mockResolvedValue(workspace);
 
             await service.createOwnedForUsersInTx(tx, owned);
 
-            expect(workspaceRepository.createInTx).toHaveBeenNthCalledWith(
-                1,
+            expect(workspaceRepository.createManyInTx).toHaveBeenCalledTimes(1);
+            expect(workspaceRepository.createManyInTx).toHaveBeenCalledWith(
                 tx,
-                'user-1',
-                { name: 'User One', description: null, isPublic: null },
-                'user-one',
-                'workspace-1'
+                owned
             );
-            expect(workspaceRepository.createInTx).toHaveBeenNthCalledWith(
-                2,
-                tx,
-                'user-2',
-                { name: 'User Two', description: null, isPublic: null },
-                'user-two',
-                'workspace-2'
+            expect(
+                workspaceMemberRepository.createOwnersInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceMemberRepository.createOwnersInTx
+            ).toHaveBeenCalledWith(tx, owned);
+            expect(workspaceRepository.createManyInTx).toHaveBeenCalledBefore(
+                workspaceMemberRepository.createOwnersInTx
             );
         });
     });
 
-    describe('createWorkspace', () => {
-        const create: IWorkspaceCreate = {
-            name: 'Acme',
-            description: null,
-            isPublic: null,
-        };
-        const tx = {} as IDatabaseTransactionClient;
-
+    describe('assertOwnedCapAvailable', () => {
         beforeEach(() => {
-            helperStringService.generateSlugCandidates.mockReturnValue([
-                'ws-aaa',
-                'ws-bbb',
-                'ws-ccc',
-            ]);
-            databaseUtil.createId.mockReturnValue('workspace-1');
-            featureFlagService.getMetadataNumber.mockResolvedValue(5);
-            workspaceMemberRepository.findWorkspaceIdsByUserInTx.mockResolvedValue(
-                ['owned-1']
-            );
+            featureFlagService.getMetadataNumber.mockResolvedValue(3);
         });
 
-        it('refuses a create for an owner of 2 workspaces when the flag caps at 2', async () => {
-            featureFlagService.getMetadataNumber.mockResolvedValue(2);
-            outboxService.withTransaction.mockImplementation(fn => fn(tx));
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(2);
+        it('throws WorkspaceCapReachedException when the owner already meets the cap', async () => {
+            workspaceMemberRepository.countOwnedActiveByUser.mockResolvedValue(
+                3
+            );
 
             await expect(
-                service.createWorkspace(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    create
-                )
-            ).rejects.toBeInstanceOf(WorkspaceCapReachedException);
+                service.assertOwnedCapAvailable('user-1')
+            ).rejects.toMatchObject({
+                constructor: WorkspaceCapReachedException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.capReached,
+            });
             expect(featureFlagService.getMetadataNumber).toHaveBeenCalledWith(
                 EnumFeatureFlagKey.workspace,
                 EnumFeatureFlagMetadataKey.maxWorkspacesPerUser
             );
+            expect(
+                workspaceMemberRepository.countOwnedActiveByUser
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceMemberRepository.countOwnedActiveByUser
+            ).toHaveBeenCalledWith('user-1');
         });
 
-        it('allows a create for an owner of 2 workspaces when the flag caps at 3', async () => {
-            featureFlagService.getMetadataNumber.mockResolvedValue(3);
-            outboxService.withTransaction.mockImplementation(fn => fn(tx));
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(2);
-            workspaceRepository.createInTx.mockResolvedValue(workspace);
-
-            const result = await service.createWorkspace(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                create
+        it('resolves for an owner of 2 workspaces when the flag caps at 3', async () => {
+            workspaceMemberRepository.countOwnedActiveByUser.mockResolvedValue(
+                2
             );
 
-            expect(result).toBe(workspace);
+            await expect(
+                service.assertOwnedCapAvailable('user-1')
+            ).resolves.toBeUndefined();
         });
 
-        it('propagates FeatureFlagNotConfiguredException from the read and opens no transaction', async () => {
+        it('propagates FeatureFlagNotConfiguredException from the read', async () => {
             const notConfigured = new FeatureFlagNotConfiguredException(
                 EnumFeatureFlagKey.workspace,
                 EnumFeatureFlagMetadataKey.maxWorkspacesPerUser
@@ -388,74 +283,69 @@ describe('WorkspaceService', () => {
             featureFlagService.getMetadataNumber.mockRejectedValue(
                 notConfigured
             );
-
-            await expect(
-                service.createWorkspace(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    create
-                )
-            ).rejects.toBe(notConfigured);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(workspaceRepository.createInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws WorkspaceCapReachedException from inside the transaction when the owner already meets the cap', async () => {
-            outboxService.withTransaction.mockImplementation(fn => fn(tx));
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(5);
-
-            await expect(
-                service.createWorkspace(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    create
-                )
-            ).rejects.toMatchObject({
-                constructor: WorkspaceCapReachedException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.capReached,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.capReached
-                    ],
-                messagePath: 'workspace.error.capReached',
-            });
-            expect(
-                workspaceMemberRepository.findWorkspaceIdsByUserInTx
-            ).toHaveBeenCalledWith(tx, 'user-1', EnumWorkspaceMemberRole.owner);
-            expect(workspaceRepository.countByOwnerInTx).toHaveBeenCalledWith(
-                tx,
-                ['owned-1']
+            workspaceMemberRepository.countOwnedActiveByUser.mockResolvedValue(
+                0
             );
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(workspaceRepository.createInTx).not.toHaveBeenCalled();
-            expect(
-                workspaceMemberRepository.createOwnerInTx
-            ).not.toHaveBeenCalled();
+
+            await expect(
+                service.assertOwnedCapAvailable('user-1')
+            ).rejects.toBe(notConfigured);
+        });
+    });
+
+    describe('assertSlugAllowed', () => {
+        it('throws WorkspaceSlugInvalidException when the slug has an upper-case letter', () => {
+            expect(() => service.assertSlugAllowed('Acme')).toThrow(
+                WorkspaceSlugInvalidException
+            );
         });
 
-        it('creates the workspace on the first slug candidate', async () => {
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(1);
-            outboxService.withTransaction.mockImplementation(fn => fn(tx));
+        it('throws WorkspaceSlugInvalidException when the slug has an underscore', () => {
+            expect(() => service.assertSlugAllowed('Bad_Slug')).toThrow(
+                WorkspaceSlugInvalidException
+            );
+        });
+
+        it('throws WorkspaceSlugInvalidException with the slugInvalid code when the slug breaks the pattern', () => {
+            try {
+                service.assertSlugAllowed('Not Allowed!');
+                expect.unreachable();
+            } catch (error: unknown) {
+                expect(error).toMatchObject({
+                    constructor: WorkspaceSlugInvalidException,
+                    module: 'workspace',
+                    statusCode: EnumWorkspaceStatusCodeError.slugInvalid,
+                });
+            }
+        });
+
+        it('returns when the slug is allowed', () => {
+            expect(service.assertSlugAllowed('new-slug')).toBeUndefined();
+        });
+    });
+
+    describe('createWorkspaceInTx', () => {
+        const create: IWorkspaceCreate = {
+            name: 'Acme',
+            description: null,
+            isPublic: null,
+        };
+        const tx = {} as IDatabaseTransactionClient;
+
+        it('creates the workspace and its owner row on the tx given and returns the workspace', async () => {
             workspaceRepository.createInTx.mockResolvedValue(workspace);
 
-            const result = await service.createWorkspace(
+            const result = await service.createWorkspaceInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
+                'workspace-1',
+                'ws-aaa',
                 create
             );
 
             expect(result).toBe(workspace);
-            expect(
-                workspaceMemberRepository.findWorkspaceIdsByUserInTx
-            ).toHaveBeenCalledWith(tx, 'user-1', EnumWorkspaceMemberRole.owner);
-            expect(workspaceRepository.countByOwnerInTx).toHaveBeenCalledWith(
-                tx,
-                ['owned-1']
-            );
             expect(workspaceRepository.createInTx).toHaveBeenCalledWith(
                 tx,
                 'user-1',
@@ -465,22 +355,23 @@ describe('WorkspaceService', () => {
             );
             expect(
                 workspaceMemberRepository.createOwnerInTx
-            ).toHaveBeenCalledWith(tx, 'workspace-1', 'user-1');
+            ).toHaveBeenCalledWith(tx, workspace.id, 'user-1');
         });
 
-        it('adds the creator entry on the tx of the create', async () => {
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(1);
-            outboxService.withTransaction.mockImplementation(fn => fn(tx));
+        it('adds the creator entry on the tx after the write', async () => {
             workspaceRepository.createInTx.mockResolvedValue(workspace);
 
-            await service.createWorkspace(
+            await service.createWorkspaceInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
+                'workspace-1',
+                'ws-aaa',
                 create
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -489,106 +380,18 @@ describe('WorkspaceService', () => {
                     action: EnumActivityLogAction.workspaceCreated,
                     userId: 'user-1',
                     createdBy: 'user-1',
-                    workspaceId: 'workspace-1',
+                    workspaceId: workspace.id,
                 }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
-        });
-
-        it('retries with the next slug candidate after a collision and creates on the second attempt', async () => {
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(1);
-            const collision = new Error('slug collision');
-            outboxService.withTransaction
-                .mockRejectedValueOnce(collision)
-                .mockImplementationOnce(fn => fn(tx));
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
-            workspaceRepository.createInTx.mockResolvedValue(workspace);
-
-            const result = await service.createWorkspace(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                create
-            );
-
-            expect(result).toBe(workspace);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(2);
-            expect(workspaceRepository.createInTx).toHaveBeenCalledWith(
-                tx,
-                'user-1',
-                create,
-                'ws-bbb',
-                'workspace-1'
-            );
-        });
-
-        it('wraps a non-collision transaction error in AppUnknownException without retrying', async () => {
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(1);
-            const otherError = new Error('unexpected');
-            outboxService.withTransaction.mockRejectedValue(otherError);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-
-            await expect(
-                service.createWorkspace(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    create
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: otherError,
-            });
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-        });
-
-        it('propagates an AppBaseException raised in the transaction without retrying', async () => {
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(1);
-            const typedError = new WorkspaceNotFoundException();
-            outboxService.withTransaction.mockRejectedValue(typedError);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-
-            await expect(
-                service.createWorkspace(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    create
-                )
-            ).rejects.toBe(typedError);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-        });
-
-        it('throws DatabaseUniqueValueGenerationFailedException when every slug candidate collides', async () => {
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(1);
-            const collision = new Error('slug collision');
-            outboxService.withTransaction.mockRejectedValue(collision);
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
-
-            await expect(
-                service.createWorkspace(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    create
-                )
-            ).rejects.toMatchObject({
-                statusCode:
-                    EnumDatabaseStatusCodeError.uniqueValueGenerationFailed,
-
-                constructor: DatabaseUniqueValueGenerationFailedException,
-                module: 'database',
-            });
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(3);
+            expect(
+                workspaceMemberRepository.createOwnerInTx
+            ).toHaveBeenCalledBefore(activityLogQueue.recordEffect);
         });
     });
 
-    describe('updateWorkspace', () => {
+    describe('updateWorkspaceInTx', () => {
         const tx = {} as IDatabaseTransactionClient;
-
-        beforeEach(() => {
-            outboxService.withTransaction.mockImplementation(fn => fn(tx));
-        });
 
         it('writes the details as given and adds the entry on the same tx', async () => {
             const update: IWorkspaceUpdate = {
@@ -597,7 +400,8 @@ describe('WorkspaceService', () => {
             };
             workspaceRepository.updateDetailsInTx.mockResolvedValue(workspace);
 
-            const result = await service.updateWorkspace(
+            const result = await service.updateWorkspaceInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -611,7 +415,7 @@ describe('WorkspaceService', () => {
                 'workspace-1',
                 update
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -627,17 +431,14 @@ describe('WorkspaceService', () => {
         });
     });
 
-    describe('updateWorkspaceIsPublic', () => {
+    describe('updateWorkspaceIsPublicInTx', () => {
         const tx = {} as IDatabaseTransactionClient;
-
-        beforeEach(() => {
-            outboxService.withTransaction.mockImplementation(fn => fn(tx));
-        });
 
         it('writes the visibility and adds the entry on the same tx', async () => {
             workspaceRepository.updateIsPublicInTx.mockResolvedValue(workspace);
 
-            const result = await service.updateWorkspaceIsPublic(
+            const result = await service.updateWorkspaceIsPublicInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -651,7 +452,7 @@ describe('WorkspaceService', () => {
                 'workspace-1',
                 true
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -667,120 +468,14 @@ describe('WorkspaceService', () => {
         });
     });
 
-    describe('updateWorkspaceSlug', () => {
+    describe('updateWorkspaceSlugInTx', () => {
         const tx = {} as IDatabaseTransactionClient;
 
-        beforeEach(() => {
-            outboxService.withTransaction.mockImplementation(fn => fn(tx));
-        });
-
-        it('throws WorkspaceSlugInvalidException before writing when the slug has an upper-case letter', async () => {
-            await expect(
-                service.updateWorkspaceSlug(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    'Acme'
-                )
-            ).rejects.toMatchObject({
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.slugInvalid,
-            });
-            expect(workspaceRepository.updateSlugInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws WorkspaceSlugInvalidException before writing when the slug is not allowed', async () => {
-            await expect(
-                service.updateWorkspaceSlug(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    'Not Allowed!'
-                )
-            ).rejects.toMatchObject({
-                constructor: WorkspaceSlugInvalidException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.slugInvalid,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.slugInvalid
-                    ],
-                messagePath: 'workspace.error.slugInvalid',
-            });
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(workspaceRepository.updateSlugInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws WorkspaceSlugAlreadyExistsException when the write collides on the slug index', async () => {
-            const collision = new Error('slug collision');
-            workspaceRepository.updateSlugInTx.mockRejectedValue(collision);
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
-
-            await expect(
-                service.updateWorkspaceSlug(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    'taken-slug'
-                )
-            ).rejects.toMatchObject({
-                constructor: WorkspaceSlugAlreadyExistsException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.slugAlreadyExists,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.slugAlreadyExists
-                    ],
-                messagePath: 'workspace.error.slugAlreadyExists',
-            });
-            expect(databaseUtil.isUniqueCollision).toHaveBeenCalledWith(
-                collision,
-                'slug'
-            );
-        });
-
-        it('rethrows an AppBaseException thrown inside the transaction as is', async () => {
-            const thrown = new WorkspaceNotFoundException();
-            workspaceRepository.updateSlugInTx.mockRejectedValue(thrown);
-
-            await expect(
-                service.updateWorkspaceSlug(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    'new-slug'
-                )
-            ).rejects.toBe(thrown);
-            expect(databaseUtil.isUniqueCollision).not.toHaveBeenCalled();
-        });
-
-        it('wraps a non-collision write error in AppUnknownException', async () => {
-            const otherError = new Error('unexpected');
-            workspaceRepository.updateSlugInTx.mockRejectedValue(otherError);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-
-            await expect(
-                service.updateWorkspaceSlug(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    'new-slug'
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: otherError,
-            });
-        });
-
-        it('writes the slug when it is allowed and adds the entry on the same tx', async () => {
+        it('writes the slug and adds the entry on the same tx', async () => {
             workspaceRepository.updateSlugInTx.mockResolvedValue(workspace);
 
-            const result = await service.updateWorkspaceSlug(
+            const result = await service.updateWorkspaceSlugInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -794,7 +489,7 @@ describe('WorkspaceService', () => {
                 'workspace-1',
                 'new-slug'
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -808,173 +503,226 @@ describe('WorkspaceService', () => {
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
         });
+
+        it('lets a write failure reach the caller', async () => {
+            const collision = buildPrismaKnownRequestError('P2002', 'slug');
+            workspaceRepository.updateSlugInTx.mockRejectedValue(collision);
+
+            await expect(
+                service.updateWorkspaceSlugInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    'workspace-1',
+                    'taken-slug'
+                )
+            ).rejects.toBe(collision);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
     });
 
-    describe('softDeleteInTx', () => {
-        it('soft-deletes the workspace row on the given transaction', async () => {
-            const tx = {} as IDatabaseTransactionClient;
-            const deletedAt = new Date('2026-01-01T00:00:00.000Z');
-            workspaceRepository.softDeleteInTx.mockResolvedValue(true);
+    describe('softDeleteManyInTx', () => {
+        const tx = {} as IDatabaseTransactionClient;
+        const deletedAt = new Date('2026-01-01T00:00:00.000Z');
 
-            await service.softDeleteInTx(
+        it('soft-deletes each workspace row on the given transaction and returns every id it wrote', async () => {
+            workspaceRepository.softDeleteInTx.mockImplementation(
+                async (_tx, workspaceId) => workspaceId
+            );
+
+            const result = await service.softDeleteManyInTx(
                 tx,
-                'workspace-1',
+                ['workspace-1', 'workspace-2'],
                 deletedAt,
                 'user-1'
             );
 
+            expect(result).toEqual(['workspace-1', 'workspace-2']);
+            expect(workspaceRepository.softDeleteInTx).toHaveBeenCalledTimes(2);
             expect(workspaceRepository.softDeleteInTx).toHaveBeenCalledWith(
                 tx,
                 'workspace-1',
                 deletedAt,
                 'user-1'
             );
-        });
-
-        it('throws WorkspaceNotFoundException when the guarded write misses', async () => {
-            const tx = {} as IDatabaseTransactionClient;
-            const deletedAt = new Date('2026-01-01T00:00:00.000Z');
-            workspaceRepository.softDeleteInTx.mockResolvedValue(false);
-
-            await expect(
-                service.softDeleteInTx(tx, 'workspace-1', deletedAt, 'user-1')
-            ).rejects.toMatchObject({
-                constructor: WorkspaceNotFoundException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.notFound
-                    ],
-                messagePath: 'workspace.error.notFound',
-            });
-        });
-    });
-
-    describe('softDeleteOwnedByUserInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
-        const deletedAt = new Date('2026-01-01T00:00:00.000Z');
-
-        it('reads the owner workspace ids on the transaction and soft-deletes them, returning their ids', async () => {
-            workspaceMemberRepository.findWorkspaceIdsByUserInTx.mockResolvedValue(
-                ['workspace-1', 'workspace-2']
-            );
-            workspaceRepository.softDeleteOwnedByUserInTx.mockResolvedValue([
-                'workspace-1',
+            expect(workspaceRepository.softDeleteInTx).toHaveBeenCalledWith(
+                tx,
                 'workspace-2',
-            ]);
+                deletedAt,
+                'user-1'
+            );
+        });
 
-            await expect(
-                service.softDeleteOwnedByUserInTx(tx, 'user-1', deletedAt)
-            ).resolves.toEqual(['workspace-1', 'workspace-2']);
+        it('revokes the pending invites and cancels the pending join requests of every deleted workspace once each, with the user who deleted them as updatedBy', async () => {
+            workspaceRepository.softDeleteInTx.mockImplementation(
+                async (_tx, workspaceId) => workspaceId
+            );
+
+            await service.softDeleteManyInTx(
+                tx,
+                ['workspace-1', 'workspace-2'],
+                deletedAt,
+                'user-1'
+            );
 
             expect(
-                workspaceMemberRepository.findWorkspaceIdsByUserInTx
-            ).toHaveBeenCalledWith(tx, 'user-1', EnumWorkspaceMemberRole.owner);
+                workspaceInviteService.revokePendingByWorkspacesInTx
+            ).toHaveBeenCalledTimes(1);
             expect(
-                workspaceRepository.softDeleteOwnedByUserInTx
+                workspaceInviteService.revokePendingByWorkspacesInTx
             ).toHaveBeenCalledWith(
                 tx,
                 ['workspace-1', 'workspace-2'],
-                'user-1',
-                deletedAt
+                'user-1'
+            );
+            expect(
+                workspaceJoinRequestService.cancelPendingByWorkspacesInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceJoinRequestService.cancelPendingByWorkspacesInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                ['workspace-1', 'workspace-2'],
+                'user-1'
             );
         });
 
-        it('passes an empty owner id list to the repository unchanged', async () => {
-            workspaceMemberRepository.findWorkspaceIdsByUserInTx.mockResolvedValue(
-                []
+        it('passes a rejected write through and closes no invite or join request', async () => {
+            const error = new AppUnknownException(null);
+            workspaceRepository.softDeleteInTx.mockImplementation(
+                async (_tx, workspaceId) => {
+                    if (workspaceId === 'workspace-2') {
+                        throw error;
+                    }
+
+                    return workspaceId;
+                }
             );
-            workspaceRepository.softDeleteOwnedByUserInTx.mockResolvedValue([]);
 
             await expect(
-                service.softDeleteOwnedByUserInTx(tx, 'user-1', deletedAt)
-            ).resolves.toEqual([]);
-
+                service.softDeleteManyInTx(
+                    tx,
+                    ['workspace-1', 'workspace-2', 'workspace-3'],
+                    deletedAt,
+                    'user-1'
+                )
+            ).rejects.toBe(error);
             expect(
-                workspaceRepository.softDeleteOwnedByUserInTx
-            ).toHaveBeenCalledWith(tx, [], 'user-1', deletedAt);
+                workspaceInviteService.revokePendingByWorkspacesInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                workspaceJoinRequestService.cancelPendingByWorkspacesInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('starts the invite revoke and the join request cancel together after the guarded writes', async () => {
+            const events: string[] = [];
+            workspaceRepository.softDeleteInTx.mockImplementation(
+                async (_tx, workspaceId) => {
+                    events.push('workspace');
+
+                    return workspaceId;
+                }
+            );
+            workspaceInviteService.revokePendingByWorkspacesInTx.mockImplementation(
+                async () => {
+                    events.push('start:invites');
+                    await Promise.resolve();
+                    events.push('end:invites');
+                }
+            );
+            workspaceJoinRequestService.cancelPendingByWorkspacesInTx.mockImplementation(
+                async () => {
+                    events.push('start:joinRequests');
+                    await Promise.resolve();
+                    events.push('end:joinRequests');
+                }
+            );
+
+            await service.softDeleteManyInTx(
+                tx,
+                ['workspace-1'],
+                deletedAt,
+                'user-1'
+            );
+
+            expect(events).toEqual([
+                'workspace',
+                'start:invites',
+                'start:joinRequests',
+                'end:invites',
+                'end:joinRequests',
+            ]);
+        });
+
+        it('issues no statement for an empty id list', async () => {
+            const result = await service.softDeleteManyInTx(
+                tx,
+                [],
+                deletedAt,
+                'user-1'
+            );
+
+            expect(result).toEqual([]);
+            expect(workspaceRepository.softDeleteInTx).not.toHaveBeenCalled();
+            expect(
+                workspaceInviteService.revokePendingByWorkspacesInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                workspaceJoinRequestService.cancelPendingByWorkspacesInTx
+            ).not.toHaveBeenCalled();
         });
     });
 
-    describe('assertOwnedHasNoOtherMembersInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
-
-        beforeEach(() => {
-            workspaceMemberRepository.findWorkspaceIdsByUserInTx.mockResolvedValue(
+    describe('getOwnedForSelfDelete', () => {
+        it('throws WorkspaceOwnerTransferRequiredException when an owned workspace has another member', async () => {
+            workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser.mockResolvedValue(
                 ['workspace-1']
             );
-        });
-
-        it('throws WorkspaceOwnerTransferRequiredException when an owned workspace has another member', async () => {
-            workspaceRepository.existsOwnedWithOtherMembersInTx.mockResolvedValue(
+            workspaceRepository.existsOwnedWithOtherMembers.mockResolvedValue(
                 true
             );
 
             await expect(
-                service.assertOwnedHasNoOtherMembersInTx(tx, 'user-1')
+                service.getOwnedForSelfDelete('user-1')
             ).rejects.toMatchObject({
                 constructor: WorkspaceOwnerTransferRequiredException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.ownerTransferRequired,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.ownerTransferRequired
-                    ],
-                httpStatus: HttpStatus.BAD_REQUEST,
-                messagePath: 'workspace.error.ownerTransferRequired',
             });
             expect(
-                workspaceMemberRepository.findWorkspaceIdsByUserInTx
-            ).toHaveBeenCalledWith(tx, 'user-1', EnumWorkspaceMemberRole.owner);
+                workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser
+            ).toHaveBeenCalledWith('user-1');
             expect(
-                workspaceRepository.existsOwnedWithOtherMembersInTx
-            ).toHaveBeenCalledWith(tx, ['workspace-1'], 'user-1');
+                workspaceRepository.existsOwnedWithOtherMembers
+            ).toHaveBeenCalledWith(['workspace-1'], 'user-1');
         });
 
-        it('resolves when no owned workspace has another member', async () => {
-            workspaceRepository.existsOwnedWithOtherMembersInTx.mockResolvedValue(
+        it('returns the live owned workspace ids it read when no owned workspace has another member', async () => {
+            workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser.mockResolvedValue(
+                ['workspace-1']
+            );
+            workspaceRepository.existsOwnedWithOtherMembers.mockResolvedValue(
                 false
             );
 
             await expect(
-                service.assertOwnedHasNoOtherMembersInTx(tx, 'user-1')
-            ).resolves.toBeUndefined();
+                service.getOwnedForSelfDelete('user-1')
+            ).resolves.toEqual(['workspace-1']);
         });
-    });
 
-    describe('countOwnedInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
-
-        it('reads the owner workspace ids on the transaction and counts them', async () => {
-            workspaceMemberRepository.findWorkspaceIdsByUserInTx.mockResolvedValue(
-                ['workspace-1', 'workspace-2']
+        it('returns an empty list without checking other members when the user owns no live workspace', async () => {
+            workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser.mockResolvedValue(
+                []
             );
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(2);
 
-            await expect(service.countOwnedInTx(tx, 'user-1')).resolves.toBe(2);
-
+            await expect(
+                service.getOwnedForSelfDelete('user-1')
+            ).resolves.toEqual([]);
             expect(
-                workspaceMemberRepository.findWorkspaceIdsByUserInTx
-            ).toHaveBeenCalledWith(tx, 'user-1', EnumWorkspaceMemberRole.owner);
-            expect(workspaceRepository.countByOwnerInTx).toHaveBeenCalledWith(
-                tx,
-                ['workspace-1', 'workspace-2']
-            );
-        });
-
-        it('passes an empty owner id list to the repository unchanged', async () => {
-            workspaceMemberRepository.findWorkspaceIdsByUserInTx.mockResolvedValue(
-                []
-            );
-            workspaceRepository.countByOwnerInTx.mockResolvedValue(0);
-
-            await expect(service.countOwnedInTx(tx, 'user-1')).resolves.toBe(0);
-
-            expect(workspaceRepository.countByOwnerInTx).toHaveBeenCalledWith(
-                tx,
-                []
-            );
+                workspaceRepository.existsOwnedWithOtherMembers
+            ).not.toHaveBeenCalled();
         });
     });
 
@@ -1048,11 +796,6 @@ describe('WorkspaceService', () => {
                 constructor: WorkspaceNotFoundException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.notFound
-                    ],
-                messagePath: 'workspace.error.notFound',
             });
         });
 
@@ -1066,37 +809,42 @@ describe('WorkspaceService', () => {
     });
 
     describe('previewWorkspace', () => {
-        it('validates workspace.joinRequestAllowed before the read', async () => {
+        it('starts the read while the workspace.joinRequestAllowed gate is still pending', async () => {
+            const gate = buildDeferred<void>();
+            featureFlagService.validateFeatureFlagMetadata.mockReturnValue(
+                gate.promise
+            );
             workspaceRepository.findActivePublicBySlug.mockResolvedValue(
                 workspace
             );
 
-            await service.previewWorkspace('acme-team');
-
+            const pending = service.previewWorkspace('acme-team');
+            expect(
+                workspaceRepository.findActivePublicBySlug
+            ).toHaveBeenCalledWith('acme-team');
             expect(
                 featureFlagService.validateFeatureFlagMetadata
             ).toHaveBeenCalledWith(
                 EnumFeatureFlagKey.workspace,
                 EnumFeatureFlagMetadataKey.joinRequestAllowed
             );
-            expect(
-                featureFlagService.validateFeatureFlagMetadata
-            ).toHaveBeenCalledBefore(
-                workspaceRepository.findActivePublicBySlug
-            );
+
+            gate.resolve();
+
+            await expect(pending).resolves.toBe(workspace);
         });
 
-        it('reads nothing when the gate rejects', async () => {
+        it('throws the gate refusal when the gate rejects', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
 
             await expect(
                 service.previewWorkspace('acme-team')
-            ).rejects.toBeInstanceOf(FeatureFlagDisabledException);
-            expect(
-                workspaceRepository.findActivePublicBySlug
-            ).not.toHaveBeenCalled();
+            ).rejects.toMatchObject({
+                module: 'featureFlag',
+                statusCode: EnumFeatureFlagStatusCodeError.disabled,
+            });
         });
 
         it('throws WorkspaceNotFoundException when no active public workspace matches the slug', async () => {
@@ -1108,11 +856,6 @@ describe('WorkspaceService', () => {
                 constructor: WorkspaceNotFoundException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.notFound
-                    ],
-                messagePath: 'workspace.error.notFound',
             });
         });
 
@@ -1129,18 +872,14 @@ describe('WorkspaceService', () => {
 
     describe('drawSlugCandidates', () => {
         it('draws one slug candidate per configured attempt', () => {
-            helperStringService.generateSlugCandidates.mockReturnValue([
-                'ws-aaa',
-                'ws-bbb',
-                'ws-ccc',
-            ]);
+            const generateSlugCandidates = vi
+                .spyOn(helperStringService, 'generateSlugCandidates')
+                .mockReturnValue(['ws-aaa', 'ws-bbb', 'ws-ccc']);
 
-            const result = service['drawSlugCandidates']();
+            const result = service.drawSlugCandidates();
 
             expect(result).toEqual(['ws-aaa', 'ws-bbb', 'ws-ccc']);
-            expect(
-                helperStringService.generateSlugCandidates
-            ).toHaveBeenCalledWith('ws-', 12, 3);
+            expect(generateSlugCandidates).toHaveBeenCalledWith('ws-', 12, 3);
         });
     });
 

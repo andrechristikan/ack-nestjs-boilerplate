@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { EnumProjectMemberRole } from '@generated/prisma-client/client';
 
 /** @public */
 export const ProjectMemberAssignRequestSchema = z.strictObject({
-    userId: RequestUuidSchema.meta({
+    userId: DatabaseUuidSchema.meta({
         description:
             'User id to assign to the project; must already be a member of the parent workspace',
         example: faker.string.uuid(),

@@ -4,49 +4,60 @@ import { ProjectMemberAssignRequestSchema } from '@modules/project/dtos/request/
 describe('ProjectMemberAssignRequestSchema', () => {
     it('parses userId and role', () => {
         const result = ProjectMemberAssignRequestSchema.parse({
-            userId: '01920000-0000-7000-8000-6cd799439011',
+            userId: '019b0000-0000-7000-8000-000000000011',
             role: EnumProjectMemberRole.member,
         });
 
         expect(result).toEqual({
-            userId: '01920000-0000-7000-8000-6cd799439011',
+            userId: '019b0000-0000-7000-8000-000000000011',
             role: EnumProjectMemberRole.member,
         });
     });
 
-    it('rejects a userId that is not a MongoDB ObjectId', () => {
-        expect(() =>
-            ProjectMemberAssignRequestSchema.parse({
-                userId: 'not-an-id',
-                role: EnumProjectMemberRole.member,
-            })
-        ).toThrow();
+    it('rejects a userId that is not a UUID', () => {
+        const result = ProjectMemberAssignRequestSchema.safeParse({
+            userId: 'not-an-id',
+            role: EnumProjectMemberRole.member,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['userId'],
+                code: 'invalid_format',
+            }),
+        ]);
     });
 
     it('rejects a role outside EnumProjectMemberRole', () => {
-        expect(() =>
-            ProjectMemberAssignRequestSchema.parse({
-                userId: '01920000-0000-7000-8000-6cd799439011',
-                role: 'owner',
-            })
-        ).toThrow();
+        const result = ProjectMemberAssignRequestSchema.safeParse({
+            userId: '019b0000-0000-7000-8000-000000000011',
+            role: 'owner',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['role'], code: 'invalid_value' }),
+        ]);
     });
 
     it('rejects a missing role', () => {
-        expect(() =>
-            ProjectMemberAssignRequestSchema.parse({
-                userId: '01920000-0000-7000-8000-6cd799439011',
-            })
-        ).toThrow();
+        const result = ProjectMemberAssignRequestSchema.safeParse({
+            userId: '019b0000-0000-7000-8000-000000000011',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['role'], code: 'invalid_value' }),
+        ]);
     });
 
     it('rejects an undeclared key', () => {
-        expect(() =>
-            ProjectMemberAssignRequestSchema.parse({
-                userId: '01920000-0000-7000-8000-6cd799439011',
-                role: EnumProjectMemberRole.member,
-                extra: true,
-            })
-        ).toThrow();
+        const result = ProjectMemberAssignRequestSchema.safeParse({
+            userId: '019b0000-0000-7000-8000-000000000011',
+            role: EnumProjectMemberRole.member,
+            extra: true,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 });

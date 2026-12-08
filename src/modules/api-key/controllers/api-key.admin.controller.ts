@@ -15,10 +15,10 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -84,7 +84,11 @@ export class ApiKeyAdminController {
         private readonly apiKeyDeleteByAdminUseCase: ApiKeyDeleteByAdminUseCase
     ) {}
 
-    @Doc({ summary: 'get list of api keys' })
+    @Doc({
+        summary: 'get list of api keys',
+        description:
+            'orderBy presets: latest (createdAt descending, default), name (name ascending).',
+    })
     @ResponsePagination('apiKey.list', {
         schema: ApiKeyResponseSchema,
     })
@@ -95,7 +99,7 @@ export class ApiKeyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
@@ -114,7 +118,7 @@ export class ApiKeyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Post('/create')
@@ -144,7 +148,7 @@ export class ApiKeyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Patch('/reset/:apiKeyId')
@@ -152,7 +156,7 @@ export class ApiKeyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('apiKeyId', { schema: RequestUuidSchema })
+        @Param('apiKeyId', { schema: DatabaseUuidSchema })
         apiKeyId: string
     ): Promise<IResponseReturn<ApiKeyCreateResponseDto>> {
         return this.apiKeyResetByAdminUseCase.execute(
@@ -174,7 +178,7 @@ export class ApiKeyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/update/:apiKeyId')
@@ -182,7 +186,7 @@ export class ApiKeyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('apiKeyId', { schema: RequestUuidSchema })
+        @Param('apiKeyId', { schema: DatabaseUuidSchema })
         apiKeyId: string,
         @Body({ schema: ApiKeyUpdateRequestSchema })
         body: ApiKeyUpdateRequestDto
@@ -207,7 +211,7 @@ export class ApiKeyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/update/:apiKeyId/date')
@@ -215,7 +219,7 @@ export class ApiKeyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('apiKeyId', { schema: RequestUuidSchema })
+        @Param('apiKeyId', { schema: DatabaseUuidSchema })
         apiKeyId: string,
         @Body({ schema: ApiKeyUpdateDateRequestSchema })
         body: ApiKeyUpdateDateRequestDto
@@ -240,7 +244,7 @@ export class ApiKeyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Patch('/update/:apiKeyId/status')
@@ -248,7 +252,7 @@ export class ApiKeyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('apiKeyId', { schema: RequestUuidSchema })
+        @Param('apiKeyId', { schema: DatabaseUuidSchema })
         apiKeyId: string,
         @Body({ schema: ApiKeyUpdateStatusRequestSchema })
         body: ApiKeyUpdateStatusRequestDto
@@ -273,7 +277,7 @@ export class ApiKeyAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Delete('/delete/:apiKeyId')
@@ -281,7 +285,7 @@ export class ApiKeyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('apiKeyId', { schema: RequestUuidSchema })
+        @Param('apiKeyId', { schema: DatabaseUuidSchema })
         apiKeyId: string
     ): Promise<IResponseReturn<IApiKey>> {
         return this.apiKeyDeleteByAdminUseCase.execute(

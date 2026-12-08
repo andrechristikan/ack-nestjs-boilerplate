@@ -9,20 +9,39 @@ import {
     EnumUserSignUpWith,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
-import { UserProfileService } from '@modules/user/services/user.profile.service';
+import { ConfigService } from '@nestjs/config';
+import { UserUtil } from '@modules/user/utils/user.util';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import { CountryService } from '@modules/country/services/country.service';
+import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import type { IUserProfile } from '@modules/user/interfaces/user.interface';
 import { UserGetProfileUseCase } from '@modules/user/use-cases/user.get-profile.use-case';
-import {
-    buildUser,
-    buildUserContext,
-    buildAuthJwtAccessContext,
-} from '@test/unit/helpers/test.unit.request.helper';
+import { buildUserContext } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserGetProfileUseCase', () => {
-    const userProfileService: MockProxy<UserProfileService> =
-        mock<UserProfileService>();
+    const countryService: MockProxy<CountryService> = mock<CountryService>();
+    const userMobileNumberService: MockProxy<UserMobileNumberService> =
+        mock<UserMobileNumberService>();
 
     let useCase: UserGetProfileUseCase;
+
+    const sableCountry = {
+        id: 'country-sable',
+        name: 'Sable Coast',
+        alpha2Code: 'SB',
+        alpha3Code: 'SBL',
+        phoneCode: ['+1'],
+        continent: 'Atlantis',
+        timezone: 'UTC',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdBy: null,
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedBy: null,
+    };
 
     const profile: IUserProfile = {
         id: 'user-sable',
@@ -44,7 +63,7 @@ describe('UserGetProfileUseCase', () => {
         gender: EnumUserGender.female,
         countryId: 'country-sable',
         lastLoginAt: null,
-        lastIPAddress: null,
+        lastIpAddress: null,
         lastLoginFrom: null,
         lastLoginWith: null,
         lastWorkspaceId: null,
@@ -68,45 +87,80 @@ describe('UserGetProfileUseCase', () => {
             updatedBy: null,
             policies: [],
         },
-        mobileNumbers: [],
-        country: {
-            id: 'country-sable',
-            name: 'Sable Coast',
-            alpha2Code: 'SB',
-            alpha3Code: 'SBL',
-            phoneCode: ['+1'],
-            continent: 'Atlantis',
-            timezone: 'UTC',
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-        },
+        mobileNumbers: [
+            {
+                id: 'mobile-sable',
+                userId: 'user-sable',
+                countryId: 'country-sable',
+                phoneCode: '+1',
+                number: '+12025550123',
+                isVerified: true,
+                verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdBy: null,
+                updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+                updatedBy: null,
+                deletedAt: null,
+                deletedBy: null,
+                country: sableCountry,
+            },
+        ],
+        country: sableCountry,
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserGetProfileUseCase,
-                { provide: UserProfileService, useValue: userProfileService },
+                { provide: CountryService, useValue: countryService },
+                {
+                    provide: UserMobileNumberService,
+                    useValue: userMobileNumberService,
+                },
+                UserUtil,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'message.availableLanguages': ['en'],
+                    }),
+                },
             ],
         }).compile();
         useCase = module.get(UserGetProfileUseCase);
     });
 
     describe('execute', () => {
-        const userContext = buildUserContext(
-            buildUser('user-sable', 'sable@example.com')
-        );
-        const authContext = buildAuthJwtAccessContext(userContext.user.id);
-        it('wraps the profile in a response envelope', async () => {
-            userProfileService.getProfile.mockResolvedValue(profile);
+        const { country, mobileNumbers, ...user } = profile;
+        const userContext = buildUserContext({
+            ...user,
+            role: profile.role,
+        });
 
-            await expect(useCase.execute(authContext)).resolves.toEqual({
-                data: profile,
+        it('returns the context user censored, with the country and the mobile numbers read together', async () => {
+            countryService.getOne.mockResolvedValue(country);
+            userMobileNumberService.getListByUser.mockResolvedValue(
+                mobileNumbers
+            );
+
+            await expect(useCase.execute(userContext)).resolves.toEqual({
+                data: {
+                    ...userContext.user,
+                    email: '*****@e**********',
+                    country,
+                    mobileNumbers: [
+                        { ...mobileNumbers[0]!, number: '+120******23' },
+                    ],
+                },
             });
+
+            expect(countryService.getOne).toHaveBeenCalledWith(
+                userContext.user.countryId
+            );
+            expect(userMobileNumberService.getListByUser).toHaveBeenCalledWith(
+                userContext.user.id
+            );
         });
     });
 });

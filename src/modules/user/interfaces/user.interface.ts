@@ -1,9 +1,12 @@
+import type { AppBaseException } from '@app/exceptions/app.base.exception';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
+import type { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
 import type {
     EnumUserProcess,
     EnumUserQueue,
 } from '@modules/user/enums/user.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
+import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
 import {
     EnumActivityLogAction,
@@ -12,23 +15,21 @@ import {
     EnumTermPolicyType,
     EnumUserGender,
     EnumUserLoginFrom,
+    EnumUserLoginWith,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
+    EnumUserSocialProvider,
     EnumUserStatus,
     EnumVerificationType,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
-import type {
-    AuthenticationResponseJSON,
-    PublicKeyCredentialRequestOptionsJSON,
-} from '@simplewebauthn/server';
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
 import type { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
-import type { IMfaCheck } from '@modules/mfa/interfaces/mfa.interface';
+import type { IMfaReauthenticationInput } from '@modules/mfa/interfaces/mfa.interface';
 import type {
     Country,
     EnumAwsS3Accessibility,
     EnumUserReauthenticationAction,
-    ForgotPassword,
     Prisma,
     User,
     UserMobileNumber,
@@ -37,10 +38,11 @@ import type {
 } from '@generated/prisma-client/client';
 import type {
     UserAdminListSelect,
-    UserAnalyticRefSelect,
+    UserForgotPasswordWithUserRecipientInclude,
     UserMobileNumberSummarySelect,
-    UserNameSelect,
     UserRecipientSelect,
+    UserSocialListSelect,
+    UserVerificationWithUserStateInclude,
 } from '@modules/user/constants/user.constant';
 import type {
     IAuthPassword,
@@ -52,7 +54,7 @@ import type {
     IRole,
     IRoleWithPolicies,
 } from '@modules/role/interfaces/role.interface';
-import { EnumUserSignUpWorkspaceContextType } from '@modules/user/enums/user.enum';
+import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
 import type { IUserCreateVerification } from '@modules/user/interfaces/user.create.interface';
 
@@ -64,6 +66,8 @@ export interface IUserDeletedIdentity {
 export interface IUserWithPhoto extends User {
     photo: UserPhoto | null;
 }
+
+export type IUserPhotoRef = Pick<UserPhoto, 'key' | 'access'>;
 
 export interface IUser extends IUserWithPhoto {
     role: IRoleWithPolicies;
@@ -81,9 +85,7 @@ export type IUserList = Prisma.UserGetPayload<{
     select: typeof UserAdminListSelect;
 }>;
 
-export type IUserName = Prisma.UserGetPayload<{
-    select: typeof UserNameSelect;
-}>;
+export type IUserName = Pick<User, 'name' | 'username'>;
 
 export type IUserRecipient = Prisma.UserGetPayload<{
     select: typeof UserRecipientSelect;
@@ -100,6 +102,10 @@ export interface IUserRef {
     updatedBy: string | null;
     deletedAt: Date | null;
     deletedBy: string | null;
+}
+
+export interface IUserMember extends IUserRef {
+    email: string;
 }
 
 export interface IUserMobileNumber extends UserMobileNumber {
@@ -121,7 +127,7 @@ export interface IUserForgotPasswordCreate {
     link: string;
 }
 
-export interface IUserSignUpPrepared {
+export interface IUserRegistrationPrepared {
     input: IUserCreateWithWorkspaceInput;
     emailVerification: IUserVerificationEmailCreate;
 }
@@ -150,20 +156,24 @@ export interface IUserVerificationMobileCreate {
     expiredInMinutes: number;
 }
 
+export type IUserVerificationWithUser = Prisma.VerificationGetPayload<{
+    include: typeof UserVerificationWithUserStateInclude;
+}>;
+
 export interface IUserVerificationEmailTarget {
     verification: Verification;
-    user: User;
+    user: IUserVerificationWithUser['user'];
 }
 
-export interface IUserSignUpWorkspacePersonal {
-    type: EnumUserSignUpWorkspaceContextType.personal;
+export interface IUserCreateWorkspacePersonal {
+    type: EnumUserCreateWorkspaceContextType.personal;
     workspaceId: string;
     slugCandidates: string[];
     name: string;
 }
 
-export interface IUserSignUpWorkspaceInvite {
-    type: EnumUserSignUpWorkspaceContextType.invite;
+export interface IUserCreateWorkspaceInvite {
+    type: EnumUserCreateWorkspaceContextType.invite;
     workspaceId: string;
     workspaceInviteId: string;
     invitedByUserId: string;
@@ -172,14 +182,14 @@ export interface IUserSignUpWorkspaceInvite {
     projectMemberRole: EnumProjectMemberRole | null;
 }
 
-export type IUserSignUpWorkspaceContext =
-    IUserSignUpWorkspacePersonal | IUserSignUpWorkspaceInvite;
+export type IUserCreateWorkspaceContext =
+    IUserCreateWorkspacePersonal | IUserCreateWorkspaceInvite;
 
 export type IUserCreateRole = Pick<IRole, 'id'>;
 
-export interface IUserSignUpResolved {
+export interface IUserRegistrationResolved {
     roleId: string;
-    workspaceContext: IUserSignUpWorkspaceContext;
+    workspaceContext: IUserCreateWorkspaceContext;
 }
 
 export interface IUserCreateContract {
@@ -192,6 +202,13 @@ export interface IUserCreateContract {
 
 export interface IUserTermPolicyContract {
     requiredTypes: EnumTermPolicyType[];
+}
+
+export interface IUserCreateLogin {
+    loginAt: Date;
+    ipAddress: string | null;
+    loginFrom: EnumUserLoginFrom;
+    loginWith: EnumUserLoginWith;
 }
 
 export interface IUserCreateWithWorkspaceInput {
@@ -209,7 +226,9 @@ export interface IUserCreateWithWorkspaceInput {
     password: IAuthPassword | null;
     passwordHistoryType: EnumPasswordHistoryType | null;
     verification: IUserCreateVerification | null;
-    workspaceContext: IUserSignUpWorkspaceContext;
+    login: IUserCreateLogin | null;
+    workspaceContext: IUserCreateWorkspaceContext;
+    createdAt: Date;
     createdBy: string;
 }
 
@@ -225,6 +244,11 @@ export interface IUserCheckUsername extends IUserCheckEmail {
 export interface IUserImportUsernameChecks {
     existing: string[];
     badWords: boolean[];
+}
+
+export interface IUserImportChecks {
+    existingEmails: string[];
+    usernameChecks: IUserImportUsernameChecks;
 }
 
 export interface IUserCreateByAdmin {
@@ -245,6 +269,10 @@ export interface IUserImport {
     username: string;
     email: string;
     name: string | null;
+}
+
+export interface IUserImportEncrypted extends Omit<IUserImport, 'email'> {
+    encryptedEmail: string;
 }
 
 export interface IUserImportPrepared {
@@ -274,6 +302,12 @@ export interface IUserUpdatePhotoProfile {
     key: string;
 }
 
+export interface IUserPhotoProfileCheck {
+    isSizeAllowed: boolean;
+    isContentValid: boolean;
+    photo: IAwsS3;
+}
+
 export type IUserMobileNumberSummary = Prisma.UserMobileNumberGetPayload<{
     select: typeof UserMobileNumberSummarySelect;
 }>;
@@ -300,7 +334,7 @@ export interface IUserLoginSocial {
     inviteToken: string | null;
 }
 
-export interface IUserSignUp {
+export interface IUserRegistration {
     username: string;
     email: string;
     name: string | null;
@@ -317,77 +351,56 @@ export interface IUserPasswordTemporary {
     passwordString: string;
 }
 
-export interface IUserForgotPassword extends ForgotPassword {
-    user: IUser;
-}
+export type IUserForgotPassword = Prisma.ForgotPasswordGetPayload<{
+    include: typeof UserForgotPasswordWithUserRecipientInclude;
+}>;
 
 export interface IUserForgotPasswordPrepared {
     user: User;
     forgot: IUserForgotPasswordCreate;
 }
 
-export interface IUserReauthenticationInput {
+export interface IUserReauthenticationInput extends IMfaReauthenticationInput {
     action: EnumUserReauthenticationAction;
     password: string | null;
-    method: EnumMfaMethod | null;
-    code: string | null;
-    backupCode: string | null;
-    passkeyChallengeToken: string | null;
-    passkeyResponse: AuthenticationResponseJSON | null;
     otp: string | null;
 }
 
-export interface IUserReauthenticationCheck {
-    isPasswordChecked: boolean;
-    mfa: IMfaCheck | null;
-    verificationId: string | null;
-    passkeyChallengeToken: string | null;
+export interface IUserPasswordAttemptLimit {
+    maxAttempts: number;
+    lockedUntil: Date;
 }
 
-export interface IUserLoginMfaChallenge {
+export interface IUserReauthenticationPasswordResult {
+    isPasswordChecked: boolean;
+    limit: IUserPasswordAttemptLimit | null;
+}
+
+export interface IUserAuthMfaChallenge {
     challengeToken: string;
     expiresInMs: number;
     methods: EnumMfaMethod[];
     passkeyOptions: PublicKeyCredentialRequestOptionsJSON | null;
 }
 
-interface IUserLoginOutcomeBase {
+interface IUserAuthOutcomeBase {
     lastWorkspaceId: string | null;
     lastWorkspaceChangedAt: Date | null;
 }
 
-export interface IUserLoginTokenOutcome extends IUserLoginOutcomeBase {
+export interface IUserAuthTokenOutcome extends IUserAuthOutcomeBase {
     isMfaRequired: false;
     tokens: IAuthToken;
     mfa?: never;
 }
 
-export interface IUserLoginMfaOutcome extends IUserLoginOutcomeBase {
+export interface IUserAuthMfaOutcome extends IUserAuthOutcomeBase {
     isMfaRequired: true;
-    mfa: IUserLoginMfaChallenge;
+    mfa: IUserAuthMfaChallenge;
     tokens?: never;
 }
 
-export type IUserLoginOutcome = IUserLoginTokenOutcome | IUserLoginMfaOutcome;
-
-export interface IUserAnalyticGroupCount<T extends string = string> {
-    key: T;
-    count: number;
-}
-
-export type IUserAnalyticRef = Prisma.UserGetPayload<{
-    select: typeof UserAnalyticRefSelect;
-}>;
-
-export interface IUserForgotPasswordAnalyticUserCount {
-    userId: string;
-    count: number;
-}
-
-export interface IUserVerificationAnalyticUsedBucket {
-    isUsed: boolean;
-    count: number;
-}
+export type IUserAuthOutcome = IUserAuthTokenOutcome | IUserAuthMfaOutcome;
 
 export interface IUserDeletePhotoPayload {
     userId: string;
@@ -395,10 +408,88 @@ export interface IUserDeletePhotoPayload {
     access: EnumAwsS3Accessibility;
 }
 
-export interface IUserImportByAdminPayload {
-    rows: IUserImport[];
+export interface IUserImportByAdminEncryptedPayload {
+    rows: IUserImportEncrypted[];
     activityLog: IActivityLogActorPayload;
     created: number | null;
+}
+
+export interface IUserExportByAdminPayload {
+    status: EnumUserStatus[];
+    roleId: string | null;
+    countryId: string | null;
+    activityLog: IActivityLogActorPayload;
+    exported: number | null;
+}
+
+export interface IUserDeleteSelfPayload {
+    userId: string;
+    ownedWorkspaceIds: string[];
+    activityLog: IActivityLogActorPayload;
+}
+
+export interface IUserRevokeSocialTokenEncryptedPayload {
+    userId: string;
+    provider: EnumUserSocialProvider;
+    tokenClientId: string;
+    encryptedToken: string;
+}
+
+export interface IUserExport {
+    id: string;
+    createdAt: Date;
+    createdBy: string | null;
+    updatedAt: Date;
+    updatedBy: string | null;
+    deletedAt: Date | null;
+    deletedBy: string | null;
+    name: string | null;
+    username: string;
+    isVerified: boolean;
+    verifiedAt: Date | null;
+    email: string;
+    roleId: string;
+    status: EnumUserStatus;
+    countryId: string;
+    photo: string | null;
+    role: string;
+}
+
+export interface IUserExportUploaded {
+    count: number;
+    link: string;
+    expiredAt: string;
+}
+
+export interface IUserSocialLoginContract {
+    signUpWith: EnumUserSignUpWith;
+    featureFlagKey: EnumFeatureFlagKey;
+    loginAction: EnumActivityLogAction;
+    invalidException: new (rawError: unknown) => AppBaseException;
+}
+
+export type IUserSocialLoginContracts = Record<
+    EnumUserSocialProvider,
+    IUserSocialLoginContract
+>;
+
+export interface IUserSocialCreate {
+    userId: string;
+    provider: EnumUserSocialProvider;
+    subject: string;
+    encryptedToken: string | null;
+    tokenClientId: string | null;
+    createdBy: string;
+}
+
+export type IUserSocialList = Prisma.UserSocialGetPayload<{
+    select: typeof UserSocialListSelect;
+}>;
+
+export interface IUserSocialToken {
+    provider: EnumUserSocialProvider;
+    encryptedToken: string;
+    tokenClientId: string;
 }
 
 export interface IUserCreateContracts {
@@ -416,7 +507,25 @@ export interface IUserDeletePhotoEffect extends IOutboxEffect {
 export interface IUserImportByAdminEffect extends IOutboxEffect {
     queue: EnumUserQueue.user;
     name: EnumUserProcess.importByAdmin;
-    data: IUserImportByAdminPayload;
+    data: IUserImportByAdminEncryptedPayload;
+}
+
+export interface IUserExportByAdminEffect extends IOutboxEffect {
+    queue: EnumUserQueue.user;
+    name: EnumUserProcess.exportByAdmin;
+    data: IUserExportByAdminPayload;
+}
+
+export interface IUserDeleteSelfEffect extends IOutboxEffect {
+    queue: EnumUserQueue.user;
+    name: EnumUserProcess.deleteSelf;
+    data: IUserDeleteSelfPayload;
+}
+
+export interface IUserRevokeSocialTokenEffect extends IOutboxEffect {
+    queue: EnumUserQueue.user;
+    name: EnumUserProcess.revokeSocialToken;
+    data: IUserRevokeSocialTokenEncryptedPayload;
 }
 
 export interface IUserDeletePhotoQueueResponse extends IQueueResponse {
@@ -425,13 +534,13 @@ export interface IUserDeletePhotoQueueResponse extends IQueueResponse {
 
 export interface IUserImportByAdminQueueResponse extends IQueueResponse {
     created: number;
-    failed: number;
+}
+
+export interface IUserExportByAdminQueueResponse extends IQueueResponse {
+    exported: number;
 }
 
 export interface IUserPurgeExpiredQueueResponse extends IQueueResponse {
-    sessions: number;
-    mfaChallenges: number;
-    passwordHistories: number;
     verifications: number;
     forgotPasswords: number;
 }

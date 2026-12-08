@@ -8,6 +8,7 @@ import type {
 
 export interface IMfaPasskeyRepository {
     findManyByUserId(userId: string): Promise<IMfaPasskey[]>;
+    findManyForCheckByUserId(userId: string): Promise<MfaPasskey[]>;
     findCredentialsByUserId(userId: string): Promise<IMfaPasskeyCredential[]>;
     findOneByCredentialId(credentialId: string): Promise<MfaPasskey | null>;
     existsByUserId(userId: string): Promise<boolean>;
@@ -15,14 +16,7 @@ export interface IMfaPasskeyRepository {
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<boolean>;
-    countByUserIdInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string
-    ): Promise<number>;
-    existsByCredentialIdInTx(
-        tx: IDatabaseTransactionClient,
-        credentialId: string
-    ): Promise<boolean>;
+    countByUserId(userId: string): Promise<number>;
     createInTx(
         tx: IDatabaseTransactionClient,
         data: IMfaPasskeyCreate

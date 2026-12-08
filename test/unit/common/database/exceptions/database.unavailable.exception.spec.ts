@@ -5,19 +5,32 @@ import { DatabaseUnavailableException } from '@common/database/exceptions/databa
 
 describe('DatabaseUnavailableException', () => {
     describe('constructor', () => {
-        it('declares the database module contract for an unreachable database', () => {
+        it('declares the database module contract for an unreachable MongoDB', () => {
             const exception = new DatabaseUnavailableException();
 
             expect(exception).toBeInstanceOf(AppBaseException);
             expect(exception).toMatchObject({
                 module: 'database',
-                statusCode: EnumDatabaseStatusCodeError.unavailable,
+                statusCode: 52800,
                 statusCodeKey:
                     EnumDatabaseStatusCodeError[
                         EnumDatabaseStatusCodeError.unavailable
                     ],
                 httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
                 messagePath: 'database.error.unavailable',
+                rawError: null,
+            });
+            expect(exception.statusCodeKey).toBe('unavailable');
+        });
+
+        it('carries the caught error as rawError and cause', () => {
+            const error = new Error('Server selection timeout');
+
+            const exception = new DatabaseUnavailableException(error);
+
+            expect(exception).toMatchObject({
+                rawError: error,
+                cause: error,
             });
         });
     });

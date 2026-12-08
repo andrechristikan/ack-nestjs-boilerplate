@@ -9,7 +9,6 @@ export interface IConfigDatabase {
     connectTimeoutInMs: number;
     poolTimeoutInMs: number;
     slowQueryThresholdInMs: number;
-    warnWindowInMs: number;
 }
 
 export default registerAs('database', (): IConfigDatabase => {
@@ -21,6 +20,5 @@ export default registerAs('database', (): IConfigDatabase => {
         connectTimeoutInMs: ms('5s'),
         poolTimeoutInMs: ms('5s'),
         slowQueryThresholdInMs: ms('500ms'),
-        warnWindowInMs: ms('1m'),
     };
 });

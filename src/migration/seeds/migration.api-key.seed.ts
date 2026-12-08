@@ -10,6 +10,7 @@ import { ApiKeyCredentialUtil } from '@modules/api-key/utils/api-key.credential.
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -28,7 +29,7 @@ export class MigrationApiKeySeed
     private readonly seedTransactionTimeoutInMs: number;
 
     constructor(
-        protected readonly cacheService: CacheService,
+        protected override readonly cacheService: CacheService,
         private readonly databaseService: DatabaseService,
         private readonly apiKeyCredentialUtil: ApiKeyCredentialUtil,
         private readonly configService: ConfigService
@@ -44,7 +45,10 @@ export class MigrationApiKeySeed
 
     async seed(): Promise<void> {
         this.logger.log('Seeding Api Keys...');
-        this.logger.log(`Found ${this.apiKeys.length} Api Keys to seed.`);
+        this.logger.log(
+            { count: this.apiKeys.length },
+            'Found api keys to seed'
+        );
 
         const rows = this.apiKeys.map(apiKey => {
             const key = this.apiKeyCredentialUtil.createKey(apiKey.key);
@@ -64,31 +68,38 @@ export class MigrationApiKeySeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const row of rows) {
-                        await tx.apiKey.upsert({
-                            where: {
-                                key: row.key,
-                            },
-                            create: {
-                                hash: row.hash,
-                                key: row.key,
-                                type: row.type,
-                                name: row.name,
-                                isActive: true,
-                                startAt: null,
-                                endAt: null,
-                                createdBy: MigrationUserSuperAdminId,
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                            update: {
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                        });
-                    }
+                    await Promise.all(
+                        rows.map(row =>
+                            tx.apiKey.upsert({
+                                where: {
+                                    key: row.key,
+                                },
+                                create: {
+                                    hash: row.hash,
+                                    key: row.key,
+                                    type: row.type,
+                                    name: row.name,
+                                    isActive: true,
+                                    startAt: null,
+                                    endAt: null,
+                                    deletedAt: null,
+                                    createdBy: MigrationUserSuperAdminId,
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                                update: {
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                            })
+                        )
+                    );
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding API keys failed');
         }
 
@@ -103,6 +114,10 @@ export class MigrationApiKeySeed
         try {
             await this.databaseService.client.apiKey.deleteMany({});
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing API keys failed');
         }
 

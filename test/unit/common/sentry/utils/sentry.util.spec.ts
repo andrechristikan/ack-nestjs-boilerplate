@@ -14,11 +14,12 @@ describe('SentryUtil', () => {
     });
 
     describe('scrubEvent', () => {
-        it('masks the request url, drops the query string, and redacts sensitive headers, cookies, and the body', () => {
+        it('keeps the id of the request url, redacts the sensitive query values, and redacts sensitive headers, cookies, and the body', () => {
             const event: Event = {
+                transaction: 'GET /api/v1/user/:userId',
                 request: {
-                    url: 'https://api.example.com/api/v1/user/507f1f77bcf86cd799439011?token=abc',
-                    query_string: 'token=abc',
+                    url: 'https://api.example.com/api/v1/user/507f1f77bcf86cd799439011?page=2&token=abc',
+                    query_string: 'page=2&token=abc',
                     headers: {
                         authorization: 'Bearer abc',
                         accept: 'application/json',
@@ -31,7 +32,8 @@ describe('SentryUtil', () => {
             const result = util.scrubEvent(event);
 
             expect(result.request).toEqual({
-                url: `https://api.example.com/api/v1/user/${LoggerRedactedValue}`,
+                url: `https://api.example.com/api/v1/user/507f1f77bcf86cd799439011?page=2&token=${LoggerRedactedValue}`,
+                query_string: `page=2&token=${LoggerRedactedValue}`,
                 headers: {
                     authorization: LoggerRedactedValue,
                     accept: 'application/json',
@@ -41,32 +43,87 @@ describe('SentryUtil', () => {
             });
         });
 
-        it('keeps a request that carries no url, headers, cookies, or data', () => {
+        it('keeps a request that carries no url, headers, cookies, query string, or data', () => {
             const event: Event = { request: {} };
 
             expect(util.scrubEvent(event).request).toEqual({});
         });
 
-        it('masks the transaction name and leaves an event with no transaction alone', () => {
-            const named: Event = {
-                transaction: 'GET /api/v1/user/507f1f77bcf86cd799439011',
+        it('redacts a path segment whose param name in the transaction template is sensitive', () => {
+            const event: Event = {
+                transaction: 'POST /api/v1/reset/:token',
+                request: { url: 'https://api.example.com/api/v1/reset/abc123' },
             };
+
+            const result = util.scrubEvent(event);
+
+            expect(result.request?.url).toBe(
+                `https://api.example.com/api/v1/reset/${LoggerRedactedValue}`
+            );
+            expect(result.transaction).toBe('POST /api/v1/reset/:token');
+        });
+
+        it('keeps every segment of the request url when the event has no transaction or a non-url one', () => {
+            const url = 'https://api.example.com/api/v1/reset/abc123';
+
+            expect(util.scrubEvent({ request: { url } }).request?.url).toBe(
+                url
+            );
+            expect(
+                util.scrubEvent({
+                    transaction: 'queue.process',
+                    request: { url },
+                }).request?.url
+            ).toBe(url);
+        });
+
+        it('redacts the sensitive values of an object query string by key and keeps the rest', () => {
+            const event: Event = {
+                request: {
+                    query_string: { page: '2', 'filter[token]': 'abc' },
+                },
+            };
+
+            expect(util.scrubEvent(event).request?.query_string).toEqual({
+                page: '2',
+                'filter[token]': LoggerRedactedValue,
+            });
+        });
+
+        it('redacts the sensitive values of an array query string by key and keeps the rest', () => {
+            const event: Event = {
+                request: {
+                    query_string: [
+                        ['page', '2'],
+                        ['token', 'abc'],
+                    ],
+                },
+            };
+
+            expect(util.scrubEvent(event).request?.query_string).toEqual([
+                ['page', '2'],
+                ['token', LoggerRedactedValue],
+            ]);
+        });
+
+        it('keeps a transaction name holding a template and leaves an event with no transaction alone', () => {
+            const named: Event = { transaction: 'GET /api/v1/user/:userId' };
             const unnamed: Event = {};
 
             expect(util.scrubEvent(named).transaction).toBe(
-                `GET /api/v1/user/${LoggerRedactedValue}`
+                'GET /api/v1/user/:userId'
             );
             expect(util.scrubEvent(unnamed).transaction).toBeUndefined();
         });
 
-        it('masks a transaction target that is an absolute url and keeps a name with no url target', () => {
+        it('keeps every segment of a transaction target that is an absolute url and keeps a name with no url target', () => {
             expect(
                 util.scrubEvent({
                     transaction:
                         'GET https://example.com/api/v1/user/507f1f77bcf86cd799439011',
                 }).transaction
             ).toBe(
-                `GET https://example.com/api/v1/user/${LoggerRedactedValue}`
+                'GET https://example.com/api/v1/user/507f1f77bcf86cd799439011'
             );
             expect(
                 util.scrubEvent({ transaction: 'GET job' }).transaction
@@ -76,16 +133,18 @@ describe('SentryUtil', () => {
             ).toBe('queue.process');
         });
 
-        it('keeps the origin and masks the path of a relative-looking transaction target', () => {
+        it('redacts a sensitive query value and drops the fragment of a transaction target', () => {
             expect(
                 util.scrubEvent({
                     transaction:
-                        'GET /api/v1/user/507f1f77bcf86cd799439011?x=1#top',
+                        'GET /api/v1/user/507f1f77bcf86cd799439011?x=1&token=abc#top',
                 }).transaction
-            ).toBe(`GET /api/v1/user/${LoggerRedactedValue}`);
+            ).toBe(
+                `GET /api/v1/user/507f1f77bcf86cd799439011?x=1&token=${LoggerRedactedValue}`
+            );
         });
 
-        it('scrubs the trace context data, every span, and every breadcrumb', () => {
+        it('scrubs the trace context data and every breadcrumb', () => {
             const event: Event = {
                 contexts: {
                     trace: {
@@ -93,31 +152,14 @@ describe('SentryUtil', () => {
                         span_id: 'span',
                         data: {
                             url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011',
-                            'url.query': 'token=abc',
+                            'http.route': '/api/v1/user/:userId',
+                            'url.query': 'page=2&token=abc',
+                            'url.fragment': 'top',
                             'http.request.header.authorization': 'Bearer abc',
                             'http.request.body.data': '{"password":"secret"}',
                         },
                     },
                 },
-                spans: [
-                    {
-                        description:
-                            'GET /api/v1/user/507f1f77bcf86cd799439011',
-                        data: {
-                            'http.url':
-                                'https://example.com/a/507f1f77bcf86cd799439011',
-                        },
-                        span_id: 'span-1',
-                        trace_id: 'trace',
-                        start_timestamp: 1,
-                    },
-                    {
-                        data: {},
-                        span_id: 'span-2',
-                        trace_id: 'trace',
-                        start_timestamp: 2,
-                    },
-                ],
                 breadcrumbs: [
                     { data: { to: '/api/v1/user/507f1f77bcf86cd799439011' } },
                     { message: 'no data' },
@@ -127,21 +169,16 @@ describe('SentryUtil', () => {
             const result = util.scrubEvent(event);
 
             expect(result.contexts?.trace?.data).toEqual({
-                url: `https://example.com/api/v1/user/${LoggerRedactedValue}`,
+                url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011',
+                'http.route': '/api/v1/user/:userId',
+                'url.query': `page=2&token=${LoggerRedactedValue}`,
                 'http.request.header.authorization': LoggerRedactedValue,
                 'http.request.body.data': JSON.stringify({
                     password: LoggerRedactedValue,
                 }),
             });
-            expect(result.spans?.[0]?.description).toBe(
-                `GET /api/v1/user/${LoggerRedactedValue}`
-            );
-            expect(result.spans?.[0]?.data).toEqual({
-                'http.url': `https://example.com/a/${LoggerRedactedValue}`,
-            });
-            expect(result.spans?.[1]?.description).toBeUndefined();
             expect(result.breadcrumbs?.[0]?.data).toEqual({
-                to: `/api/v1/user/${LoggerRedactedValue}`,
+                to: '/api/v1/user/507f1f77bcf86cd799439011',
             });
             expect(result.breadcrumbs?.[1]?.data).toBeUndefined();
         });
@@ -202,17 +239,119 @@ describe('SentryUtil', () => {
         });
     });
 
+    describe('scrubSpan', () => {
+        const baseSpan = {
+            trace_id: 'trace',
+            span_id: 'span',
+            start_timestamp: 1,
+            status: 'ok' as const,
+            is_segment: true,
+        };
+
+        it('keeps the template name and the id, redacts query values, deletes the fragment, and scrubs the header and body attributes', () => {
+            const span = {
+                ...baseSpan,
+                name: 'POST /api/v1/user/:userId',
+                attributes: {
+                    'http.request.body.data': '{"password":"secret","a":1}',
+                    'http.route': '/api/v1/user/:userId',
+                    'url.full':
+                        'https://example.com/api/v1/user/507f1f77bcf86cd799439011?page=2&token=abc',
+                    'url.query': 'page=2&token=abc',
+                    'url.fragment': 'top',
+                    'http.request.header.authorization': 'Bearer abc',
+                    'http.request.header.accept': 'application/json',
+                    'http.request.method': 'POST',
+                },
+            };
+
+            const result = util.scrubSpan(span);
+
+            expect(result.name).toBe('POST /api/v1/user/:userId');
+            expect(result.attributes).toEqual({
+                'http.request.body.data': JSON.stringify({
+                    password: LoggerRedactedValue,
+                    a: 1,
+                }),
+                'http.route': '/api/v1/user/:userId',
+                'url.full': `https://example.com/api/v1/user/507f1f77bcf86cd799439011?page=2&token=${LoggerRedactedValue}`,
+                'url.query': `page=2&token=${LoggerRedactedValue}`,
+                'http.request.header.authorization': LoggerRedactedValue,
+                'http.request.header.accept': 'application/json',
+                'http.request.method': 'POST',
+            });
+        });
+
+        it('redacts a path segment whose param name in http.route is sensitive', () => {
+            const span = {
+                ...baseSpan,
+                name: 'POST /api/v1/reset/:token',
+                attributes: {
+                    'http.route': '/api/v1/reset/:token',
+                    'url.path': '/api/v1/reset/abc123',
+                },
+            };
+
+            expect(util.scrubSpan(span).attributes).toEqual({
+                'http.route': '/api/v1/reset/:token',
+                'url.path': `/api/v1/reset/${LoggerRedactedValue}`,
+            });
+        });
+
+        it('redacts the client ip header attributes and keeps the other header attributes', () => {
+            const span = {
+                ...baseSpan,
+                name: 'GET /api/v1/hello',
+                attributes: {
+                    'http.request.header.x-forwarded-for': ['203.0.113.7'],
+                    'http.request.header.forwarded': ['for=203.0.113.7'],
+                    'http.request.header.x_real_ip': ['203.0.113.7'],
+                    'http.request.header.accept': ['application/json'],
+                },
+            };
+
+            expect(util.scrubSpan(span).attributes).toEqual({
+                'http.request.header.x-forwarded-for': LoggerRedactedValue,
+                'http.request.header.forwarded': LoggerRedactedValue,
+                'http.request.header.x_real_ip': LoggerRedactedValue,
+                'http.request.header.accept': ['application/json'],
+            });
+        });
+
+        it('keeps a name with no url target and leaves non-string attributes alone', () => {
+            const span = {
+                ...baseSpan,
+                name: 'queue.process',
+                attributes: {
+                    'http.response.status_code': 200,
+                    flags: ['a'],
+                    'url.query': 3,
+                },
+            };
+
+            const result = util.scrubSpan(span);
+
+            expect(result.name).toBe('queue.process');
+            expect(result.attributes).toEqual({
+                'http.response.status_code': 200,
+                flags: ['a'],
+                'url.query': 3,
+            });
+        });
+    });
+
     describe('scrubBreadcrumb', () => {
-        it('masks a url and drops a query key from the breadcrumb data', () => {
+        it('keeps every segment of a url with no template and redacts its sensitive query values', () => {
             const breadcrumb: Breadcrumb = {
                 data: {
-                    url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011?x=1',
-                    'url.query': 'x=1',
+                    url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011?x=1&token=abc#top',
+                    'url.query': 'x=1&token=abc',
                 },
             };
 
             expect(util.scrubBreadcrumb(breadcrumb).data).toEqual({
-                url: `https://example.com/api/v1/user/${LoggerRedactedValue}`,
+                url: `https://example.com/api/v1/user/507f1f77bcf86cd799439011?x=1&token=${LoggerRedactedValue}`,
+                'url.query': `x=1&token=${LoggerRedactedValue}`,
             });
         });
 
@@ -252,7 +391,7 @@ describe('SentryUtil', () => {
 
             expect(util.scrubLog(log).attributes).toEqual({
                 password: LoggerRedactedValue,
-                url: `https://example.com/api/v1/user/${LoggerRedactedValue}`,
+                url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011',
                 'http.request.header.authorization': LoggerRedactedValue,
                 userId: 'user-1',
             });

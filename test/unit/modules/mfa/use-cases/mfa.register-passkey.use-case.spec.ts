@@ -1,4 +1,17 @@
 import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
+import {
+    TestUnitReauthenticationMfaFailure,
+    TestUnitReauthenticationMfaOff,
+    TestUnitReauthenticationPasswordLimit,
+    TestUnitReauthenticationPasswordPassed,
+} from '@test/unit/helpers/test.unit.user.helper';
+import { ConfigService } from '@nestjs/config';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -9,34 +22,41 @@ import {
     EnumMfaPasskeyDeviceType,
     EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { MessageService } from '@common/message/services/message.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import {
+    EnumNotificationChangeMfaAction,
+    EnumNotificationKind,
+    EnumNotificationProcess,
+    EnumNotificationQueue,
+} from '@modules/notification/enums/notification.enum';
+import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { MfaPasskeyRegisterRequestDto } from '@modules/mfa/dtos/request/mfa.passkey-register.request.dto';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
-import {
-    EnumFeatureFlagKey,
-    EnumFeatureFlagMetadataKey,
-} from '@modules/feature-flag/enums/feature-flag.enum';
-import { FeatureFlagNotConfiguredException } from '@modules/feature-flag/exceptions/feature-flag.not-configured.exception';
 import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
-import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
+import { MfaPasskeyAlreadyRegisteredException } from '@modules/mfa/exceptions/mfa.passkey-already-registered.exception';
 import { MfaPasskeyInvalidException } from '@modules/mfa/exceptions/mfa.passkey-invalid.exception';
+import { MfaPasskeyLimitException } from '@modules/mfa/exceptions/mfa.passkey-limit.exception';
+import type { IMfaPasskeyRegistration } from '@modules/mfa/interfaces/mfa.interface';
 import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
 import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
+import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { MfaRegisterPasskeyUseCase } from '@modules/mfa/use-cases/mfa.register-passkey.use-case';
-import type { IUserReauthenticationCheck } from '@modules/user/interfaces/user.interface';
+import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import { UserPasswordNotSetException } from '@modules/user/exceptions/user.password-not-set.exception';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
+import { UserPasswordService } from '@modules/user/services/user.password.service';
 import {
     buildApiKeyContext,
     buildAuthJwtAccessContext,
@@ -64,10 +84,15 @@ describe('MfaRegisterPasskeyUseCase', () => {
     const mfaChallengeService: MockProxy<MfaChallengeService> =
         mock<MfaChallengeService>();
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const userPasswordService: MockProxy<UserPasswordService> =
+        mock<UserPasswordService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const messageService: MockProxy<MessageService> = mock<MessageService>();
 
     let useCase: MfaRegisterPasskeyUseCase;
 
@@ -76,18 +101,32 @@ describe('MfaRegisterPasskeyUseCase', () => {
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthJwtAccessContext(user.id);
+    const factorState = buildMfaFactorState('user-quartz');
     const userContext = buildUserContext(user);
-    const passwordOnly: IUserReauthenticationCheck = {
-        isPasswordChecked: true,
-        mfa: null,
-        verificationId: null,
-        passkeyChallengeToken: null,
-    };
     const entryEffect: IActivityLogCreateManyEffect = {
         queue: EnumActivityLogQueue.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
+        idempotencyKey: null,
+    };
+    const notifyEffect: INotificationNotifyEffect = {
+        queue: EnumNotificationQueue.notification,
+        name: EnumNotificationProcess.notify,
+        data: {
+            kind: EnumNotificationKind.changeMfa,
+            context: {
+                userId: 'user-quartz',
+                proceedBy: 'user-quartz',
+                action: EnumNotificationChangeMfaAction.passkeyRegistered,
+                actionLabel: 'a passkey was added',
+                snapshot: null,
+                verificationId: null,
+            },
+            recipient: null,
+            notificationId: null,
+        },
+        priority: EnumQueuePriority.medium,
         idempotencyKey: null,
     };
     const passkey = {
@@ -97,6 +136,14 @@ describe('MfaRegisterPasskeyUseCase', () => {
         backedUp: true,
         createdAt: new Date('2026-03-01T00:00:00.000Z'),
         lastUsedAt: null,
+    };
+    const registration: IMfaPasskeyRegistration = {
+        credentialId: 'credential-new',
+        publicKey: 'ZGVm-w',
+        counter: 7,
+        transports: ['internal'],
+        deviceType: EnumMfaPasskeyDeviceType.multiDevice,
+        backedUp: true,
     };
     const dto: MfaPasskeyRegisterRequestDto = {
         challengeToken: 'token-quartz',
@@ -115,18 +162,28 @@ describe('MfaRegisterPasskeyUseCase', () => {
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        outboxService.withTransaction.mockImplementation(
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        userAuthService.assertReauthentication.mockResolvedValue(passwordOnly);
+        userAuthService.checkReauthenticationPassword.mockResolvedValue(
+            TestUnitReauthenticationPasswordPassed
+        );
+        mfaService.checkReauthentication.mockResolvedValue(
+            TestUnitReauthenticationMfaOff
+        );
+        mfaService.getFactorState.mockResolvedValue(factorState);
+        userAuthService.getReauthenticationVerificationId.mockResolvedValue(
+            null
+        );
         mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
             'challenge-stored'
         );
-        mfaPasskeyService.getMaxPerUser.mockResolvedValue(10);
+        mfaPasskeyService.assertRegistrable.mockResolvedValue(registration);
         mfaPasskeyService.registerInTx.mockResolvedValue(passkey);
         mfaService.createBackupCodesInTx.mockResolvedValue(['CODE000001']);
-        activityLogService.recordEffect.mockReturnValue(entryEffect);
+        activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
+        messageService.setMessage.mockReturnValue('a passkey was added');
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -135,18 +192,152 @@ describe('MfaRegisterPasskeyUseCase', () => {
                 { provide: MfaPasskeyService, useValue: mfaPasskeyService },
                 { provide: MfaChallengeService, useValue: mfaChallengeService },
                 { provide: UserAuthService, useValue: userAuthService },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: UserPasswordService, useValue: userPasswordService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: MessageService, useValue: messageService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(MfaRegisterPasskeyUseCase);
     });
 
     describe('execute', () => {
-        it('rejects with the enrolment gate exception and calls no other collaborator', async () => {
+        it('rejects a user with no password before any read', async () => {
+            userPasswordService.assertPasswordSet.mockImplementation(() => {
+                throw new UserPasswordNotSetException();
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    dto
+                )
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.passwordNotSet,
+            });
+
+            expect(userPasswordService.assertPasswordSet).toHaveBeenCalledWith(
+                user
+            );
+            expect(
+                mfaChallengeService.getWebAuthnChallengeForUser
+            ).not.toHaveBeenCalled();
+            expect(mfaService.getFactorState).not.toHaveBeenCalled();
+            expect(mfaService.assertEnrollmentAllowed).not.toHaveBeenCalled();
+        });
+
+        it('commits the failed count in a transaction of its own, then throws, and leaves the work undone', async () => {
+            const refusal = new Error('refused');
+            userAuthService.checkReauthenticationPassword.mockResolvedValue({
+                isPasswordChecked: true,
+                limit: TestUnitReauthenticationPasswordLimit,
+            });
+            userAuthService.countFailedReauthenticationInTx.mockResolvedValue(
+                true
+            );
+            userAuthService.throwFailedReauthentication.mockImplementation(
+                () => {
+                    throw refusal;
+                }
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    dto
+                )
+            ).rejects.toBe(refusal);
+
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(
+                userAuthService.countFailedReauthenticationInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                TestUnitReauthenticationPasswordLimit
+            );
+            expect(
+                userAuthService.countFailedReauthenticationInTx
+            ).toHaveBeenCalledBefore(
+                userAuthService.throwFailedReauthentication
+            );
+            expect(
+                userAuthService.throwFailedReauthentication
+            ).toHaveBeenCalledWith(true);
+            expect(
+                userAuthService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+            expect(mfaService.checkReauthentication).not.toHaveBeenCalled();
+        });
+
+        it('commits the failed MFA count in a transaction of its own, then throws, and leaves the work undone', async () => {
+            const refusal = new Error('refused');
+            mfaService.checkReauthentication.mockResolvedValue({
+                isEnabled: true,
+                check: null,
+                failure: TestUnitReauthenticationMfaFailure,
+                passkeyChallengeToken: null,
+            });
+            mfaService.countFailedAttemptInTx.mockResolvedValue(true);
+            mfaService.throwFailedAttempt.mockImplementation(() => {
+                throw refusal;
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    dto
+                )
+            ).rejects.toBe(refusal);
+
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext.userId,
+                TestUnitReauthenticationMfaFailure
+            );
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledBefore(
+                mfaService.throwFailedAttempt
+            );
+            expect(mfaService.throwFailedAttempt).toHaveBeenCalledWith(
+                TestUnitReauthenticationMfaFailure,
+                true
+            );
+            expect(
+                userAuthService.getReauthenticationVerificationId
+            ).not.toHaveBeenCalled();
+            expect(
+                userAuthService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                mfaService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('rejects with the enrollment gate exception and calls no other collaborator', async () => {
             const failure = new FeatureFlagDisabledException();
-            mfaService.assertEnrolmentAllowed.mockRejectedValue(failure);
+            mfaService.assertEnrollmentAllowed.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(
@@ -158,19 +349,25 @@ describe('MfaRegisterPasskeyUseCase', () => {
                 )
             ).rejects.toBe(failure);
 
-            expect(mfaService.assertEnrolmentAllowed).toHaveBeenCalledWith(
+            expect(mfaService.assertEnrollmentAllowed).toHaveBeenCalledWith(
                 EnumMfaMethod.passkey
             );
             expect(
-                userAuthService.assertReauthentication
+                userAuthService.checkReauthenticationPassword
             ).not.toHaveBeenCalled();
-            expect(
-                mfaChallengeService.getWebAuthnChallengeForUser
-            ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('asserts the re-authentication, then reads the registration challenge', async () => {
+        it('reads the registration and asserts the enrollment gate together', async () => {
+            const gate = buildDeferred<void>();
+            mfaService.assertEnrollmentAllowed.mockReturnValue(gate.promise);
+            mfaChallengeService.getWebAuthnChallengeForUser.mockImplementation(
+                async () => {
+                    gate.resolve();
+                    return 'challenge-stored';
+                }
+            );
+
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -179,21 +376,32 @@ describe('MfaRegisterPasskeyUseCase', () => {
                 dto
             );
 
-            expect(userAuthService.assertReauthentication).toHaveBeenCalledWith(
+            expect(mfaPasskeyService.assertRegistrable).toHaveBeenCalledBefore(
+                userAuthService.checkReauthenticationPassword
+            );
+        });
+
+        it('reads the registration challenge, then asserts the re-authentication', async () => {
+            await useCase.execute(
                 requestContext,
                 apiKeyContext,
-                user,
-                {
-                    action: EnumUserReauthenticationAction.mfaPasskeyRegister,
-                    password: 'Current-pass1',
-                    method: null,
-                    code: null,
-                    backupCode: null,
-                    passkeyChallengeToken: null,
-                    passkeyResponse: null,
-                    otp: null,
-                }
+                authContext,
+                userContext,
+                dto
             );
+
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledWith(user, {
+                action: EnumUserReauthenticationAction.mfaPasskeyRegister,
+                password: 'Current-pass1',
+                method: null,
+                code: null,
+                backupCode: null,
+                passkeyChallengeToken: null,
+                passkeyResponse: null,
+                otp: null,
+            });
             expect(
                 mfaChallengeService.getWebAuthnChallengeForUser
             ).toHaveBeenCalledWith(
@@ -202,9 +410,9 @@ describe('MfaRegisterPasskeyUseCase', () => {
                 authContext.userId
             );
             expect(
-                userAuthService.assertReauthentication
-            ).toHaveBeenCalledBefore(
                 mfaChallengeService.getWebAuthnChallengeForUser
+            ).toHaveBeenCalledBefore(
+                userAuthService.checkReauthenticationPassword
             );
         });
 
@@ -225,21 +433,18 @@ describe('MfaRegisterPasskeyUseCase', () => {
                 }
             );
 
-            expect(userAuthService.assertReauthentication).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                user,
-                {
-                    action: EnumUserReauthenticationAction.mfaPasskeyRegister,
-                    password: null,
-                    method: EnumMfaMethod.backupCode,
-                    code: null,
-                    backupCode: 'B1',
-                    passkeyChallengeToken: 'challenge-quartz',
-                    passkeyResponse,
-                    otp: '123456',
-                }
-            );
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledWith(user, {
+                action: EnumUserReauthenticationAction.mfaPasskeyRegister,
+                password: null,
+                method: EnumMfaMethod.backupCode,
+                code: null,
+                backupCode: 'B1',
+                passkeyChallengeToken: 'challenge-quartz',
+                passkeyResponse,
+                otp: '123456',
+            });
         });
 
         it('completes the re-authentication first on one tx, claims the challenge, registers the passkey, creates the codes, adds the entry, and answers the passkey with the codes', async () => {
@@ -262,10 +467,10 @@ describe('MfaRegisterPasskeyUseCase', () => {
 
                 return ['CODE000001'];
             });
-            outboxService.addInTx.mockImplementation(async () => {
+            outboxService.addManyInTx.mockImplementation(async () => {
                 calls.push('entry');
 
-                return 'outbox-id';
+                return ['outbox-id'];
             });
 
             await expect(
@@ -289,12 +494,29 @@ describe('MfaRegisterPasskeyUseCase', () => {
             ]);
             expect(
                 userAuthService.completeReauthenticationInTx
+            ).toHaveBeenCalledWith(tx, authContext, true, null, false);
+            expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
+            expect(mfaService.getFactorState).toHaveBeenCalledWith(
+                'user-quartz'
+            );
+            expect(mfaService.checkReauthentication).toHaveBeenCalledWith(
+                'user-quartz',
+                expect.objectContaining({
+                    action: EnumUserReauthenticationAction.mfaPasskeyRegister,
+                }),
+                factorState
+            );
+            expect(mfaService.getFactorState).toHaveBeenCalledBefore(
+                mfaService.checkReauthentication
+            );
+            expect(
+                mfaService.completeReauthenticationInTx
             ).toHaveBeenCalledWith(
                 tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                passwordOnly
+                TestUnitReauthenticationMfaOff
             );
             expect(mfaChallengeService.consumeInTx).toHaveBeenCalledWith(
                 tx,
@@ -306,22 +528,36 @@ describe('MfaRegisterPasskeyUseCase', () => {
                 tx,
                 'user-quartz',
                 'iPhone',
-                dto.registrationResponse,
-                'challenge-stored',
-                10
+                registration
             );
             expect(mfaService.createBackupCodesInTx).toHaveBeenCalledWith(
                 tx,
                 'user-quartz'
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
-                { action: EnumActivityLogAction.userRegisterMfaPasskey }
+                { action: EnumActivityLogAction.userMfaPasskeyRegistered }
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'notification.changeMfaAction.passkeyRegistered'
+            );
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
+                EnumNotificationKind.changeMfa,
+                {
+                    userId: 'user-quartz',
+                    proceedBy: 'user-quartz',
+                    action: EnumNotificationChangeMfaAction.passkeyRegistered,
+                    actionLabel: 'a passkey was added',
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                entryEffect,
+                notifyEffect,
+            ]);
         });
 
         it('answers null codes for a passkey that is not the first factor', async () => {
@@ -338,9 +574,7 @@ describe('MfaRegisterPasskeyUseCase', () => {
             ).resolves.toEqual({ data: { passkey, backupCodes: null } });
         });
 
-        it('passes the number getMaxPerUser returns to registerInTx as its last argument', async () => {
-            mfaPasskeyService.getMaxPerUser.mockResolvedValue(4);
-
+        it('reads the challenge, then asserts the registration against it before any transaction', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -349,36 +583,48 @@ describe('MfaRegisterPasskeyUseCase', () => {
                 dto
             );
 
-            expect(mfaPasskeyService.registerInTx).toHaveBeenCalledWith(
-                tx,
+            expect(mfaPasskeyService.assertRegistrable).toHaveBeenCalledWith(
                 'user-quartz',
-                'iPhone',
                 dto.registrationResponse,
-                'challenge-stored',
-                4
+                'challenge-stored'
+            );
+            expect(
+                mfaChallengeService.getWebAuthnChallengeForUser
+            ).toHaveBeenCalledBefore(mfaPasskeyService.assertRegistrable);
+            expect(mfaPasskeyService.assertRegistrable).toHaveBeenCalledBefore(
+                databaseService.withTransaction
             );
         });
 
-        it('passes on the FeatureFlagNotConfiguredException of getMaxPerUser, opening no transaction', async () => {
-            const failure = new FeatureFlagNotConfiguredException(
-                EnumFeatureFlagKey.mfa,
-                EnumFeatureFlagMetadataKey.passkeyMaxPerUser
-            );
-            mfaPasskeyService.getMaxPerUser.mockRejectedValue(failure);
+        it.each([
+            ['the cap', new MfaPasskeyLimitException()],
+            ['the attestation', new MfaPasskeyInvalidException()],
+            [
+                'a registered credential',
+                new MfaPasskeyAlreadyRegisteredException(),
+            ],
+        ])(
+            'passes on the refusal of %s, proving nothing and opening no transaction',
+            async (_label, failure) => {
+                mfaPasskeyService.assertRegistrable.mockRejectedValue(failure);
 
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    dto
-                )
-            ).rejects.toBe(failure);
+                await expect(
+                    useCase.execute(
+                        requestContext,
+                        apiKeyContext,
+                        authContext,
+                        userContext,
+                        dto
+                    )
+                ).rejects.toBe(failure);
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(mfaPasskeyService.registerInTx).not.toHaveBeenCalled();
-        });
+                expect(
+                    userAuthService.checkReauthenticationPassword
+                ).not.toHaveBeenCalled();
+                expect(databaseService.withTransaction).not.toHaveBeenCalled();
+                expect(mfaPasskeyService.registerInTx).not.toHaveBeenCalled();
+            }
+        );
 
         it('passes on the challenge exception of the service, writing nothing', async () => {
             const failure = new MfaChallengeInvalidException();
@@ -396,26 +642,10 @@ describe('MfaRegisterPasskeyUseCase', () => {
                 )
             ).rejects.toBe(failure);
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-        });
-
-        it('reads no challenge when the proof fails', async () => {
-            const failure = new MfaInvalidException();
-            userAuthService.assertReauthentication.mockRejectedValue(failure);
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    dto
-                )
-            ).rejects.toBe(failure);
-
             expect(
-                mfaChallengeService.getWebAuthnChallengeForUser
+                userAuthService.checkReauthenticationPassword
             ).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('rethrows an app exception of the transaction unchanged, adding no entry', async () => {
@@ -432,57 +662,12 @@ describe('MfaRegisterPasskeyUseCase', () => {
                 )
             ).rejects.toBe(failure);
 
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-            expect(databaseUtil.toException).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
-        it('answers MfaInvalidException on a write conflict after an MFA proof', async () => {
-            userAuthService.assertReauthentication.mockResolvedValue({
-                ...passwordOnly,
-                mfa: {
-                    method: EnumMfaMethod.totp,
-                    totpStep: 1,
-                    backupCodeHash: null,
-                    passkey: null,
-                },
-            });
-            outboxService.withTransaction.mockRejectedValue(new Error('wc'));
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    dto
-                )
-            ).rejects.toBeInstanceOf(MfaInvalidException);
-        });
-
-        it('answers MfaChallengeInvalidException on a write conflict with no MFA proof', async () => {
-            outboxService.withTransaction.mockRejectedValue(new Error('wc'));
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    dto
-                )
-            ).rejects.toBeInstanceOf(MfaChallengeInvalidException);
-        });
-
-        it('wraps any other transaction failure in the unknown exception', async () => {
+        it('rethrows any other failure of the transaction untouched', async () => {
             const cause = new Error('boom');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
+            databaseService.withTransaction.mockRejectedValue(cause);
 
             await expect(
                 useCase.execute(
@@ -492,10 +677,7 @@ describe('MfaRegisterPasskeyUseCase', () => {
                     userContext,
                     dto
                 )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
+            ).rejects.toBe(cause);
         });
     });
 });

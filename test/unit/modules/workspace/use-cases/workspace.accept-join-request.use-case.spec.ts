@@ -1,44 +1,44 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { EnumWorkspaceJoinRequestStatus } from '@generated/prisma-client/client';
-import type {
-    Workspace,
-    WorkspaceJoinRequest,
-} from '@generated/prisma-client/client';
+import type { Workspace } from '@generated/prisma-client/client';
 import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
-import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
+import { WorkspaceMemberAlreadyExistsException } from '@modules/workspace/exceptions/workspace.member-already-exists.exception';
 import { WorkspaceJoinRequestAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.join-request-already-processed.exception';
 import { WorkspaceJoinRequestNotFoundException } from '@modules/workspace/exceptions/workspace.join-request-not-found.exception';
+import type { IWorkspaceJoinRequestWithEmail } from '@modules/workspace/interfaces/workspace.interface';
+import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
 import { WorkspaceAcceptJoinRequestUseCase } from '@modules/workspace/use-cases/workspace.accept-join-request.use-case';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import {
-    buildUser,
-    buildWorkspaceMember,
-    buildRequestContext,
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import {
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
+    buildWorkspace,
     buildWorkspaceContext,
+    buildWorkspaceMember,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
 
 describe('WorkspaceAcceptJoinRequestUseCase', () => {
     const workspaceJoinRequestService: MockProxy<WorkspaceJoinRequestService> =
         mock<WorkspaceJoinRequestService>();
-    const workspace: Workspace = {
-        id: 'workspace-1',
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: 'user-1',
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: 'user-1',
-        deletedAt: null,
-        deletedBy: null,
-        name: 'Acme',
-        slug: 'acme-team',
-        description: null,
-        isPublic: true,
-    };
-    const joinRequest: WorkspaceJoinRequest = {
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
+    const tx = {} as IDatabaseTransactionClient;
+    const workspace: Workspace = buildWorkspace();
+    const joinRequest: IWorkspaceJoinRequestWithEmail = {
         id: 'join-request-1',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         createdBy: 'user-2',
@@ -53,6 +53,12 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
         reviewedAt: null,
         expiredAt: new Date('2026-01-09T00:00:00.000Z'),
         nonce: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        user: {
+            id: 'user-2',
+            email: 'user-2@example.com',
+            username: 'user-2',
+            name: null,
+        },
     };
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
@@ -68,7 +74,10 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
     let useCase: WorkspaceAcceptJoinRequestUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
+        databaseService.withTransaction.mockImplementation(fn => fn(tx));
+        workspaceJoinRequestService.getPendingById.mockResolvedValue(
+            joinRequest
+        );
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -77,6 +86,12 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
                     provide: WorkspaceJoinRequestService,
                     useValue: workspaceJoinRequestService,
                 },
+                { provide: DatabaseService, useValue: databaseService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
@@ -84,13 +99,7 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
     });
 
     describe('execute', () => {
-        beforeEach(() => {
-            workspaceJoinRequestService.getPendingById.mockResolvedValue(
-                joinRequest
-            );
-        });
-
-        it('gates, reads the pending request, then accepts with the workspace name and the context', async () => {
+        it('reads the pending request and gates together, then accepts it in one transaction with the workspace name and the context', async () => {
             const callOrder: string[] = [];
             workspaceJoinRequestService.assertJoinRequestAllowed.mockImplementation(
                 async () => {
@@ -104,7 +113,7 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
                     return joinRequest;
                 }
             );
-            workspaceJoinRequestService.acceptJoinRequest.mockImplementation(
+            workspaceJoinRequestService.acceptJoinRequestInTx.mockImplementation(
                 async () => {
                     callOrder.push('accept');
                 }
@@ -119,16 +128,15 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
             );
 
             expect(result).toEqual({});
-            expect(callOrder).toEqual(['gate', 'pending', 'accept']);
-            expect(
-                workspaceJoinRequestService.assertJoinRequestAllowed
-            ).toHaveBeenCalledTimes(1);
+            expect(callOrder).toEqual(['pending', 'gate', 'accept']);
             expect(
                 workspaceJoinRequestService.getPendingById
             ).toHaveBeenCalledWith('join-request-1', 'workspace-1');
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
-                workspaceJoinRequestService.acceptJoinRequest
+                workspaceJoinRequestService.acceptJoinRequestInTx
             ).toHaveBeenCalledWith(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -137,7 +145,34 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
             );
         });
 
-        it('runs the join-request gate first and stops when it rejects', async () => {
+        it('starts the pending read while the join-request gate is still pending', async () => {
+            const gate = buildDeferred<void>();
+            workspaceJoinRequestService.assertJoinRequestAllowed.mockReturnValue(
+                gate.promise
+            );
+            workspaceJoinRequestService.acceptJoinRequestInTx.mockResolvedValue(
+                undefined
+            );
+
+            const pending = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                workspaceContext,
+                'join-request-1'
+            );
+            expect(
+                workspaceJoinRequestService.getPendingById
+            ).toHaveBeenCalledWith('join-request-1', 'workspace-1');
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+
+            gate.resolve();
+
+            await expect(pending).resolves.toEqual({});
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+        });
+
+        it('stops when the join-request gate rejects', async () => {
             workspaceJoinRequestService.assertJoinRequestAllowed.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -150,15 +185,40 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
                     workspaceContext,
                     'join-request-1'
                 )
-            ).rejects.toBeInstanceOf(FeatureFlagDisabledException);
-            expect(
-                workspaceJoinRequestService.getPendingById
-            ).not.toHaveBeenCalled();
+            ).rejects.toMatchObject({
+                module: 'featureFlag',
+                statusCode: EnumFeatureFlagStatusCodeError.disabled,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('accepts nothing when the request is not pending', async () => {
-            workspaceJoinRequestService.getPendingById.mockRejectedValue(
-                new WorkspaceJoinRequestNotFoundException()
+        it.each([
+            new WorkspaceJoinRequestNotFoundException(),
+            new WorkspaceJoinRequestAlreadyProcessedException(),
+        ])(
+            'throws $constructor.name from the pending read and opens no transaction',
+            async refusal => {
+                workspaceJoinRequestService.getPendingById.mockRejectedValue(
+                    refusal
+                );
+
+                await expect(
+                    useCase.execute(
+                        requestContext,
+                        apiKeyContext,
+                        authContext,
+                        workspaceContext,
+                        'join-request-1'
+                    )
+                ).rejects.toBe(refusal);
+                expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            }
+        );
+
+        it('lets WorkspaceMemberAlreadyExistsException from the accept reach the caller untouched', async () => {
+            const failure = new WorkspaceMemberAlreadyExistsException();
+            workspaceJoinRequestService.acceptJoinRequestInTx.mockRejectedValue(
+                failure
             );
 
             await expect(
@@ -169,15 +229,13 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
                     workspaceContext,
                     'join-request-1'
                 )
-            ).rejects.toBeInstanceOf(WorkspaceJoinRequestNotFoundException);
-            expect(
-                workspaceJoinRequestService.acceptJoinRequest
-            ).not.toHaveBeenCalled();
+            ).rejects.toBe(failure);
         });
 
-        it('rejects with the accept failure', async () => {
-            workspaceJoinRequestService.acceptJoinRequest.mockRejectedValue(
-                new WorkspaceJoinRequestAlreadyProcessedException()
+        it('lets any other transaction error reach the caller untouched', async () => {
+            const cause = new Error('boom');
+            workspaceJoinRequestService.acceptJoinRequestInTx.mockRejectedValue(
+                cause
             );
 
             await expect(
@@ -188,9 +246,7 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
                     workspaceContext,
                     'join-request-1'
                 )
-            ).rejects.toBeInstanceOf(
-                WorkspaceJoinRequestAlreadyProcessedException
-            );
+            ).rejects.toBe(cause);
         });
     });
 });

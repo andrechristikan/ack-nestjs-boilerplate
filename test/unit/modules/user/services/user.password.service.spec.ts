@@ -7,48 +7,44 @@ import { MessageService } from '@common/message/services/message.service';
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumActivityLogAction,
-    EnumRoleType,
-    EnumUserLoginFrom,
-    EnumUserLoginWith,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
-} from '@generated/prisma-client/client';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
+import { EnumActivityLogAction } from '@generated/prisma-client/client';
+import type { ForgotPassword } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
-    buildRequestContext,
     buildApiKeyContext,
+    buildRequestContext,
+    buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
-import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
+import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
+import type {
+    IAuthPassword,
+    IAuthPasswordTemporary,
+} from '@modules/auth/interfaces/auth.interface';
 import {
     EnumFeatureFlagKey,
     EnumFeatureFlagMetadataKey,
 } from '@modules/feature-flag/enums/feature-flag.enum';
 import { FeatureFlagNotConfiguredException } from '@modules/feature-flag/exceptions/feature-flag.not-configured.exception';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { stubPasswordMetadataNumbers } from '@test/unit/helpers/test.unit.feature-flag.helper';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
 import type {
     IUser,
     IUserForgotPassword,
     IUserForgotPasswordCreate,
+    IUserPasswordAttemptLimit,
 } from '@modules/user/interfaces/user.interface';
 import { UserForgotPasswordRepository } from '@modules/user/repositories/user.forgot-password.repository';
 import { UserRepository } from '@modules/user/repositories/user.repository';
 import { UserService } from '@modules/user/services/user.service';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
 import { UserUtil } from '@modules/user/utils/user.util';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumActivityLogProcess,
@@ -61,39 +57,29 @@ import {
     EnumNotificationProcess,
     EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
-import { NotificationService } from '@modules/notification/services/notification.service';
-import { Duration } from 'luxon';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserPasswordService', () => {
     const userForgotPasswordRepository: MockProxy<UserForgotPasswordRepository> =
         mock<UserForgotPasswordRepository>();
     const userRepository: MockProxy<UserRepository> = mock<UserRepository>();
-    const userUtil: MockProxy<UserUtil> = mock<UserUtil>();
-    const helperHashService: MockProxy<HelperHashService> =
-        mock<HelperHashService>();
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const userService: MockProxy<UserService> = mock<UserService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const authPasswordUtil: MockProxy<AuthPasswordUtil> =
-        mock<AuthPasswordUtil>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
     const featureFlagService: MockProxy<FeatureFlagService> =
         mock<FeatureFlagService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const configGet =
-        vi.fn<(key: string) => boolean | number | string | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+
+    const authPasswordService: MockProxy<AuthPasswordService> =
+        mock<AuthPasswordService>();
 
     let service: UserPasswordService;
+    let helperStringService: HelperStringService;
 
     const tx = {} as IDatabaseTransactionClient;
     const requestContext = buildRequestContext();
@@ -101,7 +87,8 @@ describe('UserPasswordService', () => {
     const usedAt = new Date('2026-03-01T00:00:00.000Z');
     const now = new Date('2026-03-01T00:00:00.000Z');
 
-    const configValues: Record<string, boolean | number | string> = {
+    const configValues: Record<string, unknown> = {
+        ...TestUnitUserConfigValues,
         'frontend.baseUrl': 'https://example.com',
         'forgotPassword.reference.prefix': 'FGT',
         'forgotPassword.reference.length': 8,
@@ -109,80 +96,36 @@ describe('UserPasswordService', () => {
         'forgotPassword.tokenLength': 32,
         'forgotPassword.resendInMinutes': 5,
         'forgotPassword.retentionInMs': 7776000000,
-        'forgotPassword.linkPattern': '{frontendBaseUrl}/reset?token={token}',
+        'forgotPassword.linkPattern':
+            '{frontendBaseUrl}/forgot-password?token={token}',
     };
 
     const baseUser: IUser = {
-        id: 'user-hollow',
-        name: 'Hollow Pike',
-        username: 'hollowPike',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'hollow@example.com',
-        roleId: 'role-hollow',
+        ...buildUser('user-hollow', 'hollow@example.com'),
         password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-hollow',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: EnumUserLoginFrom.website,
-        lastLoginWith: EnumUserLoginWith.credential,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-hollow',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
-    };
-
-    const password: IAuthPassword = {
-        passwordHash: 'hashed',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordPeriodExpired: new Date('2026-04-01T00:00:00.000Z'),
     };
 
     const forgot: IUserForgotPasswordCreate = {
         reference: 'FGT-hollow',
-        expiredAt: new Date('2026-03-05T00:00:00.000Z'),
+        expiredAt: new Date('2026-03-01T00:15:00.000Z'),
         token: 'raw-token',
-        hashedToken: 'hashed-token',
+        hashedToken:
+            '34d328009b123fbbb0dc93f18b3e6de1ecf7b1a5783c33dff7ffe1926f09e943',
         expiredInMinutes: 15,
         resendInMinutes: 5,
-        link: 'https://example.com/reset?token=raw-token',
+        link: 'https://example.com/forgot-password?token=raw-token',
     };
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockImplementation(key => configValues[key]);
-        helperDateService.create.mockReturnValue(now);
-        helperDateService.forward.mockImplementation(
-            (date, duration: Duration) =>
-                new Date(date.getTime() + duration.as('milliseconds'))
-        );
+        vi.setSystemTime(now);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -192,31 +135,28 @@ describe('UserPasswordService', () => {
                     useValue: userForgotPasswordRepository,
                 },
                 { provide: UserRepository, useValue: userRepository },
-                { provide: UserUtil, useValue: userUtil },
-                { provide: HelperHashService, useValue: helperHashService },
-                {
-                    provide: HelperStringService,
-                    useValue: helperStringService,
-                },
-                { provide: HelperDateService, useValue: helperDateService },
+                UserUtil,
+                HelperHashService,
+                HelperStringService,
+                HelperDateService,
                 { provide: UserService, useValue: userService },
                 { provide: OutboxService, useValue: outboxService },
-                {
-                    provide: NotificationService,
-                    useValue: notificationService,
-                },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: AuthPasswordUtil, useValue: authPasswordUtil },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: AuthPasswordService, useValue: authPasswordService },
                 { provide: FeatureFlagService, useValue: featureFlagService },
                 {
-                    provide: ActivityLogService,
-                    useValue: activityLogService,
+                    provide: ActivityLogQueue,
+                    useValue: activityLogQueue,
                 },
                 { provide: MessageService, useValue: messageService },
-                { provide: ConfigService, useValue: configService },
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(configValues),
+                },
             ],
         }).compile();
         service = module.get(UserPasswordService);
+        helperStringService = module.get(HelperStringService);
     });
 
     describe('assertPasswordAttemptAvailable', () => {
@@ -230,8 +170,6 @@ describe('UserPasswordService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.passwordAttemptMax,
-                    statusCodeKey: 'passwordAttemptMax',
-                    messagePath: 'user.error.passwordAttemptMax',
                 })
             );
         });
@@ -258,13 +196,29 @@ describe('UserPasswordService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.passwordAttemptMax,
-                    messagePath: 'user.error.passwordAttemptMax',
                 })
             );
         });
 
         it('returns when the counted failure did not lock', () => {
             expect(() => service.assertPasswordNotLocked(false)).not.toThrow();
+        });
+    });
+
+    describe('assertPasswordSet', () => {
+        it('throws UserPasswordNotSetException for a passwordless user', () => {
+            expect(() =>
+                service.assertPasswordSet({ ...baseUser, password: null })
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode: EnumUserStatusCodeError.passwordNotSet,
+                })
+            );
+        });
+
+        it('returns for a user holding a password hash', () => {
+            expect(() => service.assertPasswordSet(baseUser)).not.toThrow();
         });
     });
 
@@ -300,25 +254,95 @@ describe('UserPasswordService', () => {
 
     describe('createTemporaryPassword', () => {
         it('draws a random password and hashes it as a temporary one', async () => {
-            authPasswordUtil.createPasswordRandom.mockReturnValue(
-                'random-password'
-            );
-            authPasswordUtil.createPassword.mockResolvedValue(password);
+            const password: IAuthPasswordTemporary = {
+                passwordHash: 'hashed',
+                passwordExpired: new Date('2026-03-01T01:00:00.000Z'),
+                passwordCreated: now,
+                passwordPeriodExpired: new Date('2026-05-30T00:00:00.000Z'),
+            };
+            authPasswordService.createRandom.mockReturnValue('random-password');
+            authPasswordService.create.mockResolvedValue(password);
 
             await expect(service.createTemporaryPassword()).resolves.toEqual({
                 password,
                 passwordString: 'random-password',
             });
 
-            expect(authPasswordUtil.createPassword).toHaveBeenCalledWith(
+            expect(authPasswordService.create).toHaveBeenCalledWith(
                 'random-password',
                 { temporary: true }
             );
         });
     });
 
-    describe('countFailedPasswordAttempt', () => {
-        const lockedUntil = new Date('2026-03-01T00:15:00.000Z');
+    describe('getPasswordAttemptLimit', () => {
+        beforeEach(() => {
+            stubPasswordMetadataNumbers(featureFlagService, 5, 15);
+        });
+
+        it.each([
+            { maxAttempts: 3, minutes: 5, end: '2026-03-01T00:05:00.000Z' },
+            { maxAttempts: 8, minutes: 30, end: '2026-03-01T00:30:00.000Z' },
+        ])(
+            'reads $maxAttempts attempts and a $minutes minute lock from the loginWithCredential flag',
+            async ({ maxAttempts, minutes, end }) => {
+                stubPasswordMetadataNumbers(
+                    featureFlagService,
+                    maxAttempts,
+                    minutes
+                );
+
+                await expect(
+                    service.getPasswordAttemptLimit()
+                ).resolves.toEqual({ maxAttempts, lockedUntil: new Date(end) });
+
+                expect(
+                    featureFlagService.getMetadataNumber
+                ).toHaveBeenCalledWith(
+                    EnumFeatureFlagKey.loginWithCredential,
+                    EnumFeatureFlagMetadataKey.passwordMaxAttempts
+                );
+                expect(
+                    featureFlagService.getMetadataNumber
+                ).toHaveBeenCalledWith(
+                    EnumFeatureFlagKey.loginWithCredential,
+                    EnumFeatureFlagMetadataKey.passwordLockDurationInMinutes
+                );
+            }
+        );
+
+        it.each([
+            EnumFeatureFlagMetadataKey.passwordMaxAttempts,
+            EnumFeatureFlagMetadataKey.passwordLockDurationInMinutes,
+        ])(
+            'propagates FeatureFlagNotConfiguredException from the %s read',
+            async failing => {
+                const failure = new FeatureFlagNotConfiguredException(
+                    EnumFeatureFlagKey.loginWithCredential,
+                    failing
+                );
+                featureFlagService.getMetadataNumber.mockImplementation(
+                    async (_key, metadataKey) => {
+                        if (metadataKey === failing) {
+                            throw failure;
+                        }
+
+                        return 5;
+                    }
+                );
+
+                await expect(service.getPasswordAttemptLimit()).rejects.toBe(
+                    failure
+                );
+            }
+        );
+    });
+
+    describe('countFailedPasswordAttemptInTx', () => {
+        const limit: IUserPasswordAttemptLimit = {
+            maxAttempts: 5,
+            lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
+        };
         const entryEffect: IActivityLogCreateManyEffect = {
             queue: EnumActivityLogQueue.activityLog,
             name: EnumActivityLogProcess.createMany,
@@ -347,148 +371,62 @@ describe('UserPasswordService', () => {
             idempotencyKey: null,
         };
 
-        beforeEach(() => {
-            stubPasswordMetadataNumbers(featureFlagService, 5, 15);
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
-        });
-
-        it.each([
-            { maxAttempts: 3, minutes: 5, end: '2026-03-01T00:05:00.000Z' },
-            { maxAttempts: 8, minutes: 30, end: '2026-03-01T00:30:00.000Z' },
-        ])(
-            'passes $maxAttempts attempts and a $minutes minute lock from the loginWithCredential flag to the counter',
-            async ({ maxAttempts, minutes, end }) => {
-                stubPasswordMetadataNumbers(
-                    featureFlagService,
-                    maxAttempts,
-                    minutes
-                );
-                userRepository.incrementPasswordAttemptInTx.mockResolvedValue(
-                    false
-                );
-
-                await service.countFailedPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    baseUser
-                );
-
-                expect(
-                    featureFlagService.getMetadataNumber
-                ).toHaveBeenCalledWith(
-                    EnumFeatureFlagKey.loginWithCredential,
-                    EnumFeatureFlagMetadataKey.passwordMaxAttempts
-                );
-                expect(
-                    featureFlagService.getMetadataNumber
-                ).toHaveBeenCalledWith(
-                    EnumFeatureFlagKey.loginWithCredential,
-                    EnumFeatureFlagMetadataKey.passwordLockDurationInMinutes
-                );
-                expect(
-                    userRepository.incrementPasswordAttemptInTx
-                ).toHaveBeenCalledWith(
-                    tx,
-                    'user-hollow',
-                    maxAttempts,
-                    new Date(end)
-                );
-            }
-        );
-
-        it.each([
-            EnumFeatureFlagMetadataKey.passwordMaxAttempts,
-            EnumFeatureFlagMetadataKey.passwordLockDurationInMinutes,
-        ])(
-            'propagates FeatureFlagNotConfiguredException from the %s read and writes nothing',
-            async failing => {
-                const failure = new FeatureFlagNotConfiguredException(
-                    EnumFeatureFlagKey.loginWithCredential,
-                    failing
-                );
-                featureFlagService.getMetadataNumber.mockImplementation(
-                    async (_key, metadataKey) => {
-                        if (metadataKey === failing) {
-                            throw failure;
-                        }
-
-                        return 5;
-                    }
-                );
-
-                await expect(
-                    service.countFailedPasswordAttempt(
-                        requestContext,
-                        apiKeyContext,
-                        baseUser
-                    )
-                ).rejects.toBe(failure);
-                expect(outboxService.withTransaction).not.toHaveBeenCalled();
-                expect(
-                    userRepository.incrementPasswordAttemptInTx
-                ).not.toHaveBeenCalled();
-            }
-        );
-
-        it('counts the failure on the outbox tx and adds no row below the budget', async () => {
+        it('counts the failure on the given tx and adds no row below the budget', async () => {
             userRepository.incrementPasswordAttemptInTx.mockResolvedValue(
                 false
             );
 
             await expect(
-                service.countFailedPasswordAttempt(
+                service.countFailedPasswordAttemptInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
-                    baseUser
+                    'user-hollow',
+                    limit
                 )
             ).resolves.toBe(false);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 userRepository.incrementPasswordAttemptInTx
-            ).toHaveBeenCalledWith(tx, 'user-hollow', 5, lockedUntil);
+            ).toHaveBeenCalledWith(
+                tx,
+                'user-hollow',
+                5,
+                new Date('2026-03-01T00:15:00.000Z')
+            );
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-            expect(activityLogService.recordEffect).not.toHaveBeenCalled();
-            expect(notificationService.notify).not.toHaveBeenCalled();
+            expect(activityLogQueue.recordEffect).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
         });
 
-        it('adds the reach-max entry and the loginLocked effect on the counting tx when the failure locked, and no lockout effect', async () => {
+        it('adds the reach-max entry and the loginLocked effect on the given tx when the failure locked', async () => {
             userRepository.incrementPasswordAttemptInTx.mockResolvedValue(true);
-            helperDateService.formatToIso.mockReturnValue(
-                '2026-03-01T00:15:00.000Z'
-            );
-            activityLogService.recordEffect.mockReturnValue(entryEffect);
-            notificationService.notify.mockReturnValue(notifyEffect);
+            activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
             messageService.setMessage.mockReturnValue('Label');
 
             await expect(
-                service.countFailedPasswordAttempt(
+                service.countFailedPasswordAttemptInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
-                    baseUser
+                    'user-hollow',
+                    limit
                 )
             ).resolves.toBe(true);
-            expect(
-                userRepository.incrementPasswordAttemptInTx
-            ).toHaveBeenCalledWith(tx, 'user-hollow', 5, lockedUntil);
-            expect(helperDateService.formatToIso).toHaveBeenCalledWith(
-                lockedUntil
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userReachMaxPasswordAttempt,
+                    action: EnumActivityLogAction.userMaxPasswordAttemptReached,
                     userId: 'user-hollow',
                     createdBy: 'user-hollow',
                 }
             );
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.loginLocked,
                 {
                     userId: 'user-hollow',
@@ -508,58 +446,22 @@ describe('UserPasswordService', () => {
             ]);
         });
 
-        it('throws the max-attempt exception with no row on a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
+        it('propagates the failure of the counting statement unchanged', async () => {
+            const failure = new Error('statement failed');
+            userRepository.incrementPasswordAttemptInTx.mockRejectedValue(
+                failure
             );
 
             await expect(
-                service.countFailedPasswordAttempt(
+                service.countFailedPasswordAttemptInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
-                    baseUser
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.passwordAttemptMax,
-                statusCodeKey: 'passwordAttemptMax',
-                messagePath: 'user.error.passwordAttemptMax',
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('rethrows an AppBaseException unchanged', async () => {
-            const failure = new DatabaseUnavailableException();
-            outboxService.withTransaction.mockRejectedValue(failure);
-
-            await expect(
-                service.countFailedPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    baseUser
+                    'user-hollow',
+                    limit
                 )
             ).rejects.toBe(failure);
-            expect(databaseUtil.toException).not.toHaveBeenCalled();
-        });
-
-        it('wraps any other error in AppUnknownException', async () => {
-            const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                service.countFailedPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    baseUser
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
     });
 
@@ -573,31 +475,29 @@ describe('UserPasswordService', () => {
         >;
 
         beforeEach(() => {
-            helperStringService.random
+            vi.spyOn(helperStringService, 'random')
                 .mockReturnValueOnce('raw-token')
                 .mockReturnValueOnce('hollow');
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
-            helperStringService.fillPattern.mockReturnValue(forgot.link);
-            helperDateService.forward.mockReturnValue(forgot.expiredAt);
         });
 
-        it('validates changePassword.forgotAllowed before the read', async () => {
-            userRepository.findOneActiveByEmail.mockResolvedValue(null);
-
-            await service.prepareForgotPassword('hollow@example.com');
-
-            expect(
-                featureFlagService.validateFeatureFlagMetadata
-            ).toHaveBeenCalledWith(
-                EnumFeatureFlagKey.changePassword,
-                EnumFeatureFlagMetadataKey.forgotAllowed
+        it('reads the active user while the changePassword.forgotAllowed gate is still pending', async () => {
+            const gate = buildDeferred<void>();
+            featureFlagService.validateFeatureFlagMetadata.mockReturnValue(
+                gate.promise
             );
-            expect(
-                featureFlagService.validateFeatureFlagMetadata
-            ).toHaveBeenCalledBefore(userRepository.findOneActiveByEmail);
+
+            const running = service.prepareForgotPassword('hollow@example.com');
+
+            expect(userRepository.findOneActiveByEmail).toHaveBeenCalledWith(
+                'hollow@example.com'
+            );
+
+            gate.resolve();
+            await running;
         });
 
-        it('throws the flag exception and reads nothing when the gate rejects', async () => {
+        it('throws the flag exception when the gate rejects', async () => {
+            userRepository.findOneActiveByEmail.mockResolvedValue(null);
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new Error('flag')
             );
@@ -605,8 +505,6 @@ describe('UserPasswordService', () => {
             await expect(
                 service.prepareForgotPassword('hollow@example.com')
             ).rejects.toThrow('flag');
-
-            expect(userRepository.findOneActiveByEmail).not.toHaveBeenCalled();
         });
 
         it('returns the active user and a fresh reset payload when there is no previous request', async () => {
@@ -618,25 +516,20 @@ describe('UserPasswordService', () => {
             await expect(
                 service.prepareForgotPassword('hollow@example.com')
             ).resolves.toEqual({ user: baseUser, forgot });
-
-            expect(userUtil.isInsideResendWindow).not.toHaveBeenCalled();
         });
 
         it('returns the payload when the previous request is past its resend window', async () => {
             userRepository.findOneActiveByEmail.mockResolvedValue(baseUser);
             userForgotPasswordRepository.findOneLatestByForgotPassword.mockResolvedValue(
-                lastForgot
+                {
+                    ...lastForgot,
+                    createdAt: new Date('2026-02-28T00:00:00.000Z'),
+                } as typeof lastForgot
             );
-            userUtil.isInsideResendWindow.mockReturnValue(false);
 
             await expect(
                 service.prepareForgotPassword('hollow@example.com')
             ).resolves.toEqual({ user: baseUser, forgot });
-
-            expect(userUtil.isInsideResendWindow).toHaveBeenCalledWith(
-                lastForgot!.createdAt,
-                5
-            );
         });
 
         it('returns null without a reset payload when no active user holds the email', async () => {
@@ -649,7 +542,6 @@ describe('UserPasswordService', () => {
             expect(
                 userForgotPasswordRepository.findOneLatestByForgotPassword
             ).not.toHaveBeenCalled();
-            expect(helperStringService.random).not.toHaveBeenCalled();
         });
 
         it('returns null inside the resend window', async () => {
@@ -657,21 +549,16 @@ describe('UserPasswordService', () => {
             userForgotPasswordRepository.findOneLatestByForgotPassword.mockResolvedValue(
                 lastForgot
             );
-            userUtil.isInsideResendWindow.mockReturnValue(true);
 
             await expect(
                 service.prepareForgotPassword('hollow@example.com')
             ).resolves.toBeNull();
 
-            expect(userUtil.isInsideResendWindow).toHaveBeenCalledWith(
-                lastForgot!.createdAt,
-                5
-            );
             expect(helperStringService.random).not.toHaveBeenCalled();
         });
     });
 
-    describe('createForgotPassword', () => {
+    describe('createForgotPasswordInTx', () => {
         const forgotEffect: INotificationNotifyEffect = {
             queue: EnumNotificationQueue.notification,
             name: EnumNotificationProcess.notify,
@@ -693,18 +580,13 @@ describe('UserPasswordService', () => {
         const forgotEntry = buildActivityLogCreateManyEffect('activityLog');
 
         beforeEach(() => {
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
-            helperDateService.formatToIso.mockReturnValue(
-                '2026-03-05T00:00:00.000Z'
-            );
-            notificationService.notify.mockReturnValue(forgotEffect);
-            activityLogService.recordEffect.mockReturnValue(forgotEntry);
+            notificationQueue.notifyEffect.mockReturnValue(forgotEffect);
+            activityLogQueue.recordEffect.mockReturnValue(forgotEntry);
         });
 
-        it('replaces the unused requests and adds the forgotPassword effect and entry on one transaction', async () => {
-            await service.createForgotPassword(
+        it('replaces the unused requests and adds the forgotPassword effect and entry on the given tx', async () => {
+            await service.createForgotPasswordInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 'user-hollow',
@@ -720,24 +602,24 @@ describe('UserPasswordService', () => {
                 'hollow@example.com',
                 forgot
             );
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.forgotPassword,
                 {
                     userId: 'user-hollow',
                     proceedBy: 'user-hollow',
-                    link: 'https://example.com/reset?token=raw-token',
+                    link: 'https://example.com/forgot-password?token=raw-token',
                     reference: 'FGT-hollow',
-                    expiredAt: '2026-03-05T00:00:00.000Z',
+                    expiredAt: '2026-03-01T00:15:00.000Z',
                     expiredInMinutes: 15,
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userForgotPassword,
+                    action: EnumActivityLogAction.userPasswordResetRequested,
                     userId: 'user-hollow',
                     createdBy: 'user-hollow',
                 }
@@ -758,7 +640,8 @@ describe('UserPasswordService', () => {
             );
 
             await expect(
-                service.createForgotPassword(
+                service.createForgotPasswordInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
                     'user-hollow',
@@ -774,30 +657,37 @@ describe('UserPasswordService', () => {
         const reset = {
             id: 'forgot-hollow',
             userId: 'user-hollow',
-            user: baseUser,
+            user: {
+                id: baseUser.id,
+                email: baseUser.email,
+                username: baseUser.username,
+                name: baseUser.name,
+            },
         } as IUserForgotPassword;
 
-        it('validates changePassword.forgotAllowed before the read', async () => {
+        it('reads the active reset while the changePassword.forgotAllowed gate is still pending', async () => {
+            const gate = buildDeferred<void>();
             userForgotPasswordRepository.findOneActiveByForgotPasswordToken.mockResolvedValue(
                 reset
             );
-
-            await service.getOneActiveReset('raw-token');
-
-            expect(
-                featureFlagService.validateFeatureFlagMetadata
-            ).toHaveBeenCalledWith(
-                EnumFeatureFlagKey.changePassword,
-                EnumFeatureFlagMetadataKey.forgotAllowed
+            featureFlagService.validateFeatureFlagMetadata.mockReturnValue(
+                gate.promise
             );
+
+            const running = service.getOneActiveReset('raw-token');
+
             expect(
-                featureFlagService.validateFeatureFlagMetadata
-            ).toHaveBeenCalledBefore(
                 userForgotPasswordRepository.findOneActiveByForgotPasswordToken
-            );
+            ).toHaveBeenCalled();
+
+            gate.resolve();
+            await running;
         });
 
-        it('throws the flag exception and reads nothing when the gate rejects', async () => {
+        it('throws the flag exception when the gate rejects', async () => {
+            userForgotPasswordRepository.findOneActiveByForgotPasswordToken.mockResolvedValue(
+                reset
+            );
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new Error('flag')
             );
@@ -805,15 +695,9 @@ describe('UserPasswordService', () => {
             await expect(
                 service.getOneActiveReset('raw-token')
             ).rejects.toThrow('flag');
-
-            expect(helperHashService.sha256Hash).not.toHaveBeenCalled();
-            expect(
-                userForgotPasswordRepository.findOneActiveByForgotPasswordToken
-            ).not.toHaveBeenCalled();
         });
 
         it('hashes the token and returns the active request', async () => {
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
             userForgotPasswordRepository.findOneActiveByForgotPasswordToken.mockResolvedValue(
                 reset
             );
@@ -822,12 +706,11 @@ describe('UserPasswordService', () => {
                 reset
             );
 
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith(
-                'raw-token'
-            );
             expect(
                 userForgotPasswordRepository.findOneActiveByForgotPasswordToken
-            ).toHaveBeenCalledWith('hashed-token');
+            ).toHaveBeenCalledWith(
+                '34d328009b123fbbb0dc93f18b3e6de1ecf7b1a5783c33dff7ffe1926f09e943'
+            );
         });
 
         it('throws UserTokenInvalidException when no active request matches', async () => {
@@ -840,14 +723,30 @@ describe('UserPasswordService', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.tokenInvalid,
-                messagePath: 'user.error.verificationTokenInvalid',
             });
         });
     });
 
     describe('markResetUsedInTx', () => {
-        it('marks the request used on the given transaction', async () => {
-            userForgotPasswordRepository.markUsedInTx.mockResolvedValue(true);
+        const forgotPassword: ForgotPassword = {
+            id: 'forgot-hollow',
+            userId: 'user-hollow',
+            to: 'hollow@example.com',
+            token: 'hashed-token',
+            expiredAt: new Date('2026-03-01T00:15:00.000Z'),
+            resetAt: usedAt,
+            isUsed: true,
+            reference: 'FGT-hollow',
+            createdAt: new Date('2026-03-01T00:00:00.000Z'),
+            createdBy: null,
+            updatedAt: usedAt,
+            updatedBy: 'user-hollow',
+        };
+
+        it('marks the request used on the given transaction and returns its row', async () => {
+            userForgotPasswordRepository.markUsedInTx.mockResolvedValue(
+                forgotPassword
+            );
 
             await expect(
                 service.markResetUsedInTx(
@@ -856,15 +755,18 @@ describe('UserPasswordService', () => {
                     usedAt,
                     'user-hollow'
                 )
-            ).resolves.toBeUndefined();
+            ).resolves.toBe(forgotPassword);
 
             expect(
                 userForgotPasswordRepository.markUsedInTx
             ).toHaveBeenCalledWith(tx, 'forgot-hollow', usedAt, 'user-hollow');
         });
 
-        it('throws UserTokenInvalidException when the request was already used', async () => {
-            userForgotPasswordRepository.markUsedInTx.mockResolvedValue(false);
+        it('passes the UserTokenInvalidException the repository rejected through untouched', async () => {
+            const rejected = new UserTokenInvalidException();
+            userForgotPasswordRepository.markUsedInTx.mockRejectedValue(
+                rejected
+            );
 
             await expect(
                 service.markResetUsedInTx(
@@ -873,51 +775,47 @@ describe('UserPasswordService', () => {
                     usedAt,
                     'user-hollow'
                 )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.tokenInvalid,
-                messagePath: 'user.error.verificationTokenInvalid',
-            });
+            ).rejects.toBe(rejected);
         });
     });
 
-    describe('markUnusedResetsUsedInTx', () => {
-        it("marks the user's unused resets used on the given transaction", async () => {
-            await expect(
-                service.markUnusedResetsUsedInTx(
-                    tx,
-                    'user-hollow',
-                    'user-hollow'
-                )
-            ).resolves.toBeUndefined();
+    describe('replaceInTx', () => {
+        it('writes the password and marks the unused resets used on the given transaction', async () => {
+            const password: IAuthPassword = {
+                passwordHash: 'hashed',
+                passwordExpired: null,
+                passwordCreated: now,
+                passwordPeriodExpired: new Date('2026-05-30T00:00:00.000Z'),
+            };
+            userService.updatePasswordInTx.mockResolvedValue(baseUser);
 
+            await expect(
+                service.replaceInTx(tx, 'user-hollow', password, 'user-admin')
+            ).resolves.toBe(baseUser);
+
+            expect(userService.updatePasswordInTx).toHaveBeenCalledWith(
+                tx,
+                'user-hollow',
+                password,
+                'user-admin'
+            );
             expect(
                 userForgotPasswordRepository.markUnusedUsedByUserInTx
-            ).toHaveBeenCalledWith(tx, 'user-hollow', 'user-hollow');
+            ).toHaveBeenCalledWith(tx, 'user-hollow', 'user-admin');
         });
     });
 
-    describe('purgeExpired', () => {
+    describe('purgeExpiredForgotPasswords', () => {
         it('deletes the reset rows expired before now minus the retention and returns the count', async () => {
-            const retention = Duration.fromObject({
-                milliseconds: 7776000000,
-            });
             const threshold = new Date('2025-12-01T00:00:00.000Z');
-            helperDateService.createDuration.mockReturnValue(retention);
-            helperDateService.backward.mockReturnValue(threshold);
             userForgotPasswordRepository.deleteExpiredBefore.mockResolvedValue(
                 2
             );
 
-            await expect(service.purgeExpired()).resolves.toBe(2);
-
-            expect(helperDateService.createDuration).toHaveBeenCalledWith({
-                milliseconds: 7776000000,
-            });
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                retention
+            await expect(service.purgeExpiredForgotPasswords()).resolves.toBe(
+                2
             );
+
             expect(
                 userForgotPasswordRepository.deleteExpiredBefore
             ).toHaveBeenCalledWith(threshold);
@@ -940,19 +838,23 @@ describe('UserPasswordService', () => {
 
     describe('createReference', () => {
         it('builds a prefixed random reference', () => {
-            helperStringService.random.mockReturnValue('random-ref');
+            const random = vi
+                .spyOn(helperStringService, 'random')
+                .mockReturnValue('random-ref');
 
             expect(service['createReference']()).toBe('FGT-random-ref');
-            expect(helperStringService.random).toHaveBeenCalledWith(8);
+            expect(random).toHaveBeenCalledWith(8);
         });
     });
 
     describe('createToken', () => {
         it('builds a random token of the configured length', () => {
-            helperStringService.random.mockReturnValue('random-token');
+            const random = vi
+                .spyOn(helperStringService, 'random')
+                .mockReturnValue('random-token');
 
             expect(service['createToken']()).toBe('random-token');
-            expect(helperStringService.random).toHaveBeenCalledWith(32);
+            expect(random).toHaveBeenCalledWith(32);
         });
     });
 
@@ -966,33 +868,20 @@ describe('UserPasswordService', () => {
 
     describe('createForgot', () => {
         it('builds the reset link, hashed token, reference, and windows', () => {
-            helperStringService.random
-                .mockReturnValueOnce('random-token')
+            vi.spyOn(helperStringService, 'random')
+                .mockReturnValueOnce('raw-token')
                 .mockReturnValueOnce('random-ref');
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
-            helperStringService.fillPattern.mockReturnValue(
-                'https://example.com/reset?token=random-token'
-            );
 
             expect(service['createForgot']()).toEqual({
                 reference: 'FGT-random-ref',
                 expiredAt: new Date(now.getTime() + 15 * 60 * 1000),
-                token: 'random-token',
-                hashedToken: 'hashed-token',
+                token: 'raw-token',
+                hashedToken:
+                    '34d328009b123fbbb0dc93f18b3e6de1ecf7b1a5783c33dff7ffe1926f09e943',
                 expiredInMinutes: 15,
                 resendInMinutes: 5,
-                link: 'https://example.com/reset?token=random-token',
+                link: 'https://example.com/forgot-password?token=raw-token',
             });
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith(
-                'random-token'
-            );
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                '{frontendBaseUrl}/reset?token={token}',
-                {
-                    frontendBaseUrl: 'https://example.com',
-                    token: 'random-token',
-                }
-            );
         });
     });
 });

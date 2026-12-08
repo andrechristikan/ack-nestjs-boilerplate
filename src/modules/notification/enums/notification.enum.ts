@@ -21,7 +21,6 @@ export enum EnumNotificationEmailProcess {
 /** @public */
 export enum EnumNotificationPushProcess {
     send = 'send',
-    cleanupTokens = 'cleanupTokens',
     cleanupStaleTokens = 'cleanupStaleTokens',
 }
 
@@ -45,15 +44,23 @@ export enum EnumNotificationKind {
     forgotPassword = 'forgotPassword',
     resetPassword = 'resetPassword',
     resetMfaByAdmin = 'resetMfaByAdmin',
+    changeMfa = 'changeMfa',
     loginLocked = 'loginLocked',
     newDeviceLogin = 'newDeviceLogin',
     publishTermPolicy = 'publishTermPolicy',
     userAcceptTermPolicy = 'userAcceptTermPolicy',
-    userImportResult = 'userImportResult',
+    processResult = 'processResult',
     workspaceInvite = 'workspaceInvite',
     workspaceJoinRequest = 'workspaceJoinRequest',
     workspaceJoinAccepted = 'workspaceJoinAccepted',
     workspaceJoinRejected = 'workspaceJoinRejected',
+}
+
+/** @public */
+export enum EnumNotificationProcessResultStatus {
+    success = 'success',
+    warning = 'warning',
+    error = 'error',
 }
 
 /** @public */
@@ -63,9 +70,17 @@ export enum EnumNotificationLoginLockedMethod {
 }
 
 /** @public */
+export enum EnumNotificationChangeMfaAction {
+    totpEnabled = 'totpEnabled',
+    totpDisabled = 'totpDisabled',
+    passkeyRegistered = 'passkeyRegistered',
+    passkeyDeleted = 'passkeyDeleted',
+    backupCodesRegenerated = 'backupCodesRegenerated',
+}
+
+/** @public */
 export enum EnumNotificationStep {
     sendEmail = 'sendEmail',
-    sendPush = 'sendPush',
     sendSms = 'sendSms',
     updateProcessAt = 'updateProcessAt',
     sendMulticast = 'sendMulticast',
@@ -78,4 +93,9 @@ export enum EnumNotificationKeyPattern {
     referencePattern = 'referencePattern',
     joinRequestPattern = 'joinRequestPattern',
     userTermPolicyPattern = 'userTermPolicyPattern',
+}
+
+/** @public */
+export enum EnumNotificationOrderBy {
+    latest = 'latest',
 }

@@ -1,4 +1,5 @@
-import { ProjectActiveFilter } from '@modules/project/constants/project.constant';
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { ProjectDatabaseErrorContract } from '@modules/project/contracts/project.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -9,28 +10,46 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import type { Project } from '@generated/prisma-client/client';
+import type { Prisma, Project } from '@generated/prisma-client/client';
+import { ProjectRefSelect } from '@modules/project/constants/project.constant';
 import type {
     IProjectCreate,
+    IProjectRef,
     IProjectUpdate,
+    IProjectWithMembers,
 } from '@modules/project/interfaces/project.interface';
 import type { IProjectRepository } from '@modules/project/interfaces/project.repository.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
-export class ProjectRepository implements IProjectRepository {
+export class ProjectRepository
+    extends DatabaseRepositoryBase
+    implements IProjectRepository
+{
     private readonly deletedSlugPattern: string;
+
+    protected override readonly errorContract = ProjectDatabaseErrorContract;
 
     constructor(
         private readonly databaseService: DatabaseService,
         private readonly paginationService: PaginationService,
-        private readonly databaseUtil: DatabaseUtil,
+        protected override readonly databaseUtil: DatabaseUtil,
         private readonly configService: ConfigService
     ) {
+        super();
+
         this.deletedSlugPattern = this.configService.get<string>(
             'project.deletedSlugPattern'
         )!;
+    }
+
+    private memberInclude(userId: string): {
+        members: { where: Prisma.ProjectMemberWhereInput; take: 1 };
+    } {
+        return {
+            members: { where: { userId }, take: 1 },
+        };
     }
 
     async findActiveByIdAndWorkspace(
@@ -46,8 +65,30 @@ export class ProjectRepository implements IProjectRepository {
             where: {
                 id: projectId,
                 workspaceId,
-                ...ProjectActiveFilter,
+                deletedAt: null,
             },
+        });
+    }
+
+    async findActiveByIdAndWorkspaceWithMember(
+        projectId: string,
+        workspaceId: string,
+        userId: string
+    ): Promise<IProjectWithMembers | null> {
+        const isValidId = this.databaseUtil.checkIdIsValid(projectId);
+        if (!isValidId) {
+            return null;
+        }
+
+        const include = this.memberInclude(userId);
+
+        return this.databaseService.client.project.findFirst({
+            where: {
+                id: projectId,
+                workspaceId,
+                deletedAt: null,
+            },
+            include,
         });
     }
 
@@ -70,7 +111,7 @@ export class ProjectRepository implements IProjectRepository {
                     AND: [
                         where ?? {},
                         { workspaceId },
-                        ProjectActiveFilter,
+                        { deletedAt: null },
                         ...(memberUserId
                             ? [{ members: { some: { userId: memberUserId } } }]
                             : []),
@@ -102,15 +143,19 @@ export class ProjectRepository implements IProjectRepository {
         { name, description }: IProjectCreate,
         slug: string
     ): Promise<Project> {
-        return tx.project.create({
-            data: {
-                workspaceId,
-                name,
-                slug,
-                description,
-                deletedAt: null,
-            },
-        });
+        try {
+            return await tx.project.create({
+                data: {
+                    workspaceId,
+                    name,
+                    slug,
+                    description,
+                    deletedAt: null,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async updateDetailsInTx(
@@ -129,12 +174,16 @@ export class ProjectRepository implements IProjectRepository {
         projectId: string,
         slug: string
     ): Promise<Project> {
-        return tx.project.update({
-            where: { id: projectId },
-            data: {
-                slug,
-            },
-        });
+        try {
+            return await tx.project.update({
+                where: { id: projectId },
+                data: {
+                    slug,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async softDeleteInTx(
@@ -142,47 +191,56 @@ export class ProjectRepository implements IProjectRepository {
         projectId: string,
         deletedAt: Date,
         deletedBy: string
-    ): Promise<boolean> {
+    ): Promise<IProjectRef> {
         const deletedSlugPattern = this.deletedSlugPattern;
-        const { count } = await tx.project.updateMany({
-            where: {
-                id: projectId,
-                deletedAt: null,
-            },
-            data: {
-                slug: deletedSlugPattern.replace('{id}', () => projectId),
-                deletedAt,
-                deletedBy,
-            },
-        });
-
-        return count > 0;
-    }
-
-    async softDeleteByWorkspaceInTx(
-        tx: IDatabaseTransactionClient,
-        workspaceId: string,
-        deletedAt: Date,
-        deletedBy: string
-    ): Promise<void> {
-        const projects = await tx.project.findMany({
-            where: {
-                workspaceId,
-                ...ProjectActiveFilter,
-            },
-            select: { id: true },
-        });
-
-        const deletedSlugPattern = this.deletedSlugPattern;
-        for (const { id } of projects) {
-            await tx.project.updateMany({
-                where: { id, deletedAt: null },
+        try {
+            return await tx.project.update({
+                where: {
+                    id: projectId,
+                    deletedAt: null,
+                },
                 data: {
-                    slug: deletedSlugPattern.replace('{id}', () => id),
+                    slug: deletedSlugPattern.replace('{id}', () => projectId),
                     deletedAt,
                     deletedBy,
                 },
+                select: ProjectRefSelect,
             });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
+    }
+
+    async softDeleteChunkByWorkspaces(
+        workspaceIds: string[],
+        deletedAt: Date,
+        deletedBy: string,
+        take: number
+    ): Promise<number> {
+        const client = this.databaseService.client;
+        const projects = await client.project.findMany({
+            where: {
+                workspaceId: { in: workspaceIds },
+                deletedAt: null,
+            },
+            select: ProjectRefSelect,
+            take,
+        });
+
+        const deletedSlugPattern = this.deletedSlugPattern;
+        await Promise.all(
+            projects.map(({ id }) =>
+                client.project.updateMany({
+                    where: { id, deletedAt: null },
+                    data: {
+                        slug: deletedSlugPattern.replace('{id}', () => id),
+                        deletedAt,
+                        deletedBy,
+                    },
+                })
+            )
+        );
+
+        return projects.length;
     }
 }

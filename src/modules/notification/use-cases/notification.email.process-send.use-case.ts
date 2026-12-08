@@ -1,6 +1,5 @@
-import type { SendTemplatedEmailCommandOutput } from '@aws-sdk/client-ses';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
-import { AwsSESService } from '@common/aws/services/aws.ses.service';
+import type { IAwsSesSendResult } from '@common/aws/interfaces/aws.ses.interface';
 import { MessageService } from '@common/message/services/message.service';
 import type { INotificationEmailSendQueueResponse } from '@modules/notification/interfaces/notification.interface';
 import { EnumNotificationStep } from '@modules/notification/enums/notification.enum';
@@ -16,7 +15,6 @@ export class NotificationEmailProcessSendUseCase implements IAppUseCase<
     INotificationEmailSendQueueResponse
 > {
     constructor(
-        private readonly awsSESService: AwsSESService,
         private readonly notificationEmailDeliveryService: NotificationEmailDeliveryService,
         private readonly notificationUtil: NotificationUtil,
         private readonly outboxService: OutboxService,
@@ -25,7 +23,9 @@ export class NotificationEmailProcessSendUseCase implements IAppUseCase<
 
     async execute(
         outboxId: string,
-        {
+        payload: INotificationEmailSendPayload
+    ): Promise<INotificationEmailSendQueueResponse> {
+        const {
             kind,
             notificationId,
             userId,
@@ -33,20 +33,11 @@ export class NotificationEmailProcessSendUseCase implements IAppUseCase<
             encryptedEmail,
             context,
             completedSteps,
-        }: INotificationEmailSendPayload
-    ): Promise<INotificationEmailSendQueueResponse> {
-        const isInitialized = this.awsSESService.isInitialized();
-        if (!isInitialized) {
-            const message = this.messageService.setMessage(
-                'notification.queue.email.error.sesNotInitialized'
-            );
+        } = payload;
 
-            return { message, result: null };
-        }
-
-        let result: SendTemplatedEmailCommandOutput | null = null;
+        let result: IAwsSesSendResult | null = null;
         if (!completedSteps.includes(EnumNotificationStep.sendEmail)) {
-            // Sequential by design: side effects whose order is part of the contract (processedAt before the SES call, the step recorded after its success, sentAt last)
+            // Sequential by design: side effects whose order is part of the contract
             await this.notificationEmailDeliveryService.stampProcessed(
                 notificationId,
                 context.proceedBy
@@ -70,7 +61,8 @@ export class NotificationEmailProcessSendUseCase implements IAppUseCase<
                 email,
                 templateData
             );
-            await this.outboxService.updateData(outboxId, {
+            await this.outboxService.replaceData(outboxId, {
+                ...payload,
                 completedSteps: [EnumNotificationStep.sendEmail],
             });
         }

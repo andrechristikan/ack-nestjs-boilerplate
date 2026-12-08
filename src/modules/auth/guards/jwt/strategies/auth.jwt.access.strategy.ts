@@ -5,10 +5,8 @@ import { ConfigService } from '@nestjs/config';
 import { passportJwtSecret } from 'jwks-rsa';
 import type { Algorithm } from 'jsonwebtoken';
 import type { IAuthJwtAccessTokenPayload } from '@modules/auth/interfaces/auth.interface';
-import {
-    AuthBearerScheme,
-    AuthJwtAccessGuardKey,
-} from '@modules/auth/constants/auth.constant';
+import { AuthJwtAccessGuardKey } from '@modules/auth/constants/auth.constant';
+import { EnumAuthScheme } from '@modules/auth/enums/auth.enum';
 import { AuthService } from '@modules/auth/services/auth.service';
 import { SessionService } from '@modules/session/services/session.service';
 
@@ -22,10 +20,10 @@ export class AuthJwtAccessStrategy extends PassportStrategy(
         private readonly authService: AuthService,
         private readonly sessionService: SessionService
     ) {
-        // jti is not validated here.
         super({
-            jwtFromRequest:
-                ExtractJwt.fromAuthHeaderWithScheme(AuthBearerScheme),
+            jwtFromRequest: ExtractJwt.fromAuthHeaderWithScheme(
+                EnumAuthScheme.bearer
+            ),
             ignoreExpiration: false,
             passReqToCallback: false,
             audience: configService.get<string>('auth.jwt.audience')!,

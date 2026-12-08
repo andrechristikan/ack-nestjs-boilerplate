@@ -40,11 +40,6 @@ Examples:
   node scripts/generate-secret.ts encryption --direct-insert
 `;
 
-/**
- * Generates the secret targets — the JWT key pairs with their JWKS files, the
- * two encryption root secrets — one at a time, and optionally upserts only
- * that target's variables into the environment file.
- */
 class SecretGenerator {
     private readonly keyDir: string;
     private readonly accessJwksOutputPath: string;
@@ -90,14 +85,10 @@ class SecretGenerator {
         }
     }
 
-    /**
-     * Strips PEM armor and whitespace, leaving the raw base64 DER body suitable
-     * for environment variables and copy-paste.
-     */
     pemToBase64(pem: string): string {
         return pem
-            .replace(/-----BEGIN (?:PRIVATE|PUBLIC) KEY-----/g, '')
-            .replace(/-----END (?:PRIVATE|PUBLIC) KEY-----/g, '')
+            .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+            .replace(/-----END PRIVATE KEY-----/g, '')
             .replace(/\s/g, '');
     }
 
@@ -138,9 +129,6 @@ class SecretGenerator {
         };
     }
 
-    /**
-     * Extracts the EC public-point coordinates and curve name from a PEM key.
-     */
     extractECParamsFromString(publicKeyString: string): {
         x: string;
         y: string;
@@ -167,9 +155,6 @@ class SecretGenerator {
         }
     }
 
-    /**
-     * Builds a signature-use JWK from EC parameters.
-     */
     createJwk(
         params: {
             x: string;
@@ -241,10 +226,6 @@ class SecretGenerator {
         return { accessKid, refreshKid };
     }
 
-    /**
-     * Draws one encryption root secret: 48 random bytes as 64 base64url
-     * characters.
-     */
     generateEncryptionSecret(): string {
         return crypto
             .randomBytes(EncryptionSecretLengthInBytes)
@@ -318,16 +299,8 @@ class SecretGenerator {
                         value: this.pemToBase64(accessKeys.privateKey),
                     },
                     {
-                        key: 'AUTH_JWT_ACCESS_TOKEN_PUBLIC_KEY',
-                        value: this.pemToBase64(accessKeys.publicKey),
-                    },
-                    {
                         key: 'AUTH_JWT_REFRESH_TOKEN_PRIVATE_KEY',
                         value: this.pemToBase64(refreshKeys.privateKey),
-                    },
-                    {
-                        key: 'AUTH_JWT_REFRESH_TOKEN_PUBLIC_KEY',
-                        value: this.pemToBase64(refreshKeys.publicKey),
                     },
                 ]);
             }
@@ -477,7 +450,6 @@ class SecretGenerator {
 
         fs.writeFileSync(envPath, envLines.join('\n'));
 
-        // The production container runs as the host owner of the file (DOCKER_APIS_UID), so 600 suffices.
         try {
             fs.chmodSync(envPath, 0o600);
         } catch {
@@ -511,7 +483,4 @@ function main(): void {
     }
 }
 
-/**
- * CLI entry point.
- */
 main();

@@ -1,8 +1,8 @@
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
-import { UserService } from '@modules/user/services/user.service';
 import type { WorkspaceInvitePreviewRequestDto } from '@modules/workspace/dtos/request/workspace.invite-preview.request.dto';
 import type { WorkspaceInvitePreviewResponseDto } from '@modules/workspace/dtos/response/workspace.invite-preview.response.dto';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
+import { UserUtil } from '@modules/user/utils/user.util';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 
@@ -13,7 +13,7 @@ export class WorkspacePreviewInviteUseCase implements IAppUseCase<
 > {
     constructor(
         private readonly workspaceInviteService: WorkspaceInviteService,
-        private readonly userService: UserService
+        private readonly userUtil: UserUtil
     ) {}
 
     async execute({
@@ -23,15 +23,10 @@ export class WorkspacePreviewInviteUseCase implements IAppUseCase<
     > {
         const invite =
             await this.workspaceInviteService.validateInviteToken(inviteToken);
-        const [workspace, inviter] = await Promise.all([
-            this.workspaceInviteService.getWorkspaceOfInvite(invite),
-            this.userService.getNameById(invite.invitedByUserId),
-        ]);
-
+        const inviterName = this.userUtil.getDisplayName(invite.invitedBy);
         const preview = this.workspaceInviteService.mapInvitePreview(
-            workspace,
             invite,
-            inviter
+            inviterName
         );
 
         return { data: preview };

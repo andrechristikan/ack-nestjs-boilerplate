@@ -5,31 +5,24 @@ import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { Queue } from 'bullmq';
-import { CacheService } from '@common/cache/services/cache.service';
 import {
     EnumOutboxProcess,
     EnumOutboxQueue,
 } from '@common/outbox/enums/outbox.enum';
 import { OutboxQueue } from '@common/outbox/queues/outbox.queue';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('OutboxQueue', () => {
-    const configGet = vi.fn<(key: string) => unknown>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    let configService: MockProxy<ConfigService>;
     const outboxQueue: MockProxy<Queue> = mock<Queue>();
-    const cacheService: MockProxy<CacheService> = mock<CacheService>();
     let queue: OutboxQueue;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockImplementation((key: string) => {
-            const values: Record<string, number> = {
-                'outbox.sweepIntervalInMs': 60000,
-                'outbox.sweepKeepCompleted': 20,
-            };
-
-            return values[key];
+        configService = buildConfigService({
+            'outbox.sweepIntervalInMs': 60000,
+            'outbox.sweepKeepCompleted': 20,
+            'outbox.scrubExpiredCron': '0 4 * * *',
+            'app.timezone': 'Asia/Jakarta',
         });
 
         const module: TestingModule = await Test.createTestingModule({
@@ -39,12 +32,12 @@ describe('OutboxQueue', () => {
                     provide: getQueueToken(EnumOutboxQueue.outbox),
                     useValue: outboxQueue,
                 },
-                { provide: CacheService, useValue: cacheService },
                 { provide: ConfigService, useValue: configService },
             ],
         }).compile();
 
         queue = module.get(OutboxQueue);
+        outboxQueue.getJobSchedulers.mockResolvedValue([]);
     });
 
     describe('onModuleInit', () => {
@@ -58,6 +51,20 @@ describe('OutboxQueue', () => {
                     name: EnumOutboxProcess.sweep,
                     data: {},
                     opts: { removeOnComplete: { count: 20 } },
+                }
+            );
+        });
+
+        it('schedules the scrub on the scrub cron pattern in the app timezone', async () => {
+            await queue.onModuleInit();
+
+            expect(outboxQueue.upsertJobScheduler).toHaveBeenCalledWith(
+                EnumOutboxProcess.scrubExpired,
+                { pattern: '0 4 * * *', tz: 'Asia/Jakarta' },
+                {
+                    name: EnumOutboxProcess.scrubExpired,
+                    data: {},
+                    opts: {},
                 }
             );
         });

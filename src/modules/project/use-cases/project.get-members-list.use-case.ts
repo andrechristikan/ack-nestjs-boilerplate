@@ -3,7 +3,7 @@ import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.u
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import {
-    ProjectMemberDefaultAvailableOrderBy,
+    ProjectMemberOrderBy,
     ProjectMemberUserListCursorScope,
 } from '@modules/project/constants/project.list.constant';
 import type { ProjectMemberListRequestDto } from '@modules/project/dtos/request/project.member-list.request.dto';
@@ -12,27 +12,33 @@ import type {
     IProjectMember,
 } from '@modules/project/interfaces/project.interface';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
+import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.interface';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
+import { EnumProjectMemberOrderBy } from '@modules/project/enums/project.enum';
+import { ProjectUtil } from '@modules/project/utils/project.util';
 
 @Injectable()
 export class ProjectGetMembersListUseCase implements IAppUseCase<
-    [IProjectContext, ProjectMemberListRequestDto],
+    [IWorkspaceContext, IProjectContext, ProjectMemberListRequestDto],
     IResponsePaginationReturn<IProjectMember>
 > {
     constructor(
         private readonly projectMemberService: ProjectMemberService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
-        private readonly requestStoreService: RequestStoreService
+        private readonly requestStoreService: RequestStoreService,
+        private readonly projectUtil: ProjectUtil
     ) {}
 
     async execute(
+        workspaceContext: IWorkspaceContext,
         projectContext: IProjectContext,
         query: ProjectMemberListRequestDto
     ): Promise<IResponsePaginationReturn<IProjectMember>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: ProjectMemberUserListCursorScope,
-            availableOrderBy: ProjectMemberDefaultAvailableOrderBy,
+            orderBy: ProjectMemberOrderBy,
+            defaultOrderBy: EnumProjectMemberOrderBy.latest,
         });
         this.requestStoreService.merge(PaginationStoreKey, storePatch);
 
@@ -42,8 +48,15 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
                 params
             );
 
+        const managesMembers = this.projectUtil.managesMembers(
+            workspaceContext.workspaceMember,
+            projectContext.projectMember
+        );
+
         return {
-            data,
+            data: managesMembers
+                ? data
+                : data.map(member => this.projectUtil.toCensoredMember(member)),
             ...others,
         };
     }

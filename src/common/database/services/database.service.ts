@@ -8,23 +8,26 @@ import {
     DatabaseClient,
     DatabaseQueryTargetRegex,
 } from '@common/database/constants/database.constant';
-import { DatabaseClientFactory } from '@common/database/factories/database.client.factory';
 import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { DatabaseClientFactory } from '@common/database/factories/database.client.factory';
 import type {
     IDatabaseClient,
     IDatabaseQueryLog,
+    IDatabaseTransactionCallbacks,
     IDatabaseTransactionClient,
     IDatabaseTransactionOptions,
 } from '@common/database/interfaces/database.client.interface';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     private readonly logger: Logger = new Logger(DatabaseService.name);
     private readonly debugEnabled: boolean;
     private readonly slowQueryThresholdInMs: number;
-    private readonly warnWindowInMs: number;
-    private readonly warnedAtByKey: Map<string, number> = new Map();
+    private readonly callbacksByTx: WeakMap<
+        IDatabaseTransactionClient,
+        IDatabaseTransactionCallbacks
+    > = new WeakMap();
     readonly client: IDatabaseClient;
 
     constructor(
@@ -32,16 +35,13 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         private readonly databaseClientFactory: DatabaseClientFactory,
         @Inject(DatabaseClient)
         private readonly databaseClient: IDatabaseClient,
-        private readonly helperDateService: HelperDateService
+        private readonly databaseUtil: DatabaseUtil
     ) {
         this.debugEnabled = this.configService.get<boolean>(
             'database.debugEnabled'
         )!;
         this.slowQueryThresholdInMs = this.configService.get<number>(
             'database.slowQueryThresholdInMs'
-        )!;
-        this.warnWindowInMs = this.configService.get<number>(
-            'database.warnWindowInMs'
         )!;
         this.client = this.databaseClient;
     }
@@ -52,6 +52,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             await this.client.$queryRaw`SELECT 1`;
             this.logger.log('Successfully connected to the database');
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Connecting to the database failed'
@@ -66,6 +70,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         } catch (error: unknown) {
             this.logger.error(error, 'Failed to disconnect from the database');
         }
+    }
+
+    private toException(error: unknown): unknown {
+        const isUnavailable = this.databaseUtil.isUnavailableError(error);
+
+        return isUnavailable ? new DatabaseUnavailableException(error) : error;
     }
 
     private async setupLogging(): Promise<void> {
@@ -136,22 +146,49 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         fn: (tx: IDatabaseTransactionClient) => Promise<T>,
         options?: IDatabaseTransactionOptions
     ): Promise<T> {
-        return this.client.$transaction(async tx => fn(tx), options);
-    }
+        const callbacks: IDatabaseTransactionCallbacks = {
+            beforeCommit: [],
+            afterCommit: [],
+        };
+        let result: T;
+        try {
+            result = await this.client.$transaction(async tx => {
+                this.callbacksByTx.set(tx, callbacks);
+                const fnResult = await fn(tx);
 
-    /** True at most once per database.warnWindowInMs; a true call records its time. */
-    isFirstUnavailableInWindow(): boolean {
-        const date = this.helperDateService.create();
-        const now = date.getTime();
-        const key = DatabaseUnavailableException.name;
-        const recorded = this.warnedAtByKey.get(key);
-        const recordedAt = recorded ?? null;
-        if (recordedAt !== null && now - recordedAt < this.warnWindowInMs) {
-            return false;
+                for (const callback of callbacks.beforeCommit) {
+                    // Sequential by design: side effects whose order is part of the contract
+                    await callback();
+                }
+
+                return fnResult;
+            }, options);
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
 
-        this.warnedAtByKey.set(key, now);
+        for (const callback of callbacks.afterCommit) {
+            await callback();
+        }
 
-        return true;
+        return result;
+    }
+
+    /** Runs the callback after `fn` resolves and before the commit, inside the transaction that opened the tx, in registration order; a rejection rolls the transaction back. */
+    beforeCommit(
+        tx: IDatabaseTransactionClient,
+        callback: () => Promise<void>
+    ): void {
+        const callbacks = this.callbacksByTx.get(tx)!;
+        callbacks.beforeCommit.push(callback);
+    }
+
+    /** Runs the callback after the commit of the transaction that opened the tx, in registration order; a rollback runs none. */
+    afterCommit(
+        tx: IDatabaseTransactionClient,
+        callback: () => Promise<void>
+    ): void {
+        const callbacks = this.callbacksByTx.get(tx)!;
+        callbacks.afterCommit.push(callback);
     }
 }

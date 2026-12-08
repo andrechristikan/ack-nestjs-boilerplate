@@ -8,6 +8,7 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import type {
     IRole,
     IRoleCreate,
+    IRoleDeletable,
     IRoleUpdate,
     IRoleWithPolicies,
     IRoleWithPolicyCount,
@@ -25,15 +26,9 @@ export interface IRoleRepository {
     ): Promise<IResponsePaginationReturn<IRoleWithPolicyCount>>;
     findOneWithPoliciesById(id: string): Promise<IRoleWithPolicies | null>;
     findOneById(id: string): Promise<IRole | null>;
+    findOneDeletableById(id: string): Promise<IRoleDeletable | null>;
     findOneByName(name: string): Promise<IRole | null>;
-    findOneByUserId(userId: string): Promise<IRole | null>;
-    existsById(id: string): Promise<boolean>;
-    findOneByIdInTx(
-        tx: IDatabaseTransactionClient,
-        id: string
-    ): Promise<IRole | null>;
-    findOneWithPolicyCountByIdInTx(
-        tx: IDatabaseTransactionClient,
+    findOneWithPolicyCountById(
         id: string
     ): Promise<IRoleWithPolicyCount | null>;
     createInTx(
@@ -46,9 +41,9 @@ export interface IRoleRepository {
         id: string,
         expectedType: EnumRoleType,
         data: IRoleUpdate
-    ): Promise<IRoleWithPolicies | null>;
+    ): Promise<IRoleWithPolicies>;
     deleteUnusedInTx(
         tx: IDatabaseTransactionClient,
         id: string
-    ): Promise<boolean>;
+    ): Promise<IRole>;
 }

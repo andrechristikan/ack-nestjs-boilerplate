@@ -1,3 +1,4 @@
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -7,10 +8,15 @@ import {
     EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { UserReauthenticationOtpNotAllowedException } from '@modules/user/exceptions/user.reauthentication-otp-not-allowed.exception';
 import { UserReauthenticationOtpResendLimitException } from '@modules/user/exceptions/user.reauthentication-otp-resend-limit.exception';
+import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import type { IMfaFactorState } from '@modules/mfa/interfaces/mfa.interface';
+import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
+import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { UserSendReauthenticationOtpUseCase } from '@modules/user/use-cases/user.send-reauthentication-otp.use-case';
@@ -25,10 +31,12 @@ import {
 
 describe('UserSendReauthenticationOtpUseCase', () => {
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
+    const mfaService: MockProxy<MfaService> = mock<MfaService>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
 
     let useCase: UserSendReauthenticationOtpUseCase;
@@ -41,23 +49,27 @@ describe('UserSendReauthenticationOtpUseCase', () => {
     const tx = {} as IDatabaseTransactionClient;
     const entry = buildActivityLogCreateManyEffect('activityLog');
     const dto = { action: EnumUserReauthenticationAction.mobileNumberDelete };
+    const factorState = buildMfaFactorState('user-swift');
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        outboxService.withTransaction.mockImplementation(
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        activityLogService.recordEffect.mockReturnValue(entry);
+        activityLogQueue.recordEffect.mockReturnValue(entry);
+        mfaService.getFactorState.mockResolvedValue(factorState);
+        mfaService.isEnabled.mockResolvedValue(false);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserSendReauthenticationOtpUseCase,
                 { provide: UserAuthService, useValue: userAuthService },
+                { provide: MfaService, useValue: mfaService },
                 {
                     provide: UserVerificationService,
                     useValue: userVerificationService,
                 },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
             ],
         }).compile();
@@ -65,9 +77,12 @@ describe('UserSendReauthenticationOtpUseCase', () => {
     });
 
     describe('execute', () => {
-        it('throws not allowed for an account with a stronger proof and writes nothing', async () => {
-            userAuthService.assertReauthenticationOtpAllowed.mockRejectedValue(
-                new UserReauthenticationOtpNotAllowedException()
+        it('throws not allowed for an account with MFA on and writes nothing', async () => {
+            mfaService.isEnabled.mockResolvedValue(true);
+            userAuthService.assertReauthenticationOtpAllowed.mockImplementation(
+                () => {
+                    throw new UserReauthenticationOtpNotAllowedException();
+                }
             );
 
             await expect(
@@ -78,20 +93,48 @@ describe('UserSendReauthenticationOtpUseCase', () => {
                     userContext,
                     dto
                 )
-            ).rejects.toBeInstanceOf(
-                UserReauthenticationOtpNotAllowedException
-            );
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode:
+                    EnumUserStatusCodeError.reauthenticationOtpNotAllowed,
+            });
 
             expect(
                 userAuthService.assertReauthenticationOtpAllowed
-            ).toHaveBeenCalledWith(user);
-            expect(
-                userVerificationService.assertReauthenticationResendable
-            ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            ).toHaveBeenCalledWith(true);
+            expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
+            expect(mfaService.getFactorState).toHaveBeenCalledWith(
+                'user-swift'
+            );
+            expect(mfaService.isEnabled).toHaveBeenCalledWith(factorState);
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 userVerificationService.sendReauthenticationInTx
             ).not.toHaveBeenCalled();
+        });
+
+        it('checks the resend limit while the factor state read is still pending', async () => {
+            const gate = buildDeferred<IMfaFactorState>();
+            mfaService.getFactorState.mockReturnValue(gate.promise);
+
+            const running = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                dto
+            );
+
+            expect(
+                userVerificationService.assertReauthenticationResendable
+            ).toHaveBeenCalledWith('user-swift', dto.action);
+
+            gate.resolve(factorState);
+            await running;
+
+            expect(
+                userAuthService.assertReauthenticationOtpAllowed
+            ).toHaveBeenCalledWith(false);
         });
 
         it('throws the resend limit inside the window of the action and writes nothing', async () => {
@@ -107,9 +150,11 @@ describe('UserSendReauthenticationOtpUseCase', () => {
                     userContext,
                     dto
                 )
-            ).rejects.toBeInstanceOf(
-                UserReauthenticationOtpResendLimitException
-            );
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode:
+                    EnumUserStatusCodeError.reauthenticationOtpResendLimit,
+            });
 
             expect(
                 userVerificationService.assertReauthenticationResendable
@@ -117,7 +162,7 @@ describe('UserSendReauthenticationOtpUseCase', () => {
                 'user-swift',
                 EnumUserReauthenticationAction.mobileNumberDelete
             );
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 userVerificationService.sendReauthenticationInTx
             ).not.toHaveBeenCalled();
@@ -148,7 +193,7 @@ describe('UserSendReauthenticationOtpUseCase', () => {
 
             expect(
                 userVerificationService.assertReauthenticationResendable
-            ).toHaveBeenCalledBefore(outboxService.withTransaction);
+            ).toHaveBeenCalledBefore(databaseService.withTransaction);
             expect(
                 userVerificationService.sendReauthenticationInTx
             ).toHaveBeenCalledWith(
@@ -157,12 +202,12 @@ describe('UserSendReauthenticationOtpUseCase', () => {
                 'user-swift@example.com',
                 EnumUserReauthenticationAction.mobileNumberDelete
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
-                { action: EnumActivityLogAction.userSendReauthenticationOtp }
+                { action: EnumActivityLogAction.userReauthenticationOtpSent }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
             expect(callOrder).toEqual(['send', 'addInTx']);

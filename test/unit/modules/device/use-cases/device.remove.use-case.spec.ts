@@ -1,5 +1,17 @@
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
+import {
+    TestUnitReauthenticationMfaFailure,
+    TestUnitReauthenticationMfaOff,
+    TestUnitReauthenticationPasswordLimit,
+    TestUnitReauthenticationPasswordPassed,
+} from '@test/unit/helpers/test.unit.user.helper';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
@@ -8,27 +20,26 @@ import {
     EnumDevicePlatform,
     EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
 import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
 import type { IDeviceOwnership } from '@modules/device/interfaces/device.interface';
+import { DeviceService } from '@modules/device/services/device.service';
 import { DeviceUtil } from '@modules/device/utils/device.util';
 import { DeviceRemoveUseCase } from '@modules/device/use-cases/device.remove.use-case';
 import { SessionService } from '@modules/session/services/session.service';
 import { UserPasswordNotMatchException } from '@modules/user/exceptions/user.password-not-match.exception';
-import type { IUserReauthenticationCheck } from '@modules/user/interfaces/user.interface';
+import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
+import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import {
     buildUser,
@@ -52,27 +63,21 @@ const passkeyResponse = {
 
 describe('DeviceRemoveUseCase', () => {
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
-    const deviceUtil: MockProxy<DeviceUtil> = mock<DeviceUtil>();
+    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const mfaService: MockProxy<MfaService> = mock<MfaService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const user = buildUser('user-1', 'actor@example.com');
     const userContext = buildUserContext(user);
     const authContext = buildAuthJwtAccessContext(user.id);
+    const factorState = buildMfaFactorState('user-1');
     const tx = {} as IDatabaseTransactionClient;
     const now = new Date('2026-01-05T00:00:00.000Z');
-    const check: IUserReauthenticationCheck = {
-        isPasswordChecked: true,
-        mfa: null,
-        verificationId: null,
-        passkeyChallengeToken: null,
-    };
     const entryEffect: IActivityLogCreateManyEffect = {
         queue: EnumActivityLogQueue.activityLog,
         name: EnumActivityLogProcess.createMany,
@@ -120,51 +125,177 @@ describe('DeviceRemoveUseCase', () => {
         revokedBy: null,
         _count: { sessions: 2 },
     };
-    const metadata = { deviceOwnershipId: 'device-ownership-1' };
+    const metadata = {
+        deviceOwnershipId: 'device-ownership-1',
+        deviceId: 'device-1',
+        sessionCount: 1,
+    };
     const dto = { password: 'Current-pass1' };
 
     let useCase: DeviceRemoveUseCase;
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        outboxService.withTransaction.mockImplementation(
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        userAuthService.assertReauthentication.mockResolvedValue(check);
-        helperDateService.create.mockReturnValue(now);
-        activityLogService.recordEffect.mockReturnValue(entryEffect);
-        deviceUtil.mapActivityLogMetadata.mockReturnValue(metadata);
-        sessionService.removeDeviceOwnershipInTx.mockResolvedValue({
-            deviceOwnership,
-            revokedSessions: [{ id: 'session-1' }, { id: 'session-2' }],
-        });
+        userAuthService.checkReauthenticationPassword.mockResolvedValue(
+            TestUnitReauthenticationPasswordPassed
+        );
+        mfaService.checkReauthentication.mockResolvedValue(
+            TestUnitReauthenticationMfaOff
+        );
+        mfaService.getFactorState.mockResolvedValue(factorState);
+        userAuthService.getReauthenticationVerificationId.mockResolvedValue(
+            null
+        );
+        activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        sessionService.revokeByDeviceOwnershipInTx.mockResolvedValue([
+            { id: 'session-1', userId: 'user-1' },
+            { id: 'session-2', userId: 'user-1' },
+        ]);
+        deviceService.removeOwnershipInTx.mockResolvedValue(deviceOwnership);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 DeviceRemoveUseCase,
                 { provide: SessionService, useValue: sessionService },
-                { provide: DeviceUtil, useValue: deviceUtil },
+                { provide: DeviceService, useValue: deviceService },
+                DeviceUtil,
                 { provide: UserAuthService, useValue: userAuthService },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: MfaService, useValue: mfaService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(DeviceRemoveUseCase);
     });
 
     describe('execute', () => {
+        it('commits the failed count in a transaction of its own, then throws, and leaves the work undone', async () => {
+            const refusal = new Error('refused');
+            userAuthService.checkReauthenticationPassword.mockResolvedValue({
+                isPasswordChecked: true,
+                limit: TestUnitReauthenticationPasswordLimit,
+            });
+            userAuthService.countFailedReauthenticationInTx.mockResolvedValue(
+                true
+            );
+            userAuthService.throwFailedReauthentication.mockImplementation(
+                () => {
+                    throw refusal;
+                }
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    'device-ownership-1',
+                    dto
+                )
+            ).rejects.toBe(refusal);
+
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(
+                userAuthService.countFailedReauthenticationInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                TestUnitReauthenticationPasswordLimit
+            );
+            expect(
+                userAuthService.countFailedReauthenticationInTx
+            ).toHaveBeenCalledBefore(
+                userAuthService.throwFailedReauthentication
+            );
+            expect(
+                userAuthService.throwFailedReauthentication
+            ).toHaveBeenCalledWith(true);
+            expect(
+                userAuthService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+            expect(mfaService.checkReauthentication).not.toHaveBeenCalled();
+        });
+
+        it('commits the failed MFA count in a transaction of its own, then throws, and leaves the work undone', async () => {
+            const refusal = new Error('refused');
+            mfaService.checkReauthentication.mockResolvedValue({
+                isEnabled: true,
+                check: null,
+                failure: TestUnitReauthenticationMfaFailure,
+                passkeyChallengeToken: null,
+            });
+            mfaService.countFailedAttemptInTx.mockResolvedValue(true);
+            mfaService.throwFailedAttempt.mockImplementation(() => {
+                throw refusal;
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    'device-ownership-1',
+                    dto
+                )
+            ).rejects.toBe(refusal);
+
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext.userId,
+                TestUnitReauthenticationMfaFailure
+            );
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledBefore(
+                mfaService.throwFailedAttempt
+            );
+            expect(mfaService.throwFailedAttempt).toHaveBeenCalledWith(
+                TestUnitReauthenticationMfaFailure,
+                true
+            );
+            expect(
+                userAuthService.getReauthenticationVerificationId
+            ).not.toHaveBeenCalled();
+            expect(
+                userAuthService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                mfaService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+        });
+
         it('asserts the re-authentication, then completes it, removes the ownership, and adds the entry on one transaction', async () => {
             const calls: string[] = [];
-            userAuthService.assertReauthentication.mockImplementation(
+            userAuthService.checkReauthenticationPassword.mockImplementation(
                 async () => {
                     calls.push('assert');
 
-                    return check;
+                    return TestUnitReauthenticationPasswordPassed;
                 }
             );
-            outboxService.withTransaction.mockImplementation(async fn => {
+            databaseService.withTransaction.mockImplementation(async fn => {
                 calls.push('begin');
                 const value = await fn(tx);
                 calls.push('commit');
@@ -176,16 +307,18 @@ describe('DeviceRemoveUseCase', () => {
                     calls.push('complete');
                 }
             );
-            sessionService.removeDeviceOwnershipInTx.mockImplementation(
+            sessionService.revokeByDeviceOwnershipInTx.mockImplementation(
                 async () => {
-                    calls.push('remove');
+                    calls.push('revoke');
 
-                    return {
-                        deviceOwnership,
-                        revokedSessions: [{ id: 'session-1' }],
-                    };
+                    return [{ id: 'session-1', userId: 'user-1' }];
                 }
             );
+            deviceService.removeOwnershipInTx.mockImplementation(async () => {
+                calls.push('remove');
+
+                return deviceOwnership;
+            });
             outboxService.addInTx.mockImplementation(async () => {
                 calls.push('addInTx');
 
@@ -203,32 +336,44 @@ describe('DeviceRemoveUseCase', () => {
                 )
             ).resolves.toEqual({});
 
-            expect(userAuthService.assertReauthentication).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                user,
-                {
-                    action: EnumUserReauthenticationAction.deviceRemove,
-                    password: 'Current-pass1',
-                    method: null,
-                    code: null,
-                    backupCode: null,
-                    passkeyChallengeToken: null,
-                    passkeyResponse: null,
-                    otp: null,
-                }
-            );
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledWith(user, {
+                action: EnumUserReauthenticationAction.deviceRemove,
+                password: 'Current-pass1',
+                method: null,
+                code: null,
+                backupCode: null,
+                passkeyChallengeToken: null,
+                passkeyResponse: null,
+                otp: null,
+            });
             expect(
                 userAuthService.completeReauthenticationInTx
+            ).toHaveBeenCalledWith(tx, authContext, true, null, false);
+            expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
+            expect(mfaService.getFactorState).toHaveBeenCalledWith('user-1');
+            expect(mfaService.checkReauthentication).toHaveBeenCalledWith(
+                'user-1',
+                expect.objectContaining({
+                    action: EnumUserReauthenticationAction.deviceRemove,
+                }),
+                factorState
+            );
+            expect(mfaService.getFactorState).toHaveBeenCalledBefore(
+                mfaService.checkReauthentication
+            );
+            expect(
+                mfaService.completeReauthenticationInTx
             ).toHaveBeenCalledWith(
                 tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                check
+                TestUnitReauthenticationMfaOff
             );
             expect(
-                sessionService.removeDeviceOwnershipInTx
+                sessionService.revokeByDeviceOwnershipInTx
             ).toHaveBeenCalledWith(
                 tx,
                 'user-1',
@@ -236,17 +381,20 @@ describe('DeviceRemoveUseCase', () => {
                 'user-1',
                 now
             );
-            expect(deviceUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                deviceOwnership,
-                1
+            expect(deviceService.removeOwnershipInTx).toHaveBeenCalledWith(
+                tx,
+                'user-1',
+                'device-ownership-1',
+                'user-1',
+                now
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userRemoveDevice,
+                    action: EnumActivityLogAction.userDeviceRemoved,
                     userId: 'user-1',
                     createdBy: 'user-1',
                     metadata,
@@ -257,6 +405,7 @@ describe('DeviceRemoveUseCase', () => {
                 'assert',
                 'begin',
                 'complete',
+                'revoke',
                 'remove',
                 'addInTx',
                 'commit',
@@ -280,26 +429,25 @@ describe('DeviceRemoveUseCase', () => {
                 }
             );
 
-            expect(userAuthService.assertReauthentication).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                user,
-                {
-                    action: EnumUserReauthenticationAction.deviceRemove,
-                    password: null,
-                    method: EnumMfaMethod.totp,
-                    code: '654321',
-                    backupCode: 'BACKUP1',
-                    passkeyChallengeToken: 'challenge-quartz',
-                    passkeyResponse,
-                    otp: '123456',
-                }
-            );
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledWith(user, {
+                action: EnumUserReauthenticationAction.deviceRemove,
+                password: null,
+                method: EnumMfaMethod.totp,
+                code: '654321',
+                backupCode: 'BACKUP1',
+                passkeyChallengeToken: 'challenge-quartz',
+                passkeyResponse,
+                otp: '123456',
+            });
         });
 
         it('leaves the device alone when the re-authentication fails', async () => {
             const failure = new UserPasswordNotMatchException();
-            userAuthService.assertReauthentication.mockRejectedValue(failure);
+            userAuthService.checkReauthenticationPassword.mockRejectedValue(
+                failure
+            );
 
             await expect(
                 useCase.execute(
@@ -312,15 +460,16 @@ describe('DeviceRemoveUseCase', () => {
                 )
             ).rejects.toBe(failure);
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
-                sessionService.removeDeviceOwnershipInTx
+                sessionService.revokeByDeviceOwnershipInTx
             ).not.toHaveBeenCalled();
+            expect(deviceService.removeOwnershipInTx).not.toHaveBeenCalled();
         });
 
         it('rethrows an AppBaseException of the transaction as it is, adding no entry', async () => {
             const failure = new DeviceNotFoundException();
-            sessionService.removeDeviceOwnershipInTx.mockRejectedValue(failure);
+            deviceService.removeOwnershipInTx.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(
@@ -334,7 +483,6 @@ describe('DeviceRemoveUseCase', () => {
             ).rejects.toBe(failure);
 
             expect(outboxService.addInTx).not.toHaveBeenCalled();
-            expect(databaseUtil.toException).not.toHaveBeenCalled();
         });
 
         it('rethrows a completion refusal as it is', async () => {
@@ -355,34 +503,14 @@ describe('DeviceRemoveUseCase', () => {
             ).rejects.toBe(failure);
 
             expect(
-                sessionService.removeDeviceOwnershipInTx
+                sessionService.revokeByDeviceOwnershipInTx
             ).not.toHaveBeenCalled();
+            expect(deviceService.removeOwnershipInTx).not.toHaveBeenCalled();
         });
 
-        it('answers DeviceNotFoundException on a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    'device-ownership-1',
-                    dto
-                )
-            ).rejects.toBeInstanceOf(DeviceNotFoundException);
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('wraps an unknown error of the transaction in AppUnknownException', async () => {
+        it('rethrows any other failure of the transaction untouched', async () => {
             const cause = new Error('boom');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
+            databaseService.withTransaction.mockRejectedValue(cause);
 
             await expect(
                 useCase.execute(
@@ -393,10 +521,7 @@ describe('DeviceRemoveUseCase', () => {
                     'device-ownership-1',
                     dto
                 )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
+            ).rejects.toBe(cause);
         });
     });
 });

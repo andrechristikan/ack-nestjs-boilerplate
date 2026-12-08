@@ -6,7 +6,7 @@ import type { ExecutionContext, Type } from '@nestjs/common';
 import { getParamDecoratorFactory } from '@test/unit/helpers/test.unit.decorator.helper';
 import {
     AuthSocialContext,
-    AuthSocialAppleProtected,
+    AuthSocialGithubProtected,
     AuthSocialGoogleProtected,
 } from '@modules/auth/decorators/auth.social.decorator';
 import { AuthSocialContextStoreKey } from '@modules/auth/constants/auth.constant';
@@ -18,12 +18,74 @@ import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { DocResponseEntryMetaKey } from '@common/doc/constants/doc.constant';
 import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
-import { AuthSocialAppleGuard } from '@modules/auth/guards/social/auth.social.apple.guard';
+import { AuthSocialGithubGuard } from '@modules/auth/guards/social/auth.social.github.guard';
 import { AuthSocialGoogleGuard } from '@modules/auth/guards/social/auth.social.google.guard';
 
 describe('auth.social.decorator', () => {
+    describe('AuthSocialGithubProtected', () => {
+        it('mounts AuthSocialGithubGuard and emits no security scheme', () => {
+            const target = {} as Type<unknown>;
+            const descriptor: PropertyDescriptor = { value: vi.fn() };
+
+            AuthSocialGithubProtected()(target, 'method', descriptor);
+
+            expect(
+                Reflect.getMetadata(GUARDS_METADATA, descriptor.value)
+            ).toEqual([AuthSocialGithubGuard]);
+            expect(
+                Reflect.getMetadata('swagger/apiSecurity', descriptor.value)
+            ).toBeUndefined();
+        });
+
+        it('documents the GitHub error kit, in order', () => {
+            const target = {} as Type<unknown>;
+            const descriptor: PropertyDescriptor = { value: vi.fn() };
+
+            AuthSocialGithubProtected()(target, 'method', descriptor);
+
+            const stored = Reflect.getMetadata(
+                DocResponseEntryMetaKey,
+                descriptor.value
+            ) as IDocResponseEntry[];
+            expect(stored).toEqual([
+                {
+                    httpStatus: HttpStatus.UNAUTHORIZED,
+                    statusCode: EnumAuthStatusCodeError.socialGithubInvalid,
+                    messagePath: 'auth.error.socialGithubInvalid',
+                },
+                {
+                    httpStatus: HttpStatus.UNAUTHORIZED,
+                    statusCode:
+                        EnumAuthStatusCodeError.socialGithubEmailUnverified,
+                    messagePath: 'auth.error.socialGithubEmailUnverified',
+                },
+                {
+                    httpStatus: HttpStatus.UNAUTHORIZED,
+                    statusCode: EnumAuthStatusCodeError.socialGithubRequired,
+                    messagePath: 'auth.error.socialGithubRequired',
+                },
+                {
+                    httpStatus: HttpStatus.UNAUTHORIZED,
+                    statusCode: EnumAuthStatusCodeError.socialNonceInvalid,
+                    messagePath: 'auth.error.socialNonceInvalid',
+                },
+                {
+                    httpStatus: HttpStatus.NOT_IMPLEMENTED,
+                    statusCode:
+                        EnumAuthStatusCodeError.socialGithubNotConfigured,
+                    messagePath: 'auth.error.socialGithubNotConfigured',
+                },
+                {
+                    httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+                    statusCode: EnumAuthStatusCodeError.providerUnavailable,
+                    messagePath: 'auth.error.providerUnavailable',
+                },
+            ]);
+        });
+    });
+
     describe('AuthSocialGoogleProtected', () => {
-        it('mounts AuthSocialGoogleGuard and the Bearer security metadata on the handler', () => {
+        it('mounts AuthSocialGoogleGuard and emits no security scheme', () => {
             const target = {} as Type<unknown>;
             const descriptor: PropertyDescriptor = { value: vi.fn() };
 
@@ -34,7 +96,7 @@ describe('auth.social.decorator', () => {
             ).toEqual([AuthSocialGoogleGuard]);
             expect(
                 Reflect.getMetadata('swagger/apiSecurity', descriptor.value)
-            ).toEqual([{ google: [] }]);
+            ).toBeUndefined();
         });
 
         it('documents the Google error kit, in order', () => {
@@ -64,66 +126,10 @@ describe('auth.social.decorator', () => {
                     messagePath: 'auth.error.socialNonceInvalid',
                 },
                 {
-                    httpStatus: HttpStatus.NOT_FOUND,
+                    httpStatus: HttpStatus.NOT_IMPLEMENTED,
                     statusCode:
                         EnumAuthStatusCodeError.socialGoogleNotConfigured,
                     messagePath: 'auth.error.socialGoogleNotConfigured',
-                },
-                {
-                    httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
-                    statusCode: EnumAuthStatusCodeError.providerUnavailable,
-                    messagePath: 'auth.error.providerUnavailable',
-                },
-            ]);
-        });
-    });
-
-    describe('AuthSocialAppleProtected', () => {
-        it('mounts AuthSocialAppleGuard and the Bearer security metadata on the handler', () => {
-            const target = {} as Type<unknown>;
-            const descriptor: PropertyDescriptor = { value: vi.fn() };
-
-            AuthSocialAppleProtected()(target, 'method', descriptor);
-
-            expect(
-                Reflect.getMetadata(GUARDS_METADATA, descriptor.value)
-            ).toEqual([AuthSocialAppleGuard]);
-            expect(
-                Reflect.getMetadata('swagger/apiSecurity', descriptor.value)
-            ).toEqual([{ apple: [] }]);
-        });
-
-        it('documents the Apple error kit, in order', () => {
-            const target = {} as Type<unknown>;
-            const descriptor: PropertyDescriptor = { value: vi.fn() };
-
-            AuthSocialAppleProtected()(target, 'method', descriptor);
-
-            const stored = Reflect.getMetadata(
-                DocResponseEntryMetaKey,
-                descriptor.value
-            ) as IDocResponseEntry[];
-            expect(stored).toEqual([
-                {
-                    httpStatus: HttpStatus.UNAUTHORIZED,
-                    statusCode: EnumAuthStatusCodeError.socialAppleInvalid,
-                    messagePath: 'auth.error.socialAppleInvalid',
-                },
-                {
-                    httpStatus: HttpStatus.UNAUTHORIZED,
-                    statusCode: EnumAuthStatusCodeError.socialAppleRequired,
-                    messagePath: 'auth.error.socialAppleRequired',
-                },
-                {
-                    httpStatus: HttpStatus.UNAUTHORIZED,
-                    statusCode: EnumAuthStatusCodeError.socialNonceInvalid,
-                    messagePath: 'auth.error.socialNonceInvalid',
-                },
-                {
-                    httpStatus: HttpStatus.NOT_FOUND,
-                    statusCode:
-                        EnumAuthStatusCodeError.socialAppleNotConfigured,
-                    messagePath: 'auth.error.socialAppleNotConfigured',
                 },
                 {
                     httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
@@ -145,14 +151,9 @@ describe('auth.social.decorator', () => {
         const factory = getParamDecoratorFactory(target, 'authSocialContext');
 
         beforeEach(() => {
-            vi.resetAllMocks();
             vi.spyOn(ClsServiceManager, 'getClsService').mockReturnValue(
                 clsService
             );
-        });
-
-        afterEach(() => {
-            vi.restoreAllMocks();
         });
 
         it('throws RequestContextMissingException naming the key when the store holds none', () => {

@@ -3,34 +3,24 @@ import { RequestContextService } from '@common/request/services/request.context.
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import type { INotificationUserAgentDisplay } from '@modules/notification/interfaces/notification.interface';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
-    EnumMfaChallengePurpose,
     EnumUserLoginFrom,
     EnumUserLoginWith,
-    EnumUserReauthenticationAction,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { IRequestUserAgent } from '@common/request/interfaces/request.interface';
 import { AuthJwtService } from '@modules/auth/services/auth.jwt.service';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
-import { AuthUtil } from '@modules/auth/utils/auth.util';
-import { DeviceService } from '@modules/device/services/device.service';
-import type { IMfaCheck } from '@modules/mfa/interfaces/mfa.interface';
-import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
-import { MfaNotEnabledException } from '@modules/mfa/exceptions/mfa.not-enabled.exception';
-import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
-import { MfaService } from '@modules/mfa/services/mfa.service';
-import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
-import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
-import type { ISessionPurgeLoginsPayload } from '@modules/session/interfaces/session.interface';
+import { HelperHashService } from '@common/helper/services/helper.hash.service';
+import { UserUtil } from '@modules/user/utils/user.util';
+import { UserSocialLoginContract } from '@modules/user/contracts/user.social-login.contract';
+import type { IDeviceLoginUpsert } from '@modules/device/interfaces/device.interface';
 import { SessionService } from '@modules/session/services/session.service';
-import { SessionUtil } from '@modules/session/utils/session.util';
 import { UserCredentialInvalidException } from '@modules/user/exceptions/user.credential-invalid.exception';
 import { UserEmailNotVerifiedException } from '@modules/user/exceptions/user.email-not-verified.exception';
 import { UserInactiveForbiddenException } from '@modules/user/exceptions/user.inactive-forbidden.exception';
@@ -44,20 +34,16 @@ import { UserReauthenticationOtpRequiredException } from '@modules/user/exceptio
 import type {
     IUser,
     IUserCredential,
-    IUserLoginMfaChallenge,
-    IUserReauthenticationCheck,
+    IUserPasswordAttemptLimit,
     IUserReauthenticationInput,
+    IUserReauthenticationPasswordResult,
 } from '@modules/user/interfaces/user.interface';
-import type { IUserLoginSession } from '@modules/user/interfaces/user.login.interface';
+import type { IUserAuthSession } from '@modules/user/interfaces/user.auth.interface';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
 import { UserRepository } from '@modules/user/repositories/user.repository';
 import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { Injectable } from '@nestjs/common';
-import type {
-    AuthenticationResponseJSON,
-    PublicKeyCredentialRequestOptionsJSON,
-} from '@simplewebauthn/server';
 import { Duration } from 'luxon';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
@@ -68,20 +54,15 @@ export class UserAuthService {
         private readonly userRepository: UserRepository,
         private readonly userPasswordService: UserPasswordService,
         private readonly userVerificationService: UserVerificationService,
-        private readonly authPasswordUtil: AuthPasswordUtil,
+        private readonly userUtil: UserUtil,
+        private readonly helperHashService: HelperHashService,
         private readonly userService: UserService,
-        private readonly mfaService: MfaService,
-        private readonly mfaChallengeService: MfaChallengeService,
-        private readonly mfaPasskeyService: MfaPasskeyService,
-        private readonly deviceService: DeviceService,
         private readonly sessionService: SessionService,
         private readonly authJwtService: AuthJwtService,
-        private readonly authUtil: AuthUtil,
-        private readonly sessionUtil: SessionUtil,
         private readonly outboxService: OutboxService,
-        private readonly notificationService: NotificationService,
+        private readonly notificationQueue: NotificationQueue,
         private readonly requestContextService: RequestContextService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
         private readonly helperDateService: HelperDateService
     ) {}
 
@@ -100,62 +81,30 @@ export class UserAuthService {
     private resolveLoginActivityLogAction(
         loginWith: EnumUserLoginWith
     ): EnumActivityLogAction {
-        switch (loginWith) {
-            case EnumUserLoginWith.socialApple:
-                return EnumActivityLogAction.userLoginApple;
-            case EnumUserLoginWith.socialGoogle:
-                return EnumActivityLogAction.userLoginGoogle;
-            case EnumUserLoginWith.passkey:
-                return EnumActivityLogAction.userLoginPasskey;
-            case EnumUserLoginWith.credential:
-            default:
-                return EnumActivityLogAction.userLoginCredential;
+        if (loginWith === EnumUserLoginWith.passkey) {
+            return EnumActivityLogAction.userLoggedInWithPasskey;
         }
-    }
-
-    private assertSocialLoginAllowed(user: IUser | null): IUser {
-        if (!user) {
-            throw new UserNotFoundException();
-        } else if (user.status !== EnumUserStatus.active) {
-            throw new UserInactiveForbiddenException();
+        if (loginWith === EnumUserLoginWith.credential) {
+            return EnumActivityLogAction.userLoggedInWithCredential;
         }
 
-        return user;
+        return UserSocialLoginContract[loginWith].loginAction;
     }
 
-    private async assertPasskeyReauthentication(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        user: IUser,
-        passkeyChallengeToken: string,
-        passkeyResponse: AuthenticationResponseJSON
-    ): Promise<IUserReauthenticationCheck> {
-        const webAuthnChallenge =
-            await this.mfaChallengeService.getWebAuthnChallengeForUser(
-                passkeyChallengeToken,
-                EnumMfaChallengePurpose.reauthentication,
-                user.id
-            );
+    private async checkPassword(
+        credential: IUserCredential,
+        plainPassword: string | null
+    ): Promise<IUserPasswordAttemptLimit | null> {
+        const { user } = credential;
+        this.userPasswordService.assertPasswordAttemptAvailable(user);
 
-        const mfa = await this.mfaService.check(
-            requestContext,
-            apiKeyContext,
-            user.id,
-            {
-                method: EnumMfaMethod.passkey,
-                code: null,
-                backupCode: null,
-                passkeyResponse,
-            },
-            webAuthnChallenge
-        );
+        const isMatch = await this.isCredentialMatch(credential, plainPassword);
+        if (!isMatch) {
+            return this.userPasswordService.getPasswordAttemptLimit();
+        }
+        this.assertPasswordNotExpired(user);
 
-        return {
-            isPasswordChecked: false,
-            mfa,
-            verificationId: null,
-            passkeyChallengeToken,
-        };
+        return null;
     }
 
     /** Resolves the active credential user of an email, counting nothing; an unknown, inactive, or passwordless account throws the credential error. */
@@ -182,187 +131,111 @@ export class UserAuthService {
             return false;
         }
 
-        return this.authPasswordUtil.isPasswordMatched(
+        return this.helperHashService.argon2Compare(
             plainPassword,
             hashedPassword
         );
     }
 
-    /** Asserts the password of a credential: a lock throws the max-attempt error before the compare, a mismatch or a null password counts the failure and throws the max-attempt error when it locked, else not-match, and an expired password throws after a match. */
-    async assertPasswordAttempt(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        credential: IUserCredential,
-        plainPassword: string | null
-    ): Promise<void> {
-        const { user } = credential;
-        this.userPasswordService.assertPasswordAttemptAvailable(user);
-
-        const isMatch = await this.isCredentialMatch(credential, plainPassword);
-        if (!isMatch) {
-            const isLocked =
-                await this.userPasswordService.countFailedPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    user
-                );
-            if (isLocked) {
-                throw new UserPasswordAttemptMaxException();
-            }
-        }
-        this.assertPasswordMatched(isMatch);
-        this.assertPasswordNotExpired(user);
-    }
-
-    /** Asserts the password of an account holding one, counting a failure; returns at once for an account with no password. */
-    async assertCurrentPassword(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        user: IUser,
-        plainPassword: string | null
-    ): Promise<void> {
-        const credential = this.userPasswordService.getCredential(user);
-        if (credential === null) {
-            return;
-        }
-
-        await this.assertPasswordAttempt(
-            requestContext,
-            apiKeyContext,
-            credential,
-            plainPassword
-        );
-    }
-
-    /** Throws when the account holds a password or has MFA on, the stronger proofs the email code never replaces. */
-    async assertReauthenticationOtpAllowed(user: IUser): Promise<void> {
-        const credential = this.userPasswordService.getCredential(user);
-        const isMfaEnabled = await this.mfaService.isEnabled(user.id);
-        if (credential !== null || isMfaEnabled) {
+    /** Throws when the account has MFA on, the stronger proof the email code never replaces. */
+    assertReauthenticationOtpAllowed(isMfaEnabled: boolean): void {
+        if (isMfaEnabled) {
             throw new UserReauthenticationOtpNotAllowedException();
         }
     }
 
-    /** Asserts one passkey proof as the whole re-authentication when both passkey fields are present; otherwise the current password when the account has one, an MFA proof when MFA is on except for the mfaTotpEnable action after a password check, and the email code of the action for an account with neither, writing nothing on a match. */
-    async assertReauthentication(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
+    /** Checks the current password of a re-authentication and writes nothing; unchecked with no limit when the account holds no password, otherwise checked with the attempt limit on a mismatch, a missing password counting as one, and a lock or an expired password throws. */
+    async checkReauthenticationPassword(
         user: IUser,
-        {
-            action,
-            password,
-            method,
-            code,
-            backupCode,
-            passkeyChallengeToken,
-            passkeyResponse,
-            otp,
-        }: IUserReauthenticationInput
-    ): Promise<IUserReauthenticationCheck> {
-        if (passkeyChallengeToken !== null && passkeyResponse !== null) {
-            return this.assertPasskeyReauthentication(
-                requestContext,
-                apiKeyContext,
-                user,
-                passkeyChallengeToken,
-                passkeyResponse
-            );
-        }
-
+        { password }: IUserReauthenticationInput
+    ): Promise<IUserReauthenticationPasswordResult> {
         const credential = this.userPasswordService.getCredential(user);
-        const isPasswordChecked = credential !== null;
-        // Sequential by design: a failed password counts no MFA failure
-        await this.assertCurrentPassword(
-            requestContext,
-            apiKeyContext,
-            user,
-            password
-        );
-
-        const isMfaEnabled = await this.mfaService.isEnabled(user.id);
-        const requiresMfa =
-            isMfaEnabled &&
-            (action !== EnumUserReauthenticationAction.mfaTotpEnable ||
-                !isPasswordChecked);
-        let mfaCheck: IMfaCheck | null = null;
-        if (requiresMfa) {
-            mfaCheck = await this.mfaService.check(
-                requestContext,
-                apiKeyContext,
-                user.id,
-                { method, code, backupCode, passkeyResponse: null },
-                null
-            );
+        if (credential === null) {
+            return { isPasswordChecked: false, limit: null };
         }
 
-        let verificationId: string | null = null;
-        if (!isPasswordChecked && !isMfaEnabled) {
-            if (otp === null) {
-                throw new UserReauthenticationOtpRequiredException();
-            }
+        const limit = await this.checkPassword(credential, password);
 
-            const verification =
-                await this.userVerificationService.getOneActiveReauthentication(
-                    user.id,
-                    action,
-                    otp
-                );
-            verificationId = verification.id;
-        }
-
-        return {
-            isPasswordChecked,
-            mfa: mfaCheck,
-            verificationId,
-            passkeyChallengeToken: null,
-        };
+        return { isPasswordChecked: true, limit };
     }
 
-    /** Completes the proofs assertReauthentication checked on the caller's transaction: the passkey challenge claim, the password counter reset, the MFA completion with the verify entry, and the email code marked used, throwing when it was used first. */
-    async completeReauthenticationInTx(
+    /** Counts a failed password re-authentication on the caller's transaction and adds the userReauthenticationFailed entry; true when the count locked. */
+    async countFailedReauthenticationInTx(
         tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
-        {
-            isPasswordChecked,
-            mfa,
-            verificationId,
-            passkeyChallengeToken,
-        }: IUserReauthenticationCheck
-    ): Promise<void> {
-        if (passkeyChallengeToken !== null) {
-            await this.mfaChallengeService.consumeInTx(
+        limit: IUserPasswordAttemptLimit
+    ): Promise<boolean> {
+        const isLocked =
+            await this.userPasswordService.countFailedPasswordAttemptInTx(
                 tx,
-                passkeyChallengeToken,
-                EnumMfaChallengePurpose.reauthentication,
-                authContext.userId
-            );
-        }
-        if (isPasswordChecked) {
-            await this.userPasswordService.resetPasswordAttemptInTx(
-                tx,
-                authContext.userId
-            );
-        }
-        if (mfa !== null) {
-            await this.mfaService.completeInTx(tx, authContext.userId, mfa);
-            const entry = this.activityLogService.recordEffect(
                 requestContext,
                 apiKeyContext,
-                authContext,
-                null,
-                {
-                    action: EnumActivityLogAction.userVerifyMfa,
-                    userId: authContext.userId,
-                    createdBy: authContext.userId,
-                }
+                authContext.userId,
+                limit
             );
-            await this.outboxService.addInTx(tx, entry);
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.userReauthenticationFailed,
+                userId: authContext.userId,
+                createdBy: authContext.userId,
+            }
+        );
+        await this.outboxService.addInTx(tx, entry);
+
+        return isLocked;
+    }
+
+    /** Throws UserPasswordAttemptMaxException when the counted failure locked, else UserPasswordNotMatchException. */
+    throwFailedReauthentication(isLocked: boolean): never {
+        if (isLocked) {
+            throw new UserPasswordAttemptMaxException();
         }
+
+        throw new UserPasswordNotMatchException();
+    }
+
+    /** Answers the id of the active email code of the action while MFA is off, throwing when no code is given or it is invalid; null while MFA is on, reading nothing. */
+    async getReauthenticationVerificationId(
+        user: IUser,
+        { action, otp }: IUserReauthenticationInput,
+        isMfaEnabled: boolean
+    ): Promise<string | null> {
+        if (isMfaEnabled) {
+            return null;
+        }
+
+        if (otp === null) {
+            throw new UserReauthenticationOtpRequiredException();
+        }
+
+        const verification =
+            await this.userVerificationService.getOneActiveReauthentication(
+                user.id,
+                action,
+                otp
+            );
+
+        return verification.id;
+    }
+
+    /** Completes the proofs checked by the user part on the caller's transaction: the email code marked used, throwing when it was used first, then the password counter reset, skipped when the caller's own User write carries it. */
+    async completeReauthenticationInTx(
+        tx: IDatabaseTransactionClient,
+        authContext: IAuthJwtAccessContext,
+        isPasswordChecked: boolean,
+        verificationId: string | null,
+        isPasswordResetCarried: boolean
+    ): Promise<void> {
         if (verificationId !== null) {
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
             const isMarkedUsed =
-                await this.userVerificationService.markUsedInTx(
+                await this.userVerificationService.markReauthenticationUsedInTx(
                     tx,
                     verificationId,
                     authContext.userId
@@ -371,19 +244,20 @@ export class UserAuthService {
                 throw new UserReauthenticationOtpInvalidException();
             }
         }
-    }
-
-    assertPasswordNotExpired(user: IUser): void {
-        const isPasswordExpired: boolean =
-            this.authPasswordUtil.isPasswordExpired(user.passwordExpired);
-        if (isPasswordExpired) {
-            throw new UserPasswordExpiredException();
+        if (isPasswordChecked && !isPasswordResetCarried) {
+            await this.userPasswordService.resetPasswordAttemptInTx(
+                tx,
+                authContext.userId
+            );
         }
     }
 
-    assertPasswordMatched(isMatch: boolean): void {
-        if (!isMatch) {
-            throw new UserPasswordNotMatchException();
+    assertPasswordNotExpired(user: IUser): void {
+        const isPasswordExpired: boolean = this.userUtil.isPasswordExpired(
+            user.passwordExpired
+        );
+        if (isPasswordExpired) {
+            throw new UserPasswordExpiredException();
         }
     }
 
@@ -395,17 +269,19 @@ export class UserAuthService {
 
     /** Trims and lowercases the email; null when no undeleted user holds it. */
     async getOneByEmail(email: string): Promise<IUser | null> {
-        return this.userRepository.findOneWithRoleByEmail(
-            email.trim().toLowerCase()
-        );
+        const normalizedEmail = this.userUtil.normalizeEmail(email);
+
+        return this.userRepository.findOneWithRoleByEmail(normalizedEmail);
     }
 
-    async getOneForSocialLogin(email: string): Promise<IUser> {
-        const user = await this.userRepository.findOneWithRoleByEmail(
-            email.trim().toLowerCase()
-        );
+    assertSocialLoginAllowed(user: IUser | null): IUser {
+        if (!user) {
+            throw new UserNotFoundException();
+        } else if (user.status !== EnumUserStatus.active) {
+            throw new UserInactiveForbiddenException();
+        }
 
-        return this.assertSocialLoginAllowed(user);
+        return user;
     }
 
     async getOneForSocialLoginById(userId: string): Promise<IUser> {
@@ -425,13 +301,13 @@ export class UserAuthService {
             tx,
             user.id
         );
-        const entry = this.activityLogService.recordEffect(
+        const entry = this.activityLogQueue.recordEffect(
             requestContext,
             apiKeyContext,
             null,
             null,
             {
-                action: EnumActivityLogAction.userVerifiedEmail,
+                action: EnumActivityLogAction.userEmailVerified,
                 userId: user.id,
                 createdBy: user.id,
             }
@@ -447,78 +323,71 @@ export class UserAuthService {
         }
     }
 
-    /** Upserts the device, revokes the user's earlier sessions on it and every other user's live sessions on the device, creates the session, stamps the login, and adds the login and revoke entries on the caller's transaction; adds the newDeviceLogin effect when the device is new, and returns the tokens signed after the writes. */
+    /** Revokes the user's earlier sessions on the upserted device ownership unless the device is new, revokes every other user's live sessions on the device with their entries, creates the session, stamps the login unless the caller's create did, clearing the password attempt in that stamp when the caller proved the password, and adds the login entry on the caller's transaction; adds the newDeviceLogin effect when the device is new, and returns the tokens signed after the writes. */
     async createTokenAndSessionInTx(
         tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         user: IUser,
-        device: IDeviceIdentity,
+        device: IDeviceLoginUpsert,
         loginFrom: EnumUserLoginFrom,
         loginWith: EnumUserLoginWith,
-        loginAt: Date
-    ): Promise<IUserLoginSession> {
+        loginAt: Date,
+        isLoginStamped: boolean,
+        isPasswordAttemptReset: boolean
+    ): Promise<IUserAuthSession> {
         const { requestLog } = requestContext;
-        const { sessionId, jti } = this.authUtil.createLoginIdentifiers();
+        const { sessionId, jti } = this.authJwtService.createLoginIdentifiers();
         const expiredAt = this.helperDateService.forward(
             loginAt,
             Duration.fromObject({
                 seconds: this.authJwtService.refreshTokenExpiresInSeconds,
             })
         );
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const loginAction = this.resolveLoginActivityLogAction(loginWith);
-        const upserted = await this.deviceService.upsertForLoginInTx(
-            tx,
-            user.id,
-            device,
-            now
-        );
-        if (!upserted.isNewDevice) {
+        if (!device.isNewDevice) {
             await this.sessionService.revokeByDeviceOwnershipInTx(
                 tx,
                 user.id,
-                upserted.deviceOwnership.id,
+                device.deviceOwnership.id,
                 user.id,
                 now
             );
         }
-        const otherOwnershipIds =
-            await this.deviceService.getOtherOwnershipIdsByDeviceInTx(
+        if (device.otherOwnershipIds.length > 0) {
+            await this.sessionService.revokeByDeviceOwnershipIdsInTx(
                 tx,
-                upserted.device.id,
-                user.id
+                requestContext,
+                apiKeyContext,
+                device.otherOwnershipIds,
+                user.id,
+                now
             );
-        let affectedSessions: ISessionPurgeLoginsPayload[] = [];
-        if (otherOwnershipIds.length > 0) {
-            affectedSessions =
-                await this.sessionService.revokeByDeviceOwnershipIdsInTx(
-                    tx,
-                    otherOwnershipIds,
-                    user.id,
-                    now
-                );
         }
         await this.sessionService.createInTx(
             tx,
             user.id,
             sessionId,
-            upserted.deviceOwnership.id,
+            device.deviceOwnership.id,
             jti,
             expiredAt,
             requestLog
         );
-        await this.userService.updateLoginInTx(
-            tx,
-            user.id,
-            loginFrom,
-            loginWith,
-            requestLog.ipAddress,
-            now
-        );
+        if (!isLoginStamped) {
+            await this.userService.updateLoginInTx(
+                tx,
+                user.id,
+                loginFrom,
+                loginWith,
+                requestLog.ipAddress,
+                now,
+                isPasswordAttemptReset
+            );
+        }
 
         const effects: IOutboxEffect[] = [
-            this.activityLogService.recordEffect(
+            this.activityLogQueue.recordEffect(
                 requestContext,
                 apiKeyContext,
                 null,
@@ -530,27 +399,7 @@ export class UserAuthService {
                 }
             ),
         ];
-        for (const { userId, sessions } of affectedSessions) {
-            const metadata =
-                this.sessionUtil.mapActivityLogRevokeAllTargetMetadata(
-                    user.id,
-                    sessions.length
-                );
-            const revokeEntry = this.activityLogService.recordEffect(
-                requestContext,
-                apiKeyContext,
-                null,
-                null,
-                {
-                    action: EnumActivityLogAction.userRevokeSessionByDeviceLogin,
-                    userId,
-                    createdBy: user.id,
-                    metadata,
-                }
-            );
-            effects.push(revokeEntry);
-        }
-        if (upserted.isNewDevice) {
+        if (device.isNewDevice) {
             const loginAtIso = this.helperDateService.formatToIso(loginAt);
             const deviceName = this.requestContextService.resolveDevice(
                 requestLog.userAgent
@@ -559,7 +408,7 @@ export class UserAuthService {
                 requestLog.geoLocation
             );
             const display = this.toUserAgentDisplay(requestLog.userAgent);
-            const newDevice = this.notificationService.notify(
+            const newDevice = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.newDeviceLogin,
                 {
                     userId: user.id,
@@ -577,7 +426,7 @@ export class UserAuthService {
         }
         await this.outboxService.addManyInTx(tx, effects);
 
-        const deviceOwnershipId = upserted.deviceOwnership.id;
+        const deviceOwnershipId = device.deviceOwnership.id;
         const tokens = this.authJwtService.createTokens(
             user,
             { sessionId, jti, deviceOwnershipId, loginAt },
@@ -588,20 +437,15 @@ export class UserAuthService {
         return { tokens, sessionId };
     }
 
-    /** Resolves the active verified user of an MFA login challenge; a user with MFA off throws MfaNotEnabledException. */
+    /** Resolves the active verified user of an MFA login challenge; reads no MFA state. */
     async getOneForMfaLogin(userId: string): Promise<IUser> {
-        const [user, isMfaEnabled] = await Promise.all([
-            this.userRepository.findOneWithRoleById(userId),
-            this.mfaService.isEnabled(userId),
-        ]);
+        const user = await this.userRepository.findOneWithRoleById(userId);
         if (!user) {
             throw new UserNotFoundException();
         } else if (user.status !== EnumUserStatus.active) {
             throw new UserInactiveForbiddenException();
         } else if (!user.isVerified) {
             throw new UserEmailNotVerifiedException();
-        } else if (!isMfaEnabled) {
-            throw new MfaNotEnabledException();
         }
 
         return user;
@@ -616,31 +460,5 @@ export class UserAuthService {
         this.assertVerified(user);
 
         return user;
-    }
-
-    /** Creates the login challenge on the caller's transaction and answers its token, the methods the user can finish with, and the passkey request options when the user owns a passkey. */
-    async createMfaChallengeInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string,
-        device: IDeviceIdentity,
-        loginFrom: EnumUserLoginFrom,
-        loginWith: EnumUserLoginWith
-    ): Promise<IUserLoginMfaChallenge> {
-        const methods = await this.mfaService.getLoginMethods(userId);
-        let passkeyOptions: PublicKeyCredentialRequestOptionsJSON | null = null;
-        if (methods.includes(EnumMfaMethod.passkey)) {
-            passkeyOptions =
-                await this.mfaPasskeyService.getAssertionOptions(userId);
-        }
-        const token = await this.mfaChallengeService.createInTx(tx, {
-            purpose: EnumMfaChallengePurpose.login,
-            userId,
-            device,
-            loginFrom,
-            loginWith,
-            webAuthnChallenge: passkeyOptions?.challenge ?? null,
-        });
-
-        return { ...token, methods, passkeyOptions };
     }
 }

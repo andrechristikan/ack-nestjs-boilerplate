@@ -9,6 +9,7 @@ import type { Prisma } from '@generated/prisma-client/client';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -27,7 +28,7 @@ export class MigrationCountrySeed
     private readonly seedTransactionTimeoutInMs: number;
 
     constructor(
-        protected readonly cacheService: CacheService,
+        protected override readonly cacheService: CacheService,
         private readonly databaseService: DatabaseService,
         private readonly configService: ConfigService
     ) {
@@ -42,13 +43,16 @@ export class MigrationCountrySeed
 
     async seed(): Promise<void> {
         this.logger.log('Seeding Countries...');
-        this.logger.log(`Found ${this.countries.length} Countries to seed.`);
+        this.logger.log(
+            { count: this.countries.length },
+            'Found countries to seed'
+        );
 
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const country of this.countries) {
-                        await tx.country.upsert({
+                    const upsertCountries = this.countries.map(country =>
+                        tx.country.upsert({
                             where: {
                                 alpha2Code: country.alpha2Code,
                             },
@@ -58,15 +62,19 @@ export class MigrationCountrySeed
                                 updatedBy: MigrationUserSuperAdminId,
                             },
                             update: {
-                                ...country,
                                 updatedBy: MigrationUserSuperAdminId,
                             },
-                        });
-                    }
+                        })
+                    );
+                    await Promise.all(upsertCountries);
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding countries failed');
         }
 
@@ -83,6 +91,10 @@ export class MigrationCountrySeed
                 where: {},
             });
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing countries failed');
         }
 

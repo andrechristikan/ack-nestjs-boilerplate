@@ -1,8 +1,11 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type { MfaPasskey } from '@generated/prisma-client/client';
 import {
-    MfaPasskeyCredentialSelect,
+    MfaPasskeyRefSelect,
     MfaPasskeySelect,
 } from '@modules/mfa/constants/mfa.constant';
 import type {
@@ -14,8 +17,18 @@ import type { IMfaPasskeyRepository } from '@modules/mfa/interfaces/mfa.passkey-
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
-export class MfaPasskeyRepository implements IMfaPasskeyRepository {
-    constructor(private readonly databaseService: DatabaseService) {}
+export class MfaPasskeyRepository
+    extends DatabaseRepositoryBase
+    implements IMfaPasskeyRepository
+{
+    protected override readonly errorContract = DatabaseEmptyErrorContract;
+
+    constructor(
+        private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
 
     async findManyByUserId(userId: string): Promise<IMfaPasskey[]> {
         return this.databaseService.client.mfaPasskey.findMany({
@@ -25,12 +38,18 @@ export class MfaPasskeyRepository implements IMfaPasskeyRepository {
         });
     }
 
+    async findManyForCheckByUserId(userId: string): Promise<MfaPasskey[]> {
+        return this.databaseService.client.mfaPasskey.findMany({
+            where: { userId },
+        });
+    }
+
     async findCredentialsByUserId(
         userId: string
     ): Promise<IMfaPasskeyCredential[]> {
         return this.databaseService.client.mfaPasskey.findMany({
             where: { userId },
-            select: MfaPasskeyCredentialSelect,
+            select: MfaPasskeyRefSelect,
         });
     }
 
@@ -59,20 +78,10 @@ export class MfaPasskeyRepository implements IMfaPasskeyRepository {
         return count > 0;
     }
 
-    async countByUserIdInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string
-    ): Promise<number> {
-        return tx.mfaPasskey.count({ where: { userId } });
-    }
-
-    async existsByCredentialIdInTx(
-        tx: IDatabaseTransactionClient,
-        credentialId: string
-    ): Promise<boolean> {
-        const count = await tx.mfaPasskey.count({ where: { credentialId } });
-
-        return count > 0;
+    async countByUserId(userId: string): Promise<number> {
+        return this.databaseService.client.mfaPasskey.count({
+            where: { userId },
+        });
     }
 
     async createInTx(
@@ -119,11 +128,15 @@ export class MfaPasskeyRepository implements IMfaPasskeyRepository {
         userId: string,
         passkeyId: string
     ): Promise<boolean> {
-        const { count } = await tx.mfaPasskey.deleteMany({
-            where: { id: passkeyId, userId },
-        });
+        try {
+            const { count } = await tx.mfaPasskey.deleteMany({
+                where: { id: passkeyId, userId },
+            });
 
-        return count > 0;
+            return count > 0;
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async deleteByUserInTx(

@@ -43,24 +43,6 @@ export const RequestLogStoreKey = 'RequestLogStoreKey';
 /** @public */
 export const RequestActorStoreKey = 'RequestActorStoreKey';
 /** @public */
-export const RequestCustomLangHeaderName = 'x-custom-lang';
-
-/** @public */
-export const RequestCorrelationIdHeaderName = 'x-correlation-id';
-
-/** @public */
-export const RequestIdHeaderName = 'x-request-id';
-
-/** @public */
-export const RequestThrottleHeaderName = 'X-RateLimit';
-
-/** @public */
-export const RequestWorkspaceIdHeaderName = 'x-workspace-id';
-
-/** @public */
-export const RequestHelmetCacheControlHeaderName = 'Cache-Control';
-
-/** @public */
 export const RequestHelmetCacheControlHeaderValue = 'no-store';
 
 /** @public */
@@ -83,3 +65,40 @@ export const RequestHelmetCspDocDirectives: Record<string, string[]> = {
 
 /** @public */
 export const RequestUploadTimeout = '1m';
+
+/** @public */
+export const RequestTrustedProxyPresets: ReadonlySet<string> = new Set([
+    'loopback',
+    'linklocal',
+    'uniquelocal',
+]);
+
+/** @public */
+export const RequestCorsOriginSchemeRegex = /^(https?):\/\//i;
+
+/** @public */
+export const RequestCustomLanguageListSeparatorRegex = /[,;]/;
+
+/** @public */
+export const RequestCustomLanguageSubtagSeparatorRegex = /[-_]/;
+
+/** @public */
+export const RequestEmailFormatRegex = /\S+@\S+\.\S+/;
+
+/** @public */
+export const RequestEmailDomainLabelRegex = /^[a-zA-Z0-9-]+$/;
+
+/** @public */
+export const RequestEmailTldRegex = /^[a-zA-Z]{2,}$/;
+
+/** @public */
+export const RequestEmailLocalPartRegex = /^[a-zA-Z0-9-_.]+$/;
+
+/** @public */
+export const RequestWildcard = '*';
+
+/** @public */
+export const RequestCorsWildcardHostnamePrefix = '*.';
+
+/** @public */
+export const RequestPasskeyWildcardOriginPrefix = 'https://*.';

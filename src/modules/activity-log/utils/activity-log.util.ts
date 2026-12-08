@@ -1,18 +1,9 @@
-import type { IRequestUserAgent } from '@common/request/interfaces/request.interface';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { MessageService } from '@common/message/services/message.service';
-import type {
-    IRequestContext,
-    IRequestLog,
-} from '@common/request/interfaces/request.interface';
-import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
-import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
-import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.interface';
+import type { IRequestLog } from '@common/request/interfaces/request.interface';
 import { EnumActivityLogAction, Prisma } from '@generated/prisma-client/client';
 import type {
     IActivityLog,
-    IActivityLogActorPayload,
-    IActivityLogContextPayload,
     IActivityLogMasked,
     IActivityLogMetadata,
 } from '@modules/activity-log/interfaces/activity-log.interface';
@@ -27,10 +18,7 @@ export class ActivityLogUtil {
 
     private toMasked(row: IActivityLog, userId: string): IActivityLogMasked {
         if (row.createdBy === userId) {
-            return {
-                ...row,
-                userAgent: row.userAgent as unknown as IRequestUserAgent | null,
-            };
+            return { ...row, apiKeyId: null };
         }
 
         const { metadata } = row;
@@ -39,6 +27,7 @@ export class ActivityLogUtil {
             metadata !== null &&
             !Array.isArray(metadata);
         const hidden = {
+            apiKeyId: null,
             ipAddress: null,
             userAgent: null,
             geoLocation: null,
@@ -63,32 +52,6 @@ export class ActivityLogUtil {
         });
     }
 
-    toPayload(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext,
-        workspaceContext: IWorkspaceContext | null
-    ): IActivityLogActorPayload;
-    toPayload(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext | null,
-        workspaceContext: IWorkspaceContext | null
-    ): IActivityLogContextPayload;
-    toPayload(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext | null,
-        workspaceContext: IWorkspaceContext | null
-    ): IActivityLogContextPayload {
-        return {
-            apiKeyId: apiKeyContext.apiKey.id,
-            actorUserId: authContext?.userId ?? null,
-            workspaceId: workspaceContext?.workspaceId ?? null,
-            requestLog: requestContext.requestLog,
-        };
-    }
-
     buildCreateManyUserData(
         actorId: string,
         workspaceId: string | null,
@@ -102,6 +65,7 @@ export class ActivityLogUtil {
 
         return {
             workspaceId,
+            apiKeyId: null,
             action,
             description,
             ipAddress,

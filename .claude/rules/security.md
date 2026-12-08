@@ -1,18 +1,42 @@
 ---
 paths:
-    - 'src/modules/auth/**'
-    - 'src/modules/session/**'
-    - 'src/modules/api-key/**'
-    - 'src/modules/device/**'
-    - 'src/modules/workspace/**'
-    - 'src/modules/project/**'
-    - 'src/modules/user/**'
-    - 'src/modules/role/**'
-    - 'src/modules/policy/**'
-    - 'src/modules/term-policy/**'
-    - 'src/modules/activity-log/**'
-    - 'src/modules/notification/**'
-    - 'src/modules/mfa/**'
+    - 'src/modules/auth/services/**'
+    - 'src/modules/auth/use-cases/**'
+    - 'src/modules/auth/guards/**'
+    - 'src/modules/session/services/**'
+    - 'src/modules/session/use-cases/**'
+    - 'src/modules/api-key/services/**'
+    - 'src/modules/api-key/use-cases/**'
+    - 'src/modules/api-key/guards/**'
+    - 'src/modules/device/services/**'
+    - 'src/modules/device/use-cases/**'
+    - 'src/modules/workspace/services/**'
+    - 'src/modules/workspace/use-cases/**'
+    - 'src/modules/workspace/utils/**'
+    - 'src/modules/workspace/guards/**'
+    - 'src/modules/project/services/**'
+    - 'src/modules/project/use-cases/**'
+    - 'src/modules/project/utils/**'
+    - 'src/modules/project/guards/**'
+    - 'src/modules/user/services/**'
+    - 'src/modules/user/use-cases/**'
+    - 'src/modules/user/utils/**'
+    - 'src/modules/user/guards/**'
+    - 'src/modules/role/services/**'
+    - 'src/modules/role/use-cases/**'
+    - 'src/modules/role/guards/**'
+    - 'src/modules/policy/services/**'
+    - 'src/modules/policy/use-cases/**'
+    - 'src/modules/policy/guards/**'
+    - 'src/modules/term-policy/services/**'
+    - 'src/modules/term-policy/use-cases/**'
+    - 'src/modules/term-policy/guards/**'
+    - 'src/modules/activity-log/services/**'
+    - 'src/modules/activity-log/use-cases/**'
+    - 'src/modules/notification/services/**'
+    - 'src/modules/notification/use-cases/**'
+    - 'src/modules/mfa/services/**'
+    - 'src/modules/mfa/use-cases/**'
     - 'src/common/request/**'
     - 'src/common/pagination/**'
     - 'src/common/helper/**'
@@ -22,27 +46,29 @@ paths:
 
 # Security
 
-MFA: `mfa.md`. Sessions: `session.md`. Sign-in: `login.md`. Authorization: `role.md`. The activity log: `activity-entry.md`.
-
 ## Credentials
 
-A credential: a password hash or generated password; a TOTP secret, pending secret, backup code; a raw access, refresh, verification, reset, or invite token; a social sign-in nonce; an API key secret, encryption root, JWT private key, presign signature.
+A credential: a password hash or generated password; a TOTP secret, pending secret, backup code; a raw access, refresh, verification, reset, or invite token; a social sign-in nonce, authorization code, PKCE verifier, or provider token; an API key secret, encryption root, JWT private key, presign signature.
 
 - Never in a log line, an error message, `JSON.stringify`, a URL path, activity metadata, a Sentry attribute, or `request.<field>`. Redaction (`logging.md`) is only a safety net.
-- A plaintext credential enters a database row, cache entry, or job payload only sealed: a value only compared (token, one-time code such as `Verification.token`, API key secret, the session jti as `Session.jtiDigest`, an MFA challenge as `MfaChallenge.tokenHash`, the social nonce as `AuthSocialNonce.nonceHash`) as its SHA-256 hash, a backup code as its argon2id hash (`argon2Hash`), a value read back (TOTP secret, queued password or link, the challenge's push token under `MfaChallengeEncryptionPurpose`) encrypted. A passkey public key and a WebAuthn challenge are no credential and are stored plain. In memory it rides plain; on the wire, only what the response schema declares.
-- A notification recipient's email and device tokens in `Outbox.data`, a `snapshot` included, are encrypted against the recipient's user id (`effects.md`, Payloads).
+- A plaintext credential enters a database row, cache entry, or job payload only sealed: a value only compared (token, one-time code such as `Verification.token`, API key secret, the session jti as `Session.jtiDigest`, an MFA challenge as `MfaChallenge.tokenHash`, the social nonce as `AuthSocialNonce.nonceHash`) as its SHA-256 hash, a backup code as its argon2id hash, a value read back (TOTP secret, queued password or link, a provider token) encrypted. In memory it rides plain; on the wire, only what the response schema declares. A passkey public key, a WebAuthn challenge, and a device push token are no credential and stored plain, the push token as `DeviceOwnership.notificationToken`, read back and looked up by value; a job payload and an `MfaChallenge` carry it sealed (`EnumMfaEncryptionPurpose.challengeNotificationToken`).
+- Job and outbox payloads: `effects.md`, Payloads.
 
 ## Cryptography
 
 - `node:crypto` runs only through the `Helper*` services, DER-to-PEM key framing included (`HelperEncryptionService.derBase64ToPem`). A token, code, password, or key draws from `HelperStringService` / `HelperNumberService`; a row id is `DatabaseUtil.createId()`.
-- `HelperEncryptionService.aes256Encrypt` / `aes256Decrypt(value, secret, purpose, context)`: AES-256-GCM, an HKDF-SHA-256 key over the root, a per-payload salt, and `purpose`, with `context` as authenticated data. `purpose` is one constant per use, owned by the encrypting module (`MfaTotpSecretEncryptionPurpose`); `context` is the owning id, except the cursor token, which uses the fixed `PaginationCursorEncryptionContext` because a token has no owner.
+- `HelperEncryptionService.aes256Encrypt` / `aes256Decrypt(value, secret, purpose, context)`: AES-256-GCM, an HKDF-SHA-256 key over the root, a per-payload salt, and `purpose`, with `context` as authenticated data. `purpose` is one member per use of the encrypting module's `Enum<Module>EncryptionPurpose`, or one `<Module>[<Concern>]EncryptionPurpose` constant where the module has one purpose (`EnumMfaEncryptionPurpose.totpSecret`; `EnumUserEncryptionPurpose.socialToken` on `APP_ENCRYPTION_SECRET`; `PaginationCursorEncryptionPurpose`); `context` is the owning id; the ownerless cursor token uses the fixed `PaginationCursorEncryptionContext`.
 - Root secrets (`APP_ENCRYPTION_SECRET`, `MFA_TOTP_ENCRYPTION_SECRET`) are 48 random bytes (64 base64url characters), separate roots, generated by `pnpm generate:secret` into `keys/`. A root has no rotation path: a payload names no key, and replacing a root invalidates what it sealed.
 - Hashing is SHA-256 (`HelperHashService.sha256Hash`) for lookups and one-time codes, argon2id (`argon2Hash`, `argon2Compare`, `helper.argon2`) for passwords and backup codes. A secret comparison is `HelperHashService.sha256Compare` (`timingSafeEqual`); `===` is the defect.
 
+## Contact values
+
+An email address and a mobile number are censored in every response outside the `/admin` scope, but a membership's emails: a workspace member's and an invite's are whole to a workspace `owner` or `admin`, a project member's to a project `admin` or a workspace `owner` or `admin`. The use case decides from its contexts' member rows (`IWorkspaceContext.workspaceMember`, `IProjectContext.projectMember`) and censors every other value through `HelperStringService.censorEmail` and `censorMobileNumber`.
+
 ## Response headers
 
-`RequestHelmetMiddleware` sends `RequestHelmetCspDirectives`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on every route it handles, and a route with another cache policy sets its own header (the health routes); the Swagger routes register before module middleware, so `src/swagger.ts` sets `RequestHelmetCspDocDirectives` and the referrer policy itself with helmet's standalone middlewares ahead of `SwaggerModule.setup`. A directive widens only for a blocked load a browser reports.
+`RequestHelmetMiddleware` sends `RequestHelmetCspDirectives`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on every route it handles; a route with another cache policy overrides it (the health routes); the Swagger routes register before module middleware, so `src/swagger.ts` sets `RequestHelmetCspDocDirectives` and the referrer policy with helmet's standalone middlewares ahead of `SwaggerModule.setup`. A directive widens only for a blocked load a browser reports.
 
 ## Request store
 
-Per-request state lives in `RequestStoreService`, keyed by `*StoreKey` constants; add a key, never a second store. `IRequestApp` carries the transport only (`id`, `correlationId`). Each module owns its context: its guard or middleware translates a credential or header into `I<Module>[<Concern>]Context` under its own `<Module>[<Concern>]ContextStoreKey`; every reader takes the context, and no code stores a JWT or provider payload or reads `request.user`. The JWT guards also write the kit's `RequestActorStoreKey` (the user id) for the logger, audit stamping, and the per-user throttle. A guard, middleware, or interceptor injects it, and the kit reads it (`DatabaseExtensionFactory` audit stamping, `MessageService`, the logger mixin); a param decorator: `guards.md`. A service, use case, effect builder, or processor never reads it (a list use case's `PaginationStoreKey` merge is a write, `pagination.md`): the controller passes the contexts down (`http.md`, `service.md`), and the raw refresh token lives in `IAuthJwtRefreshContext` only, never in a job payload or a log. `RequestRequestIdMiddleware`, first in the `RequestMiddlewareModule` chain, alone writes `req.id`, `req.correlationId`, and both id store keys (`logging.md`). `IRequestContext.requestLog` holds the client IP, user agent, and geo-location, resolved once per request (`request.request-log.middleware.ts`) and never re-resolved. The client IP is `req.ip` under `trust proxy` (`src/configure.ts:38`).
+Per-request state lives in `RequestStoreService`, keyed by `*StoreKey` constants; add a key, never a second store. `IRequestApp` carries the transport only (`id`, `correlationId`). Each module owns its context: its guard or middleware translates a credential or header into `I<Module>[<Concern>]Context` under its own `<Module>[<Concern>]ContextStoreKey`; every reader takes the context, and no code stores a JWT or provider payload. The JWT guards write the kit's `RequestActorStoreKey` (the user id) for the logger, audit stamping, and the per-user throttle, and set it as the Sentry user (`logging.md`). A guard, middleware, or interceptor injects it, and the kit reads it (`DatabaseExtensionFactory` audit stamping, `ResponseMetadataService`, the logger mixin); a param decorator: `guards.md`. A service, use case, effect builder, or processor never reads it (a list use case's `PaginationStoreKey` merge is a write, `pagination.md`): the controller passes the contexts down (`http.md`, `service.md`), and the raw refresh token lives in `IAuthJwtRefreshContext` only, never in a job payload or a log. A plain provider token lives in `IAuthSocialContext` only. `RequestRequestIdMiddleware`, first in the `RequestMiddlewareModule` chain, alone writes `req.id`, `req.correlationId`, and both id store keys (`logging.md`). `IRequestContext.requestLog` holds the client IP, user agent, and geo-location, resolved once per request (`request.request-log.middleware.ts`). The client IP is `req.ip` under `trust proxy` (`src/configure.ts:38`).

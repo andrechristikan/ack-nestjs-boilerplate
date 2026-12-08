@@ -3,10 +3,10 @@ import { DeviceAdminListRequestSchema } from '@modules/device/dtos/request/devic
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -56,7 +56,11 @@ export class DeviceAdminController {
         private readonly deviceRemoveByAdminUseCase: DeviceRemoveByAdminUseCase
     ) {}
 
-    @Doc({ summary: 'admin get all user Devices' })
+    @Doc({
+        summary: 'admin get all user devices',
+        description:
+            'orderBy presets: latest (createdAt descending, default), recentlyActive (lastActiveAt descending).',
+    })
     @ResponsePagination('device.list', {
         schema: DeviceOwnershipResponseSchema,
     })
@@ -73,12 +77,12 @@ export class DeviceAdminController {
     )
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
     async list(
-        @Param('userId', { schema: RequestUuidSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
         @Query({ schema: DeviceAdminListRequestSchema })
         query: DeviceAdminListRequestDto
@@ -86,7 +90,7 @@ export class DeviceAdminController {
         return this.deviceGetListOffsetByAdminUseCase.execute(userId, query);
     }
 
-    @Doc({ summary: 'admin remove user Device' })
+    @Doc({ summary: 'admin remove user device' })
     @Response('device.remove')
     @TermPolicyAcceptanceProtected()
     @PolicyProtected(
@@ -101,7 +105,7 @@ export class DeviceAdminController {
     )
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Delete('/remove/:deviceOwnershipId')
@@ -110,9 +114,9 @@ export class DeviceAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('userId', { schema: RequestUuidSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
-        @Param('deviceOwnershipId', { schema: RequestUuidSchema })
+        @Param('deviceOwnershipId', { schema: DatabaseUuidSchema })
         deviceOwnershipId: string
     ): Promise<IResponseReturn<void>> {
         return this.deviceRemoveByAdminUseCase.execute(

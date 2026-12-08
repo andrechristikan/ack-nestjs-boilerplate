@@ -58,14 +58,9 @@ export const DocGlobalErrors: IDocResponseEntry[] = [
         messagePath: 'request.error.contextMissing',
     },
     {
-        httpStatus: HttpStatus.CONFLICT,
-        statusCode: EnumDatabaseStatusCodeError.uniqueValueGenerationFailed,
-        messagePath: 'database.error.uniqueValueGenerationFailed',
-    },
-    {
-        httpStatus: HttpStatus.CONFLICT,
-        statusCode: EnumDatabaseStatusCodeError.writeConflict,
-        messagePath: 'database.error.writeConflict',
+        httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+        statusCode: EnumRedisStatusCodeError.unavailable,
+        messagePath: 'redis.error.unavailable',
     },
     {
         httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
@@ -74,12 +69,7 @@ export const DocGlobalErrors: IDocResponseEntry[] = [
     },
     {
         httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
-        statusCode: EnumRedisStatusCodeError.unavailable,
-        messagePath: 'redis.error.unavailable',
-    },
-    {
-        httpStatus: HttpStatus.NOT_FOUND,
-        statusCode: EnumAwsStatusCodeError.s3NotConfigured,
-        messagePath: 'aws.error.s3NotConfigured',
+        statusCode: EnumAwsStatusCodeError.unavailable,
+        messagePath: 'aws.error.unavailable',
     },
 ];

@@ -1,8 +1,5 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseUniqueValueGenerationFailedException } from '@common/database/exceptions/database.unique-value-generation-failed.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import { HelperStringSlugRegex } from '@common/helper/constants/helper.constant';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type {
     IPaginationEqual,
@@ -11,12 +8,9 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import {
-    EnumActivityLogAction,
-    EnumWorkspaceMemberRole,
-} from '@generated/prisma-client/client';
+import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import type { Workspace } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import {
@@ -24,10 +18,8 @@ import {
     EnumFeatureFlagMetadataKey,
 } from '@modules/feature-flag/enums/feature-flag.enum';
 import { WorkspaceCapReachedException } from '@modules/workspace/exceptions/workspace.cap-reached.exception';
-import { WorkspaceHeaderMissingException } from '@modules/workspace/exceptions/workspace.header-missing.exception';
 import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
 import { WorkspaceOwnerTransferRequiredException } from '@modules/workspace/exceptions/workspace.owner-transfer-required.exception';
-import { WorkspaceSlugAlreadyExistsException } from '@modules/workspace/exceptions/workspace.slug-already-exists.exception';
 import { WorkspaceSlugInvalidException } from '@modules/workspace/exceptions/workspace.slug-invalid.exception';
 import type {
     IWorkspaceCreate,
@@ -36,6 +28,8 @@ import type {
 } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceMemberRepository } from '@modules/workspace/repositories/workspace.member.repository';
 import { WorkspaceRepository } from '@modules/workspace/repositories/workspace.repository';
+import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
+import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
@@ -43,7 +37,6 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 
 @Injectable()
 export class WorkspaceService {
-    private readonly slugRegex: RegExp;
     private readonly slugPrefix: string;
     private readonly slugMaxLength: number;
     private readonly slugMaxAttempts: number;
@@ -51,14 +44,14 @@ export class WorkspaceService {
     constructor(
         private readonly workspaceRepository: WorkspaceRepository,
         private readonly workspaceMemberRepository: WorkspaceMemberRepository,
+        private readonly workspaceInviteService: WorkspaceInviteService,
+        private readonly workspaceJoinRequestService: WorkspaceJoinRequestService,
         private readonly featureFlagService: FeatureFlagService,
         private readonly outboxService: OutboxService,
-        private readonly activityLogService: ActivityLogService,
-        private readonly databaseUtil: DatabaseUtil,
+        private readonly activityLogQueue: ActivityLogQueue,
         private readonly helperStringService: HelperStringService,
         private readonly configService: ConfigService
     ) {
-        this.slugRegex = this.configService.get<RegExp>('workspace.slugRegex')!;
         this.slugPrefix = this.configService.get<string>(
             'workspace.slugPrefix'
         )!;
@@ -70,7 +63,32 @@ export class WorkspaceService {
         )!;
     }
 
-    private drawSlugCandidates(): string[] {
+    private isSlugAllowed(slug: string): boolean {
+        const isPatternValid = HelperStringSlugRegex.test(slug);
+
+        return slug.length <= this.slugMaxLength && isPatternValid;
+    }
+
+    private async closePendingByWorkspacesInTx(
+        tx: IDatabaseTransactionClient,
+        workspaceIds: string[],
+        updatedBy: string
+    ): Promise<void> {
+        await Promise.all([
+            this.workspaceInviteService.revokePendingByWorkspacesInTx(
+                tx,
+                workspaceIds,
+                updatedBy
+            ),
+            this.workspaceJoinRequestService.cancelPendingByWorkspacesInTx(
+                tx,
+                workspaceIds,
+                updatedBy
+            ),
+        ]);
+    }
+
+    drawSlugCandidates(): string[] {
         return this.helperStringService.generateSlugCandidates(
             this.slugPrefix,
             this.slugMaxLength,
@@ -78,40 +96,12 @@ export class WorkspaceService {
         );
     }
 
-    private isSlugAllowed(slug: string): boolean {
-        const isPatternValid = this.slugRegex.test(slug);
-
-        return slug.length <= this.slugMaxLength && isPatternValid;
-    }
-
-    async validateWorkspaceGuard(
-        workspaceId: string | null
-    ): Promise<Workspace> {
-        if (!workspaceId) {
-            throw new WorkspaceHeaderMissingException();
-        }
-
-        const workspace =
-            await this.workspaceRepository.findActiveById(workspaceId);
-        if (!workspace) {
-            throw new WorkspaceNotFoundException();
-        }
-
-        return workspace;
-    }
-
     async getListCursorByMember(
         userId: string,
         pagination: IPaginationQueryCursorParams
     ): Promise<IResponsePaginationReturn<Workspace>> {
-        const workspaceIds =
-            await this.workspaceMemberRepository.findWorkspaceIdsByUser(
-                userId,
-                null
-            );
-
         return this.workspaceRepository.findWithPaginationCursorByMember(
-            workspaceIds,
+            userId,
             pagination
         );
     }
@@ -139,290 +129,208 @@ export class WorkspaceService {
         return workspace;
     }
 
-    async createPersonalInTx(
-        tx: IDatabaseTransactionClient,
-        ownerId: string,
-        name: string,
-        slug: string,
-        workspaceId: string
-    ): Promise<Workspace> {
-        return this.createInTx(
-            tx,
-            ownerId,
-            { name, description: null, isPublic: null },
-            slug,
-            workspaceId
-        );
-    }
-
     async createOwnedForUsersInTx(
         tx: IDatabaseTransactionClient,
         users: IWorkspaceOwnedUser[]
     ): Promise<void> {
-        for (const user of users) {
-            await this.createPersonalInTx(
-                tx,
-                user.userId,
-                user.name,
-                user.slug,
-                user.workspaceId
-            );
+        if (users.length === 0) {
+            return;
         }
+
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+        await this.workspaceRepository.createManyInTx(tx, users);
+        await this.workspaceMemberRepository.createOwnersInTx(tx, users);
     }
 
-    /** Creates the workspace with its owner row and adds the creator's activity entry in one transaction per slug attempt, dispatched after the commit. */
-    async createWorkspace(
+    async createWorkspaceInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
+        workspaceId: string,
+        slug: string,
         create: IWorkspaceCreate
     ): Promise<Workspace> {
         const userId = authContext.userId;
-        const maxWorkspacesPerUser =
-            await this.featureFlagService.getMetadataNumber(
-                EnumFeatureFlagKey.workspace,
-                EnumFeatureFlagMetadataKey.maxWorkspacesPerUser
-            );
-        const slugCandidates = this.drawSlugCandidates();
-
-        for (const slug of slugCandidates) {
-            const workspaceId = this.databaseUtil.createId();
-
-            try {
-                return await this.outboxService.withTransaction(async tx => {
-                    const ownedCount = await this.countOwnedInTx(tx, userId);
-                    if (ownedCount >= maxWorkspacesPerUser) {
-                        throw new WorkspaceCapReachedException();
-                    }
-
-                    const workspace = await this.createInTx(
-                        tx,
-                        userId,
-                        create,
-                        slug,
-                        workspaceId
-                    );
-                    const entry = this.activityLogService.recordEffect(
-                        requestContext,
-                        apiKeyContext,
-                        authContext,
-                        null,
-                        {
-                            action: EnumActivityLogAction.workspaceCreated,
-                            userId,
-                            createdBy: userId,
-                            workspaceId: workspace.id,
-                        }
-                    );
-                    await this.outboxService.addInTx(tx, entry);
-
-                    return workspace;
-                });
-            } catch (error: unknown) {
-                const isSlugCollision = this.databaseUtil.isUniqueCollision(
-                    error,
-                    'slug'
-                );
-                if (!isSlugCollision) {
-                    if (error instanceof AppBaseException) {
-                        throw error;
-                    }
-
-                    throw new AppUnknownException(error);
-                }
+        const workspace = await this.createInTx(
+            tx,
+            userId,
+            create,
+            slug,
+            workspaceId
+        );
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.workspaceCreated,
+                userId,
+                createdBy: userId,
+                workspaceId: workspace.id,
             }
-        }
+        );
+        await this.outboxService.addInTx(tx, entry);
 
-        throw new DatabaseUniqueValueGenerationFailedException();
+        return workspace;
     }
 
-    /** Writes the details and adds the actor's activity entry in one transaction, dispatched after the commit. */
-    async updateWorkspace(
+    async updateWorkspaceInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         workspaceId: string,
         update: IWorkspaceUpdate
     ): Promise<Workspace> {
-        return this.outboxService.withTransaction(async tx => {
-            const workspace = await this.workspaceRepository.updateDetailsInTx(
-                tx,
+        const workspace = await this.workspaceRepository.updateDetailsInTx(
+            tx,
+            workspaceId,
+            update
+        );
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.workspaceUpdated,
+                userId: authContext.userId,
+                createdBy: authContext.userId,
                 workspaceId,
-                update
-            );
-            const entry = this.activityLogService.recordEffect(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                null,
-                {
-                    action: EnumActivityLogAction.workspaceUpdated,
-                    userId: authContext.userId,
-                    createdBy: authContext.userId,
-                    workspaceId,
-                }
-            );
-            await this.outboxService.addInTx(tx, entry);
+            }
+        );
+        await this.outboxService.addInTx(tx, entry);
 
-            return workspace;
-        });
+        return workspace;
     }
 
-    /** Writes the visibility and adds the actor's activity entry in one transaction, dispatched after the commit. */
-    async updateWorkspaceIsPublic(
+    async updateWorkspaceIsPublicInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         workspaceId: string,
         isPublic: boolean
     ): Promise<Workspace> {
-        return this.outboxService.withTransaction(async tx => {
-            const workspace = await this.workspaceRepository.updateIsPublicInTx(
-                tx,
+        const workspace = await this.workspaceRepository.updateIsPublicInTx(
+            tx,
+            workspaceId,
+            isPublic
+        );
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.workspaceVisibilityUpdated,
+                userId: authContext.userId,
+                createdBy: authContext.userId,
                 workspaceId,
-                isPublic
-            );
-            const entry = this.activityLogService.recordEffect(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                null,
-                {
-                    action: EnumActivityLogAction.workspaceVisibilityUpdated,
-                    userId: authContext.userId,
-                    createdBy: authContext.userId,
-                    workspaceId,
-                }
-            );
-            await this.outboxService.addInTx(tx, entry);
+            }
+        );
+        await this.outboxService.addInTx(tx, entry);
 
-            return workspace;
-        });
+        return workspace;
     }
 
-    /** Writes the slug and adds the actor's activity entry in one transaction, dispatched after the commit. */
-    async updateWorkspaceSlug(
+    async updateWorkspaceSlugInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         workspaceId: string,
         slug: string
     ): Promise<Workspace> {
+        const workspace = await this.workspaceRepository.updateSlugInTx(
+            tx,
+            workspaceId,
+            slug
+        );
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.workspaceUpdated,
+                userId: authContext.userId,
+                createdBy: authContext.userId,
+                workspaceId,
+            }
+        );
+        await this.outboxService.addInTx(tx, entry);
+
+        return workspace;
+    }
+
+    assertSlugAllowed(slug: string): void {
         const isSlugAllowed = this.isSlugAllowed(slug);
         if (!isSlugAllowed) {
             throw new WorkspaceSlugInvalidException();
         }
-
-        try {
-            return await this.outboxService.withTransaction(async tx => {
-                const workspace = await this.workspaceRepository.updateSlugInTx(
-                    tx,
-                    workspaceId,
-                    slug
-                );
-                const entry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.workspaceUpdated,
-                        userId: authContext.userId,
-                        createdBy: authContext.userId,
-                        workspaceId,
-                    }
-                );
-                await this.outboxService.addInTx(tx, entry);
-
-                return workspace;
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const isSlugCollision = this.databaseUtil.isUniqueCollision(
-                err,
-                'slug'
-            );
-            if (isSlugCollision) {
-                throw new WorkspaceSlugAlreadyExistsException();
-            }
-
-            throw new AppUnknownException(err);
-        }
     }
 
-    async softDeleteInTx(
+    /** Soft-deletes the workspaces and closes their pending invites and join requests; returns every id it wrote, and a rejected write rejects the call. */
+    async softDeleteManyInTx(
         tx: IDatabaseTransactionClient,
-        workspaceId: string,
+        workspaceIds: string[],
         deletedAt: Date,
         deletedBy: string
-    ): Promise<void> {
-        const softDeleted = await this.workspaceRepository.softDeleteInTx(
-            tx,
-            workspaceId,
-            deletedAt,
-            deletedBy
+    ): Promise<string[]> {
+        const deletedIds = await Promise.all(
+            workspaceIds.map(workspaceId =>
+                this.workspaceRepository.softDeleteInTx(
+                    tx,
+                    workspaceId,
+                    deletedAt,
+                    deletedBy
+                )
+            )
         );
-        if (!softDeleted) {
-            throw new WorkspaceNotFoundException();
+        if (deletedIds.length > 0) {
+            await this.closePendingByWorkspacesInTx(tx, deletedIds, deletedBy);
+        }
+
+        return deletedIds;
+    }
+
+    /** Reads `maxWorkspacesPerUser` and the owner's active workspace count; throws at the cap. */
+    async assertOwnedCapAvailable(userId: string): Promise<void> {
+        const [maxWorkspacesPerUser, ownedCount] = await Promise.all([
+            this.featureFlagService.getMetadataNumber(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.maxWorkspacesPerUser
+            ),
+            this.workspaceMemberRepository.countOwnedActiveByUser(userId),
+        ]);
+        if (ownedCount >= maxWorkspacesPerUser) {
+            throw new WorkspaceCapReachedException();
         }
     }
 
-    async countOwnedInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string
-    ): Promise<number> {
+    /** Returns the ids of the live workspaces the user owns; one with another member throws the owner-transfer-required exception. */
+    async getOwnedForSelfDelete(userId: string): Promise<string[]> {
         const workspaceIds =
-            await this.workspaceMemberRepository.findWorkspaceIdsByUserInTx(
-                tx,
-                userId,
-                EnumWorkspaceMemberRole.owner
+            await this.workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser(
+                userId
             );
+        if (workspaceIds.length === 0) {
+            return [];
+        }
 
-        return this.workspaceRepository.countByOwnerInTx(tx, workspaceIds);
-    }
-
-    async assertOwnedHasNoOtherMembersInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string
-    ): Promise<void> {
-        const workspaceIds =
-            await this.workspaceMemberRepository.findWorkspaceIdsByUserInTx(
-                tx,
-                userId,
-                EnumWorkspaceMemberRole.owner
-            );
         const hasOtherMembers =
-            await this.workspaceRepository.existsOwnedWithOtherMembersInTx(
-                tx,
+            await this.workspaceRepository.existsOwnedWithOtherMembers(
                 workspaceIds,
                 userId
             );
         if (hasOtherMembers) {
             throw new WorkspaceOwnerTransferRequiredException();
         }
-    }
 
-    async softDeleteOwnedByUserInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string,
-        deletedAt: Date
-    ): Promise<string[]> {
-        const workspaceIds =
-            await this.workspaceMemberRepository.findWorkspaceIdsByUserInTx(
-                tx,
-                userId,
-                EnumWorkspaceMemberRole.owner
-            );
-
-        return this.workspaceRepository.softDeleteOwnedByUserInTx(
-            tx,
-            workspaceIds,
-            userId,
-            deletedAt
-        );
+        return workspaceIds;
     }
 
     async getListOffsetByAdmin(
@@ -445,15 +353,15 @@ export class WorkspaceService {
         return workspace;
     }
 
-    /** Gates on `workspace.joinRequestAllowed`, then resolves a live public workspace by slug; a private or deleted one throws the same not-found as an unknown slug. */
+    /** Gates on `workspace.joinRequestAllowed` and resolves a live public workspace by slug; a private or deleted one throws the same not-found as an unknown slug. */
     async previewWorkspace(slug: string): Promise<Workspace> {
-        // Sequential by design: gate before the work it guards
-        await this.featureFlagService.validateFeatureFlagMetadata(
-            EnumFeatureFlagKey.workspace,
-            EnumFeatureFlagMetadataKey.joinRequestAllowed
-        );
-        const workspace =
-            await this.workspaceRepository.findActivePublicBySlug(slug);
+        const [workspace] = await Promise.all([
+            this.workspaceRepository.findActivePublicBySlug(slug),
+            this.featureFlagService.validateFeatureFlagMetadata(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.joinRequestAllowed
+            ),
+        ]);
         if (!workspace) {
             throw new WorkspaceNotFoundException();
         }

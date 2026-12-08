@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { UserService } from '@modules/user/services/user.service';
@@ -21,7 +22,8 @@ export class WorkspaceRevokeInviteUseCase implements IAppUseCase<
 > {
     constructor(
         private readonly workspaceInviteService: WorkspaceInviteService,
-        private readonly userService: UserService
+        private readonly userService: UserService,
+        private readonly databaseService: DatabaseService
     ) {}
 
     async execute(
@@ -40,13 +42,16 @@ export class WorkspaceRevokeInviteUseCase implements IAppUseCase<
             existing.email
         );
 
-        await this.workspaceInviteService.revokeInvite(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            workspaceInviteId,
-            workspaceContext.workspace.id,
-            existingUser?.id ?? null
+        await this.databaseService.withTransaction(async tx =>
+            this.workspaceInviteService.revokeInviteInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                workspaceInviteId,
+                workspaceContext.workspace.id,
+                existingUser?.id ?? null
+            )
         );
 
         return {};

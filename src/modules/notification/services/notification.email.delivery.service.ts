@@ -1,10 +1,8 @@
-import { BulkEmailStatus } from '@aws-sdk/client-ses';
 import type {
-    BulkEmailDestinationStatus,
-    SendTemplatedEmailCommandOutput,
-} from '@aws-sdk/client-ses';
-import type { IAwsSESSendBulkRecipient } from '@common/aws/interfaces/aws.ses.interface';
-import { AwsSESService } from '@common/aws/services/aws.ses.service';
+    IAwsSesSendBulkRecipient,
+    IAwsSesSendResult,
+} from '@common/aws/interfaces/aws.ses.interface';
+import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { MessageService } from '@common/message/services/message.service';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
@@ -27,7 +25,7 @@ export class NotificationEmailDeliveryService {
     private readonly defaultTemplateData: Record<string, string>;
 
     constructor(
-        private readonly awsSESService: AwsSESService,
+        private readonly awsSesService: AwsSesService,
         private readonly configService: ConfigService,
         private readonly helperDateService: HelperDateService,
         private readonly notificationRepository: NotificationRepository,
@@ -53,7 +51,7 @@ export class NotificationEmailDeliveryService {
         userId,
         encryptedEmail,
         username,
-    }: INotificationTermPolicyBatchRecipientEncryptedPayload): IAwsSESSendBulkRecipient {
+    }: INotificationTermPolicyBatchRecipientEncryptedPayload): IAwsSesSendBulkRecipient {
         const recipient = this.notificationUtil.decryptPayload(
             encryptedEmail,
             userId
@@ -76,7 +74,7 @@ export class NotificationEmailDeliveryService {
         notificationId: string,
         proceedBy: string
     ): Promise<void> {
-        const processedAt = this.helperDateService.create();
+        const processedAt = this.helperDateService.now();
         await this.notificationRepository.updateDeliveryProcessedAt(
             notificationId,
             EnumNotificationChannel.email,
@@ -86,12 +84,12 @@ export class NotificationEmailDeliveryService {
     }
 
     async stampSent(notificationId: string, proceedBy: string): Promise<void> {
-        const sentAt = this.helperDateService.create();
+        const sentAt = this.helperDateService.now();
         await this.notificationRepository.updateDeliverySentAt(
             notificationId,
             EnumNotificationChannel.email,
             sentAt,
-            [],
+            0,
             proceedBy
         );
     }
@@ -101,8 +99,8 @@ export class NotificationEmailDeliveryService {
         kind: EnumNotificationKind,
         email: string,
         templateData: Record<string, string>
-    ): Promise<SendTemplatedEmailCommandOutput> {
-        return this.awsSESService.send({
+    ): Promise<IAwsSesSendResult> {
+        return this.awsSesService.send({
             templateName: kind,
             recipients: [email],
             sender: this.noReplyAddress,
@@ -110,7 +108,7 @@ export class NotificationEmailDeliveryService {
         });
     }
 
-    /** Sends one bulk email to the recipients and sorts their statuses into sent, failed, and unknown; a thrown send or a status count that differs from the recipient count throws the unknown-delivery exception. */
+    /** Sends one bulk email to the recipients and sorts their outcomes into sent, failed, and unknown; a thrown send or an outcome count that differs from the recipient count throws the unknown-delivery exception. */
     async sendPublishTermPolicy(
         { type, version }: ITermPolicyPublishPayload,
         batchId: string,
@@ -120,9 +118,9 @@ export class NotificationEmailDeliveryService {
             this.toBulkDestination(recipient)
         );
 
-        let statuses: BulkEmailDestinationStatus[];
+        let outcomes: (boolean | null)[];
         try {
-            const result = await this.awsSESService.sendBulk({
+            const result = await this.awsSesService.sendBulk({
                 templateName: EnumNotificationKind.publishTermPolicy,
                 recipients: destinations,
                 sender: this.noReplyAddress,
@@ -132,7 +130,7 @@ export class NotificationEmailDeliveryService {
                     version: String(version),
                 },
             });
-            statuses = result.Status ?? [];
+            outcomes = result.outcomes;
         } catch (err: unknown) {
             const message = this.toDeliveryUnknownMessage(
                 batchId,
@@ -141,13 +139,13 @@ export class NotificationEmailDeliveryService {
 
             throw new NotificationEmailDeliveryUnknownException(
                 message,
+                err,
                 batchId,
-                recipients.length,
-                err
+                recipients.length
             );
         }
 
-        if (statuses.length !== recipients.length) {
+        if (outcomes.length !== recipients.length) {
             const message = this.toDeliveryUnknownMessage(
                 batchId,
                 recipients.length
@@ -155,6 +153,7 @@ export class NotificationEmailDeliveryService {
 
             throw new NotificationEmailDeliveryUnknownException(
                 message,
+                null,
                 batchId,
                 recipients.length
             );
@@ -164,10 +163,10 @@ export class NotificationEmailDeliveryService {
         const failedUserIds: string[] = [];
         let unknownCount = 0;
         for (const [index, { userId }] of recipients.entries()) {
-            const status = statuses[index]?.Status ?? null;
-            if (status === null) {
+            const outcome = outcomes[index] ?? null;
+            if (outcome === null) {
                 unknownCount += 1;
-            } else if (status === BulkEmailStatus.Success) {
+            } else if (outcome) {
                 sentUserIds.push(userId);
             } else {
                 failedUserIds.push(userId);
@@ -197,9 +196,9 @@ export class NotificationEmailDeliveryService {
 
             throw new NotificationEmailDeliveryUnknownException(
                 message,
+                markOutcome.reason,
                 batchId,
-                sentUserIds.length,
-                markOutcome.reason
+                sentUserIds.length
             );
         }
         if (releaseOutcome.status === 'rejected') {
@@ -210,9 +209,9 @@ export class NotificationEmailDeliveryService {
 
             throw new NotificationEmailDeliveryUnknownException(
                 message,
+                releaseOutcome.reason,
                 batchId,
-                failedUserIds.length,
-                releaseOutcome.reason
+                failedUserIds.length
             );
         }
 
@@ -239,6 +238,7 @@ export class NotificationEmailDeliveryService {
 
             throw new NotificationEmailDeliveryUnknownException(
                 message,
+                null,
                 batchId,
                 unknownCount
             );

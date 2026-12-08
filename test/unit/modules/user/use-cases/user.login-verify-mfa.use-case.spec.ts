@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import type { IMfaAttemptFailure } from '@modules/mfa/interfaces/mfa.interface';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -11,11 +12,9 @@ import {
     EnumUserLoginFrom,
     EnumUserLoginWith,
 } from '@generated/prisma-client/client';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
@@ -23,14 +22,20 @@ import {
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
-import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
+import type {
+    IDeviceIdentity,
+    IDeviceLoginUpsert,
+} from '@modules/device/interfaces/device.interface';
+import { DeviceService } from '@modules/device/services/device.service';
+import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
 import { MfaAttemptMaxException } from '@modules/mfa/exceptions/mfa.attempt-max.exception';
 import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
 import { MfaMethodRequiredException } from '@modules/mfa/exceptions/mfa.method-required.exception';
+import { MfaNotEnabledException } from '@modules/mfa/exceptions/mfa.not-enabled.exception';
 import type {
     IMfaChallengeLogin,
     IMfaCheck,
@@ -38,24 +43,26 @@ import type {
 import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
-import type { IUserLoginSession } from '@modules/user/interfaces/user.login.interface';
+import type { IUserAuthSession } from '@modules/user/interfaces/user.auth.interface';
 import { UserLoginVerifyMfaUseCase } from '@modules/user/use-cases/user.login-verify-mfa.use-case';
 import {
     buildApiKeyContext,
     buildRequestContext,
     buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('UserLoginVerifyMfaUseCase', () => {
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
     const mfaChallengeService: MockProxy<MfaChallengeService> =
         mock<MfaChallengeService>();
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
 
     let useCase: UserLoginVerifyMfaUseCase;
@@ -84,11 +91,17 @@ describe('UserLoginVerifyMfaUseCase', () => {
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
+    const upserted = {
+        device: { id: 'device-one' },
+        deviceOwnership: { id: 'ownership-one' },
+        isNewDevice: false,
+        otherOwnershipIds: ['ownership-two'],
+    } as unknown as IDeviceLoginUpsert;
     const baseUser = {
         ...buildUser('user-bramble', 'bramble@example.com'),
         isVerified: true,
     };
-    const session: IUserLoginSession = {
+    const session: IUserAuthSession = {
         tokens,
         sessionId: 'session-bramble',
     };
@@ -117,14 +130,21 @@ describe('UserLoginVerifyMfaUseCase', () => {
         passkey: null,
     };
 
-    beforeEach(async () => {
-        vi.resetAllMocks();
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
 
-        helperDateService.create.mockReturnValue(now);
-        activityLogService.recordEffect.mockReturnValue(entryEffect);
-        outboxService.withTransaction.mockImplementation(
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
+        vi.setSystemTime(now);
+        activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
+        deviceService.upsertForLoginInTx.mockResolvedValue(upserted);
         userAuthService.createTokenAndSessionInTx.mockResolvedValue(session);
 
         const module: TestingModule = await Test.createTestingModule({
@@ -133,16 +153,22 @@ describe('UserLoginVerifyMfaUseCase', () => {
                 { provide: MfaService, useValue: mfaService },
                 { provide: MfaChallengeService, useValue: mfaChallengeService },
                 { provide: UserAuthService, useValue: userAuthService },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DeviceService, useValue: deviceService },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                HelperDateService,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(UserLoginVerifyMfaUseCase);
     });
 
     describe('execute', () => {
+        const factorState = buildMfaFactorState('user-bramble');
         const dto = {
             challengeToken: 'challenge-token',
             method: EnumMfaMethod.totp,
@@ -152,7 +178,50 @@ describe('UserLoginVerifyMfaUseCase', () => {
         beforeEach(() => {
             mfaChallengeService.getLogin.mockResolvedValue(challenge);
             userAuthService.getOneForMfaLogin.mockResolvedValue(baseUser);
-            mfaService.check.mockResolvedValue(checked);
+            mfaService.getFactorState.mockResolvedValue(factorState);
+            mfaService.assertEnabled.mockResolvedValue();
+            mfaService.check.mockResolvedValue({
+                check: checked,
+                failure: null,
+            });
+        });
+
+        it('commits the failed count in a transaction of its own, then throws, and claims and writes nothing on a mismatch', async () => {
+            const refusal = new Error('refused');
+            const failure: IMfaAttemptFailure = {
+                method: EnumMfaMethod.totp,
+                maxAttempts: 5,
+                lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
+            };
+            mfaService.check.mockResolvedValue({ check: null, failure });
+            mfaService.countFailedAttemptInTx.mockResolvedValue(false);
+            mfaService.throwFailedAttempt.mockImplementation(() => {
+                throw refusal;
+            });
+
+            await expect(
+                useCase.execute(requestContext, apiKeyContext, dto)
+            ).rejects.toBe(refusal);
+
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                'user-bramble',
+                failure
+            );
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledBefore(
+                mfaService.throwFailedAttempt
+            );
+            expect(mfaService.throwFailedAttempt).toHaveBeenCalledWith(
+                failure,
+                false
+            );
+            expect(mfaService.completeChallengeInTx).not.toHaveBeenCalled();
+            expect(
+                userAuthService.createTokenAndSessionInTx
+            ).not.toHaveBeenCalled();
         });
 
         it('reads the login challenge, checks the user and the code before the transaction, then claims, completes, records the entry, and issues the session on one tx', async () => {
@@ -160,18 +229,20 @@ describe('UserLoginVerifyMfaUseCase', () => {
             mfaService.check.mockImplementation(async () => {
                 callOrder.push('check');
 
-                return checked;
+                return { check: checked, failure: null };
             });
-            mfaChallengeService.consumeInTx.mockImplementation(async () => {
-                callOrder.push('consumeInTx');
-            });
-            mfaService.completeInTx.mockImplementation(async () => {
-                callOrder.push('completeInTx');
+            mfaService.completeChallengeInTx.mockImplementation(async () => {
+                callOrder.push('completeChallengeInTx');
             });
             outboxService.addInTx.mockImplementation(async () => {
                 callOrder.push('addInTx');
 
                 return 'outbox-id';
+            });
+            deviceService.upsertForLoginInTx.mockImplementation(async () => {
+                callOrder.push('upsertForLoginInTx');
+
+                return upserted;
             });
             userAuthService.createTokenAndSessionInTx.mockImplementation(
                 async () => {
@@ -191,9 +262,12 @@ describe('UserLoginVerifyMfaUseCase', () => {
             expect(userAuthService.getOneForMfaLogin).toHaveBeenCalledWith(
                 'user-bramble'
             );
+            expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
+            expect(mfaService.getFactorState).toHaveBeenCalledWith(
+                'user-bramble'
+            );
+            expect(mfaService.assertEnabled).toHaveBeenCalledWith(factorState);
             expect(mfaService.check).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
                 'user-bramble',
                 {
                     code: '123456',
@@ -201,26 +275,23 @@ describe('UserLoginVerifyMfaUseCase', () => {
                     method: EnumMfaMethod.totp,
                     passkeyResponse: null,
                 },
-                null
+                null,
+                factorState
             );
-            expect(mfaChallengeService.consumeInTx).toHaveBeenCalledWith(
-                tx,
-                'challenge-token',
-                EnumMfaChallengePurpose.login,
-                'user-bramble'
-            );
-            expect(mfaService.completeInTx).toHaveBeenCalledWith(
+            expect(mfaService.completeChallengeInTx).toHaveBeenCalledWith(
                 tx,
                 'user-bramble',
+                'challenge-token',
+                EnumMfaChallengePurpose.login,
                 checked
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userVerifyMfa,
+                    action: EnumActivityLogAction.userMfaVerified,
                     userId: 'user-bramble',
                     createdBy: 'user-bramble',
                 }
@@ -232,16 +303,24 @@ describe('UserLoginVerifyMfaUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upserted,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
+                now,
+                false,
+                false
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                deviceIdentity,
                 now
             );
             expect(callOrder).toEqual([
                 'check',
-                'consumeInTx',
-                'completeInTx',
+                'completeChallengeInTx',
                 'addInTx',
+                'upsertForLoginInTx',
                 'createTokenAndSessionInTx',
             ]);
         });
@@ -254,8 +333,6 @@ describe('UserLoginVerifyMfaUseCase', () => {
             });
 
             expect(mfaService.check).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
                 'user-bramble',
                 {
                     code: null,
@@ -263,11 +340,12 @@ describe('UserLoginVerifyMfaUseCase', () => {
                     method: EnumMfaMethod.backupCode,
                     passkeyResponse: null,
                 },
-                null
+                null,
+                factorState
             );
         });
 
-        it('checks a passkey response against the WebAuthn challenge of the login challenge, then creates the session and records userVerifyMfa', async () => {
+        it('checks a passkey response against the WebAuthn challenge of the login challenge, then creates the session and records userMfaVerified', async () => {
             const passkeyChecked: IMfaCheck = {
                 method: EnumMfaMethod.passkey,
                 totpStep: null,
@@ -278,7 +356,10 @@ describe('UserLoginVerifyMfaUseCase', () => {
                 ...challenge,
                 webAuthnChallenge: 'challenge-webauthn',
             });
-            mfaService.check.mockResolvedValue(passkeyChecked);
+            mfaService.check.mockResolvedValue({
+                check: passkeyChecked,
+                failure: null,
+            });
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, {
@@ -289,8 +370,6 @@ describe('UserLoginVerifyMfaUseCase', () => {
             ).resolves.toEqual({ data: tokens });
 
             expect(mfaService.check).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
                 'user-bramble',
                 {
                     code: null,
@@ -298,20 +377,23 @@ describe('UserLoginVerifyMfaUseCase', () => {
                     method: EnumMfaMethod.passkey,
                     passkeyResponse,
                 },
-                'challenge-webauthn'
+                'challenge-webauthn',
+                factorState
             );
-            expect(mfaService.completeInTx).toHaveBeenCalledWith(
+            expect(mfaService.completeChallengeInTx).toHaveBeenCalledWith(
                 tx,
                 'user-bramble',
+                'challenge-token',
+                EnumMfaChallengePurpose.login,
                 passkeyChecked
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userVerifyMfa,
+                    action: EnumActivityLogAction.userMfaVerified,
                     userId: 'user-bramble',
                     createdBy: 'user-bramble',
                 }
@@ -335,6 +417,18 @@ describe('UserLoginVerifyMfaUseCase', () => {
             expect(userAuthService.getOneForMfaLogin).not.toHaveBeenCalled();
         });
 
+        it('throws MfaNotEnabledException and checks nothing when MFA is off', async () => {
+            mfaService.assertEnabled.mockRejectedValue(
+                new MfaNotEnabledException()
+            );
+
+            await expect(
+                useCase.execute(requestContext, apiKeyContext, dto)
+            ).rejects.toBeInstanceOf(MfaNotEnabledException);
+            expect(mfaService.check).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
         it('throws MfaMethodRequiredException uncounted when the check finds no method', async () => {
             mfaService.check.mockRejectedValue(
                 new MfaMethodRequiredException()
@@ -347,8 +441,8 @@ describe('UserLoginVerifyMfaUseCase', () => {
 
                 statusCode: EnumMfaStatusCodeError.methodRequired,
             });
-            expect(mfaService.countFailedAttempt).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(mfaService.countFailedAttemptInTx).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('issues nothing and opens no transaction when the check fails', async () => {
@@ -361,7 +455,7 @@ describe('UserLoginVerifyMfaUseCase', () => {
 
                 statusCode: EnumMfaStatusCodeError.attemptMax,
             });
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
@@ -369,45 +463,23 @@ describe('UserLoginVerifyMfaUseCase', () => {
 
         it('creates no session when the challenge claim is lost', async () => {
             const failure = new MfaChallengeInvalidException();
-            mfaChallengeService.consumeInTx.mockRejectedValue(failure);
+            mfaService.completeChallengeInTx.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toBe(failure);
-            expect(mfaService.completeInTx).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
         });
 
-        it('throws MfaChallengeInvalidException on a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.challengeInvalid,
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('wraps an unknown error of the transaction in AppUnknownException', async () => {
+        it('rethrows any other failure of the transaction untouched', async () => {
             const cause = new Error('boom');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
+            databaseService.withTransaction.mockRejectedValue(cause);
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
+            ).rejects.toBe(cause);
         });
     });
 });

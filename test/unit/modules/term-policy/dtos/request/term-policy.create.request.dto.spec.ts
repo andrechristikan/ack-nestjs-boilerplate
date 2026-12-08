@@ -9,7 +9,6 @@ describe('TermPolicyCreateRequestSchema', () => {
         contents: [
             {
                 language: EnumMessageLanguage.en,
-                size: 1024,
                 key: 'term-policies/privacy/v1/en.hbs',
             },
         ],
@@ -22,17 +21,24 @@ describe('TermPolicyCreateRequestSchema', () => {
     });
 
     it('rejects an undeclared key', () => {
-        expect(() =>
-            TermPolicyCreateRequestSchema.parse({
-                ...payload,
-                status: 'draft',
-            })
-        ).toThrow();
+        const result = TermPolicyCreateRequestSchema.safeParse({
+            ...payload,
+            status: 'draft',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 
     it('rejects an empty contents list', () => {
-        expect(() =>
-            TermPolicyCreateRequestSchema.parse({ ...payload, contents: [] })
-        ).toThrow();
+        const result = TermPolicyCreateRequestSchema.safeParse({
+            ...payload,
+            contents: [],
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['contents'], code: 'too_small' }),
+        ]);
     });
 });

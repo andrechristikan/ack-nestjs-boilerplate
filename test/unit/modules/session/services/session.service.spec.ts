@@ -5,20 +5,16 @@ import type {
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
-import { Duration } from 'luxon';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
-import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
-import type { IDeviceOwnership } from '@modules/device/interfaces/device.interface';
-import { DeviceService } from '@modules/device/services/device.service';
-import { DeviceUtil } from '@modules/device/utils/device.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
     IPaginationQueryCursorParams,
     IPaginationQueryOffsetParams,
@@ -33,7 +29,6 @@ import {
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
 import {
     EnumActivityLogAction,
-    EnumDevicePlatform,
     EnumRoleType,
 } from '@generated/prisma-client/client';
 import type { Session } from '@generated/prisma-client/client';
@@ -42,30 +37,37 @@ import {
     EnumSessionQueue,
 } from '@modules/session/enums/session.enum';
 import { EnumSessionStatusCodeError } from '@modules/session/enums/session.status-code.enum';
+import { SessionNotFoundException } from '@modules/session/exceptions/session.not-found.exception';
 import type {
-    ISession,
     ISessionList,
-    ISessionPurgeLoginsPayload,
+    ISessionPurgeLoginsEffect,
     ISessionRef,
-    ISessionUserRef,
 } from '@modules/session/interfaces/session.interface';
 import { SessionCache } from '@modules/session/caches/session.cache';
-import { SessionLoginCacheSchema } from '@modules/session/constants/session.constant';
 import { CacheService } from '@common/cache/services/cache.service';
-import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { SessionRepository } from '@modules/session/repositories/session.repository';
 import { SessionService } from '@modules/session/services/session.service';
-import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { SessionQueue } from '@modules/session/queues/session.queue';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
 import { SessionUtil } from '@modules/session/utils/session.util';
-import { EnumDeviceStatusCodeError } from '@modules/device/enums/device.status-code.enum';
+import { SessionLoginCacheSchema } from '@modules/session/dtos/session.login-cache.dto';
+
+const JtiDigest =
+    '5b1288bdb86ccf33cc0158da1a1f405c4095d9c00fe9dadd9c58af82ff2abae5';
+const OtherDigest =
+    'd9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa';
+const JtiValueDigest =
+    '3fedea99e968dee801b1651295a14d9defbf311119be3a5f5b94e3d798e79aeb';
+const OldJtiDigest =
+    '9797f85128318ebf067c28910d1b3b3957c987cb0d3ca5975dc9a3969e5f2b94';
+const NewJtiDigest =
+    '14c219682dd8c50a73aed0ca41c8acca9dcaf334fc73b9646a1022ffb59a4570';
 
 describe('SessionService', () => {
     const sessionRepository: MockProxy<SessionRepository> =
@@ -74,26 +76,14 @@ describe('SessionService', () => {
         loginCacheTtlInMs: 900000,
     });
     const cacheService: MockProxy<CacheService> = mock<CacheService>();
-    const helperHashService: MockProxy<HelperHashService> =
-        mock<HelperHashService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const tx: MockProxy<IDatabaseTransactionClient> =
         mock<IDatabaseTransactionClient>();
-    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
-    const deviceUtil: MockProxy<DeviceUtil> = mock<DeviceUtil>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const sessionUtil: MockProxy<SessionUtil> = mock<SessionUtil>();
-    const configGet = vi.fn<(key: string) => number | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    const sessionQueue: MockProxy<SessionQueue> = mock<SessionQueue>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const idleTimeoutInMs = 604800000;
     const retentionInMs = 7776000000;
-    const idleDuration = Duration.fromObject({ milliseconds: idleTimeoutInMs });
     const now = new Date('2026-01-08T00:00:00.000Z');
     const idleSince = new Date('2026-01-01T00:00:00.000Z');
     const requestContext = buildRequestContext();
@@ -106,6 +96,17 @@ describe('SessionService', () => {
         priority: EnumQueuePriority.low,
         idempotencyKey: 'actor',
     };
+    const purgeEffect: ISessionPurgeLoginsEffect = {
+        queue: EnumSessionQueue.session,
+        name: EnumSessionProcess.purgeLogins,
+        data: { userId: 'user-1', sessions: [] },
+        priority: EnumQueuePriority.high,
+        idempotencyKey: null,
+    };
+    const otherPurgeEffect: ISessionPurgeLoginsEffect = {
+        ...purgeEffect,
+        data: { userId: 'user-2', sessions: [] },
+    };
     const targetEffect: IActivityLogCreateManyEffect = {
         ...actorEffect,
         idempotencyKey: 'target',
@@ -113,11 +114,11 @@ describe('SessionService', () => {
 
     let service: SessionService;
 
-    const session: ISession = {
+    const session: Session = {
         id: 'session-1',
         userId: 'user-1',
         deviceOwnershipId: 'device-ownership-1',
-        jtiDigest: 'jti-digest',
+        jtiDigest: JtiValueDigest,
         ipAddress: '127.0.0.1',
         userAgent: {
             ua: null,
@@ -130,6 +131,23 @@ describe('SessionService', () => {
         geoLocation: null,
         expiredAt: new Date('2026-02-01T00:00:00.000Z'),
         lastActiveAt: new Date('2026-01-01T00:00:00.000Z'),
+        revokedAt: null,
+        isRevoked: false,
+        revokedById: null,
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdBy: null,
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedBy: null,
+    };
+
+    const sessionList: ISessionList = {
+        id: 'session-1',
+        userId: 'user-1',
+        deviceOwnershipId: 'device-ownership-1',
+        ipAddress: '127.0.0.1',
+        userAgent: session.userAgent,
+        geoLocation: null,
+        expiredAt: new Date('2026-02-01T00:00:00.000Z'),
         revokedAt: null,
         isRevoked: false,
         revokedById: null,
@@ -152,32 +170,36 @@ describe('SessionService', () => {
         revokedBy: null,
     };
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockImplementation(
-            key =>
-                ({
-                    'session.idleTimeoutInMs': idleTimeoutInMs,
-                    'session.retentionInMs': retentionInMs,
-                })[key]
-        );
-        helperDateService.create.mockReturnValue(now);
-        helperDateService.backward.mockReturnValue(idleSince);
+        sessionQueue.purgeLoginsEffect.mockReturnValue(purgeEffect);
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 SessionService,
-                { provide: ConfigService, useValue: configService },
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'session.idleTimeoutInMs': idleTimeoutInMs,
+                        'session.retentionInMs': retentionInMs,
+                    }),
+                },
                 { provide: SessionRepository, useValue: sessionRepository },
                 { provide: SessionCache, useValue: sessionCache },
                 { provide: CacheService, useValue: cacheService },
-                { provide: HelperHashService, useValue: helperHashService },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: DeviceService, useValue: deviceService },
-                { provide: DeviceUtil, useValue: deviceUtil },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                ...TestUnitKitProviders,
                 { provide: OutboxService, useValue: outboxService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: SessionUtil, useValue: sessionUtil },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: SessionQueue, useValue: sessionQueue },
+                SessionUtil,
             ],
         }).compile();
         service = module.get(SessionService);
@@ -185,15 +207,11 @@ describe('SessionService', () => {
 
     describe('isLoginActive', () => {
         const loginKey = 'User:user-1:Session:session-1';
-        const matching = { jtiDigest: 'digest-of-jti' };
-        const differing = { jtiDigest: 'digest-of-other' };
+        const matching = { jtiDigest: JtiDigest };
+        const differing = { jtiDigest: OtherDigest };
 
         beforeEach(() => {
             sessionCache.buildLoginKey.mockReturnValue(loginKey);
-            helperHashService.sha256Hash.mockReturnValue('digest-of-jti');
-            helperHashService.sha256Compare.mockImplementation(
-                (one, two) => one === two
-            );
         });
 
         it('returns false and invalidates the login key when the cached digest differs and the reloaded row differs too', async () => {
@@ -236,7 +254,6 @@ describe('SessionService', () => {
             );
 
             expect(result).toBe(true);
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith('jti');
             expect(cacheService.readThrough).toHaveBeenCalledTimes(1);
             expect(cacheService.invalidate).not.toHaveBeenCalled();
         });
@@ -272,7 +289,10 @@ describe('SessionService', () => {
         });
 
         it('reads through the login key, schema, and TTL with the repository read as the loader', async () => {
-            sessionRepository.findLoginById.mockResolvedValue(matching);
+            sessionRepository.findLoginById.mockResolvedValue({
+                ...session,
+                jtiDigest: JtiDigest,
+            });
             cacheService.readThrough.mockImplementation(
                 async (_key, _schema, _ttl, loader) => loader()
             );
@@ -289,16 +309,46 @@ describe('SessionService', () => {
                 900000,
                 expect.any(Function)
             );
-            expect(configGet).toHaveBeenCalledWith('session.idleTimeoutInMs');
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                idleDuration
-            );
             expect(sessionRepository.findLoginById).toHaveBeenCalledWith(
                 'user-1',
                 'session-1',
                 idleSince
             );
+        });
+
+        it('loads only the jtiDigest of the session row into the login entry', async () => {
+            sessionRepository.findLoginById.mockResolvedValue({
+                ...session,
+                jtiDigest: JtiDigest,
+            });
+            let loaded: unknown;
+            cacheService.readThrough.mockImplementation(
+                async (_key, _schema, _ttl, loader) => {
+                    loaded = await loader();
+
+                    return { jtiDigest: JtiDigest };
+                }
+            );
+
+            await service.isLoginActive('user-1', 'session-1', 'jti');
+
+            expect(loaded).toEqual({ jtiDigest: JtiDigest });
+        });
+
+        it('loads null into the login entry when no live row is found', async () => {
+            sessionRepository.findLoginById.mockResolvedValue(null);
+            let loaded: unknown = 'unset';
+            cacheService.readThrough.mockImplementation(
+                async (_key, _schema, _ttl, loader) => {
+                    loaded = await loader();
+
+                    return null;
+                }
+            );
+
+            await service.isLoginActive('user-1', 'session-1', 'jti');
+
+            expect(loaded).toBeNull();
         });
 
         it('rethrows a cache failure', async () => {
@@ -313,23 +363,11 @@ describe('SessionService', () => {
 
     describe('purgeExpired', () => {
         it('deletes the sessions expired before now minus the retention and returns the count', async () => {
-            const retention = Duration.fromObject({
-                milliseconds: retentionInMs,
-            });
             const threshold = new Date('2025-10-10T00:00:00.000Z');
-            helperDateService.createDuration.mockReturnValue(retention);
-            helperDateService.backward.mockReturnValue(threshold);
             sessionRepository.deleteExpiredBefore.mockResolvedValue(4);
 
             await expect(service.purgeExpired()).resolves.toBe(4);
 
-            expect(helperDateService.createDuration).toHaveBeenCalledWith({
-                milliseconds: retentionInMs,
-            });
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                retention
-            );
             expect(sessionRepository.deleteExpiredBefore).toHaveBeenCalledWith(
                 threshold
             );
@@ -343,8 +381,8 @@ describe('SessionService', () => {
                 .mockReturnValueOnce('key-2');
 
             await service.deleteLogins('user-1', [
-                { id: 'session-1' },
-                { id: 'session-2' },
+                { id: 'session-1', userId: 'user-1' },
+                { id: 'session-2', userId: 'user-1' },
             ]);
 
             expect(sessionCache.buildLoginKey).toHaveBeenNthCalledWith(
@@ -369,7 +407,7 @@ describe('SessionService', () => {
             cacheService.invalidate.mockRejectedValue(failure);
 
             const rejection = service.deleteLogins('user-1', [
-                { id: 'session-1' },
+                { id: 'session-1', userId: 'user-1' },
             ]);
 
             await expect(rejection).rejects.toBe(failure);
@@ -465,10 +503,6 @@ describe('SessionService', () => {
             expect(
                 sessionRepository.findActiveWithPaginationCursor
             ).toHaveBeenCalledWith('user-1', pagination, idleSince);
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                idleDuration
-            );
         });
     });
 
@@ -483,7 +517,7 @@ describe('SessionService', () => {
                 id: 'session-1',
                 userId: 'user-1',
                 deviceOwnershipId: 'device-ownership-1',
-                jtiDigest: 'jti-digest',
+                jtiDigest: JtiValueDigest,
                 ipAddress: '127.0.0.1',
                 userAgent: session.userAgent,
                 geoLocation: null,
@@ -498,7 +532,6 @@ describe('SessionService', () => {
                 updatedBy: null,
             };
             sessionRepository.createInTx.mockResolvedValue(created);
-            helperHashService.sha256Hash.mockReturnValue('jti-digest');
 
             const result = await service.createInTx(
                 tx,
@@ -516,23 +549,35 @@ describe('SessionService', () => {
                 'user-1',
                 'session-1',
                 'device-ownership-1',
-                'jti-digest',
+                JtiValueDigest,
                 session.expiredAt,
                 requestLog
-            );
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith(
-                'jti-value'
             );
         });
     });
 
-    describe('updateJtiInTx', () => {
-        beforeEach(() => {
-            helperHashService.sha256Hash.mockImplementation(
-                value => `digest-of-${value}`
-            );
+    describe('existsLiveByJti', () => {
+        it('answers true and passes only the digest and the idle bound to the repository when a live row holds the jti', async () => {
+            sessionRepository.existsLiveByJtiDigest.mockResolvedValue(true);
+
+            await expect(
+                service.existsLiveByJti('session-1', 'old-jti')
+            ).resolves.toBe(true);
+            expect(
+                sessionRepository.existsLiveByJtiDigest
+            ).toHaveBeenCalledWith('session-1', OldJtiDigest, idleSince);
         });
 
+        it('answers false when no live row holds the jti', async () => {
+            sessionRepository.existsLiveByJtiDigest.mockResolvedValue(false);
+
+            await expect(
+                service.existsLiveByJti('session-1', 'old-jti')
+            ).resolves.toBe(false);
+        });
+    });
+
+    describe('updateJtiInTx', () => {
         it('answers true and passes only the digests to the repository when the compare-and-set matches a row', async () => {
             sessionRepository.updateJtiInTx.mockResolvedValue(true);
 
@@ -542,13 +587,9 @@ describe('SessionService', () => {
             expect(sessionRepository.updateJtiInTx).toHaveBeenCalledWith(
                 tx,
                 'session-1',
-                'digest-of-old-jti',
-                'digest-of-new-jti',
+                OldJtiDigest,
+                NewJtiDigest,
                 idleSince
-            );
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                idleDuration
             );
         });
 
@@ -576,27 +617,20 @@ describe('SessionService', () => {
                     revokedAt
                 )
             ).resolves.toBe(true);
-
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                revokedAt,
-                idleDuration
-            );
             expect(sessionRepository.revokeLiveInTx).toHaveBeenCalledWith(
                 tx,
                 'user-1',
                 'session-1',
                 'user-1',
                 revokedAt,
-                idleSince
+                new Date('2025-12-29T00:00:00.000Z')
             );
             expect(sessionRepository.revokeInTx).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, {
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
-                data: { userId: 'user-1', sessions: [{ id: 'session-1' }] },
-                priority: EnumQueuePriority.high,
-                idempotencyKey: null,
-            });
+            expect(sessionQueue.purgeLoginsEffect).toHaveBeenCalledWith(
+                'user-1',
+                [{ id: 'session-1', userId: 'user-1' }]
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, purgeEffect);
         });
 
         it('answers false and adds no row when no live session matched', async () => {
@@ -634,7 +668,6 @@ describe('SessionService', () => {
                 expect.objectContaining({
                     module: 'session',
                     statusCode: EnumSessionStatusCodeError.revoked,
-                    messagePath: 'session.error.revoked',
                 })
             );
         });
@@ -643,13 +676,6 @@ describe('SessionService', () => {
     describe('revokeInTx', () => {
         it('revokes the session and adds its purge row on the given tx', async () => {
             const revokedAt = new Date('2026-01-05T00:00:00.000Z');
-            const effect: IOutboxEffect = {
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
-                data: { userId: 'user-1', sessions: [{ id: 'session-1' }] },
-                priority: EnumQueuePriority.high,
-                idempotencyKey: null,
-            };
             sessionRepository.revokeInTx.mockResolvedValue(true);
 
             await expect(
@@ -669,7 +695,11 @@ describe('SessionService', () => {
                 'admin-1',
                 revokedAt
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);
+            expect(sessionQueue.purgeLoginsEffect).toHaveBeenCalledWith(
+                'user-1',
+                [{ id: 'session-1', userId: 'user-1' }]
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, purgeEffect);
         });
 
         it('throws SessionNotFoundException when no session matched', async () => {
@@ -686,11 +716,6 @@ describe('SessionService', () => {
             await expect(rejection).rejects.toMatchObject({
                 module: 'session',
                 statusCode: EnumSessionStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumSessionStatusCodeError[
-                        EnumSessionStatusCodeError.notFound
-                    ],
-                messagePath: 'session.error.notFound',
             });
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
@@ -701,16 +726,9 @@ describe('SessionService', () => {
 
         it('revokes on the given tx, adds the purge row on it, and returns the refs', async () => {
             const refs: ISessionRef[] = [
-                { id: 'session-1' },
-                { id: 'session-2' },
+                { id: 'session-1', userId: 'user-1' },
+                { id: 'session-2', userId: 'user-1' },
             ];
-            const effect: IOutboxEffect = {
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
-                data: { userId: 'user-1', sessions: refs },
-                priority: EnumQueuePriority.high,
-                idempotencyKey: null,
-            };
             sessionRepository.revokeActiveByUserInTx.mockResolvedValue(refs);
 
             const result = await service.revokeActiveByUserInTx(
@@ -724,9 +742,11 @@ describe('SessionService', () => {
             expect(
                 sessionRepository.revokeActiveByUserInTx
             ).toHaveBeenCalledWith(tx, 'user-1', null, 'admin-1', revokedAt);
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.dispatch).not.toHaveBeenCalled();
+            expect(sessionQueue.purgeLoginsEffect).toHaveBeenCalledWith(
+                'user-1',
+                refs
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, purgeEffect);
         });
 
         it('adds no row when no session was revoked', async () => {
@@ -749,16 +769,9 @@ describe('SessionService', () => {
 
         it('revokes all but the excepted session on the given tx, adds the purge row on it, and returns the refs', async () => {
             const refs: ISessionRef[] = [
-                { id: 'session-1' },
-                { id: 'session-2' },
+                { id: 'session-1', userId: 'user-1' },
+                { id: 'session-2', userId: 'user-1' },
             ];
-            const effect: IOutboxEffect = {
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
-                data: { userId: 'user-1', sessions: refs },
-                priority: EnumQueuePriority.high,
-                idempotencyKey: null,
-            };
             sessionRepository.revokeActiveByUserInTx.mockResolvedValue(refs);
 
             const result = await service.revokeActiveByUserExceptInTx(
@@ -779,9 +792,11 @@ describe('SessionService', () => {
                 'user-1',
                 revokedAt
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.dispatch).not.toHaveBeenCalled();
+            expect(sessionQueue.purgeLoginsEffect).toHaveBeenCalledWith(
+                'user-1',
+                refs
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, purgeEffect);
         });
 
         it('adds no row when no other session was revoked', async () => {
@@ -800,69 +815,11 @@ describe('SessionService', () => {
         });
     });
 
-    describe('revokeAllByUserInTx', () => {
-        const revokedAt = new Date('2026-01-05T00:00:00.000Z');
-
-        it('revokes the active sessions, then every device ownership, on the given tx', async () => {
-            const order: string[] = [];
-            sessionRepository.revokeActiveByUserInTx.mockImplementation(
-                async () => {
-                    order.push('sessions');
-
-                    return [{ id: 'session-1' }];
-                }
-            );
-            deviceService.revokeAllByUserInTx.mockImplementation(async () => {
-                order.push('devices');
-            });
-
-            await service.revokeAllByUserInTx(
-                tx,
-                'user-1',
-                'admin-1',
-                revokedAt
-            );
-
-            expect(order).toEqual(['sessions', 'devices']);
-            expect(
-                sessionRepository.revokeActiveByUserInTx
-            ).toHaveBeenCalledWith(tx, 'user-1', null, 'admin-1', revokedAt);
-            expect(deviceService.revokeAllByUserInTx).toHaveBeenCalledWith(
-                tx,
-                'user-1',
-                'admin-1',
-                revokedAt
-            );
-        });
-
-        it('returns the revoked session refs and adds exactly one purge row for the user', async () => {
-            const refs: ISessionRef[] = [{ id: 'session-1' }];
-            sessionRepository.revokeActiveByUserInTx.mockResolvedValue(refs);
-
-            const result = await service.revokeAllByUserInTx(
-                tx,
-                'user-1',
-                'admin-1',
-                revokedAt
-            );
-
-            expect(result).toBe(refs);
-            expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, {
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
-                data: { userId: 'user-1', sessions: refs },
-                priority: EnumQueuePriority.high,
-                idempotencyKey: null,
-            });
-        });
-    });
-
     describe('revokeByDeviceOwnershipInTx', () => {
         const revokedAt = new Date('2026-01-05T00:00:00.000Z');
 
         it('revokes on the given tx, adds the purge row on it, and returns the refs', async () => {
-            const refs: ISessionRef[] = [{ id: 'session-1' }];
+            const refs: ISessionRef[] = [{ id: 'session-1', userId: 'user-1' }];
             sessionRepository.revokeByDeviceOwnershipInTx.mockResolvedValue(
                 refs
             );
@@ -885,13 +842,11 @@ describe('SessionService', () => {
                 'admin-1',
                 revokedAt
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, {
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
-                data: { userId: 'user-1', sessions: refs },
-                priority: EnumQueuePriority.high,
-                idempotencyKey: null,
-            });
+            expect(sessionQueue.purgeLoginsEffect).toHaveBeenCalledWith(
+                'user-1',
+                refs
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, purgeEffect);
         });
 
         it('adds no row when no session was revoked', async () => {
@@ -910,26 +865,27 @@ describe('SessionService', () => {
     });
 
     describe('revokeByDeviceOwnershipIdsInTx', () => {
-        it('revokes on the caller transaction and returns the refs grouped per user', async () => {
+        it('revokes on the caller transaction and adds one purge effect and one userSessionRevokedByDeviceLogin entry per affected user in one addManyInTx', async () => {
             const revokedAt = new Date('2026-01-05T00:00:00.000Z');
-            const rows: ISessionUserRef[] = [
+            const rows: ISessionRef[] = [
                 { id: 'session-2', userId: 'user-2' },
                 { id: 'session-3', userId: 'user-2' },
                 { id: 'session-4', userId: 'user-3' },
             ];
-            const grouped: ISessionPurgeLoginsPayload[] = [
-                {
-                    userId: 'user-2',
-                    sessions: [{ id: 'session-2' }, { id: 'session-3' }],
-                },
-                { userId: 'user-3', sessions: [{ id: 'session-4' }] },
-            ];
             sessionRepository.revokeByDeviceOwnershipIdsInTx.mockResolvedValue(
                 rows
             );
+            sessionQueue.purgeLoginsEffect
+                .mockReturnValueOnce(purgeEffect)
+                .mockReturnValueOnce(otherPurgeEffect);
+            activityLogQueue.recordEffect
+                .mockReturnValueOnce(actorEffect)
+                .mockReturnValueOnce(targetEffect);
 
-            const result = await service.revokeByDeviceOwnershipIdsInTx(
+            await service.revokeByDeviceOwnershipIdsInTx(
                 tx,
+                requestContext,
+                apiKeyContext,
                 ['device-ownership-2'],
                 'user-1',
                 revokedAt
@@ -943,61 +899,87 @@ describe('SessionService', () => {
                 'user-1',
                 new Date('2026-01-05T00:00:00.000Z')
             );
-            expect(result).toEqual(grouped);
+            expect(sessionQueue.purgeLoginsEffect).toHaveBeenNthCalledWith(
+                1,
+                'user-2',
+                [
+                    { id: 'session-2', userId: 'user-2' },
+                    { id: 'session-3', userId: 'user-2' },
+                ]
+            );
+            expect(sessionQueue.purgeLoginsEffect).toHaveBeenNthCalledWith(
+                2,
+                'user-3',
+                [{ id: 'session-4', userId: 'user-3' }]
+            );
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                1,
+                requestContext,
+                apiKeyContext,
+                null,
+                null,
+                {
+                    action: EnumActivityLogAction.userSessionRevokedByDeviceLogin,
+                    userId: 'user-2',
+                    createdBy: 'user-1',
+                    metadata: { actorUserId: 'user-1', sessionCount: 2 },
+                }
+            );
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                2,
+                requestContext,
+                apiKeyContext,
+                null,
+                null,
+                {
+                    action: EnumActivityLogAction.userSessionRevokedByDeviceLogin,
+                    userId: 'user-3',
+                    createdBy: 'user-1',
+                    metadata: { actorUserId: 'user-1', sessionCount: 1 },
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
-                {
-                    queue: EnumSessionQueue.session,
-                    name: EnumSessionProcess.purgeLogins,
-                    data: {
-                        userId: 'user-2',
-                        sessions: [{ id: 'session-2' }, { id: 'session-3' }],
-                    },
-                    priority: EnumQueuePriority.high,
-                    idempotencyKey: null,
-                },
-                {
-                    queue: EnumSessionQueue.session,
-                    name: EnumSessionProcess.purgeLogins,
-                    data: { userId: 'user-3', sessions: [{ id: 'session-4' }] },
-                    priority: EnumQueuePriority.high,
-                    idempotencyKey: null,
-                },
+                purgeEffect,
+                actorEffect,
+                otherPurgeEffect,
+                targetEffect,
             ]);
         });
 
-        it('adds no row when no session was revoked', async () => {
+        it('adds nothing when no session was revoked', async () => {
             sessionRepository.revokeByDeviceOwnershipIdsInTx.mockResolvedValue(
                 []
             );
 
-            const result = await service.revokeByDeviceOwnershipIdsInTx(
+            await service.revokeByDeviceOwnershipIdsInTx(
                 tx,
+                requestContext,
+                apiKeyContext,
                 ['device-ownership-2'],
                 'user-1',
                 new Date('2026-01-05T00:00:00.000Z')
             );
 
-            expect(result).toEqual([]);
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+            expect(activityLogQueue.recordEffect).not.toHaveBeenCalled();
         });
     });
 
-    describe('revokeByAdmin', () => {
+    describe('revokeByAdminInTx', () => {
         const revokedAt = new Date('2026-01-05T00:00:00.000Z');
 
         beforeEach(() => {
-            activityLogService.recordEffect
+            activityLogQueue.recordEffect
                 .mockReturnValueOnce(actorEffect)
                 .mockReturnValueOnce(targetEffect);
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
         });
 
-        it('adds the actor and target entries on the same tx after the purge row when the admin targets another user', async () => {
-            sessionRepository.revokeByAdminInTx.mockResolvedValue(session);
+        it('adds the purge effect and both entries in one addManyInTx call when the admin targets another user', async () => {
+            sessionRepository.revokeByAdminInTx.mockResolvedValue(sessionList);
 
-            await service.revokeByAdmin(
+            await service.revokeByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1006,14 +988,14 @@ describe('SessionService', () => {
                 revokedAt
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminSessionRevoke,
+                    action: EnumActivityLogAction.adminSessionRevoked,
                     metadata: {
                         targetUserId: 'user-1',
                         targetUsername: 'jane',
@@ -1022,14 +1004,14 @@ describe('SessionService', () => {
                     },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 2,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userRevokeSessionByAdmin,
+                    action: EnumActivityLogAction.userSessionRevokedByAdmin,
                     userId: 'user-1',
                     createdBy: 'admin-1',
                     metadata: {
@@ -1039,25 +1021,23 @@ describe('SessionService', () => {
                     },
                 }
             );
-            expect(outboxService.addInTx).toHaveBeenNthCalledWith(
-                2,
-                tx,
-                actorEffect
-            );
-            expect(outboxService.addInTx).toHaveBeenNthCalledWith(
-                3,
-                tx,
-                targetEffect
-            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                purgeEffect,
+                actorEffect,
+                targetEffect,
+            ]);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
         it('adds only the actor entry when the admin revokes their own session', async () => {
             sessionRepository.revokeByAdminInTx.mockResolvedValue({
-                ...session,
+                ...sessionList,
                 userId: 'admin-1',
             });
 
-            await service.revokeByAdmin(
+            await service.revokeByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1066,14 +1046,19 @@ describe('SessionService', () => {
                 revokedAt
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
-            expect(outboxService.addInTx).toHaveBeenCalledTimes(2);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                purgeEffect,
+                actorEffect,
+            ]);
         });
 
-        it('returns the session the guarded revoke wrote and adds its purge row on one outbox tx', async () => {
-            sessionRepository.revokeByAdminInTx.mockResolvedValue(session);
+        it('returns the row the guarded revoke wrote and adds its purge row', async () => {
+            sessionRepository.revokeByAdminInTx.mockResolvedValue(sessionList);
 
-            const result = await service.revokeByAdmin(
+            const result = await service.revokeByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1082,8 +1067,7 @@ describe('SessionService', () => {
                 revokedAt
             );
 
-            expect(result).toBe(session);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(result).toBe(sessionList);
             expect(sessionRepository.revokeByAdminInTx).toHaveBeenCalledWith(
                 tx,
                 'user-1',
@@ -1091,19 +1075,22 @@ describe('SessionService', () => {
                 'admin-1',
                 revokedAt
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, {
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
-                data: { userId: 'user-1', sessions: [{ id: 'session-1' }] },
-                priority: EnumQueuePriority.high,
-                idempotencyKey: null,
-            });
+            expect(sessionQueue.purgeLoginsEffect).toHaveBeenCalledWith(
+                'user-1',
+                [{ id: 'session-1', userId: 'user-1' }]
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(
+                tx,
+                expect.arrayContaining([purgeEffect])
+            );
         });
 
-        it('throws SessionNotFoundException and adds no row when the guarded revoke matches no active session', async () => {
-            sessionRepository.revokeByAdminInTx.mockResolvedValue(null);
+        it('rethrows the SessionNotFoundException of the guarded revoke untouched and adds no row', async () => {
+            const notFound = new SessionNotFoundException();
+            sessionRepository.revokeByAdminInTx.mockRejectedValue(notFound);
 
-            const rejection = service.revokeByAdmin(
+            const rejection = service.revokeByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1112,116 +1099,28 @@ describe('SessionService', () => {
                 revokedAt
             );
 
-            await expect(rejection).rejects.toMatchObject({
-                module: 'session',
-                statusCode: EnumSessionStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumSessionStatusCodeError[
-                        EnumSessionStatusCodeError.notFound
-                    ],
-                messagePath: 'session.error.notFound',
-            });
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws SessionNotFoundException on a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.revokeByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'user-1',
-                    'session-1',
-                    revokedAt
-                )
-            ).rejects.toMatchObject({
-                module: 'session',
-                statusCode: EnumSessionStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumSessionStatusCodeError[
-                        EnumSessionStatusCodeError.notFound
-                    ],
-                messagePath: 'session.error.notFound',
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('wraps any other error in AppUnknownException', async () => {
-            const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                service.revokeByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'user-1',
-                    'session-1',
-                    revokedAt
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
+            await expect(rejection).rejects.toBe(notFound);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
     });
 
-    describe('assertNotSelf', () => {
-        it('throws UserNotSelfException when the admin targets their own account', () => {
-            expect(() => service.assertNotSelf('user-1', 'user-1')).toThrow(
-                expect.objectContaining({
-                    module: 'user',
-                    statusCode: EnumUserStatusCodeError.notSelf,
-                    statusCodeKey:
-                        EnumUserStatusCodeError[
-                            EnumUserStatusCodeError.notSelf
-                        ],
-                    messagePath: 'user.error.notSelf',
-                })
-            );
-        });
-
-        it('returns when the admin targets another account', () => {
-            expect(() =>
-                service.assertNotSelf('user-1', 'admin-1')
-            ).not.toThrow();
-        });
-    });
-
-    describe('revokeAllByAdmin', () => {
+    describe('revokeAllByAdminInTx', () => {
         const revokedAt = new Date('2026-01-05T00:00:00.000Z');
 
         beforeEach(() => {
-            sessionUtil.mapActivityLogRevokeAllActorMetadata.mockReturnValue({
-                targetUserId: 'user-1',
-                sessionCount: 2,
-            });
-            sessionUtil.mapActivityLogRevokeAllTargetMetadata.mockReturnValue({
-                actorUserId: 'admin-1',
-                sessionCount: 2,
-            });
-            activityLogService.recordEffect
+            activityLogQueue.recordEffect
                 .mockReturnValueOnce(actorEffect)
                 .mockReturnValueOnce(targetEffect);
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
         });
 
         it('adds the actor and target entries from the revoked count on the same tx after the purge row', async () => {
             sessionRepository.revokeActiveByUserInTx.mockResolvedValue([
-                { id: 'session-1' },
-                { id: 'session-2' },
+                { id: 'session-1', userId: 'user-1' },
+                { id: 'session-2', userId: 'user-1' },
             ]);
 
-            await service.revokeAllByAdmin(
+            await service.revokeAllByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1229,31 +1128,25 @@ describe('SessionService', () => {
                 revokedAt
             );
 
-            expect(
-                sessionUtil.mapActivityLogRevokeAllActorMetadata
-            ).toHaveBeenCalledWith('user-1', 2);
-            expect(
-                sessionUtil.mapActivityLogRevokeAllTargetMetadata
-            ).toHaveBeenCalledWith('admin-1', 2);
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminSessionRevokeAll,
+                    action: EnumActivityLogAction.adminAllSessionsRevoked,
                     metadata: { targetUserId: 'user-1', sessionCount: 2 },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 2,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userRevokeAllSessionsByAdmin,
+                    action: EnumActivityLogAction.userAllSessionsRevokedByAdmin,
                     userId: 'user-1',
                     createdBy: 'admin-1',
                     metadata: { actorUserId: 'admin-1', sessionCount: 2 },
@@ -1265,14 +1158,15 @@ describe('SessionService', () => {
             ]);
         });
 
-        it('revokes every active session of the user with one purge row on one outbox tx and returns the revoked refs', async () => {
+        it('revokes every active session of the user with one purge row and returns the revoked refs', async () => {
             const refs: ISessionRef[] = [
-                { id: 'session-1' },
-                { id: 'session-2' },
+                { id: 'session-1', userId: 'user-1' },
+                { id: 'session-2', userId: 'user-1' },
             ];
             sessionRepository.revokeActiveByUserInTx.mockResolvedValue(refs);
 
-            const result = await service.revokeAllByAdmin(
+            const result = await service.revokeAllByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1281,24 +1175,22 @@ describe('SessionService', () => {
             );
 
             expect(result).toBe(refs);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 sessionRepository.revokeActiveByUserInTx
             ).toHaveBeenCalledWith(tx, 'user-1', null, 'admin-1', revokedAt);
             expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, {
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
-                data: { userId: 'user-1', sessions: refs },
-                priority: EnumQueuePriority.high,
-                idempotencyKey: null,
-            });
+            expect(sessionQueue.purgeLoginsEffect).toHaveBeenCalledWith(
+                'user-1',
+                refs
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, purgeEffect);
         });
 
         it('throws SessionNotFoundException and adds no row when no session was revoked', async () => {
             sessionRepository.revokeActiveByUserInTx.mockResolvedValue([]);
 
-            const rejection = service.revokeAllByAdmin(
+            const rejection = service.revokeAllByAdminInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1309,402 +1201,17 @@ describe('SessionService', () => {
             await expect(rejection).rejects.toMatchObject({
                 module: 'session',
                 statusCode: EnumSessionStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumSessionStatusCodeError[
-                        EnumSessionStatusCodeError.notFound
-                    ],
-                messagePath: 'session.error.notFound',
             });
             expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws SessionNotFoundException on a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.revokeAllByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'user-1',
-                    revokedAt
-                )
-            ).rejects.toMatchObject({
-                module: 'session',
-                statusCode: EnumSessionStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumSessionStatusCodeError[
-                        EnumSessionStatusCodeError.notFound
-                    ],
-                messagePath: 'session.error.notFound',
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('wraps any other error in AppUnknownException', async () => {
-            const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                service.revokeAllByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'user-1',
-                    revokedAt
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
-        });
-    });
-
-    describe('removeDeviceOwnershipInTx', () => {
-        const now = new Date('2026-01-05T00:00:00.000Z');
-        const revokedSessions: ISessionRef[] = [{ id: 'session-1' }];
-        const deviceOwnership: IDeviceOwnership = {
-            id: 'device-ownership-1',
-            createdAt: now,
-            createdBy: 'user-1',
-            updatedAt: now,
-            updatedBy: 'user-1',
-            deviceId: 'device-1',
-            userId: 'user-1',
-            revokedAt: null,
-            isRevoked: false,
-            revokedById: null,
-            lastActiveAt: now,
-            notificationToken: null,
-            notificationProvider: null,
-            device: {
-                id: 'device-1',
-                createdAt: now,
-                createdBy: 'user-1',
-                updatedAt: now,
-                updatedBy: 'user-1',
-                fingerprint: 'abc123def456ghi789jkl012mno345pq',
-                name: 'iPhone 12',
-                platform: EnumDevicePlatform.ios,
-                lastActiveAt: now,
-            },
-            user: {
-                id: 'user-1',
-                createdAt: now,
-                createdBy: 'user-1',
-                updatedAt: now,
-                updatedBy: 'user-1',
-                deletedAt: null,
-                deletedBy: null,
-                name: 'Jane Doe',
-                username: 'jane',
-                photo: null,
-            },
-            revokedBy: null,
-            _count: { sessions: 2 },
-        };
-
-        it('revokes the ownership sessions with their purge row, then removes the ownership, on the given tx', async () => {
-            const calls: string[] = [];
-            sessionRepository.revokeByDeviceOwnershipInTx.mockImplementation(
-                async () => {
-                    calls.push('revokeSessions');
-
-                    return revokedSessions;
-                }
-            );
-            deviceService.removeOwnershipInTx.mockImplementation(async () => {
-                calls.push('removeOwnership');
-
-                return deviceOwnership;
-            });
-
-            await expect(
-                service.removeDeviceOwnershipInTx(
-                    tx,
-                    'user-1',
-                    'device-ownership-1',
-                    'user-1',
-                    now
-                )
-            ).resolves.toEqual({ deviceOwnership, revokedSessions });
-
-            expect(
-                sessionRepository.revokeByDeviceOwnershipInTx
-            ).toHaveBeenCalledWith(
-                tx,
-                'user-1',
-                'device-ownership-1',
-                'user-1',
-                now
-            );
-            expect(deviceService.removeOwnershipInTx).toHaveBeenCalledWith(
-                tx,
-                'user-1',
-                'device-ownership-1',
-                'user-1',
-                now
-            );
-            expect(calls).toEqual(['revokeSessions', 'removeOwnership']);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, {
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
-                data: { userId: 'user-1', sessions: revokedSessions },
-                priority: EnumQueuePriority.high,
-                idempotencyKey: null,
-            });
-        });
-
-        it('adds no purge row when the ownership has no live session', async () => {
-            sessionRepository.revokeByDeviceOwnershipInTx.mockResolvedValue([]);
-            deviceService.removeOwnershipInTx.mockResolvedValue(
-                deviceOwnership
-            );
-
-            await expect(
-                service.removeDeviceOwnershipInTx(
-                    tx,
-                    'user-1',
-                    'device-ownership-1',
-                    'user-1',
-                    now
-                )
-            ).resolves.toEqual({ deviceOwnership, revokedSessions: [] });
-
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('removeDeviceOwnershipByAdmin', () => {
-        const now = new Date('2026-01-05T00:00:00.000Z');
-        const revokedSessions: ISessionRef[] = [{ id: 'session-1' }];
-        const deviceOwnership: IDeviceOwnership = {
-            id: 'device-ownership-1',
-            createdAt: now,
-            createdBy: 'user-1',
-            updatedAt: now,
-            updatedBy: 'user-1',
-            deviceId: 'device-1',
-            userId: 'user-1',
-            revokedAt: null,
-            isRevoked: false,
-            revokedById: null,
-            lastActiveAt: now,
-            notificationToken: null,
-            notificationProvider: null,
-            device: {
-                id: 'device-1',
-                createdAt: now,
-                createdBy: 'user-1',
-                updatedAt: now,
-                updatedBy: 'user-1',
-                fingerprint: 'abc123def456ghi789jkl012mno345pq',
-                name: 'iPhone 12',
-                platform: EnumDevicePlatform.ios,
-                lastActiveAt: now,
-            },
-            user: {
-                id: 'user-1',
-                createdAt: now,
-                createdBy: 'user-1',
-                updatedAt: now,
-                updatedBy: 'user-1',
-                deletedAt: null,
-                deletedBy: null,
-                name: 'Jane Doe',
-                username: 'jane',
-                photo: null,
-            },
-            revokedBy: null,
-            _count: { sessions: 2 },
-        };
-
-        beforeEach(() => {
-            helperDateService.create.mockReturnValue(now);
-            deviceUtil.mapActivityLogActorMetadata.mockReturnValue({
-                targetUserId: 'user-1',
-            });
-            deviceUtil.mapActivityLogTargetMetadata.mockReturnValue({
-                actorUserId: 'admin-1',
-            });
-            activityLogService.recordEffect
-                .mockReturnValueOnce(actorEffect)
-                .mockReturnValueOnce(targetEffect);
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
-            );
-            sessionRepository.revokeByDeviceOwnershipInTx.mockResolvedValue(
-                revokedSessions
-            );
-            deviceService.removeOwnershipInTx.mockResolvedValue(
-                deviceOwnership
-            );
-        });
-
-        it('removes the ownership as the admin with the purge row on one outbox tx', async () => {
-            await service.removeDeviceOwnershipByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'user-1',
-                'device-ownership-1'
-            );
-
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(
-                sessionRepository.revokeByDeviceOwnershipInTx
-            ).toHaveBeenCalledWith(
-                tx,
-                'user-1',
-                'device-ownership-1',
-                'admin-1',
-                now
-            );
-            expect(deviceService.removeOwnershipInTx).toHaveBeenCalledWith(
-                tx,
-                'user-1',
-                'device-ownership-1',
-                'admin-1',
-                now
-            );
-        });
-
-        it('adds the actor and target entries on the same tx when the admin removes another user device', async () => {
-            await service.removeDeviceOwnershipByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'user-1',
-                'device-ownership-1'
-            );
-
-            expect(deviceUtil.mapActivityLogActorMetadata).toHaveBeenCalledWith(
-                deviceOwnership,
-                1
-            );
-            expect(
-                deviceUtil.mapActivityLogTargetMetadata
-            ).toHaveBeenCalledWith(deviceOwnership, 'admin-1', 1);
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
-                1,
-                requestContext,
-                apiKeyContext,
-                authContext,
-                null,
-                {
-                    action: EnumActivityLogAction.adminDeviceRemove,
-                    metadata: { targetUserId: 'user-1' },
-                }
-            );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
-                2,
-                requestContext,
-                apiKeyContext,
-                authContext,
-                null,
-                {
-                    action: EnumActivityLogAction.userRemoveDeviceByAdmin,
-                    userId: 'user-1',
-                    createdBy: 'admin-1',
-                    metadata: { actorUserId: 'admin-1' },
-                }
-            );
-            expect(outboxService.addInTx).toHaveBeenNthCalledWith(
-                2,
-                tx,
-                actorEffect
-            );
-            expect(outboxService.addInTx).toHaveBeenNthCalledWith(
-                3,
-                tx,
-                targetEffect
-            );
-        });
-
-        it('adds only the actor entry when the admin removes their own device', async () => {
-            await service.removeDeviceOwnershipByAdmin(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'admin-1',
-                'device-ownership-1'
-            );
-
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
-            expect(outboxService.addInTx).toHaveBeenCalledTimes(2);
-        });
-
-        it('throws DeviceNotFoundException on a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.removeDeviceOwnershipByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'user-1',
-                    'device-ownership-1'
-                )
-            ).rejects.toMatchObject({
-                statusCode: EnumDeviceStatusCodeError.notFound,
-
-                constructor: DeviceNotFoundException,
-                module: 'device',
-                messagePath: 'device.error.notFound',
-            });
-        });
-
-        it('rethrows an AppBaseException unchanged', async () => {
-            const notFound = new DeviceNotFoundException();
-            deviceService.removeOwnershipInTx.mockRejectedValue(notFound);
-
-            await expect(
-                service.removeDeviceOwnershipByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'user-1',
-                    'device-ownership-1'
-                )
-            ).rejects.toBe(notFound);
-        });
-
-        it('wraps any other error in AppUnknownException', async () => {
-            const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                service.removeDeviceOwnershipByAdmin(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'user-1',
-                    'device-ownership-1'
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
         });
     });
 
     describe('mapActivityLogActorMetadata', () => {
-        it('maps the session to the actor metadata shape', () => {
+        it('maps the returned row to the actor metadata shape', () => {
             const timestamp = new Date('2026-01-05T00:00:00.000Z');
 
             const result = service['mapActivityLogActorMetadata'](
-                session,
+                sessionList,
                 timestamp
             );
 
@@ -1718,11 +1225,11 @@ describe('SessionService', () => {
     });
 
     describe('mapActivityLogTargetMetadata', () => {
-        it('maps the session to the target metadata shape', () => {
+        it('maps the returned row to the target metadata shape', () => {
             const timestamp = new Date('2026-01-05T00:00:00.000Z');
 
             const result = service['mapActivityLogTargetMetadata'](
-                session,
+                sessionList,
                 'actor-1',
                 timestamp
             );
@@ -1736,8 +1243,8 @@ describe('SessionService', () => {
     });
 
     describe('groupRefsByUser', () => {
-        it('groups the refs per user in first-seen order, keeping only the id in each ref', () => {
-            const sessions: ISessionUserRef[] = [
+        it('groups the refs per user in first-seen order', () => {
+            const sessions: ISessionRef[] = [
                 { id: 'session-1', userId: 'user-2' },
                 { id: 'session-2', userId: 'user-3' },
                 { id: 'session-3', userId: 'user-2' },
@@ -1748,9 +1255,15 @@ describe('SessionService', () => {
             expect(result).toEqual([
                 {
                     userId: 'user-2',
-                    sessions: [{ id: 'session-1' }, { id: 'session-3' }],
+                    sessions: [
+                        { id: 'session-1', userId: 'user-2' },
+                        { id: 'session-3', userId: 'user-2' },
+                    ],
                 },
-                { userId: 'user-3', sessions: [{ id: 'session-2' }] },
+                {
+                    userId: 'user-3',
+                    sessions: [{ id: 'session-2', userId: 'user-3' }],
+                },
             ]);
         });
 
@@ -1758,6 +1271,40 @@ describe('SessionService', () => {
             const result = service['groupRefsByUser']([]);
 
             expect(result).toEqual([]);
+        });
+    });
+
+    describe('loadLogin', () => {
+        it('loads only the jtiDigest of the live session row', async () => {
+            sessionRepository.findLoginById.mockResolvedValue({
+                ...session,
+                jtiDigest: JtiDigest,
+            });
+
+            const result = await service['loadLogin'](
+                'user-1',
+                'session-1',
+                idleSince
+            );
+
+            expect(sessionRepository.findLoginById).toHaveBeenCalledWith(
+                'user-1',
+                'session-1',
+                idleSince
+            );
+            expect(result).toEqual({ jtiDigest: JtiDigest });
+        });
+
+        it('returns null when no live row is found', async () => {
+            sessionRepository.findLoginById.mockResolvedValue(null);
+
+            const result = await service['loadLogin'](
+                'user-1',
+                'session-1',
+                idleSince
+            );
+
+            expect(result).toBeNull();
         });
     });
 });

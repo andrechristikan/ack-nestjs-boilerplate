@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
@@ -11,7 +12,10 @@ export class UserForgotPasswordUseCase implements IAppUseCase<
     [IRequestContext, IApiKeyContext, UserForgotPasswordRequestDto],
     IResponseReturn<void>
 > {
-    constructor(private readonly userPasswordService: UserPasswordService) {}
+    constructor(
+        private readonly userPasswordService: UserPasswordService,
+        private readonly databaseService: DatabaseService
+    ) {}
 
     async execute(
         requestContext: IRequestContext,
@@ -25,12 +29,15 @@ export class UserForgotPasswordUseCase implements IAppUseCase<
         }
 
         const { user, forgot } = prepared;
-        await this.userPasswordService.createForgotPassword(
-            requestContext,
-            apiKeyContext,
-            user.id,
-            email,
-            forgot
+        await this.databaseService.withTransaction(async tx =>
+            this.userPasswordService.createForgotPasswordInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                user.id,
+                email,
+                forgot
+            )
         );
 
         return {};

@@ -8,12 +8,9 @@ import {
     EnumPolicyAction,
     EnumPolicySubject,
     EnumRoleType,
-    EnumUserGender,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { Policy } from '@generated/prisma-client/client';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import {
     EnumActivityLogProcess,
@@ -21,40 +18,40 @@ import {
 } from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import {
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { PolicyNotFoundException } from '@modules/policy/exceptions/policy.not-found.exception';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
 import { PolicyService } from '@modules/policy/services/policy.service';
 import { PolicyUtil } from '@modules/policy/utils/policy.util';
-import {
-    EnumCacheProcess,
-    EnumCacheQueue,
-} from '@common/cache/enums/cache.enum';
-import type { ICacheInvalidateEffect } from '@common/cache/interfaces/cache.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import type { IRole } from '@modules/role/interfaces/role.interface';
 import { RoleService } from '@modules/role/services/role.service';
 import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-forbidden.exception';
 import type { IUser } from '@modules/user/interfaces/user.interface';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { PolicyDeleteByAdminUseCase } from '@modules/policy/use-cases/policy.delete-by-admin.use-case';
 
 describe('PolicyDeleteByAdminUseCase', () => {
     const policyService: MockProxy<PolicyService> = mock<PolicyService>();
     const roleService: MockProxy<RoleService> = mock<RoleService>();
-    const policyUtil: MockProxy<PolicyUtil> = mock<PolicyUtil>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const tx: MockProxy<IDatabaseTransactionClient> =
         mock<IDatabaseTransactionClient>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
 
     const policy: Policy = {
         id: 'policy-1',
@@ -67,55 +64,16 @@ describe('PolicyDeleteByAdminUseCase', () => {
         action: [EnumPolicyAction.manage],
     };
 
-    const baseUser: IUser = {
-        id: 'user-1',
-        name: 'Andre Christi',
-        username: 'johnSmith123',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'andre@example.com',
-        roleId: 'role-1',
-        password: 'hashed-password',
-        passwordExpired: null,
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: EnumUserGender.male,
-        countryId: 'country-1',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-1',
-            name: 'Admin',
-            description: null,
-            type: EnumRoleType.admin,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [policy],
-        },
+    const deletedPolicy: Policy = {
+        ...policy,
+        subject: EnumPolicySubject.role,
     };
+
+    const baseUser: IUser = buildUser('user-1', 'andre@example.com');
 
     const policyMetadata: IActivityLogMetadata = {
         roleId: 'role-1',
-        subject: EnumPolicySubject.user,
+        subject: EnumPolicySubject.role,
         action: EnumPolicyAction.manage,
     };
     const actor: IUser = {
@@ -136,34 +94,35 @@ describe('PolicyDeleteByAdminUseCase', () => {
         idempotencyKey: null,
     };
 
-    const roleInvalidateEffect: ICacheInvalidateEffect = {
-        queue: EnumCacheQueue.cache,
-        name: EnumCacheProcess.invalidate,
-        data: { keys: ['Role:role-1', 'Role:Lease:role-1'] },
-        priority: EnumQueuePriority.high,
-        idempotencyKey: null,
+    const targetRole: IRole = {
+        id: 'role-1',
+        type: EnumRoleType.admin,
+        name: 'Admin',
+        isImmutable: false,
     };
 
     let useCase: PolicyDeleteByAdminUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        activityLogService.recordEffect.mockReturnValue(effect);
-        roleService.invalidateEffect.mockReturnValue(roleInvalidateEffect);
-        outboxService.withTransaction.mockImplementation(
+        activityLogQueue.recordEffect.mockReturnValue(effect);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        policyUtil.mapActivityLogMetadata.mockReturnValue(policyMetadata);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 PolicyDeleteByAdminUseCase,
                 { provide: PolicyService, useValue: policyService },
                 { provide: RoleService, useValue: roleService },
-                { provide: PolicyUtil, useValue: policyUtil },
-                { provide: ActivityLogService, useValue: activityLogService },
+                PolicyUtil,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
             ],
         }).compile();
 
@@ -173,7 +132,7 @@ describe('PolicyDeleteByAdminUseCase', () => {
     describe('execute', () => {
         it('writes nothing when the role gate rejects, passing the actor role', async () => {
             const failure = new RoleRankForbiddenException();
-            roleService.assertWritableByActor.mockRejectedValue(failure);
+            roleService.getWritableByActor.mockRejectedValue(failure);
 
             const promise = useCase.execute(
                 requestContext,
@@ -185,16 +144,65 @@ describe('PolicyDeleteByAdminUseCase', () => {
             );
 
             await expect(promise).rejects.toBe(failure);
-            expect(roleService.assertWritableByActor).toHaveBeenCalledWith(
+            expect(roleService.getWritableByActor).toHaveBeenCalledWith(
                 'role-1',
                 { roleId: actor.roleId, roleType: actor.role.type }
             );
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('reads the policy while the role gate is still pending', async () => {
+            const gate = buildDeferred<IRole>();
+            roleService.getWritableByActor.mockReturnValue(gate.promise);
+            policyService.getOneByRoleAndId.mockResolvedValue(policy);
+            policyService.deleteByAdminInTx.mockResolvedValue(deletedPolicy);
+
+            const promise = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'role-1',
+                'policy-1'
+            );
+
+            expect(policyService.getOneByRoleAndId).toHaveBeenCalledWith(
+                'role-1',
+                'policy-1'
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+
+            gate.resolve(targetRole);
+            await promise;
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+        });
+
+        it('throws PolicyNotFoundException from getOneByRoleAndId and opens no transaction', async () => {
+            const failure = new PolicyNotFoundException();
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
+            policyService.getOneByRoleAndId.mockRejectedValue(failure);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    'role-1',
+                    'policy-1'
+                )
+            ).rejects.toBe(failure);
+            expect(policyService.getOneByRoleAndId).toHaveBeenCalledWith(
+                'role-1',
+                'policy-1'
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('deletes the policy on the outbox transaction after the role gate and wraps the response', async () => {
-            roleService.assertWritableByActor.mockResolvedValue();
-            policyService.deleteByAdminInTx.mockResolvedValue(policy);
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
+            policyService.getOneByRoleAndId.mockResolvedValue(policy);
+            policyService.deleteByAdminInTx.mockResolvedValue(deletedPolicy);
 
             const result = await useCase.execute(
                 requestContext,
@@ -213,9 +221,10 @@ describe('PolicyDeleteByAdminUseCase', () => {
             );
         });
 
-        it('adds the delete activity entry from the policy and the passed context on the same tx', async () => {
-            roleService.assertWritableByActor.mockResolvedValue();
-            policyService.deleteByAdminInTx.mockResolvedValue(policy);
+        it('adds the delete activity entry from the deleted row alone in one addInTx call on the same tx', async () => {
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
+            policyService.getOneByRoleAndId.mockResolvedValue(policy);
+            policyService.deleteByAdminInTx.mockResolvedValue(deletedPolicy);
 
             await useCase.execute(
                 requestContext,
@@ -226,45 +235,25 @@ describe('PolicyDeleteByAdminUseCase', () => {
                 'policy-1'
             );
 
-            expect(policyUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                policy
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminPolicyDelete,
+                    action: EnumActivityLogAction.adminPolicyDeleted,
                     metadata: policyMetadata,
                 }
             );
+            expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
-        it('adds the role cache invalidate effect for the role id on the same tx', async () => {
-            roleService.assertWritableByActor.mockResolvedValue();
-            policyService.deleteByAdminInTx.mockResolvedValue(policy);
-
-            await useCase.execute(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                userContext,
-                'role-1',
-                'policy-1'
-            );
-
-            expect(roleService.invalidateEffect).toHaveBeenCalledWith('role-1');
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
-                tx,
-                roleInvalidateEffect
-            );
-        });
-
-        it('rethrows a typed exception of the write and adds no entry', async () => {
+        it('passes a rejected exception of the write through untouched and adds no entry', async () => {
             const failure = new PolicyNotFoundException();
-            roleService.assertWritableByActor.mockResolvedValue();
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
+            policyService.getOneByRoleAndId.mockResolvedValue(policy);
             policyService.deleteByAdminInTx.mockRejectedValue(failure);
 
             await expect(
@@ -277,34 +266,14 @@ describe('PolicyDeleteByAdminUseCase', () => {
                     'policy-1'
                 )
             ).rejects.toBe(failure);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
-        it('maps a write conflict to PolicyNotFoundException', async () => {
-            const conflict = new Error('conflict');
-            roleService.assertWritableByActor.mockResolvedValue();
-            policyService.deleteByAdminInTx.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    'role-1',
-                    'policy-1'
-                )
-            ).rejects.toBeInstanceOf(PolicyNotFoundException);
-        });
-
-        it('wraps any other error in AppUnknownException', async () => {
+        it('passes any other rejection through untouched', async () => {
             const cause = new Error('boom');
-            roleService.assertWritableByActor.mockResolvedValue();
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
+            policyService.getOneByRoleAndId.mockResolvedValue(policy);
             policyService.deleteByAdminInTx.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
 
             await expect(
                 useCase.execute(
@@ -315,10 +284,7 @@ describe('PolicyDeleteByAdminUseCase', () => {
                     'role-1',
                     'policy-1'
                 )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
+            ).rejects.toBe(cause);
         });
     });
 });

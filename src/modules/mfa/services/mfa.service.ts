@@ -1,19 +1,21 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import {
+    EnumActivityLogAction,
+    EnumMfaChallengePurpose,
+} from '@generated/prisma-client/client';
+import type { MfaPasskey } from '@generated/prisma-client/client';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
+import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaAttemptMaxException } from '@modules/mfa/exceptions/mfa.attempt-max.exception';
+import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
 import { MfaMethodRequiredException } from '@modules/mfa/exceptions/mfa.method-required.exception';
 import { MfaMethodUnavailableException } from '@modules/mfa/exceptions/mfa.method-unavailable.exception';
@@ -21,9 +23,16 @@ import { MfaNotEnabledException } from '@modules/mfa/exceptions/mfa.not-enabled.
 import { MfaPasskeyInvalidException } from '@modules/mfa/exceptions/mfa.passkey-invalid.exception';
 import type {
     IMfa,
+    IMfaAttemptFailure,
     IMfaBackupCodes,
     IMfaCheck,
+    IMfaCheckResult,
+    IMfaCreate,
+    IMfaFactorState,
+    IMfaReauthenticationInput,
+    IMfaReauthenticationResult,
     IMfaStatus,
+    IMfaTotpSetupCheckResult,
     IMfaVerifyInput,
 } from '@modules/mfa/interfaces/mfa.interface';
 import {
@@ -32,14 +41,14 @@ import {
 } from '@modules/feature-flag/enums/feature-flag.enum';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import { MfaRepository } from '@modules/mfa/repositories/mfa.repository';
+import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
 import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
 import { MfaTotpService } from '@modules/mfa/services/mfa.totp.service';
 import {
     EnumNotificationKind,
     EnumNotificationLoginLockedMethod,
 } from '@modules/notification/enums/notification.enum';
-import { NotificationService } from '@modules/notification/services/notification.service';
-import type { Mfa } from '@generated/prisma-client/client';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
@@ -54,10 +63,10 @@ export class MfaService {
         private readonly mfaRepository: MfaRepository,
         private readonly mfaTotpService: MfaTotpService,
         private readonly mfaPasskeyService: MfaPasskeyService,
-        private readonly activityLogService: ActivityLogService,
-        private readonly notificationService: NotificationService,
+        private readonly mfaChallengeService: MfaChallengeService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly notificationQueue: NotificationQueue,
         private readonly outboxService: OutboxService,
-        private readonly databaseUtil: DatabaseUtil,
         private readonly messageService: MessageService,
         private readonly helperDateService: HelperDateService,
         private readonly helperStringService: HelperStringService,
@@ -88,48 +97,43 @@ export class MfaService {
         backupCodes: string[],
         input: string
     ): Promise<string | null> {
-        // Sequential by design: an argon2id compare over several hashes, stopping at the first match
-        for (const hash of backupCodes) {
-            const isMatch = await this.helperHashService.argon2Compare(
-                input,
-                hash
-            );
-            if (isMatch) {
-                return hash;
-            }
-        }
+        const matches = await Promise.all(
+            backupCodes.map(hash =>
+                this.helperHashService.argon2Compare(input, hash)
+            )
+        );
 
-        return null;
+        return backupCodes.find((_hash, index) => matches[index]) ?? null;
     }
 
-    private assertNotLocked(mfa: Mfa | null): void {
-        const now = this.helperDateService.create();
+    private assertNotLocked(mfa: IMfa | null): void {
+        const now = this.helperDateService.now();
         const lockedUntil = mfa?.lockedUntil ?? null;
         if (lockedUntil !== null && lockedUntil > now) {
             throw new MfaAttemptMaxException();
         }
     }
 
-    private async throwFailedAttempt(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        userId: string,
+    private async createFailure(
         method: EnumMfaMethod
-    ): Promise<never> {
-        const isLocked = await this.countFailedAttempt(
-            requestContext,
-            apiKeyContext,
-            userId
+    ): Promise<IMfaAttemptFailure> {
+        const [maxAttempts, lockDurationInMinutes] = await Promise.all([
+            this.featureFlagService.getMetadataNumber(
+                EnumFeatureFlagKey.mfa,
+                EnumFeatureFlagMetadataKey.mfaMaxAttempts
+            ),
+            this.featureFlagService.getMetadataNumber(
+                EnumFeatureFlagKey.mfa,
+                EnumFeatureFlagMetadataKey.mfaLockDurationInMinutes
+            ),
+        ]);
+        const now = this.helperDateService.now();
+        const lockedUntil = this.helperDateService.forward(
+            now,
+            Duration.fromObject({ minutes: lockDurationInMinutes })
         );
-        if (isLocked) {
-            throw new MfaAttemptMaxException();
-        }
 
-        if (method === EnumMfaMethod.passkey) {
-            throw new MfaPasskeyInvalidException();
-        }
-
-        throw new MfaInvalidException();
+        return { method, maxAttempts, lockedUntil };
     }
 
     private async checkBackupCode(
@@ -185,20 +189,21 @@ export class MfaService {
     }
 
     private async checkProof(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
         userId: string,
         method: EnumMfaMethod,
         { code, backupCode, passkeyResponse }: IMfaVerifyInput,
-        webAuthnChallenge: string | null
-    ): Promise<IMfaCheck> {
-        // Sequential by design: gate before the work it guards
-        const mfa = await this.mfaRepository.findOneByUserId(userId);
-        this.assertNotLocked(mfa);
+        webAuthnChallenge: string | null,
+        state: IMfaFactorState
+    ): Promise<IMfaCheckResult> {
+        this.assertNotLocked(state.mfa);
 
         let checked: IMfaCheck | null;
         if (method === EnumMfaMethod.totp) {
-            const totpStep = await this.mfaTotpService.checkCode(userId, code);
+            const totpStep = this.mfaTotpService.checkCode(
+                state.totp,
+                userId,
+                code
+            );
             checked =
                 totpStep === null
                     ? null
@@ -210,7 +215,7 @@ export class MfaService {
                       };
         } else if (method === EnumMfaMethod.passkey) {
             const passkey = await this.mfaPasskeyService.checkAssertion(
-                userId,
+                state.passkeys,
                 passkeyResponse,
                 webAuthnChallenge
             );
@@ -224,22 +229,19 @@ export class MfaService {
                           passkey,
                       };
         } else {
-            checked = await this.checkBackupCode(mfa, backupCode);
+            checked = await this.checkBackupCode(state.mfa, backupCode);
         }
 
         if (checked === null) {
-            return this.throwFailedAttempt(
-                requestContext,
-                apiKeyContext,
-                userId,
-                method
-            );
+            const failure = await this.createFailure(method);
+
+            return { check: null, failure };
         }
 
-        return checked;
+        return { check: checked, failure: null };
     }
 
-    async assertEnrolmentAllowed(
+    async assertEnrollmentAllowed(
         method: EnumMfaMethod.totp | EnumMfaMethod.passkey
     ): Promise<void> {
         const metadataKey = this.getMetadataKey(method);
@@ -261,18 +263,14 @@ export class MfaService {
         }
     }
 
-    async isEnabled(userId: string): Promise<boolean> {
-        const [hasTotp, hasPasskey] = await Promise.all([
-            this.mfaTotpService.existsConfirmed(userId),
-            this.mfaPasskeyService.existsByUser(userId),
-        ]);
+    async isEnabled({ totp, passkeys }: IMfaFactorState): Promise<boolean> {
         const [isTotpEffective, isPasskeyEffective] = await Promise.all([
             this.isFactorEffective(
-                hasTotp,
+                Boolean(totp?.secret),
                 EnumFeatureFlagMetadataKey.totpAllowed
             ),
             this.isFactorEffective(
-                hasPasskey,
+                passkeys.length > 0,
                 EnumFeatureFlagMetadataKey.passkeyAllowed
             ),
         ]);
@@ -280,27 +278,23 @@ export class MfaService {
         return isTotpEffective || isPasskeyEffective;
     }
 
-    async assertEnabled(userId: string): Promise<void> {
-        const isEnabled = await this.isEnabled(userId);
+    async assertEnabled(state: IMfaFactorState): Promise<void> {
+        const isEnabled = await this.isEnabled(state);
         if (!isEnabled) {
             throw new MfaNotEnabledException();
         }
     }
 
     /** Answers the methods a login can finish with: totp and passkey for the factors the mfa flag allows, backupCode while one is effective and codes remain; empty when MFA is off. */
-    async getLoginMethods(userId: string): Promise<EnumMfaMethod[]> {
-        const [mfa, hasTotp, hasPasskey] = await Promise.all([
-            this.mfaRepository.findOneByUserId(userId),
-            this.mfaTotpService.existsConfirmed(userId),
-            this.mfaPasskeyService.existsByUser(userId),
-        ]);
+    async getLoginMethods(state: IMfaFactorState): Promise<EnumMfaMethod[]> {
+        const { mfa, totp, passkeys } = state;
         const [isTotpEffective, isPasskeyEffective] = await Promise.all([
             this.isFactorEffective(
-                hasTotp,
+                Boolean(totp?.secret),
                 EnumFeatureFlagMetadataKey.totpAllowed
             ),
             this.isFactorEffective(
-                hasPasskey,
+                passkeys.length > 0,
                 EnumFeatureFlagMetadataKey.passkeyAllowed
             ),
         ]);
@@ -320,6 +314,16 @@ export class MfaService {
         }
 
         return methods;
+    }
+
+    async getFactorState(userId: string): Promise<IMfaFactorState> {
+        const [mfa, totp, passkeys] = await Promise.all([
+            this.mfaRepository.findOneByUserId(userId),
+            this.mfaTotpService.getOneByUser(userId),
+            this.mfaPasskeyService.getManyForCheckByUser(userId),
+        ]);
+
+        return { mfa, totp, passkeys };
     }
 
     async getStatus(userId: string): Promise<IMfaStatus> {
@@ -347,12 +351,11 @@ export class MfaService {
         };
     }
 
-    async createInTx(
+    async createManyInTx(
         tx: IDatabaseTransactionClient,
-        userId: string,
-        createdBy: string
-    ): Promise<Mfa> {
-        return this.mfaRepository.createInTx(tx, userId, createdBy);
+        entries: IMfaCreate[]
+    ): Promise<void> {
+        await this.mfaRepository.createManyInTx(tx, entries);
     }
 
     async resetAttemptInTx(
@@ -362,123 +365,109 @@ export class MfaService {
         await this.mfaRepository.resetAttemptInTx(tx, userId, null);
     }
 
-    /** Throws MfaAttemptMaxException while the lock of the user's Mfa row ends later than now. */
+    /** Throws MfaAttemptMaxException while the lock of the user's Mfa row ends after the current time. */
     async assertAttemptAvailable(userId: string): Promise<void> {
         const mfa = await this.mfaRepository.findOneByUserId(userId);
         this.assertNotLocked(mfa);
     }
 
-    /** Counts one failed attempt in its own transaction and adds the userVerifyMfaFailed entry in it; true when it reached the budget, which locks MFA for the lock duration and adds the reach-max entry and the loginLocked effect beside it; a write conflict throws MfaAttemptMaxException. */
-    async countFailedAttempt(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        userId: string
-    ): Promise<boolean> {
-        const [maxAttempts, lockDurationInMinutes] = await Promise.all([
-            this.featureFlagService.getMetadataNumber(
-                EnumFeatureFlagKey.mfa,
-                EnumFeatureFlagMetadataKey.mfaMaxAttempts
-            ),
-            this.featureFlagService.getMetadataNumber(
-                EnumFeatureFlagKey.mfa,
-                EnumFeatureFlagMetadataKey.mfaLockDurationInMinutes
-            ),
-        ]);
-        const now = this.helperDateService.create();
-        const lockedUntil = this.helperDateService.forward(
-            now,
-            Duration.fromObject({ minutes: lockDurationInMinutes })
-        );
-        const lockedUntilIso = this.helperDateService.formatToIso(lockedUntil);
-
-        try {
-            return await this.outboxService.withTransaction(async tx => {
-                const isLocked = await this.mfaRepository.incrementAttemptInTx(
-                    tx,
-                    userId,
-                    maxAttempts,
-                    lockedUntil,
-                    userId
-                );
-                const failedEntry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    null,
-                    null,
-                    {
-                        action: EnumActivityLogAction.userVerifyMfaFailed,
-                        userId,
-                        createdBy: userId,
-                    }
-                );
-                if (!isLocked) {
-                    await this.outboxService.addInTx(tx, failedEntry);
-
-                    return false;
-                }
-
-                const reachMaxEntry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    null,
-                    null,
-                    {
-                        action: EnumActivityLogAction.userReachMaxMfaAttempt,
-                        userId,
-                        createdBy: userId,
-                    }
-                );
-                const methodLabel = this.messageService.setMessage(
-                    'notification.loginLockedMethod.mfa'
-                );
-                const effect = this.notificationService.notify(
-                    EnumNotificationKind.loginLocked,
-                    {
-                        userId,
-                        proceedBy: userId,
-                        method: EnumNotificationLoginLockedMethod.mfa,
-                        methodLabel,
-                        lockedUntil: lockedUntilIso,
-                    }
-                );
-                await this.outboxService.addManyInTx(tx, [
-                    failedEntry,
-                    reachMaxEntry,
-                    effect,
-                ]);
-
-                return true;
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new MfaAttemptMaxException();
-            }
-
-            throw new AppUnknownException(err);
-        }
-    }
-
-    /** Checks the method's proof and writes nothing on a match; a missing method, a method the mfa flag does not allow or the user has not enrolled, and a backup code with no effective factor or no code left throw uncounted, a lock throws MfaAttemptMaxException, and a mismatch counts one failure and throws MfaAttemptMaxException when it locked, else MfaPasskeyInvalidException for a passkey and MfaInvalidException for a code. */
-    async check(
+    /** Counts one failed attempt on the caller's transaction and adds the userMfaVerificationFailed entry on it; true when it reached the budget, which locks MFA until the failure's end and adds the reach-max entry and the loginLocked effect beside it. */
+    async countFailedAttemptInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         userId: string,
+        { maxAttempts, lockedUntil }: IMfaAttemptFailure
+    ): Promise<boolean> {
+        const isLocked = await this.mfaRepository.incrementAttemptInTx(
+            tx,
+            userId,
+            maxAttempts,
+            lockedUntil,
+            userId
+        );
+        const failedEntry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            null,
+            null,
+            {
+                action: EnumActivityLogAction.userMfaVerificationFailed,
+                userId,
+                createdBy: userId,
+            }
+        );
+        if (!isLocked) {
+            await this.outboxService.addInTx(tx, failedEntry);
+
+            return false;
+        }
+
+        const reachMaxEntry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            null,
+            null,
+            {
+                action: EnumActivityLogAction.userMaxMfaAttemptReached,
+                userId,
+                createdBy: userId,
+            }
+        );
+        const methodLabel = this.messageService.setMessage(
+            'notification.loginLockedMethod.mfa'
+        );
+        const lockedUntilIso = this.helperDateService.formatToIso(lockedUntil);
+        const effect = this.notificationQueue.notifyEffect(
+            EnumNotificationKind.loginLocked,
+            {
+                userId,
+                proceedBy: userId,
+                method: EnumNotificationLoginLockedMethod.mfa,
+                methodLabel,
+                lockedUntil: lockedUntilIso,
+            }
+        );
+        await this.outboxService.addManyInTx(tx, [
+            failedEntry,
+            reachMaxEntry,
+            effect,
+        ]);
+
+        return true;
+    }
+
+    /** Throws MfaAttemptMaxException when the counted failure locked MFA, else MfaPasskeyInvalidException for a passkey and MfaInvalidException for a code. */
+    throwFailedAttempt(
+        { method }: IMfaAttemptFailure,
+        isLocked: boolean
+    ): never {
+        if (isLocked) {
+            throw new MfaAttemptMaxException();
+        }
+
+        if (method === EnumMfaMethod.passkey) {
+            throw new MfaPasskeyInvalidException();
+        }
+
+        throw new MfaInvalidException();
+    }
+
+    /** Checks the method's proof and writes nothing; a mismatch answers the failure with the flag budget and the lock end, while a missing method, a method the mfa flag does not allow or the user has not enrolled, and a backup code with no effective factor or no code left throw uncounted, and a lock throws MfaAttemptMaxException. */
+    async check(
+        userId: string,
         input: IMfaVerifyInput,
-        webAuthnChallenge: string | null
-    ): Promise<IMfaCheck> {
+        webAuthnChallenge: string | null,
+        state: IMfaFactorState
+    ): Promise<IMfaCheckResult> {
         if (input.method === null) {
             throw new MfaMethodRequiredException();
         }
 
-        // Sequential by design: gate before the work it guards
+        // Sequential by design: a credential proof, awaited alone
         let isAllowed: boolean;
         if (input.method === EnumMfaMethod.backupCode) {
-            isAllowed = await this.isEnabled(userId);
+            isAllowed = await this.isEnabled(state);
         } else {
             const metadataKey = this.getMetadataKey(input.method);
             isAllowed = await this.featureFlagService.isMetadataAllowed(
@@ -491,26 +480,123 @@ export class MfaService {
         }
 
         return this.checkProof(
-            requestContext,
-            apiKeyContext,
             userId,
             input.method,
             input,
-            webAuthnChallenge
+            webAuthnChallenge,
+            state
         );
     }
 
-    /** Checks a passkey assertion for the passkey sign-in without reading the mfa flag; the lock and the failed-attempt count are those of check. */
-    async checkPasskeyLogin(
+    /** Checks the MFA part of a re-authentication and writes nothing: while MFA is off it answers disabled with no check and no challenge read; while MFA is on it checks the one method given: a passkey assertion against the reauthentication challenge its token names, answering the token with the check, a TOTP code, or a backup code. A mismatch answers the failure; a passkey method with no token throws an invalid challenge, and a missing method, an unavailable method, and a lock throw as check does. */
+    async checkReauthentication(
+        userId: string,
+        {
+            method,
+            code,
+            backupCode,
+            passkeyChallengeToken,
+            passkeyResponse,
+        }: IMfaReauthenticationInput,
+        state: IMfaFactorState
+    ): Promise<IMfaReauthenticationResult> {
+        // Sequential by design: a credential proof, awaited alone
+        const isEnabled = await this.isEnabled(state);
+        if (!isEnabled) {
+            return {
+                isEnabled,
+                check: null,
+                failure: null,
+                passkeyChallengeToken: null,
+            };
+        }
+
+        if (method === EnumMfaMethod.passkey) {
+            if (passkeyChallengeToken === null) {
+                throw new MfaChallengeInvalidException();
+            }
+
+            const webAuthnChallenge =
+                await this.mfaChallengeService.getWebAuthnChallengeForUser(
+                    passkeyChallengeToken,
+                    EnumMfaChallengePurpose.reauthentication,
+                    userId
+                );
+            const { check, failure } = await this.check(
+                userId,
+                {
+                    method: EnumMfaMethod.passkey,
+                    code: null,
+                    backupCode: null,
+                    passkeyResponse,
+                },
+                webAuthnChallenge,
+                state
+            );
+
+            return {
+                isEnabled,
+                check,
+                failure,
+                passkeyChallengeToken:
+                    failure === null ? passkeyChallengeToken : null,
+            };
+        }
+
+        const { check, failure } = await this.check(
+            userId,
+            { method, code, backupCode, passkeyResponse: null },
+            null,
+            state
+        );
+
+        return { isEnabled, check, failure, passkeyChallengeToken: null };
+    }
+
+    /** Completes the proof checkReauthentication checked on the caller's transaction: claims the reauthentication challenge of a passkey proof, then completes the check and adds the userMfaVerified entry. */
+    async completeReauthenticationInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
+        authContext: IAuthJwtAccessContext,
+        { check, passkeyChallengeToken }: IMfaReauthenticationResult
+    ): Promise<void> {
+        if (passkeyChallengeToken !== null) {
+            // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+            await this.mfaChallengeService.consumeInTx(
+                tx,
+                passkeyChallengeToken,
+                EnumMfaChallengePurpose.reauthentication,
+                authContext.userId
+            );
+        }
+        if (check !== null) {
+            await this.completeInTx(tx, authContext.userId, check);
+            const entry = this.activityLogQueue.recordEffect(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.userMfaVerified,
+                    userId: authContext.userId,
+                    createdBy: authContext.userId,
+                }
+            );
+            await this.outboxService.addInTx(tx, entry);
+        }
+    }
+
+    /** Checks a passkey assertion for the passkey sign-in against the given passkey without reading the mfa flag, reading the Mfa row once; the lock and the failure answer are those of check. */
+    async checkPasskeyLogin(
         userId: string,
+        passkey: MfaPasskey,
         passkeyResponse: AuthenticationResponseJSON,
         webAuthnChallenge: string | null
-    ): Promise<IMfaCheck> {
+    ): Promise<IMfaCheckResult> {
+        const mfa = await this.mfaRepository.findOneByUserId(userId);
+
         return this.checkProof(
-            requestContext,
-            apiKeyContext,
             userId,
             EnumMfaMethod.passkey,
             {
@@ -519,41 +605,37 @@ export class MfaService {
                 backupCode: null,
                 passkeyResponse,
             },
-            webAuthnChallenge
+            webAuthnChallenge,
+            { mfa, totp: null, passkeys: [passkey] }
         );
     }
 
-    /** Answers the TOTP step of a setup code against the pending secret; a mismatch counts one failure and throws as check does. */
+    /** Answers the TOTP step and the encrypted pending secret of a setup code that matches it; a mismatch answers the failure and no secret. A lock throws MfaAttemptMaxException. */
     async checkTotpSetupCode(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
         userId: string,
         code: string
-    ): Promise<number> {
-        // Sequential by design: gate before the work it guards
+    ): Promise<IMfaTotpSetupCheckResult> {
+        // Sequential by design: a credential proof, awaited alone
         await this.assertAttemptAvailable(userId);
 
-        const totpStep = await this.mfaTotpService.checkSetupCode(userId, code);
+        const { totpStep, pendingSecret } =
+            await this.mfaTotpService.checkSetupCode(userId, code);
         if (totpStep === null) {
-            return this.throwFailedAttempt(
-                requestContext,
-                apiKeyContext,
-                userId,
-                EnumMfaMethod.totp
-            );
+            const failure = await this.createFailure(EnumMfaMethod.totp);
+
+            return { totpStep: null, pendingSecret: null, failure };
         }
 
-        return totpStep;
+        return { totpStep, pendingSecret, failure: null };
     }
 
-    /** Resets the counter and the lock, then stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes; an absent hash or a guard miss throws MfaInvalidException. */
+    /** Stamps the used passkey, accepts the checked TOTP step once, or marks the backup code of the matched hash used, guarded on it being unused, then resets the counter and the lock; a missing passkey throws MfaPasskeyInvalidException, and a backup-code guard miss or a replayed TOTP step throws MfaInvalidException, before the reset. */
     async completeInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         { totpStep, backupCodeHash, passkey }: IMfaCheck
     ): Promise<void> {
-        await this.mfaRepository.resetAttemptInTx(tx, userId, userId);
-
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         if (passkey !== null) {
             await this.mfaPasskeyService.markUsedInTx(
                 tx,
@@ -561,28 +643,41 @@ export class MfaService {
                 passkey.counter,
                 userId
             );
-
-            return;
-        }
-
-        if (totpStep !== null) {
+        } else if (totpStep !== null) {
             await this.mfaTotpService.markUsedInTx(tx, userId, totpStep);
-
-            return;
-        }
-
-        if (backupCodeHash !== null) {
-            const usedAt = this.helperDateService.create();
+        } else if (backupCodeHash !== null) {
+            const usedAt = this.helperDateService.now();
             const isConsumed = await this.mfaRepository.consumeBackupCodeInTx(
                 tx,
                 userId,
                 backupCodeHash,
-                usedAt
+                usedAt,
+                userId
             );
             if (!isConsumed) {
                 throw new MfaInvalidException();
             }
         }
+
+        await this.mfaRepository.resetAttemptInTx(tx, userId, userId);
+    }
+
+    /** Claims the live challenge of the token and purpose, then completes the check, both on the given tx. */
+    async completeChallengeInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        challengeToken: string,
+        purpose: EnumMfaChallengePurpose,
+        check: IMfaCheck
+    ): Promise<void> {
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+        await this.mfaChallengeService.consumeInTx(
+            tx,
+            challengeToken,
+            purpose,
+            userId
+        );
+        await this.completeInTx(tx, userId, check);
     }
 
     /** Writes fresh backup codes and answers the plain ones when the row holds none; null when it holds codes. */
@@ -628,14 +723,10 @@ export class MfaService {
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        const hasTotp = await this.mfaTotpService.existsConfirmedInTx(
-            tx,
-            userId
-        );
-        const hasPasskey = await this.mfaPasskeyService.existsByUserInTx(
-            tx,
-            userId
-        );
+        const [hasTotp, hasPasskey] = await Promise.all([
+            this.mfaTotpService.existsConfirmedInTx(tx, userId),
+            this.mfaPasskeyService.existsByUserInTx(tx, userId),
+        ]);
         if (!hasTotp && !hasPasskey) {
             await this.mfaRepository.clearBackupCodesInTx(tx, userId);
         }
@@ -645,17 +736,21 @@ export class MfaService {
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        await this.mfaTotpService.removeInTx(tx, userId);
-        await this.mfaPasskeyService.deleteByUserInTx(tx, userId);
-        await this.mfaRepository.resetByAdminInTx(tx, userId);
+        await Promise.all([
+            this.mfaTotpService.removeInTx(tx, userId),
+            this.mfaPasskeyService.deleteByUserInTx(tx, userId),
+            this.mfaRepository.resetByAdminInTx(tx, userId),
+        ]);
     }
 
     async deleteByUserInTx(
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        await this.mfaTotpService.removeInTx(tx, userId);
-        await this.mfaPasskeyService.deleteByUserInTx(tx, userId);
-        await this.mfaRepository.deleteByUserInTx(tx, userId);
+        await Promise.all([
+            this.mfaTotpService.removeInTx(tx, userId),
+            this.mfaPasskeyService.deleteByUserInTx(tx, userId),
+            this.mfaRepository.deleteByUserInTx(tx, userId),
+        ]);
     }
 }

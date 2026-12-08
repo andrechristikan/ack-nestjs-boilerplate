@@ -1,24 +1,26 @@
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumRoleType,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
-} from '@generated/prisma-client/client';
+import { EnumRoleType } from '@generated/prisma-client/client';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { SessionService } from '@modules/session/services/session.service';
 import {
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 import { RoleService } from '@modules/role/services/role.service';
+import { UserService } from '@modules/user/services/user.service';
+import { UserBlockedInvalidException } from '@modules/user/exceptions/user.blocked-invalid.exception';
 import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-forbidden.exception';
-import type { IRole } from '@modules/role/interfaces/role.interface';
 import { SessionNotFoundException } from '@modules/session/exceptions/session.not-found.exception';
 import type { ISessionRef } from '@modules/session/interfaces/session.interface';
 import { UserNotSelfException } from '@modules/user/exceptions/user.not-self.exception';
@@ -28,53 +30,12 @@ import { SessionRevokeAllByAdminUseCase } from '@modules/session/use-cases/sessi
 describe('SessionRevokeAllByAdminUseCase', () => {
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
     const roleService: MockProxy<RoleService> = mock<RoleService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
+    const userService: MockProxy<UserService> = mock<UserService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
+    const tx = {} as IDatabaseTransactionClient;
     const revokedAt = new Date('2026-01-05T00:00:00.000Z');
-    const userRole: IRole = {
-        id: 'role-user',
-        name: 'user',
-        type: EnumRoleType.user,
-        isImmutable: false,
-    };
-    const superAdminRole: IRole = {
-        id: 'role-root',
-        name: 'superadmin',
-        type: EnumRoleType.superAdmin,
-        isImmutable: false,
-    };
     const admin: IUser = {
-        id: 'admin-1',
-        name: 'Admin One',
-        username: 'admin.main',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'admin@example.com',
-        roleId: 'role-admin',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-1',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
+        ...buildUser('admin-1', 'admin@example.com'),
         role: {
             id: 'role-admin',
             name: 'admin',
@@ -88,20 +49,55 @@ describe('SessionRevokeAllByAdminUseCase', () => {
             policies: [],
         },
     };
+    const targetUser: IUser = {
+        ...buildUser('user-1', 'jane@example.com'),
+        role: {
+            ...admin.role,
+            id: 'role-user',
+            name: 'user',
+            type: EnumRoleType.user,
+        },
+    };
+    const rootUser: IUser = {
+        ...buildUser('root-1', 'root@example.com'),
+        role: {
+            ...admin.role,
+            id: 'role-root',
+            name: 'superadmin',
+            type: EnumRoleType.superAdmin,
+        },
+    };
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(admin);
     const authContext = buildAuthJwtAccessContext(admin.id);
     let useCase: SessionRevokeAllByAdminUseCase;
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(revokedAt);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
+        databaseService.withTransaction.mockImplementation(
+            async fn => fn(tx) as never
+        );
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 SessionRevokeAllByAdminUseCase,
                 { provide: SessionService, useValue: sessionService },
                 { provide: RoleService, useValue: roleService },
-                { provide: HelperDateService, useValue: helperDateService },
+                { provide: UserService, useValue: userService },
+                { provide: DatabaseService, useValue: databaseService },
+                HelperDateService,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(SessionRevokeAllByAdminUseCase);
@@ -110,7 +106,7 @@ describe('SessionRevokeAllByAdminUseCase', () => {
     describe('execute', () => {
         it('asserts not self before the rank gate', async () => {
             const notSelf = new UserNotSelfException();
-            sessionService.assertNotSelf.mockImplementation(() => {
+            userService.assertNotSelf.mockImplementation(() => {
                 throw notSelf;
             });
 
@@ -123,12 +119,13 @@ describe('SessionRevokeAllByAdminUseCase', () => {
             );
 
             await expect(rejection).rejects.toBe(notSelf);
-            expect(roleService.getOneByUserId).not.toHaveBeenCalled();
-            expect(sessionService.revokeAllByAdmin).not.toHaveBeenCalled();
+            expect(userService.getOneWithRole).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(sessionService.revokeAllByAdminInTx).not.toHaveBeenCalled();
         });
 
         it('rethrows the rank exception and revokes nothing when the actor does not outrank the target', async () => {
-            roleService.getOneByUserId.mockResolvedValue(superAdminRole);
+            userService.getOneWithRole.mockResolvedValue(rootUser);
             const rankForbidden = new RoleRankForbiddenException();
             roleService.assertActorOutranks.mockImplementation(() => {
                 throw rankForbidden;
@@ -147,17 +144,17 @@ describe('SessionRevokeAllByAdminUseCase', () => {
                 EnumRoleType.admin,
                 EnumRoleType.superAdmin
             );
-            expect(sessionService.revokeAllByAdmin).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(sessionService.revokeAllByAdminInTx).not.toHaveBeenCalled();
         });
 
         it('revokes every session as the admin passing the request context', async () => {
-            roleService.getOneByUserId.mockResolvedValue(userRole);
-            helperDateService.create.mockReturnValue(revokedAt);
+            userService.getOneWithRole.mockResolvedValue(targetUser);
             const refs: ISessionRef[] = [
-                { id: 'session-1' },
-                { id: 'session-2' },
+                { id: 'session-1', userId: 'user-1' },
+                { id: 'session-2', userId: 'user-1' },
             ];
-            sessionService.revokeAllByAdmin.mockResolvedValue(refs);
+            sessionService.revokeAllByAdminInTx.mockResolvedValue(refs);
 
             const result = await useCase.execute(
                 requestContext,
@@ -168,7 +165,7 @@ describe('SessionRevokeAllByAdminUseCase', () => {
             );
 
             expect(result).toEqual({});
-            expect(sessionService.assertNotSelf).toHaveBeenCalledWith(
+            expect(userService.assertNotSelf).toHaveBeenCalledWith(
                 'user-1',
                 'admin-1'
             );
@@ -176,7 +173,8 @@ describe('SessionRevokeAllByAdminUseCase', () => {
                 EnumRoleType.admin,
                 EnumRoleType.user
             );
-            expect(sessionService.revokeAllByAdmin).toHaveBeenCalledWith(
+            expect(sessionService.revokeAllByAdminInTx).toHaveBeenCalledWith(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -186,10 +184,9 @@ describe('SessionRevokeAllByAdminUseCase', () => {
         });
 
         it('rethrows the domain exception', async () => {
-            roleService.getOneByUserId.mockResolvedValue(userRole);
-            helperDateService.create.mockReturnValue(revokedAt);
+            userService.getOneWithRole.mockResolvedValue(targetUser);
             const failure = new SessionNotFoundException();
-            sessionService.revokeAllByAdmin.mockRejectedValue(failure);
+            sessionService.revokeAllByAdminInTx.mockRejectedValue(failure);
 
             const rejection = useCase.execute(
                 requestContext,
@@ -200,6 +197,47 @@ describe('SessionRevokeAllByAdminUseCase', () => {
             );
 
             await expect(rejection).rejects.toBe(failure);
+        });
+
+        it('rethrows any other failure of the transaction untouched', async () => {
+            userService.getOneWithRole.mockResolvedValue(targetUser);
+            const failure = new Error('database exploded');
+            databaseService.withTransaction.mockRejectedValue(failure);
+
+            const rejection = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-1'
+            );
+
+            await expect(rejection).rejects.toBe(failure);
+        });
+
+        it('rejects with the blocked-user exception and opens no transaction when the target is blocked', async () => {
+            const blocked = new UserBlockedInvalidException();
+            userService.getOneWithRole.mockResolvedValue(targetUser);
+            userService.assertUnblocked.mockImplementation(() => {
+                throw blocked;
+            });
+
+            const rejection = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-1'
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'user',
+                statusCode: blocked.statusCode,
+            });
+            expect(userService.assertUnblocked).toHaveBeenCalledWith(
+                targetUser
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
     });
 });

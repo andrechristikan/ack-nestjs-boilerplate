@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { Workspace } from '@generated/prisma-client/client';
@@ -20,7 +21,10 @@ export class WorkspaceUpdateSlugUseCase implements IAppUseCase<
     ],
     IResponseReturn<Workspace>
 > {
-    constructor(private readonly workspaceService: WorkspaceService) {}
+    constructor(
+        private readonly workspaceService: WorkspaceService,
+        private readonly databaseService: DatabaseService
+    ) {}
 
     async execute(
         requestContext: IRequestContext,
@@ -29,12 +33,17 @@ export class WorkspaceUpdateSlugUseCase implements IAppUseCase<
         workspaceContext: IWorkspaceContext,
         { slug }: WorkspaceUpdateSlugRequestDto
     ): Promise<IResponseReturn<Workspace>> {
-        const workspace = await this.workspaceService.updateWorkspaceSlug(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            workspaceContext.workspace.id,
-            slug
+        this.workspaceService.assertSlugAllowed(slug);
+
+        const workspace = await this.databaseService.withTransaction(async tx =>
+            this.workspaceService.updateWorkspaceSlugInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                workspaceContext.workspace.id,
+                slug
+            )
         );
 
         return { data: workspace };

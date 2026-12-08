@@ -1,10 +1,10 @@
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { HelperDecryptFailedException } from '@common/helper/exceptions/helper.decrypt-failed.exception';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
-import { MfaTotpSecretEncryptionPurpose } from '@modules/mfa/constants/mfa.constant';
+import type { MfaTotp } from '@generated/prisma-client/client';
+import { EnumMfaEncryptionPurpose } from '@modules/mfa/enums/mfa.enum';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
 import { MfaMethodUnavailableException } from '@modules/mfa/exceptions/mfa.method-unavailable.exception';
 import { MfaTotpAlreadyEnabledException } from '@modules/mfa/exceptions/mfa.totp-already-enabled.exception';
@@ -13,6 +13,7 @@ import { MfaTotpSecretUnavailableException } from '@modules/mfa/exceptions/mfa.t
 import { MfaTotpSetupRequiredException } from '@modules/mfa/exceptions/mfa.totp-setup-required.exception';
 import type {
     IMfaTotpSetup,
+    IMfaTotpSetupCheck,
     IMfaTotpStatus,
 } from '@modules/mfa/interfaces/mfa.interface';
 import { MfaTotpRepository } from '@modules/mfa/repositories/mfa.totp.repository';
@@ -91,7 +92,7 @@ export class MfaTotpService {
         return this.helperEncryptionService.aes256Encrypt(
             secret,
             this.encryptionSecret,
-            MfaTotpSecretEncryptionPurpose,
+            EnumMfaEncryptionPurpose.totpSecret,
             userId
         );
     }
@@ -109,16 +110,16 @@ export class MfaTotpService {
             return this.helperEncryptionService.aes256Decrypt(
                 encryptedSecret,
                 this.encryptionSecret,
-                MfaTotpSecretEncryptionPurpose,
+                EnumMfaEncryptionPurpose.totpSecret,
                 userId
             );
         } catch (err: unknown) {
             const exception = this.toDecryptException(err);
             if (exception !== null) {
-                this.sentryService.captureException(err);
+                this.sentryService.captureException(err, null);
             }
 
-            throw exception ?? new AppUnknownException(err);
+            throw exception ?? err;
         }
     }
 
@@ -145,10 +146,12 @@ export class MfaTotpService {
         return this.mfaTotpRepository.existsConfirmed(userId);
     }
 
-    async assertConfirmed(userId: string): Promise<void> {
-        const isConfirmed =
-            await this.mfaTotpRepository.existsConfirmed(userId);
-        if (!isConfirmed) {
+    async getOneByUser(userId: string): Promise<MfaTotp | null> {
+        return this.mfaTotpRepository.findOneByUserId(userId);
+    }
+
+    assertConfirmed(totp: MfaTotp | null): void {
+        if (!totp?.secret) {
             throw new MfaTotpNotEnabledException();
         }
     }
@@ -167,20 +170,19 @@ export class MfaTotpService {
         await this.mfaTotpRepository.deleteInTx(tx, userId);
     }
 
-    /** Stores a new pending secret on the caller's transaction and answers it with its otpauth URL; a confirmed TOTP throws MfaTotpAlreadyEnabledException. */
+    /** Reads nothing; a confirmed TOTP in the given row throws MfaTotpAlreadyEnabledException. */
+    assertSetupAllowed(totp: MfaTotp | null): void {
+        if (totp?.secret) {
+            throw new MfaTotpAlreadyEnabledException();
+        }
+    }
+
+    /** Stores a freshly drawn pending secret on the caller's transaction and answers it with its otpauth URL; the statement matches only a row with no confirmed secret, so a confirmed one collides on the user id. */
     async setupInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         email: string
     ): Promise<IMfaTotpSetup> {
-        const totp = await this.mfaTotpRepository.findOneByUserIdInTx(
-            tx,
-            userId
-        );
-        if (totp?.secret) {
-            throw new MfaTotpAlreadyEnabledException();
-        }
-
         const secret = generateSecret({ length: this.secretLength });
         const encryptedSecret = this.encryptSecret(secret, userId);
         const otpauthUrl = this.createKeyUri(email, secret);
@@ -189,12 +191,12 @@ export class MfaTotpService {
         return { secret, otpauthUrl };
     }
 
-    /** Answers the TOTP step of a code against the confirmed secret, null for a wrong or blank code; counts nothing. */
-    async checkCode(
+    /** Answers the TOTP step of a code against the confirmed secret of the given row, null for a wrong or blank code; a row without a confirmed secret throws MfaMethodUnavailableException; reads and counts nothing. */
+    checkCode(
+        totp: MfaTotp | null,
         userId: string,
         code: string | null
-    ): Promise<number | null> {
-        const totp = await this.mfaTotpRepository.findOneByUserId(userId);
+    ): number | null {
         if (!totp?.secret) {
             throw new MfaMethodUnavailableException();
         }
@@ -209,8 +211,11 @@ export class MfaTotpService {
         return this.verifyCode(secret, normalizedCode);
     }
 
-    /** Answers the TOTP step of a code against the pending secret, null for a wrong code; counts nothing. */
-    async checkSetupCode(userId: string, code: string): Promise<number | null> {
+    /** Answers the TOTP step of a code against the pending secret, null for a wrong code, with the encrypted pending secret as stored; counts nothing. */
+    async checkSetupCode(
+        userId: string,
+        code: string
+    ): Promise<IMfaTotpSetupCheck> {
         const totp = await this.mfaTotpRepository.findOneByUserId(userId);
         if (!totp?.pendingSecret) {
             if (totp?.secret) {
@@ -222,7 +227,9 @@ export class MfaTotpService {
 
         const secret = this.readSecret(totp.pendingSecret, userId);
 
-        return this.verifyCode(secret, code.trim());
+        const totpStep = this.verifyCode(secret, code.trim());
+
+        return { totpStep, pendingSecret: totp.pendingSecret };
     }
 
     /** Accepts a TOTP step once; a replayed step throws MfaInvalidException. */
@@ -231,7 +238,7 @@ export class MfaTotpService {
         userId: string,
         step: number
     ): Promise<void> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const isAccepted = await this.mfaTotpRepository.markUsedInTx(
             tx,
             userId,
@@ -244,25 +251,18 @@ export class MfaTotpService {
         }
     }
 
-    /** Moves the pending secret into the confirmed one and stamps the step; a pending secret that no longer exists throws MfaTotpSetupRequiredException. */
+    /** Moves the given pending secret into the confirmed one and stamps the step; a pending secret the row does not hold throws MfaTotpSetupRequiredException. */
     async enableInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
+        pendingSecret: string,
         step: number
     ): Promise<void> {
-        const totp = await this.mfaTotpRepository.findOneByUserIdInTx(
-            tx,
-            userId
-        );
-        if (!totp?.pendingSecret) {
-            throw new MfaTotpSetupRequiredException();
-        }
-
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const isEnabled = await this.mfaTotpRepository.enableInTx(
             tx,
             userId,
-            totp.pendingSecret,
+            pendingSecret,
             step,
             now
         );

@@ -9,11 +9,12 @@ import type { NotificationListRequestDto } from '@modules/notification/dtos/requ
 import { NotificationService } from '@modules/notification/services/notification.service';
 import { Injectable } from '@nestjs/common';
 import {
-    NotificationDefaultAvailableOrderBy,
+    NotificationOrderBy,
     NotificationSharedListCursorScope,
 } from '@modules/notification/constants/notification.list.constant';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
+import { EnumNotificationOrderBy } from '@modules/notification/enums/notification.enum';
 
 @Injectable()
 export class NotificationGetListCursorUseCase implements IAppUseCase<
@@ -34,7 +35,8 @@ export class NotificationGetListCursorUseCase implements IAppUseCase<
     ): Promise<IResponsePaginationReturn<Notification>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: NotificationSharedListCursorScope,
-            availableOrderBy: NotificationDefaultAvailableOrderBy,
+            orderBy: NotificationOrderBy,
+            defaultOrderBy: EnumNotificationOrderBy.latest,
         });
         this.requestStoreService.merge(PaginationStoreKey, storePatch);
 
@@ -45,10 +47,15 @@ export class NotificationGetListCursorUseCase implements IAppUseCase<
             );
 
         const translated = data.map(notification => {
+            const metadata = this.notificationService.toCensoredMetadata(
+                notification.title,
+                notification.metadata,
+                notification.userId
+            );
             const metadataProperties =
                 this.notificationService.toMessageProperties(
                     notification.title,
-                    notification.metadata
+                    metadata
                 );
             const properties =
                 this.notificationService.toRejectReasonProperties(
@@ -68,7 +75,7 @@ export class NotificationGetListCursorUseCase implements IAppUseCase<
                 options
             );
 
-            return { ...notification, title, body };
+            return { ...notification, metadata, title, body };
         });
 
         return {

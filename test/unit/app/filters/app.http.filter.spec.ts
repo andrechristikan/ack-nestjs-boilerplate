@@ -27,7 +27,7 @@ describe('AppHttpFilter', () => {
 
     const metadata: ResponseMetadataDto = {
         language: EnumMessageLanguage.en,
-        timestamp: 1758153600000,
+        timestamp: '2026-01-01T00:00:00.000Z',
         timezone: 'Asia/Jakarta',
         version: '1',
         repoVersion: '1.0.0',
@@ -36,8 +36,6 @@ describe('AppHttpFilter', () => {
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         argumentsHost.switchToHttp.mockReturnValue(httpArgumentsHost);
         httpArgumentsHost.getResponse.mockReturnValue(response);
         response.status.mockReturnValue(response);
@@ -57,10 +55,6 @@ describe('AppHttpFilter', () => {
         }).compile();
 
         filter = module.get(AppHttpFilter);
-    });
-
-    afterEach(() => {
-        vi.restoreAllMocks();
     });
 
     describe('catch', () => {
@@ -106,7 +100,8 @@ describe('AppHttpFilter', () => {
 
             expect(error).toHaveBeenCalledTimes(1);
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                exception
+                exception,
+                null
             );
             expect(warn).not.toHaveBeenCalled();
         });
@@ -251,7 +246,8 @@ describe('AppHttpFilter', () => {
             filter['sendToSentry'](exception);
 
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                exception
+                exception,
+                null
             );
         });
 

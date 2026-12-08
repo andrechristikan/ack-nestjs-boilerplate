@@ -1,8 +1,4 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
@@ -19,35 +15,30 @@ import {
     EnumWorkspaceJoinRequestStatus,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
-import type {
-    Workspace,
-    WorkspaceJoinRequest,
-} from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import type { WorkspaceJoinRequest } from '@generated/prisma-client/client';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import {
     EnumFeatureFlagKey,
     EnumFeatureFlagMetadataKey,
 } from '@modules/feature-flag/enums/feature-flag.enum';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import type { IUserName } from '@modules/user/interfaces/user.interface';
-import { UserService } from '@modules/user/services/user.service';
-import { WorkspaceJoinRequestNoncePattern } from '@modules/workspace/constants/workspace.constant';
 import { WorkspaceJoinRequestAlreadyMemberException } from '@modules/workspace/exceptions/workspace.join-request-already-member.exception';
 import { WorkspaceJoinRequestAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.join-request-already-processed.exception';
-import { WorkspaceJoinRequestDuplicateException } from '@modules/workspace/exceptions/workspace.join-request-duplicate.exception';
 import { WorkspaceJoinRequestNotFoundException } from '@modules/workspace/exceptions/workspace.join-request-not-found.exception';
 import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
 import { WorkspaceNotPublicException } from '@modules/workspace/exceptions/workspace.not-public.exception';
 import type {
     IWorkspaceJoinRequestCreate,
     IWorkspaceJoinRequestNotice,
+    IWorkspaceJoinRequestPrepared,
+    IWorkspaceJoinRequestWithEmail,
+    IWorkspaceJoinable,
 } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceJoinRequestRepository } from '@modules/workspace/repositories/workspace.join-request.repository';
-import { WorkspaceMemberRepository } from '@modules/workspace/repositories/workspace.member.repository';
 import { WorkspaceRepository } from '@modules/workspace/repositories/workspace.repository';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
@@ -60,18 +51,16 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 export class WorkspaceJoinRequestService {
     private readonly baseUrl: string;
     private readonly reviewLinkPattern: string;
+    private readonly noncePattern: string;
 
     constructor(
         private readonly workspaceJoinRequestRepository: WorkspaceJoinRequestRepository,
-        private readonly workspaceMemberRepository: WorkspaceMemberRepository,
         private readonly workspaceRepository: WorkspaceRepository,
         private readonly workspaceMemberService: WorkspaceMemberService,
         private readonly workspaceInviteService: WorkspaceInviteService,
-        private readonly userService: UserService,
-        private readonly notificationService: NotificationService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly notificationQueue: NotificationQueue,
+        private readonly activityLogQueue: ActivityLogQueue,
         private readonly featureFlagService: FeatureFlagService,
-        private readonly databaseUtil: DatabaseUtil,
         private readonly outboxService: OutboxService,
         private readonly helperDateService: HelperDateService,
         private readonly helperStringService: HelperStringService,
@@ -82,6 +71,9 @@ export class WorkspaceJoinRequestService {
         this.baseUrl = this.configService.get<string>('frontend.baseUrl')!;
         this.reviewLinkPattern = this.configService.get<string>(
             'workspace.joinRequest.reviewLinkPattern'
+        )!;
+        this.noncePattern = this.configService.get<string>(
+            'workspace.joinRequest.noncePattern'
         )!;
     }
 
@@ -101,7 +93,7 @@ export class WorkspaceJoinRequestService {
         joinRequest: WorkspaceJoinRequest
     ): IOutboxEffect[] {
         const reviewerId = authContext.userId;
-        const reviewerEntry = this.activityLogService.recordEffect(
+        const reviewerEntry = this.activityLogQueue.recordEffect(
             requestContext,
             apiKeyContext,
             authContext,
@@ -118,7 +110,7 @@ export class WorkspaceJoinRequestService {
             return [reviewerEntry];
         }
 
-        const requesterEntry = this.activityLogService.recordEffect(
+        const requesterEntry = this.activityLogQueue.recordEffect(
             requestContext,
             apiKeyContext,
             authContext,
@@ -145,33 +137,57 @@ export class WorkspaceJoinRequestService {
     async getJoinableWorkspace(
         userId: string,
         workspaceId: string
-    ): Promise<Workspace> {
-        const workspace =
-            await this.workspaceRepository.findActiveById(workspaceId);
-        if (!workspace) {
+    ): Promise<IWorkspaceJoinable> {
+        const row =
+            await this.workspaceRepository.findActiveByIdWithJoinMembers(
+                workspaceId,
+                userId
+            );
+        if (!row) {
             throw new WorkspaceNotFoundException();
-        } else if (!workspace.isPublic) {
+        } else if (!row.isPublic) {
             throw new WorkspaceNotPublicException();
         }
 
-        const existingMember =
-            await this.workspaceMemberRepository.findOneByWorkspaceAndUser(
-                workspace.id,
-                userId
-            );
-        if (existingMember) {
+        const { members, ...workspace } = row;
+        const isMember = members.some(member => member.userId === userId);
+        if (isMember) {
             throw new WorkspaceJoinRequestAlreadyMemberException();
         }
 
-        return workspace;
+        return { workspace, reviewerIds: members.map(member => member.userId) };
     }
 
-    /** Creates the pending request and adds one notification row per reviewer and the requester's activity entry in one transaction, dispatched after the commit. */
-    async createJoinRequest(
+    /** Hashes the workspace-and-user nonce and reads the expiry from the `workspace` flag; call it before the transaction. */
+    async prepareJoinRequest(
+        authContext: IAuthJwtAccessContext,
+        { workspaceId }: IWorkspaceJoinRequestCreate
+    ): Promise<IWorkspaceJoinRequestPrepared> {
+        const nonceInput = this.helperStringService.fillPattern(
+            this.noncePattern,
+            { workspaceId, userId: authContext.userId }
+        );
+        const nonce = this.helperHashService.sha256Hash(nonceInput);
+        const expiresInDays = await this.featureFlagService.getMetadataNumber(
+            EnumFeatureFlagKey.workspace,
+            EnumFeatureFlagMetadataKey.joinRequestExpiresInDays
+        );
+        const now = this.helperDateService.now();
+        const duration = this.helperDateService.createDuration({
+            days: expiresInDays,
+        });
+        const expiredAt = this.helperDateService.forward(now, duration);
+
+        return { nonce, expiredAt };
+    }
+
+    async createJoinRequestInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         create: IWorkspaceJoinRequestCreate,
+        { nonce, expiredAt }: IWorkspaceJoinRequestPrepared,
         {
             workspaceName,
             requesterName,
@@ -179,88 +195,46 @@ export class WorkspaceJoinRequestService {
         }: IWorkspaceJoinRequestNotice
     ): Promise<WorkspaceJoinRequest> {
         const userId = authContext.userId;
-        const noncePattern = this.helperStringService.fillPattern(
-            WorkspaceJoinRequestNoncePattern,
-            { workspaceId: create.workspaceId, userId }
-        );
-        const nonce = this.helperHashService.sha256Hash(noncePattern);
-        const expiresInDays = await this.featureFlagService.getMetadataNumber(
-            EnumFeatureFlagKey.workspace,
-            EnumFeatureFlagMetadataKey.joinRequestExpiresInDays
-        );
-        const now = this.helperDateService.create();
-        const duration = this.helperDateService.createDuration({
-            days: expiresInDays,
-        });
-        const expiredAt = this.helperDateService.forward(now, duration);
-
-        try {
-            return await this.outboxService.withTransaction(async tx => {
-                const joinRequest =
-                    await this.workspaceJoinRequestRepository.createPendingInTx(
-                        tx,
-                        {
-                            workspaceId: create.workspaceId,
-                            userId,
-                            message: create.message,
-                            expiredAt,
-                            nonce,
-                        }
-                    );
-                const joinRequestReviewLink = this.buildJoinRequestReviewLink(
-                    joinRequest.id
-                );
-                const effects = reviewerIds.map(reviewerId =>
-                    this.notificationService.notify(
-                        EnumNotificationKind.workspaceJoinRequest,
-                        {
-                            userId: reviewerId,
-                            proceedBy: userId,
-                            workspaceId: create.workspaceId,
-                            workspaceName,
-                            requesterName,
-                            joinRequestId: joinRequest.id,
-                            joinRequestReviewLink,
-                        }
-                    )
-                );
-                await this.outboxService.addManyInTx(tx, effects);
-                const entry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.workspaceJoinRequested,
-                        userId,
-                        createdBy: userId,
-                        workspaceId: create.workspaceId,
-                    }
-                );
-                await this.outboxService.addInTx(tx, entry);
-
-                return joinRequest;
+        const joinRequest =
+            await this.workspaceJoinRequestRepository.createPendingInTx(tx, {
+                workspaceId: create.workspaceId,
+                userId,
+                message: create.message,
+                expiredAt,
+                nonce,
             });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
+        const joinRequestReviewLink = this.buildJoinRequestReviewLink(
+            joinRequest.id
+        );
+        const effects = reviewerIds.map(reviewerId =>
+            this.notificationQueue.notifyEffect(
+                EnumNotificationKind.workspaceJoinRequest,
+                {
+                    userId: reviewerId,
+                    proceedBy: userId,
+                    workspaceId: create.workspaceId,
+                    workspaceName,
+                    requesterName,
+                    joinRequestId: joinRequest.id,
+                    joinRequestReviewLink,
+                }
+            )
+        );
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.workspaceJoinRequested,
+                userId,
+                createdBy: userId,
+                workspaceId: create.workspaceId,
             }
+        );
+        await this.outboxService.addManyInTx(tx, [...effects, entry]);
 
-            const isDuplicate = this.databaseUtil.isUniqueCollision(
-                err,
-                'nonce'
-            );
-            if (isDuplicate) {
-                throw new WorkspaceJoinRequestDuplicateException();
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new WorkspaceJoinRequestDuplicateException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+        return joinRequest;
     }
 
     async getJoinRequestsList(
@@ -278,7 +252,7 @@ export class WorkspaceJoinRequestService {
     async getPendingById(
         workspaceJoinRequestId: string,
         workspaceId: string
-    ): Promise<WorkspaceJoinRequest> {
+    ): Promise<IWorkspaceJoinRequestWithEmail> {
         const joinRequest =
             await this.workspaceJoinRequestRepository.findByIdAndWorkspace(
                 workspaceJoinRequestId,
@@ -295,94 +269,59 @@ export class WorkspaceJoinRequestService {
         return joinRequest;
     }
 
-    /** Accepts the request, adds the member, the requester's notification row, and the activity entries in one transaction, dispatched after the commit. */
-    async acceptJoinRequest(
+    async acceptJoinRequestInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
-        joinRequest: WorkspaceJoinRequest,
+        joinRequest: IWorkspaceJoinRequestWithEmail,
         workspaceName: string
     ): Promise<void> {
         const reviewerId = authContext.userId;
-        const reviewedAt = this.helperDateService.create();
+        const reviewedAt = this.helperDateService.now();
 
-        try {
-            await this.outboxService.withTransaction(async tx => {
-                const accepted =
-                    await this.workspaceJoinRequestRepository.acceptInTx(
-                        tx,
-                        joinRequest.id,
-                        reviewerId,
-                        reviewedAt
-                    );
-                if (!accepted) {
-                    throw new WorkspaceJoinRequestAlreadyProcessedException();
-                }
+        const accepted = await this.workspaceJoinRequestRepository.acceptInTx(
+            tx,
+            joinRequest.id,
+            reviewerId,
+            reviewedAt
+        );
+        await this.workspaceMemberService.createInTx(
+            tx,
+            accepted.workspaceId,
+            accepted.userId,
+            EnumWorkspaceMemberRole.member,
+            reviewerId
+        );
+        await this.workspaceInviteService.revokePendingByEmailInTx(
+            tx,
+            accepted.workspaceId,
+            accepted.user.email
+        );
 
-                await this.workspaceMemberService.createInTx(
-                    tx,
-                    joinRequest.workspaceId,
-                    joinRequest.userId,
-                    EnumWorkspaceMemberRole.member,
-                    reviewerId
-                );
-                const email = await this.userService.getEmailByIdInTx(
-                    tx,
-                    joinRequest.userId
-                );
-                if (email !== null) {
-                    await this.workspaceInviteService.revokePendingByEmailInTx(
-                        tx,
-                        joinRequest.workspaceId,
-                        email
-                    );
-                }
-
-                const effect = this.notificationService.notify(
-                    EnumNotificationKind.workspaceJoinAccepted,
-                    {
-                        userId: joinRequest.userId,
-                        proceedBy: reviewerId,
-                        workspaceId: joinRequest.workspaceId,
-                        workspaceName,
-                        joinRequestId: joinRequest.id,
-                    }
-                );
-                await this.outboxService.addInTx(tx, effect);
-                const entries = this.reviewActivityEffects(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    EnumActivityLogAction.workspaceJoinAccepted,
-                    EnumActivityLogAction.workspaceJoinAcceptedByAdmin,
-                    joinRequest
-                );
-                await this.outboxService.addManyInTx(tx, entries);
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
+        const effect = this.notificationQueue.notifyEffect(
+            EnumNotificationKind.workspaceJoinAccepted,
+            {
+                userId: accepted.userId,
+                proceedBy: reviewerId,
+                workspaceId: accepted.workspaceId,
+                workspaceName,
+                joinRequestId: accepted.id,
             }
-
-            const isAlreadyMember = this.databaseUtil.isUniqueCollision(
-                err,
-                'userId'
-            );
-            if (isAlreadyMember) {
-                throw new WorkspaceJoinRequestAlreadyMemberException();
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new WorkspaceJoinRequestAlreadyProcessedException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+        );
+        const entries = this.reviewActivityEffects(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            EnumActivityLogAction.workspaceJoinAccepted,
+            EnumActivityLogAction.workspaceJoinAcceptedByAdmin,
+            accepted
+        );
+        await this.outboxService.addManyInTx(tx, [effect, ...entries]);
     }
 
-    /** Rejects the request and adds the requester's notification row and the activity entries in one transaction, dispatched after the commit. */
-    async rejectJoinRequest(
+    async rejectJoinRequestInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
@@ -391,83 +330,67 @@ export class WorkspaceJoinRequestService {
         rejectReasonCode: EnumWorkspaceJoinRejectReason
     ): Promise<void> {
         const reviewerId = authContext.userId;
-        const reviewedAt = this.helperDateService.create();
+        const reviewedAt = this.helperDateService.now();
         const rejectReasonLabel = this.messageService.setMessage(
             `notification.rejectReason.${rejectReasonCode}`
         );
 
-        try {
-            await this.outboxService.withTransaction(async tx => {
-                const rejected =
-                    await this.workspaceJoinRequestRepository.rejectInTx(
-                        tx,
-                        joinRequest.id,
-                        reviewerId,
-                        rejectReasonCode,
-                        reviewedAt
-                    );
-                if (!rejected) {
-                    throw new WorkspaceJoinRequestAlreadyProcessedException();
-                }
+        const rejected = await this.workspaceJoinRequestRepository.rejectInTx(
+            tx,
+            joinRequest.id,
+            reviewerId,
+            rejectReasonCode,
+            reviewedAt
+        );
 
-                const effect = this.notificationService.notify(
-                    EnumNotificationKind.workspaceJoinRejected,
-                    {
-                        userId: joinRequest.userId,
-                        proceedBy: reviewerId,
-                        workspaceId: joinRequest.workspaceId,
-                        workspaceName,
-                        joinRequestId: joinRequest.id,
-                        rejectReasonCode,
-                        rejectReasonLabel,
-                    }
-                );
-                await this.outboxService.addInTx(tx, effect);
-                const entries = this.reviewActivityEffects(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    EnumActivityLogAction.workspaceJoinRejected,
-                    EnumActivityLogAction.workspaceJoinRejectedByAdmin,
-                    joinRequest
-                );
-                await this.outboxService.addManyInTx(tx, entries);
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
+        const effect = this.notificationQueue.notifyEffect(
+            EnumNotificationKind.workspaceJoinRejected,
+            {
+                userId: rejected.userId,
+                proceedBy: reviewerId,
+                workspaceId: rejected.workspaceId,
+                workspaceName,
+                joinRequestId: rejected.id,
+                rejectReasonCode,
+                rejectReasonLabel,
             }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new WorkspaceJoinRequestAlreadyProcessedException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+        );
+        const entries = this.reviewActivityEffects(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            EnumActivityLogAction.workspaceJoinRejected,
+            EnumActivityLogAction.workspaceJoinRejectedByAdmin,
+            rejected
+        );
+        await this.outboxService.addManyInTx(tx, [effect, ...entries]);
     }
 
     async expireStalePending(): Promise<number> {
         return this.workspaceJoinRequestRepository.expireStalePending();
     }
 
-    async cancelPendingByWorkspaceInTx(
+    async cancelPendingByWorkspacesInTx(
         tx: IDatabaseTransactionClient,
-        workspaceId: string
+        workspaceIds: string[],
+        updatedBy: string
     ): Promise<void> {
-        await this.workspaceJoinRequestRepository.cancelPendingByWorkspaceInTx(
+        await this.workspaceJoinRequestRepository.cancelPendingByWorkspacesInTx(
             tx,
-            workspaceId
+            workspaceIds,
+            updatedBy
         );
     }
 
     async cancelPendingByRequesterInTx(
         tx: IDatabaseTransactionClient,
-        userId: string
+        userId: string,
+        updatedBy: string
     ): Promise<void> {
         await this.workspaceJoinRequestRepository.cancelPendingByRequesterInTx(
             tx,
-            userId
+            userId,
+            updatedBy
         );
     }
 
@@ -480,17 +403,6 @@ export class WorkspaceJoinRequestService {
             tx,
             workspaceId,
             userId
-        );
-    }
-
-    resolveRequesterName(requester: IUserName | null): string {
-        const name = requester?.name ?? requester?.username ?? null;
-        if (name !== null) {
-            return name;
-        }
-
-        return this.messageService.setMessage(
-            'workspace.joinRequest.requesterFallbackName'
         );
     }
 }

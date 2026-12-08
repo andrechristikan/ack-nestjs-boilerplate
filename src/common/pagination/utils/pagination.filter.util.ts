@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { HelperArrayService } from '@common/helper/services/helper.array.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { PaginationFilterValueSeparator } from '@common/pagination/constants/pagination.constant';
-import { EnumPaginationFilterDateBetweenType } from '@common/pagination/enums/pagination.enum';
+import {
+    EnumPaginationFilterBoolean,
+    EnumPaginationFilterDateBetweenType,
+} from '@common/pagination/enums/pagination.enum';
 import { PaginationFilterInvalidValueEnumException } from '@common/pagination/exceptions/pagination.filter-invalid-value-enum.exception';
 import { PaginationFilterInvalidValueException } from '@common/pagination/exceptions/pagination.filter-invalid-value.exception';
 import type {
@@ -53,11 +56,14 @@ export class PaginationFilterUtil {
     ): string | number | boolean {
         if (options?.isBoolean === true) {
             const booleanString = value.trim();
-            if (booleanString !== 'true' && booleanString !== 'false') {
+            if (
+                booleanString !== EnumPaginationFilterBoolean.true &&
+                booleanString !== EnumPaginationFilterBoolean.false
+            ) {
                 throw new PaginationFilterInvalidValueException(field);
             }
 
-            return booleanString === 'true';
+            return booleanString === EnumPaginationFilterBoolean.true;
         }
 
         if (options?.isNumber === true) {

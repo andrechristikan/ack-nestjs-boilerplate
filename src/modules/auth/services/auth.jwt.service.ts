@@ -4,16 +4,18 @@ import { ConfigService } from '@nestjs/config';
 import type { Algorithm } from 'jsonwebtoken';
 import { JwtService } from '@nestjs/jwt';
 import type { JwtSignOptions } from '@nestjs/jwt';
-import { AuthBearerScheme } from '@modules/auth/constants/auth.constant';
+import { EnumAuthScheme } from '@modules/auth/enums/auth.enum';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
     IAuthAccessTokenGenerate,
     IAuthJwtAccessTokenPayload,
     IAuthJwtRefreshTokenPayload,
+    IAuthLoginIdentifiers,
     IAuthToken,
     IAuthTokenSignInput,
 } from '@modules/auth/interfaces/auth.interface';
-import { AuthUtil } from '@modules/auth/utils/auth.util';
+import { DatabaseUtil } from '@common/database/utils/database.util';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import {
     EnumUserLoginFrom,
@@ -29,24 +31,24 @@ import type { IUser } from '@modules/user/interfaces/user.interface';
 export class AuthJwtService {
     private readonly accessTokenKid: string;
     private readonly accessTokenPrivateKey: string;
-    private readonly accessTokenPublicKey: string;
     private readonly accessTokenExpiresInSeconds: number;
     private readonly accessTokenAlgorithm: Algorithm;
 
     private readonly refreshTokenKid: string;
     private readonly refreshTokenPrivateKey: string;
-    private readonly refreshTokenPublicKey: string;
     readonly refreshTokenExpiresInSeconds: number;
     private readonly refreshTokenAlgorithm: Algorithm;
 
     private readonly audience: string;
     private readonly issuer: string;
+    private readonly jtiLength: number;
 
     constructor(
         private readonly helperEncryptionService: HelperEncryptionService,
         private readonly jwtService: JwtService,
         private readonly configService: ConfigService,
-        private readonly authUtil: AuthUtil,
+        private readonly helperStringService: HelperStringService,
+        private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService
     ) {
         this.accessTokenKid = this.configService.get<string>(
@@ -67,11 +69,6 @@ export class AuthJwtService {
             EnumHelperPemLabel.privateKey,
             'PKCS#8 DER private key'
         );
-        this.accessTokenPublicKey = this.parseRequiredBase64Der(
-            'auth.jwt.accessToken.publicKey',
-            EnumHelperPemLabel.publicKey,
-            'SPKI DER public key'
-        );
         this.accessTokenAlgorithm = this.configService.get<Algorithm>(
             'auth.jwt.accessToken.algorithm'
         )!;
@@ -81,17 +78,17 @@ export class AuthJwtService {
             EnumHelperPemLabel.privateKey,
             'PKCS#8 DER private key'
         );
-        this.refreshTokenPublicKey = this.parseRequiredBase64Der(
-            'auth.jwt.refreshToken.publicKey',
-            EnumHelperPemLabel.publicKey,
-            'SPKI DER public key'
-        );
         this.refreshTokenAlgorithm = this.configService.get<Algorithm>(
             'auth.jwt.refreshToken.algorithm'
         )!;
 
         this.audience = this.configService.get<string>('auth.jwt.audience')!;
         this.issuer = this.configService.get<string>('auth.jwt.issuer')!;
+        this.jtiLength = this.configService.get<number>('auth.jwt.jtiLength')!;
+    }
+
+    private generateJti(): string {
+        return this.helperStringService.random(this.jtiLength);
     }
 
     private parseRequiredBase64Der(
@@ -109,7 +106,7 @@ export class AuthJwtService {
         try {
             return this.helperEncryptionService.derBase64ToPem(raw, label);
         } catch (error) {
-            throw new AuthJwtConfigInvalidException(configKey, expected, error);
+            throw new AuthJwtConfigInvalidException(error, configKey, expected);
         }
     }
 
@@ -125,7 +122,6 @@ export class AuthJwtService {
             userId: data.id,
             roleId: data.roleId,
             username: data.username,
-            email: data.email,
             sessionId,
             deviceOwnershipId,
             loginAt,
@@ -159,7 +155,7 @@ export class AuthJwtService {
         expiresIn: number
     ): IAuthToken {
         return {
-            tokenType: AuthBearerScheme,
+            tokenType: EnumAuthScheme.bearer,
             roleType: user.role.type,
             expiresIn,
             accessToken,
@@ -167,16 +163,29 @@ export class AuthJwtService {
         };
     }
 
-    private remainingSeconds(exp: number | null): number {
-        const today = this.helperDateService.create();
+    private remainingSeconds(exp: number): number {
+        const today = this.helperDateService.now();
         const expiredAt = this.helperDateService.createFromTimestamp(
-            (exp ?? 0) * 1000
+            exp * 1000
         );
         const remaining = this.helperDateService.diff(expiredAt, today);
 
-        return remaining.seconds
-            ? remaining.seconds
-            : Math.floor(remaining.milliseconds / 1000);
+        return Math.floor(remaining.milliseconds / 1000);
+    }
+
+    private getRefreshExp({ exp }: IAuthJwtRefreshTokenPayload): number {
+        if (exp === undefined) {
+            throw new AuthJwtRefreshTokenInvalidException();
+        }
+
+        return exp;
+    }
+
+    createLoginIdentifiers(): IAuthLoginIdentifiers {
+        const sessionId = this.databaseUtil.createId();
+        const jti = this.generateJti();
+
+        return { sessionId, jti };
     }
 
     createAccessToken(
@@ -196,12 +205,12 @@ export class AuthJwtService {
         } as JwtSignOptions);
     }
 
-    /** `expiresIn` is in seconds and replaces the configured refresh lifetime. */
+    /** `expiresIn` is in seconds and replaces the configured refresh lifetime; `null` takes the configured lifetime. */
     createRefreshToken(
         subject: string,
         jti: string,
         payload: IAuthJwtRefreshTokenPayload,
-        expiresIn?: number
+        expiresIn: number | null
     ): string {
         return this.jwtService.sign(payload, {
             privateKey: this.refreshTokenPrivateKey,
@@ -213,40 +222,6 @@ export class AuthJwtService {
             keyid: this.refreshTokenKid,
             jwtid: jti,
         } as JwtSignOptions);
-    }
-
-    validateAccessToken(subject: string, jti: string, token: string): boolean {
-        try {
-            this.jwtService.verify(token, {
-                publicKey: this.accessTokenPublicKey,
-                algorithms: [this.accessTokenAlgorithm],
-                audience: this.audience,
-                issuer: this.issuer,
-                subject,
-                jwtid: jti,
-            });
-
-            return true;
-        } catch {
-            return false;
-        }
-    }
-
-    validateRefreshToken(subject: string, jti: string, token: string): boolean {
-        try {
-            this.jwtService.verify(token, {
-                publicKey: this.refreshTokenPublicKey,
-                algorithms: [this.refreshTokenAlgorithm],
-                audience: this.audience,
-                issuer: this.issuer,
-                subject,
-                jwtid: jti,
-            });
-
-            return true;
-        } catch {
-            return false;
-        }
     }
 
     /** Decodes a JWT payload without verifying its signature; call it only on an already verified token. */
@@ -288,7 +263,8 @@ export class AuthJwtService {
         const refreshToken: string = this.createRefreshToken(
             user.id,
             jti,
-            payloadRefreshToken
+            payloadRefreshToken,
+            null
         );
 
         return this.toToken(
@@ -299,23 +275,19 @@ export class AuthJwtService {
         );
     }
 
-    /** Decodes the given refresh token without verifying it, then signs another pair under a fresh jti in the same session; the issued refresh token expires when the old one would. */
+    /** Decodes the given refresh token without verifying it, then signs another pair under a fresh jti in the same session; the issued refresh token expires when the old one would, and a token carrying no `exp` throws `AuthJwtRefreshTokenInvalidException` before anything is signed. */
     refreshToken(
         user: IUser,
         refreshTokenFromRequest: string
     ): IAuthAccessTokenGenerate {
-        const {
-            deviceOwnershipId,
-            sessionId,
-            loginAt,
-            loginFrom,
-            loginWith,
-            exp: oldExp,
-        } = this.payloadToken<IAuthJwtRefreshTokenPayload>(
+        const payload = this.payloadToken<IAuthJwtRefreshTokenPayload>(
             refreshTokenFromRequest
         );
+        const oldExp = this.getRefreshExp(payload);
+        const { deviceOwnershipId, sessionId, loginAt, loginFrom, loginWith } =
+            payload;
 
-        const jti = this.authUtil.generateJti();
+        const jti = this.generateJti();
         const payloadAccessToken: IAuthJwtAccessTokenPayload =
             this.createPayloadAccessToken(
                 user,
@@ -334,9 +306,7 @@ export class AuthJwtService {
         const newPayloadRefreshToken: IAuthJwtRefreshTokenPayload =
             this.createPayloadRefreshToken(payloadAccessToken);
 
-        const newRefreshTokenExpireInSeconds = this.remainingSeconds(
-            oldExp ?? null
-        );
+        const newRefreshTokenExpireInSeconds = this.remainingSeconds(oldExp);
 
         const newRefreshToken: string = this.createRefreshToken(
             user.id,

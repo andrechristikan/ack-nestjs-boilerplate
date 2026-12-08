@@ -1,9 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { ThrottlerStorageRecord } from '@nestjs/throttler/dist/throttler-storage-record.interface.js';
 import type { Redis } from 'ioredis';
-import { CacheService } from '@common/cache/services/cache.service';
 import { RequestThrottleResponseInvalidException } from '@common/request/exceptions/request.throttle-response-invalid.exception';
 import { RedisCacheClient } from '@common/redis/constants/redis.constant';
 import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
@@ -11,6 +10,7 @@ import { HelperStringService } from '@common/helper/services/helper.string.servi
 
 @Injectable()
 export class RequestThrottleStorageService implements ThrottlerStorage {
+    private readonly logger = new Logger(RequestThrottleStorageService.name);
     private readonly keyPattern: string;
     private readonly blockKeyPattern: string;
     private readonly sequenceKeyPattern: string;
@@ -18,8 +18,7 @@ export class RequestThrottleStorageService implements ThrottlerStorage {
     constructor(
         @Inject(RedisCacheClient) private readonly redis: Redis,
         private readonly configService: ConfigService,
-        private readonly helperStringService: HelperStringService,
-        private readonly cacheService: CacheService
+        private readonly helperStringService: HelperStringService
     ) {
         this.keyPattern = this.configService.get<string>(
             'request.throttle.keyPattern'
@@ -75,7 +74,6 @@ export class RequestThrottleStorageService implements ThrottlerStorage {
             key
         );
 
-        // Every duration this script returns is in milliseconds.
         const script = `
             local redisKey = KEYS[1]
             local blockKey = KEYS[2]
@@ -154,9 +152,13 @@ export class RequestThrottleStorageService implements ThrottlerStorage {
             );
 
             if (!Array.isArray(results) || results.length < 4) {
-                this.cacheService.warnOnce(
-                    throttlerName,
-                    new RequestThrottleResponseInvalidException(results),
+                this.logger.warn(
+                    {
+                        key: throttlerName,
+                        err: new RequestThrottleResponseInvalidException(
+                            results
+                        ),
+                    },
                     'Throttler got an invalid response, allowing request'
                 );
 
@@ -164,10 +166,14 @@ export class RequestThrottleStorageService implements ThrottlerStorage {
             }
 
             const parsed = (results as unknown[]).map(r => Number(r));
-            if (parsed.some(n => isNaN(n))) {
-                this.cacheService.warnOnce(
-                    throttlerName,
-                    new RequestThrottleResponseInvalidException(results),
+            if (parsed.some(n => Number.isNaN(n))) {
+                this.logger.warn(
+                    {
+                        key: throttlerName,
+                        err: new RequestThrottleResponseInvalidException(
+                            results
+                        ),
+                    },
                     'Throttler got a non-numeric value, allowing request'
                 );
 
@@ -187,18 +193,7 @@ export class RequestThrottleStorageService implements ThrottlerStorage {
                 timeToBlockExpire,
             };
         } catch (error: unknown) {
-            const isConnection = this.cacheService.isConnectionError(error);
-            if (isConnection) {
-                throw new RedisUnavailableException(error);
-            }
-
-            this.cacheService.warnOnce(
-                throttlerName,
-                error,
-                'Throttler storage failed, allowing request'
-            );
-
-            return this.failOpenRecord();
+            throw new RedisUnavailableException(error);
         }
     }
 }

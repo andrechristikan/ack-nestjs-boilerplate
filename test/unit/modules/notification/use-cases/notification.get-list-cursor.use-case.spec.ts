@@ -1,9 +1,17 @@
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { PaginationStoreKey } from '@common/pagination/constants/pagination.constant';
-import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
-import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.util';
+import {
+    EnumPaginationOrderDirectionType,
+    EnumPaginationType,
+} from '@common/pagination/enums/pagination.enum';
 import { MessageService } from '@common/message/services/message.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { Notification } from '@generated/prisma-client/client';
@@ -13,10 +21,6 @@ import {
 } from '@generated/prisma-client/client';
 import { NotificationService } from '@modules/notification/services/notification.service';
 import type { NotificationListRequestDto } from '@modules/notification/dtos/request/notification.list.request.dto';
-import {
-    NotificationDefaultAvailableOrderBy,
-    NotificationSharedListCursorScope,
-} from '@modules/notification/constants/notification.list.constant';
 import { NotificationGetListCursorUseCase } from '@modules/notification/use-cases/notification.get-list-cursor.use-case';
 import {
     buildUser,
@@ -28,8 +32,6 @@ import {
 describe('NotificationGetListCursorUseCase', () => {
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
-    const paginationQueryUtil: MockProxy<PaginationQueryUtil> =
-        mock<PaginationQueryUtil>();
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
@@ -42,8 +44,14 @@ describe('NotificationGetListCursorUseCase', () => {
 
     const cursorParams = {
         limit: 20,
-        orderBy: [],
-        fingerprint: 'aaaaaaaaaaaaaaaa',
+        orderBy: [{ createdAt: EnumPaginationOrderDirectionType.desc }],
+        fingerprint: '109da1a6c02bf8ef',
+    };
+    const storePatch = {
+        perPage: 20,
+        orderBy: 'latest',
+        availableSearch: [],
+        availableOrderBy: ['latest'],
     };
     const cursorPage = {
         type: EnumPaginationType.cursor as const,
@@ -53,14 +61,14 @@ describe('NotificationGetListCursorUseCase', () => {
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         const module = await Test.createTestingModule({
             providers: [
                 NotificationGetListCursorUseCase,
                 { provide: NotificationService, useValue: notificationService },
+                ...TestUnitKitProviders,
                 {
-                    provide: PaginationQueryUtil,
-                    useValue: paginationQueryUtil,
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
                 },
                 {
                     provide: RequestStoreService,
@@ -76,10 +84,6 @@ describe('NotificationGetListCursorUseCase', () => {
         const query: NotificationListRequestDto = { perPage: 20 };
 
         it('merges the pagination store patch and returns the domain page', async () => {
-            paginationQueryUtil.cursor.mockReturnValue({
-                params: cursorParams,
-                storePatch: { filters: { existing: true } },
-            });
             notificationService.getListCursor.mockResolvedValue(cursorPage);
 
             const result = await useCase.execute(
@@ -88,13 +92,9 @@ describe('NotificationGetListCursorUseCase', () => {
                 query
             );
 
-            expect(paginationQueryUtil.cursor).toHaveBeenCalledWith(query, {
-                scope: NotificationSharedListCursorScope,
-                availableOrderBy: NotificationDefaultAvailableOrderBy,
-            });
             expect(requestStoreService.merge).toHaveBeenCalledWith(
                 PaginationStoreKey,
-                { filters: { existing: true } }
+                storePatch
             );
             expect(notificationService.getListCursor).toHaveBeenCalledWith(
                 'user-id',
@@ -127,14 +127,13 @@ describe('NotificationGetListCursorUseCase', () => {
                 ...metadataProperties,
                 rejectReasonLabel: 'Spam',
             };
-            paginationQueryUtil.cursor.mockReturnValue({
-                params: cursorParams,
-                storePatch: {},
-            });
             notificationService.getListCursor.mockResolvedValue({
                 ...cursorPage,
                 data: [stored],
             });
+            notificationService.toCensoredMetadata.mockReturnValue(
+                stored.metadata
+            );
             notificationService.toMessageProperties.mockReturnValue(
                 metadataProperties
             );
@@ -152,6 +151,11 @@ describe('NotificationGetListCursorUseCase', () => {
             );
 
             expect(requestStoreService.get).not.toHaveBeenCalled();
+            expect(notificationService.toCensoredMetadata).toHaveBeenCalledWith(
+                stored.title,
+                stored.metadata,
+                stored.userId
+            );
             expect(
                 notificationService.toMessageProperties
             ).toHaveBeenCalledWith(stored.title, stored.metadata);
@@ -198,14 +202,13 @@ describe('NotificationGetListCursorUseCase', () => {
                 username: 'ana',
                 loginAt: 'Sun, 01 Mar 2026 00:05:00 +0000',
             };
-            paginationQueryUtil.cursor.mockReturnValue({
-                params: cursorParams,
-                storePatch: {},
-            });
             notificationService.getListCursor.mockResolvedValue({
                 ...cursorPage,
                 data: [stored],
             });
+            notificationService.toCensoredMetadata.mockReturnValue(
+                stored.metadata
+            );
             notificationService.toMessageProperties.mockReturnValue(properties);
             notificationService.toRejectReasonProperties.mockReturnValue(
                 properties
@@ -223,6 +226,66 @@ describe('NotificationGetListCursorUseCase', () => {
                 'notification.notify.newDeviceLogin.body',
                 { customLanguage: 'en', properties }
             );
+        });
+
+        it('returns the censored metadata, never the stored one, and renders the body from it', async () => {
+            const stored: Notification = {
+                id: 'notification-id',
+                userId: 'user-id',
+                type: EnumNotificationType.userActivity,
+                priority: EnumNotificationPriority.normal,
+                title: 'notification.notify.verifiedMobileNumber.title',
+                body: 'notification.notify.verifiedMobileNumber.body',
+                metadata: {
+                    username: 'ana',
+                    encryptedMobileNumber: 'sealed-value',
+                },
+                isRead: false,
+                readAt: null,
+                createdAt: new Date('2024-01-01T00:00:00.000Z'),
+                createdBy: null,
+                updatedAt: new Date('2024-01-01T00:00:00.000Z'),
+                updatedBy: null,
+            };
+            const censoredMetadata = {
+                username: 'ana',
+                mobileNumber: '+628********90',
+            };
+            notificationService.getListCursor.mockResolvedValue({
+                ...cursorPage,
+                data: [stored],
+            });
+            notificationService.toCensoredMetadata.mockReturnValue(
+                censoredMetadata
+            );
+            notificationService.toMessageProperties.mockReturnValue(
+                censoredMetadata as Record<string, string>
+            );
+            notificationService.toRejectReasonProperties.mockReturnValue(
+                censoredMetadata as Record<string, string>
+            );
+            messageService.setMessage.mockImplementation(
+                (path: string, options) =>
+                    `${path}:${String(options?.properties?.mobileNumber)}`
+            );
+
+            const result = await useCase.execute(
+                requestContext,
+                authContext,
+                query
+            );
+
+            expect(
+                notificationService.toMessageProperties
+            ).toHaveBeenCalledWith(stored.title, censoredMetadata);
+            expect(result.data).toEqual([
+                {
+                    ...stored,
+                    metadata: censoredMetadata,
+                    title: 'notification.notify.verifiedMobileNumber.title:+628********90',
+                    body: 'notification.notify.verifiedMobileNumber.body:+628********90',
+                },
+            ]);
         });
     });
 });

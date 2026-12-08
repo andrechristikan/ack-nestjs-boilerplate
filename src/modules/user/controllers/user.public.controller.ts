@@ -1,7 +1,7 @@
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
@@ -12,15 +12,17 @@ import {
     ApiKeyProtected,
 } from '@modules/api-key/decorators/api-key.decorator';
 import {
-    AuthSocialAppleProtected,
     AuthSocialContext,
+    AuthSocialGithubProtected,
     AuthSocialGoogleProtected,
 } from '@modules/auth/decorators/auth.social.decorator';
 import { AuthTokenResponseSchema } from '@modules/auth/dtos/response/auth.token.response.dto';
 import { FeatureFlagProtected } from '@modules/feature-flag/decorators/feature-flag.decorator';
 import { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
-import { UserCreateSocialRequestSchema } from '@modules/user/dtos/request/user.create-social.request.dto';
-import type { UserCreateSocialRequestDto } from '@modules/user/dtos/request/user.create-social.request.dto';
+import { UserCreateSocialGithubRequestSchema } from '@modules/user/dtos/request/user.create-social-github.request.dto';
+import type { UserCreateSocialGithubRequestDto } from '@modules/user/dtos/request/user.create-social-github.request.dto';
+import { UserCreateSocialGoogleRequestSchema } from '@modules/user/dtos/request/user.create-social-google.request.dto';
+import type { UserCreateSocialGoogleRequestDto } from '@modules/user/dtos/request/user.create-social-google.request.dto';
 import { UserForgotPasswordResetRequestSchema } from '@modules/user/dtos/request/user.forgot-password-reset.request.dto';
 import type { UserForgotPasswordResetRequestDto } from '@modules/user/dtos/request/user.forgot-password-reset.request.dto';
 import { UserForgotPasswordRequestSchema } from '@modules/user/dtos/request/user.forgot-password.request.dto';
@@ -45,8 +47,8 @@ import { UserLoginPasskeyGenerateResponseSchema } from '@modules/user/dtos/respo
 import type { UserLoginPasskeyGenerateResponseDto } from '@modules/user/dtos/response/user.login-passkey-generate.response.dto';
 import { UserLoginResponseSchema } from '@modules/user/dtos/response/user.login.response.dto';
 import type {
-    IUserLoginOutcome,
-    IUserLoginTokenOutcome,
+    IUserAuthOutcome,
+    IUserAuthTokenOutcome,
 } from '@modules/user/interfaces/user.interface';
 import { UserLoginCredentialUseCase } from '@modules/user/use-cases/user.login-credential.use-case';
 import { UserLoginWithSocialUseCase } from '@modules/user/use-cases/user.login-with-social.use-case';
@@ -68,7 +70,7 @@ import {
     Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { EnumUserLoginWith } from '@generated/prisma-client/client';
+import { EnumUserSocialProvider } from '@generated/prisma-client/client';
 import type {
     IAuthSocialContext,
     IAuthToken,
@@ -98,7 +100,7 @@ export class UserPublicController {
     @Doc({ summary: 'login with credential' })
     @Response('user.loginCredential', { schema: UserLoginResponseSchema })
     @FeatureFlagProtected(EnumFeatureFlagKey.loginWithCredential)
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
     @Post('/login/credential')
@@ -107,7 +109,7 @@ export class UserPublicController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @Body({ schema: UserLoginRequestSchema })
         body: UserLoginRequestDto
-    ): Promise<IResponseReturn<IUserLoginOutcome>> {
+    ): Promise<IResponseReturn<IUserAuthOutcome>> {
         return this.userLoginCredentialUseCase.execute(
             requestContext,
             apiKeyContext,
@@ -121,7 +123,7 @@ export class UserPublicController {
     })
     @AuthSocialGoogleProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.loginWithGoogle)
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
     @Post('/login/social/google')
@@ -129,40 +131,40 @@ export class UserPublicController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthSocialContext() authContext: IAuthSocialContext,
-        @Body({ schema: UserCreateSocialRequestSchema })
-        body: UserCreateSocialRequestDto
-    ): Promise<IResponseReturn<IUserLoginOutcome>> {
+        @Body({ schema: UserCreateSocialGoogleRequestSchema })
+        body: UserCreateSocialGoogleRequestDto
+    ): Promise<IResponseReturn<IUserAuthOutcome>> {
         return this.userLoginWithSocialUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,
-            EnumUserLoginWith.socialGoogle,
+            EnumUserSocialProvider.socialGoogle,
             body
         );
     }
 
-    @Doc({ summary: 'login with social apple' })
-    @Response('user.loginWithSocialApple', {
+    @Doc({ summary: 'login with social github' })
+    @Response('user.loginWithSocialGithub', {
         schema: UserLoginResponseSchema,
     })
-    @AuthSocialAppleProtected()
-    @FeatureFlagProtected(EnumFeatureFlagKey.loginWithApple)
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @AuthSocialGithubProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.loginWithGithub)
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
-    @Post('/login/social/apple')
-    async loginWithApple(
+    @Post('/login/social/github')
+    async loginWithGithub(
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthSocialContext() authContext: IAuthSocialContext,
-        @Body({ schema: UserCreateSocialRequestSchema })
-        body: UserCreateSocialRequestDto
-    ): Promise<IResponseReturn<IUserLoginOutcome>> {
+        @Body({ schema: UserCreateSocialGithubRequestSchema })
+        body: UserCreateSocialGithubRequestDto
+    ): Promise<IResponseReturn<IUserAuthOutcome>> {
         return this.userLoginWithSocialUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,
-            EnumUserLoginWith.socialApple,
+            EnumUserSocialProvider.socialGithub,
             body
         );
     }
@@ -170,7 +172,7 @@ export class UserPublicController {
     @Doc({ summary: 'user sign up' })
     @Response('user.signUp')
     @FeatureFlagProtected(EnumFeatureFlagKey.signUp)
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @Post('/sign-up')
     async signUp(
@@ -188,7 +190,7 @@ export class UserPublicController {
 
     @Doc({ summary: 'user email verification' })
     @Response('user.verifyEmail')
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @Patch('/email/verify')
     async verifyEmail(
@@ -206,7 +208,7 @@ export class UserPublicController {
 
     @Doc({ summary: 'user resend email verification' })
     @Response('user.sendEmailVerification')
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
     @Post('/email/send')
@@ -226,7 +228,7 @@ export class UserPublicController {
     @Doc({ summary: 'user forgot password' })
     @Response('user.forgotPassword')
     @FeatureFlagProtected(EnumFeatureFlagKey.changePassword)
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
     @Post('/password/forgot')
@@ -246,7 +248,7 @@ export class UserPublicController {
     @Doc({ summary: 'user reset password' })
     @Response('user.resetPassword')
     @FeatureFlagProtected(EnumFeatureFlagKey.changePassword)
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @Patch('/password/reset')
     async reset(
@@ -267,7 +269,7 @@ export class UserPublicController {
         schema: UserResetPasswordGenerateMfaResponseSchema,
     })
     @FeatureFlagProtected(EnumFeatureFlagKey.changePassword)
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
     @Post('/password/reset/mfa/generate')
@@ -280,7 +282,7 @@ export class UserPublicController {
 
     @Doc({ summary: 'user verify multi-factor authentication during login' })
     @Response('user.verifyMfa', { schema: AuthTokenResponseSchema })
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @Patch('/login/mfa/verify')
     async loginVerifyMfa(
@@ -301,7 +303,7 @@ export class UserPublicController {
         schema: UserLoginPasskeyGenerateResponseSchema,
     })
     @FeatureFlagProtected(EnumFeatureFlagKey.loginWithPasskey)
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
     @Post('/login/passkey/generate')
@@ -314,7 +316,7 @@ export class UserPublicController {
     @Doc({ summary: 'login with passkey' })
     @Response('user.loginWithPasskey', { schema: UserLoginResponseSchema })
     @FeatureFlagProtected(EnumFeatureFlagKey.loginWithPasskey)
-    @RequestThrottle({ route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({ route: EnumRequestThrottleRoute.strict })
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
     @Post('/login/passkey')
@@ -323,7 +325,7 @@ export class UserPublicController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @Body({ schema: UserLoginPasskeyRequestSchema })
         body: UserLoginPasskeyRequestDto
-    ): Promise<IResponseReturn<IUserLoginTokenOutcome>> {
+    ): Promise<IResponseReturn<IUserAuthTokenOutcome>> {
         return this.userLoginWithPasskeyUseCase.execute(
             requestContext,
             apiKeyContext,

@@ -9,6 +9,7 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@generated/prisma-client/client';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -27,7 +28,7 @@ export class MigrationFeatureFlagSeed
     private readonly seedTransactionTimeoutInMs: number;
 
     constructor(
-        protected readonly cacheService: CacheService,
+        protected override readonly cacheService: CacheService,
         private readonly databaseService: DatabaseService,
         private readonly configService: ConfigService
     ) {
@@ -43,31 +44,38 @@ export class MigrationFeatureFlagSeed
     async seed(): Promise<void> {
         this.logger.log('Seeding Feature Flags...');
         this.logger.log(
-            `Found ${this.featureFlags.length} Feature Flags to seed.`
+            { count: this.featureFlags.length },
+            'Found feature flags to seed'
         );
 
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const featureFlag of this.featureFlags) {
-                        await tx.featureFlag.upsert({
-                            where: {
-                                key: featureFlag.key,
-                            },
-                            create: {
-                                ...featureFlag,
-                                createdBy: MigrationUserSuperAdminId,
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                            update: {
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                        });
-                    }
+                    const upsertFeatureFlags = this.featureFlags.map(
+                        featureFlag =>
+                            tx.featureFlag.upsert({
+                                where: {
+                                    key: featureFlag.key,
+                                },
+                                create: {
+                                    ...featureFlag,
+                                    createdBy: MigrationUserSuperAdminId,
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                                update: {
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                            })
+                    );
+                    await Promise.all(upsertFeatureFlags);
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Seeding feature flags failed'
@@ -83,8 +91,18 @@ export class MigrationFeatureFlagSeed
         this.logger.log('Removing back Feature Flags...');
 
         try {
-            await this.databaseService.client.featureFlag.deleteMany({});
+            await this.databaseService.withTransaction(
+                async tx => {
+                    await tx.featureFlagTarget.deleteMany({});
+                    await tx.featureFlag.deleteMany({});
+                },
+                { timeout: this.seedTransactionTimeoutInMs }
+            );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(
                 error,
                 'Removing feature flags failed'

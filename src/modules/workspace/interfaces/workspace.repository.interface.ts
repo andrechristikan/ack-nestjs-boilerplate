@@ -9,19 +9,30 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import type { Workspace } from '@generated/prisma-client/client';
 import type {
     IWorkspaceCreate,
+    IWorkspaceOwnedUser,
     IWorkspaceUpdate,
+    IWorkspaceWithJoinMembers,
+    IWorkspaceWithMembers,
+    IWorkspaceWithTransferMembers,
 } from '@modules/workspace/interfaces/workspace.interface';
 
 export interface IWorkspaceRepository {
-    findActiveById(workspaceId: string): Promise<Workspace | null>;
+    findActiveByIdWithMember(
+        workspaceId: string,
+        userId: string
+    ): Promise<IWorkspaceWithMembers | null>;
+    findActiveByIdWithJoinMembers(
+        workspaceId: string,
+        userId: string
+    ): Promise<IWorkspaceWithJoinMembers | null>;
+    findActiveByIdWithTransferMembers(
+        workspaceId: string,
+        targetUserId: string
+    ): Promise<IWorkspaceWithTransferMembers | null>;
     findActivePublicBySlug(slug: string): Promise<Workspace | null>;
     findByIdByAdmin(workspaceId: string): Promise<Workspace | null>;
-    countByOwnerInTx(
-        tx: IDatabaseTransactionClient,
-        workspaceIds: string[]
-    ): Promise<number>;
     findWithPaginationCursorByMember(
-        workspaceIds: string[],
+        userId: string,
         { where, ...others }: IPaginationQueryCursorParams
     ): Promise<IPaginationCursorReturn<Workspace>>;
     findWithPaginationOffsetByAdmin(
@@ -35,6 +46,10 @@ export interface IWorkspaceRepository {
         slug: string,
         workspaceId: string
     ): Promise<Workspace>;
+    createManyInTx(
+        tx: IDatabaseTransactionClient,
+        users: IWorkspaceOwnedUser[]
+    ): Promise<void>;
     updateDetailsInTx(
         tx: IDatabaseTransactionClient,
         workspaceId: string,
@@ -55,16 +70,9 @@ export interface IWorkspaceRepository {
         workspaceId: string,
         deletedAt: Date,
         deletedBy: string
-    ): Promise<boolean>;
-    existsOwnedWithOtherMembersInTx(
-        tx: IDatabaseTransactionClient,
+    ): Promise<string>;
+    existsOwnedWithOtherMembers(
         workspaceIds: string[],
         userId: string
     ): Promise<boolean>;
-    softDeleteOwnedByUserInTx(
-        tx: IDatabaseTransactionClient,
-        workspaceIds: string[],
-        userId: string,
-        deletedAt: Date
-    ): Promise<string[]>;
 }

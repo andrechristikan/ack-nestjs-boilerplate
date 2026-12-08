@@ -1,14 +1,17 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { EnumUserProcess } from '@modules/user/enums/user.enum';
 import type {
     IUserDeletePhotoPayload,
-    IUserImportByAdminPayload,
+    IUserDeleteSelfPayload,
+    IUserExportByAdminPayload,
+    IUserImportByAdminEncryptedPayload,
+    IUserRevokeSocialTokenEncryptedPayload,
 } from '@modules/user/interfaces/user.interface';
 import { UserProcessDeletePhotoUseCase } from '@modules/user/use-cases/user.process-delete-photo.use-case';
+import { UserProcessDeleteSelfUseCase } from '@modules/user/use-cases/user.process-delete-self.use-case';
+import { UserProcessExportByAdminUseCase } from '@modules/user/use-cases/user.process-export-by-admin.use-case';
 import { UserProcessImportByAdminUseCase } from '@modules/user/use-cases/user.process-import-by-admin.use-case';
-import { UserProcessPurgeExpiredUseCase } from '@modules/user/use-cases/user.process-purge-expired.use-case';
-import { Job, UnrecoverableError } from 'bullmq';
-import { QueueException } from '@common/queue/exceptions/queue.exception';
+import { UserProcessRevokeSocialTokenUseCase } from '@modules/user/use-cases/user.process-revoke-social-token.use-case';
+import { Job } from 'bullmq';
 import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
 import { EnumUserQueue } from '@modules/user/enums/user.enum';
@@ -19,7 +22,9 @@ export class UserProcessor extends QueueProcessorBase {
     constructor(
         private readonly userProcessDeletePhotoUseCase: UserProcessDeletePhotoUseCase,
         private readonly userProcessImportByAdminUseCase: UserProcessImportByAdminUseCase,
-        private readonly userProcessPurgeExpiredUseCase: UserProcessPurgeExpiredUseCase
+        private readonly userProcessExportByAdminUseCase: UserProcessExportByAdminUseCase,
+        private readonly userProcessDeleteSelfUseCase: UserProcessDeleteSelfUseCase,
+        private readonly userProcessRevokeSocialTokenUseCase: UserProcessRevokeSocialTokenUseCase
     ) {
         super();
     }
@@ -31,30 +36,9 @@ export class UserProcessor extends QueueProcessorBase {
     ): Promise<IQueueResponse> {
         switch (job.name) {
             case EnumUserProcess.deletePhoto:
-                try {
-                    return await this.userProcessDeletePhotoUseCase.execute(
-                        data as IUserDeletePhotoPayload
-                    );
-                } catch (error: unknown) {
-                    if (error instanceof QueueException) {
-                        if (error.isFatal) {
-                            const unrecoverable = new UnrecoverableError(
-                                error.message
-                            );
-                            unrecoverable.cause = error;
-
-                            throw unrecoverable;
-                        }
-
-                        throw error;
-                    }
-
-                    if (error instanceof AppBaseException) {
-                        throw error;
-                    }
-
-                    this.throwUnknownException(error);
-                }
+                return await this.userProcessDeletePhotoUseCase.execute(
+                    data as IUserDeletePhotoPayload
+                );
             case EnumUserProcess.importByAdmin: {
                 if (outboxId === null) {
                     this.throwUnrecoverable('user.queue.error.outboxIdMissing');
@@ -62,11 +46,27 @@ export class UserProcessor extends QueueProcessorBase {
 
                 return await this.userProcessImportByAdminUseCase.execute(
                     outboxId,
-                    data as IUserImportByAdminPayload
+                    data as IUserImportByAdminEncryptedPayload
                 );
             }
-            case EnumUserProcess.purgeExpired:
-                return await this.userProcessPurgeExpiredUseCase.execute();
+            case EnumUserProcess.exportByAdmin: {
+                if (outboxId === null) {
+                    this.throwUnrecoverable('user.queue.error.outboxIdMissing');
+                }
+
+                return await this.userProcessExportByAdminUseCase.execute(
+                    outboxId,
+                    data as IUserExportByAdminPayload
+                );
+            }
+            case EnumUserProcess.deleteSelf:
+                return await this.userProcessDeleteSelfUseCase.execute(
+                    data as IUserDeleteSelfPayload
+                );
+            case EnumUserProcess.revokeSocialToken:
+                return await this.userProcessRevokeSocialTokenUseCase.execute(
+                    data as IUserRevokeSocialTokenEncryptedPayload
+                );
             default:
                 this.throwUnknownProcess(
                     'user.queue.error.unknownProcess',

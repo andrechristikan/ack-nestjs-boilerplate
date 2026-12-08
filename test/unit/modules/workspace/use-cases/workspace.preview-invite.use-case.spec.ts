@@ -10,28 +10,24 @@ import type {
     Workspace,
     WorkspaceInvite,
 } from '@generated/prisma-client/client';
-import { UserService } from '@modules/user/services/user.service';
+import type { IWorkspaceInvitePreview } from '@modules/workspace/interfaces/workspace.interface';
+import { UserUtil } from '@modules/user/utils/user.util';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import { ConfigService } from '@nestjs/config';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { WorkspaceInviteInvalidException } from '@modules/workspace/exceptions/workspace.invite-invalid.exception';
 import { WorkspacePreviewInviteUseCase } from '@modules/workspace/use-cases/workspace.preview-invite.use-case';
+import { buildWorkspace } from '@test/unit/helpers/test.unit.request.helper';
+import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 
 describe('WorkspacePreviewInviteUseCase', () => {
     const workspaceInviteService: MockProxy<WorkspaceInviteService> =
         mock<WorkspaceInviteService>();
-    const userService: MockProxy<UserService> = mock<UserService>();
-    const workspace: Workspace = {
-        id: 'workspace-1',
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: 'user-1',
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: 'user-1',
-        deletedAt: null,
-        deletedBy: null,
-        name: 'Acme',
-        slug: 'acme-team',
-        description: null,
-        isPublic: false,
-    };
+    const workspace: Workspace = buildWorkspace();
     const invite: WorkspaceInvite = {
         id: 'invite-1',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -52,11 +48,25 @@ describe('WorkspacePreviewInviteUseCase', () => {
         acceptedByUserId: null,
         nonce: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     };
+    const previewInvite: IWorkspaceInvitePreview = {
+        ...invite,
+        workspace,
+        invitedBy: {
+            id: 'user-1',
+            name: 'Jane Doe',
+            username: 'jane',
+            photo: null,
+            createdAt: new Date('2026-01-01T00:00:00.000Z'),
+            createdBy: null,
+            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+            updatedBy: null,
+            deletedAt: null,
+            deletedBy: null,
+        },
+    };
     let useCase: WorkspacePreviewInviteUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 WorkspacePreviewInviteUseCase,
@@ -64,7 +74,14 @@ describe('WorkspacePreviewInviteUseCase', () => {
                     provide: WorkspaceInviteService,
                     useValue: workspaceInviteService,
                 },
-                { provide: UserService, useValue: userService },
+                UserUtil,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                    }),
+                },
             ],
         }).compile();
 
@@ -72,8 +89,7 @@ describe('WorkspacePreviewInviteUseCase', () => {
     });
 
     describe('execute', () => {
-        it('validates the token, reads the workspace and inviter together, and maps the preview', async () => {
-            const inviter = { name: 'Jane Doe', username: 'jane' };
+        it('validates the token once and maps the preview from the invite it returns', async () => {
             const preview = {
                 workspaceName: 'Acme',
                 inviterName: 'Jane Doe',
@@ -81,12 +97,8 @@ describe('WorkspacePreviewInviteUseCase', () => {
                 expiredAt: invite.expiredAt,
             };
             workspaceInviteService.validateInviteToken.mockResolvedValue(
-                invite
+                previewInvite
             );
-            workspaceInviteService.getWorkspaceOfInvite.mockResolvedValue(
-                workspace
-            );
-            userService.getNameById.mockResolvedValue(inviter);
             workspaceInviteService.mapInvitePreview.mockReturnValue(preview);
 
             const result = await useCase.execute({
@@ -96,28 +108,23 @@ describe('WorkspacePreviewInviteUseCase', () => {
             expect(result).toEqual({ data: preview });
             expect(
                 workspaceInviteService.validateInviteToken
-            ).toHaveBeenCalledWith('raw-token');
-            expect(
-                workspaceInviteService.getWorkspaceOfInvite
-            ).toHaveBeenCalledWith(invite);
-            expect(userService.getNameById).toHaveBeenCalledWith('user-1');
+            ).toHaveBeenCalledExactlyOnceWith('raw-token');
             expect(
                 workspaceInviteService.mapInvitePreview
-            ).toHaveBeenCalledWith(workspace, invite, inviter);
+            ).toHaveBeenCalledExactlyOnceWith(previewInvite, 'Jane Doe');
         });
 
-        it('throws WorkspaceInviteInvalidException when the invite workspace is not active', async () => {
-            workspaceInviteService.validateInviteToken.mockResolvedValue(
-                invite
-            );
-            workspaceInviteService.getWorkspaceOfInvite.mockRejectedValue(
+        it('throws WorkspaceInviteInvalidException and maps nothing when the token is not valid', async () => {
+            workspaceInviteService.validateInviteToken.mockRejectedValue(
                 new WorkspaceInviteInvalidException()
             );
-            userService.getNameById.mockResolvedValue(null);
 
             await expect(
                 useCase.execute({ inviteToken: 'raw-token' })
-            ).rejects.toBeInstanceOf(WorkspaceInviteInvalidException);
+            ).rejects.toMatchObject({
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.inviteInvalid,
+            });
             expect(
                 workspaceInviteService.mapInvitePreview
             ).not.toHaveBeenCalled();

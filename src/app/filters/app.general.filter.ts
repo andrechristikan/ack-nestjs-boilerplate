@@ -4,12 +4,7 @@ import type { Response } from 'express';
 import { AppRefusalLogStatuses } from '@app/constants/app.constant';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
-import { DatabaseService } from '@common/database/services/database.service';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { MessageService } from '@common/message/services/message.service';
-import { CacheService } from '@common/cache/services/cache.service';
-import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
 import { SentryService } from '@common/sentry/services/sentry.service';
 import type { ResponseMetadataDto } from '@common/response/dtos/response.metadata.dto';
 import type { ResponseErrorDto } from '@common/response/dtos/response.error.dto';
@@ -22,36 +17,15 @@ export class AppGeneralFilter implements ExceptionFilter {
     constructor(
         private readonly messageService: MessageService,
         private readonly responseMetadataService: ResponseMetadataService,
-        private readonly sentryService: SentryService,
-        private readonly databaseUtil: DatabaseUtil,
-        private readonly cacheService: CacheService,
-        private readonly databaseService: DatabaseService
+        private readonly sentryService: SentryService
     ) {}
 
-    private map(error: unknown): AppBaseException | null {
-        const databaseException = this.databaseUtil.toException(error);
-        const isConnectionError = this.cacheService.isConnectionError(error);
-        const redisException = isConnectionError
-            ? new RedisUnavailableException(error)
-            : null;
-
-        return databaseException ?? redisException;
-    }
-
     private resolve(exception: unknown): AppBaseException {
-        if (exception instanceof AppUnknownException) {
-            const mapped = this.map(exception.rawError);
-
-            return mapped ?? exception;
-        }
-
         if (exception instanceof AppBaseException) {
             return exception;
         }
 
-        const mapped = this.map(exception);
-
-        return mapped ?? new AppUnknownException(exception);
+        return new AppUnknownException(exception);
     }
 
     private getReported(exception: unknown): unknown {
@@ -74,26 +48,10 @@ export class AppGeneralFilter implements ExceptionFilter {
             return;
         }
 
-        if (resolved instanceof RedisUnavailableException) {
-            const isFirst = this.cacheService.isFirstInWindow(
-                RedisUnavailableException.name
-            );
-            if (!isFirst) {
-                return;
-            }
-        }
-
-        if (resolved instanceof DatabaseUnavailableException) {
-            const isFirst = this.databaseService.isFirstUnavailableInWindow();
-            if (!isFirst) {
-                return;
-            }
-        }
-
         const reported = this.getReported(exception);
 
         this.logger.error(reported, 'An unhandled exception occurred');
-        this.sentryService.captureException(reported);
+        this.sentryService.captureException(reported, null);
     }
 
     async catch(exception: unknown, host: ArgumentsHost): Promise<void> {

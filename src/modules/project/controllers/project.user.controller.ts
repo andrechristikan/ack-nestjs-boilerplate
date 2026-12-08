@@ -5,10 +5,10 @@ import { ProjectUserListRequestSchema } from '@modules/project/dtos/request/proj
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -50,7 +50,6 @@ import type {
 } from '@modules/project/interfaces/project.interface';
 import {
     ProjectContext,
-    ProjectMemberProtected,
     ProjectProtected,
 } from '@modules/project/decorators/project.decorator';
 import { ProjectGetListCursorByMemberUseCase } from '@modules/project/use-cases/project.get-list-cursor-by-member.use-case';
@@ -68,7 +67,6 @@ import { TermPolicyAcceptanceProtected } from '@modules/term-policy/decorators/t
 import { UserProtected } from '@modules/user/decorators/user.decorator';
 import {
     WorkspaceContext,
-    WorkspaceMemberProtected,
     WorkspaceProtected,
 } from '@modules/workspace/decorators/workspace.decorator';
 import {
@@ -112,16 +110,16 @@ export class ProjectUserController {
     @Doc({
         summary:
             'list projects in the current workspace; workspace owner/admin see all, others only assigned projects',
+        description: 'orderBy presets: latest (createdAt descending, default).',
     })
     @ResponsePagination('project.list', {
         schema: ProjectResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @WorkspaceMemberProtected()
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
@@ -139,11 +137,10 @@ export class ProjectUserController {
     @Doc({ summary: 'create a project in the current workspace' })
     @Response('project.create', { schema: ProjectResponseSchema })
     @TermPolicyAcceptanceProtected()
-    @WorkspaceMemberProtected(EnumWorkspaceMemberRole.admin)
-    @WorkspaceProtected()
+    @WorkspaceProtected(EnumWorkspaceMemberRole.admin)
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Post('/create')
@@ -169,17 +166,15 @@ export class ProjectUserController {
         schema: ProjectResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(
+    @ProjectProtected(
         EnumProjectMemberRole.admin,
         EnumProjectMemberRole.member,
         EnumProjectMemberRole.viewer
     )
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/get/:projectId')
@@ -197,13 +192,11 @@ export class ProjectUserController {
         schema: ProjectResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/update/:projectId')
@@ -232,13 +225,11 @@ export class ProjectUserController {
         schema: ProjectResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Patch('/update/:projectId/slug')
@@ -262,12 +253,11 @@ export class ProjectUserController {
     @Doc({ summary: 'soft-delete a project; workspace owner/admin only' })
     @Response('project.softDelete')
     @TermPolicyAcceptanceProtected()
-    @ProjectProtected()
-    @WorkspaceMemberProtected(EnumWorkspaceMemberRole.admin)
-    @WorkspaceProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
+    @WorkspaceProtected(EnumWorkspaceMemberRole.admin)
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Delete('/delete/:projectId')
@@ -287,31 +277,38 @@ export class ProjectUserController {
         );
     }
 
-    @Doc({ summary: 'list members of a project, subject to visibility' })
+    @Doc({
+        summary: 'list members of a project, subject to visibility',
+        description:
+            'orderBy presets: latest (createdAt descending, default), recentlyJoined (joinedAt descending).',
+    })
     @ResponsePagination('project.member.list', {
         schema: ProjectMemberResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(
+    @ProjectProtected(
         EnumProjectMemberRole.admin,
         EnumProjectMemberRole.member,
         EnumProjectMemberRole.viewer
     )
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/member/:projectId/list')
     async memberList(
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @ProjectContext() projectContext: IProjectContext,
         @Query({ schema: ProjectMemberListRequestSchema })
         query: ProjectMemberListRequestDto
     ): Promise<IResponsePaginationReturn<IProjectMember>> {
-        return this.projectGetMembersListUseCase.execute(projectContext, query);
+        return this.projectGetMembersListUseCase.execute(
+            workspaceContext,
+            projectContext,
+            query
+        );
     }
 
     @Doc({
@@ -320,13 +317,11 @@ export class ProjectUserController {
     })
     @Response('project.member.assign', { schema: ProjectMemberResponseSchema })
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Post('/member/:projectId/assign')
@@ -355,13 +350,11 @@ export class ProjectUserController {
     })
     @Response('project.member.updateRole')
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Patch('/member/:projectId/:projectMemberId/role/update')
@@ -371,7 +364,7 @@ export class ProjectUserController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @ProjectContext() projectContext: IProjectContext,
-        @Param('projectMemberId', { schema: RequestUuidSchema })
+        @Param('projectMemberId', { schema: DatabaseUuidSchema })
         projectMemberId: string,
         @Body({ schema: ProjectMemberUpdateRoleRequestSchema })
         body: ProjectMemberUpdateRoleRequestDto
@@ -393,13 +386,11 @@ export class ProjectUserController {
     })
     @Response('project.member.remove')
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected(EnumProjectMemberRole.admin)
-    @ProjectProtected()
-    @WorkspaceMemberProtected()
+    @ProjectProtected(EnumProjectMemberRole.admin)
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Delete('/member/:projectId/:projectMemberId/remove')
@@ -409,7 +400,7 @@ export class ProjectUserController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @ProjectContext() projectContext: IProjectContext,
-        @Param('projectMemberId', { schema: RequestUuidSchema })
+        @Param('projectMemberId', { schema: DatabaseUuidSchema })
         projectMemberId: string
     ): Promise<IResponseReturn<void>> {
         return this.projectRemoveMemberUseCase.execute(
@@ -425,13 +416,11 @@ export class ProjectUserController {
     @Doc({ summary: 'leave a project; any project role may leave' })
     @Response('project.member.leave')
     @TermPolicyAcceptanceProtected()
-    @ProjectMemberProtected()
     @ProjectProtected()
-    @WorkspaceMemberProtected()
     @WorkspaceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)

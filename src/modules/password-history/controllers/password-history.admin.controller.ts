@@ -1,8 +1,8 @@
 import type { PasswordHistoryAdminListRequestDto } from '@modules/password-history/dtos/request/password-history.admin-list.request.dto';
 import { PasswordHistoryAdminListRequestSchema } from '@modules/password-history/dtos/request/password-history.admin-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { RequestThrottle } from '@common/request/decorators/request.decorator';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { RequestThrottleProtected } from '@common/request/decorators/request.decorator';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { ResponsePagination } from '@common/response/decorators/response.decorator';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { ApiKeyProtected } from '@modules/api-key/decorators/api-key.decorator';
@@ -32,7 +32,11 @@ export class PasswordHistoryAdminController {
         private readonly passwordHistoryGetListOffsetByAdminUseCase: PasswordHistoryGetListOffsetByAdminUseCase
     ) {}
 
-    @Doc({ summary: 'get all user password histories' })
+    @Doc({
+        summary: 'get all user password histories',
+        description:
+            'orderBy presets: latest (createdAt descending, default), recentlyExpired (expiredAt descending).',
+    })
     @ResponsePagination('passwordHistory.list', {
         schema: PasswordHistoryResponseSchema,
     })
@@ -49,12 +53,12 @@ export class PasswordHistoryAdminController {
     )
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
     async list(
-        @Param('userId', { schema: RequestUuidSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
         @Query({ schema: PasswordHistoryAdminListRequestSchema })
         query: PasswordHistoryAdminListRequestDto

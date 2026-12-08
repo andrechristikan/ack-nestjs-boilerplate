@@ -2,8 +2,8 @@ import { WorkspaceCreateRequestSchema } from '@modules/workspace/dtos/request/wo
 
 describe('WorkspaceCreateRequestSchema', () => {
     const payload = {
-        name: 'Acme',
-        description: 'Our team workspace',
+        name: 'acme',
+        description: 'our team workspace',
         isPublic: false,
     };
 
@@ -14,38 +14,67 @@ describe('WorkspaceCreateRequestSchema', () => {
     });
 
     it('parses with only the required name', () => {
-        const result = WorkspaceCreateRequestSchema.parse({ name: 'Acme' });
+        const result = WorkspaceCreateRequestSchema.parse({ name: 'acme' });
 
-        expect(result).toEqual({ name: 'Acme' });
+        expect(result).toEqual({ name: 'acme' });
     });
 
     it('rejects an empty name', () => {
-        expect(() =>
-            WorkspaceCreateRequestSchema.parse({ ...payload, name: '' })
-        ).toThrow();
+        const result = WorkspaceCreateRequestSchema.safeParse({
+            ...payload,
+            name: '',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_small' }),
+        ]);
     });
 
     it('rejects a name over 150 characters', () => {
-        expect(() =>
-            WorkspaceCreateRequestSchema.parse({
-                ...payload,
-                name: 'a'.repeat(151),
-            })
-        ).toThrow();
+        const result = WorkspaceCreateRequestSchema.safeParse({
+            ...payload,
+            name: 'a'.repeat(151),
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_big' }),
+        ]);
     });
 
     it('rejects a description over 500 characters', () => {
-        expect(() =>
-            WorkspaceCreateRequestSchema.parse({
-                ...payload,
-                description: 'a'.repeat(501),
-            })
-        ).toThrow();
+        const result = WorkspaceCreateRequestSchema.safeParse({
+            ...payload,
+            description: 'a'.repeat(501),
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['description'], code: 'too_big' }),
+        ]);
     });
 
     it('rejects an undeclared key', () => {
-        expect(() =>
-            WorkspaceCreateRequestSchema.parse({ ...payload, extra: true })
-        ).toThrow();
+        const result = WorkspaceCreateRequestSchema.safeParse({
+            ...payload,
+            extra: true,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
+    });
+
+    it('trims and lower-cases name and description and rejects a whitespace-only name', () => {
+        expect(
+            WorkspaceCreateRequestSchema.parse({
+                name: ' Acme Team ',
+                description: '  Our TEAM  ',
+            })
+        ).toEqual({ name: 'acme team', description: 'our team' });
+        expect(
+            WorkspaceCreateRequestSchema.safeParse({ name: '   ' }).error
+                ?.issues
+        ).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_small' }),
+        ]);
     });
 });

@@ -8,15 +8,21 @@ import { FileExtensionPipe } from '@common/file/pipes/file.extension.pipe';
 import { FileRequiredPipe } from '@common/file/pipes/file.required.pipe';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
     RequestTimeout,
 } from '@common/request/decorators/request.decorator';
 import { RequestUploadTimeout } from '@common/request/constants/request.constant';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
-import { Response } from '@common/response/decorators/response.decorator';
-import type { IResponseReturn } from '@common/response/interfaces/response.interface';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
+import {
+    Response,
+    ResponsePagination,
+} from '@common/response/decorators/response.decorator';
+import type {
+    IResponsePaginationReturn,
+    IResponseReturn,
+} from '@common/response/interfaces/response.interface';
 import {
     ApiKeyContext,
     ApiKeyProtected,
@@ -60,15 +66,20 @@ import { UserUpdateProfilePhotoRequestSchema } from '@modules/user/dtos/request/
 import { UserUpdateProfileRequestSchema } from '@modules/user/dtos/request/user.update-profile.request.dto';
 import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
 import type { UserUpdateProfileRequestDto } from '@modules/user/dtos/request/user.update-profile.request.dto';
+import { UserSocialListRequestSchema } from '@modules/user/dtos/request/user.social-list.request.dto';
+import type { UserSocialListRequestDto } from '@modules/user/dtos/request/user.social-list.request.dto';
 import { UserProfileResponseSchema } from '@modules/user/dtos/response/user.profile.response.dto';
+import { UserSocialResponseSchema } from '@modules/user/dtos/response/user.social.response.dto';
 import { UserMobileNumberResponseSchema } from '@modules/user/dtos/response/user.mobile-number.response.dto';
 import type {
     IUserContext,
     IUserMobileNumber,
     IUserProfile,
+    IUserSocialList,
 } from '@modules/user/interfaces/user.interface';
 import { UserRefreshUseCase } from '@modules/user/use-cases/user.refresh.use-case';
 import { UserGetProfileUseCase } from '@modules/user/use-cases/user.get-profile.use-case';
+import { UserGetSocialListCursorUseCase } from '@modules/user/use-cases/user.get-social-list-cursor.use-case';
 import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-profile.use-case';
 import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
@@ -92,6 +103,7 @@ import {
     Patch,
     Post,
     Put,
+    Query,
     UploadedFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -106,6 +118,7 @@ export class UserSharedController {
     constructor(
         private readonly userRefreshUseCase: UserRefreshUseCase,
         private readonly userGetProfileUseCase: UserGetProfileUseCase,
+        private readonly userGetSocialListCursorUseCase: UserGetSocialListCursorUseCase,
         private readonly userUpdateProfileUseCase: UserUpdateProfileUseCase,
         private readonly userGeneratePhotoProfilePresignUseCase: UserGeneratePhotoProfilePresignUseCase,
         private readonly userUpdatePhotoProfileUseCase: UserUpdatePhotoProfileUseCase,
@@ -124,7 +137,10 @@ export class UserSharedController {
     @Doc({ summary: 'refresh token' })
     @Response('user.refresh', { schema: AuthTokenResponseSchema })
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.relaxed })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.relaxed,
+    })
     @AuthJwtRefreshProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -147,21 +163,42 @@ export class UserSharedController {
     @Response('user.profile', { schema: UserProfileResponseSchema })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/profile/get')
     async profile(
-        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext
+        @UserContext() userContext: IUserContext
     ): Promise<IResponseReturn<IUserProfile>> {
-        return this.userGetProfileUseCase.execute(authContext);
+        return this.userGetProfileUseCase.execute(userContext);
+    }
+
+    @Doc({
+        summary: 'get linked social providers',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
+    @ResponsePagination('user.socialList', {
+        schema: UserSocialResponseSchema,
+    })
+    @TermPolicyAcceptanceProtected()
+    @UserProtected()
+    @RequestThrottleProtected({ user: true })
+    @AuthJwtAccessProtected()
+    @ApiKeyProtected()
+    @Get('/social/list')
+    async getSocialList(
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @Query({ schema: UserSocialListRequestSchema })
+        query: UserSocialListRequestDto
+    ): Promise<IResponsePaginationReturn<IUserSocialList>> {
+        return this.userGetSocialListCursorUseCase.execute(authContext, query);
     }
 
     @Doc({ summary: 'update profile' })
     @Response('user.updateProfile')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/profile/update')
@@ -186,7 +223,10 @@ export class UserSharedController {
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.moderate })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.moderate,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -206,7 +246,7 @@ export class UserSharedController {
     @Response('user.updatePhotoProfile')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/profile/photo/update')
@@ -214,6 +254,7 @@ export class UserSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @UserContext() userContext: IUserContext,
         @Body({ schema: UserUpdateProfilePhotoRequestSchema })
         body: UserUpdateProfilePhotoRequestDto
     ): Promise<IResponseReturn<void>> {
@@ -221,6 +262,7 @@ export class UserSharedController {
             requestContext,
             apiKeyContext,
             authContext,
+            userContext,
             body
         );
     }
@@ -229,7 +271,10 @@ export class UserSharedController {
     @Response('user.uploadPhotoProfile')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.moderate })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.moderate,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @FileUploadSingle()
@@ -240,6 +285,7 @@ export class UserSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @UserContext() userContext: IUserContext,
         @UploadedFile(
             FileRequiredPipe(),
             FileExtensionPipe([
@@ -254,6 +300,7 @@ export class UserSharedController {
             requestContext,
             apiKeyContext,
             authContext,
+            userContext,
             file
         );
     }
@@ -263,7 +310,10 @@ export class UserSharedController {
     @TermPolicyAcceptanceProtected()
     @UserProtected()
     @FeatureFlagProtected(EnumFeatureFlagKey.changePassword)
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Patch('/password/change')
@@ -290,7 +340,10 @@ export class UserSharedController {
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Post('/mobile-number/add')
@@ -317,7 +370,10 @@ export class UserSharedController {
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/mobile-number/:mobileNumberId/update')
@@ -326,7 +382,7 @@ export class UserSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('mobileNumberId', { schema: RequestUuidSchema })
+        @Param('mobileNumberId', { schema: DatabaseUuidSchema })
         mobileNumberId: string,
         @Body({ schema: UserUpdateMobileNumberRequestSchema })
         body: UserUpdateMobileNumberRequestDto
@@ -342,12 +398,13 @@ export class UserSharedController {
     }
 
     @Doc({ summary: 'user delete mobile number' })
-    @Response('user.deleteMobileNumber', {
-        schema: UserMobileNumberResponseSchema,
-    })
+    @Response('user.deleteMobileNumber')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -357,11 +414,11 @@ export class UserSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('mobileNumberId', { schema: RequestUuidSchema })
+        @Param('mobileNumberId', { schema: DatabaseUuidSchema })
         mobileNumberId: string,
         @Body({ schema: UserDeleteMobileNumberRequestSchema })
         body: UserDeleteMobileNumberRequestDto
-    ): Promise<IResponseReturn<IUserMobileNumber>> {
+    ): Promise<IResponseReturn<void>> {
         return this.userDeleteMobileNumberUseCase.execute(
             requestContext,
             apiKeyContext,
@@ -376,7 +433,10 @@ export class UserSharedController {
     @Response('user.sendVerificationMobileNumber')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -385,7 +445,7 @@ export class UserSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('mobileNumberId', { schema: RequestUuidSchema })
+        @Param('mobileNumberId', { schema: DatabaseUuidSchema })
         mobileNumberId: string
     ): Promise<IResponseReturn<void>> {
         return this.userSendVerificationMobileNumberUseCase.execute(
@@ -400,7 +460,10 @@ export class UserSharedController {
     @Response('user.verifyMobileNumber')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Patch('/mobile-number/:mobileNumberId/verify')
@@ -408,7 +471,7 @@ export class UserSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('mobileNumberId', { schema: RequestUuidSchema })
+        @Param('mobileNumberId', { schema: DatabaseUuidSchema })
         mobileNumberId: string,
         @Body({ schema: UserVerifyMobileNumberRequestSchema })
         body: UserVerifyMobileNumberRequestDto
@@ -424,12 +487,15 @@ export class UserSharedController {
 
     @Doc({
         summary:
-            'send a one-time code by email for one sensitive action; for an account with no password and no MFA',
+            'send a one-time code by email for one sensitive action; for an account with no password and no mfa',
     })
     @Response('user.sendReauthenticationOtp')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -455,7 +521,10 @@ export class UserSharedController {
     @Response('user.claimUsername')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.moderate })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.moderate,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -481,7 +550,7 @@ export class UserSharedController {
     })
     @Response('user.logout')
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)

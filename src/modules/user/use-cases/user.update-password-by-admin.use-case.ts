@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
@@ -6,8 +7,10 @@ import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import { DeviceService } from '@modules/device/services/device.service';
+import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
 import { RoleService } from '@modules/role/services/role.service';
@@ -37,10 +40,13 @@ export class UserUpdatePasswordByAdminUseCase implements IAppUseCase<
         private readonly userPasswordService: UserPasswordService,
         private readonly passwordHistoryService: PasswordHistoryService,
         private readonly sessionService: SessionService,
-        private readonly notificationService: NotificationService,
+        private readonly deviceService: DeviceService,
+        private readonly notificationUtil: NotificationUtil,
+        private readonly notificationQueue: NotificationQueue,
         private readonly roleService: RoleService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
         private readonly userUtil: UserUtil,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
         private readonly helperDateService: HelperDateService
     ) {}
@@ -54,7 +60,7 @@ export class UserUpdatePasswordByAdminUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<void>> {
         this.userService.assertNotSelf(userId, authContext.userId);
 
-        // Sequential by design: gate before the work it guards; write must not run if an earlier step throws
+        // Sequential by design: a cheap check before the expensive or external work it guards
         const target = await this.userService.getOneWithRole(userId);
         this.roleService.assertActorOutranks(
             userContext.user.role.type,
@@ -62,8 +68,11 @@ export class UserUpdatePasswordByAdminUseCase implements IAppUseCase<
         );
         this.userService.assertUnblocked(target);
 
-        const { password, passwordString } =
-            await this.userPasswordService.createTemporaryPassword();
+        const [{ password, passwordString }, tokens] = await Promise.all([
+            this.userPasswordService.createTemporaryPassword(),
+            this.deviceService.getNotificationTokens(userId),
+        ]);
+        const snapshot = this.notificationUtil.sealSnapshot(target, tokens);
         const passwordCreatedAt = this.helperDateService.formatToIso(
             password.passwordCreated
         );
@@ -71,37 +80,31 @@ export class UserUpdatePasswordByAdminUseCase implements IAppUseCase<
             password.passwordExpired
         );
 
-        await this.outboxService.withTransaction(async tx => {
-            const [updated, snapshot] = await Promise.all([
-                this.userService.updatePasswordInTx(
+        await this.databaseService.withTransaction(async tx => {
+            const [updated] = await Promise.all([
+                this.userPasswordService.replaceInTx(
                     tx,
                     userId,
                     password,
                     authContext.userId
                 ),
-                this.notificationService.getSnapshot(target),
+                this.passwordHistoryService.createInTx(
+                    tx,
+                    userId,
+                    password.passwordHash,
+                    EnumPasswordHistoryType.admin,
+                    password.passwordPeriodExpired,
+                    password.passwordCreated,
+                    authContext.userId
+                ),
+                this.sessionService.revokeActiveByUserInTx(
+                    tx,
+                    userId,
+                    authContext.userId,
+                    password.passwordCreated
+                ),
             ]);
-            await this.passwordHistoryService.createInTx(
-                tx,
-                userId,
-                password.passwordHash,
-                EnumPasswordHistoryType.admin,
-                password.passwordPeriodExpired,
-                password.passwordCreated,
-                authContext.userId
-            );
-            await this.userPasswordService.markUnusedResetsUsedInTx(
-                tx,
-                userId,
-                authContext.userId
-            );
-            await this.sessionService.revokeActiveByUserInTx(
-                tx,
-                userId,
-                authContext.userId,
-                password.passwordCreated
-            );
-            const effect = this.notificationService.notify(
+            const effect = this.notificationQueue.notifyEffect(
                 EnumNotificationKind.temporaryPasswordByAdmin,
                 {
                     userId,
@@ -118,23 +121,23 @@ export class UserUpdatePasswordByAdminUseCase implements IAppUseCase<
                 updated,
                 authContext.userId
             );
-            const actorEntry = this.activityLogService.recordEffect(
+            const actorEntry = this.activityLogQueue.recordEffect(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminUserUpdatePassword,
+                    action: EnumActivityLogAction.adminUserPasswordUpdated,
                     metadata: actorMetadata,
                 }
             );
-            const targetEntry = this.activityLogService.recordEffect(
+            const targetEntry = this.activityLogQueue.recordEffect(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userUpdatePasswordByAdmin,
+                    action: EnumActivityLogAction.userPasswordUpdatedByAdmin,
                     userId,
                     createdBy: authContext.userId,
                     metadata: targetMetadata,

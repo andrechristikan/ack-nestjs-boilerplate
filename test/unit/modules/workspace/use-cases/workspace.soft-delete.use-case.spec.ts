@@ -1,57 +1,38 @@
-import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
-import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
-
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { ProjectService } from '@modules/project/services/project.service';
-import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
-import { WorkspaceService } from '@modules/workspace/services/workspace.service';
-import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
-import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
-import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
+import {
+    EnumWorkspaceProcess,
+    EnumWorkspaceQueue,
+} from '@modules/workspace/enums/workspace.enum';
+import type { IWorkspaceSoftDeleteEffect } from '@modules/workspace/interfaces/workspace.interface';
+import { WorkspaceQueue } from '@modules/workspace/queues/workspace.queue';
 import { WorkspaceSoftDeleteUseCase } from '@modules/workspace/use-cases/workspace.soft-delete.use-case';
 import {
-    buildUser,
-    buildWorkspace,
-    buildWorkspaceMember,
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
+    buildWorkspace,
     buildWorkspaceContext,
+    buildWorkspaceMember,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('WorkspaceSoftDeleteUseCase', () => {
-    const workspaceService: MockProxy<WorkspaceService> =
-        mock<WorkspaceService>();
-    const workspaceInviteService: MockProxy<WorkspaceInviteService> =
-        mock<WorkspaceInviteService>();
-    const workspaceJoinRequestService: MockProxy<WorkspaceJoinRequestService> =
-        mock<WorkspaceJoinRequestService>();
-    const projectService: MockProxy<ProjectService> = mock<ProjectService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const workspaceQueue: MockProxy<WorkspaceQueue> = mock<WorkspaceQueue>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const firstEntry = buildActivityLogCreateManyEffect('first-entry');
-    const secondEntry = buildActivityLogCreateManyEffect('second-entry');
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const configValues: Record<string, unknown> = {
-        'workspace.delete.timeoutInMs': 10000,
-    };
     const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
-    const deletedAt = new Date('2026-01-01T00:00:00.000Z');
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -62,38 +43,39 @@ describe('WorkspaceSoftDeleteUseCase', () => {
         buildWorkspace(),
         buildWorkspaceMember('user-1')
     );
+    const activityLog: IActivityLogActorPayload = {
+        apiKeyId: apiKeyContext.apiKey.id,
+        actorUserId: 'user-1',
+        workspaceId: 'workspace-1',
+        requestLog: requestContext.requestLog,
+    };
+    const effect: IWorkspaceSoftDeleteEffect = {
+        queue: EnumWorkspaceQueue.workspace,
+        name: EnumWorkspaceProcess.softDelete,
+        data: {
+            workspaceId: 'workspace-1',
+            deletedBy: 'user-1',
+            activityLog,
+        },
+        priority: EnumQueuePriority.high,
+        idempotencyKey: null,
+    };
 
     let useCase: WorkspaceSoftDeleteUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        activityLogService.recordEffect
-            .mockReturnValueOnce(firstEntry)
-            .mockReturnValueOnce(secondEntry);
-        helperDateService.create.mockReturnValue(deletedAt);
-        outboxService.withTransaction.mockImplementation(async fn => fn(tx));
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
+        outboxService.addInTx.mockResolvedValue('outbox-1');
+        activityLogQueue.toPayload.mockReturnValue(activityLog);
+        workspaceQueue.softDeleteEffect.mockReturnValue(effect);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 WorkspaceSoftDeleteUseCase,
-                { provide: WorkspaceService, useValue: workspaceService },
-                {
-                    provide: WorkspaceInviteService,
-                    useValue: workspaceInviteService,
-                },
-                {
-                    provide: WorkspaceJoinRequestService,
-                    useValue: workspaceJoinRequestService,
-                },
-                { provide: ProjectService, useValue: projectService },
+                { provide: WorkspaceQueue, useValue: workspaceQueue },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                {
-                    provide: ConfigService,
-                    useValue: buildConfigService(configValues),
-                },
             ],
         }).compile();
 
@@ -101,32 +83,7 @@ describe('WorkspaceSoftDeleteUseCase', () => {
     });
 
     describe('execute', () => {
-        it('soft-deletes the workspace, its projects, its pending invites, and its pending join requests in order on one transaction and adds the deleted entry on it', async () => {
-            const callOrder: string[] = [];
-            workspaceService.softDeleteInTx.mockImplementation(async () => {
-                callOrder.push('workspace');
-            });
-            projectService.softDeleteByWorkspaceInTx.mockImplementation(
-                async () => {
-                    callOrder.push('projects');
-                }
-            );
-            workspaceInviteService.revokePendingByWorkspaceInTx.mockImplementation(
-                async () => {
-                    callOrder.push('invites');
-                }
-            );
-            workspaceJoinRequestService.cancelPendingByWorkspaceInTx.mockImplementation(
-                async () => {
-                    callOrder.push('joinRequests');
-                }
-            );
-            outboxService.addInTx.mockImplementation(async () => {
-                callOrder.push('addEntry');
-
-                return 'outbox-1';
-            });
-
+        it('adds the softDelete effect on the transaction and returns its outbox id', async () => {
             const result = await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -134,72 +91,16 @@ describe('WorkspaceSoftDeleteUseCase', () => {
                 workspaceContext
             );
 
-            expect(result).toEqual({});
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(workspaceService.softDeleteInTx).toHaveBeenCalledWith(
-                tx,
-                'workspace-1',
-                deletedAt,
-                'user-1'
+            expect(result).toEqual({ data: { outboxId: 'outbox-1' } });
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledWith(
+                expect.any(Function)
             );
-            expect(
-                projectService.softDeleteByWorkspaceInTx
-            ).toHaveBeenCalledWith(tx, 'workspace-1', deletedAt, 'user-1');
-            expect(
-                workspaceInviteService.revokePendingByWorkspaceInTx
-            ).toHaveBeenCalledWith(tx, 'workspace-1');
-            expect(
-                workspaceJoinRequestService.cancelPendingByWorkspaceInTx
-            ).toHaveBeenCalledWith(tx, 'workspace-1');
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                workspaceContext,
-                {
-                    action: EnumActivityLogAction.workspaceDeleted,
-                    userId: 'user-1',
-                    createdBy: 'user-1',
-                    workspaceId: 'workspace-1',
-                }
-            );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, firstEntry);
-            expect(callOrder).toEqual([
-                'workspace',
-                'projects',
-                'invites',
-                'joinRequests',
-                'addEntry',
-            ]);
+            expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);
         });
 
-        it('runs no later step and stages nothing when the workspace soft delete rejects', async () => {
-            workspaceService.softDeleteInTx.mockRejectedValue(
-                new WorkspaceNotFoundException()
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    workspaceContext
-                )
-            ).rejects.toBeInstanceOf(WorkspaceNotFoundException);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(
-                projectService.softDeleteByWorkspaceInTx
-            ).not.toHaveBeenCalled();
-            expect(
-                workspaceInviteService.revokePendingByWorkspaceInTx
-            ).not.toHaveBeenCalled();
-            expect(
-                workspaceJoinRequestService.cancelPendingByWorkspaceInTx
-            ).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('opens the transaction with workspace.delete.timeoutInMs', async () => {
+        it('builds the effect from the workspace id, the actor id, and the activity payload of the four contexts', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -207,46 +108,17 @@ describe('WorkspaceSoftDeleteUseCase', () => {
                 workspaceContext
             );
 
-            expect(outboxService.withTransaction).toHaveBeenCalledWith(
-                expect.any(Function),
-                { timeout: 10000 }
+            expect(activityLogQueue.toPayload).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                workspaceContext
             );
-        });
-
-        it('answers WorkspaceNotFoundException on a write conflict and stages no row', async () => {
-            const conflict = new Error('conflict');
-            workspaceService.softDeleteInTx.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
+            expect(workspaceQueue.softDeleteEffect).toHaveBeenCalledWith(
+                'workspace-1',
+                'user-1',
+                activityLog
             );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    workspaceContext
-                )
-            ).rejects.toBeInstanceOf(WorkspaceNotFoundException);
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('wraps an unknown error', async () => {
-            workspaceService.softDeleteInTx.mockRejectedValue(
-                new Error('boom')
-            );
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    workspaceContext
-                )
-            ).rejects.toBeInstanceOf(AppUnknownException);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
     });
 });

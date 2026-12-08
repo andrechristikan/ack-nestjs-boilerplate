@@ -1,38 +1,39 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import type { Workspace } from '@generated/prisma-client/client';
-import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
+import { WorkspaceSlugAlreadyExistsException } from '@modules/workspace/exceptions/workspace.slug-already-exists.exception';
+import { WorkspaceSlugInvalidException } from '@modules/workspace/exceptions/workspace.slug-invalid.exception';
+import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import type { WorkspaceUpdateSlugRequestDto } from '@modules/workspace/dtos/request/workspace.update-slug.request.dto';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { WorkspaceUpdateSlugUseCase } from '@modules/workspace/use-cases/workspace.update-slug.use-case';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
-    buildUser,
-    buildWorkspaceMember,
-    buildRequestContext,
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import {
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
+    buildWorkspace,
     buildWorkspaceContext,
+    buildWorkspaceMember,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('WorkspaceUpdateSlugUseCase', () => {
     const workspaceService: MockProxy<WorkspaceService> =
         mock<WorkspaceService>();
-    const workspace: Workspace = {
-        id: 'workspace-1',
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: 'user-1',
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: 'user-1',
-        deletedAt: null,
-        deletedBy: null,
-        name: 'Acme',
-        slug: 'acme-team',
-        description: null,
-        isPublic: false,
-    };
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
+    const tx = {} as IDatabaseTransactionClient;
+    const workspace: Workspace = buildWorkspace();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -43,16 +44,23 @@ describe('WorkspaceUpdateSlugUseCase', () => {
         workspace,
         buildWorkspaceMember('user-1')
     );
+    const body: WorkspaceUpdateSlugRequestDto = { slug: 'new-slug' };
 
     let useCase: WorkspaceUpdateSlugUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
+        databaseService.withTransaction.mockImplementation(fn => fn(tx));
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 WorkspaceUpdateSlugUseCase,
                 { provide: WorkspaceService, useValue: workspaceService },
+                { provide: DatabaseService, useValue: databaseService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
@@ -60,9 +68,10 @@ describe('WorkspaceUpdateSlugUseCase', () => {
     });
 
     describe('execute', () => {
-        it('writes the slug with the actor and the context and wraps the workspace', async () => {
-            const body: WorkspaceUpdateSlugRequestDto = { slug: 'new-slug' };
-            workspaceService.updateWorkspaceSlug.mockResolvedValue(workspace);
+        it('asserts the slug, writes it in one transaction, and wraps the workspace', async () => {
+            workspaceService.updateWorkspaceSlugInTx.mockResolvedValue(
+                workspace
+            );
 
             const result = await useCase.execute(
                 requestContext,
@@ -73,7 +82,14 @@ describe('WorkspaceUpdateSlugUseCase', () => {
             );
 
             expect(result).toEqual({ data: workspace });
-            expect(workspaceService.updateWorkspaceSlug).toHaveBeenCalledWith(
+            expect(workspaceService.assertSlugAllowed).toHaveBeenCalledWith(
+                'new-slug'
+            );
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceService.updateWorkspaceSlugInTx
+            ).toHaveBeenCalledWith(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -82,9 +98,45 @@ describe('WorkspaceUpdateSlugUseCase', () => {
             );
         });
 
-        it('rejects with the slug write failure', async () => {
-            workspaceService.updateWorkspaceSlug.mockRejectedValue(
-                new WorkspaceNotFoundException()
+        it('throws WorkspaceSlugInvalidException and opens no transaction when the slug is not allowed', async () => {
+            workspaceService.assertSlugAllowed.mockImplementation(() => {
+                throw new WorkspaceSlugInvalidException();
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    workspaceContext,
+                    body
+                )
+            ).rejects.toMatchObject({
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.slugInvalid,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('lets WorkspaceSlugAlreadyExistsException of the write reach the caller untouched', async () => {
+            const typed = new WorkspaceSlugAlreadyExistsException();
+            workspaceService.updateWorkspaceSlugInTx.mockRejectedValue(typed);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    workspaceContext,
+                    body
+                )
+            ).rejects.toBe(typed);
+        });
+
+        it('lets any other error reach the caller untouched', async () => {
+            const otherError = new Error('unexpected');
+            workspaceService.updateWorkspaceSlugInTx.mockRejectedValue(
+                otherError
             );
 
             await expect(
@@ -93,11 +145,9 @@ describe('WorkspaceUpdateSlugUseCase', () => {
                     apiKeyContext,
                     authContext,
                     workspaceContext,
-                    {
-                        slug: 'new-slug',
-                    }
+                    body
                 )
-            ).rejects.toBeInstanceOf(WorkspaceNotFoundException);
+            ).rejects.toBe(otherError);
         });
     });
 });

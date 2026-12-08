@@ -1,14 +1,11 @@
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
-import {
-    EnumPaginationOrderDirectionType,
-    EnumPaginationType,
-} from '@common/pagination/enums/pagination.enum';
+import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import { ResponsePaginationMetadataSchema } from '@common/response/dtos/response.pagination-metadata.dto';
 
 describe('ResponsePaginationMetadataSchema', () => {
     const base = {
         language: EnumMessageLanguage.en,
-        timestamp: 1660190937231,
+        timestamp: '2026-01-01T00:00:00.000Z',
         timezone: 'Asia/Jakarta',
         version: '1',
         repoVersion: '1.0.0',
@@ -17,9 +14,9 @@ describe('ResponsePaginationMetadataSchema', () => {
         perPage: 20,
         hasNext: true,
         hasPrevious: false,
-        orderBy: [`createdAt:${EnumPaginationOrderDirectionType.desc}`],
+        orderBy: 'latest',
         availableSearch: ['name'],
-        availableOrderBy: ['createdAt', 'updatedAt'],
+        availableOrderBy: ['latest', 'name'],
         type: EnumPaginationType.offset,
     };
 
@@ -61,17 +58,52 @@ describe('ResponsePaginationMetadataSchema', () => {
     it('rejects a missing required field', () => {
         const { perPage: _perPage, ...incomplete } = base;
 
-        expect(() =>
-            ResponsePaginationMetadataSchema.parse(incomplete)
-        ).toThrow();
+        const result = ResponsePaginationMetadataSchema.safeParse(incomplete);
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['perPage'],
+                code: 'invalid_type',
+            }),
+        ]);
+    });
+
+    it('rejects an orderBy array of term objects', () => {
+        const result = ResponsePaginationMetadataSchema.safeParse({
+            ...base,
+            orderBy: [{ createdAt: 'desc' }],
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['orderBy'],
+                code: 'invalid_type',
+            }),
+        ]);
+    });
+
+    it('rejects an availableOrderBy array of term objects', () => {
+        const result = ResponsePaginationMetadataSchema.safeParse({
+            ...base,
+            availableOrderBy: [{ createdAt: 'desc' }],
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['availableOrderBy', 0],
+                code: 'invalid_type',
+            }),
+        ]);
     });
 
     it('rejects a type outside the pagination enum', () => {
-        expect(() =>
-            ResponsePaginationMetadataSchema.parse({
-                ...base,
-                type: 'bogus',
-            })
-        ).toThrow();
+        const result = ResponsePaginationMetadataSchema.safeParse({
+            ...base,
+            type: 'bogus',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['type'], code: 'invalid_value' }),
+        ]);
     });
 });

@@ -9,6 +9,7 @@ import type { IMigrationSeed } from '@migration/interfaces/migration.seed.interf
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -27,7 +28,7 @@ export class MigrationRoleSeed
     private readonly seedTransactionTimeoutInMs: number;
 
     constructor(
-        protected readonly cacheService: CacheService,
+        protected override readonly cacheService: CacheService,
         private readonly databaseService: DatabaseService,
         private readonly configService: ConfigService
     ) {
@@ -42,13 +43,13 @@ export class MigrationRoleSeed
 
     async seed(): Promise<void> {
         this.logger.log('Seeding Roles...');
-        this.logger.log(`Found ${this.roles.length} Roles to seed.`);
+        this.logger.log({ count: this.roles.length }, 'Found roles to seed');
 
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const role of this.roles) {
-                        await tx.role.upsert({
+                    const upsertRoles = this.roles.map(role =>
+                        tx.role.upsert({
                             where: {
                                 name: role.name.toLowerCase(),
                             },
@@ -63,12 +64,17 @@ export class MigrationRoleSeed
                             update: {
                                 updatedBy: MigrationUserSuperAdminId,
                             },
-                        });
-                    }
+                        })
+                    );
+                    await Promise.all(upsertRoles);
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding roles failed');
         }
 
@@ -83,6 +89,10 @@ export class MigrationRoleSeed
         try {
             await this.databaseService.client.role.deleteMany({});
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing roles failed');
         }
 

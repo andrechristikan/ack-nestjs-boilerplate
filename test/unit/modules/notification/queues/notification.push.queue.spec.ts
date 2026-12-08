@@ -2,7 +2,6 @@ import { getQueueToken } from '@nestjs/bullmq';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import type { Queue } from 'bullmq';
-import { CacheService } from '@common/cache/services/cache.service';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumNotificationPushProcess } from '@modules/notification/enums/notification.enum';
@@ -10,27 +9,36 @@ import { NotificationPushQueue } from '@modules/notification/queues/notification
 import { EnumNotificationQueue } from '@modules/notification/enums/notification.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { MessageService } from '@common/message/services/message.service';
+import { EnumNotificationChannel } from '@generated/prisma-client/client';
+import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
+import type {
+    INotificationRecipientRecord,
+    INotificationSealedData,
+} from '@modules/notification/interfaces/notification.interface';
+import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('NotificationPushQueue', () => {
     const messageService: MockProxy<MessageService> = mock<MessageService>();
     const notificationPushQueue: MockProxy<Queue> = mock<Queue>();
-    const cacheService: MockProxy<CacheService> = mock<CacheService>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>();
+    let configService: MockProxy<ConfigService>;
     let queue: NotificationPushQueue;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         messageService.setMessage.mockImplementation((path: string) => path);
-        vi.mocked(configService.get).mockImplementation((key: string) => {
-            const values: Record<string, unknown> = {
-                'app.timezone': 'UTC',
-                'notification.push.cleanupStaleTokensCron': '0 3 * * *',
-            };
-
-            return values[key];
+        configService = buildConfigService({
+            ...TestUnitKitConfigValues,
+            'notification.idempotencyKey.stepPattern':
+                '{process}-{notificationId}',
+            'notification.push.cleanupStaleTokensCron': '0 3 * * *',
         });
         const module = await Test.createTestingModule({
             providers: [
+                ...TestUnitKitProviders,
                 { provide: MessageService, useValue: messageService },
                 NotificationPushQueue,
                 {
@@ -39,11 +47,12 @@ describe('NotificationPushQueue', () => {
                     ),
                     useValue: notificationPushQueue,
                 },
-                { provide: CacheService, useValue: cacheService },
+                NotificationUtil,
                 { provide: ConfigService, useValue: configService },
             ],
         }).compile();
         queue = module.get(NotificationPushQueue);
+        notificationPushQueue.getJobSchedulers.mockResolvedValue([]);
     });
 
     describe('onModuleInit', () => {
@@ -65,30 +74,58 @@ describe('NotificationPushQueue', () => {
                 }
             );
         });
-    });
-
-    describe('sendCleanupStaleTokens', () => {
-        it('creates or updates the recurring stale-token cleanup job scheduler', async () => {
-            await queue.sendCleanupStaleTokens();
-
-            expect(
-                notificationPushQueue.upsertJobScheduler
-            ).toHaveBeenCalledWith(
-                EnumNotificationPushProcess.cleanupStaleTokens,
-                { pattern: '0 3 * * *', tz: 'UTC' },
-                {
-                    name: EnumNotificationPushProcess.cleanupStaleTokens,
-                    data: {},
-                    opts: { priority: EnumQueuePriority.low },
-                }
-            );
-        });
 
         it('rejects when the scheduler upsert rejects', async () => {
             const error = new Error('redis down');
             notificationPushQueue.upsertJobScheduler.mockRejectedValue(error);
 
-            await expect(queue.sendCleanupStaleTokens()).rejects.toBe(error);
+            await expect(queue.onModuleInit()).rejects.toBe(error);
+        });
+    });
+
+    describe('sendEffect', () => {
+        it('returns the push send effect keyed by the send process and the notification id with the kind priority', () => {
+            const context: INotificationSealedData = {
+                userId: 'user-id',
+                proceedBy: 'actor-id',
+                workspaceId: 'workspace-id',
+                encryptedInviteAcceptLink: 'encrypted-link',
+                snapshot: null,
+                verificationId: null,
+            };
+            const recipient: INotificationRecipientRecord = {
+                userId: 'user-id',
+                username: 'invitee',
+                encryptedEmail: 'encrypted-email',
+                encryptedTokens: ['encrypted-token'],
+                encryptedMobileNumber: null,
+                channels: [EnumNotificationChannel.push],
+            };
+
+            const result = queue.sendEffect(
+                EnumNotificationKind.workspaceInvite,
+                'notification-id',
+                context,
+                recipient
+            );
+
+            expect(result).toEqual({
+                queue: EnumNotificationQueue.notificationPush,
+                name: EnumNotificationPushProcess.send,
+                data: {
+                    kind: EnumNotificationKind.workspaceInvite,
+                    notificationId: 'notification-id',
+                    userId: 'user-id',
+                    username: 'invitee',
+                    encryptedTokens: ['encrypted-token'],
+                    context,
+                    completedSteps: [],
+                    encryptedPendingTokens: null,
+                    encryptedFailureTokens: null,
+                },
+                priority: EnumQueuePriority.medium,
+                idempotencyKey: 'send-notification-id',
+            });
         });
     });
 });

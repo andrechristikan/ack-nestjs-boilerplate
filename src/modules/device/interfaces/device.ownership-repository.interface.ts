@@ -5,10 +5,7 @@ import type {
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import type {
-    EnumDeviceNotificationProvider,
-    Prisma,
-} from '@generated/prisma-client/client';
+import type { EnumDeviceNotificationProvider } from '@generated/prisma-client/client';
 import type {
     IDeviceOwnership,
     IDeviceOwnershipLoginUpsert,
@@ -39,7 +36,7 @@ export interface IDeviceOwnershipRepository {
         removedBy: string,
         now: Date,
         idleSince: Date
-    ): Promise<IDeviceOwnership | null>;
+    ): Promise<IDeviceOwnership>;
     revokeAllByUserInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
@@ -70,13 +67,13 @@ export interface IDeviceOwnershipRepository {
         { notificationToken }: IDeviceRefresh,
         notificationProvider: EnumDeviceNotificationProvider | null,
         now: Date
-    ): Promise<string | null>;
+    ): Promise<string>;
     touchInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         deviceOwnershipId: string,
         now: Date
-    ): Promise<string | null>;
+    ): Promise<string>;
     clearTokenFromOtherUsersInTx(
         tx: IDatabaseTransactionClient,
         notificationToken: string,
@@ -87,11 +84,10 @@ export interface IDeviceOwnershipRepository {
         deviceId: string,
         userId: string
     ): Promise<string[]>;
-    clearTokens(userId: string, tokens: string[]): Promise<Prisma.BatchPayload>;
-    clearTokensWithoutLiveSession(
+    clearTokensInTx(
+        tx: IDatabaseTransactionClient,
         userId: string,
-        now: Date,
-        idleSince: Date
-    ): Promise<Prisma.BatchPayload>;
-    clearStaleTokens(thresholdInMs: number): Promise<Prisma.BatchPayload>;
+        tokens: string[]
+    ): Promise<void>;
+    clearStaleTokens(thresholdInMs: number): Promise<number>;
 }

@@ -1,3 +1,4 @@
+import type { AppBaseException } from '@app/exceptions/app.base.exception';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 import type {
     EnumTermPolicyProcess,
@@ -26,7 +27,7 @@ export interface ITermPolicy extends TermPolicy {
 
 export interface ITermPolicyUserAcceptance extends TermPolicyUserAcceptance {
     user: IUserRef;
-    termPolicy: TermPolicy;
+    termPolicy: ITermPolicy;
 }
 
 export interface ITermPolicyContentUpload {
@@ -39,10 +40,44 @@ export interface ITermPolicyContent extends Omit<IAwsS3, 'data'> {
     language: EnumMessageLanguage;
 }
 
+export interface ITermPolicyContentConfirm {
+    language: EnumMessageLanguage;
+    key: string;
+}
+
+export interface ITermPolicyContentCheck {
+    isSizeAllowed: boolean;
+    isContentValid: boolean;
+    content: ITermPolicyContent;
+}
+
 export interface ITermPolicyCreate {
     type: EnumTermPolicyType;
     version: number;
-    contents: ITermPolicyContentUpload[];
+    contents: ITermPolicyContentConfirm[];
+}
+
+export interface ITermPolicyCreatePrepared {
+    checks: ITermPolicyContentCheck[];
+    readFailure: AppBaseException | null;
+}
+
+export interface ITermPolicyPublishPrepared {
+    termPolicy: TermPolicy;
+    publicContents: ITermPolicyContent[];
+}
+
+export interface ITermPolicyContentPrepared<
+    TExisting extends ITermPolicyContent | null = ITermPolicyContent | null,
+> {
+    termPolicy: TermPolicy;
+    existingContent: TExisting;
+}
+
+export interface ITermPolicyContentUploadPrepared<
+    TExisting extends ITermPolicyContent | null = ITermPolicyContent | null,
+> extends ITermPolicyContentPrepared<TExisting> {
+    checks: [ITermPolicyContentCheck];
 }
 
 export interface ITermPolicyContentPresign {
@@ -50,19 +85,6 @@ export interface ITermPolicyContentPresign {
     version: number;
     language: EnumMessageLanguage;
     size: number;
-}
-
-export interface ITermPolicyAnalyticLatest {
-    type: EnumTermPolicyType;
-    version: number;
-}
-
-export interface ITermPolicyAcceptanceAnalytic {
-    id: string;
-    userId: string;
-    termPolicyId: string;
-    acceptedAt: Date;
-    publishedAt: Date | null;
 }
 
 export interface ITermPolicyDeleteContentPayload {
@@ -83,6 +105,10 @@ export interface ITermPolicyAcceptanceRow {
 }
 
 export type ITermPolicyRef = Pick<TermPolicy, 'id' | 'type' | 'version'>;
+
+export type ITermPolicyRefAcceptance = ITermPolicyRef & {
+    userAcceptances: { id: string }[];
+};
 
 export interface ITermPolicyPending {
     termPolicies: ITermPolicyRef[];
@@ -143,6 +169,11 @@ export interface ITermPolicyRecipientPage {
 export interface ITermPolicyRecipientPending {
     sendableMarkers: ITermPolicyRecipientState[];
     offPageUserIds: string[];
+}
+
+export interface ITermPolicyRecipientPendingRead {
+    pending: ITermPolicyRecipientPending;
+    offPageUsers: ITermPolicyRecipientUser[];
 }
 
 export interface ITermPolicyRecipientBatch {

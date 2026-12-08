@@ -1,7 +1,13 @@
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type {
@@ -17,22 +23,25 @@ import type {
     IPasswordHistoryList,
 } from '@modules/password-history/interfaces/password-history.interface';
 import { PasswordHistoryRepository } from '@modules/password-history/repositories/password-history.repository';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
 import { EnumPasswordHistoryStatusCodeError } from '@modules/password-history/enums/password-history.status-code.enum';
 
 describe('PasswordHistoryService', () => {
     const passwordHistoryRepository: MockProxy<PasswordHistoryRepository> =
         mock<PasswordHistoryRepository>();
-    const authPasswordUtil: MockProxy<AuthPasswordUtil> =
-        mock<AuthPasswordUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const now = new Date('2026-03-01T00:00:00.000Z');
     let service: PasswordHistoryService;
+    let helperHashService: HelperHashService;
+
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        helperDateService.create.mockReturnValue(now);
         const module = await Test.createTestingModule({
             providers: [
                 PasswordHistoryService,
@@ -40,11 +49,18 @@ describe('PasswordHistoryService', () => {
                     provide: PasswordHistoryRepository,
                     useValue: passwordHistoryRepository,
                 },
-                { provide: AuthPasswordUtil, useValue: authPasswordUtil },
-                { provide: HelperDateService, useValue: helperDateService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'auth.password.periodInDays': 90,
+                    }),
+                },
             ],
         }).compile();
         service = module.get(PasswordHistoryService);
+        helperHashService = module.get(HelperHashService);
     });
 
     describe('getListOffsetByAdmin', () => {
@@ -209,7 +225,6 @@ describe('PasswordHistoryService', () => {
             expect(
                 passwordHistoryRepository.deleteExpiredBefore
             ).toHaveBeenCalledWith(now);
-            expect(helperDateService.backward).not.toHaveBeenCalled();
         });
     });
 
@@ -228,14 +243,46 @@ describe('PasswordHistoryService', () => {
             passwordHistoryRepository.findActiveUser.mockResolvedValue([
                 history,
             ]);
-            authPasswordUtil.checkPasswordPeriod.mockResolvedValue(null);
+            const compare = vi
+                .spyOn(helperHashService, 'argon2Compare')
+                .mockResolvedValue(false);
 
             await expect(
                 service.assertNew('user-id', 'new-password')
             ).resolves.toBeUndefined();
-            expect(authPasswordUtil.checkPasswordPeriod).toHaveBeenCalledWith(
-                [history],
-                'new-password'
+            expect(compare).toHaveBeenCalledWith('new-password', 'hashed-old');
+        });
+
+        it('passes without comparing when the user has no active history', async () => {
+            passwordHistoryRepository.findActiveUser.mockResolvedValue([]);
+            const compare = vi.spyOn(helperHashService, 'argon2Compare');
+
+            await expect(
+                service.assertNew('user-id', 'new-password')
+            ).resolves.toBeUndefined();
+            expect(compare).not.toHaveBeenCalled();
+        });
+
+        it('compares the new password with every history entry and throws when any matches', async () => {
+            passwordHistoryRepository.findActiveUser.mockResolvedValue([
+                history,
+                { ...history, id: 'history-id-2', password: 'hashed-older' },
+            ]);
+            const compare = vi
+                .spyOn(helperHashService, 'argon2Compare')
+                .mockResolvedValueOnce(false)
+                .mockResolvedValueOnce(true);
+
+            await expect(
+                service.assertNew('user-id', 'old-password')
+            ).rejects.toMatchObject({
+                module: 'passwordHistory',
+                statusCode: EnumPasswordHistoryStatusCodeError.mustNew,
+            });
+            expect(compare).toHaveBeenCalledTimes(2);
+            expect(compare).toHaveBeenCalledWith(
+                'old-password',
+                'hashed-older'
             );
         });
 
@@ -243,15 +290,15 @@ describe('PasswordHistoryService', () => {
             passwordHistoryRepository.findActiveUser.mockResolvedValue([
                 history,
             ]);
-            authPasswordUtil.checkPasswordPeriod.mockResolvedValue(history);
-            authPasswordUtil.getPasswordPeriodInDays.mockReturnValue(90);
+            vi.spyOn(helperHashService, 'argon2Compare').mockResolvedValue(
+                true
+            );
 
             await expect(
                 service.assertNew('user-id', 'old-password')
             ).rejects.toMatchObject({
                 module: 'passwordHistory',
                 statusCode: EnumPasswordHistoryStatusCodeError.mustNew,
-                messagePath: 'passwordHistory.error.mustNew',
                 messageProperties: { period: 90 },
             });
         });

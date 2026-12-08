@@ -1,12 +1,12 @@
-import { TermPolicyDefaultAvailableOrderBy } from '@modules/term-policy/constants/term-policy.list.constant';
 import { TermPolicyAdminListRequestSchema } from '@modules/term-policy/dtos/request/term-policy.admin-list.request.dto';
+import { EnumTermPolicyOrderBy } from '@modules/term-policy/enums/term-policy.enum';
 
 describe('TermPolicyAdminListRequestSchema', () => {
     it('parses a payload into exactly the declared fields', () => {
         const payload = {
             page: 1,
             perPage: 20,
-            orderBy: 'version:desc',
+            orderBy: 'latest',
             type: 'privacy',
             status: 'draft',
         };
@@ -32,73 +32,92 @@ describe('TermPolicyAdminListRequestSchema', () => {
     });
 
     it('rejects an undeclared key', () => {
-        expect(() =>
-            TermPolicyAdminListRequestSchema.parse({ search: 'x' })
-        ).toThrow();
-    });
+        const result = TermPolicyAdminListRequestSchema.safeParse({
+            search: 'x',
+        });
 
-    it('keeps the module orderBy description', () => {
-        expect(
-            TermPolicyAdminListRequestSchema.shape.orderBy.meta()?.description
-        ).toContain(TermPolicyDefaultAvailableOrderBy.join(', '));
-    });
-
-    it('accepts an empty orderBy so the module default order applies', () => {
-        expect(
-            TermPolicyAdminListRequestSchema.safeParse({ orderBy: '' }).success
-        ).toBe(true);
-    });
-
-    it('accepts a single orderBy built from the allow-list', () => {
-        const first = TermPolicyDefaultAvailableOrderBy[0];
-
-        expect(
-            TermPolicyAdminListRequestSchema.safeParse({
-                orderBy: `${first}:asc`,
-            }).success
-        ).toBe(true);
-    });
-
-    it('rejects a repeated orderBy built from the allow-list', () => {
-        const first = TermPolicyDefaultAvailableOrderBy[0];
-        const last =
-            TermPolicyDefaultAvailableOrderBy[
-                TermPolicyDefaultAvailableOrderBy.length - 1
-            ];
-
-        expect(
-            TermPolicyAdminListRequestSchema.safeParse({
-                orderBy: [`${first}:asc`, `${last}:desc`],
-            }).success
-        ).toBe(false);
-    });
-
-    it.each([
-        'unknownField:asc',
-        `${TermPolicyDefaultAvailableOrderBy[0]}:`,
-        `${TermPolicyDefaultAvailableOrderBy[0]}:DESC`,
-        `${TermPolicyDefaultAvailableOrderBy[0]}:up`,
-    ])('rejects the orderBy %s', orderBy => {
-        expect(
-            TermPolicyAdminListRequestSchema.safeParse({ orderBy }).success
-        ).toBe(false);
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 
     it('accepts a type of 256 characters and rejects one of 257', () => {
         expect(() =>
             TermPolicyAdminListRequestSchema.parse({ type: 'a'.repeat(256) })
         ).not.toThrow();
-        expect(() =>
-            TermPolicyAdminListRequestSchema.parse({ type: 'a'.repeat(257) })
-        ).toThrow();
+        const result = TermPolicyAdminListRequestSchema.safeParse({
+            type: 'a'.repeat(257),
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['type'], code: 'too_big' }),
+        ]);
     });
 
     it('accepts a status of 256 characters and rejects one of 257', () => {
         expect(() =>
             TermPolicyAdminListRequestSchema.parse({ status: 'a'.repeat(256) })
         ).not.toThrow();
-        expect(() =>
-            TermPolicyAdminListRequestSchema.parse({ status: 'a'.repeat(257) })
-        ).toThrow();
+        const result = TermPolicyAdminListRequestSchema.safeParse({
+            status: 'a'.repeat(257),
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['status'], code: 'too_big' }),
+        ]);
+    });
+
+    it('keeps the preset names in the orderBy description', () => {
+        expect(
+            TermPolicyAdminListRequestSchema.shape.orderBy.meta()?.description
+        ).toContain(Object.values(EnumTermPolicyOrderBy).join(', '));
+    });
+
+    it.each(Object.values(EnumTermPolicyOrderBy))(
+        'accepts the preset %s',
+        orderBy => {
+            expect(
+                TermPolicyAdminListRequestSchema.safeParse({ orderBy }).success
+            ).toBe(true);
+        }
+    );
+
+    it('accepts an empty orderBy so the default preset applies', () => {
+        expect(
+            TermPolicyAdminListRequestSchema.safeParse({ orderBy: '' }).success
+        ).toBe(true);
+    });
+
+    it.each([
+        'unknownPreset',
+        'createdAt:desc',
+        'latest:asc',
+        'default',
+        'createdAt',
+        'publishedAt',
+        'version',
+    ])('rejects the orderBy %s', orderBy => {
+        expect(
+            TermPolicyAdminListRequestSchema.safeParse({ orderBy }).error
+                ?.issues
+        ).toEqual([
+            expect.objectContaining({
+                path: ['orderBy'],
+                code: 'invalid_union',
+            }),
+        ]);
+    });
+
+    it('rejects a repeated orderBy', () => {
+        expect(
+            TermPolicyAdminListRequestSchema.safeParse({
+                orderBy: ['latest', 'latest'],
+            }).error?.issues
+        ).toEqual([
+            expect.objectContaining({
+                path: ['orderBy'],
+                code: 'invalid_union',
+            }),
+        ]);
     });
 });

@@ -5,8 +5,8 @@ import { RequestStoreService } from '@common/request/services/request.store.serv
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { Prisma } from '@generated/prisma-client/client';
 import {
-    WorkspaceMemberDefaultAvailableOrderBy,
     WorkspaceMemberDefaultRole,
+    WorkspaceMemberOrderBy,
     WorkspaceMemberUserListCursorScope,
 } from '@modules/workspace/constants/workspace.list.constant';
 import type { WorkspaceMemberListRequestDto } from '@modules/workspace/dtos/request/workspace.member-list.request.dto';
@@ -17,6 +17,8 @@ import type {
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
+import { EnumWorkspaceMemberOrderBy } from '@modules/workspace/enums/workspace.enum';
+import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 
 @Injectable()
 export class WorkspaceGetMembersListUseCase implements IAppUseCase<
@@ -27,7 +29,8 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
         private readonly workspaceMemberService: WorkspaceMemberService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
         private readonly paginationFilterUtil: PaginationFilterUtil,
-        private readonly requestStoreService: RequestStoreService
+        private readonly requestStoreService: RequestStoreService,
+        private readonly workspaceUtil: WorkspaceUtil
     ) {}
 
     async execute(
@@ -36,7 +39,8 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
     ): Promise<IResponsePaginationReturn<IWorkspaceMember>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: WorkspaceMemberUserListCursorScope,
-            availableOrderBy: WorkspaceMemberDefaultAvailableOrderBy,
+            orderBy: WorkspaceMemberOrderBy,
+            defaultOrderBy: EnumWorkspaceMemberOrderBy.latest,
         });
         const role = this.paginationFilterUtil.inEnum(
             Prisma.WorkspaceMemberScalarFieldEnum.role,
@@ -58,8 +62,16 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
                 role?.where
             );
 
+        const managesMembers = this.workspaceUtil.managesMembers(
+            workspaceContext.workspaceMember
+        );
+
         return {
-            data,
+            data: managesMembers
+                ? data
+                : data.map(member =>
+                      this.workspaceUtil.toCensoredMember(member)
+                  ),
             ...others,
         };
     }

@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { RequestThrottleHeaderName } from '@common/request/constants/request.constant';
 import type { EnumRequestThrottleName } from '@common/request/enums/request.enum';
 import type { IRequestThrottlePolicy } from '@common/request/interfaces/request.interface';
 import { RequestThrottleStorageService } from '@common/request/services/request.throttle-storage.service';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 @Injectable()
 export class RequestThrottleService {
     constructor(
-        private readonly storageService: RequestThrottleStorageService
+        private readonly requestThrottleStorageService: RequestThrottleStorageService
     ) {}
 
     async evaluate(
@@ -18,7 +18,7 @@ export class RequestThrottleService {
         tracker: string,
         policy: IRequestThrottlePolicy
     ): Promise<void> {
-        const record = await this.storageService.increment(
+        const record = await this.requestThrottleStorageService.increment(
             tracker,
             policy.ttlInMs,
             policy.limit,
@@ -33,15 +33,15 @@ export class RequestThrottleService {
         }
 
         response.setHeader(
-            `${RequestThrottleHeaderName}-Limit-${name}`,
+            `${EnumRequestHeader.rateLimit}-Limit-${name}`,
             policy.limit
         );
         response.setHeader(
-            `${RequestThrottleHeaderName}-Remaining-${name}`,
+            `${EnumRequestHeader.rateLimit}-Remaining-${name}`,
             Math.max(0, policy.limit - record.totalHits)
         );
         response.setHeader(
-            `${RequestThrottleHeaderName}-Reset-${name}`,
+            `${EnumRequestHeader.rateLimit}-Reset-${name}`,
             record.timeToExpire
         );
     }

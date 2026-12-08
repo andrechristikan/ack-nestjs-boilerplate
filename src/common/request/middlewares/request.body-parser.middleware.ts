@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { RequestPayloadTooLargeException } from '@common/request/exceptions/request.payload-too-large.exception';
 import { RequestUnsupportedMediaTypeException } from '@common/request/exceptions/request.unsupported-media-type.exception';
 import { RequestValidationException } from '@common/request/exceptions/request.validation.exception';
+import { EnumRequestContentType } from '@common/request/enums/request.enum';
 
 @Injectable()
 export class RequestBodyParserMiddleware implements NestMiddleware {
@@ -70,29 +71,30 @@ export class RequestBodyParserMiddleware implements NestMiddleware {
         };
         const contentType = req.get('content-type') ?? '';
 
-        if (contentType.includes('application/json')) {
+        if (contentType.includes(EnumRequestContentType.json)) {
             bodyParser.json({
                 limit: this.jsonLimitInBytes,
-                type: 'application/json',
+                type: EnumRequestContentType.json,
             })(req, res, done);
-        } else if (contentType.includes('application/x-www-form-urlencoded')) {
+        } else if (
+            contentType.includes(EnumRequestContentType.formUrlEncoded)
+        ) {
             bodyParser.urlencoded({
                 extended: true,
                 limit: this.urlencodedLimitInBytes,
-                type: 'application/x-www-form-urlencoded',
+                type: EnumRequestContentType.formUrlEncoded,
             })(req, res, done);
         } else if (contentType.includes('text/')) {
             bodyParser.text({
                 limit: this.textLimitInBytes,
                 type: 'text/*',
             })(req, res, done);
-        } else if (contentType.includes('application/octet-stream')) {
+        } else if (contentType.includes(EnumRequestContentType.octetStream)) {
             bodyParser.raw({
                 limit: this.applicationOctetStreamLimitInBytes,
-                type: 'application/octet-stream',
+                type: EnumRequestContentType.octetStream,
             })(req, res, done);
         } else {
-            // unknown/empty/multipart content-type: skip parsing (Multer handles multipart)
             next();
         }
     }

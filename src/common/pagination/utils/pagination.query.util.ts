@@ -3,22 +3,22 @@ import {
     PaginationDefaultMaxPerPage,
     PaginationDefaultOrderBy,
     PaginationDefaultPerPage,
-    PaginationOrderBySeparator,
 } from '@common/pagination/constants/pagination.constant';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import type { PaginationCursorQueryDto } from '@common/pagination/dtos/pagination.cursor-query.dto';
 import type { PaginationOffsetQueryDto } from '@common/pagination/dtos/pagination.offset-query.dto';
+import type { PaginationOrderByQueryDto } from '@common/pagination/dtos/pagination.order-by-query.dto';
 import { PaginationInvalidPerPageException } from '@common/pagination/exceptions/pagination.invalid-per-page.exception';
 import { PaginationPerPageCannotBeLessThanOneException } from '@common/pagination/exceptions/pagination.per-page-cannot-be-less-than-one.exception';
 import { PaginationPerPageExceedsMaximumException } from '@common/pagination/exceptions/pagination.per-page-exceeds-maximum.exception';
 import type {
     IPaginationOrderBy,
-    IPaginationOrderByQuery,
+    IPaginationOrderByPresets,
     IPaginationQueryCursorOptions,
     IPaginationQueryCursorParams,
     IPaginationQueryOffsetOptions,
     IPaginationQueryOffsetParams,
     IPaginationQueryPatch,
+    IPaginationQueryPresetOptions,
     IPaginationSearchWhere,
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationCursorUtil } from '@common/pagination/utils/pagination.cursor.util';
@@ -47,23 +47,60 @@ export class PaginationQueryUtil {
         };
     }
 
-    private resolveOrderBy(orderBy: string | null): IPaginationOrderBy[] {
-        if (!orderBy) {
-            return [...PaginationDefaultOrderBy];
-        }
+    private resolvePreset(
+        requested: string | null,
+        presets: IPaginationOrderByPresets,
+        defaultName: string
+    ): { name: string; terms: IPaginationOrderBy[] } {
+        const name =
+            requested !== null && Object.hasOwn(presets, requested)
+                ? requested
+                : defaultName;
 
-        const [field, direction] = orderBy.split(PaginationOrderBySeparator);
-
-        const resolved =
-            direction === EnumPaginationOrderDirectionType.desc
-                ? EnumPaginationOrderDirectionType.desc
-                : EnumPaginationOrderDirectionType.asc;
-
-        return [{ [field!]: resolved }];
+        return { name, terms: [...presets[name]!] };
     }
 
-    private validateAndParsePage(page?: number | string): number {
-        const result = this.paginationOffsetUtil.parsePage(page ?? null);
+    private resolveSearchAndOrder<T extends IPaginationOrderByPresets>(
+        rawSearch: string | null,
+        requestedOrderBy: string | null,
+        availableSearch: readonly string[],
+        options: IPaginationQueryPresetOptions<T>
+    ): {
+        where: IPaginationSearchWhere | null;
+        search: string | null;
+        name: string;
+        orderBy: IPaginationOrderBy[];
+    } {
+        const search = rawSearch?.trim() ?? null;
+        let where: IPaginationSearchWhere | null = null;
+        if (search && availableSearch.length > 0) {
+            where = this.buildSearchObject(search, availableSearch);
+        }
+        const { name, terms: orderBy } = this.resolvePreset(
+            requestedOrderBy,
+            options.orderBy,
+            options.defaultOrderBy
+        );
+
+        return { where, search, name, orderBy };
+    }
+
+    private buildStoreTail<T extends IPaginationOrderByPresets>(
+        name: string,
+        availableSearch: readonly string[],
+        search: string | null,
+        options: IPaginationQueryPresetOptions<T>
+    ): IPaginationQueryPatch {
+        return {
+            orderBy: name,
+            availableSearch,
+            availableOrderBy: Object.keys(options.orderBy),
+            ...(search && availableSearch.length > 0 ? { search } : {}),
+        };
+    }
+
+    private validateAndParsePage(page: number | string | null): number {
+        const result = this.paginationOffsetUtil.parsePage(page);
         if (result instanceof AppBaseException) {
             throw result;
         }
@@ -72,8 +109,8 @@ export class PaginationQueryUtil {
     }
 
     private validateAndParsePerPage(
-        perPage?: number | string,
-        defaultPerPage: number = PaginationDefaultPerPage
+        perPage: number | string | null,
+        defaultPerPage: number
     ): number {
         let finalPerPage = perPage ?? defaultPerPage;
 
@@ -103,7 +140,7 @@ export class PaginationQueryUtil {
         return finalPerPage;
     }
 
-    private validateAndSanitizeCursor(cursor?: string): string | null {
+    private validateAndSanitizeCursor(cursor: string | null): string | null {
         if (typeof cursor !== 'string') {
             return null;
         }
@@ -122,27 +159,33 @@ export class PaginationQueryUtil {
         return trimmed;
     }
 
-    offset(
-        dto: PaginationOffsetQueryDto & { orderBy?: IPaginationOrderByQuery },
-        options: IPaginationQueryOffsetOptions
+    offset<T extends IPaginationOrderByPresets>(
+        dto: PaginationOffsetQueryDto & PaginationOrderByQueryDto,
+        options: IPaginationQueryOffsetOptions<T>
     ): {
         params: IPaginationQueryOffsetParams;
         storePatch: IPaginationQueryPatch;
     } {
         const availableSearch = options.availableSearch ?? [];
-        const availableOrderBy = options.availableOrderBy;
-        const page = this.validateAndParsePage(dto.page);
+        const page = this.validateAndParsePage(dto.page ?? null);
         const perPage = this.validateAndParsePerPage(
-            dto.perPage,
-            options.defaultPerPage
+            dto.perPage ?? null,
+            options.defaultPerPage ?? PaginationDefaultPerPage
         );
-        const search = dto.search?.trim();
-        let where: IPaginationSearchWhere | null = null;
-        if (search && availableSearch.length > 0) {
-            where = this.buildSearchObject(search, availableSearch);
-        }
-        const orderBy = this.resolveOrderBy(dto.orderBy ?? null);
+        const { where, search, name, orderBy } = this.resolveSearchAndOrder(
+            dto.search ?? null,
+            dto.orderBy ?? null,
+            availableSearch,
+            options
+        );
         const skip = this.paginationOffsetUtil.skip(page, perPage);
+
+        const storeTail = this.buildStoreTail(
+            name,
+            availableSearch,
+            search,
+            options
+        );
 
         return {
             params: {
@@ -154,38 +197,41 @@ export class PaginationQueryUtil {
             storePatch: {
                 page,
                 perPage,
-                orderBy,
-                availableSearch,
-                availableOrderBy,
-                ...(search && availableSearch.length > 0 ? { search } : {}),
+                ...storeTail,
             },
         };
     }
 
-    cursor(
-        dto: PaginationCursorQueryDto & { orderBy?: IPaginationOrderByQuery },
-        options: IPaginationQueryCursorOptions
+    cursor<T extends IPaginationOrderByPresets>(
+        dto: PaginationCursorQueryDto & PaginationOrderByQueryDto,
+        options: IPaginationQueryCursorOptions<T>
     ): {
         params: IPaginationQueryCursorParams;
         storePatch: IPaginationQueryPatch;
     } {
         const availableSearch = options.availableSearch ?? [];
-        const availableOrderBy = options.availableOrderBy;
         const perPage = this.validateAndParsePerPage(
-            dto.perPage,
-            options.defaultPerPage
+            dto.perPage ?? null,
+            options.defaultPerPage ?? PaginationDefaultPerPage
         );
-        const cursor = this.validateAndSanitizeCursor(dto.cursor);
-        const search = dto.search?.trim();
-        let where: IPaginationSearchWhere | null = null;
-        if (search && availableSearch.length > 0) {
-            where = this.buildSearchObject(search, availableSearch);
-        }
-        const orderBy = this.resolveOrderBy(dto.orderBy ?? null);
+        const cursor = this.validateAndSanitizeCursor(dto.cursor ?? null);
+        const { where, search, name, orderBy } = this.resolveSearchAndOrder(
+            dto.search ?? null,
+            dto.orderBy ?? null,
+            availableSearch,
+            options
+        );
         const fingerprint = this.paginationCursorUtil.fingerprint(
             options.scope,
             dto,
             orderBy
+        );
+
+        const storeTail = this.buildStoreTail(
+            name,
+            availableSearch,
+            search,
+            options
         );
 
         return {
@@ -199,10 +245,7 @@ export class PaginationQueryUtil {
             storePatch: {
                 perPage,
                 ...(cursor && { cursor }),
-                orderBy,
-                availableSearch,
-                availableOrderBy,
-                ...(search && availableSearch.length > 0 ? { search } : {}),
+                ...storeTail,
             },
         };
     }

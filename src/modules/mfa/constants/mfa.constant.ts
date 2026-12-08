@@ -1,12 +1,6 @@
 import type { Prisma } from '@generated/prisma-client/client';
 
 /** @public */
-export const MfaChallengeEncryptionPurpose = 'mfa.challenge.notificationToken';
-
-/** @public */
-export const MfaTotpSecretEncryptionPurpose = 'mfa.totp.secret';
-
-/** @public */
 export const MfaPasskeySelect = {
     id: true,
     name: true,
@@ -17,12 +11,20 @@ export const MfaPasskeySelect = {
 } satisfies Prisma.MfaPasskeySelect;
 
 /** @public */
-export const MfaPasskeyCredentialSelect = {
+export const MfaPasskeyRefSelect = {
+    id: true,
     credentialId: true,
     transports: true,
 } satisfies Prisma.MfaPasskeySelect;
 
 /** @public */
-export const MfaInclude = {
+export const MfaRefSelect = {
+    id: true,
+    userId: true,
+    attempt: true,
+} satisfies Prisma.MfaSelect;
+
+/** @public */
+export const MfaWithBackupCodesInclude = {
     backupCodes: { where: { usedAt: null } },
 } satisfies Prisma.MfaInclude;

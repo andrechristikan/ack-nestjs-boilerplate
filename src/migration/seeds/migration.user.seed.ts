@@ -12,7 +12,7 @@ import {
 } from '@migration/data/migration.user.data';
 import type { IMigrationUserData } from '@migration/interfaces/migration.interface';
 import type { IMigrationSeed } from '@migration/interfaces/migration.seed.interface';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
+import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { UserTermPolicyContract } from '@modules/user/contracts/user.term-policy.contract';
 import { UserVerificationUtil } from '@modules/user/utils/user.verification.util';
 import { Logger } from '@nestjs/common';
@@ -32,6 +32,7 @@ import { Command } from 'nest-commander';
 import { ActivityLogUtil } from '@modules/activity-log/utils/activity-log.util';
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
 import { RequestUtil } from '@common/request/utils/request.util';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -50,11 +51,11 @@ export class MigrationUserSeed
     private readonly seedTransactionTimeoutInMs: number;
 
     constructor(
-        protected readonly cacheService: CacheService,
+        protected override readonly cacheService: CacheService,
         private readonly databaseService: DatabaseService,
         private readonly configService: ConfigService,
         private readonly databaseUtil: DatabaseUtil,
-        private readonly authPasswordUtil: AuthPasswordUtil,
+        private readonly authPasswordService: AuthPasswordService,
         private readonly userVerificationUtil: UserVerificationUtil,
         private readonly helperArrayService: HelperArrayService,
         private readonly helperDateService: HelperDateService,
@@ -72,7 +73,7 @@ export class MigrationUserSeed
 
     async seed(): Promise<void> {
         this.logger.log('Seeding Users...');
-        this.logger.log(`Found ${this.users.length} Users to seed.`);
+        this.logger.log({ count: this.users.length }, 'Found users to seed');
 
         const roleNames = this.users.map(user => user.role);
         const uniqueRoles = this.helperArrayService.unique(roleNames);
@@ -105,12 +106,12 @@ export class MigrationUserSeed
             ]);
 
         if (roles.length !== uniqueRoles.length) {
-            this.logger.error('Roles not found for users, cannot seed.');
+            this.logger.warn('Roles not found for users, cannot seed.');
             return;
         }
 
         if (countries.length !== uniqueCountries.length) {
-            this.logger.error('Countries not found for users, cannot seed.');
+            this.logger.warn('Countries not found for users, cannot seed.');
             return;
         }
 
@@ -123,14 +124,18 @@ export class MigrationUserSeed
         if (
             termPolicies.length !== UserTermPolicyContract.requiredTypes.length
         ) {
-            this.logger.error('TermPolicies not found for users, cannot seed.');
+            this.logger.warn('TermPolicies not found for users, cannot seed.');
             return;
         }
 
         const existingEmails = new Set(existingUsers.map(user => user.email));
+        const roleIdByName = new Map(roles.map(role => [role.name, role.id]));
+        const countryIdByCode = new Map(
+            countries.map(country => [country.alpha2Code, country.id])
+        );
 
         try {
-            const today = this.helperDateService.create();
+            const today = this.helperDateService.now();
 
             const userAgent = this.requestUtil.parseUserAgent(
                 faker.internet.userAgent()
@@ -146,10 +151,10 @@ export class MigrationUserSeed
                 if (user.password !== null) {
                     return user.password;
                 }
-                return this.authPasswordUtil.createPasswordRandom();
+                return this.authPasswordService.createRandom();
             });
             const createPasswords = plainPasswords.map(plainPassword =>
-                this.authPasswordUtil.createPassword(plainPassword)
+                this.authPasswordService.create(plainPassword)
             );
             const passwords = await Promise.all(createPasswords);
             const rows = this.users.map((user, index) => {
@@ -189,10 +194,8 @@ export class MigrationUserSeed
                     user,
                     email,
                     userId,
-                    countryId: countries.find(
-                        country => country.alpha2Code === user.country
-                    )!.id,
-                    roleId: roles.find(role => role.name === user.role)!.id,
+                    countryId: countryIdByCode.get(user.country)!,
+                    roleId: roleIdByName.get(user.role)!,
                     password,
                     generatedPassword:
                         user.password === null ? plainPasswords[index]! : null,
@@ -202,7 +205,7 @@ export class MigrationUserSeed
                         this.activityLogUtil.buildCreateManyUserData(
                             MigrationUserSuperAdminId,
                             null,
-                            EnumActivityLogAction.userVerifiedEmail,
+                            EnumActivityLogAction.userEmailVerified,
                             requestLog,
                             {}
                         ),
@@ -210,7 +213,7 @@ export class MigrationUserSeed
                             this.activityLogUtil.buildCreateManyUserData(
                                 userId,
                                 null,
-                                EnumActivityLogAction.userAcceptTermPolicy,
+                                EnumActivityLogAction.userTermPolicyAccepted,
                                 requestLog,
                                 {}
                             )
@@ -228,7 +231,7 @@ export class MigrationUserSeed
                         this.activityLogUtil.buildCreateManyUserData(
                             MigrationUserSuperAdminId,
                             null,
-                            EnumActivityLogAction.adminUserCreate,
+                            EnumActivityLogAction.adminUserCreated,
                             requestLog,
                             {
                                 targetUserId: row.userId,
@@ -245,7 +248,7 @@ export class MigrationUserSeed
 
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const row of rows) {
+                    const upsertUsers = rows.map(row => {
                         const {
                             passwordCreated,
                             passwordHash,
@@ -254,7 +257,7 @@ export class MigrationUserSeed
                         const { reference, token, type, action } =
                             row.verification;
 
-                        await tx.user.upsert({
+                        return tx.user.upsert({
                             where: {
                                 email: row.email,
                             },
@@ -348,7 +351,8 @@ export class MigrationUserSeed
                                 updatedBy: MigrationUserSuperAdminId,
                             },
                         });
-                    }
+                    });
+                    await Promise.all(upsertUsers);
 
                     if (adminCreateRows.length > 0) {
                         await tx.activityLog.createMany({
@@ -371,6 +375,10 @@ export class MigrationUserSeed
                 }
             }
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding users failed');
         }
 
@@ -386,8 +394,8 @@ export class MigrationUserSeed
             await this.databaseService.withTransaction(
                 async tx => {
                     await tx.notificationDelivery.deleteMany({});
-                    await tx.notification.deleteMany({});
                     await tx.termPolicyRecipient.deleteMany({});
+                    await tx.notification.deleteMany({});
                     await tx.notificationUserSetting.deleteMany({});
                     await tx.projectMember.deleteMany({});
                     await tx.workspaceJoinRequest.deleteMany({});
@@ -404,11 +412,19 @@ export class MigrationUserSeed
                     await tx.forgotPassword.deleteMany({});
                     await tx.activityLog.deleteMany({});
                     await tx.termPolicyUserAcceptance.deleteMany({});
+                    await tx.featureFlagTarget.deleteMany({});
+                    await tx.userSocial.deleteMany({});
+                    await tx.mfaPasskey.deleteMany({});
+                    await tx.userPhoto.deleteMany({});
                     await tx.user.deleteMany({});
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing users failed');
         }
 

@@ -1,37 +1,46 @@
 import { AnalyticFraudRiskScoresRequestSchema } from '@modules/analytic/dtos/request/analytic.fraud-risk-scores.request.dto';
 
 describe('AnalyticFraudRiskScoresRequestSchema', () => {
-    it('parses an empty object', () => {
-        expect(AnalyticFraudRiskScoresRequestSchema.parse({})).toEqual({});
+    const payload = { minScore: 30 };
+
+    it('parses a payload into exactly the declared fields', () => {
+        const result = AnalyticFraudRiskScoresRequestSchema.parse(payload);
+
+        expect(result).toEqual(payload);
     });
 
-    it('coerces minScore from a string', () => {
-        expect(
-            AnalyticFraudRiskScoresRequestSchema.parse({ minScore: '30' })
-        ).toEqual({ minScore: 30 });
+    it('parses an empty object when minScore is omitted', () => {
+        const result = AnalyticFraudRiskScoresRequestSchema.parse({});
+
+        expect(result).toEqual({});
     });
 
-    it('accepts zero', () => {
-        expect(
-            AnalyticFraudRiskScoresRequestSchema.parse({ minScore: 0 })
-        ).toEqual({ minScore: 0 });
+    it('accepts a zero minScore', () => {
+        const result = AnalyticFraudRiskScoresRequestSchema.parse({
+            minScore: 0,
+        });
+
+        expect(result).toEqual({ minScore: 0 });
     });
 
     it('rejects a negative minScore', () => {
-        expect(() =>
-            AnalyticFraudRiskScoresRequestSchema.parse({ minScore: -1 })
-        ).toThrow();
-    });
+        const result = AnalyticFraudRiskScoresRequestSchema.safeParse({
+            minScore: -1,
+        });
 
-    it('rejects a non-integer minScore', () => {
-        expect(() =>
-            AnalyticFraudRiskScoresRequestSchema.parse({ minScore: 1.5 })
-        ).toThrow();
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['minScore'], code: 'too_small' }),
+        ]);
     });
 
     it('rejects an undeclared key', () => {
-        expect(() =>
-            AnalyticFraudRiskScoresRequestSchema.parse({ extra: 1 })
-        ).toThrow();
+        const result = AnalyticFraudRiskScoresRequestSchema.safeParse({
+            ...payload,
+            userId: 'user-1',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 });

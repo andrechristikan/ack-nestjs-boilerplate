@@ -1,14 +1,23 @@
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { EnumHelperStatusCodeError } from '@common/helper/enums/helper.status-code.enum';
 import { MessageService } from '@common/message/services/message.service';
 import { EnumNotificationChannel } from '@generated/prisma-client/client';
 import { NotificationPushDeliveryService } from '@modules/notification/services/notification.push.delivery.service';
 import { EnumNotificationPushProcess } from '@modules/notification/enums/notification.enum';
 import { NotificationRepository } from '@modules/notification/repositories/notification.repository';
-import { TestPushStampedAt } from '@test/unit/helpers/test.unit.notification-push.helper';
-import { UnrecoverableError } from 'bullmq';
+import {
+    buildSealedNotificationPayload,
+    TestPushStampedAt,
+} from '@test/unit/helpers/test.unit.notification-push.helper';
+import { NotificationPushDeliveryNotFoundException } from '@modules/notification/exceptions/notification.push-delivery-not-found.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type { IFirebasePushResult } from '@common/firebase/interfaces/firebase.interface';
 import { FirebaseService } from '@common/firebase/services/firebase.service';
@@ -19,17 +28,26 @@ describe('NotificationPushDeliveryService', () => {
     const notificationRepository: MockProxy<NotificationRepository> =
         mock<NotificationRepository>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const firebaseService: MockProxy<FirebaseService> = mock<FirebaseService>();
-    const notificationUtil: MockProxy<NotificationUtil> =
-        mock<NotificationUtil>();
+    const sealed = {
+        token1: buildSealedNotificationPayload('token-1', 'user-id'),
+        token2: buildSealedNotificationPayload('token-2', 'user-id'),
+        token9: buildSealedNotificationPayload('token-9', 'user-id'),
+        old: buildSealedNotificationPayload('old', 'user-id'),
+    };
     let service: NotificationPushDeliveryService;
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(TestPushStampedAt);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
         messageService.setMessage.mockImplementation((path: string) => path);
-        helperDateService.create.mockReturnValue(TestPushStampedAt);
         const module = await Test.createTestingModule({
             providers: [
                 NotificationPushDeliveryService,
@@ -38,9 +56,13 @@ describe('NotificationPushDeliveryService', () => {
                     useValue: notificationRepository,
                 },
                 { provide: MessageService, useValue: messageService },
-                { provide: HelperDateService, useValue: helperDateService },
                 { provide: FirebaseService, useValue: firebaseService },
-                { provide: NotificationUtil, useValue: notificationUtil },
+                NotificationUtil,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         service = module.get(NotificationPushDeliveryService);
@@ -68,7 +90,7 @@ describe('NotificationPushDeliveryService', () => {
             );
         });
 
-        it('throws an UnrecoverableError naming the process when no delivery row matches', async () => {
+        it('throws a NotificationPushDeliveryNotFoundException naming the process when no delivery row matches', async () => {
             notificationRepository.updateDeliveryProcessedAt.mockResolvedValue(
                 false
             );
@@ -80,7 +102,7 @@ describe('NotificationPushDeliveryService', () => {
                     'proceed-by-id'
                 )
             ).rejects.toMatchObject({
-                constructor: UnrecoverableError,
+                constructor: NotificationPushDeliveryNotFoundException,
                 message: 'notification.queue.push.error.deliveryNotFound',
             });
             expect(messageService.setMessage).toHaveBeenCalledWith(
@@ -103,28 +125,17 @@ describe('NotificationPushDeliveryService', () => {
             retryTokens: [],
         };
 
-        beforeEach(() => {
-            notificationUtil.decryptPayload.mockImplementation(
-                (encrypted: string) =>
-                    encrypted.replace(/^cipher\((.*)\)$/, '$1')
-            );
-        });
-
         it('sends to the pending tokens when recorded and returns the outcome', async () => {
             firebaseService.sendMulticast.mockResolvedValue(emptyResult);
 
             const sent = await service.sendMulticast(
                 'user-id',
-                ['cipher(token-1)', 'cipher(token-2)'],
+                [sealed.token1, sealed.token2],
                 payload,
                 [],
-                ['cipher(token-1)']
+                [sealed.token1]
             );
 
-            expect(notificationUtil.decryptPayload).toHaveBeenCalledWith(
-                'cipher(token-1)',
-                'user-id'
-            );
             expect(firebaseService.sendMulticast).toHaveBeenCalledWith(
                 ['token-1'],
                 payload
@@ -142,7 +153,7 @@ describe('NotificationPushDeliveryService', () => {
 
             await service.sendMulticast(
                 'user-id',
-                ['cipher(token-1)', 'cipher(token-2)'],
+                [sealed.token1, sealed.token2],
                 payload,
                 null,
                 null
@@ -155,20 +166,18 @@ describe('NotificationPushDeliveryService', () => {
         });
 
         it('rethrows a decryption failure', async () => {
-            const failure = new Error('decrypt');
-            notificationUtil.decryptPayload.mockImplementation(() => {
-                throw failure;
-            });
-
             await expect(
                 service.sendMulticast(
-                    'user-id',
-                    ['cipher(token-1)'],
+                    'user-9',
+                    [sealed.token1],
                     payload,
                     null,
                     null
                 )
-            ).rejects.toBe(failure);
+            ).rejects.toMatchObject({
+                module: 'helper',
+                statusCode: EnumHelperStatusCodeError.decryptFailed,
+            });
             expect(firebaseService.sendMulticast).not.toHaveBeenCalled();
         });
 
@@ -182,14 +191,14 @@ describe('NotificationPushDeliveryService', () => {
 
             const sent = await service.sendMulticast(
                 'user-id',
-                ['cipher(token-1)', 'cipher(token-2)'],
+                [sealed.token1, sealed.token2],
                 payload,
                 null,
                 null
             );
 
             expect(sent).toEqual({
-                encryptedFailureTokens: ['cipher(token-1)'],
+                encryptedFailureTokens: [sealed.token1],
                 encryptedPendingTokens: [],
                 failure: null,
             });
@@ -206,15 +215,15 @@ describe('NotificationPushDeliveryService', () => {
 
             const sent = await service.sendMulticast(
                 'user-id',
-                ['cipher(token-1)', 'cipher(token-2)'],
+                [sealed.token1, sealed.token2],
                 payload,
-                ['cipher(old)', 'cipher(token-1)'],
+                [sealed.old, sealed.token1],
                 null
             );
 
             expect(sent.encryptedFailureTokens).toEqual([
-                'cipher(old)',
-                'cipher(token-1)',
+                sealed.old,
+                sealed.token1,
             ]);
         });
 
@@ -228,7 +237,7 @@ describe('NotificationPushDeliveryService', () => {
 
             const sent = await service.sendMulticast(
                 'user-id',
-                ['cipher(token-1)', 'cipher(token-2)'],
+                [sealed.token1, sealed.token2],
                 payload,
                 null,
                 null
@@ -236,7 +245,7 @@ describe('NotificationPushDeliveryService', () => {
 
             expect(sent).toEqual({
                 encryptedFailureTokens: [],
-                encryptedPendingTokens: ['cipher(token-1)', 'cipher(token-2)'],
+                encryptedPendingTokens: [sealed.token1, sealed.token2],
                 failure: {
                     step: EnumNotificationStep.sendMulticast,
                     rawError: new Error(
@@ -256,14 +265,14 @@ describe('NotificationPushDeliveryService', () => {
 
             const sent = await service.sendMulticast(
                 'user-id',
-                ['cipher(token-1)'],
+                [sealed.token1],
                 payload,
-                ['cipher(token-9)'],
+                [sealed.token9],
                 null
             );
 
             expect(sent).toEqual({
-                encryptedFailureTokens: ['cipher(token-9)'],
+                encryptedFailureTokens: [sealed.token9],
                 encryptedPendingTokens: null,
                 failure: {
                     step: EnumNotificationStep.sendMulticast,
@@ -278,7 +287,7 @@ describe('NotificationPushDeliveryService', () => {
 
             const sent = await service.sendMulticast(
                 'user-id',
-                ['cipher(token-1)'],
+                [sealed.token1],
                 payload,
                 null,
                 null
@@ -304,12 +313,12 @@ describe('NotificationPushDeliveryService', () => {
                         rawError: new Error('prisma secret'),
                     },
                     {
-                        step: EnumNotificationStep.sendPush,
+                        step: EnumNotificationStep.sendSms,
                         rawError: new Error('boom'),
                     },
                 ])
             ).toBe(
-                `notification.queue.push.error.stepsFailed|${EnumNotificationStep.sendEmail}, ${EnumNotificationStep.sendPush}`
+                `notification.queue.push.error.stepsFailed|${EnumNotificationStep.sendEmail}, ${EnumNotificationStep.sendSms}`
             );
         });
     });
@@ -326,7 +335,7 @@ describe('NotificationPushDeliveryService', () => {
             await service.stampSentInTx(
                 tx,
                 'notification-id',
-                ['token-1'],
+                1,
                 EnumNotificationPushProcess.send,
                 'proceed-by-id'
             );
@@ -338,12 +347,12 @@ describe('NotificationPushDeliveryService', () => {
                 'notification-id',
                 EnumNotificationChannel.push,
                 TestPushStampedAt,
-                ['token-1'],
+                1,
                 'proceed-by-id'
             );
         });
 
-        it('throws an UnrecoverableError when no delivery row matches', async () => {
+        it('throws a NotificationPushDeliveryNotFoundException when no delivery row matches', async () => {
             notificationRepository.updateDeliverySentAtInTx.mockResolvedValue(
                 false
             );
@@ -352,12 +361,12 @@ describe('NotificationPushDeliveryService', () => {
                 service.stampSentInTx(
                     tx,
                     'notification-id',
-                    [],
+                    0,
                     EnumNotificationPushProcess.send,
                     'proceed-by-id'
                 )
             ).rejects.toMatchObject({
-                constructor: UnrecoverableError,
+                constructor: NotificationPushDeliveryNotFoundException,
                 message: 'notification.queue.push.error.deliveryNotFound',
             });
         });

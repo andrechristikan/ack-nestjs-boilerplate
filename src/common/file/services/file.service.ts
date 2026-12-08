@@ -1,3 +1,7 @@
+import {
+    FileNonPrintableRegex,
+    FileUnsafeFilenameCharRegex,
+} from '@common/file/constants/file.constant';
 import { Injectable } from '@nestjs/common';
 import { FileExtensionContract } from '@common/file/contracts/file.extension.contract';
 import type { IFileRandomFilenameOptions } from '@common/file/interfaces/file.interface';
@@ -37,13 +41,10 @@ export class FileService {
         randomLength,
     }: IFileRandomFilenameOptions): string {
         const randomPath = this.helperStringService.random(randomLength ?? 10);
-        let fullPath: string = `${path ? `${path}/` : ''}${prefix ? `${prefix}-` : ''}${randomPath}.${extension.toLowerCase()}`;
 
-        if (fullPath.startsWith('/')) {
-            fullPath = fullPath.replace('/', '');
-        }
-
-        return fullPath;
+        return this.helperStringService.stripLeadingSlashes(
+            `${path ? `${path}/` : ''}${prefix ? `${prefix}-` : ''}${randomPath}.${extension.toLowerCase()}`
+        );
     }
 
     extractExtensionFromFilename(filename: string): string {
@@ -67,8 +68,8 @@ export class FileService {
 
     sanitizeFilename(filename: string): string {
         return filename
-            .replace(/[^ -~]/g, '')
-            .replace(/["\\/]/g, '')
+            .replace(FileNonPrintableRegex, '')
+            .replace(FileUnsafeFilenameCharRegex, '')
             .trim();
     }
 

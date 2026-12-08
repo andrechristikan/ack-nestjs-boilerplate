@@ -6,32 +6,27 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { DatabaseClientFactory } from '@common/database/factories/database.client.factory';
 import { DatabaseExtensionFactory } from '@common/database/factories/database.extension.factory';
 import { DatabaseUtil } from '@common/database/utils/database.util';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('DatabaseClientFactory', () => {
     const databaseExtensionFactory: MockProxy<DatabaseExtensionFactory> =
         mock<DatabaseExtensionFactory>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
 
     let factory: DatabaseClientFactory;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        databaseUtil.buildClientUrl.mockReturnValue(
-            'postgresql://h:5432/db?connect_timeout=5&pool_timeout=5'
-        );
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 DatabaseClientFactory,
                 {
                     provide: ConfigService,
                     useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
                         'database.url': 'postgresql://h:5432/db',
                     }),
                 },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                DatabaseUtil,
                 {
                     provide: DatabaseExtensionFactory,
                     useValue: databaseExtensionFactory,
@@ -42,33 +37,47 @@ describe('DatabaseClientFactory', () => {
         factory = module.get(DatabaseClientFactory);
     });
 
-    afterEach(() => {
-        vi.restoreAllMocks();
-    });
-
     describe('constructor', () => {
         it('builds the client url from the configured database url', () => {
-            expect(databaseUtil.buildClientUrl).toHaveBeenCalledTimes(1);
-            expect(databaseUtil.buildClientUrl).toHaveBeenCalledWith(
-                'postgresql://h:5432/db'
+            const engineConfig = (
+                factory as unknown as {
+                    _engineConfig: {
+                        overrideDatasources: { db: { url: string } };
+                    };
+                }
+            )._engineConfig;
+
+            expect(engineConfig.overrideDatasources.db.url).toBe(
+                'postgresql://h:5432/db?connect_timeout=5&pool_timeout=5'
             );
         });
     });
 
     describe('create', () => {
-        it('builds the audit extension and applies it through $extends', () => {
-            const extension = Symbol('audit-extension');
-            const extendedClient = Symbol('extended-client');
-            databaseExtensionFactory.build.mockReturnValue(extension as never);
+        it('applies the audit extension, then the unavailable extension on its result, and returns that client', () => {
+            const auditExtension = Symbol('audit-extension');
+            const unavailableExtension = Symbol('unavailable-extension');
+            const finalClient = Symbol('final-client');
+            const auditedClient = {
+                $extends: vi.fn().mockReturnValue(finalClient),
+            };
+            databaseExtensionFactory.build.mockReturnValue(
+                auditExtension as never
+            );
+            databaseExtensionFactory.buildUnavailable.mockReturnValue(
+                unavailableExtension as never
+            );
             const extendSpy = vi
                 .spyOn(factory, '$extends')
-                .mockReturnValue(extendedClient as never);
+                .mockReturnValue(auditedClient as never);
 
             const result = factory.create();
 
-            expect(databaseExtensionFactory.build).toHaveBeenCalledTimes(1);
-            expect(extendSpy).toHaveBeenCalledWith(extension);
-            expect(result).toBe(extendedClient);
+            expect(extendSpy).toHaveBeenCalledWith(auditExtension);
+            expect(auditedClient.$extends).toHaveBeenCalledWith(
+                unavailableExtension
+            );
+            expect(result).toBe(finalClient);
         });
     });
 });

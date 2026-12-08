@@ -3,6 +3,15 @@ import { HttpStatus } from '@nestjs/common';
 import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import {
+    UserMemberSelect,
+    UserRecipientSelect,
+    UserRefSelect,
+    UserStateSelect,
+} from '@modules/user/constants/user.constant';
+
+/** @public */
+export const WorkspaceIdHeaderName = 'x-workspace-id';
 
 /** @public */
 export const WorkspaceRoleMetaKey = 'WorkspaceRoleMetaKey';
@@ -13,18 +22,56 @@ export const WorkspaceIdStoreKey = 'WorkspaceIdStoreKey';
 /** @public */
 export const WorkspaceContextStoreKey = 'WorkspaceContextStoreKey';
 
-/**
- * Matches a `Workspace` that is not soft-deleted; spread it or list it under `AND` in an active-only read.
- * @public
- */
-export const WorkspaceActiveFilter = {
-    deletedAt: null,
-} as const satisfies Prisma.WorkspaceWhereInput;
 /** @public */
-export const WorkspaceInviteNoncePattern = '{workspaceId}:{email}';
+export const WorkspaceInvitePreviewInclude = {
+    workspace: true,
+    invitedBy: { select: UserRefSelect },
+} satisfies Prisma.WorkspaceInviteInclude;
 
 /** @public */
-export const WorkspaceJoinRequestNoncePattern = '{workspaceId}:{userId}';
+export const WorkspaceRefSelect = {
+    id: true,
+} satisfies Prisma.WorkspaceSelect;
+
+/** @public */
+export const WorkspaceMemberRefSelect = {
+    id: true,
+    workspaceId: true,
+    userId: true,
+    role: true,
+} satisfies Prisma.WorkspaceMemberSelect;
+
+/** @public */
+export const WorkspaceMemberWithUserInclude = {
+    user: { select: UserMemberSelect },
+} satisfies Prisma.WorkspaceMemberInclude;
+
+/** @public */
+export const WorkspaceInviteRefSelect = {
+    id: true,
+    expiredAt: true,
+} satisfies Prisma.WorkspaceInviteSelect;
+
+/** @public */
+export const WorkspaceJoinRequestRefSelect = {
+    id: true,
+    expiredAt: true,
+} satisfies Prisma.WorkspaceJoinRequestSelect;
+
+/** @public */
+export const WorkspaceMemberWithUserStateInclude = {
+    user: { select: UserStateSelect },
+} satisfies Prisma.WorkspaceMemberInclude;
+
+/** @public */
+export const WorkspaceMemberWithUserRecipientInclude = {
+    user: { select: UserRecipientSelect },
+} satisfies Prisma.WorkspaceMemberInclude;
+
+/** @public */
+export const WorkspaceJoinRequestWithUserRecipientInclude = {
+    user: { select: UserRecipientSelect },
+} satisfies Prisma.WorkspaceJoinRequestInclude;
 
 /** @public */
 export const WorkspaceInviteUserListSelect = {
@@ -58,19 +105,10 @@ export const WorkspaceProtectedDocErrors: IDocResponseEntry[] = [
         statusCode: EnumWorkspaceStatusCodeError.notFound,
         messagePath: 'workspace.error.notFound',
     },
-];
-
-/** @public */
-export const WorkspaceMemberProtectedDocErrors: IDocResponseEntry[] = [
     {
         httpStatus: HttpStatus.UNAUTHORIZED,
         statusCode: EnumUserStatusCodeError.guardMissing,
         messagePath: 'user.error.guardMissing',
-    },
-    {
-        httpStatus: HttpStatus.FORBIDDEN,
-        statusCode: EnumWorkspaceStatusCodeError.guardMissing,
-        messagePath: 'workspace.error.guardMissing',
     },
     {
         httpStatus: HttpStatus.FORBIDDEN,
@@ -81,26 +119,7 @@ export const WorkspaceMemberProtectedDocErrors: IDocResponseEntry[] = [
 
 /** @public */
 export const WorkspaceRoleProtectedDocErrors: IDocResponseEntry[] = [
-    {
-        httpStatus: HttpStatus.UNAUTHORIZED,
-        statusCode: EnumUserStatusCodeError.guardMissing,
-        messagePath: 'user.error.guardMissing',
-    },
-    {
-        httpStatus: HttpStatus.FORBIDDEN,
-        statusCode: EnumWorkspaceStatusCodeError.guardMissing,
-        messagePath: 'workspace.error.guardMissing',
-    },
-    {
-        httpStatus: HttpStatus.FORBIDDEN,
-        statusCode: EnumWorkspaceStatusCodeError.memberGuardMissing,
-        messagePath: 'workspace.error.memberGuardMissing',
-    },
-    {
-        httpStatus: HttpStatus.FORBIDDEN,
-        statusCode: EnumWorkspaceStatusCodeError.memberForbidden,
-        messagePath: 'workspace.error.memberForbidden',
-    },
+    ...WorkspaceProtectedDocErrors,
     {
         httpStatus: HttpStatus.FORBIDDEN,
         statusCode: EnumWorkspaceStatusCodeError.roleForbidden,

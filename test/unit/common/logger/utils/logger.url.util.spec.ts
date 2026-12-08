@@ -8,50 +8,116 @@ describe('LoggerUrlUtil', () => {
         util = new LoggerUrlUtil();
     });
 
-    describe('maskUrl', () => {
-        it('masks the pathname of a parseable absolute url', () => {
-            const result = util.maskUrl(
-                'https://host.com/api/user/507f1f77bcf86cd799439011'
+    describe('redactUrl', () => {
+        const id = '507f1f77bcf86cd799439011';
+
+        it('keeps the id segment and a plain query pair, redacts sensitive values, and drops the fragment', () => {
+            const result = util.redactUrl(
+                `/api/v1/user/${id}?page=2&token=abc&filter[token]=x#frag`,
+                '/api/v1/user/:userId'
             );
 
             expect(result).toBe(
-                `https://host.com/api/user/${LoggerRedactedValue}`
+                `/api/v1/user/${id}?page=2&token=${LoggerRedactedValue}&filter[token]=${LoggerRedactedValue}`
             );
         });
 
-        it('falls back to a manual split for a url that fails to parse', () => {
-            const result = util.maskUrl(
-                '/api/user/507f1f77bcf86cd799439011?x=1#f'
+        it('redacts a path segment whose template param name is sensitive', () => {
+            const result = util.redactUrl(
+                '/api/v1/reset/abc123',
+                '/api/v1/reset/:token'
             );
 
-            expect(result).toBe(`/api/user/${LoggerRedactedValue}`);
+            expect(result).toBe(`/api/v1/reset/${LoggerRedactedValue}`);
+        });
+
+        it('reads the param name through a regex suffix, case-insensitively', () => {
+            const result = util.redactUrl('/a/abc/b', '/a/:Token(\\w+)/b');
+
+            expect(result).toBe(`/a/${LoggerRedactedValue}/b`);
+        });
+
+        it('keeps every segment when no template is given', () => {
+            expect(util.redactUrl('/api/v1/reset/abc123', null)).toBe(
+                '/api/v1/reset/abc123'
+            );
+        });
+
+        it('keeps every segment when the template has a different segment count', () => {
+            const result = util.redactUrl(
+                '/api/v1/reset/abc123/extra',
+                '/api/v1/reset/:token'
+            );
+
+            expect(result).toBe('/api/v1/reset/abc123/extra');
+        });
+
+        it('redacts a sensitive path param when the path ends with a trailing slash', () => {
+            const result = util.redactUrl(
+                '/api/v1/session/revoke/abc123/?page=2',
+                '/api/v1/session/revoke/:sessionId'
+            );
+
+            expect(result).toBe(
+                `/api/v1/session/revoke/${LoggerRedactedValue}/?page=2`
+            );
+        });
+
+        it('keeps the origin of an absolute url and redacts its path by template', () => {
+            const result = util.redactUrl(
+                'https://host.com/api/v1/reset/abc123?x=1',
+                '/api/v1/reset/:token'
+            );
+
+            expect(result).toBe(
+                `https://host.com/api/v1/reset/${LoggerRedactedValue}?x=1`
+            );
+        });
+
+        it('returns the path alone for a url with a fragment and no query', () => {
+            expect(util.redactUrl('/a/b#top', null)).toBe('/a/b');
         });
     });
 
-    describe('maskPath', () => {
-        it('keeps an empty segment', () => {
-            expect(util.maskPath('/')).toBe('/');
+    describe('isSensitiveFormKey', () => {
+        it('matches a sensitive key case-insensitively', () => {
+            expect(util.isSensitiveFormKey('Token')).toBe(true);
         });
 
-        it('keeps a route parameter segment', () => {
-            expect(util.maskPath('/:userId')).toBe('/:userId');
+        it('matches a bracketed or dotted key by any segment', () => {
+            expect(util.isSensitiveFormKey('filter[token]')).toBe(true);
+            expect(util.isSensitiveFormKey('filter.token')).toBe(true);
         });
 
-        it('keeps a version segment', () => {
-            expect(util.maskPath('/v1')).toBe('/v1');
+        it('returns false for a key with no sensitive segment', () => {
+            expect(util.isSensitiveFormKey('filter[page]')).toBe(false);
+        });
+    });
+
+    describe('redactQuery', () => {
+        it('keeps the key order and redacts a sensitive key case-insensitively', () => {
+            expect(util.redactQuery('b=1&Token=abc&a=2')).toBe(
+                `b=1&Token=${LoggerRedactedValue}&a=2`
+            );
         });
 
-        it('keeps a static kebab-case segment', () => {
-            expect(util.maskPath('/sign-up')).toBe('/sign-up');
+        it('redacts a bracketed, encoded-bracket, or dotted key by any segment', () => {
+            const encodedKey = encodeURIComponent('filter[token]');
+
+            expect(
+                util.redactQuery(`${encodedKey}=x&user[password]=y&a.secret=z`)
+            ).toBe(
+                `${encodedKey}=${LoggerRedactedValue}&user[password]=${LoggerRedactedValue}&a.secret=${LoggerRedactedValue}`
+            );
         });
 
-        it('redacts a purely numeric segment', () => {
-            expect(util.maskPath('/123')).toBe(`/${LoggerRedactedValue}`);
+        it('keeps a pair with no value and a pair with an empty key', () => {
+            expect(util.redactQuery('flag&=x&page=2')).toBe('flag&=x&page=2');
         });
 
-        it('redacts a Mongo-id-shaped segment', () => {
-            expect(util.maskPath('/507f1f77bcf86cd799439011')).toBe(
-                `/${LoggerRedactedValue}`
+        it('redacts a sensitive key behind a leading question mark', () => {
+            expect(util.redactQuery('?token=abc')).toBe(
+                `?token=${LoggerRedactedValue}`
             );
         });
     });

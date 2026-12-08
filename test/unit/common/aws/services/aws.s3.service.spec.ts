@@ -1,11 +1,19 @@
-import { HttpStatus } from '@nestjs/common';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { NotFound } from '@aws-sdk/client-s3';
+import {
+    NoSuchKey,
+    NotFound,
+    PutBucketPolicyCommand,
+    S3Client,
+    S3ServiceException,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { AwsS3MaxPartNumber } from '@common/aws/constants/aws.constant';
 import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
+import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
 import type {
     IAwsS3,
     IAwsS3ConfigBucket,
@@ -16,7 +24,6 @@ import type {
 import type { AwsS3PresignRequestDto } from '@common/aws/dtos/request/aws.s3-presign.request.dto';
 import type { AwsS3PresignPartRequestDto } from '@common/aws/dtos/request/aws.s3-presign-part.request.dto';
 import type { FileService } from '@common/file/services/file.service';
-import type { HelperStringService } from '@common/helper/services/helper.string.service';
 import {
     createAwsS3Service,
     createInitializedAwsS3Service,
@@ -25,7 +32,6 @@ import {
     expectAwsS3KeyInvalid,
     expectAwsS3MaxPartNumberExceeded,
     expectAwsS3ObjectExist,
-    fillPatternStub,
 } from '@test/unit/helpers/test.unit.aws.helper';
 import type { IAwsS3ServiceDoubles } from '@test/unit/helpers/test.unit.aws.helper';
 
@@ -41,11 +47,6 @@ vi.mock('@aws-sdk/s3-request-presigner', () => ({
 describe('AwsS3Service', () => {
     const send = vi.fn();
     const fileService: MockProxy<FileService> = mock<FileService>();
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
-
-    let S3Client: typeof import('@aws-sdk/client-s3').S3Client;
-    let getSignedUrl: typeof import('@aws-sdk/s3-request-presigner').getSignedUrl;
 
     const publicSource: IAwsS3ConfigBucketSource = {
         region: 'us-east-1',
@@ -76,7 +77,6 @@ describe('AwsS3Service', () => {
     const configValues: Record<string, unknown> = {
         'aws.s3.accessKeyId': 'access-key',
         'aws.s3.secretAccessKey': 'secret-key',
-        'aws.s3.iamPrincipalArn': 'arn:aws:iam::123456789012:role/role',
         'aws.s3.region': 'us-east-1',
         'aws.s3.endpoint': null,
         'aws.s3.maxAttempts': 3,
@@ -87,6 +87,8 @@ describe('AwsS3Service', () => {
         'aws.s3.private': privateSource,
         'aws.s3.presignExpiresInSeconds': 1800,
         'aws.s3.multipartExpiresInDays': 3,
+        'aws.s3.temporaryPath': 'temporary',
+        'aws.s3.temporaryExpiresInDays': 1,
         'aws.s3.corsMaxAgeLongInSeconds': 86400,
         'aws.s3.corsMaxAgeShortInSeconds': 3600,
         'aws.s3.baseUrlPattern': amazonawsBaseUrlPattern,
@@ -97,18 +99,36 @@ describe('AwsS3Service', () => {
 
     const s3Doubles: IAwsS3ServiceDoubles = {
         fileService,
-        helperStringService,
     };
 
     const notFoundError = new NotFound({ $metadata: {}, message: 'Not Found' });
+    const noSuchKeyError = new NoSuchKey({
+        $metadata: {},
+        message: 'No such key',
+    });
+    const accessDeniedError = new S3ServiceException({
+        name: 'AccessDenied',
+        $fault: 'client',
+        $metadata: {},
+        message: 'Access Denied',
+    });
+    const throttlingError = new S3ServiceException({
+        name: 'Throttling',
+        $fault: 'client',
+        $metadata: {},
+        message: 'Rate exceeded',
+    });
+    const serverFaultError = new S3ServiceException({
+        name: 'InternalError',
+        $fault: 'server',
+        $metadata: {},
+        message: 'Internal Error',
+    });
+    const networkError = Object.assign(new Error('connect ECONNREFUSED'), {
+        code: 'ECONNREFUSED',
+    });
 
-    beforeEach(async () => {
-        vi.resetAllMocks();
-        vi.resetModules();
-        ({ S3Client } = await import('@aws-sdk/client-s3'));
-        ({ getSignedUrl } = await import('@aws-sdk/s3-request-presigner'));
-
-        send.mockReset();
+    beforeEach(() => {
         vi.mocked(S3Client).mockImplementation(function AwsS3ClientDouble() {
             return { send } as unknown as InstanceType<typeof S3Client>;
         });
@@ -120,50 +140,10 @@ describe('AwsS3Service', () => {
             (filename: string) => filename.split('.').pop() ?? ''
         );
         fileService.extractMimeFromFilename.mockReturnValue('image/jpeg');
-        helperStringService.fillPattern.mockImplementation(fillPatternStub);
     });
 
     describe('onModuleInit', () => {
-        it('does not create a client when the access key is missing', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                { 'aws.s3.accessKeyId': null },
-                s3Doubles
-            );
-
-            service.onModuleInit();
-
-            expect(service.isInitialized()).toBe(false);
-            expect(S3Client).not.toHaveBeenCalled();
-        });
-
-        it('does not create a client when the secret key is missing', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                { 'aws.s3.secretAccessKey': null },
-                s3Doubles
-            );
-
-            service.onModuleInit();
-
-            expect(service.isInitialized()).toBe(false);
-            expect(S3Client).not.toHaveBeenCalled();
-        });
-
-        it('does not create a client when the region is missing', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                { 'aws.s3.region': null },
-                s3Doubles
-            );
-
-            service.onModuleInit();
-
-            expect(service.isInitialized()).toBe(false);
-            expect(S3Client).not.toHaveBeenCalled();
-        });
-
-        it('creates a client when every credential is present', async () => {
+        it('creates the client with the configured credentials and region', async () => {
             const service = await createAwsS3Service(
                 configValues,
                 {},
@@ -172,7 +152,6 @@ describe('AwsS3Service', () => {
 
             service.onModuleInit();
 
-            expect(service.isInitialized()).toBe(true);
             expect(S3Client).toHaveBeenCalledWith({
                 credentials: {
                     accessKeyId: 'access-key',
@@ -180,6 +159,7 @@ describe('AwsS3Service', () => {
                 },
                 region: 'us-east-1',
                 maxAttempts: 3,
+                requestChecksumCalculation: 'WHEN_REQUIRED',
                 requestHandler: { requestTimeout: 5000 },
             });
         });
@@ -221,39 +201,7 @@ describe('AwsS3Service', () => {
         });
     });
 
-    describe('isInitialized', () => {
-        it('is false before onModuleInit runs', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            expect(service.isInitialized()).toBe(false);
-        });
-
-        it('is true after onModuleInit creates the client', async () => {
-            const service = await createInitializedAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            expect(service.isInitialized()).toBe(true);
-        });
-    });
-
     describe('checkConnection', () => {
-        it('returns false when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(service.checkConnection()).resolves.toBe(false);
-        });
-
         it('returns true when the client answers', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -275,21 +223,20 @@ describe('AwsS3Service', () => {
 
             await expect(service.checkConnection()).resolves.toBe(false);
         });
-    });
 
-    describe('checkBucket', () => {
-        it('returns false when not initialized', async () => {
-            const service = await createAwsS3Service(
+        it('returns false when the client reports a server fault', async () => {
+            const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
+            send.mockRejectedValueOnce(serverFaultError);
 
-            await expect(
-                service.checkBucket({ access: EnumAwsS3Accessibility.public })
-            ).resolves.toBe(false);
+            await expect(service.checkConnection()).resolves.toBe(false);
         });
+    });
 
+    describe('checkBucket', () => {
         it('returns true when the bucket answers', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -302,23 +249,38 @@ describe('AwsS3Service', () => {
                 service.checkBucket({ access: EnumAwsS3Accessibility.public })
             ).resolves.toBe(true);
         });
-    });
 
-    describe('checkItem', () => {
-        it('returns null when not initialized', async () => {
-            const service = await createAwsS3Service(
+        it('returns false when S3 reports the bucket missing', async () => {
+            const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
+            send.mockRejectedValueOnce(notFoundError);
 
             await expect(
-                service.checkItem('users/avatar.jpg', {
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeNull();
+                service.checkBucket({ access: EnumAwsS3Accessibility.public })
+            ).resolves.toBe(false);
         });
 
+        it('throws AwsUnavailableException on a server fault', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(serverFaultError);
+
+            await expect(
+                service.checkBucket({ access: EnumAwsS3Accessibility.public })
+            ).rejects.toMatchObject({
+                statusCode: EnumAwsStatusCodeError.unavailable,
+                rawError: serverFaultError,
+            });
+        });
+    });
+
+    describe('checkItem', () => {
         it('throws when the key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -372,23 +334,78 @@ describe('AwsS3Service', () => {
 
             expect(result?.size).toBe(0);
         });
-    });
 
-    describe('getItems', () => {
-        it('returns an empty array when not initialized', async () => {
-            const service = await createAwsS3Service(
+        it('returns null when S3 reports the object missing', async () => {
+            const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
+            send.mockRejectedValueOnce(notFoundError);
 
             await expect(
-                service.getItems('users/', {
+                service.checkItem('users/avatar.jpg', {
                     access: EnumAwsS3Accessibility.public,
                 })
-            ).resolves.toEqual([]);
+            ).resolves.toBeNull();
         });
 
+        it('throws AppUnknownException carrying a client fault', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(throttlingError);
+
+            await expect(
+                service.checkItem('users/avatar.jpg', {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: throttlingError,
+            });
+        });
+
+        it('throws AwsUnavailableException carrying a server fault', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(serverFaultError);
+
+            await expect(
+                service.checkItem('users/avatar.jpg', {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                statusCode: EnumAwsStatusCodeError.unavailable,
+                rawError: serverFaultError,
+            });
+        });
+
+        it('throws AwsUnavailableException carrying a network error', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(networkError);
+
+            await expect(
+                service.checkItem('users/avatar.jpg', {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                statusCode: EnumAwsStatusCodeError.unavailable,
+                rawError: networkError,
+            });
+        });
+    });
+
+    describe('getItems', () => {
         it('throws when the path starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -480,23 +497,36 @@ describe('AwsS3Service', () => {
 
             expect(result[0]).toMatchObject({ size: 0 });
         });
-    });
 
-    describe('getItem', () => {
-        it('returns null when not initialized', async () => {
-            const service = await createAwsS3Service(
+        it('returns each item with exactly the IAwsS3 fields', async () => {
+            const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
+            send.mockResolvedValueOnce({
+                Contents: [{ Key: 'users/one.jpg', Size: 10 }],
+            });
 
-            await expect(
-                service.getItem('users/avatar.jpg', {
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeNull();
+            const result = await service.getItems('users/', {
+                access: EnumAwsS3Accessibility.public,
+            });
+
+            expect(result[0]).toEqual({
+                bucket: 'public-bucket',
+                key: 'users/one.jpg',
+                completedUrl:
+                    'https://public-bucket.s3.us-east-1.amazonaws.com/users/one.jpg',
+                cdnUrl: 'https://cdn.example.com/users/one.jpg',
+                extension: 'jpg',
+                size: 10,
+                mime: 'image/jpeg',
+                access: EnumAwsS3Accessibility.public,
+            });
         });
+    });
 
+    describe('getItem', () => {
         it('throws when the key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -517,13 +547,62 @@ describe('AwsS3Service', () => {
                 {},
                 s3Doubles
             );
-            send.mockResolvedValueOnce({ ContentLength: 512, Body: 'stream' });
+            send.mockResolvedValueOnce({
+                ContentLength: 3,
+                Body: {
+                    transformToByteArray: vi
+                        .fn()
+                        .mockResolvedValue(new Uint8Array([1, 2, 3])),
+                },
+            });
 
             await expect(
                 service.getItem('users/avatar.jpg', {
                     access: EnumAwsS3Accessibility.public,
                 })
-            ).resolves.toMatchObject({ size: 512, data: 'stream' });
+            ).resolves.toMatchObject({
+                size: 3,
+                data: Buffer.from([1, 2, 3]),
+            });
+        });
+
+        it('returns an empty buffer when the response carries no body', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockResolvedValueOnce({ ContentLength: 0 });
+
+            await expect(
+                service.getItem('users/avatar.jpg', {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).resolves.toMatchObject({ data: Buffer.alloc(0) });
+        });
+
+        it('throws AwsUnavailableException carrying a body read network error', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockResolvedValueOnce({
+                Body: {
+                    transformToByteArray: vi
+                        .fn()
+                        .mockRejectedValue(networkError),
+                },
+            });
+
+            await expect(
+                service.getItem('users/avatar.jpg', {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                constructor: AwsUnavailableException,
+                rawError: networkError,
+            });
         });
 
         it('defaults size to 0 when ContentLength is absent', async () => {
@@ -540,24 +619,75 @@ describe('AwsS3Service', () => {
 
             expect(result?.size).toBe(0);
         });
-    });
 
-    describe('getItemBytes', () => {
-        it('returns null when not initialized', async () => {
-            const service = await createAwsS3Service(
+        it('returns null when S3 reports the object missing', async () => {
+            const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
+            send.mockRejectedValueOnce(notFoundError);
 
             await expect(
-                service.getItemBytes('users/avatar.jpg', 4100, {
+                service.getItem('users/avatar.jpg', {
                     access: EnumAwsS3Accessibility.public,
                 })
             ).resolves.toBeNull();
-            expect(send).not.toHaveBeenCalled();
         });
 
+        it('returns null when S3 reports no such key', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(noSuchKeyError);
+
+            await expect(
+                service.getItem('users/avatar.jpg', {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).resolves.toBeNull();
+        });
+
+        it('throws AppUnknownException carrying a client fault', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(throttlingError);
+
+            await expect(
+                service.getItem('users/avatar.jpg', {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: throttlingError,
+            });
+        });
+
+        it('throws AwsUnavailableException carrying a server fault', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(serverFaultError);
+
+            await expect(
+                service.getItem('users/avatar.jpg', {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                constructor: AwsUnavailableException,
+                rawError: serverFaultError,
+            });
+        });
+    });
+
+    describe('getItemBytes', () => {
         it('throws when the key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -620,25 +750,107 @@ describe('AwsS3Service', () => {
                 })
             ).resolves.toEqual(Buffer.alloc(0));
         });
-    });
 
-    describe('putItem', () => {
-        const file = Buffer.from('content');
-
-        it('returns null when not initialized', async () => {
-            const service = await createAwsS3Service(
+        it('throws AwsUnavailableException carrying a network error', async () => {
+            const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
+            send.mockRejectedValueOnce(networkError);
+
+            const promise = service.getItemBytes('users/avatar.jpg', 4100, {
+                access: EnumAwsS3Accessibility.public,
+            });
+
+            await expect(promise).rejects.toBeInstanceOf(
+                AwsUnavailableException
+            );
+            await expect(promise).rejects.toMatchObject({
+                module: 'aws',
+                statusCode: EnumAwsStatusCodeError.unavailable,
+                rawError: networkError,
+            });
+        });
+
+        it('throws AwsUnavailableException carrying a server fault', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(serverFaultError);
 
             await expect(
-                service.putItem(
-                    { key: 'users/avatar.jpg', size: file.length, file },
-                    { access: EnumAwsS3Accessibility.public }
-                )
+                service.getItemBytes('users/avatar.jpg', 4100, {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                statusCode: EnumAwsStatusCodeError.unavailable,
+                rawError: serverFaultError,
+            });
+        });
+
+        it('throws AwsUnavailableException carrying a body read network error', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockResolvedValueOnce({
+                Body: {
+                    transformToByteArray: vi
+                        .fn()
+                        .mockRejectedValue(networkError),
+                },
+            });
+
+            await expect(
+                service.getItemBytes('users/avatar.jpg', 4100, {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                constructor: AwsUnavailableException,
+                rawError: networkError,
+            });
+        });
+
+        it('returns null when S3 reports no such key', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(noSuchKeyError);
+
+            await expect(
+                service.getItemBytes('users/avatar.jpg', 4100, {
+                    access: EnumAwsS3Accessibility.public,
+                })
             ).resolves.toBeNull();
         });
+
+        it('throws AppUnknownException carrying a client fault', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(throttlingError);
+
+            await expect(
+                service.getItemBytes('users/avatar.jpg', 4100, {
+                    access: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: throttlingError,
+            });
+        });
+    });
+
+    describe('putItem', () => {
+        const file = Buffer.from('content');
 
         it('throws when the key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
@@ -754,14 +966,33 @@ describe('AwsS3Service', () => {
             );
         });
 
+        it('throws AwsUnavailableException when the head check hits an outage', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(serverFaultError);
+
+            await expect(
+                service.putItem(
+                    { key: 'users/avatar.jpg', size: file.length, file },
+                    { access: EnumAwsS3Accessibility.public }
+                )
+            ).rejects.toMatchObject({
+                statusCode: EnumAwsStatusCodeError.unavailable,
+                rawError: serverFaultError,
+            });
+            expect(send).toHaveBeenCalledTimes(1);
+        });
+
         it('wraps an unrelated head-check error in AppUnknownException', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
-            const error = new Error('network down');
-            send.mockRejectedValueOnce(error);
+            send.mockRejectedValueOnce(accessDeniedError);
 
             await expect(
                 service.putItem(
@@ -771,7 +1002,7 @@ describe('AwsS3Service', () => {
             ).rejects.toMatchObject({
                 module: 'app',
                 statusCode: EnumAppStatusCodeError.unknown,
-                rawError: error,
+                rawError: accessDeniedError,
             });
         });
 
@@ -795,23 +1026,53 @@ describe('AwsS3Service', () => {
 
             expect(result?.size).toBe(0);
         });
-    });
 
-    describe('deleteItem', () => {
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
+        it('stores the object with the key mime as ContentType', async () => {
+            const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
+            send.mockResolvedValueOnce({});
 
-            await expect(
-                service.deleteItem('users/avatar.jpg', {
-                    access: EnumAwsS3Accessibility.public,
+            await service.putItem(
+                { key: 'users/avatar.jpg', size: file.length, file },
+                { access: EnumAwsS3Accessibility.public, forceUpdate: true }
+            );
+
+            expect(send).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    input: expect.objectContaining({
+                        ContentType: 'image/jpeg',
+                    }),
                 })
-            ).resolves.toBeUndefined();
+            );
         });
 
+        it('declares SHA256 on the object upload', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockResolvedValueOnce({});
+
+            await service.putItem(
+                { key: 'users/avatar.jpg', size: file.length, file },
+                { access: EnumAwsS3Accessibility.public, forceUpdate: true }
+            );
+
+            expect(send).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    input: expect.objectContaining({
+                        ChecksumAlgorithm: 'SHA256',
+                    }),
+                })
+            );
+        });
+    });
+
+    describe('deleteItem', () => {
         it('throws when the key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -843,20 +1104,6 @@ describe('AwsS3Service', () => {
     });
 
     describe('deleteItems', () => {
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.deleteItems(['users/avatar.jpg'], {
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeUndefined();
-        });
-
         it('throws when a key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -888,20 +1135,6 @@ describe('AwsS3Service', () => {
     });
 
     describe('deleteDir', () => {
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.deleteDir('users/', {
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeUndefined();
-        });
-
         it('throws when the path starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1015,22 +1248,6 @@ describe('AwsS3Service', () => {
     });
 
     describe('createMultiPart', () => {
-        it('returns null when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.createMultiPart(
-                    { key: 'users/video.mp4', size: 1000 },
-                    10,
-                    { access: EnumAwsS3Accessibility.public }
-                )
-            ).resolves.toBeNull();
-        });
-
         it('throws when the key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1080,6 +1297,29 @@ describe('AwsS3Service', () => {
             expect(result).toMatchObject({ uploadId: 'upload-1' });
         });
 
+        it('declares no checksum algorithm on the multipart upload', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockResolvedValueOnce({ UploadId: 'upload-1' });
+
+            await service.createMultiPart(
+                { key: 'users/video.mp4', size: 1000 },
+                10,
+                { access: EnumAwsS3Accessibility.public, forceUpdate: true }
+            );
+
+            expect(send).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    input: expect.not.objectContaining({
+                        ChecksumAlgorithm: expect.anything(),
+                    }),
+                })
+            );
+        });
+
         it('proceeds when the head check reports the key missing', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1121,8 +1361,7 @@ describe('AwsS3Service', () => {
                 {},
                 s3Doubles
             );
-            const error = new Error('network down');
-            send.mockRejectedValueOnce(error);
+            send.mockRejectedValueOnce(accessDeniedError);
 
             await expect(
                 service.createMultiPart(
@@ -1133,7 +1372,7 @@ describe('AwsS3Service', () => {
             ).rejects.toMatchObject({
                 module: 'app',
                 statusCode: EnumAppStatusCodeError.unknown,
-                rawError: error,
+                rawError: accessDeniedError,
             });
         });
 
@@ -1175,23 +1414,6 @@ describe('AwsS3Service', () => {
             parts: [],
         };
 
-        it('returns the multipart unchanged when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            const result = await service.putItemMultiPart(
-                { ...multipart, parts: [] },
-                1,
-                Buffer.from('part'),
-                { access: EnumAwsS3Accessibility.public }
-            );
-
-            expect(result.parts).toEqual([]);
-        });
-
         it('appends the uploaded part', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1212,6 +1434,30 @@ describe('AwsS3Service', () => {
             ]);
             expect(result.lastPartNumber).toBe(1);
         });
+
+        it('declares no checksum algorithm on the part upload', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockResolvedValueOnce({ ETag: 'etag-1' });
+
+            await service.putItemMultiPart(
+                { ...multipart, parts: [] },
+                1,
+                Buffer.from('part'),
+                { access: EnumAwsS3Accessibility.public }
+            );
+
+            expect(send).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    input: expect.not.objectContaining({
+                        ChecksumAlgorithm: expect.anything(),
+                    }),
+                })
+            );
+        });
     });
 
     describe('completeMultipart', () => {
@@ -1219,23 +1465,6 @@ describe('AwsS3Service', () => {
             { eTag: 'etag-1', partNumber: 1, size: 4 },
             { eTag: '"etag-2"', partNumber: 2, size: 4 },
         ];
-
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.completeMultipart(
-                    'users/video.mp4',
-                    'upload-1',
-                    parts,
-                    { access: EnumAwsS3Accessibility.public }
-                )
-            ).resolves.toBeUndefined();
-        });
 
         it('quotes every eTag and completes the upload', async () => {
             const service = await createInitializedAwsS3Service(
@@ -1257,20 +1486,6 @@ describe('AwsS3Service', () => {
     });
 
     describe('abortMultipart', () => {
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.abortMultipart('users/video.mp4', 'upload-1', {
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeUndefined();
-        });
-
         it('aborts the upload', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1288,20 +1503,6 @@ describe('AwsS3Service', () => {
     });
 
     describe('presignGetItem', () => {
-        it('returns null when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.presignGetItem('users/avatar.jpg', {
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeNull();
-        });
-
         it('throws when the key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1372,20 +1573,6 @@ describe('AwsS3Service', () => {
             size: 1024,
         };
 
-        it('returns null when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.presignPutItem(dto, {
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeNull();
-        });
-
         it('throws when the key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1455,6 +1642,61 @@ describe('AwsS3Service', () => {
             ).resolves.toMatchObject({ key: dto.key });
         });
 
+        it('signs no checksum algorithm', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+
+            await service.presignPutItem(dto, {
+                access: EnumAwsS3Accessibility.public,
+                forceUpdate: true,
+            });
+
+            expect(getSignedUrl).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({
+                    input: expect.not.objectContaining({
+                        ChecksumAlgorithm: expect.anything(),
+                    }),
+                }),
+                expect.anything()
+            );
+        });
+
+        it('signs no server-side encryption and no content-disposition header', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+
+            await service.presignPutItem(dto, {
+                access: EnumAwsS3Accessibility.public,
+                forceUpdate: true,
+            });
+
+            expect(getSignedUrl).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({
+                    input: expect.not.objectContaining({
+                        ServerSideEncryption: expect.anything(),
+                    }),
+                }),
+                expect.anything()
+            );
+            expect(getSignedUrl).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({
+                    input: expect.not.objectContaining({
+                        ContentDisposition: expect.anything(),
+                    }),
+                }),
+                expect.anything()
+            );
+        });
+
         it('throws when the key already exists', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1476,8 +1718,7 @@ describe('AwsS3Service', () => {
                 {},
                 s3Doubles
             );
-            const error = new Error('network down');
-            send.mockRejectedValueOnce(error);
+            send.mockRejectedValueOnce(accessDeniedError);
 
             await expect(
                 service.presignPutItem(dto, {
@@ -1486,7 +1727,7 @@ describe('AwsS3Service', () => {
             ).rejects.toMatchObject({
                 module: 'app',
                 statusCode: EnumAppStatusCodeError.unknown,
-                rawError: error,
+                rawError: accessDeniedError,
             });
         });
 
@@ -1514,20 +1755,6 @@ describe('AwsS3Service', () => {
             partNumber: 1,
             uploadId: 'upload-1',
         };
-
-        it('returns null when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.presignPutItemPart(dto, {
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeNull();
-        });
 
         it('throws when the key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
@@ -1606,10 +1833,6 @@ describe('AwsS3Service', () => {
             expect(thrown).toMatchObject({
                 module: 'aws',
                 statusCode: EnumAwsStatusCodeError.s3KeyInvalid,
-                statusCodeKey:
-                    EnumAwsStatusCodeError[EnumAwsStatusCodeError.s3KeyInvalid],
-                httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
-                messagePath: 'aws.error.s3KeyInvalid',
             });
         });
 
@@ -1665,21 +1888,6 @@ describe('AwsS3Service', () => {
             size: 1024,
         };
 
-        it('returns null when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.copyItem(source, 'archive', {
-                    accessFrom: EnumAwsS3Accessibility.private,
-                    accessTo: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeNull();
-        });
-
         it('throws when the source key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1731,6 +1939,63 @@ describe('AwsS3Service', () => {
                 bucket: 'public-bucket',
                 key: 'archive/avatar.jpg',
                 access: EnumAwsS3Accessibility.public,
+            });
+        });
+
+        it('throws AppUnknownException carrying a client fault', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(noSuchKeyError);
+
+            await expect(
+                service.copyItem(source, 'archive', {
+                    accessFrom: EnumAwsS3Accessibility.private,
+                    accessTo: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: noSuchKeyError,
+            });
+        });
+
+        it('throws AwsUnavailableException carrying a server fault', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(serverFaultError);
+
+            await expect(
+                service.copyItem(source, 'archive', {
+                    accessFrom: EnumAwsS3Accessibility.private,
+                    accessTo: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                statusCode: EnumAwsStatusCodeError.unavailable,
+                rawError: serverFaultError,
+            });
+        });
+
+        it('throws AwsUnavailableException carrying a network error', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+            send.mockRejectedValueOnce(networkError);
+
+            await expect(
+                service.copyItem(source, 'archive', {
+                    accessFrom: EnumAwsS3Accessibility.private,
+                    accessTo: EnumAwsS3Accessibility.public,
+                })
+            ).rejects.toMatchObject({
+                statusCode: EnumAwsStatusCodeError.unavailable,
+                rawError: networkError,
             });
         });
 
@@ -1786,20 +2051,6 @@ describe('AwsS3Service', () => {
             },
         ];
 
-        it('returns an empty array when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.copyItems(sources, 'archive', {
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toEqual([]);
-        });
-
         it('throws when a source key starts with "/"', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1830,21 +2081,23 @@ describe('AwsS3Service', () => {
             );
         });
 
-        it('rejects with the S3 error when one copy fails', async () => {
+        it('throws AppUnknownException carrying the S3 error when one copy fails', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
-            const copyError = new Error('copy failed');
             send.mockResolvedValueOnce({});
-            send.mockRejectedValueOnce(copyError);
+            send.mockRejectedValueOnce(accessDeniedError);
 
             await expect(
                 service.copyItems(sources, 'archive', {
                     access: EnumAwsS3Accessibility.public,
                 })
-            ).rejects.toBe(copyError);
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: accessDeniedError,
+            });
         });
 
         it('returns every copied item when all copies succeed', async () => {
@@ -1866,20 +2119,6 @@ describe('AwsS3Service', () => {
     });
 
     describe('settingBucketExpiredObjectLifecycle', () => {
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.settingBucketExpiredObjectLifecycle({
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeUndefined();
-        });
-
         it('sets the lifecycle configuration', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -1893,93 +2132,133 @@ describe('AwsS3Service', () => {
             });
 
             expect(send).toHaveBeenCalledTimes(1);
+            expect(send).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    input: {
+                        Bucket: 'public-bucket',
+                        LifecycleConfiguration: {
+                            Rules: [
+                                {
+                                    ID: 'delete-incomplete-multipart',
+                                    Status: 'Enabled',
+                                    Filter: { Prefix: '' },
+                                    AbortIncompleteMultipartUpload: {
+                                        DaysAfterInitiation: 3,
+                                    },
+                                    Expiration: {
+                                        ExpiredObjectDeleteMarker: true,
+                                    },
+                                },
+                                {
+                                    ID: 'delete-temporary',
+                                    Status: 'Enabled',
+                                    Filter: { Prefix: 'temporary/' },
+                                    Expiration: { Days: 1 },
+                                },
+                            ],
+                        },
+                    },
+                })
+            );
         });
     });
 
     describe('settingBucketPolicy', () => {
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.settingBucketPolicy({
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeUndefined();
-        });
-
-        it('sets a public read policy for the public bucket', async () => {
+        it('sends the public read and secure-transport policy for the public bucket', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
-            send.mockResolvedValueOnce({});
+            const commands: PutBucketPolicyCommand[] = [];
+            send.mockImplementationOnce(async (command: unknown) => {
+                commands.push(command as PutBucketPolicyCommand);
+
+                return {};
+            });
 
             await service.settingBucketPolicy({
                 access: EnumAwsS3Accessibility.public,
             });
 
-            expect(send).toHaveBeenCalledTimes(1);
-        });
-
-        it('writes a null IAM principal when no IAM ARN is configured', async () => {
-            const service = await createInitializedAwsS3Service(
-                configValues,
-                { 'aws.s3.iamPrincipalArn': null },
-                s3Doubles
-            );
-            send.mockResolvedValueOnce({});
-
-            await service.settingBucketPolicy({
-                access: EnumAwsS3Accessibility.public,
+            expect(commands).toHaveLength(1);
+            expect(commands[0]).toBeInstanceOf(PutBucketPolicyCommand);
+            expect(commands[0]!.input).toMatchObject({
+                Bucket: 'public-bucket',
+                ChecksumAlgorithm: 'SHA256',
             });
-
-            expect(send).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    input: expect.objectContaining({
-                        Policy: expect.stringContaining(
-                            '"Principal":{"AWS":null}'
-                        ),
-                    }),
-                })
-            );
+            expect(JSON.parse(commands[0]!.input.Policy!)).toEqual({
+                Version: '2012-10-17',
+                Statement: [
+                    {
+                        Sid: 'PublicRead',
+                        Effect: 'Allow',
+                        Principal: '*',
+                        Action: 's3:GetObject',
+                        Resource: 'arn:aws:s3:::public-bucket/*',
+                    },
+                    {
+                        Sid: 'DenyInsecureTransport',
+                        Effect: 'Deny',
+                        Principal: '*',
+                        Action: 's3:*',
+                        Resource: [
+                            'arn:aws:s3:::public-bucket',
+                            'arn:aws:s3:::public-bucket/*',
+                        ],
+                        Condition: {
+                            Bool: { 'aws:SecureTransport': 'false' },
+                        },
+                    },
+                ],
+            });
         });
 
-        it('deletes the bucket policy for the private bucket', async () => {
+        it('sends the secure-transport policy for the private bucket', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
                 {},
                 s3Doubles
             );
-            send.mockResolvedValueOnce({});
+            const commands: PutBucketPolicyCommand[] = [];
+            send.mockImplementationOnce(async (command: unknown) => {
+                commands.push(command as PutBucketPolicyCommand);
+
+                return {};
+            });
 
             await service.settingBucketPolicy({
                 access: EnumAwsS3Accessibility.private,
             });
 
-            expect(send).toHaveBeenCalledTimes(1);
+            expect(commands).toHaveLength(1);
+            expect(commands[0]).toBeInstanceOf(PutBucketPolicyCommand);
+            expect(commands[0]!.input).toMatchObject({
+                Bucket: 'private-bucket',
+                ChecksumAlgorithm: 'SHA256',
+            });
+            expect(JSON.parse(commands[0]!.input.Policy!)).toEqual({
+                Version: '2012-10-17',
+                Statement: [
+                    {
+                        Sid: 'DenyInsecureTransport',
+                        Effect: 'Deny',
+                        Principal: '*',
+                        Action: 's3:*',
+                        Resource: [
+                            'arn:aws:s3:::private-bucket',
+                            'arn:aws:s3:::private-bucket/*',
+                        ],
+                        Condition: {
+                            Bool: { 'aws:SecureTransport': 'false' },
+                        },
+                    },
+                ],
+            });
         });
     });
 
     describe('settingCorsConfiguration', () => {
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.settingCorsConfiguration({
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeUndefined();
-        });
-
         it('sets the public CORS rules for the public bucket', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -2055,20 +2334,6 @@ describe('AwsS3Service', () => {
     });
 
     describe('settingDisableAclConfiguration', () => {
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.settingDisableAclConfiguration({
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeUndefined();
-        });
-
         it('disables ACLs on the bucket', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -2086,20 +2351,6 @@ describe('AwsS3Service', () => {
     });
 
     describe('settingBlockPublicAccessConfiguration', () => {
-        it('returns when not initialized', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expect(
-                service.settingBlockPublicAccessConfiguration({
-                    access: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toBeUndefined();
-        });
-
         it('allows a public policy on the public bucket', async () => {
             const service = await createInitializedAwsS3Service(
                 configValues,
@@ -2194,46 +2445,6 @@ describe('AwsS3Service', () => {
                 'http://localhost:4566/private-bucket/users/avatar.jpg'
             );
         });
-
-        it('fills the region as an empty string when only the endpoint is set', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {
-                    'aws.s3.region': null,
-                    'aws.s3.endpoint': 'http://localhost:4566',
-                    'aws.s3.baseUrlPattern': '{endpoint}/{bucket}/{region}',
-                },
-                s3Doubles
-            );
-
-            expect(
-                service['getConfig'](EnumAwsS3Accessibility.private).baseUrl
-            ).toBe('http://localhost:4566/private-bucket/');
-        });
-
-        it('keeps a null base url when the bucket is missing', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                { 'aws.s3.public': { ...publicSource, bucket: null } },
-                s3Doubles
-            );
-
-            expect(
-                service['getConfig'](EnumAwsS3Accessibility.public).baseUrl
-            ).toBeNull();
-        });
-
-        it('keeps a null base url when the region and the endpoint are missing', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                { 'aws.s3.region': null },
-                s3Doubles
-            );
-
-            expect(
-                service['getConfig'](EnumAwsS3Accessibility.private).baseUrl
-            ).toBeNull();
-        });
     });
 
     describe('getFileInfoFromKey', () => {
@@ -2278,29 +2489,11 @@ describe('AwsS3Service', () => {
                 {},
                 s3Doubles
             );
-            helperStringService.fillPattern
-                .mockReturnValueOnce('https://public.example.com/avatar.jpg')
-                .mockReturnValueOnce('https://cdn.example.com/avatar.jpg');
-
             expect(service['buildUrls'](publicConfig, 'avatar.jpg')).toEqual({
-                completedUrl: 'https://public.example.com/avatar.jpg',
+                completedUrl:
+                    'https://public-bucket.s3.us-east-1.amazonaws.com/avatar.jpg',
                 cdnUrl: 'https://cdn.example.com/avatar.jpg',
             });
-        });
-
-        it('fills the base url as an empty string when the config carries none', async () => {
-            const service = await createAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            expect(
-                service['buildUrls'](
-                    { ...privateConfig, baseUrl: null },
-                    'avatar.jpg'
-                )
-            ).toEqual({ completedUrl: '/avatar.jpg', cdnUrl: null });
         });
 
         it('returns a null cdn url when the config carries none', async () => {
@@ -2309,80 +2502,10 @@ describe('AwsS3Service', () => {
                 {},
                 s3Doubles
             );
-            helperStringService.fillPattern.mockReturnValueOnce(
-                'https://private.example.com/avatar.jpg'
-            );
-
             expect(service['buildUrls'](privateConfig, 'avatar.jpg')).toEqual({
-                completedUrl: 'https://private.example.com/avatar.jpg',
+                completedUrl:
+                    'https://private-bucket.s3.us-east-1.amazonaws.com/avatar.jpg',
                 cdnUrl: null,
-            });
-        });
-    });
-
-    describe('copyItemInitialized', () => {
-        const source: IAwsS3 = {
-            bucket: 'private-bucket',
-            key: 'users/avatar.jpg',
-            completedUrl: 'https://private.example.com/users/avatar.jpg',
-            cdnUrl: null,
-            extension: 'jpg',
-            mime: 'image/jpeg',
-            access: EnumAwsS3Accessibility.private,
-            size: 1024,
-        };
-
-        it('throws when the source key starts with "/"', async () => {
-            const service = await createInitializedAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expectAwsS3KeyInvalid(
-                service['copyItemInitialized'](
-                    { ...source, key: '/users/avatar.jpg' },
-                    'archive',
-                    {
-                        accessFrom: EnumAwsS3Accessibility.private,
-                        accessTo: EnumAwsS3Accessibility.public,
-                    }
-                )
-            );
-        });
-
-        it('throws when the destination starts with "/"', async () => {
-            const service = await createInitializedAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-
-            await expectAwsS3KeyInvalid(
-                service['copyItemInitialized'](source, '/archive', {
-                    accessFrom: EnumAwsS3Accessibility.private,
-                    accessTo: EnumAwsS3Accessibility.public,
-                })
-            );
-        });
-
-        it('copies the item to the destination bucket', async () => {
-            const service = await createInitializedAwsS3Service(
-                configValues,
-                {},
-                s3Doubles
-            );
-            send.mockResolvedValueOnce({});
-
-            await expect(
-                service['copyItemInitialized'](source, 'archive', {
-                    accessFrom: EnumAwsS3Accessibility.private,
-                    accessTo: EnumAwsS3Accessibility.public,
-                })
-            ).resolves.toMatchObject({
-                bucket: 'public-bucket',
-                key: 'archive/avatar.jpg',
-                access: EnumAwsS3Accessibility.public,
             });
         });
     });

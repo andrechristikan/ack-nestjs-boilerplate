@@ -9,27 +9,26 @@ import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 export class RedisClientFactory implements OnApplicationShutdown {
     private readonly logger = new Logger(RedisClientFactory.name);
     private readonly clients = new Set<Redis>();
-    private readonly downClients = new Set<Redis>();
     private readonly cacheUrl: string;
     private readonly cacheKeyPrefix: string;
     private readonly queueUrl: string;
     private readonly queueConnectTimeoutInMs: number;
-    private readonly queueMaxRetriesPerRequest: number;
+    private readonly maxRetriesPerRequest: number;
     private readonly commandTimeoutInMs: number;
     private readonly connectTimeoutInMs: number;
     private readonly connectionNamePrefix: string;
 
     constructor(private readonly configService: ConfigService) {
         this.cacheUrl = this.configService.get<string>('redis.cache.url')!;
-        const cacheNamespace = this.configService.get<string>(
+        const namespace = this.configService.get<string>(
             'redis.cache.namespace'
         )!;
-        this.cacheKeyPrefix = `${cacheNamespace}:`;
+        this.cacheKeyPrefix = `${namespace}:`;
         this.queueUrl = this.configService.get<string>('redis.queue.url')!;
         this.queueConnectTimeoutInMs = this.configService.get<number>(
             'redis.queue.connectTimeoutInMs'
         )!;
-        this.queueMaxRetriesPerRequest = this.configService.get<number>(
+        this.maxRetriesPerRequest = this.configService.get<number>(
             'redis.queue.maxRetriesPerRequest'
         )!;
         this.commandTimeoutInMs = this.configService.get<number>(
@@ -45,12 +44,6 @@ export class RedisClientFactory implements OnApplicationShutdown {
     }
 
     private onError(client: Redis, error: Error): void {
-        const isDown = this.downClients.has(client);
-        if (isDown) {
-            return;
-        }
-
-        this.downClients.add(client);
         this.logger.warn(
             { connectionName: client.options.connectionName, err: error },
             'Redis connection lost'
@@ -58,12 +51,10 @@ export class RedisClientFactory implements OnApplicationShutdown {
     }
 
     private onReady(client: Redis): void {
-        const wasDown = this.downClients.delete(client);
-        if (!wasDown) {
-            return;
-        }
-
-        this.logger.log('Redis connection restored');
+        this.logger.log(
+            { connectionName: client.options.connectionName },
+            'Redis connection ready'
+        );
     }
 
     private async close(client: Redis): Promise<void> {
@@ -91,7 +82,7 @@ export class RedisClientFactory implements OnApplicationShutdown {
             lazyConnect: true,
             enableOfflineQueue: false,
             connectTimeout: this.queueConnectTimeoutInMs,
-            maxRetriesPerRequest: this.queueMaxRetriesPerRequest,
+            maxRetriesPerRequest: this.maxRetriesPerRequest,
             connectionName: `${this.connectionNamePrefix}:queue`,
         });
     }

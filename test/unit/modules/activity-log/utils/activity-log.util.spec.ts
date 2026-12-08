@@ -6,36 +6,34 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { MessageService } from '@common/message/services/message.service';
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
+import { EnumActivityLogAction, Prisma } from '@generated/prisma-client/client';
 
 import { buildActivityLog } from '@test/unit/helpers/test.unit.activity-log.helper';
 import { ActivityLogUtil } from '@modules/activity-log/utils/activity-log.util';
-import {
-    buildApiKeyContext,
-    buildAuthJwtAccessContext,
-    buildRequestContext,
-    buildWorkspace,
-    buildWorkspaceContext,
-    buildWorkspaceMember,
-} from '@test/unit/helpers/test.unit.request.helper';
 
 describe('ActivityLogUtil', () => {
     const messageService: MockProxy<MessageService> = mock<MessageService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
 
     let util: ActivityLogUtil;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ActivityLogUtil,
                 { provide: MessageService, useValue: messageService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
@@ -48,13 +46,13 @@ describe('ActivityLogUtil', () => {
             const metadata = { targetUserId: 'user-1' };
 
             const result = util.getDescription(
-                EnumActivityLogAction.userLoginCredential,
+                EnumActivityLogAction.userLoggedInWithCredential,
                 metadata
             );
 
             expect(result).toBe('User logged in');
             expect(messageService.setMessage).toHaveBeenCalledWith(
-                `activityLog.${EnumActivityLogAction.userLoginCredential}`,
+                `activityLog.${EnumActivityLogAction.userLoggedInWithCredential}`,
                 { properties: metadata }
             );
         });
@@ -63,59 +61,15 @@ describe('ActivityLogUtil', () => {
             messageService.setMessage.mockReturnValue('User logged out');
 
             const result = util.getDescription(
-                EnumActivityLogAction.userLogout,
+                EnumActivityLogAction.userLoggedOut,
                 null
             );
 
             expect(result).toBe('User logged out');
             expect(messageService.setMessage).toHaveBeenCalledWith(
-                `activityLog.${EnumActivityLogAction.userLogout}`,
+                `activityLog.${EnumActivityLogAction.userLoggedOut}`,
                 {}
             );
-        });
-    });
-
-    describe('toPayload', () => {
-        const requestContext = buildRequestContext();
-        const apiKeyContext = buildApiKeyContext();
-
-        it('carries the ids and the request log of the four contexts', () => {
-            const authContext = buildAuthJwtAccessContext('user-1');
-            const workspace = buildWorkspace();
-            const workspaceContext = buildWorkspaceContext(
-                workspace,
-                buildWorkspaceMember('user-1')
-            );
-
-            const result = util.toPayload(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                workspaceContext
-            );
-
-            expect(result).toEqual({
-                apiKeyId: 'api-key-1',
-                actorUserId: 'user-1',
-                workspaceId: workspace.id,
-                requestLog: requestContext.requestLog,
-            });
-        });
-
-        it('carries a null actor and workspace when the route has none', () => {
-            const result = util.toPayload(
-                requestContext,
-                apiKeyContext,
-                null,
-                null
-            );
-
-            expect(result).toEqual({
-                apiKeyId: 'api-key-1',
-                actorUserId: null,
-                workspaceId: null,
-                requestLog: requestContext.requestLog,
-            });
         });
     });
 
@@ -142,71 +96,61 @@ describe('ActivityLogUtil', () => {
                 geoLocation,
             };
             const metadata = { targetUserId: 'user-1' };
-            const plainUserAgent = { ua: 'test-agent' };
-            const plainGeoLocation = { country: 'US' };
             messageService.setMessage.mockReturnValue('User logged in');
-            databaseUtil.toPlainObject.mockReturnValueOnce(plainUserAgent);
-            databaseUtil.toPlainObject.mockReturnValueOnce(plainGeoLocation);
 
             const result = util.buildCreateManyUserData(
                 'user-1',
                 'workspace-1',
-                EnumActivityLogAction.userLoginCredential,
+                EnumActivityLogAction.userLoggedInWithCredential,
                 requestLog,
                 metadata
             );
 
             expect(result).toEqual({
                 workspaceId: 'workspace-1',
-                action: EnumActivityLogAction.userLoginCredential,
+                apiKeyId: null,
+                action: EnumActivityLogAction.userLoggedInWithCredential,
                 description: 'User logged in',
                 ipAddress: '127.0.0.1',
-                userAgent: plainUserAgent,
-                geoLocation: plainGeoLocation,
+                userAgent,
+                geoLocation,
                 metadata,
                 createdBy: 'user-1',
             });
-            expect(databaseUtil.toPlainObject).toHaveBeenNthCalledWith(
-                1,
-                userAgent
-            );
-            expect(databaseUtil.toPlainObject).toHaveBeenNthCalledWith(
-                2,
-                geoLocation
-            );
         });
 
         it('builds a row for a null workspace with no metadata', () => {
+            const userAgent: IRequestUserAgent = {
+                ua: null,
+                browser: null,
+                cpu: { architecture: null },
+                device: { type: null, vendor: null, model: null },
+                engine: { name: null, version: null },
+                os: { name: null, version: null },
+            };
             const requestLog: IRequestLog = {
-                userAgent: {
-                    ua: null,
-                    browser: null,
-                    cpu: { architecture: null },
-                    device: { type: null, vendor: null, model: null },
-                    engine: { name: null, version: null },
-                    os: { name: null, version: null },
-                },
+                userAgent,
                 ipAddress: null,
                 geoLocation: null,
             };
             messageService.setMessage.mockReturnValue('User logged out');
-            databaseUtil.toPlainObject.mockReturnValue(null);
 
             const result = util.buildCreateManyUserData(
                 'user-1',
                 null,
-                EnumActivityLogAction.userLogout,
+                EnumActivityLogAction.userLoggedOut,
                 requestLog,
                 null
             );
 
             expect(result).toEqual({
                 workspaceId: null,
-                action: EnumActivityLogAction.userLogout,
+                apiKeyId: null,
+                action: EnumActivityLogAction.userLoggedOut,
                 description: 'User logged out',
                 ipAddress: null,
-                userAgent: null,
-                geoLocation: null,
+                userAgent,
+                geoLocation: Prisma.DbNull,
                 createdBy: 'user-1',
             });
         });
@@ -235,6 +179,7 @@ describe('ActivityLogUtil', () => {
 
             expect(result).toEqual({
                 ...row,
+                apiKeyId: null,
                 ipAddress: null,
                 userAgent: null,
                 geoLocation: null,
@@ -253,7 +198,9 @@ describe('ActivityLogUtil', () => {
                 metadata: { actorUserId: 'user-1' },
             };
 
-            expect(util.toMaskedList([row], 'user-1')).toEqual([row]);
+            expect(util.toMaskedList([row], 'user-1')).toEqual([
+                { ...row, apiKeyId: null },
+            ]);
         });
 
         it('keeps null metadata null on another actor entry', () => {
@@ -263,6 +210,7 @@ describe('ActivityLogUtil', () => {
 
             expect(result).toEqual({
                 ...row,
+                apiKeyId: null,
                 ipAddress: null,
                 userAgent: null,
                 geoLocation: null,

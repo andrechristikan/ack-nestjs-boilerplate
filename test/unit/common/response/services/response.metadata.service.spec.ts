@@ -2,58 +2,56 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import {
-    RequestCorrelationIdHeaderName,
     RequestCorrelationIdStoreKey,
-    RequestCustomLangHeaderName,
-    RequestIdHeaderName,
     RequestIdStoreKey,
     RequestLanguageStoreKey,
     RequestVersionStoreKey,
 } from '@common/request/constants/request.constant';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
-import {
-    ResponseRepoVersionHeaderName,
-    ResponseTimestampHeaderName,
-    ResponseTimezoneHeaderName,
-    ResponseVersionHeaderName,
-} from '@common/response/constants/response.constant';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 import { ResponseMetadataService } from '@common/response/services/response.metadata.service';
 import type { ResponseMetadataDto } from '@common/response/dtos/response.metadata.dto';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 
 describe('ResponseMetadataService', () => {
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
-    const configGet = vi.fn<(key: string) => unknown>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
+    let configService: MockProxy<ConfigService>;
 
     const today = new Date('2026-01-01T00:00:00.000Z');
     let service: ResponseMetadataService;
 
-    const configValues: Record<string, unknown> = {
-        'message.defaultLanguage': 'id',
-        'app.urlVersioning.defaultVersion': '1',
-        'app.version': '1.0.0',
-    };
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockImplementation((key: string) => configValues[key]);
+        vi.setSystemTime(today);
+        configService = buildConfigService({
+            ...TestUnitKitConfigValues,
+            'app.timezone': 'Asia/Jakarta',
+            'message.defaultLanguage': 'id',
+            'app.urlVersioning.defaultVersion': '1',
+            'app.version': '1.0.0',
+        });
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ResponseMetadataService,
                 { provide: RequestStoreService, useValue: requestStoreService },
                 { provide: ConfigService, useValue: configService },
-                { provide: HelperDateService, useValue: helperDateService },
+                HelperDateService,
             ],
         }).compile();
 
@@ -62,9 +60,6 @@ describe('ResponseMetadataService', () => {
 
     describe('create', () => {
         it('builds metadata from the stored language and version', () => {
-            helperDateService.create.mockReturnValue(today);
-            helperDateService.getTimestamp.mockReturnValue(today.getTime());
-            helperDateService.getZone.mockReturnValue('Asia/Jakarta');
             requestStoreService.get.mockImplementation((key: string) => {
                 const stored: Record<string, unknown> = {
                     [RequestLanguageStoreKey]: EnumMessageLanguage.en,
@@ -79,7 +74,7 @@ describe('ResponseMetadataService', () => {
 
             expect(result).toEqual<ResponseMetadataDto>({
                 language: EnumMessageLanguage.en,
-                timestamp: today.getTime(),
+                timestamp: '2026-01-01T07:00:00.000+07:00',
                 timezone: 'Asia/Jakarta',
                 version: '2',
                 repoVersion: '1.0.0',
@@ -89,9 +84,6 @@ describe('ResponseMetadataService', () => {
         });
 
         it('falls back to the default language and URL version when the store carries none', () => {
-            helperDateService.create.mockReturnValue(today);
-            helperDateService.getTimestamp.mockReturnValue(today.getTime());
-            helperDateService.getZone.mockReturnValue('Asia/Jakarta');
             requestStoreService.get.mockImplementation((key: string) => {
                 const stored: Record<string, unknown> = {
                     [RequestIdStoreKey]: 'request-id',
@@ -104,7 +96,7 @@ describe('ResponseMetadataService', () => {
 
             expect(result).toMatchObject({
                 language: 'id',
-                timestamp: today.getTime(),
+                timestamp: '2026-01-01T07:00:00.000+07:00',
                 timezone: 'Asia/Jakarta',
                 version: '1',
                 repoVersion: '1.0.0',
@@ -114,9 +106,6 @@ describe('ResponseMetadataService', () => {
         });
 
         it('falls back to the default language when the stored language is not an enum member', () => {
-            helperDateService.create.mockReturnValue(today);
-            helperDateService.getTimestamp.mockReturnValue(today.getTime());
-            helperDateService.getZone.mockReturnValue('Asia/Jakarta');
             requestStoreService.get.mockImplementation((key: string) => {
                 const stored: Record<string, unknown> = {
                     [RequestLanguageStoreKey]: 'klingon',
@@ -132,9 +121,6 @@ describe('ResponseMetadataService', () => {
         });
 
         it('answers a null request id when the store carries none', () => {
-            helperDateService.create.mockReturnValue(today);
-            helperDateService.getTimestamp.mockReturnValue(today.getTime());
-            helperDateService.getZone.mockReturnValue('Asia/Jakarta');
             requestStoreService.get.mockImplementation((key: string) => {
                 const stored: Record<string, unknown> = {
                     [RequestCorrelationIdStoreKey]: 'correlation-id',
@@ -149,9 +135,6 @@ describe('ResponseMetadataService', () => {
         });
 
         it('answers a null correlation id when the store carries none', () => {
-            helperDateService.create.mockReturnValue(today);
-            helperDateService.getTimestamp.mockReturnValue(today.getTime());
-            helperDateService.getZone.mockReturnValue('Asia/Jakarta');
             requestStoreService.get.mockImplementation((key: string) => {
                 const stored: Record<string, unknown> = {
                     [RequestIdStoreKey]: 'request-id',
@@ -171,7 +154,7 @@ describe('ResponseMetadataService', () => {
             const response: MockProxy<Response> = mock<Response>();
             const metadata: ResponseMetadataDto = {
                 language: EnumMessageLanguage.en,
-                timestamp: today.getTime(),
+                timestamp: '2026-01-01T07:00:00.000+07:00',
                 timezone: 'Asia/Jakarta',
                 version: '1',
                 repoVersion: '1.0.0',
@@ -183,37 +166,37 @@ describe('ResponseMetadataService', () => {
 
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 1,
-                RequestCustomLangHeaderName,
+                EnumRequestHeader.customLang,
                 metadata.language
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 2,
-                ResponseTimestampHeaderName,
+                EnumResponseHeader.timestamp,
                 metadata.timestamp
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 3,
-                ResponseTimezoneHeaderName,
+                EnumResponseHeader.timezone,
                 metadata.timezone
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 4,
-                ResponseVersionHeaderName,
+                EnumResponseHeader.version,
                 metadata.version
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 5,
-                ResponseRepoVersionHeaderName,
+                EnumResponseHeader.repoVersion,
                 metadata.repoVersion
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 6,
-                RequestIdHeaderName,
+                EnumRequestHeader.id,
                 metadata.requestId
             );
             expect(response.setHeader).toHaveBeenNthCalledWith(
                 7,
-                RequestCorrelationIdHeaderName,
+                EnumRequestHeader.correlationId,
                 metadata.correlationId
             );
             expect(response.setHeader).toHaveBeenCalledTimes(7);
@@ -223,7 +206,7 @@ describe('ResponseMetadataService', () => {
             const response: MockProxy<Response> = mock<Response>();
             const metadata: ResponseMetadataDto = {
                 language: EnumMessageLanguage.en,
-                timestamp: today.getTime(),
+                timestamp: '2026-01-01T07:00:00.000+07:00',
                 timezone: 'Asia/Jakarta',
                 version: '1',
                 repoVersion: '1.0.0',
@@ -234,11 +217,11 @@ describe('ResponseMetadataService', () => {
             service.setHeaders(response, metadata);
 
             expect(response.setHeader).not.toHaveBeenCalledWith(
-                RequestIdHeaderName,
+                EnumRequestHeader.id,
                 expect.anything()
             );
             expect(response.setHeader).not.toHaveBeenCalledWith(
-                RequestCorrelationIdHeaderName,
+                EnumRequestHeader.correlationId,
                 expect.anything()
             );
             expect(response.setHeader).toHaveBeenCalledTimes(5);

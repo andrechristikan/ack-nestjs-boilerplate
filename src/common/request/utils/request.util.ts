@@ -23,7 +23,7 @@ export class RequestUtil {
         return req.ip ?? req.socket.remoteAddress ?? '';
     }
 
-    parseUserAgent(raw: string | null | undefined): IRequestUserAgent {
+    parseUserAgent(raw: string | null): IRequestUserAgent {
         const result = UAParser(raw ?? '');
 
         const browser: IRequestUserAgentBrowser = {

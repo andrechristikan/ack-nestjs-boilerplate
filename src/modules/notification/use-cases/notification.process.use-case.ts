@@ -6,6 +6,7 @@ import { DeviceService } from '@modules/device/services/device.service';
 import type { INotificationNotifyPayload } from '@modules/notification/interfaces/notification.interface';
 import { NotificationService } from '@modules/notification/services/notification.service';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
@@ -23,6 +24,7 @@ export class NotificationProcessUseCase implements IAppUseCase<
         private readonly deviceService: DeviceService,
         private readonly notificationService: NotificationService,
         private readonly notificationUtil: NotificationUtil,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
         private readonly databaseUtil: DatabaseUtil,
         private readonly messageService: MessageService
@@ -30,10 +32,12 @@ export class NotificationProcessUseCase implements IAppUseCase<
 
     async execute(
         outboxId: string,
-        { kind, context, ...recorded }: INotificationNotifyPayload
+        payload: INotificationNotifyPayload
     ): Promise<IQueueResponse> {
+        const { kind, context, ...recorded } = payload;
         const properties = { process: kind };
         let { recipient, notificationId } = recorded;
+        const isFresh = recorded.notificationId === null;
         const { snapshot } = context;
         if (recipient === null && snapshot !== null) {
             recipient = this.notificationService.toSnapshotRecipientRecord(
@@ -42,7 +46,6 @@ export class NotificationProcessUseCase implements IAppUseCase<
                 snapshot
             );
         } else if (recipient === null) {
-            // Sequential by design: write must not run if an earlier step throws
             const [user, settings, tokens] = await Promise.all([
                 this.userService.getOneActive(context.userId),
                 this.notificationService.getListUserSetting(context.userId),
@@ -91,19 +94,22 @@ export class NotificationProcessUseCase implements IAppUseCase<
 
         if (recorded.recipient === null || notificationId === null) {
             notificationId ??= this.databaseUtil.createId();
-            await this.outboxService.updateData(outboxId, {
+            // Sequential by design: side effects whose order is part of the contract
+            await this.outboxService.replaceData(outboxId, {
+                ...payload,
                 recipient,
                 notificationId,
             });
         }
 
-        await this.outboxService.withTransaction(async tx =>
+        await this.databaseService.withTransaction(async tx =>
             this.notificationService.createInTx(
                 tx,
                 notificationId,
                 kind,
                 context,
-                recipient
+                recipient,
+                isFresh
             )
         );
 

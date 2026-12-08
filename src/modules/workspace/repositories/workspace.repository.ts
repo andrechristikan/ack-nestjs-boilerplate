@@ -1,4 +1,5 @@
-import { WorkspaceActiveFilter } from '@modules/workspace/constants/workspace.constant';
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { WorkspaceDatabaseErrorContract } from '@modules/workspace/contracts/workspace.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -10,42 +11,157 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import { Prisma } from '@generated/prisma-client/client';
-import type { Workspace } from '@generated/prisma-client/client';
+import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
+import type { Prisma, Workspace } from '@generated/prisma-client/client';
+import {
+    WorkspaceMemberRefSelect,
+    WorkspaceMemberWithUserStateInclude,
+    WorkspaceRefSelect,
+} from '@modules/workspace/constants/workspace.constant';
 import type {
     IWorkspaceCreate,
+    IWorkspaceOwnedUser,
     IWorkspaceUpdate,
+    IWorkspaceWithJoinMembers,
+    IWorkspaceWithMembers,
+    IWorkspaceWithTransferMembers,
 } from '@modules/workspace/interfaces/workspace.interface';
 import type { IWorkspaceRepository } from '@modules/workspace/interfaces/workspace.repository.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
-export class WorkspaceRepository implements IWorkspaceRepository {
+export class WorkspaceRepository
+    extends DatabaseRepositoryBase
+    implements IWorkspaceRepository
+{
     private readonly deletedSlugPattern: string;
+
+    protected override readonly errorContract = WorkspaceDatabaseErrorContract;
 
     constructor(
         private readonly databaseService: DatabaseService,
         private readonly paginationService: PaginationService,
-        private readonly databaseUtil: DatabaseUtil,
+        protected override readonly databaseUtil: DatabaseUtil,
         private readonly configService: ConfigService
     ) {
+        super();
+
         this.deletedSlugPattern = this.configService.get<string>(
             'workspace.deletedSlugPattern'
         )!;
     }
 
-    async findActiveById(workspaceId: string): Promise<Workspace | null> {
+    private memberInclude(userId: string): {
+        members: { where: Prisma.WorkspaceMemberWhereInput; take: 1 };
+    } {
+        return {
+            members: { where: { userId }, take: 1 },
+        };
+    }
+
+    private joinMembersInclude(userId: string): {
+        members: {
+            where: Prisma.WorkspaceMemberWhereInput;
+            select: typeof WorkspaceMemberRefSelect;
+        };
+    } {
+        return {
+            members: {
+                where: {
+                    OR: [
+                        { userId },
+                        {
+                            role: {
+                                in: [
+                                    EnumWorkspaceMemberRole.owner,
+                                    EnumWorkspaceMemberRole.admin,
+                                ],
+                            },
+                        },
+                    ],
+                },
+                select: WorkspaceMemberRefSelect,
+            },
+        };
+    }
+
+    private transferMembersInclude(targetUserId: string): {
+        members: {
+            where: Prisma.WorkspaceMemberWhereInput;
+            include: typeof WorkspaceMemberWithUserStateInclude;
+        };
+    } {
+        return {
+            members: {
+                where: {
+                    OR: [
+                        { role: EnumWorkspaceMemberRole.owner },
+                        { userId: targetUserId },
+                    ],
+                },
+                include: WorkspaceMemberWithUserStateInclude,
+            },
+        };
+    }
+
+    async findActiveByIdWithMember(
+        workspaceId: string,
+        userId: string
+    ): Promise<IWorkspaceWithMembers | null> {
         const isValidId = this.databaseUtil.checkIdIsValid(workspaceId);
         if (!isValidId) {
             return null;
         }
 
+        const include = this.memberInclude(userId);
+
         return this.databaseService.client.workspace.findFirst({
             where: {
                 id: workspaceId,
-                ...WorkspaceActiveFilter,
+                deletedAt: null,
             },
+            include,
+        });
+    }
+
+    async findActiveByIdWithJoinMembers(
+        workspaceId: string,
+        userId: string
+    ): Promise<IWorkspaceWithJoinMembers | null> {
+        const isValidId = this.databaseUtil.checkIdIsValid(workspaceId);
+        if (!isValidId) {
+            return null;
+        }
+
+        const include = this.joinMembersInclude(userId);
+
+        return this.databaseService.client.workspace.findFirst({
+            where: {
+                id: workspaceId,
+                deletedAt: null,
+            },
+            include,
+        });
+    }
+
+    async findActiveByIdWithTransferMembers(
+        workspaceId: string,
+        targetUserId: string
+    ): Promise<IWorkspaceWithTransferMembers | null> {
+        const isValidId = this.databaseUtil.checkIdIsValid(workspaceId);
+        if (!isValidId) {
+            return null;
+        }
+
+        const include = this.transferMembersInclude(targetUserId);
+
+        return this.databaseService.client.workspace.findFirst({
+            where: {
+                id: workspaceId,
+                deletedAt: null,
+            },
+            include,
         });
     }
 
@@ -54,7 +170,7 @@ export class WorkspaceRepository implements IWorkspaceRepository {
             where: {
                 slug,
                 isPublic: true,
-                ...WorkspaceActiveFilter,
+                deletedAt: null,
             },
         });
     }
@@ -65,20 +181,8 @@ export class WorkspaceRepository implements IWorkspaceRepository {
         });
     }
 
-    async countByOwnerInTx(
-        tx: IDatabaseTransactionClient,
-        workspaceIds: string[]
-    ): Promise<number> {
-        return tx.workspace.count({
-            where: {
-                id: { in: workspaceIds },
-                deletedAt: null,
-            },
-        });
-    }
-
     async findWithPaginationCursorByMember(
-        workspaceIds: string[],
+        userId: string,
         { where, ...others }: IPaginationQueryCursorParams
     ): Promise<IPaginationCursorReturn<Workspace>> {
         return this.paginationService.cursor(
@@ -88,8 +192,8 @@ export class WorkspaceRepository implements IWorkspaceRepository {
                 where: {
                     AND: [
                         where ?? {},
-                        WorkspaceActiveFilter,
-                        { id: { in: workspaceIds } },
+                        { deletedAt: null },
+                        { members: { some: { userId } } },
                     ],
                 },
             }
@@ -119,17 +223,42 @@ export class WorkspaceRepository implements IWorkspaceRepository {
         slug: string,
         workspaceId: string
     ): Promise<Workspace> {
-        return tx.workspace.create({
-            data: {
-                id: workspaceId,
-                name,
-                slug,
-                description,
-                isPublic: isPublic ?? false,
-                createdBy: ownerId,
-                deletedAt: null,
-            },
-        });
+        try {
+            return await tx.workspace.create({
+                data: {
+                    id: workspaceId,
+                    name,
+                    slug,
+                    description,
+                    isPublic: isPublic ?? false,
+                    createdBy: ownerId,
+                    deletedAt: null,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async createManyInTx(
+        tx: IDatabaseTransactionClient,
+        users: IWorkspaceOwnedUser[]
+    ): Promise<void> {
+        try {
+            await tx.workspace.createMany({
+                data: users.map(({ userId, workspaceId, name, slug }) => ({
+                    id: workspaceId,
+                    name,
+                    slug,
+                    description: null,
+                    isPublic: false,
+                    createdBy: userId,
+                    deletedAt: null,
+                })),
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async updateDetailsInTx(
@@ -161,12 +290,16 @@ export class WorkspaceRepository implements IWorkspaceRepository {
         workspaceId: string,
         slug: string
     ): Promise<Workspace> {
-        return tx.workspace.update({
-            where: { id: workspaceId },
-            data: {
-                slug,
-            },
-        });
+        try {
+            return await tx.workspace.update({
+                where: { id: workspaceId },
+                data: {
+                    slug,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async softDeleteInTx(
@@ -174,68 +307,44 @@ export class WorkspaceRepository implements IWorkspaceRepository {
         workspaceId: string,
         deletedAt: Date,
         deletedBy: string
-    ): Promise<boolean> {
+    ): Promise<string> {
         const deletedSlugPattern = this.deletedSlugPattern;
-        const { count } = await tx.workspace.updateMany({
-            where: {
-                id: workspaceId,
-                deletedAt: null,
-            },
-            data: {
-                slug: deletedSlugPattern.replace('{id}', () => workspaceId),
-                deletedAt,
-                deletedBy,
-            },
-        });
-
-        return count > 0;
-    }
-
-    async existsOwnedWithOtherMembersInTx(
-        tx: IDatabaseTransactionClient,
-        workspaceIds: string[],
-        userId: string
-    ): Promise<boolean> {
-        const workspace = await tx.workspace.findFirst({
-            where: {
-                id: { in: workspaceIds },
-                deletedAt: null,
-                members: { some: { userId: { not: userId } } },
-            },
-            select: { id: true },
-        });
-
-        return workspace !== null;
-    }
-
-    async softDeleteOwnedByUserInTx(
-        tx: IDatabaseTransactionClient,
-        workspaceIds: string[],
-        userId: string,
-        deletedAt: Date
-    ): Promise<string[]> {
-        const where: Prisma.WorkspaceWhereInput = {
-            id: { in: workspaceIds },
-            deletedAt: null,
-        };
-        const workspaces = await tx.workspace.findMany({
-            where,
-            select: { id: true },
-        });
-        const liveWorkspaceIds = workspaces.map(({ id }) => id);
-
-        const deletedSlugPattern = this.deletedSlugPattern;
-        for (const workspaceId of liveWorkspaceIds) {
-            await tx.workspace.updateMany({
-                where: { id: workspaceId, deletedAt: null },
+        try {
+            const workspace = await tx.workspace.update({
+                where: {
+                    id: workspaceId,
+                    deletedAt: null,
+                },
                 data: {
                     slug: deletedSlugPattern.replace('{id}', () => workspaceId),
                     deletedAt,
-                    deletedBy: userId,
+                    deletedBy,
+                    updatedBy: deletedBy,
                 },
+                select: WorkspaceRefSelect,
             });
-        }
 
-        return liveWorkspaceIds;
+            return workspace.id;
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async existsOwnedWithOtherMembers(
+        workspaceIds: string[],
+        userId: string
+    ): Promise<boolean> {
+        const workspace = await this.databaseService.client.workspace.findFirst(
+            {
+                where: {
+                    id: { in: workspaceIds },
+                    deletedAt: null,
+                    members: { some: { userId: { not: userId } } },
+                },
+                select: WorkspaceRefSelect,
+            }
+        );
+
+        return workspace !== null;
     }
 }

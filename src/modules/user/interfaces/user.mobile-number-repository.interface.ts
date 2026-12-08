@@ -10,6 +10,7 @@ export interface IUserMobileNumberRepository {
         userId: string,
         mobileNumberId: string
     ): Promise<IUserMobileNumberSummary | null>;
+    findManyByUser(userId: string): Promise<IUserMobileNumber[]>;
     existsMobileNumber(
         userId: string,
         { number, countryId, phoneCode }: UserAddMobileNumberRequestDto,
@@ -26,20 +27,22 @@ export interface IUserMobileNumberRepository {
         mobileNumberId: string,
         { number, countryId, phoneCode }: UserAddMobileNumberRequestDto,
         isVerified: boolean
-    ): Promise<IUserMobileNumber | null>;
+    ): Promise<IUserMobileNumber>;
     markVerifiedInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         mobileNumberId: string,
         verifiedAt: Date
     ): Promise<boolean>;
-    deleteInTx(
+    softDeleteInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        mobileNumberId: string
-    ): Promise<IUserMobileNumber | null>;
-    deleteByUserInTx(
+        mobileNumberId: string,
+        deletedAt: Date
+    ): Promise<boolean>;
+    softDeleteByUserInTx(
         tx: IDatabaseTransactionClient,
-        userId: string
+        userId: string,
+        deletedAt: Date
     ): Promise<void>;
 }

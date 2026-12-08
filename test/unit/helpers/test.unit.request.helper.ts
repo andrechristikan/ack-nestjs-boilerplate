@@ -30,6 +30,7 @@ import type {
     ApiKey,
     Project,
     ProjectMember,
+    UserPhoto,
     Workspace,
     WorkspaceMember,
 } from '@generated/prisma-client/client';
@@ -81,6 +82,26 @@ export function buildRequestContext(): IRequestContext {
     return { requestLog: buildRequestLog(), language: 'en' };
 }
 
+export function buildUserPhoto(userId: string, key: string): UserPhoto {
+    const at = new Date('2026-01-01T00:00:00.000Z');
+
+    return {
+        id: `photo-${userId}`,
+        userId,
+        bucket: 'bucket',
+        key,
+        cdnUrl: null,
+        completedUrl: `https://cdn.example.com/${key}`,
+        mime: 'image/png',
+        extension: 'png',
+        access: 'public',
+        createdAt: at,
+        createdBy: userId,
+        updatedAt: at,
+        updatedBy: userId,
+    };
+}
+
 export function buildUser(id: string, email: string): IUser {
     const date = new Date('2026-01-01T00:00:00.000Z');
 
@@ -104,7 +125,7 @@ export function buildUser(id: string, email: string): IUser {
         gender: EnumUserGender.male,
         countryId: 'country-1',
         lastLoginAt: null,
-        lastIPAddress: null,
+        lastIpAddress: null,
         lastLoginFrom: EnumUserLoginFrom.website,
         lastLoginWith: EnumUserLoginWith.credential,
         lastWorkspaceId: null,
@@ -184,6 +205,8 @@ export function buildApiKey(): ApiKey {
         createdBy: null,
         updatedAt: date,
         updatedBy: null,
+        deletedAt: null,
+        deletedBy: null,
     };
 }
 
@@ -250,9 +273,11 @@ export function buildAuthJwtRefreshContext(
 
 export function buildAuthSocialContext(
     email: string,
-    subject: string
+    subject: string,
+    token: string | null = null,
+    tokenClientId = 'client-id'
 ): IAuthSocialContext {
-    return { email, emailVerified: true, subject };
+    return { email, emailVerified: true, subject, token, tokenClientId };
 }
 
 export function buildUserContext(user: IUser): IUserContext {

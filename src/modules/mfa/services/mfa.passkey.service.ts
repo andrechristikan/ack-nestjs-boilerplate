@@ -12,6 +12,10 @@ import type {
     VerifiedRegistrationResponse,
 } from '@simplewebauthn/server';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import {
+    RequestPasskeyWildcardOriginPrefix,
+    RequestWildcard,
+} from '@common/request/constants/request.constant';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { MfaPasskey } from '@generated/prisma-client/client';
 import {
@@ -28,6 +32,7 @@ import type {
     IMfaPasskey,
     IMfaPasskeyCheck,
     IMfaPasskeyCredential,
+    IMfaPasskeyRegistration,
 } from '@modules/mfa/interfaces/mfa.interface';
 import { MfaPasskeyRepository } from '@modules/mfa/repositories/mfa.passkey.repository';
 import { Injectable } from '@nestjs/common';
@@ -52,7 +57,6 @@ export class MfaPasskeyService {
 
     private async createRegistrationOptions(
         userId: string,
-        email: string,
         username: string,
         excludeCredentials: { id: string; transports: string[] }[]
     ): Promise<PublicKeyCredentialCreationOptionsJSON> {
@@ -60,7 +64,7 @@ export class MfaPasskeyService {
             rpName: this.rpName,
             rpID: this.rpId,
             userID: new TextEncoder().encode(userId),
-            userName: email,
+            userName: username,
             userDisplayName: username,
             attestationType: 'none',
             authenticatorSelection: {
@@ -72,7 +76,6 @@ export class MfaPasskeyService {
     }
 
     private matchOrigin(clientDataJSON: string): string | null {
-        const wildcardPrefix = 'https://*.';
         let data: unknown;
         try {
             data = JSON.parse(
@@ -92,10 +95,10 @@ export class MfaPasskeyService {
 
         const origin = data.origin;
         const isMatched = this.origins.some(entry => {
-            if (entry === '*') {
+            if (entry === RequestWildcard) {
                 return URL.canParse(origin);
             }
-            if (!entry.startsWith(wildcardPrefix)) {
+            if (!entry.startsWith(RequestPasskeyWildcardOriginPrefix)) {
                 return entry === origin;
             }
             if (!URL.canParse(origin)) {
@@ -108,7 +111,9 @@ export class MfaPasskeyService {
                 url.protocol === 'https:' &&
                 url.port === '' &&
                 url.origin === origin &&
-                url.hostname.endsWith(`.${entry.slice(wildcardPrefix.length)}`)
+                url.hostname.endsWith(
+                    `.${entry.slice(RequestPasskeyWildcardOriginPrefix.length)}`
+                )
             );
         });
 
@@ -175,9 +180,15 @@ export class MfaPasskeyService {
         }
     }
 
+    private async getMaxPerUser(): Promise<number> {
+        return this.featureFlagService.getMetadataNumber(
+            EnumFeatureFlagKey.mfa,
+            EnumFeatureFlagMetadataKey.passkeyMaxPerUser
+        );
+    }
+
     async getRegistrationOptions(
         userId: string,
-        email: string,
         username: string
     ): Promise<PublicKeyCredentialCreationOptionsJSON> {
         const credentials =
@@ -185,7 +196,6 @@ export class MfaPasskeyService {
 
         return this.createRegistrationOptions(
             userId,
-            email,
             username,
             credentials.map(({ credentialId, transports }) => ({
                 id: credentialId,
@@ -194,15 +204,19 @@ export class MfaPasskeyService {
         );
     }
 
-    async getAssertionOptions(
-        userId: string | null
-    ): Promise<PublicKeyCredentialRequestOptionsJSON> {
-        let credentials: IMfaPasskeyCredential[] = [];
-        if (userId !== null) {
-            credentials =
-                await this.mfaPasskeyRepository.findCredentialsByUserId(userId);
-        }
+    async getCredentialsByUser(
+        userId: string
+    ): Promise<IMfaPasskeyCredential[]> {
+        return this.mfaPasskeyRepository.findCredentialsByUserId(userId);
+    }
 
+    async getManyForCheckByUser(userId: string): Promise<MfaPasskey[]> {
+        return this.mfaPasskeyRepository.findManyForCheckByUserId(userId);
+    }
+
+    async getAssertionOptions(
+        credentials: IMfaPasskeyCredential[]
+    ): Promise<PublicKeyCredentialRequestOptionsJSON> {
         return generateAuthenticationOptions({
             rpID: this.rpId,
             userVerification: 'required',
@@ -226,26 +240,23 @@ export class MfaPasskeyService {
         return passkey;
     }
 
-    /** Answers the passkey id and new counter of an assertion the library verifies for a passkey of the user; null for a missing response or challenge, an unknown or foreign credential, a failed verification, or a counter that did not rise; a user without a passkey throws MfaMethodUnavailableException; counts nothing. */
+    /** Answers the passkey id and asserted counter of an assertion the library verifies for the passkey of the list whose credential id the response names; null for a missing response or challenge, a credential id absent from the list, a failed verification, or a counter that did not rise (a stored and asserted 0 passes); an empty list throws MfaMethodUnavailableException; reads and counts nothing. */
     async checkAssertion(
-        userId: string,
+        passkeys: MfaPasskey[],
         passkeyResponse: AuthenticationResponseJSON | null,
         webAuthnChallenge: string | null
     ): Promise<IMfaPasskeyCheck | null> {
-        // Sequential by design: gate before the work it guards
-        const hasPasskey =
-            await this.mfaPasskeyRepository.existsByUserId(userId);
-        if (!hasPasskey) {
+        if (passkeys.length === 0) {
             throw new MfaMethodUnavailableException();
         }
         if (passkeyResponse === null || webAuthnChallenge === null) {
             return null;
         }
 
-        const stored = await this.mfaPasskeyRepository.findOneByCredentialId(
-            passkeyResponse.id
+        const stored = passkeys.find(
+            ({ credentialId }) => credentialId === passkeyResponse.id
         );
-        if (stored === null || stored.userId !== userId) {
+        if (stored === undefined) {
             return null;
         }
 
@@ -262,14 +273,14 @@ export class MfaPasskeyService {
         return isCounterAdvanced ? { id: stored.id, counter } : null;
     }
 
-    /** Stamps the counter and last use of a passkey; a passkey that no longer exists throws MfaPasskeyInvalidException. */
+    /** Stamps the counter and last use of a passkey; a missing passkey throws MfaPasskeyInvalidException. */
     async markUsedInTx(
         tx: IDatabaseTransactionClient,
         passkeyId: string,
         counter: number,
         updatedBy: string
     ): Promise<void> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const isMarked = await this.mfaPasskeyRepository.markUsedInTx(
             tx,
             passkeyId,
@@ -282,59 +293,56 @@ export class MfaPasskeyService {
         }
     }
 
-    async getMaxPerUser(): Promise<number> {
-        return this.featureFlagService.getMetadataNumber(
-            EnumFeatureFlagKey.mfa,
-            EnumFeatureFlagMetadataKey.passkeyMaxPerUser
-        );
-    }
-
-    /** Verifies the attestation against the stored challenge and stores the passkey on the given tx; a list holding maxPerUser passkeys, a failed verification, and a known credential id throw. */
-    async registerInTx(
-        tx: IDatabaseTransactionClient,
+    /** Checks a registration before any transaction opens and answers the verified values registerInTx stores; a list holding the passkeyMaxPerUser passkeys, a failed attestation, and a known credential id throw, in that order. */
+    async assertRegistrable(
         userId: string,
-        name: string,
         response: RegistrationResponseJSON,
-        webAuthnChallenge: string,
-        maxPerUser: number
-    ): Promise<IMfaPasskey> {
-        // Sequential by design: gates before the write they guard
-        const count = await this.mfaPasskeyRepository.countByUserIdInTx(
-            tx,
-            userId
-        );
+        webAuthnChallenge: string
+    ): Promise<IMfaPasskeyRegistration> {
+        const [maxPerUser, count, verified] = await Promise.all([
+            this.getMaxPerUser(),
+            this.mfaPasskeyRepository.countByUserId(userId),
+            this.verifyAttestation(response, webAuthnChallenge),
+        ]);
         if (count >= maxPerUser) {
             throw new MfaPasskeyLimitException();
         }
 
-        const verified = await this.verifyAttestation(
-            response,
-            webAuthnChallenge
-        );
         if (!verified.verified) {
             throw new MfaPasskeyInvalidException();
         }
 
         const { credential, credentialDeviceType, credentialBackedUp } =
             verified.registrationInfo;
-        const isRegistered =
-            await this.mfaPasskeyRepository.existsByCredentialIdInTx(
-                tx,
+        const registered =
+            await this.mfaPasskeyRepository.findOneByCredentialId(
                 credential.id
             );
-        if (isRegistered) {
+        if (registered !== null) {
             throw new MfaPasskeyAlreadyRegisteredException();
         }
 
-        return this.mfaPasskeyRepository.createInTx(tx, {
-            userId,
+        return {
             credentialId: credential.id,
             publicKey: Buffer.from(credential.publicKey).toString('base64url'),
             counter: credential.counter,
             transports: credential.transports ?? [],
             deviceType: credentialDeviceType,
             backedUp: credentialBackedUp,
+        };
+    }
+
+    /** Stores the passkey of a verified registration on the given tx. */
+    async registerInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        name: string,
+        registration: IMfaPasskeyRegistration
+    ): Promise<IMfaPasskey> {
+        return this.mfaPasskeyRepository.createInTx(tx, {
+            userId,
             name,
+            ...registration,
         });
     }
 
@@ -346,10 +354,8 @@ export class MfaPasskeyService {
         return this.mfaPasskeyRepository.existsByUserId(userId);
     }
 
-    async assertHasPasskey(userId: string): Promise<void> {
-        const hasPasskey =
-            await this.mfaPasskeyRepository.existsByUserId(userId);
-        if (!hasPasskey) {
+    assertHasPasskey(credentials: IMfaPasskeyCredential[]): void {
+        if (credentials.length === 0) {
             throw new MfaMethodUnavailableException();
         }
     }

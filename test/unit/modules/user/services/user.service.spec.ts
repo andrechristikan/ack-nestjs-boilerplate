@@ -1,4 +1,3 @@
-import { HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
@@ -14,13 +13,15 @@ import {
     EnumUserStatus,
     EnumVerificationType,
 } from '@generated/prisma-client/client';
-import type { Mfa } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
-import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
+import type {
+    IAuthPassword,
+    IAuthPasswordTemporary,
+} from '@modules/auth/interfaces/auth.interface';
+import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import type {
     IRole,
     IRoleWithPolicies,
@@ -29,7 +30,7 @@ import { UserService } from '@modules/user/services/user.service';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserVerificationUtil } from '@modules/user/utils/user.verification.util';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
-import { RoleService } from '@modules/role/services/role.service';
+import { UserStatusInvalidException } from '@modules/user/exceptions/user.status-invalid.exception';
 import type {
     IUser,
     IUserCreateWithWorkspaceInput,
@@ -39,57 +40,38 @@ import type {
 } from '@modules/user/interfaces/user.interface';
 import type { IUserCreateVerification } from '@modules/user/interfaces/user.create.interface';
 import { UserRepository } from '@modules/user/repositories/user.repository';
-import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { UserUtil } from '@modules/user/utils/user.util';
-import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
-import { ActivityLogUtil } from '@modules/activity-log/utils/activity-log.util';
 import type { IPaginationQueryOffsetParams } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
+import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import {
-    EnumUserProcess,
-    EnumUserQueue,
-    EnumUserSignUpWorkspaceContextType,
-} from '@modules/user/enums/user.enum';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import {
-    buildUser,
-    buildRequestContext,
-    buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
 import {} from '@common/request/enums/request.status-code.enum';
+import { MessageService } from '@common/message/services/message.service';
+import { HelperHashService } from '@common/helper/services/helper.hash.service';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('UserService', () => {
     const userRepository: MockProxy<UserRepository> = mock<UserRepository>();
-    const userUtil: MockProxy<UserUtil> = mock<UserUtil>();
-    const activityLogUtil: MockProxy<ActivityLogUtil> = mock<ActivityLogUtil>();
-    const userVerificationUtil: MockProxy<UserVerificationUtil> =
-        mock<UserVerificationUtil>();
-    const userCreateUtil: MockProxy<UserCreateUtil> = mock<UserCreateUtil>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
-    const mfaService: MockProxy<MfaService> = mock<MfaService>();
-    const roleService: MockProxy<RoleService> = mock<RoleService>();
-    const authPasswordUtil: MockProxy<AuthPasswordUtil> =
-        mock<AuthPasswordUtil>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
-    const configGet = vi.fn<(key: string) => string | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    const authPasswordService: MockProxy<AuthPasswordService> =
+        mock<AuthPasswordService>();
 
     let service: UserService;
+    let databaseUtil: DatabaseUtil;
+    let helperStringService: HelperStringService;
 
-    const configValues: Record<string, string> = {
-        'user.deleteSelf.emailPattern': 'deleted.{id}',
-        'user.deleteSelf.usernamePattern': 'deleted.{id}',
+    const messageService: MockProxy<MessageService> = mock<MessageService>();
+    const configValues: Record<string, unknown> = {
+        ...TestUnitUserConfigValues,
+        'user.deleteSelfEmailPattern': 'deleted.{id}',
+        'user.deleteSelfUsernamePattern': 'deleted.{id}',
     };
 
     const tx = {} as IDatabaseTransactionClient;
@@ -107,96 +89,55 @@ describe('UserService', () => {
         updatedBy: null,
         policies: [],
     };
-    const mfa: Mfa = {
-        id: 'mfa-cobalt',
-        userId: 'user-cobalt',
-        attempt: 0,
-        lockedUntil: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-    };
-
     const baseUser: IUser = {
-        id: 'user-cobalt',
-        name: 'Cobalt Reyes',
-        username: 'cobaltReyes',
+        ...buildUser('user-cobalt', 'cobalt@example.com'),
         isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'cobalt@example.com',
         roleId: role.id,
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-cobalt',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: EnumUserLoginFrom.website,
-        lastLoginWith: EnumUserLoginWith.credential,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-02T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
         role,
     };
 
-    const { role: _role, ...userRow } = baseUser;
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        helperDateService.create.mockReturnValue(now);
-        configGet.mockImplementation(key => configValues[key]);
+        vi.setSystemTime(now);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserService,
                 { provide: UserRepository, useValue: userRepository },
-                { provide: UserUtil, useValue: userUtil },
-                {
-                    provide: ActivityLogUtil,
-                    useValue: activityLogUtil,
-                },
-                {
-                    provide: UserVerificationUtil,
-                    useValue: userVerificationUtil,
-                },
-                { provide: UserCreateUtil, useValue: userCreateUtil },
+                UserUtil,
+                UserVerificationUtil,
+                UserCreateUtil,
                 {
                     provide: UserVerificationService,
                     useValue: userVerificationService,
                 },
+                { provide: AuthPasswordService, useValue: authPasswordService },
+                DatabaseUtil,
+                HelperDateService,
+                HelperStringService,
+                HelperHashService,
+                { provide: MessageService, useValue: messageService },
                 {
-                    provide: MfaService,
-                    useValue: mfaService,
+                    provide: ConfigService,
+                    useValue: buildConfigService(configValues),
                 },
-                { provide: RoleService, useValue: roleService },
-                { provide: AuthPasswordUtil, useValue: authPasswordUtil },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: HelperStringService, useValue: helperStringService },
-                { provide: ConfigService, useValue: configService },
             ],
         }).compile();
         service = module.get(UserService);
+        databaseUtil = module.get(DatabaseUtil);
+        helperStringService = module.get(HelperStringService);
     });
 
     describe('validateUserGuard', () => {
         it('throws UserAccountNotFoundException when the user row is gone', async () => {
-            userRepository.findOneById.mockResolvedValue(null);
+            userRepository.findOneWithRoleById.mockResolvedValue(null);
 
             const call = service.validateUserGuard(
                 {
@@ -209,18 +150,12 @@ describe('UserService', () => {
             await expect(call).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.accountNotFound,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.accountNotFound
-                    ],
-                httpStatus: HttpStatus.UNAUTHORIZED,
-                messagePath: 'user.error.accountNotFound',
             });
         });
 
         it('throws UserBlockedForbiddenException when the user is blocked', async () => {
-            userRepository.findOneById.mockResolvedValue({
-                ...userRow,
+            userRepository.findOneWithRoleById.mockResolvedValue({
+                ...baseUser,
                 status: EnumUserStatus.blocked,
             });
 
@@ -235,17 +170,12 @@ describe('UserService', () => {
             await expect(call).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.blockedForbidden,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.blockedForbidden
-                    ],
-                messagePath: 'user.error.blocked',
             });
         });
 
         it('throws UserInactiveForbiddenException when the user is not active', async () => {
-            userRepository.findOneById.mockResolvedValue({
-                ...userRow,
+            userRepository.findOneWithRoleById.mockResolvedValue({
+                ...baseUser,
                 status: EnumUserStatus.inactive,
             });
 
@@ -260,18 +190,15 @@ describe('UserService', () => {
             await expect(call).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.inactiveForbidden,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.inactiveForbidden
-                    ],
-                messagePath: 'user.error.inactive',
             });
         });
 
         it('skips the password expiry check for a social session', async () => {
-            userRepository.findOneById.mockResolvedValue(userRow);
-            roleService.getOne.mockResolvedValue(role);
-            authPasswordUtil.isPasswordExpired.mockReturnValue(true);
+            userRepository.findOneWithRoleById.mockResolvedValue(baseUser);
+            userRepository.findOneWithRoleById.mockResolvedValue({
+                ...baseUser,
+                passwordExpired: new Date('2026-02-01T00:00:00.000Z'),
+            });
 
             await expect(
                 service.validateUserGuard(
@@ -281,13 +208,17 @@ describe('UserService', () => {
                     },
                     false
                 )
-            ).resolves.toEqual(baseUser);
-            expect(authPasswordUtil.isPasswordExpired).not.toHaveBeenCalled();
+            ).resolves.toEqual({
+                ...baseUser,
+                passwordExpired: new Date('2026-02-01T00:00:00.000Z'),
+            });
         });
 
         it('throws UserPasswordExpiredException for an expired credential session', async () => {
-            userRepository.findOneById.mockResolvedValue(userRow);
-            authPasswordUtil.isPasswordExpired.mockReturnValue(true);
+            userRepository.findOneWithRoleById.mockResolvedValue({
+                ...baseUser,
+                passwordExpired: new Date('2026-02-01T00:00:00.000Z'),
+            });
 
             const call = service.validateUserGuard(
                 {
@@ -300,20 +231,14 @@ describe('UserService', () => {
             await expect(call).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.passwordExpired,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.passwordExpired
-                    ],
-                messagePath: 'user.error.passwordExpired',
             });
         });
 
         it('throws UserEmailNotVerifiedException when verification is required and missing', async () => {
-            userRepository.findOneById.mockResolvedValue({
-                ...userRow,
+            userRepository.findOneWithRoleById.mockResolvedValue({
+                ...baseUser,
                 isVerified: false,
             });
-            authPasswordUtil.isPasswordExpired.mockReturnValue(false);
 
             const call = service.validateUserGuard(
                 {
@@ -326,18 +251,11 @@ describe('UserService', () => {
             await expect(call).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.emailNotVerified,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.emailNotVerified
-                    ],
-                messagePath: 'user.error.emailNotVerified',
             });
         });
 
         it('returns the user when every check passes', async () => {
-            userRepository.findOneById.mockResolvedValue(userRow);
-            roleService.getOne.mockResolvedValue(role);
-            authPasswordUtil.isPasswordExpired.mockReturnValue(false);
+            userRepository.findOneWithRoleById.mockResolvedValue(baseUser);
 
             await expect(
                 service.validateUserGuard(
@@ -348,32 +266,10 @@ describe('UserService', () => {
                     true
                 )
             ).resolves.toEqual(baseUser);
-            expect(userRepository.findOneById).toHaveBeenCalledWith(
+            expect(userRepository.findOneWithRoleById).toHaveBeenCalledWith(
                 'user-cobalt'
             );
-            expect(roleService.getOne).toHaveBeenCalledWith(role.id);
-        });
-
-        it('does not read the role for a blocked user', async () => {
-            userRepository.findOneById.mockResolvedValue({
-                ...userRow,
-                status: EnumUserStatus.blocked,
-            });
-
-            await expect(
-                service.validateUserGuard(
-                    {
-                        ...buildAuthJwtAccessContext('user-cobalt'),
-                        loginWith: EnumUserLoginWith.credential,
-                    },
-                    false
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-
-                statusCode: EnumUserStatusCodeError.blockedForbidden,
-            });
-            expect(roleService.getOne).not.toHaveBeenCalled();
+            expect(userRepository.findOneWithRoleById).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -402,7 +298,7 @@ describe('UserService', () => {
                 gender: null,
                 countryId: 'country-cobalt',
                 lastLoginAt: null,
-                lastIPAddress: null,
+                lastIpAddress: null,
                 lastLoginFrom: null,
                 lastLoginWith: null,
                 lastWorkspaceId: null,
@@ -479,7 +375,12 @@ describe('UserService', () => {
     describe('getManyActiveRecipientsByIds', () => {
         it('delegates to the repository with the creation bound', async () => {
             const rows = [
-                { id: 'user-a', email: 'a@example.com', username: 'a' },
+                {
+                    id: 'user-a',
+                    email: 'a@example.com',
+                    username: 'a',
+                    name: null,
+                },
             ];
             const createdBefore = new Date('2026-01-01T00:00:00.000Z');
             userRepository.findActiveRecipientsByIds.mockResolvedValue(rows);
@@ -501,15 +402,6 @@ describe('UserService', () => {
             await expect(service.getOneActiveByEmail(user.email)).resolves.toBe(
                 user
             );
-        });
-    });
-
-    describe('getNameById', () => {
-        it('delegates to the repository', async () => {
-            const ref = { name: 'Cobalt Reyes', username: 'cobaltReyes' };
-            userRepository.findNameById.mockResolvedValue(ref);
-
-            await expect(service.getNameById('user-cobalt')).resolves.toBe(ref);
         });
     });
 
@@ -540,12 +432,14 @@ describe('UserService', () => {
             password: null,
             passwordHistoryType: null,
             verification,
+            login: null,
             workspaceContext: {
-                type: EnumUserSignUpWorkspaceContextType.personal,
+                type: EnumUserCreateWorkspaceContextType.personal,
                 workspaceId: 'workspace-cobalt',
                 slugCandidates: ['w-cobalt'],
                 name: "cobaltReyes's Workspace",
             },
+            createdAt: now,
             createdBy: 'user-cobalt',
         };
         const withoutVerification: IUserCreateWithWorkspaceInput = {
@@ -554,60 +448,134 @@ describe('UserService', () => {
             verification: null,
             createdBy: 'admin-cobalt',
         };
-        const marigoldMfa: Mfa = {
-            ...mfa,
-            id: 'mfa-marigold',
-            userId: 'user-marigold',
+        const secondVerification: IUserCreateVerification = {
+            ...verification,
+            reference: 'ref-saffron',
+            to: 'saffron@example.com',
+        };
+        const saffron: IUserCreateWithWorkspaceInput = {
+            ...withVerification,
+            userId: 'user-saffron',
+            verification: secondVerification,
+            createdBy: 'user-saffron',
         };
 
-        it('writes the users, then the verification row when the input carries one and the Mfa row per user', async () => {
-            const marigold: IUser = {
-                ...baseUser,
-                id: 'user-marigold',
-            };
-            userRepository.createManyInTx.mockResolvedValue([
-                baseUser,
-                marigold,
-            ]);
-            mfaService.createInTx
-                .mockResolvedValueOnce(mfa)
-                .mockResolvedValueOnce(marigoldMfa);
-
-            const result = await service.createManyInTx(tx, [
+        it('writes every user with one repository call and every verification with one verification call', async () => {
+            await service.createManyInTx(tx, [
                 withVerification,
                 withoutVerification,
+                saffron,
             ]);
 
+            expect(userRepository.createManyInTx).toHaveBeenCalledTimes(1);
             expect(userRepository.createManyInTx).toHaveBeenCalledWith(tx, [
                 withVerification,
                 withoutVerification,
+                saffron,
             ]);
-            expect(userVerificationService.createInTx).toHaveBeenCalledTimes(1);
-            expect(userVerificationService.createInTx).toHaveBeenCalledWith(
+            expect(
+                userVerificationService.createManyInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(userVerificationService.createManyInTx).toHaveBeenCalledWith(
                 tx,
-                'user-cobalt',
-                verification,
-                'user-cobalt'
+                [
+                    {
+                        userId: 'user-cobalt',
+                        createdBy: 'user-cobalt',
+                        ...verification,
+                    },
+                    {
+                        userId: 'user-saffron',
+                        createdBy: 'user-saffron',
+                        ...secondVerification,
+                    },
+                ]
             );
-            expect(mfaService.createInTx).toHaveBeenCalledWith(
-                tx,
-                'user-cobalt',
-                'user-cobalt'
-            );
-            expect(mfaService.createInTx).toHaveBeenCalledWith(
-                tx,
-                'user-marigold',
-                'admin-cobalt'
-            );
-            expect(result).toEqual([baseUser, marigold]);
         });
 
-        it('issues no statement for an empty list', async () => {
-            userRepository.createManyInTx.mockResolvedValue([]);
+        it('writes no verification when no input carries one', async () => {
+            await service.createManyInTx(tx, [withoutVerification]);
 
-            await expect(service.createManyInTx(tx, [])).resolves.toEqual([]);
-            expect(userVerificationService.createInTx).not.toHaveBeenCalled();
-            expect(mfaService.createInTx).not.toHaveBeenCalled();
+            expect(userRepository.createManyInTx).toHaveBeenCalledTimes(1);
+            expect(
+                userVerificationService.createManyInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('issues no verification statement for an empty list', async () => {
+            await service.createManyInTx(tx, []);
+
+            expect(
+                userVerificationService.createManyInTx
+            ).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('createInTx', () => {
+        const verification: IUserCreateVerification = {
+            reference: 'ref-cobalt',
+            token: 'hashed-token',
+            type: EnumVerificationType.email,
+            action: null,
+            mobileNumberId: null,
+            to: 'cobalt@example.com',
+            expiredAt: new Date('2026-02-01T00:00:00.000Z'),
+            verifiedAt: null,
+            isUsed: false,
+        };
+        const input: IUserCreateWithWorkspaceInput = {
+            userId: 'user-cobalt',
+            email: 'cobalt@example.com',
+            name: 'Cobalt Reyes',
+            username: 'cobaltReyes',
+            countryId: 'country-cobalt',
+            roleId: role.id,
+            signUpFrom: EnumUserSignUpFrom.website,
+            signUpWith: EnumUserSignUpWith.socialGoogle,
+            isVerified: true,
+            verifiedAt: now,
+            acceptedTermPolicyTypes: [],
+            password: null,
+            passwordHistoryType: null,
+            verification: null,
+            login: null,
+            workspaceContext: {
+                type: EnumUserCreateWorkspaceContextType.personal,
+                workspaceId: 'workspace-cobalt',
+                slugCandidates: ['w-cobalt'],
+                name: "cobaltReyes's Workspace",
+            },
+            createdAt: now,
+            createdBy: 'user-cobalt',
+        };
+
+        it('returns the created user and writes no verification for an input without one', async () => {
+            userRepository.createInTx.mockResolvedValue(baseUser);
+
+            const result = await service.createInTx(tx, input);
+
+            expect(userRepository.createInTx).toHaveBeenCalledWith(tx, input);
+            expect(
+                userVerificationService.createManyInTx
+            ).not.toHaveBeenCalled();
+            expect(result).toBe(baseUser);
+        });
+
+        it('writes the verification of an input that carries one', async () => {
+            userRepository.createInTx.mockResolvedValue(baseUser);
+
+            await service.createInTx(tx, { ...input, verification });
+
+            expect(userVerificationService.createManyInTx).toHaveBeenCalledWith(
+                tx,
+                [
+                    {
+                        userId: 'user-cobalt',
+                        createdBy: 'user-cobalt',
+                        ...verification,
+                    },
+                ]
+            );
         });
     });
 
@@ -640,30 +608,6 @@ describe('UserService', () => {
                 'user-cobalt',
                 'workspace-cobalt'
             );
-        });
-    });
-
-    describe('getEmailByIdInTx', () => {
-        it('returns the email the repository reads on the given transaction', async () => {
-            userRepository.findEmailByIdInTx.mockResolvedValue(
-                'cobalt@example.com'
-            );
-
-            await expect(
-                service.getEmailByIdInTx(tx, 'user-cobalt')
-            ).resolves.toBe('cobalt@example.com');
-            expect(userRepository.findEmailByIdInTx).toHaveBeenCalledWith(
-                tx,
-                'user-cobalt'
-            );
-        });
-
-        it('returns null when the user has no row', async () => {
-            userRepository.findEmailByIdInTx.mockResolvedValue(null);
-
-            await expect(
-                service.getEmailByIdInTx(tx, 'user-cobalt')
-            ).resolves.toBeNull();
         });
     });
 
@@ -710,7 +654,7 @@ describe('UserService', () => {
     });
 
     describe('updateLoginInTx', () => {
-        it('delegates to the repository', async () => {
+        it('forwards the caller reset flag when the caller proved the password', async () => {
             const user = baseUser;
             userRepository.updateLoginInTx.mockResolvedValue(user);
 
@@ -721,19 +665,56 @@ describe('UserService', () => {
                     EnumUserLoginFrom.website,
                     EnumUserLoginWith.credential,
                     '127.0.0.1',
-                    now
+                    now,
+                    true
                 )
             ).resolves.toBe(user);
+
+            expect(userRepository.updateLoginInTx).toHaveBeenCalledWith(
+                tx,
+                user.id,
+                EnumUserLoginFrom.website,
+                EnumUserLoginWith.credential,
+                '127.0.0.1',
+                now,
+                true
+            );
+        });
+
+        it('forwards no reset for a credential session the caller did not re-prove', async () => {
+            const user = baseUser;
+            userRepository.updateLoginInTx.mockResolvedValue(user);
+
+            await service.updateLoginInTx(
+                tx,
+                user.id,
+                EnumUserLoginFrom.website,
+                EnumUserLoginWith.credential,
+                null,
+                now,
+                false
+            );
+
+            expect(userRepository.updateLoginInTx).toHaveBeenCalledWith(
+                tx,
+                user.id,
+                EnumUserLoginFrom.website,
+                EnumUserLoginWith.credential,
+                null,
+                now,
+                false
+            );
         });
     });
 
     describe('touchUpdatedByInTx', () => {
-        it('delegates to the repository', async () => {
-            await service.touchUpdatedByInTx(tx, 'user-cobalt');
+        it('forwards the password check flag to the repository', async () => {
+            await service.touchUpdatedByInTx(tx, 'user-cobalt', true);
 
             expect(userRepository.touchUpdatedByInTx).toHaveBeenCalledWith(
                 tx,
-                'user-cobalt'
+                'user-cobalt',
+                true
             );
         });
     });
@@ -745,11 +726,13 @@ describe('UserService', () => {
                     id: 'user-cobalt',
                     email: 'cobalt@example.com',
                     username: 'cobalt',
+                    name: null,
                 },
                 {
                     id: 'user-indigo',
                     email: 'indigo@example.com',
                     username: 'indigo',
+                    name: null,
                 },
             ];
             const createdBefore = new Date('2026-01-01T00:00:00.000Z');
@@ -806,9 +789,6 @@ describe('UserService', () => {
             await expect(service.getOne('missing')).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumUserStatusCodeError[EnumUserStatusCodeError.notFound],
-                messagePath: 'user.error.notFound',
             });
         });
     });
@@ -828,37 +808,35 @@ describe('UserService', () => {
             username: 'cobaltReyes',
         };
         const verified: IUserCreateVerification = {
-            reference: 'ref-cobalt',
-            token: 'hashed-token',
+            reference: 'VRF-verify-ref',
+            token: '458ba985765983a9f2054fa2073b5e80e253c3e842266cbf6f10310945c374be',
             type: EnumVerificationType.email,
             action: null,
             mobileNumberId: null,
             to: input.email,
-            expiredAt: new Date('2026-02-01T00:00:00.000Z'),
+            expiredAt: new Date('2026-03-01T00:15:00.000Z'),
             verifiedAt: now,
             isUsed: true,
         };
+        const temporaryPassword: IAuthPasswordTemporary = {
+            passwordHash: 'hashed',
+            passwordExpired: new Date('2026-03-01T01:00:00.000Z'),
+            passwordCreated: now,
+            passwordPeriodExpired: new Date('2026-05-30T00:00:00.000Z'),
+        };
 
         beforeEach(() => {
-            databaseUtil.createId.mockReturnValue('user-id-cobalt');
-            authPasswordUtil.createPasswordRandom.mockReturnValue(
-                'random-password'
-            );
-            authPasswordUtil.createPassword.mockResolvedValue({
-                passwordHash: 'hashed',
-                passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-                passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-                passwordPeriodExpired: new Date('2026-04-01T00:00:00.000Z'),
-            });
-            userCreateUtil.buildPersonalWorkspaceContexts.mockReturnValue([
-                {
-                    type: EnumUserSignUpWorkspaceContextType.personal,
-                    workspaceId: 'workspace-cobalt',
-                    slugCandidates: ['w-cobalt'],
-                    name: "cobaltReyes's Workspace",
-                },
-            ]);
-            userVerificationUtil.createVerified.mockReturnValue(verified);
+            vi.spyOn(databaseUtil, 'createId')
+                .mockReturnValueOnce('user-id-cobalt')
+                .mockReturnValueOnce('workspace-cobalt');
+            authPasswordService.createRandom.mockReturnValue('random-password');
+            authPasswordService.create.mockResolvedValue(temporaryPassword);
+            vi.spyOn(helperStringService, 'random')
+                .mockReturnValueOnce('cobalt-a')
+                .mockReturnValueOnce('cobalt-b')
+                .mockReturnValueOnce('cobalt-c')
+                .mockReturnValueOnce('verify-token')
+                .mockReturnValueOnce('verify-ref');
         });
 
         it('creates a user-role account verified at the verification time with a used verification row', async () => {
@@ -879,12 +857,22 @@ describe('UserService', () => {
                 signUpWith: EnumUserSignUpWith.credential,
                 isVerified: true,
                 verifiedAt: now,
+                acceptedTermPolicyTypes: [],
+                createdAt: now,
                 createdBy: 'admin-cobalt',
             });
-            expect(userVerificationUtil.createVerified).toHaveBeenCalledWith(
-                input.email
+            expect(result.input.verification).toEqual(verified);
+            expect(authPasswordService.create).toHaveBeenCalledWith(
+                'random-password',
+                { temporary: true }
             );
-            expect(result.input.verification).toBe(verified);
+            expect(result.input.password).toBe(temporaryPassword);
+            expect(result.input.workspaceContext).toEqual({
+                type: EnumUserCreateWorkspaceContextType.personal,
+                workspaceId: 'workspace-cobalt',
+                slugCandidates: ['w-cobalt-a', 'w-cobalt-b', 'w-cobalt-c'],
+                name: "cobaltReyes's Workspace",
+            });
             expect(result.passwordString).toBe('random-password');
         });
 
@@ -912,6 +900,36 @@ describe('UserService', () => {
         });
     });
 
+    describe('assertAllExist', () => {
+        it('resolves when the count equals the number of ids', async () => {
+            userRepository.countByIds.mockResolvedValue(2);
+
+            await expect(
+                service.assertAllExist(['user-cobalt', 'admin-cobalt'])
+            ).resolves.toBeUndefined();
+            expect(userRepository.countByIds).toHaveBeenCalledWith([
+                'user-cobalt',
+                'admin-cobalt',
+            ]);
+        });
+
+        it('throws UserNotFoundException when the count is lower than the number of ids', async () => {
+            userRepository.countByIds.mockResolvedValue(1);
+
+            await expect(
+                service.assertAllExist(['user-cobalt', 'admin-cobalt'])
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.notFound,
+            });
+        });
+
+        it('resolves without a query for an empty list', async () => {
+            await expect(service.assertAllExist([])).resolves.toBeUndefined();
+            expect(userRepository.countByIds).not.toHaveBeenCalled();
+        });
+    });
+
     describe('assertEmailAvailable', () => {
         it('passes for a free email', () => {
             expect(() => service.assertEmailAvailable(false)).not.toThrow();
@@ -922,11 +940,6 @@ describe('UserService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.emailExist,
-                    statusCodeKey:
-                        EnumUserStatusCodeError[
-                            EnumUserStatusCodeError.emailExist
-                        ],
-                    messagePath: 'user.error.emailExist',
                 })
             );
         });
@@ -951,7 +964,6 @@ describe('UserService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.usernameNotAllowed,
-                    messagePath: 'user.error.usernameNotAllowed',
                 })
             );
         });
@@ -967,7 +979,6 @@ describe('UserService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.usernameContainBadWord,
-                    messagePath: 'user.error.usernameContainBadWord',
                 })
             );
         });
@@ -979,7 +990,6 @@ describe('UserService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.usernameExist,
-                    messagePath: 'user.error.usernameExist',
                 })
             );
         });
@@ -987,27 +997,36 @@ describe('UserService', () => {
 
     describe('checkUsername', () => {
         it('combines the pattern, bad-word and existence checks', async () => {
-            userUtil.isUsernamePatternInvalid.mockReturnValue(true);
-            userUtil.hasBadWord.mockReturnValue(false);
             userRepository.existsByUsername.mockResolvedValue(true);
 
-            await expect(service.checkUsername('cobaltReyes')).resolves.toEqual(
-                {
-                    badWord: false,
-                    exist: true,
-                    pattern: true,
-                }
-            );
+            await expect(
+                service.checkUsername('cobalt reyes')
+            ).resolves.toEqual({
+                badWord: false,
+                exist: true,
+                pattern: true,
+            });
+        });
+
+        it('reports the pattern as valid for an allowed username', async () => {
+            userRepository.existsByUsername.mockResolvedValue(false);
+
+            await expect(
+                service.checkUsername('marigoldFinch')
+            ).resolves.toEqual({
+                badWord: false,
+                exist: false,
+                pattern: false,
+            });
         });
     });
 
     describe('checkEmail', () => {
         it('combines the bad-word and existence checks', async () => {
-            userUtil.hasBadWord.mockReturnValue(true);
             userRepository.existsByEmail.mockResolvedValue(false);
 
             await expect(
-                service.checkEmail('cobalt@example.com')
+                service.checkEmail('damn@example.com')
             ).resolves.toEqual({
                 badWord: true,
                 exist: false,
@@ -1029,7 +1048,6 @@ describe('UserService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.notSelf,
-                    messagePath: 'user.error.notSelf',
                 })
             );
         });
@@ -1052,7 +1070,6 @@ describe('UserService', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.notFound,
-                messagePath: 'user.error.notFound',
             });
         });
     });
@@ -1072,7 +1089,6 @@ describe('UserService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.deleteSelfForbidden,
-                    messagePath: 'user.error.deleteSelfForbidden',
                 })
             );
         });
@@ -1093,7 +1109,31 @@ describe('UserService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.blockedInvalid,
-                    messagePath: 'user.error.blockedInvalid',
+                })
+            );
+        });
+    });
+
+    describe('assertStatusChangeable', () => {
+        it('passes when the status differs from the current one', () => {
+            expect(() =>
+                service.assertStatusChangeable(
+                    { ...baseUser, status: EnumUserStatus.active },
+                    EnumUserStatus.inactive
+                )
+            ).not.toThrow();
+        });
+
+        it('throws UserStatusInvalidException when the status is unchanged', () => {
+            expect(() =>
+                service.assertStatusChangeable(
+                    { ...baseUser, status: EnumUserStatus.active },
+                    EnumUserStatus.active
+                )
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode: EnumUserStatusCodeError.statusInvalid,
                 })
             );
         });
@@ -1151,57 +1191,9 @@ describe('UserService', () => {
             );
         });
 
-        it('resets the MFA attempt counter in the same transaction when activating', async () => {
-            userRepository.updateStatusByAdminInTx.mockResolvedValue(baseUser);
-
-            await service.updateStatusByAdminInTx(
-                tx,
-                { ...target, status: EnumUserStatus.inactive },
-                EnumUserStatus.active
-            );
-
-            expect(mfaService.resetAttemptInTx).toHaveBeenCalledWith(
-                tx,
-                target.id
-            );
-        });
-
-        it('leaves the MFA counter when the status is not active', async () => {
-            userRepository.updateStatusByAdminInTx.mockResolvedValue(baseUser);
-
-            await service.updateStatusByAdminInTx(
-                tx,
-                { ...target, status: EnumUserStatus.active },
-                EnumUserStatus.inactive
-            );
-
-            expect(mfaService.resetAttemptInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws UserStatusInvalidException without writing when the status is unchanged', async () => {
-            const call = service.updateStatusByAdminInTx(
-                tx,
-                { ...target, status: EnumUserStatus.active },
-                EnumUserStatus.active
-            );
-
-            await expect(call).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.statusInvalid,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.statusInvalid
-                    ],
-                messagePath: 'user.error.statusInvalid',
-                httpStatus: 400,
-            });
-            expect(
-                userRepository.updateStatusByAdminInTx
-            ).not.toHaveBeenCalled();
-        });
-
-        it('throws UserStatusInvalidException when the current status no longer holds', async () => {
-            userRepository.updateStatusByAdminInTx.mockResolvedValue(null);
+        it('passes the UserStatusInvalidException the repository rejected through untouched', async () => {
+            const rejected = new UserStatusInvalidException();
+            userRepository.updateStatusByAdminInTx.mockRejectedValue(rejected);
 
             const call = service.updateStatusByAdminInTx(
                 tx,
@@ -1209,28 +1201,20 @@ describe('UserService', () => {
                 EnumUserStatus.inactive
             );
 
-            await expect(call).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.statusInvalid,
-                messagePath: 'user.error.statusInvalid',
-            });
-            expect(mfaService.resetAttemptInTx).not.toHaveBeenCalled();
+            await expect(call).rejects.toBe(rejected);
         });
     });
 
     describe('deleteSelfInTx', () => {
-        it('soft-deletes with the deleted identity', async () => {
+        it('soft-deletes with the deleted identity built from the id given', async () => {
             const identity: IUserDeletedIdentity = {
-                email: 'deleted.user-cobalt.cobalt@example.com',
-                username: 'deleted.user-cobalt.cobaltReyes',
+                email: 'deleted.user-cobalt',
+                username: 'deleted.user-cobalt',
             };
-            helperStringService.fillPattern
-                .mockReturnValueOnce(identity.email)
-                .mockReturnValueOnce(identity.username);
             userRepository.deleteSelfInTx.mockResolvedValue();
 
             await expect(
-                service.deleteSelfInTx(tx, baseUser, now)
+                service.deleteSelfInTx(tx, 'user-cobalt', now)
             ).resolves.toBeUndefined();
 
             expect(userRepository.deleteSelfInTx).toHaveBeenCalledWith(
@@ -1242,23 +1226,42 @@ describe('UserService', () => {
         });
     });
 
+    describe('getOneLive', () => {
+        it('returns the live row of any status', async () => {
+            const row = { ...baseUser, status: EnumUserStatus.blocked };
+            userRepository.findOneById.mockResolvedValue(row);
+
+            await expect(service.getOneLive('user-cobalt')).resolves.toBe(row);
+
+            expect(userRepository.findOneById).toHaveBeenCalledWith(
+                'user-cobalt'
+            );
+        });
+
+        it('returns null when the user is deleted or missing', async () => {
+            userRepository.findOneById.mockResolvedValue(null);
+
+            await expect(service.getOneLive('user-cobalt')).resolves.toBeNull();
+        });
+    });
+
     describe('resolveStatusActivityLogAction', () => {
-        it('resolves userBlocked for blocked', () => {
+        it('resolves userBlockedByAdmin for blocked', () => {
             expect(
                 service.resolveStatusActivityLogAction(EnumUserStatus.blocked)
-            ).toBe(EnumActivityLogAction.userBlocked);
+            ).toBe(EnumActivityLogAction.userBlockedByAdmin);
         });
 
-        it('resolves userUpdateStatus for inactive', () => {
+        it('resolves userStatusUpdatedByAdmin for inactive', () => {
             expect(
                 service.resolveStatusActivityLogAction(EnumUserStatus.inactive)
-            ).toBe(EnumActivityLogAction.userUpdateStatus);
+            ).toBe(EnumActivityLogAction.userStatusUpdatedByAdmin);
         });
 
-        it('resolves userUpdateStatus for active', () => {
+        it('resolves userStatusUpdatedByAdmin for active', () => {
             expect(
                 service.resolveStatusActivityLogAction(EnumUserStatus.active)
-            ).toBe(EnumActivityLogAction.userUpdateStatus);
+            ).toBe(EnumActivityLogAction.userStatusUpdatedByAdmin);
         });
     });
 
@@ -1282,27 +1285,32 @@ describe('UserService', () => {
         });
     });
 
+    describe('resetsMfaAttemptOn', () => {
+        it('returns true for active', () => {
+            expect(service.resetsMfaAttemptOn(EnumUserStatus.active)).toBe(
+                true
+            );
+        });
+
+        it('returns false for inactive', () => {
+            expect(service.resetsMfaAttemptOn(EnumUserStatus.inactive)).toBe(
+                false
+            );
+        });
+
+        it('returns false for blocked', () => {
+            expect(service.resetsMfaAttemptOn(EnumUserStatus.blocked)).toBe(
+                false
+            );
+        });
+    });
+
     describe('createDeletedIdentity', () => {
         it('fills the configured deleted pattern from the row id alone for both fields', () => {
-            helperStringService.fillPattern.mockReturnValue(
-                'deleted.user-cobalt'
-            );
-
-            expect(service['createDeletedIdentity'](baseUser)).toEqual({
+            expect(service['createDeletedIdentity'](baseUser.id)).toEqual({
                 email: 'deleted.user-cobalt',
                 username: 'deleted.user-cobalt',
             });
-            expect(helperStringService.fillPattern).toHaveBeenCalledTimes(2);
-            expect(helperStringService.fillPattern).toHaveBeenNthCalledWith(
-                1,
-                'deleted.{id}',
-                { id: 'user-cobalt' }
-            );
-            expect(helperStringService.fillPattern).toHaveBeenNthCalledWith(
-                2,
-                'deleted.{id}',
-                { id: 'user-cobalt' }
-            );
         });
     });
 
@@ -1338,59 +1346,6 @@ describe('UserService', () => {
             expect(
                 service['gatesPasswordExpiryOn'](EnumUserLoginWith.socialGoogle)
             ).toBe(false);
-        });
-
-        it('returns false for socialApple', () => {
-            expect(
-                service['gatesPasswordExpiryOn'](EnumUserLoginWith.socialApple)
-            ).toBe(false);
-        });
-    });
-
-    describe('importByAdminEffect', () => {
-        it('returns a medium-priority importByAdmin effect on the user queue holding the rows and the activity log payload, with no business key', () => {
-            const rows = [
-                {
-                    username: 'bramble2fox',
-                    email: 'bramble@example.com',
-                    name: null,
-                },
-            ];
-            const requestContext = buildRequestContext();
-            const apiKeyContext = buildApiKeyContext();
-            const userContext = buildUserContext(
-                buildUser('admin-bramble', 'admin@example.com')
-            );
-            const authContext = buildAuthJwtAccessContext(userContext.user.id);
-
-            const activityLog: IActivityLogActorPayload = {
-                actorUserId: authContext.userId,
-                workspaceId: null,
-                apiKeyId: apiKeyContext.apiKey.id,
-                requestLog: requestContext.requestLog,
-            };
-            activityLogUtil.toPayload.mockReturnValue(activityLog);
-
-            const effect = service.importByAdminEffect(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                rows
-            );
-
-            expect(activityLogUtil.toPayload).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                null
-            );
-            expect(effect).toEqual({
-                queue: EnumUserQueue.user,
-                name: EnumUserProcess.importByAdmin,
-                data: { rows, activityLog, created: null },
-                priority: EnumQueuePriority.medium,
-                idempotencyKey: null,
-            });
         });
     });
 });

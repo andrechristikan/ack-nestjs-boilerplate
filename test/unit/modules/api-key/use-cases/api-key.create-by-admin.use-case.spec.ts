@@ -5,7 +5,12 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumActivityLogAction,
@@ -17,47 +22,42 @@ import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import { ApiKeyStartAtNotFutureException } from '@modules/api-key/exceptions/api-key.start-at-not-future.exception';
 import { ApiKeyService } from '@modules/api-key/services/api-key.service';
 import { ApiKeyCreateByAdminUseCase } from '@modules/api-key/use-cases/api-key.create-by-admin.use-case';
 import { ApiKeyUtil } from '@modules/api-key/utils/api-key.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import {
-    buildUser,
-    buildRequestContext,
+    buildApiKey,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('ApiKeyCreateByAdminUseCase', () => {
     const apiKeyService: MockProxy<ApiKeyService> = mock<ApiKeyService>();
-    const apiKeyUtil: MockProxy<ApiKeyUtil> = mock<ApiKeyUtil>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const tx: MockProxy<IDatabaseTransactionClient> =
         mock<IDatabaseTransactionClient>();
 
     const now = new Date('2026-01-01T00:00:00.000Z');
     const apiKey: ApiKey = {
-        id: 'api-key-1',
+        ...buildApiKey(),
         name: 'Acme Api Key',
-        type: EnumApiKeyType.default,
-        key: 'local_abc123',
-        hash: 'hashed-secret',
-        isActive: true,
-        startAt: null,
-        endAt: null,
-        createdAt: now,
-        createdBy: 'user-1',
-        updatedAt: now,
-        updatedBy: 'user-1',
     };
-    const metadata = { apiKeyId: apiKey.id };
+    const metadata = {
+        apiKeyId: apiKey.id,
+        apiKeyName: apiKey.name,
+        apiKeyType: apiKey.type,
+        timestamp: now,
+    };
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -73,13 +73,20 @@ describe('ApiKeyCreateByAdminUseCase', () => {
     };
 
     let useCase: ApiKeyCreateByAdminUseCase;
+    let databaseUtil: DatabaseUtil;
+
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        helperDateService.create.mockReturnValue(now);
-        apiKeyUtil.mapActivityLogMetadata.mockReturnValue(metadata);
-        activityLogService.recordEffect.mockReturnValue(effect);
-        outboxService.withTransaction.mockImplementation(
+        activityLogQueue.recordEffect.mockReturnValue(effect);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
 
@@ -87,15 +94,20 @@ describe('ApiKeyCreateByAdminUseCase', () => {
             providers: [
                 ApiKeyCreateByAdminUseCase,
                 { provide: ApiKeyService, useValue: apiKeyService },
-                { provide: ApiKeyUtil, useValue: apiKeyUtil },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
+                ApiKeyUtil,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
         useCase = module.get(ApiKeyCreateByAdminUseCase);
+        databaseUtil = module.get(DatabaseUtil);
     });
 
     describe('execute', () => {
@@ -106,12 +118,43 @@ describe('ApiKeyCreateByAdminUseCase', () => {
         const created = { ...apiKey, secret: 'plain-secret' };
 
         beforeEach(() => {
-            databaseUtil.createId.mockReturnValue(apiKey.id);
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(apiKey.id);
             apiKeyService.createByAdminInTx.mockResolvedValue({
                 apiKey,
                 secret: 'plain-secret',
             });
-            apiKeyUtil.mapCreate.mockReturnValue(created);
+        });
+
+        it('throws ApiKeyStartAtNotFutureException from assertStartAtFuture and opens no transaction', async () => {
+            const failure = new ApiKeyStartAtNotFutureException();
+            const startAt = new Date('2025-01-01T00:00:00.000Z');
+            apiKeyService.assertStartAtFuture.mockImplementation(() => {
+                throw failure;
+            });
+
+            await expect(
+                useCase.execute(requestContext, apiKeyContext, authContext, {
+                    ...body,
+                    startAt,
+                })
+            ).rejects.toBe(failure);
+            expect(apiKeyService.assertStartAtFuture).toHaveBeenCalledWith(
+                startAt
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('passes a null start date to assertStartAtFuture when the request omits it', async () => {
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                body
+            );
+
+            expect(apiKeyService.assertStartAtFuture).toHaveBeenCalledWith(
+                null
+            );
         });
 
         it('creates the api key on the outbox transaction and shapes the secret-bearing response', async () => {
@@ -133,10 +176,6 @@ describe('ApiKeyCreateByAdminUseCase', () => {
                     endAt: null,
                 }
             );
-            expect(apiKeyUtil.mapCreate).toHaveBeenCalledWith(
-                apiKey,
-                'plain-secret'
-            );
         });
 
         it('adds only the create activity entry with the drawn id and the passed context on the same tx', async () => {
@@ -147,21 +186,13 @@ describe('ApiKeyCreateByAdminUseCase', () => {
                 body
             );
 
-            expect(apiKeyUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                {
-                    id: apiKey.id,
-                    name: 'Acme Api Key',
-                    type: EnumApiKeyType.default,
-                },
-                now
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminApiKeyCreate,
+                    action: EnumActivityLogAction.adminApiKeyCreated,
                     metadata,
                 }
             );

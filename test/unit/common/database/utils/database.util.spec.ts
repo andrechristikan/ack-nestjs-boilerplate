@@ -1,13 +1,8 @@
-// cspell:ignore sslmode
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { Prisma } from '@generated/prisma-client/client';
 import { v7, validate } from 'uuid';
-import { DatabaseIdInvalidException } from '@common/database/exceptions/database.id-invalid.exception';
-import { DatabaseTransactionExpiredException } from '@common/database/exceptions/database.transaction-expired.exception';
-import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
@@ -15,8 +10,6 @@ describe('DatabaseUtil', () => {
     let util: DatabaseUtil;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 DatabaseUtil,
@@ -34,13 +27,13 @@ describe('DatabaseUtil', () => {
     });
 
     describe('buildClientUrl', () => {
-        it('appends the connect and pool timeouts in seconds with a question mark to a url with no query', () => {
+        it('appends both timeouts with a question mark to a url with no query', () => {
             expect(util.buildClientUrl('postgresql://h:5432/db')).toBe(
                 'postgresql://h:5432/db?connect_timeout=5&pool_timeout=5'
             );
         });
 
-        it('appends the connect and pool timeouts in seconds with an ampersand to a url with a query', () => {
+        it('appends both timeouts with an ampersand to a url with a query', () => {
             expect(
                 util.buildClientUrl('postgresql://h:5432/db?schema=public')
             ).toBe(
@@ -85,50 +78,48 @@ describe('DatabaseUtil', () => {
     describe('censorUrl', () => {
         it('masks the password and keeps the first letter of the username', () => {
             expect(
-                util.censorUrl('postgresql://admin:hunter2@localhost:5432/ack')
-            ).toBe('postgresql://a***@localhost:5432/ack');
+                util.censorUrl('mongodb://admin:hunter2@localhost:27017/ack')
+            ).toBe('mongodb://a***@localhost:27017/ack');
         });
 
         it('keeps every host of a replica-set url and drops the query', () => {
             expect(
                 util.censorUrl(
-                    'postgresql://admin:hunter2@h1:5432,h2:5432,h3:5432/ack?schema=public'
+                    'mongodb://admin:hunter2@h1:27017,h2:27017,h3:27017/ack?replicaSet=rs0&authSource=admin'
                 )
-            ).toBe('postgresql://a***@h1:5432,h2:5432,h3:5432/ack');
+            ).toBe('mongodb://a***@h1:27017,h2:27017,h3:27017/ack');
         });
 
         it('keeps a url without credentials as is, minus the query', () => {
             expect(
-                util.censorUrl(
-                    'postgresql://localhost:5432/ack?sslmode=require'
-                )
-            ).toBe('postgresql://localhost:5432/ack');
+                util.censorUrl('mongodb://localhost:27017/ack?tls=true')
+            ).toBe('mongodb://localhost:27017/ack');
         });
 
         it('masks the password of a url that has no path', () => {
             expect(
-                util.censorUrl('postgresql://admin:hunter2@localhost:5432')
-            ).toBe('postgresql://a***@localhost:5432');
+                util.censorUrl('mongodb://admin:hunter2@localhost:27017')
+            ).toBe('mongodb://a***@localhost:27017');
         });
 
         it('keeps a url without credentials and without a path as is', () => {
-            expect(util.censorUrl('postgresql://localhost:5432')).toBe(
-                'postgresql://localhost:5432'
+            expect(util.censorUrl('mongodb://localhost:27017')).toBe(
+                'mongodb://localhost:27017'
             );
         });
 
         it('drops an empty username together with the password', () => {
             expect(
-                util.censorUrl('postgresql://:hunter2@localhost:5432/ack')
-            ).toBe('postgresql://localhost:5432/ack');
+                util.censorUrl('mongodb://:hunter2@localhost:27017/ack')
+            ).toBe('mongodb://localhost:27017/ack');
         });
 
         it('handles the srv scheme', () => {
             expect(
                 util.censorUrl(
-                    'postgres://admin:hunter2@cluster0.example.com/ack'
+                    'mongodb+srv://admin:hunter2@cluster0.example.com/ack'
                 )
-            ).toBe('postgres://a***@cluster0.example.com/ack');
+            ).toBe('mongodb+srv://a***@cluster0.example.com/ack');
         });
 
         it('returns the censored value for a string that is not a url', () => {
@@ -204,108 +195,72 @@ describe('DatabaseUtil', () => {
         });
     });
 
-    describe('toException', () => {
-        it('maps a P2034 write conflict to DatabaseWriteConflictException', () => {
-            const error = new Prisma.PrismaClientKnownRequestError('conflict', {
-                code: 'P2034',
-                clientVersion: '6.19.0',
-            });
-
-            expect(util.toException(error)).toBeInstanceOf(
-                DatabaseWriteConflictException
+    describe('isUnavailableError', () => {
+        it('returns true for a Prisma initialization error', () => {
+            const error = new Prisma.PrismaClientInitializationError(
+                "Can't reach database server",
+                '6.19.0'
             );
-        });
 
-        it('maps a P2023 inconsistent column data error to DatabaseIdInvalidException', () => {
-            const error = new Prisma.PrismaClientKnownRequestError('bad id', {
-                code: 'P2023',
-                clientVersion: '6.19.0',
-            });
-
-            expect(util.toException(error)).toBeInstanceOf(
-                DatabaseIdInvalidException
-            );
-        });
-
-        it('maps a P2028 transaction API error to DatabaseTransactionExpiredException', () => {
-            const error = new Prisma.PrismaClientKnownRequestError('expired', {
-                code: 'P2028',
-                clientVersion: '6.19.0',
-            });
-
-            expect(util.toException(error)).toBeInstanceOf(
-                DatabaseTransactionExpiredException
-            );
+            expect(util.isUnavailableError(error)).toBe(true);
         });
 
         it.each(['P1001', 'P1002', 'P1008', 'P1017', 'P2024'])(
-            'maps the %s connection code to DatabaseUnavailableException',
+            'returns true for a %s error',
             code => {
-                const error = new Prisma.PrismaClientKnownRequestError('down', {
+                const error = new Prisma.PrismaClientKnownRequestError('boom', {
                     code,
                     clientVersion: '6.19.0',
                 });
 
-                expect(util.toException(error)).toBeInstanceOf(
-                    DatabaseUnavailableException
-                );
+                expect(util.isUnavailableError(error)).toBe(true);
             }
         );
 
-        it('maps a PrismaClientInitializationError to DatabaseUnavailableException', () => {
-            const error = new Prisma.PrismaClientInitializationError(
-                'cannot reach database',
-                '6.19.0'
-            );
-
-            expect(util.toException(error)).toBeInstanceOf(
-                DatabaseUnavailableException
-            );
-        });
-
-        it('maps a P2010 unreachable database to DatabaseUnavailableException', () => {
+        it('returns true for a P2010 error naming an unreachable server', () => {
             const error = new Prisma.PrismaClientKnownRequestError(
-                "Raw query failed. Code: `unknown`. Message: `Can't reach database server at `h:5432``",
+                "Raw query failed. Can't reach database server at localhost:5432",
                 { code: 'P2010', clientVersion: '6.19.0' }
             );
 
-            expect(util.toException(error)).toBeInstanceOf(
-                DatabaseUnavailableException
-            );
+            expect(util.isUnavailableError(error)).toBe(true);
         });
 
-        it('returns null for a P2010 error that is no server selection timeout', () => {
+        it('returns false for a P2010 error with another message', () => {
             const error = new Prisma.PrismaClientKnownRequestError(
-                'Transactions are not supported by this deployment',
+                'Raw query failed. Code: 42601, Message: syntax error',
                 { code: 'P2010', clientVersion: '6.19.0' }
             );
 
-            expect(util.toException(error)).toBeNull();
+            expect(util.isUnavailableError(error)).toBe(false);
         });
 
-        it('returns null for a known request error with an unrelated code', () => {
-            const error = new Prisma.PrismaClientKnownRequestError('missing', {
-                code: 'P2025',
-                clientVersion: '6.19.0',
-            });
+        it('returns false for a P2002 error', () => {
+            const error = new Prisma.PrismaClientKnownRequestError(
+                'Server selection timeout',
+                { code: 'P2002', clientVersion: '6.19.0' }
+            );
 
-            expect(util.toException(error)).toBeNull();
+            expect(util.isUnavailableError(error)).toBe(false);
         });
 
-        it('returns null for an unrelated error', () => {
-            expect(util.toException(new Error('boom'))).toBeNull();
+        it('returns false for a Prisma validation error', () => {
+            const error = new Prisma.PrismaClientValidationError(
+                'Server selection timeout',
+                { clientVersion: '6.19.0' }
+            );
+
+            expect(util.isUnavailableError(error)).toBe(false);
         });
 
-        it('returns null for a value that is not an Error', () => {
-            expect(util.toException('boom')).toBeNull();
+        it('returns false for a plain error', () => {
+            const error = new Error('Server selection timeout');
+
+            expect(util.isUnavailableError(error)).toBe(false);
         });
     });
 
     describe('toPlainObject', () => {
-        it('maps a null JSON value to SQL NULL', () => {
-            expect(util.toPlainObject(null)).toBe(Prisma.DbNull);
-        });
-
         it('deep-clones the object into a distinct, structurally equal instance', () => {
             const data = { a: 1, nested: { b: 2 } };
 
@@ -314,30 +269,9 @@ describe('DatabaseUtil', () => {
             expect(result).toEqual(data);
             expect(result).not.toBe(data);
         });
-    });
 
-    describe('toPlainArray', () => {
-        it('deep-clones the array into a distinct, structurally equal instance', () => {
-            const data = [{ a: 1 }, { b: 2 }];
-
-            const result = util.toPlainArray(data);
-
-            expect(result).toEqual(data);
-            expect(result).not.toBe(data);
-        });
-    });
-
-    describe('replaceMany', () => {
-        it('deletes old rows and creates the provided rows', () => {
-            const rows = [{ value: 'one' }];
-            expect(util.replaceMany(rows)).toEqual({
-                deleteMany: {},
-                createMany: { data: rows },
-            });
-        });
-
-        it('only deletes old rows for an empty list', () => {
-            expect(util.replaceMany([])).toEqual({ deleteMany: {} });
+        it('returns Prisma.DbNull for null', () => {
+            expect(util.toPlainObject(null)).toBe(Prisma.DbNull);
         });
     });
 });

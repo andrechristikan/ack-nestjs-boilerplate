@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { WorkspaceJoinRequestRejectRequestDto } from '@modules/workspace/dtos/request/workspace.join-request-reject.request.dto';
@@ -21,7 +22,8 @@ export class WorkspaceRejectJoinRequestUseCase implements IAppUseCase<
     IResponseReturn<void>
 > {
     constructor(
-        private readonly workspaceJoinRequestService: WorkspaceJoinRequestService
+        private readonly workspaceJoinRequestService: WorkspaceJoinRequestService,
+        private readonly databaseService: DatabaseService
     ) {}
 
     async execute(
@@ -32,21 +34,24 @@ export class WorkspaceRejectJoinRequestUseCase implements IAppUseCase<
         workspaceJoinRequestId: string,
         { rejectReasonCode }: WorkspaceJoinRequestRejectRequestDto
     ): Promise<IResponseReturn<void>> {
-        // Sequential by design: gate before the work it guards; write must not run if an earlier step throws
-        await this.workspaceJoinRequestService.assertJoinRequestAllowed();
-        const joinRequest =
-            await this.workspaceJoinRequestService.getPendingById(
+        const [joinRequest] = await Promise.all([
+            this.workspaceJoinRequestService.getPendingById(
                 workspaceJoinRequestId,
                 workspaceContext.workspace.id
-            );
+            ),
+            this.workspaceJoinRequestService.assertJoinRequestAllowed(),
+        ]);
 
-        await this.workspaceJoinRequestService.rejectJoinRequest(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            joinRequest,
-            workspaceContext.workspace.name,
-            rejectReasonCode
+        await this.databaseService.withTransaction(async tx =>
+            this.workspaceJoinRequestService.rejectJoinRequestInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                joinRequest,
+                workspaceContext.workspace.name,
+                rejectReasonCode
+            )
         );
 
         return {};

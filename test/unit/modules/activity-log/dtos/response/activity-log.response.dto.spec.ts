@@ -16,6 +16,7 @@ describe('ActivityLogResponseSchema', () => {
         createdAt,
         createdBy: 'user-1',
         userId: 'user-1',
+        apiKeyId: 'api-key-1',
         user: {
             id: 'user-1',
             createdAt,
@@ -28,7 +29,7 @@ describe('ActivityLogResponseSchema', () => {
             username: 'jane',
             photo: null,
         },
-        action: EnumActivityLogAction.userLoginCredential,
+        action: EnumActivityLogAction.userLoggedInWithCredential,
         description: 'User login with credential',
         ipAddress: '127.0.0.1',
         userAgent,
@@ -54,6 +55,12 @@ describe('ActivityLogResponseSchema', () => {
         expect(ActivityLogResponseSchema.parse(masked)).toEqual(masked);
     });
 
+    it('parses a row with apiKeyId null', () => {
+        const masked = { ...row, apiKeyId: null };
+
+        expect(ActivityLogResponseSchema.parse(masked)).toEqual(masked);
+    });
+
     it('strips updatedAt, updatedBy, deletedAt, deletedBy, and an undeclared key', () => {
         const result = ActivityLogResponseSchema.parse({
             ...row,
@@ -68,11 +75,16 @@ describe('ActivityLogResponseSchema', () => {
     });
 
     it('rejects an action outside the enum', () => {
-        expect(() =>
-            ActivityLogResponseSchema.parse({
-                ...row,
-                action: 'notAnAction',
-            })
-        ).toThrow();
+        const result = ActivityLogResponseSchema.safeParse({
+            ...row,
+            action: 'notAnAction',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['action'],
+                code: 'invalid_value',
+            }),
+        ]);
     });
 });

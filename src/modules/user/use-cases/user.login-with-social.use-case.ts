@@ -1,24 +1,30 @@
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseUniqueValueGenerationFailedException } from '@common/database/exceptions/database.unique-value-generation-failed.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import {
+    EnumMfaChallengePurpose,
     EnumUserLoginFrom,
-    EnumUserLoginWith,
+    EnumUserSocialProvider,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IAuthSocialContext } from '@modules/auth/interfaces/auth.interface';
 import { CountryService } from '@modules/country/services/country.service';
 import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
+import { DeviceService } from '@modules/device/services/device.service';
 import { DeviceUtil } from '@modules/device/utils/device.util';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { NotificationService } from '@modules/notification/services/notification.service';
+import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
 import { RoleService } from '@modules/role/services/role.service';
+import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
+import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
+import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { TermPolicyAcceptanceService } from '@modules/term-policy/services/term-policy.acceptance.service';
 import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
@@ -28,21 +34,23 @@ import { UserRegistrationService } from '@modules/user/services/user.registratio
 import { UserService } from '@modules/user/services/user.service';
 import { UserSocialService } from '@modules/user/services/user.social.service';
 import type { UserCreateSocialRequestDto } from '@modules/user/dtos/request/user.create-social.request.dto';
-import { EnumUserSignUpWorkspaceContextType } from '@modules/user/enums/user.enum';
+import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type {
     IUser,
-    IUserLoginOutcome,
+    IUserAuthOutcome,
     IUserLoginSocial,
 } from '@modules/user/interfaces/user.interface';
-import type { IUserLoginSignUp } from '@modules/user/interfaces/user.login.interface';
+import type { IUserAuthSignUp } from '@modules/user/interfaces/user.auth.interface';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserUtil } from '@modules/user/utils/user.util';
+import { WorkspaceSlugAlreadyExistsException } from '@modules/workspace/exceptions/workspace.slug-already-exists.exception';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 
@@ -52,10 +60,10 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         IRequestContext,
         IApiKeyContext,
         IAuthSocialContext,
-        EnumUserLoginWith,
+        EnumUserSocialProvider,
         UserCreateSocialRequestDto,
     ],
-    IResponseReturn<IUserLoginOutcome>
+    IResponseReturn<IUserAuthOutcome>
 > {
     private readonly defaultRole: string;
     private readonly createTimeoutInMs: number;
@@ -64,9 +72,13 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         private readonly userAuthService: UserAuthService,
         private readonly userService: UserService,
         private readonly mfaService: MfaService,
+        private readonly mfaPasskeyService: MfaPasskeyService,
+        private readonly mfaChallengeService: MfaChallengeService,
         private readonly userSocialService: UserSocialService,
         private readonly userRegistrationService: UserRegistrationService,
+        private readonly passwordHistoryService: PasswordHistoryService,
         private readonly notificationService: NotificationService,
+        private readonly notificationQueue: NotificationQueue,
         private readonly termPolicyAcceptanceService: TermPolicyAcceptanceService,
         private readonly workspaceService: WorkspaceService,
         private readonly workspaceInviteService: WorkspaceInviteService,
@@ -74,80 +86,103 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         private readonly projectMemberService: ProjectMemberService,
         private readonly roleService: RoleService,
         private readonly countryService: CountryService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
         private readonly userCreateUtil: UserCreateUtil,
         private readonly userUtil: UserUtil,
         private readonly workspaceUtil: WorkspaceUtil,
+        private readonly deviceService: DeviceService,
         private readonly deviceUtil: DeviceUtil,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
-        private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService,
         private readonly configService: ConfigService
     ) {
         this.defaultRole = this.configService.get<string>('user.default.role')!;
         this.createTimeoutInMs = this.configService.get<number>(
-            'user.create.timeoutInMs'
+            'user.createTimeoutInMs'
         )!;
     }
 
     private async signUpWithSocial(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
+        authContext: IAuthSocialContext,
         normalizedEmail: string,
-        loginWith: EnumUserLoginWith,
+        loginWith: EnumUserSocialProvider,
         loginSocial: IUserLoginSocial,
-        loginAt: Date,
-        subject: string
-    ): Promise<IUserLoginSignUp> {
-        const invite = await this.workspaceInviteService.getSignUpInvite(
-            loginSocial.inviteToken,
-            normalizedEmail
+        loginAt: Date
+    ): Promise<IUserAuthSignUp> {
+        const acceptedTermPolicyTypes =
+            this.userCreateUtil.buildAcceptedTermPolicyTypes(
+                loginSocial.cookies,
+                loginSocial.marketing
+            );
+        const [invite, role, usernameCheck, termPolicyRefs] = await Promise.all(
+            [
+                this.workspaceInviteService.getSignUpInvite(
+                    loginSocial.inviteToken,
+                    normalizedEmail
+                ),
+                this.roleService.getByName(this.defaultRole),
+                this.userService.checkUsername(loginSocial.username),
+                this.termPolicyAcceptanceService.getPublishedForAcceptance(
+                    UserTermPolicyContract.requiredTypes,
+                    acceptedTermPolicyTypes
+                ),
+                this.countryService.getOne(loginSocial.countryId),
+            ]
         );
         const workspaceContext =
             this.userCreateUtil.buildSignUpWorkspaceContext(
                 invite,
                 loginSocial.username
             );
-        const [role, usernameCheck] = await Promise.all([
-            this.roleService.getByName(this.defaultRole),
-            this.userService.checkUsername(loginSocial.username),
-            this.countryService.getOne(loginSocial.countryId),
-        ]);
         this.userService.assertUsernameAvailable(usernameCheck);
 
         const input = this.userRegistrationService.buildSocialCreate(
             normalizedEmail,
             loginWith,
             loginSocial,
-            { roleId: role.id, workspaceContext }
+            { roleId: role.id, workspaceContext },
+            {
+                loginAt,
+                ipAddress: requestContext.requestLog.ipAddress,
+                loginFrom: loginSocial.from,
+                loginWith,
+            }
         );
         const inputs = [input];
         const inputContext = input.workspaceContext;
         const attempts = this.workspaceUtil.countSlugAttempts(inputs);
         const termPolicyAcceptances =
             this.userCreateUtil.buildTermPolicyAcceptanceEntries(inputs);
+        const passwordHistories =
+            this.userCreateUtil.buildPasswordHistoryEntries(inputs);
+        const userIds = inputs.map(({ userId }) => userId);
+
+        let collision: WorkspaceSlugAlreadyExistsException | null = null;
 
         for (let attempt = 0; attempt < attempts; attempt++) {
             try {
-                return await this.outboxService.withTransaction(
+                return await this.databaseService.withTransaction(
                     async tx => {
-                        await this.termPolicyAcceptanceService.assertRequiredPublishedInTx(
+                        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+                        const user = await this.userService.createInTx(
                             tx,
-                            UserTermPolicyContract.requiredTypes
+                            input
                         );
-
-                        const created =
-                            await this.userRegistrationService.createInTx(
+                        await Promise.all([
+                            this.mfaService.createManyInTx(tx, inputs),
+                            this.passwordHistoryService.createManyInTx(
                                 tx,
-                                inputs
-                            );
-                        await this.userSocialService.linkInTx(
-                            tx,
-                            input.userId,
-                            loginWith,
-                            subject
-                        );
-
+                                passwordHistories
+                            ),
+                            this.notificationService.createDefaultsManyInTx(
+                                tx,
+                                userIds,
+                                input.userId
+                            ),
+                        ]);
                         const ownedUsers = this.workspaceUtil.buildOwnedUsers(
                             inputs,
                             attempt
@@ -159,43 +194,58 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
 
                         if (
                             inputContext.type ===
-                            EnumUserSignUpWorkspaceContextType.invite
+                            EnumUserCreateWorkspaceContextType.invite
                         ) {
                             await this.workspaceInviteService.acceptOnSignUpInTx(
                                 tx,
                                 input.userId,
                                 inputContext
                             );
-                            if (
-                                inputContext.projectId &&
-                                inputContext.projectMemberRole
-                            ) {
-                                await this.projectMemberService.createInTx(
-                                    tx,
-                                    inputContext.projectId,
-                                    input.userId,
-                                    inputContext.projectMemberRole,
-                                    input.userId
-                                );
-                            }
                         }
 
                         await this.termPolicyAcceptanceService.acceptPublishedManyInTx(
                             tx,
+                            termPolicyRefs,
                             termPolicyAcceptances
                         );
+                        let membership: Promise<void> = Promise.resolve();
+                        if (
+                            inputContext.type ===
+                                EnumUserCreateWorkspaceContextType.invite &&
+                            inputContext.projectId &&
+                            inputContext.projectMemberRole
+                        ) {
+                            membership = this.projectMemberService.createInTx(
+                                tx,
+                                inputContext.projectId,
+                                input.userId,
+                                inputContext.projectMemberRole,
+                                input.userId
+                            );
+                        }
+                        await Promise.all([
+                            this.userSocialService.linkInTx(
+                                tx,
+                                input.userId,
+                                loginWith,
+                                authContext.subject,
+                                authContext.token,
+                                authContext.tokenClientId,
+                                input.userId
+                            ),
+                            membership,
+                        ]);
 
-                        const welcome = this.notificationService.notify(
+                        const welcome = this.notificationQueue.notifyEffect(
                             EnumNotificationKind.welcomeSocial,
                             { userId: input.userId, proceedBy: input.userId }
                         );
                         const stages = this.userCreateUtil.buildStages(
                             UserCreateContract.social,
-                            inputs,
-                            created
+                            inputs
                         );
                         const entries = stages.map(stage =>
-                            this.activityLogService.recordEffect(
+                            this.activityLogQueue.recordEffect(
                                 requestContext,
                                 apiKeyContext,
                                 null,
@@ -208,17 +258,25 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                             ...entries,
                         ]);
 
-                        const user = created[0]!;
+                        const upserted =
+                            await this.deviceService.upsertForLoginInTx(
+                                tx,
+                                user.id,
+                                loginSocial.device,
+                                loginAt
+                            );
                         const { tokens } =
                             await this.userAuthService.createTokenAndSessionInTx(
                                 tx,
                                 requestContext,
                                 apiKeyContext,
                                 user,
-                                loginSocial.device,
+                                upserted,
                                 loginSocial.from,
                                 loginWith,
-                                loginAt
+                                loginAt,
+                                true,
+                                false
                             );
 
                         return { user, tokens };
@@ -226,78 +284,108 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                     { timeout: this.createTimeoutInMs }
                 );
             } catch (error: unknown) {
-                const isSlugCollision = this.databaseUtil.isUniqueCollision(
-                    error,
-                    'slug'
-                );
-                if (isSlugCollision) {
+                if (error instanceof WorkspaceSlugAlreadyExistsException) {
+                    collision = error;
                     continue;
                 }
 
-                const mapped = this.userCreateUtil.mapCreateCollision(error);
-                if (mapped instanceof AppBaseException) {
-                    throw mapped;
+                if (error instanceof AppBaseException) {
+                    throw error;
                 }
 
-                throw new AppUnknownException(mapped);
+                throw new AppUnknownException(error);
             }
         }
 
-        throw new DatabaseUniqueValueGenerationFailedException();
+        throw new AppUnknownException(collision);
     }
 
     private async resolveLoginOutcome(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
+        authContext: IAuthSocialContext,
         user: IUser,
         device: IDeviceIdentity,
         loginFrom: EnumUserLoginFrom,
-        loginWith: EnumUserLoginWith,
+        loginWith: EnumUserSocialProvider,
         loginAt: Date,
-        subject: string | null
-    ): Promise<IUserLoginOutcome> {
+        isLinked: boolean
+    ): Promise<IUserAuthOutcome> {
         const { lastWorkspaceChangedAt } = user;
-        // Sequential by design: write must not run if an earlier step throws
-        const [lastWorkspaceId, isMfaEnabled] = await Promise.all([
+        // Sequential by design: a write after its checks
+        const [lastWorkspaceId, state] = await Promise.all([
             this.workspaceMemberService.resolveLastWorkspaceId(
                 user.id,
                 user.lastWorkspaceId
             ),
-            this.mfaService.isEnabled(user.id),
+            this.mfaService.getFactorState(user.id),
         ]);
+        const isMfaEnabled = await this.mfaService.isEnabled(state);
         const isUnverified = this.userUtil.isUnverified(user);
+        let methods: EnumMfaMethod[] = [];
+        let passkeyOptions: PublicKeyCredentialRequestOptionsJSON | null = null;
+        if (isMfaEnabled) {
+            methods = await this.mfaService.getLoginMethods(state);
+            if (methods.includes(EnumMfaMethod.passkey)) {
+                passkeyOptions =
+                    await this.mfaPasskeyService.getAssertionOptions(
+                        state.passkeys
+                    );
+            }
+        }
 
-        return this.outboxService.withTransaction(
-            async (tx): Promise<IUserLoginOutcome> => {
-                if (subject !== null) {
-                    await this.userSocialService.linkInTx(
+        return this.databaseService.withTransaction(
+            async (tx): Promise<IUserAuthOutcome> => {
+                let verifying = Promise.resolve(user);
+                if (isUnverified) {
+                    verifying = this.userAuthService.verifyEmailBySocialInTx(
+                        tx,
+                        requestContext,
+                        apiKeyContext,
+                        user
+                    );
+                }
+                let linking: Promise<void>;
+                if (isLinked) {
+                    linking = this.userSocialService.updateTokenInTx(
                         tx,
                         user.id,
                         loginWith,
-                        subject
+                        authContext.token,
+                        authContext.tokenClientId
+                    );
+                } else {
+                    linking = this.userSocialService.linkInTx(
+                        tx,
+                        user.id,
+                        loginWith,
+                        authContext.subject,
+                        authContext.token,
+                        authContext.tokenClientId,
+                        user.id
                     );
                 }
-                let loginUser = user;
-                if (isUnverified) {
-                    loginUser =
-                        await this.userAuthService.verifyEmailBySocialInTx(
-                            tx,
-                            requestContext,
-                            apiKeyContext,
-                            user
-                        );
-                }
+                const [loginUser] = await Promise.all([verifying, linking]);
                 if (!isMfaEnabled) {
+                    const upserted =
+                        await this.deviceService.upsertForLoginInTx(
+                            tx,
+                            loginUser.id,
+                            device,
+                            loginAt
+                        );
                     const { tokens } =
                         await this.userAuthService.createTokenAndSessionInTx(
                             tx,
                             requestContext,
                             apiKeyContext,
                             loginUser,
-                            device,
+                            upserted,
                             loginFrom,
                             loginWith,
-                            loginAt
+                            loginAt,
+                            false,
+                            false
                         );
 
                     return {
@@ -308,19 +396,23 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                     };
                 }
 
-                const mfa = await this.userAuthService.createMfaChallengeInTx(
+                const challenge = await this.mfaChallengeService.createInTx(
                     tx,
-                    user.id,
-                    device,
-                    loginFrom,
-                    loginWith
+                    {
+                        purpose: EnumMfaChallengePurpose.login,
+                        userId: user.id,
+                        device,
+                        loginFrom,
+                        loginWith,
+                        webAuthnChallenge: passkeyOptions?.challenge ?? null,
+                    }
                 );
 
                 return {
                     isMfaRequired: true,
                     lastWorkspaceId,
                     lastWorkspaceChangedAt,
-                    mfa,
+                    mfa: { ...challenge, methods, passkeyOptions },
                 };
             }
         );
@@ -330,7 +422,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthSocialContext,
-        loginWith: EnumUserLoginWith,
+        loginWith: EnumUserSocialProvider,
         {
             from,
             device,
@@ -341,7 +433,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
             cookies,
             marketing,
         }: UserCreateSocialRequestDto
-    ): Promise<IResponseReturn<IUserLoginOutcome>> {
+    ): Promise<IResponseReturn<IUserAuthOutcome>> {
         const deviceIdentity = this.deviceUtil.toIdentity(device);
         const loginSocial: IUserLoginSocial = {
             from,
@@ -353,8 +445,8 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
             cookies,
             marketing,
         };
-        const loginAt = this.helperDateService.create();
-        // Sequential by design: gate before the work it guards
+        const loginAt = this.helperDateService.now();
+        // Sequential by design: a write after its checks
         const linkedUserId = await this.userSocialService.getUserIdBySubject(
             loginWith,
             authContext.subject
@@ -367,62 +459,59 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
             const outcome = await this.resolveLoginOutcome(
                 requestContext,
                 apiKeyContext,
+                authContext,
                 linkedUser,
                 deviceIdentity,
                 from,
                 loginWith,
                 loginAt,
-                null
+                true
             );
 
             return { data: outcome };
         }
 
-        const normalizedEmail = authContext.email.trim().toLowerCase();
+        const normalizedEmail = this.userUtil.normalizeEmail(authContext.email);
+        const existing =
+            await this.userAuthService.getOneByEmail(normalizedEmail);
         const isSignUpAllowed =
             await this.userRegistrationService.isSocialSignUpAllowed(
-                normalizedEmail,
+                existing,
                 loginWith
             );
         if (isSignUpAllowed) {
             const { user, tokens } = await this.signUpWithSocial(
                 requestContext,
                 apiKeyContext,
+                authContext,
                 normalizedEmail,
                 loginWith,
                 loginSocial,
-                loginAt,
-                authContext.subject
+                loginAt
             );
-            const lastWorkspaceId =
-                await this.workspaceMemberService.resolveLastWorkspaceId(
-                    user.id,
-                    user.lastWorkspaceId
-                );
 
             return {
                 data: {
                     isMfaRequired: false,
-                    lastWorkspaceId,
+                    lastWorkspaceId: user.lastWorkspaceId,
                     lastWorkspaceChangedAt: user.lastWorkspaceChangedAt,
                     tokens,
                 },
             };
         }
 
-        const user = await this.userAuthService.getOneForSocialLogin(
-            authContext.email
-        );
+        const user = this.userAuthService.assertSocialLoginAllowed(existing);
         await this.userSocialService.assertLinkable(user.id, loginWith);
         const outcome = await this.resolveLoginOutcome(
             requestContext,
             apiKeyContext,
+            authContext,
             user,
             deviceIdentity,
             from,
             loginWith,
             loginAt,
-            authContext.subject
+            false
         );
 
         return { data: outcome };

@@ -1,23 +1,25 @@
 import { Test } from '@nestjs/testing';
+import {
+    TestUnitReauthenticationMfaFailure,
+    TestUnitReauthenticationMfaOff,
+    TestUnitReauthenticationPasswordLimit,
+    TestUnitReauthenticationPasswordPassed,
+} from '@test/unit/helpers/test.unit.user.helper';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumUserReauthenticationAction } from '@generated/prisma-client/client';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { OutboxService } from '@common/outbox/services/outbox.service';
+import { DatabaseService } from '@common/database/services/database.service';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
 import { UserMobileNumberNotFoundException } from '@modules/user/exceptions/user.mobile-number-not-found.exception';
 import { UserPasswordNotMatchException } from '@modules/user/exceptions/user.password-not-match.exception';
+import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
+import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
-import type {
-    IUserMobileNumber,
-    IUserReauthenticationCheck,
-} from '@modules/user/interfaces/user.interface';
+import type { IUserMobileNumber } from '@modules/user/interfaces/user.interface';
 import {
     buildUser,
     buildRequestContext,
@@ -26,6 +28,12 @@ import {
     buildAuthJwtAccessContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 import { UserDeleteMobileNumberUseCase } from '@modules/user/use-cases/user.delete-mobile-number.use-case';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 
 const passkeyResponse = {
     id: 'AbC_-123',
@@ -43,8 +51,8 @@ describe('UserDeleteMobileNumberUseCase', () => {
     const userMobileNumberService: MockProxy<UserMobileNumberService> =
         mock<UserMobileNumberService>();
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
-    const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
+    const mfaService: MockProxy<MfaService> = mock<MfaService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
 
     let useCase: UserDeleteMobileNumberUseCase;
 
@@ -53,13 +61,8 @@ describe('UserDeleteMobileNumberUseCase', () => {
     const user = buildUser('user-swift', 'user-swift@example.com');
     const userContext = buildUserContext(user);
     const authContext = buildAuthJwtAccessContext(user.id);
+    const factorState = buildMfaFactorState('user-swift');
     const tx = {} as IDatabaseTransactionClient;
-    const passwordOnly: IUserReauthenticationCheck = {
-        isPasswordChecked: true,
-        mfa: null,
-        verificationId: null,
-        passkeyChallengeToken: null,
-    };
     const mobileNumber: IUserMobileNumber = {
         id: 'mobile-swift',
         userId: 'user-swift',
@@ -72,6 +75,8 @@ describe('UserDeleteMobileNumberUseCase', () => {
         createdBy: null,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedBy: null,
+        deletedAt: null,
+        deletedBy: null,
         country: {
             id: 'country-swift',
             name: 'Swift Coast',
@@ -89,17 +94,23 @@ describe('UserDeleteMobileNumberUseCase', () => {
     const dto = { password: 'Current-pass1' };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        outboxService.withTransaction.mockImplementation(
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        userAuthService.assertReauthentication.mockResolvedValue(passwordOnly);
+        userAuthService.checkReauthenticationPassword.mockResolvedValue(
+            TestUnitReauthenticationPasswordPassed
+        );
+        mfaService.checkReauthentication.mockResolvedValue(
+            TestUnitReauthenticationMfaOff
+        );
+        mfaService.getFactorState.mockResolvedValue(factorState);
+        userAuthService.getReauthenticationVerificationId.mockResolvedValue(
+            null
+        );
         userMobileNumberService.getOneMobileNumber.mockResolvedValue(
             mobileNumber
         );
-        userMobileNumberService.deleteMobileNumberInTx.mockResolvedValue(
-            mobileNumber
-        );
+        userMobileNumberService.deleteMobileNumberInTx.mockResolvedValue();
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -109,14 +120,122 @@ describe('UserDeleteMobileNumberUseCase', () => {
                     useValue: userMobileNumberService,
                 },
                 { provide: UserAuthService, useValue: userAuthService },
-                { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                { provide: MfaService, useValue: mfaService },
+                { provide: DatabaseService, useValue: databaseService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'message.availableLanguages': ['en'],
+                    }),
+                },
             ],
         }).compile();
         useCase = module.get(UserDeleteMobileNumberUseCase);
     });
 
     describe('execute', () => {
+        it('commits the failed count in a transaction of its own, then throws, and leaves the work undone', async () => {
+            const refusal = new Error('refused');
+            userAuthService.checkReauthenticationPassword.mockResolvedValue({
+                isPasswordChecked: true,
+                limit: TestUnitReauthenticationPasswordLimit,
+            });
+            userAuthService.countFailedReauthenticationInTx.mockResolvedValue(
+                true
+            );
+            userAuthService.throwFailedReauthentication.mockImplementation(
+                () => {
+                    throw refusal;
+                }
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    mobileNumber.id,
+                    dto
+                )
+            ).rejects.toBe(refusal);
+
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(
+                userAuthService.countFailedReauthenticationInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                TestUnitReauthenticationPasswordLimit
+            );
+            expect(
+                userAuthService.countFailedReauthenticationInTx
+            ).toHaveBeenCalledBefore(
+                userAuthService.throwFailedReauthentication
+            );
+            expect(
+                userAuthService.throwFailedReauthentication
+            ).toHaveBeenCalledWith(true);
+            expect(
+                userAuthService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+            expect(mfaService.checkReauthentication).not.toHaveBeenCalled();
+        });
+
+        it('commits the failed MFA count in a transaction of its own, then throws, and leaves the work undone', async () => {
+            const refusal = new Error('refused');
+            mfaService.checkReauthentication.mockResolvedValue({
+                isEnabled: true,
+                check: null,
+                failure: TestUnitReauthenticationMfaFailure,
+                passkeyChallengeToken: null,
+            });
+            mfaService.countFailedAttemptInTx.mockResolvedValue(true);
+            mfaService.throwFailedAttempt.mockImplementation(() => {
+                throw refusal;
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    mobileNumber.id,
+                    dto
+                )
+            ).rejects.toBe(refusal);
+
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext.userId,
+                TestUnitReauthenticationMfaFailure
+            );
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledBefore(
+                mfaService.throwFailedAttempt
+            );
+            expect(mfaService.throwFailedAttempt).toHaveBeenCalledWith(
+                TestUnitReauthenticationMfaFailure,
+                true
+            );
+            expect(
+                userAuthService.getReauthenticationVerificationId
+            ).not.toHaveBeenCalled();
+            expect(
+                userAuthService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                mfaService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+        });
+
         it('asserts the re-authentication, gates on the row, then deletes on one transaction after completing it', async () => {
             await expect(
                 useCase.execute(
@@ -127,37 +246,51 @@ describe('UserDeleteMobileNumberUseCase', () => {
                     mobileNumber.id,
                     dto
                 )
-            ).resolves.toEqual({ data: mobileNumber });
+            ).resolves.toEqual({});
 
-            expect(userAuthService.assertReauthentication).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                user,
-                {
-                    action: EnumUserReauthenticationAction.mobileNumberDelete,
-                    password: 'Current-pass1',
-                    method: null,
-                    code: null,
-                    backupCode: null,
-                    passkeyChallengeToken: null,
-                    passkeyResponse: null,
-                    otp: null,
-                }
-            );
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledWith(user, {
+                action: EnumUserReauthenticationAction.mobileNumberDelete,
+                password: 'Current-pass1',
+                method: null,
+                code: null,
+                backupCode: null,
+                passkeyChallengeToken: null,
+                passkeyResponse: null,
+                otp: null,
+            });
             expect(
                 userMobileNumberService.getOneMobileNumber
             ).toHaveBeenCalledWith('user-swift', mobileNumber.id);
             expect(
                 userMobileNumberService.getOneMobileNumber
-            ).toHaveBeenCalledBefore(outboxService.withTransaction);
+            ).toHaveBeenCalledBefore(databaseService.withTransaction);
             expect(
                 userAuthService.completeReauthenticationInTx
+            ).toHaveBeenCalledWith(tx, authContext, true, null, true);
+            expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
+            expect(mfaService.getFactorState).toHaveBeenCalledWith(
+                'user-swift'
+            );
+            expect(mfaService.checkReauthentication).toHaveBeenCalledWith(
+                'user-swift',
+                expect.objectContaining({
+                    action: EnumUserReauthenticationAction.mobileNumberDelete,
+                }),
+                factorState
+            );
+            expect(mfaService.getFactorState).toHaveBeenCalledBefore(
+                mfaService.checkReauthentication
+            );
+            expect(
+                mfaService.completeReauthenticationInTx
             ).toHaveBeenCalledWith(
                 tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                passwordOnly
+                TestUnitReauthenticationMfaOff
             );
             expect(
                 userAuthService.completeReauthenticationInTx
@@ -171,7 +304,8 @@ describe('UserDeleteMobileNumberUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                mobileNumber.id
+                mobileNumber.id,
+                true
             );
         });
 
@@ -193,21 +327,18 @@ describe('UserDeleteMobileNumberUseCase', () => {
                 }
             );
 
-            expect(userAuthService.assertReauthentication).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                user,
-                {
-                    action: EnumUserReauthenticationAction.mobileNumberDelete,
-                    password: 'Current-pass1',
-                    method: EnumMfaMethod.totp,
-                    code: '654321',
-                    backupCode: 'BACKUP1',
-                    passkeyChallengeToken: 'challenge-quartz',
-                    passkeyResponse,
-                    otp: '123456',
-                }
-            );
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledWith(user, {
+                action: EnumUserReauthenticationAction.mobileNumberDelete,
+                password: 'Current-pass1',
+                method: EnumMfaMethod.totp,
+                code: '654321',
+                backupCode: 'BACKUP1',
+                passkeyChallengeToken: 'challenge-quartz',
+                passkeyResponse,
+                otp: '123456',
+            });
         });
 
         it('passes null for every re-authentication field the request omits', async () => {
@@ -220,26 +351,25 @@ describe('UserDeleteMobileNumberUseCase', () => {
                 {}
             );
 
-            expect(userAuthService.assertReauthentication).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                user,
-                {
-                    action: EnumUserReauthenticationAction.mobileNumberDelete,
-                    password: null,
-                    method: null,
-                    code: null,
-                    backupCode: null,
-                    passkeyChallengeToken: null,
-                    passkeyResponse: null,
-                    otp: null,
-                }
-            );
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledWith(user, {
+                action: EnumUserReauthenticationAction.mobileNumberDelete,
+                password: null,
+                method: null,
+                code: null,
+                backupCode: null,
+                passkeyChallengeToken: null,
+                passkeyResponse: null,
+                otp: null,
+            });
         });
 
         it('leaves the work undone when the re-authentication fails', async () => {
             const failure = new UserPasswordNotMatchException();
-            userAuthService.assertReauthentication.mockRejectedValue(failure);
+            userAuthService.checkReauthenticationPassword.mockRejectedValue(
+                failure
+            );
 
             await expect(
                 useCase.execute(
@@ -252,7 +382,7 @@ describe('UserDeleteMobileNumberUseCase', () => {
                 )
             ).rejects.toBe(failure);
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 userMobileNumberService.deleteMobileNumberInTx
             ).not.toHaveBeenCalled();
@@ -275,15 +405,12 @@ describe('UserDeleteMobileNumberUseCase', () => {
                 )
             ).rejects.toBe(failure);
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('answers UserMobileNumberNotFoundException on a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
+        it('passes the UserMobileNumberNotFoundException the transaction rejected through untouched', async () => {
+            const rejected = new UserMobileNumberNotFoundException();
+            databaseService.withTransaction.mockRejectedValue(rejected);
 
             await expect(
                 useCase.execute(
@@ -294,8 +421,7 @@ describe('UserDeleteMobileNumberUseCase', () => {
                     mobileNumber.id,
                     dto
                 )
-            ).rejects.toBeInstanceOf(UserMobileNumberNotFoundException);
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
+            ).rejects.toBe(rejected);
         });
 
         it('rethrows an AppBaseException of the transaction as it is', async () => {
@@ -314,28 +440,6 @@ describe('UserDeleteMobileNumberUseCase', () => {
                     dto
                 )
             ).rejects.toBe(failure);
-
-            expect(databaseUtil.toException).not.toHaveBeenCalled();
-        });
-
-        it('wraps an unknown error of the transaction in AppUnknownException', async () => {
-            const cause = new Error('boom');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    mobileNumber.id,
-                    dto
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
         });
     });
 });

@@ -1,28 +1,28 @@
 import { FileExceedMaxDataExportException } from '@common/file/exceptions/file.exceed-max-data-export.exception';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import type {
-    IPaginationEqual,
-    IPaginationIn,
-} from '@common/pagination/interfaces/pagination.interface';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
+import type { IPaginationIn } from '@common/pagination/interfaces/pagination.interface';
 import {
     EnumActivityLogAction,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
 } from '@generated/prisma-client/client';
+import type { EnumUserStatus } from '@generated/prisma-client/client';
+import { UserDefaultStatus } from '@modules/user/constants/user.list.constant';
 import type { IActivityLogInput } from '@modules/activity-log/interfaces/activity-log.interface';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
+import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
-import { UserTermPolicyContract } from '@modules/user/contracts/user.term-policy.contract';
 import { UserImportEmailExistException } from '@modules/user/exceptions/user.import-email-exist.exception';
 import { UserImportUsernameExistException } from '@modules/user/exceptions/user.import-username-exist.exception';
 import { UserUsernameContainBadWordException } from '@modules/user/exceptions/user.username-contain-bad-word.exception';
 import type {
-    IUser,
     IUserCreateRole,
     IUserCreateWithWorkspaceInput,
     IUserImport,
+    IUserImportChecks,
     IUserImportPrepared,
     IUserImportUsernameChecks,
+    IUserList,
 } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/repositories/user.repository';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
@@ -40,18 +40,13 @@ export class UserImportService {
         private readonly userUtil: UserUtil,
         private readonly userCreateUtil: UserCreateUtil,
         private readonly userVerificationUtil: UserVerificationUtil,
-        private readonly authPasswordUtil: AuthPasswordUtil,
+        private readonly authPasswordService: AuthPasswordService,
         private readonly databaseUtil: DatabaseUtil,
+        private readonly helperDateService: HelperDateService,
         private readonly configService: ConfigService
     ) {
         this.maxDataExport =
             this.configService.get<number>('user.maxDataExport')!;
-    }
-
-    async getExistingEmails(emails: string[]): Promise<string[]> {
-        const existingUsers = await this.userRepository.findByEmails(emails);
-
-        return existingUsers.map(user => user.email);
     }
 
     assertEmailsAvailable(existingEmails: string[]): void {
@@ -60,18 +55,30 @@ export class UserImportService {
         }
     }
 
-    async getUsernameChecks(
+    async getImportByAdminChecks(
+        emails: string[],
         usernames: string[]
-    ): Promise<IUserImportUsernameChecks> {
+    ): Promise<IUserImportChecks> {
+        const emailSet = new Set(emails);
+        const usernameSet = new Set(usernames);
         const badWords = usernames.map(username =>
             this.userUtil.hasBadWord(username)
         );
-        const existingUsers =
-            await this.userRepository.findByUsernames(usernames);
+        const existingUsers = await this.userRepository.findByEmailsOrUsernames(
+            emails,
+            usernames
+        );
 
         return {
-            existing: existingUsers.map(user => user.username),
-            badWords,
+            existingEmails: existingUsers
+                .filter(user => emailSet.has(user.email))
+                .map(user => user.email),
+            usernameChecks: {
+                existing: existingUsers
+                    .filter(user => usernameSet.has(user.username))
+                    .map(user => user.username),
+                badWords,
+            },
         };
     }
 
@@ -79,24 +86,32 @@ export class UserImportService {
         data: IUserImport[],
         { existing, badWords }: IUserImportUsernameChecks
     ): void {
-        const emails = data.map(item => item.email);
-        const duplicateEmails = emails.filter(
-            (email, index) => emails.indexOf(email) !== index
-        );
-        const usernames = data.map(item => item.username);
-        const duplicateUsernames = usernames.filter(
-            (username, index) => usernames.indexOf(username) !== index
-        );
+        const emails = new Set<string>();
+        const duplicateEmails = new Set<string>();
+        const usernames = new Set<string>();
+        const duplicateUsernames = new Set<string>();
+        for (const { email, username } of data) {
+            if (emails.has(email)) {
+                duplicateEmails.add(email);
+            }
 
-        if (duplicateEmails.length > 0) {
+            if (usernames.has(username)) {
+                duplicateUsernames.add(username);
+            }
+
+            emails.add(email);
+            usernames.add(username);
+        }
+
+        if (duplicateEmails.size > 0) {
             throw new UserImportEmailExistException(
-                [...new Set(duplicateEmails)].join(', ')
+                [...duplicateEmails].join(', ')
             );
         } else if (existing.length > 0) {
             throw new UserImportUsernameExistException(existing.join(', '));
-        } else if (duplicateUsernames.length > 0) {
+        } else if (duplicateUsernames.size > 0) {
             throw new UserImportUsernameExistException(
-                [...new Set(duplicateUsernames)].join(', ')
+                [...duplicateUsernames].join(', ')
             );
         } else if (badWords.some(containsBadWord => containsBadWord)) {
             throw new UserUsernameContainBadWordException();
@@ -118,16 +133,17 @@ export class UserImportService {
             .map(() => this.databaseUtil.createId());
         const passwords = Array(totalData)
             .fill(0)
-            .map(() => this.authPasswordUtil.createPasswordRandom());
+            .map(() => this.authPasswordService.createRandom());
         const passwordHasheds = await Promise.all(
             passwords.map(password =>
-                this.authPasswordUtil.createPassword(password, {
+                this.authPasswordService.create(password, {
                     temporary: true,
                 })
             )
         );
         const workspaceContexts =
             this.userCreateUtil.buildPersonalWorkspaceContexts(usernames);
+        const createdAt = this.helperDateService.now();
         const verifications = emails.map(email =>
             this.userVerificationUtil.createVerified(email)
         );
@@ -146,14 +162,14 @@ export class UserImportService {
                     signUpWith: EnumUserSignUpWith.credential,
                     isVerified: true,
                     verifiedAt: verification.verifiedAt,
-                    acceptedTermPolicyTypes: [
-                        ...UserTermPolicyContract.requiredTypes,
-                    ],
+                    acceptedTermPolicyTypes: [],
                     password: passwordHasheds[index]!,
                     passwordHistoryType:
                         UserCreateContract.admin.passwordHistoryType,
                     verification,
+                    login: null,
                     workspaceContext: workspaceContexts[index]!,
+                    createdAt,
                     createdBy,
                 };
             }
@@ -163,38 +179,60 @@ export class UserImportService {
     }
 
     async exportByAdmin(
-        status: Record<string, IPaginationIn> | null,
-        roleId: Record<string, IPaginationEqual> | null,
-        countryId: Record<string, IPaginationEqual> | null
-    ): Promise<IUser[]> {
-        const users = await this.userRepository.findExport(
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null
+    ): Promise<IUserList[]> {
+        return this.userRepository.findExport(
             status,
             roleId,
             countryId,
-            this.maxDataExport + 1
+            this.maxDataExport
+        );
+    }
+
+    async assertExportByAdminWithinCap(
+        status: EnumUserStatus[],
+        roleId: string | null,
+        countryId: string | null
+    ): Promise<void> {
+        const count = await this.userRepository.countExport(
+            status,
+            roleId,
+            countryId
         );
 
-        if (users.length > this.maxDataExport) {
+        if (count > this.maxDataExport) {
             throw new FileExceedMaxDataExportException();
         }
+    }
 
-        return users;
+    resolveExportByAdminStatus(
+        status: Record<string, IPaginationIn> | null
+    ): EnumUserStatus[] {
+        if (status === null) {
+            return UserDefaultStatus;
+        }
+
+        const selected = new Set<string>(
+            Object.values(status).flatMap(filter => filter.in)
+        );
+
+        return UserDefaultStatus.filter(value => selected.has(value));
     }
 
     buildImportByAdminStages(
-        inputs: IUserCreateWithWorkspaceInput[],
-        users: IUser[]
+        inputs: IUserCreateWithWorkspaceInput[]
     ): IActivityLogInput<EnumActivityLogAction>[] {
         const stages = this.userCreateUtil.buildStages(
             UserCreateContract.admin,
-            inputs,
-            users
+            inputs
         );
 
         return [
             {
-                action: EnumActivityLogAction.adminUserImport,
-                metadata: { userCount: users.length },
+                action: EnumActivityLogAction.adminUserImported,
+                metadata: { userCount: inputs.length },
             },
             ...stages,
         ];

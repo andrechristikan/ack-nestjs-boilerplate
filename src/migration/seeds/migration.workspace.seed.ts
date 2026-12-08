@@ -1,6 +1,5 @@
 import { CacheService } from '@common/cache/services/cache.service';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
-import { DatabaseUniqueValueGenerationFailedException } from '@common/database/exceptions/database.unique-value-generation-failed.exception';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
@@ -18,6 +17,7 @@ import {
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -32,6 +32,7 @@ export class MigrationWorkspaceSeed
     private readonly logger = new Logger(MigrationWorkspaceSeed.name);
 
     private readonly env: EnumAppEnvironment;
+    private readonly personalNamePattern: string;
     private readonly slugPrefix: string;
     private readonly slugMaxLength: number;
     private readonly slugMaxAttempts: number;
@@ -39,7 +40,7 @@ export class MigrationWorkspaceSeed
     private readonly users: IMigrationUserData[] = [];
 
     constructor(
-        protected readonly cacheService: CacheService,
+        protected override readonly cacheService: CacheService,
         private readonly databaseService: DatabaseService,
         private readonly databaseUtil: DatabaseUtil,
         private readonly configService: ConfigService,
@@ -50,6 +51,9 @@ export class MigrationWorkspaceSeed
         this.env = this.configService.get<EnumAppEnvironment>('app.env')!;
         this.users = MigrationUserData[this.env];
 
+        this.personalNamePattern = this.configService.get<string>(
+            'workspace.personalNamePattern'
+        )!;
         this.slugPrefix = this.configService.get<string>(
             'workspace.slugPrefix'
         )!;
@@ -73,11 +77,19 @@ export class MigrationWorkspaceSeed
         );
     }
 
+    private buildPersonalName(username: string): string {
+        return this.personalNamePattern.replace('{username}', () => username);
+    }
+
     private async createDefaultWorkspace(user: {
         id: string;
         username: string;
     }): Promise<void> {
         const slugCandidates = this.drawSlugCandidates();
+
+        const name = this.buildPersonalName(user.username);
+
+        let collision: unknown = null;
 
         for (const slug of slugCandidates) {
             try {
@@ -85,7 +97,7 @@ export class MigrationWorkspaceSeed
                     async tx => {
                         const workspace = await tx.workspace.create({
                             data: {
-                                name: `${user.username}'s Workspace`,
+                                name,
                                 slug,
                                 deletedAt: null,
                                 createdBy: MigrationUserSuperAdminId,
@@ -112,15 +124,24 @@ export class MigrationWorkspaceSeed
                     'slug'
                 );
                 if (!isSlugCollision) {
+                    if (error instanceof AppBaseException) {
+                        throw error;
+                    }
+
                     throw new AppUnknownException(
                         error,
                         'Creating the default workspace failed'
                     );
                 }
+
+                collision = error;
             }
         }
 
-        throw new DatabaseUniqueValueGenerationFailedException();
+        throw new AppUnknownException(
+            collision,
+            'Generating a unique default workspace slug failed'
+        );
     }
 
     async seed(): Promise<void> {
@@ -140,14 +161,13 @@ export class MigrationWorkspaceSeed
         });
 
         if (seededUsers.length !== emails.length) {
-            this.logger.error(
-                'Seeded users not found, cannot seed workspaces.'
-            );
+            this.logger.warn('Seeded users not found, cannot seed workspaces.');
             return;
         }
 
         this.logger.log(
-            `Found ${seededUsers.length} Users to seed a default Workspace for.`
+            { count: seededUsers.length },
+            'Found users to seed a default workspace for'
         );
 
         try {
@@ -173,6 +193,10 @@ export class MigrationWorkspaceSeed
                 })
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding workspaces failed');
         }
 
@@ -209,15 +233,21 @@ export class MigrationWorkspaceSeed
                 await this.databaseService.client.workspace.findMany({
                     where: {
                         OR: seededUsers.map<Prisma.WorkspaceWhereInput>(
-                            user => ({
-                                name: `${user.username}'s Workspace`,
-                                members: {
-                                    some: {
-                                        userId: user.id,
-                                        role: EnumWorkspaceMemberRole.owner,
+                            user => {
+                                const name = this.buildPersonalName(
+                                    user.username
+                                );
+
+                                return {
+                                    name,
+                                    members: {
+                                        some: {
+                                            userId: user.id,
+                                            role: EnumWorkspaceMemberRole.owner,
+                                        },
                                     },
-                                },
-                            })
+                                };
+                            }
                         ),
                     },
                     select: {
@@ -304,6 +334,10 @@ export class MigrationWorkspaceSeed
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing workspaces failed');
         }
 

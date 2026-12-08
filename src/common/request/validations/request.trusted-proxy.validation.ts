@@ -1,33 +1,27 @@
 import { z } from 'zod';
-
-const RequestTrustedProxyPresets: ReadonlyArray<string> = [
-    'loopback',
-    'linklocal',
-    'uniquelocal',
-];
-
-const RequestTrustedProxyAddressSchemas = [
-    z.ipv4(),
-    z.ipv6(),
-    z.cidrv4(),
-    z.cidrv6(),
-];
+import { RequestTrustedProxyPresets } from '@common/request/constants/request.constant';
 
 /** @public */
 export const RequestTrustedProxySchema = z
     .string()
     .refine(
-        value =>
-            value.split(',').every(entry => {
+        value => {
+            const addressSchema = z.union([
+                z.ipv4(),
+                z.ipv6(),
+                z.cidrv4(),
+                z.cidrv6(),
+            ]);
+
+            return value.split(',').every(entry => {
                 const network = entry.trim();
 
                 return (
-                    RequestTrustedProxyPresets.includes(network) ||
-                    RequestTrustedProxyAddressSchemas.some(
-                        schema => schema.safeParse(network).success
-                    )
+                    RequestTrustedProxyPresets.has(network) ||
+                    addressSchema.safeParse(network).success
                 );
-            }),
+            });
+        },
         { message: 'Must be proxy-addr presets, IP addresses, or CIDRs' }
     )
     .meta({

@@ -1,17 +1,13 @@
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
 import { Test } from '@nestjs/testing';
-import type {
-    AuthenticationResponseJSON,
-    PublicKeyCredentialRequestOptionsJSON,
-} from '@simplewebauthn/server';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
     EnumDevicePlatform,
-    EnumMfaChallengePurpose,
     EnumRoleType,
     EnumUserReauthenticationAction,
     EnumUserLoginFrom,
@@ -26,45 +22,31 @@ import type {
     User,
     Verification,
 } from '@generated/prisma-client/client';
-import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
 import {
-    buildRequestContext,
     buildApiKeyContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
-import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
-import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
-import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
-import { MfaMethodUnavailableException } from '@modules/mfa/exceptions/mfa.method-unavailable.exception';
-import { MfaMethodRequiredException } from '@modules/mfa/exceptions/mfa.method-required.exception';
-import type { IMfaCheck } from '@modules/mfa/interfaces/mfa.interface';
-import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
-import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
-import { MfaService } from '@modules/mfa/services/mfa.service';
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
 import { AuthJwtService } from '@modules/auth/services/auth.jwt.service';
-import { AuthUtil } from '@modules/auth/utils/auth.util';
-import { DeviceService } from '@modules/device/services/device.service';
-import type {
-    IDeviceIdentity,
-    IDeviceLoginUpsert,
-} from '@modules/device/interfaces/device.interface';
-import type { ISessionPurgeLoginsPayload } from '@modules/session/interfaces/session.interface';
+import type { IDeviceLoginUpsert } from '@modules/device/interfaces/device.interface';
 import { SessionService } from '@modules/session/services/session.service';
-import { SessionUtil } from '@modules/session/utils/session.util';
 import { UserService } from '@modules/user/services/user.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
 import { RequestContextService } from '@common/request/services/request.context.service';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
@@ -75,19 +57,24 @@ import type {
     IRequestContext,
     IRequestLog,
 } from '@common/request/interfaces/request.interface';
-import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
+import { UserUtil } from '@modules/user/utils/user.util';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserPasswordAttemptMaxException } from '@modules/user/exceptions/user.password-attempt-max.exception';
 import { UserReauthenticationOtpInvalidException } from '@modules/user/exceptions/user.reauthentication-otp-invalid.exception';
 import type {
     IUser,
-    IUserReauthenticationCheck,
+    IUserPasswordAttemptLimit,
     IUserReauthenticationInput,
 } from '@modules/user/interfaces/user.interface';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
 import { UserRepository } from '@modules/user/repositories/user.repository';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
+import { ConfigService } from '@nestjs/config';
+import type { MockInstance } from 'vitest';
+import { HelperHashService } from '@common/helper/services/helper.hash.service';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('UserAuthService', () => {
     const userRepository: MockProxy<UserRepository> = mock<UserRepository>();
@@ -95,32 +82,20 @@ describe('UserAuthService', () => {
         mock<UserPasswordService>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
-    const authPasswordUtil: MockProxy<AuthPasswordUtil> =
-        mock<AuthPasswordUtil>();
     const userService: MockProxy<UserService> = mock<UserService>();
-    const mfaService: MockProxy<MfaService> = mock<MfaService>();
-    const mfaChallengeService: MockProxy<MfaChallengeService> =
-        mock<MfaChallengeService>();
-    const mfaPasskeyService: MockProxy<MfaPasskeyService> =
-        mock<MfaPasskeyService>();
-    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
     const authJwtService: MockProxy<AuthJwtService> = mock<AuthJwtService>();
-    const authUtil: MockProxy<AuthUtil> = mock<AuthUtil>();
-    const sessionUtil: MockProxy<SessionUtil> = mock<SessionUtil>();
+    let argon2Compare: MockInstance<HelperHashService['argon2Compare']>;
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
     const requestContextService: MockProxy<RequestContextService> =
         mock<RequestContextService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
-    const userRequestContext = buildRequestContext();
-    const userApiKeyContext = buildApiKeyContext();
     const entryEffect: IActivityLogCreateManyEffect = {
         queue: EnumActivityLogQueue.activityLog,
         name: EnumActivityLogProcess.createMany,
@@ -132,53 +107,20 @@ describe('UserAuthService', () => {
     let service: UserAuthService;
 
     const baseUser: IUser = {
-        id: 'user-halcyon',
-        name: 'Halcyon Vane',
-        username: 'halcyonVane',
+        ...buildUser('user-halcyon', 'halcyon@example.com'),
         isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'halcyon@example.com',
-        roleId: 'role-halcyon',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-halcyon',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: EnumUserLoginFrom.website,
-        lastLoginWith: EnumUserLoginWith.credential,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-halcyon',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
     };
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
+        vi.setSystemTime(new Date('2026-03-01T00:00:00.000Z'));
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -192,57 +134,56 @@ describe('UserAuthService', () => {
                     provide: UserVerificationService,
                     useValue: userVerificationService,
                 },
-                { provide: AuthPasswordUtil, useValue: authPasswordUtil },
+                UserUtil,
+                HelperHashService,
                 { provide: UserService, useValue: userService },
-                { provide: MfaService, useValue: mfaService },
-                {
-                    provide: MfaChallengeService,
-                    useValue: mfaChallengeService,
-                },
-                { provide: MfaPasskeyService, useValue: mfaPasskeyService },
-                { provide: DeviceService, useValue: deviceService },
                 { provide: SessionService, useValue: sessionService },
                 { provide: AuthJwtService, useValue: authJwtService },
-                { provide: AuthUtil, useValue: authUtil },
-                { provide: SessionUtil, useValue: sessionUtil },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                {
-                    provide: NotificationService,
-                    useValue: notificationService,
-                },
+                { provide: NotificationQueue, useValue: notificationQueue },
                 {
                     provide: RequestContextService,
                     useValue: requestContextService,
                 },
-                { provide: HelperDateService, useValue: helperDateService },
+                HelperDateService,
+                HelperStringService,
                 {
-                    provide: ActivityLogService,
-                    useValue: activityLogService,
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitUserConfigValues),
+                },
+                {
+                    provide: ActivityLogQueue,
+                    useValue: activityLogQueue,
                 },
             ],
         }).compile();
         service = module.get(UserAuthService);
+        argon2Compare = vi
+            .spyOn(module.get(HelperHashService), 'argon2Compare')
+            .mockResolvedValue(false);
     });
 
     describe('getOneForCredentialLogin', () => {
         it('returns the credential of the active user holding a password', async () => {
-            userRepository.findOneWithRoleByEmail.mockResolvedValue(baseUser);
+            const user = { ...baseUser, password: 'hashed-password' };
+            userRepository.findOneWithRoleByEmail.mockResolvedValue(user);
             userPasswordService.getCredential.mockReturnValue({
-                user: baseUser,
+                user,
                 hashedPassword: 'hashed-password',
             });
 
             await expect(
-                service.getOneForCredentialLogin(baseUser.email)
+                service.getOneForCredentialLogin(user.email)
             ).resolves.toEqual({
-                user: baseUser,
+                user,
                 hashedPassword: 'hashed-password',
             });
             expect(userRepository.findOneWithRoleByEmail).toHaveBeenCalledWith(
-                baseUser.email
+                user.email
             );
             expect(userPasswordService.getCredential).toHaveBeenCalledWith(
-                baseUser
+                user
             );
         });
 
@@ -254,11 +195,6 @@ describe('UserAuthService', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.credentialInvalid,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.credentialInvalid
-                    ],
-                messagePath: 'user.error.credentialInvalid',
             });
             expect(userPasswordService.getCredential).not.toHaveBeenCalled();
         });
@@ -274,7 +210,6 @@ describe('UserAuthService', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.credentialInvalid,
-                messagePath: 'user.error.credentialInvalid',
             });
             expect(userPasswordService.getCredential).not.toHaveBeenCalled();
         });
@@ -291,7 +226,6 @@ describe('UserAuthService', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.credentialInvalid,
-                messagePath: 'user.error.credentialInvalid',
             });
             expect(userPasswordService.getCredential).toHaveBeenCalledWith(
                 passwordless
@@ -306,21 +240,21 @@ describe('UserAuthService', () => {
         };
 
         it('returns true for the right password and writes nothing', async () => {
-            authPasswordUtil.isPasswordMatched.mockResolvedValue(true);
+            argon2Compare.mockResolvedValue(true);
 
             await expect(
                 service.isCredentialMatch(credential, 'plain-password')
             ).resolves.toBe(true);
-            expect(authPasswordUtil.isPasswordMatched).toHaveBeenCalledWith(
+            expect(argon2Compare).toHaveBeenCalledWith(
                 'plain-password',
                 'hashed-password'
             );
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.add).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
         it('returns false on a wrong password', async () => {
-            authPasswordUtil.isPasswordMatched.mockResolvedValue(false);
+            argon2Compare.mockResolvedValue(false);
 
             await expect(
                 service.isCredentialMatch(credential, 'wrong-password')
@@ -331,316 +265,30 @@ describe('UserAuthService', () => {
             await expect(
                 service.isCredentialMatch(credential, null)
             ).resolves.toBe(false);
-            expect(authPasswordUtil.isPasswordMatched).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('assertPasswordAttempt', () => {
-        const credential = {
-            user: baseUser,
-            hashedPassword: 'hashed-password',
-        };
-
-        it('resolves and writes nothing when the password matches', async () => {
-            authPasswordUtil.isPasswordMatched.mockResolvedValue(true);
-            authPasswordUtil.isPasswordExpired.mockReturnValue(false);
-
-            await expect(
-                service.assertPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    credential,
-                    'plain-password'
-                )
-            ).resolves.toBeUndefined();
-            expect(
-                userPasswordService.assertPasswordAttemptAvailable
-            ).toHaveBeenCalledWith(baseUser);
-            expect(authPasswordUtil.isPasswordMatched).toHaveBeenCalledWith(
-                'plain-password',
-                'hashed-password'
-            );
-            expect(authPasswordUtil.isPasswordExpired).toHaveBeenCalledWith(
-                baseUser.passwordExpired
-            );
-            expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).not.toHaveBeenCalled();
-        });
-
-        it('throws UserPasswordAttemptMaxException without comparing when the account is locked', async () => {
-            userPasswordService.assertPasswordAttemptAvailable.mockImplementation(
-                () => {
-                    throw new UserPasswordAttemptMaxException();
-                }
-            );
-
-            await expect(
-                service.assertPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    credential,
-                    'plain-password'
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.passwordAttemptMax,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.passwordAttemptMax
-                    ],
-                messagePath: 'user.error.passwordAttemptMax',
-            });
-            expect(authPasswordUtil.isPasswordMatched).not.toHaveBeenCalled();
-            expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).not.toHaveBeenCalled();
-        });
-
-        it('counts the failure then throws UserPasswordNotMatchException on a wrong password below the budget', async () => {
-            authPasswordUtil.isPasswordMatched.mockResolvedValue(false);
-            userPasswordService.countFailedPasswordAttempt.mockResolvedValue(
-                false
-            );
-
-            await expect(
-                service.assertPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    credential,
-                    'wrong-password'
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.passwordNotMatch,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.passwordNotMatch
-                    ],
-                messagePath: 'user.error.passwordNotMatch',
-            });
-            expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).toHaveBeenCalledWith(requestContext, apiKeyContext, baseUser);
-            expect(authPasswordUtil.isPasswordExpired).not.toHaveBeenCalled();
-        });
-
-        it('throws UserPasswordAttemptMaxException when the counted failure locked the account', async () => {
-            authPasswordUtil.isPasswordMatched.mockResolvedValue(false);
-            userPasswordService.countFailedPasswordAttempt.mockResolvedValue(
-                true
-            );
-
-            await expect(
-                service.assertPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    credential,
-                    'wrong-password'
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.passwordAttemptMax,
-                messagePath: 'user.error.passwordAttemptMax',
-            });
-        });
-
-        it('counts the failure and throws UserPasswordNotMatchException for a null password without comparing', async () => {
-            userPasswordService.countFailedPasswordAttempt.mockResolvedValue(
-                false
-            );
-
-            await expect(
-                service.assertPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    credential,
-                    null
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.passwordNotMatch,
-                messagePath: 'user.error.passwordNotMatch',
-            });
-            expect(authPasswordUtil.isPasswordMatched).not.toHaveBeenCalled();
-            expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).toHaveBeenCalledWith(requestContext, apiKeyContext, baseUser);
-        });
-
-        it('throws UserPasswordExpiredException when the matched password has expired', async () => {
-            authPasswordUtil.isPasswordMatched.mockResolvedValue(true);
-            authPasswordUtil.isPasswordExpired.mockReturnValue(true);
-
-            await expect(
-                service.assertPasswordAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    credential,
-                    'plain-password'
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.passwordExpired,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.passwordExpired
-                    ],
-                messagePath: 'user.error.passwordExpired',
-            });
-            expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('assertCurrentPassword', () => {
-        const credential = {
-            user: baseUser,
-            hashedPassword: 'hashed-password',
-        };
-
-        it('writes nothing and returns when the correct password is given', async () => {
-            userPasswordService.getCredential.mockReturnValue(credential);
-            authPasswordUtil.isPasswordMatched.mockResolvedValue(true);
-            authPasswordUtil.isPasswordExpired.mockReturnValue(false);
-
-            await expect(
-                service.assertCurrentPassword(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    'plain-password'
-                )
-            ).resolves.toBeUndefined();
-            expect(userPasswordService.getCredential).toHaveBeenCalledWith(
-                baseUser
-            );
-            expect(
-                userPasswordService.assertPasswordAttemptAvailable
-            ).toHaveBeenCalledWith(baseUser);
-            expect(authPasswordUtil.isPasswordMatched).toHaveBeenCalledWith(
-                'plain-password',
-                'hashed-password'
-            );
-            expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.add).not.toHaveBeenCalled();
-        });
-
-        it('returns without comparing when the account has no password', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-
-            await expect(
-                service.assertCurrentPassword(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    null
-                )
-            ).resolves.toBeUndefined();
-            expect(authPasswordUtil.isPasswordMatched).not.toHaveBeenCalled();
-            expect(
-                userPasswordService.assertPasswordAttemptAvailable
-            ).not.toHaveBeenCalled();
-        });
-
-        it('counts the failure and throws UserPasswordNotMatchException on a wrong password below the budget', async () => {
-            userPasswordService.getCredential.mockReturnValue(credential);
-            authPasswordUtil.isPasswordMatched.mockResolvedValue(false);
-            userPasswordService.countFailedPasswordAttempt.mockResolvedValue(
-                false
-            );
-
-            await expect(
-                service.assertCurrentPassword(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    'wrong'
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.passwordNotMatch,
-                messagePath: 'user.error.passwordNotMatch',
-            });
-            expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).toHaveBeenCalledWith(
-                userRequestContext,
-                userApiKeyContext,
-                baseUser
-            );
-        });
-
-        it('throws the max-attempt exception without comparing when the account is locked', async () => {
-            userPasswordService.getCredential.mockReturnValue(credential);
-            userPasswordService.assertPasswordAttemptAvailable.mockImplementation(
-                () => {
-                    throw new UserPasswordAttemptMaxException();
-                }
-            );
-
-            await expect(
-                service.assertCurrentPassword(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    'plain'
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.passwordAttemptMax,
-            });
-            expect(authPasswordUtil.isPasswordMatched).not.toHaveBeenCalled();
+            expect(argon2Compare).not.toHaveBeenCalled();
         });
     });
 
     describe('assertPasswordNotExpired', () => {
         it('returns when the password has not expired', () => {
-            authPasswordUtil.isPasswordExpired.mockReturnValue(false);
-
             expect(() =>
-                service.assertPasswordNotExpired(baseUser)
+                service.assertPasswordNotExpired({
+                    ...baseUser,
+                    passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
+                })
             ).not.toThrow();
-            expect(authPasswordUtil.isPasswordExpired).toHaveBeenCalledWith(
-                baseUser.passwordExpired
-            );
         });
 
         it('throws UserPasswordExpiredException when the password has expired', () => {
-            authPasswordUtil.isPasswordExpired.mockReturnValue(true);
-
-            expect(() => service.assertPasswordNotExpired(baseUser)).toThrow(
+            expect(() =>
+                service.assertPasswordNotExpired({
+                    ...baseUser,
+                    passwordExpired: new Date('2026-02-01T00:00:00.000Z'),
+                })
+            ).toThrow(
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.passwordExpired,
-                    statusCodeKey:
-                        EnumUserStatusCodeError[
-                            EnumUserStatusCodeError.passwordExpired
-                        ],
-                    messagePath: 'user.error.passwordExpired',
-                })
-            );
-            expect(authPasswordUtil.isPasswordExpired).toHaveBeenCalledWith(
-                baseUser.passwordExpired
-            );
-        });
-    });
-
-    describe('assertPasswordMatched', () => {
-        it('passes when the password matched', () => {
-            expect(() => service.assertPasswordMatched(true)).not.toThrow();
-        });
-
-        it('throws UserPasswordNotMatchException when the password did not match', () => {
-            expect(() => service.assertPasswordMatched(false)).toThrow(
-                expect.objectContaining({
-                    module: 'user',
-                    statusCode: EnumUserStatusCodeError.passwordNotMatch,
-                    messagePath: 'user.error.passwordNotMatch',
                 })
             );
         });
@@ -656,7 +304,6 @@ describe('UserAuthService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.credentialInvalid,
-                    messagePath: 'user.error.credentialInvalid',
                 })
             );
         });
@@ -690,56 +337,32 @@ describe('UserAuthService', () => {
         });
     });
 
-    describe('getOneForSocialLogin', () => {
-        it('returns the active user of the email', async () => {
-            userRepository.findOneWithRoleByEmail.mockResolvedValue(baseUser);
-
-            await expect(
-                service.getOneForSocialLogin(baseUser.email)
-            ).resolves.toBe(baseUser);
+    describe('assertSocialLoginAllowed', () => {
+        it('returns the active user', () => {
+            expect(service.assertSocialLoginAllowed(baseUser)).toBe(baseUser);
         });
 
-        it('looks the email up trimmed and lowercased', async () => {
-            userRepository.findOneWithRoleByEmail.mockResolvedValue(baseUser);
-
-            await service.getOneForSocialLogin('  Halcyon@Example.COM ');
-
-            expect(userRepository.findOneWithRoleByEmail).toHaveBeenCalledWith(
-                'halcyon@example.com'
+        it('throws UserNotFoundException on a null user', () => {
+            expect(() => service.assertSocialLoginAllowed(null)).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode: EnumUserStatusCodeError.notFound,
+                })
             );
         });
 
-        it('throws UserNotFoundException when the user does not exist', async () => {
-            userRepository.findOneWithRoleByEmail.mockResolvedValue(null);
-
-            await expect(
-                service.getOneForSocialLogin('missing@example.com')
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumUserStatusCodeError[EnumUserStatusCodeError.notFound],
-                messagePath: 'user.error.notFound',
-            });
-        });
-
-        it('throws UserInactiveForbiddenException when the user is not active', async () => {
-            userRepository.findOneWithRoleByEmail.mockResolvedValue({
-                ...baseUser,
-                status: EnumUserStatus.inactive,
-            });
-
-            await expect(
-                service.getOneForSocialLogin('halcyon@example.com')
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.inactiveForbidden,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.inactiveForbidden
-                    ],
-                messagePath: 'user.error.inactive',
-            });
+        it('throws UserInactiveForbiddenException when the user is not active', () => {
+            expect(() =>
+                service.assertSocialLoginAllowed({
+                    ...baseUser,
+                    status: EnumUserStatus.inactive,
+                })
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode: EnumUserStatusCodeError.inactiveForbidden,
+                })
+            );
         });
     });
 
@@ -764,9 +387,6 @@ describe('UserAuthService', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumUserStatusCodeError[EnumUserStatusCodeError.notFound],
-                messagePath: 'user.error.notFound',
             });
         });
 
@@ -781,11 +401,6 @@ describe('UserAuthService', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.inactiveForbidden,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.inactiveForbidden
-                    ],
-                messagePath: 'user.error.inactive',
             });
         });
     });
@@ -813,7 +428,7 @@ describe('UserAuthService', () => {
                 gender: null,
                 countryId: 'country-halcyon',
                 lastLoginAt: null,
-                lastIPAddress: null,
+                lastIpAddress: null,
                 lastLoginFrom: EnumUserLoginFrom.website,
                 lastLoginWith: EnumUserLoginWith.credential,
                 lastWorkspaceId: null,
@@ -829,7 +444,7 @@ describe('UserAuthService', () => {
             userVerificationService.markVerifiedBySocialInTx.mockResolvedValue(
                 writtenRow
             );
-            activityLogService.recordEffect.mockReturnValue(entryEffect);
+            activityLogQueue.recordEffect.mockReturnValue(entryEffect);
 
             await expect(
                 service.verifyEmailBySocialInTx(
@@ -846,13 +461,13 @@ describe('UserAuthService', () => {
             expect(
                 userVerificationService.markVerifiedBySocialInTx
             ).toHaveBeenCalledWith(tx, user.id);
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userVerifiedEmail,
+                    action: EnumActivityLogAction.userEmailVerified,
                     userId: user.id,
                     createdBy: user.id,
                 }
@@ -873,7 +488,6 @@ describe('UserAuthService', () => {
                 expect.objectContaining({
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.emailNotVerified,
-                    messagePath: 'user.error.emailNotVerified',
                 })
             );
         });
@@ -893,7 +507,7 @@ describe('UserAuthService', () => {
                     type: null,
                 },
                 cpu: null,
-                device: { type: 'mobile', vendor: 'Apple', model: 'iPhone' },
+                device: { type: 'mobile', vendor: 'Samsung', model: 'Galaxy' },
                 engine: null,
                 os: { name: 'iOS', version: '17.5' },
             },
@@ -911,12 +525,6 @@ describe('UserAuthService', () => {
             expiresIn: 3600,
             accessToken: 'access-token',
             refreshToken: 'refresh-token',
-        };
-        const deviceIdentity: IDeviceIdentity = {
-            fingerprint: 'device-halcyon',
-            name: null,
-            platform: EnumDevicePlatform.web,
-            notificationToken: null,
         };
         const ownership: DeviceOwnership = {
             id: 'device-ownership-halcyon',
@@ -947,31 +555,13 @@ describe('UserAuthService', () => {
             },
             deviceOwnership: ownership,
             isNewDevice: true,
+            otherOwnershipIds: [],
         };
-        const revokedRef = [{ id: 'session-earlier' }];
+        const revokedRef = [{ id: 'session-earlier', userId: 'user-1' }];
         const otherOwnershipIds = [
             'device-ownership-thistle',
             'device-ownership-clover',
         ];
-        const affected: ISessionPurgeLoginsPayload[] = [
-            {
-                userId: 'user-thistle',
-                sessions: [
-                    { id: 'session-thistle-1' },
-                    { id: 'session-thistle-2' },
-                ],
-            },
-            { userId: 'user-clover', sessions: [{ id: 'session-clover' }] },
-        ];
-        const thistleMetadata: IActivityLogMetadata = {
-            actorUserId: 'user-halcyon',
-            sessionCount: 2,
-        };
-        const cloverMetadata: IActivityLogMetadata = {
-            actorUserId: 'user-halcyon',
-            sessionCount: 1,
-        };
-
         const newDeviceEffect: INotificationNotifyEffect = {
             queue: EnumNotificationQueue.notification,
             name: EnumNotificationProcess.notify,
@@ -991,19 +581,15 @@ describe('UserAuthService', () => {
         };
 
         beforeEach(() => {
-            notificationService.notify.mockReturnValue(newDeviceEffect);
+            notificationQueue.notifyEffect.mockReturnValue(newDeviceEffect);
             requestContextService.resolveDevice.mockReturnValue(
                 'Linux Desktop'
             );
             requestContextService.resolveCity.mockReturnValue(
                 'Unknown Location'
             );
-            helperDateService.formatToIso.mockReturnValue(
-                '2026-03-01T00:05:00.000Z'
-            );
-            helperDateService.create.mockReturnValue(now);
-            helperDateService.forward.mockImplementation(date => date);
-            activityLogService.recordEffect.mockImplementation(
+            vi.setSystemTime(now);
+            activityLogQueue.recordEffect.mockImplementation(
                 (
                     _requestContext,
                     _apiKeyContext,
@@ -1015,11 +601,7 @@ describe('UserAuthService', () => {
                     idempotencyKey: `${input.action}:${input.userId ?? ''}`,
                 })
             );
-            deviceService.upsertForLoginInTx.mockResolvedValue(upsert);
-            deviceService.getOtherOwnershipIdsByDeviceInTx.mockResolvedValue(
-                []
-            );
-            authUtil.createLoginIdentifiers.mockReturnValue({
+            authJwtService.createLoginIdentifiers.mockReturnValue({
                 sessionId: 'session-halcyon',
                 jti: 'jti-halcyon',
             });
@@ -1031,32 +613,28 @@ describe('UserAuthService', () => {
             );
         });
 
-        it('upserts the device, creates the session, and stamps the login on the given tx without opening one', async () => {
+        it('creates the session on the upserted ownership and stamps the login with the reset flag on the given tx without opening one', async () => {
             await service.createTokenAndSessionInTx(
                 tx,
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upsert,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                true
             );
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
-                tx,
-                'user-halcyon',
-                deviceIdentity,
-                now
-            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(sessionService.createInTx).toHaveBeenCalledWith(
                 tx,
                 'user-halcyon',
                 'session-halcyon',
                 'device-ownership-halcyon',
                 'jti-halcyon',
-                loginAt,
+                new Date('2026-03-31T00:05:00.000Z'),
                 requestLog
             );
             expect(userService.updateLoginInTx).toHaveBeenCalledWith(
@@ -1065,8 +643,27 @@ describe('UserAuthService', () => {
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
                 requestLog.ipAddress,
-                now
+                now,
+                true
             );
+        });
+
+        it('stamps no login when the caller stamped it in the create', async () => {
+            await service.createTokenAndSessionInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                baseUser,
+                upsert,
+                EnumUserLoginFrom.website,
+                EnumUserLoginWith.socialGoogle,
+                loginAt,
+                true,
+                false
+            );
+
+            expect(sessionService.createInTx).toHaveBeenCalledTimes(1);
+            expect(userService.updateLoginInTx).not.toHaveBeenCalled();
         });
 
         it('adds the newDeviceLogin effect on the transaction after the writes when the device is new', async () => {
@@ -1075,10 +672,12 @@ describe('UserAuthService', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upsert,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
             expect(requestContextService.resolveDevice).toHaveBeenCalledWith(
@@ -1087,8 +686,7 @@ describe('UserAuthService', () => {
             expect(requestContextService.resolveCity).toHaveBeenCalledWith(
                 null
             );
-            expect(helperDateService.formatToIso).toHaveBeenCalledWith(loginAt);
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.newDeviceLogin,
                 {
                     userId: 'user-halcyon',
@@ -1099,7 +697,7 @@ describe('UserAuthService', () => {
                     device: 'Linux Desktop',
                     city: 'Unknown Location',
                     browser: 'Chrome 126.0',
-                    deviceDetail: 'Apple iPhone (mobile)',
+                    deviceDetail: 'Samsung Galaxy (mobile)',
                     os: 'iOS 17.5',
                     ipAddress: '127.0.0.1',
                 }
@@ -1107,7 +705,7 @@ describe('UserAuthService', () => {
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 expect.objectContaining({
-                    idempotencyKey: 'userLoginCredential:user-halcyon',
+                    idempotencyKey: 'userLoggedInWithCredential:user-halcyon',
                 }),
                 newDeviceEffect,
             ]);
@@ -1134,13 +732,15 @@ describe('UserAuthService', () => {
                 },
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upsert,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.newDeviceLogin,
                 expect.objectContaining({
                     browser: ' ',
@@ -1173,13 +773,15 @@ describe('UserAuthService', () => {
                 },
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upsert,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.newDeviceLogin,
                 expect.objectContaining({
                     browser: ' ',
@@ -1190,26 +792,23 @@ describe('UserAuthService', () => {
         });
 
         it('adds only the login entry when the device is known', async () => {
-            deviceService.upsertForLoginInTx.mockResolvedValue({
-                ...upsert,
-                isNewDevice: false,
-            });
-
             await service.createTokenAndSessionInTx(
                 tx,
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                { ...upsert, isNewDevice: false },
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
-            expect(notificationService.notify).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 expect.objectContaining({
-                    idempotencyKey: 'userLoginCredential:user-halcyon',
+                    idempotencyKey: 'userLoggedInWithCredential:user-halcyon',
                 }),
             ]);
         });
@@ -1224,30 +823,29 @@ describe('UserAuthService', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upsert,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
             expect(
                 sessionService.revokeByDeviceOwnershipInTx
             ).not.toHaveBeenCalled();
 
-            deviceService.upsertForLoginInTx.mockResolvedValue({
-                ...upsert,
-                isNewDevice: false,
-            });
-
             await service.createTokenAndSessionInTx(
                 tx,
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                { ...upsert, isNewDevice: false },
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
             expect(
@@ -1261,67 +859,65 @@ describe('UserAuthService', () => {
             );
         });
 
-        it("revokes other users' sessions only when other ownerships exist", async () => {
+        it("revokes other users' sessions with the two contexts only when other ownerships exist", async () => {
             await service.createTokenAndSessionInTx(
                 tx,
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upsert,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
             expect(
                 sessionService.revokeByDeviceOwnershipIdsInTx
             ).not.toHaveBeenCalled();
 
-            deviceService.getOtherOwnershipIdsByDeviceInTx.mockResolvedValue(
-                otherOwnershipIds
-            );
-            sessionService.revokeByDeviceOwnershipIdsInTx.mockResolvedValue(
-                affected
-            );
-
             await service.createTokenAndSessionInTx(
                 tx,
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                { ...upsert, otherOwnershipIds },
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
             expect(
-                deviceService.getOtherOwnershipIdsByDeviceInTx
-            ).toHaveBeenCalledWith(tx, 'device-halcyon', 'user-halcyon');
-            expect(
                 sessionService.revokeByDeviceOwnershipIdsInTx
-            ).toHaveBeenCalledWith(tx, otherOwnershipIds, 'user-halcyon', now);
+            ).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                otherOwnershipIds,
+                'user-halcyon',
+                now
+            );
         });
 
         it('creates the session expiring loginAt plus the refresh lifetime', async () => {
             const expiredAt = new Date('2026-03-31T00:05:00.000Z');
-            helperDateService.forward.mockReturnValue(expiredAt);
 
             await service.createTokenAndSessionInTx(
                 tx,
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upsert,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
-            expect(helperDateService.forward).toHaveBeenCalledWith(
-                loginAt,
-                expect.objectContaining({ seconds: 2592000 })
-            );
             expect(sessionService.createInTx).toHaveBeenCalledWith(
                 tx,
                 'user-halcyon',
@@ -1339,10 +935,12 @@ describe('UserAuthService', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upsert,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
             expect(authJwtService.createTokens).toHaveBeenCalledWith(
@@ -1362,91 +960,22 @@ describe('UserAuthService', () => {
             });
         });
 
-        it('adds one userRevokeSessionByDeviceLogin entry per affected user, createdBy the logging-in user, after the login entry on the same tx', async () => {
-            deviceService.getOtherOwnershipIdsByDeviceInTx.mockResolvedValue(
-                otherOwnershipIds
-            );
-            sessionService.revokeByDeviceOwnershipIdsInTx.mockResolvedValue(
-                affected
-            );
-            sessionUtil.mapActivityLogRevokeAllTargetMetadata
-                .mockReturnValueOnce(thistleMetadata)
-                .mockReturnValueOnce(cloverMetadata);
-
-            await service.createTokenAndSessionInTx(
-                tx,
-                requestContext,
-                apiKeyContext,
-                baseUser,
-                deviceIdentity,
-                EnumUserLoginFrom.website,
-                EnumUserLoginWith.credential,
-                loginAt
-            );
-
-            expect(
-                sessionUtil.mapActivityLogRevokeAllTargetMetadata
-            ).toHaveBeenCalledWith('user-halcyon', 2);
-            expect(
-                sessionUtil.mapActivityLogRevokeAllTargetMetadata
-            ).toHaveBeenCalledWith('user-halcyon', 1);
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                null,
-                null,
-                {
-                    action: EnumActivityLogAction.userRevokeSessionByDeviceLogin,
-                    userId: 'user-thistle',
-                    createdBy: 'user-halcyon',
-                    metadata: thistleMetadata,
-                }
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                null,
-                null,
-                {
-                    action: EnumActivityLogAction.userRevokeSessionByDeviceLogin,
-                    userId: 'user-clover',
-                    createdBy: 'user-halcyon',
-                    metadata: cloverMetadata,
-                }
-            );
-            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
-                expect.objectContaining({
-                    idempotencyKey: 'userLoginCredential:user-halcyon',
-                }),
-                expect.objectContaining({
-                    idempotencyKey:
-                        'userRevokeSessionByDeviceLogin:user-thistle',
-                }),
-                expect.objectContaining({
-                    idempotencyKey:
-                        'userRevokeSessionByDeviceLogin:user-clover',
-                }),
-                newDeviceEffect,
-            ]);
-        });
-
         it.each([
             [
-                EnumUserLoginWith.socialApple,
-                EnumActivityLogAction.userLoginApple,
+                EnumUserLoginWith.socialGithub,
+                EnumActivityLogAction.userLoggedInWithGithub,
             ],
             [
                 EnumUserLoginWith.socialGoogle,
-                EnumActivityLogAction.userLoginGoogle,
+                EnumActivityLogAction.userLoggedInWithGoogle,
             ],
-            [EnumUserLoginWith.passkey, EnumActivityLogAction.userLoginPasskey],
+            [
+                EnumUserLoginWith.passkey,
+                EnumActivityLogAction.userLoggedInWithPasskey,
+            ],
             [
                 EnumUserLoginWith.credential,
-                EnumActivityLogAction.userLoginCredential,
-            ],
-            [
-                'unknown' as EnumUserLoginWith,
-                EnumActivityLogAction.userLoginCredential,
+                EnumActivityLogAction.userLoggedInWithCredential,
             ],
         ])(
             'adds the login entry for the %s login method',
@@ -1456,13 +985,15 @@ describe('UserAuthService', () => {
                     requestContext,
                     apiKeyContext,
                     baseUser,
-                    deviceIdentity,
+                    upsert,
                     EnumUserLoginFrom.website,
                     loginWith,
-                    loginAt
+                    loginAt,
+                    false,
+                    false
                 );
 
-                expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+                expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                     requestContext,
                     apiKeyContext,
                     null,
@@ -1482,16 +1013,18 @@ describe('UserAuthService', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upsert,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
-                loginAt
+                loginAt,
+                false,
+                false
             );
 
             expect(outboxService.addManyInTx).toHaveBeenCalledBefore(
                 authJwtService.createTokens
             );
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('signs no tokens when a write fails', async () => {
@@ -1504,10 +1037,12 @@ describe('UserAuthService', () => {
                     requestContext,
                     apiKeyContext,
                     baseUser,
-                    deviceIdentity,
+                    upsert,
                     EnumUserLoginFrom.website,
                     EnumUserLoginWith.credential,
-                    loginAt
+                    loginAt,
+                    false,
+                    false
                 )
             ).rejects.toBe(failure);
             expect(authJwtService.createTokens).not.toHaveBeenCalled();
@@ -1515,9 +1050,8 @@ describe('UserAuthService', () => {
     });
 
     describe('getOneForMfaLogin', () => {
-        it('answers the active verified user with MFA on', async () => {
+        it('answers the active verified user and reads no MFA state', async () => {
             userRepository.findOneWithRoleById.mockResolvedValue(baseUser);
-            mfaService.isEnabled.mockResolvedValue(true);
 
             await expect(
                 service.getOneForMfaLogin('user-halcyon')
@@ -1525,12 +1059,10 @@ describe('UserAuthService', () => {
             expect(userRepository.findOneWithRoleById).toHaveBeenCalledWith(
                 'user-halcyon'
             );
-            expect(mfaService.isEnabled).toHaveBeenCalledWith('user-halcyon');
         });
 
         it('throws UserNotFoundException when the user is gone', async () => {
             userRepository.findOneWithRoleById.mockResolvedValue(null);
-            mfaService.isEnabled.mockResolvedValue(true);
 
             await expect(
                 service.getOneForMfaLogin('user-halcyon')
@@ -1545,7 +1077,6 @@ describe('UserAuthService', () => {
                 ...baseUser,
                 status: EnumUserStatus.inactive,
             });
-            mfaService.isEnabled.mockResolvedValue(true);
 
             await expect(
                 service.getOneForMfaLogin('user-halcyon')
@@ -1560,25 +1091,12 @@ describe('UserAuthService', () => {
                 ...baseUser,
                 isVerified: false,
             });
-            mfaService.isEnabled.mockResolvedValue(true);
 
             await expect(
                 service.getOneForMfaLogin('user-halcyon')
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.emailNotVerified,
-            });
-        });
-
-        it('throws MfaNotEnabledException when MFA is off', async () => {
-            userRepository.findOneWithRoleById.mockResolvedValue(baseUser);
-            mfaService.isEnabled.mockResolvedValue(false);
-
-            await expect(
-                service.getOneForMfaLogin('user-halcyon')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-                statusCode: EnumMfaStatusCodeError.notEnabled,
             });
         });
     });
@@ -1593,7 +1111,6 @@ describe('UserAuthService', () => {
             expect(userRepository.findOneWithRoleById).toHaveBeenCalledWith(
                 'user-halcyon'
             );
-            expect(mfaService.isEnabled).not.toHaveBeenCalled();
         });
 
         it('throws UserCredentialInvalidException when the user is gone', async () => {
@@ -1636,100 +1153,7 @@ describe('UserAuthService', () => {
         });
     });
 
-    describe('createMfaChallengeInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
-        const device: IDeviceIdentity = {
-            fingerprint: 'fingerprint-halcyon',
-            name: null,
-            platform: EnumDevicePlatform.web,
-            notificationToken: null,
-        };
-
-        it('creates a login challenge with no WebAuthn challenge and null options for a user without a passkey', async () => {
-            mfaService.getLoginMethods.mockResolvedValue([
-                EnumMfaMethod.totp,
-                EnumMfaMethod.backupCode,
-            ]);
-            mfaChallengeService.createInTx.mockResolvedValue({
-                challengeToken: 'challenge-token',
-                expiresInMs: 300000,
-            });
-
-            await expect(
-                service.createMfaChallengeInTx(
-                    tx,
-                    'user-halcyon',
-                    device,
-                    EnumUserLoginFrom.website,
-                    EnumUserLoginWith.credential
-                )
-            ).resolves.toEqual({
-                challengeToken: 'challenge-token',
-                expiresInMs: 300000,
-                methods: [EnumMfaMethod.totp, EnumMfaMethod.backupCode],
-                passkeyOptions: null,
-            });
-            expect(mfaService.getLoginMethods).toHaveBeenCalledWith(
-                'user-halcyon'
-            );
-            expect(
-                mfaPasskeyService.getAssertionOptions
-            ).not.toHaveBeenCalled();
-            expect(mfaChallengeService.createInTx).toHaveBeenCalledWith(tx, {
-                purpose: EnumMfaChallengePurpose.login,
-                userId: 'user-halcyon',
-                device,
-                loginFrom: EnumUserLoginFrom.website,
-                loginWith: EnumUserLoginWith.credential,
-                webAuthnChallenge: null,
-            });
-        });
-
-        it('creates the login challenge with the challenge of the assertion options and answers the options for a user with a passkey', async () => {
-            const passkeyOptions = {
-                challenge: 'challenge-webauthn',
-            } as PublicKeyCredentialRequestOptionsJSON;
-            mfaService.getLoginMethods.mockResolvedValue([
-                EnumMfaMethod.passkey,
-                EnumMfaMethod.backupCode,
-            ]);
-            mfaPasskeyService.getAssertionOptions.mockResolvedValue(
-                passkeyOptions
-            );
-            mfaChallengeService.createInTx.mockResolvedValue({
-                challengeToken: 'challenge-token',
-                expiresInMs: 300000,
-            });
-
-            await expect(
-                service.createMfaChallengeInTx(
-                    tx,
-                    'user-halcyon',
-                    device,
-                    EnumUserLoginFrom.website,
-                    EnumUserLoginWith.credential
-                )
-            ).resolves.toEqual({
-                challengeToken: 'challenge-token',
-                expiresInMs: 300000,
-                methods: [EnumMfaMethod.passkey, EnumMfaMethod.backupCode],
-                passkeyOptions,
-            });
-            expect(mfaPasskeyService.getAssertionOptions).toHaveBeenCalledWith(
-                'user-halcyon'
-            );
-            expect(mfaChallengeService.createInTx).toHaveBeenCalledWith(tx, {
-                purpose: EnumMfaChallengePurpose.login,
-                userId: 'user-halcyon',
-                device,
-                loginFrom: EnumUserLoginFrom.website,
-                loginWith: EnumUserLoginWith.credential,
-                webAuthnChallenge: 'challenge-webauthn',
-            });
-        });
-    });
-
-    describe('assertReauthentication', () => {
+    describe('checkReauthenticationPassword', () => {
         const credential = {
             user: baseUser,
             hashedPassword: 'hashed-password',
@@ -1747,17 +1171,142 @@ describe('UserAuthService', () => {
         const passkeyResponse = {
             id: 'credential-halcyon',
         } as AuthenticationResponseJSON;
-        const passkeyCheck: IMfaCheck = {
-            method: EnumMfaMethod.passkey,
-            totpStep: null,
-            backupCodeHash: null,
-            passkey: { id: 'passkey-halcyon', counter: 5 },
+        const passwordLimit: IUserPasswordAttemptLimit = {
+            maxAttempts: 5,
+            lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
         };
-        const mfaCheck: IMfaCheck = {
-            method: EnumMfaMethod.totp,
-            totpStep: 7,
-            backupCodeHash: null,
-            passkey: null,
+
+        beforeEach(() => {
+            userPasswordService.getCredential.mockReturnValue(credential);
+            argon2Compare.mockResolvedValue(true);
+        });
+
+        it('checks the password of an account with a password when both passkey fields are present', async () => {
+            await expect(
+                service.checkReauthenticationPassword(baseUser, {
+                    ...input,
+                    method: EnumMfaMethod.passkey,
+                    passkeyChallengeToken: 'challenge-halcyon',
+                    passkeyResponse,
+                })
+            ).resolves.toEqual({ isPasswordChecked: true, limit: null });
+            expect(argon2Compare).toHaveBeenCalledWith(
+                'plain-password',
+                'hashed-password'
+            );
+        });
+
+        it('answers unchecked with no limit for an account with no credential', async () => {
+            userPasswordService.getCredential.mockReturnValue(null);
+
+            await expect(
+                service.checkReauthenticationPassword(baseUser, {
+                    ...input,
+                    password: null,
+                })
+            ).resolves.toEqual({ isPasswordChecked: false, limit: null });
+            expect(argon2Compare).not.toHaveBeenCalled();
+        });
+
+        it('answers checked with no limit for a matching password and writes nothing', async () => {
+            await expect(
+                service.checkReauthenticationPassword(baseUser, input)
+            ).resolves.toEqual({ isPasswordChecked: true, limit: null });
+            expect(
+                userPasswordService.assertPasswordAttemptAvailable
+            ).toHaveBeenCalledWith(baseUser);
+            expect(argon2Compare).toHaveBeenCalledWith(
+                'plain-password',
+                'hashed-password'
+            );
+            expect(
+                userPasswordService.countFailedPasswordAttemptInTx
+            ).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('answers checked with the attempt limit for a wrong password and writes nothing', async () => {
+            argon2Compare.mockResolvedValue(false);
+            userPasswordService.getPasswordAttemptLimit.mockResolvedValue(
+                passwordLimit
+            );
+
+            await expect(
+                service.checkReauthenticationPassword(baseUser, input)
+            ).resolves.toEqual({
+                isPasswordChecked: true,
+                limit: passwordLimit,
+            });
+            expect(
+                userPasswordService.countFailedPasswordAttemptInTx
+            ).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('answers the attempt limit for a null password without comparing', async () => {
+            userPasswordService.getPasswordAttemptLimit.mockResolvedValue(
+                passwordLimit
+            );
+
+            await expect(
+                service.checkReauthenticationPassword(baseUser, {
+                    ...input,
+                    password: null,
+                })
+            ).resolves.toEqual({
+                isPasswordChecked: true,
+                limit: passwordLimit,
+            });
+            expect(argon2Compare).not.toHaveBeenCalled();
+        });
+
+        it('throws the max-attempt exception without comparing when the account is locked', async () => {
+            userPasswordService.assertPasswordAttemptAvailable.mockImplementation(
+                () => {
+                    throw new UserPasswordAttemptMaxException();
+                }
+            );
+
+            await expect(
+                service.checkReauthenticationPassword(baseUser, input)
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.passwordAttemptMax,
+            });
+            expect(argon2Compare).not.toHaveBeenCalled();
+        });
+
+        it('throws UserPasswordExpiredException when the matched password has expired', async () => {
+            const expiredUser = {
+                ...baseUser,
+                passwordExpired: new Date('2026-02-01T00:00:00.000Z'),
+            };
+            userPasswordService.getCredential.mockReturnValue({
+                ...credential,
+                user: expiredUser,
+            });
+
+            await expect(
+                service.checkReauthenticationPassword(expiredUser, input)
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.passwordExpired,
+            });
+        });
+    });
+
+    describe('getReauthenticationVerificationId', () => {
+        const input: IUserReauthenticationInput = {
+            action: EnumUserReauthenticationAction.mobileNumberAdd,
+            password: null,
+            method: null,
+            code: null,
+            backupCode: null,
+            passkeyChallengeToken: null,
+            passkeyResponse: null,
+            otp: '123456',
         };
         const reauthenticationVerification: Verification = {
             id: 'verification-halcyon',
@@ -1777,374 +1326,18 @@ describe('UserAuthService', () => {
             updatedBy: null,
         };
 
-        beforeEach(() => {
-            userPasswordService.getCredential.mockReturnValue(credential);
-            authPasswordUtil.isPasswordMatched.mockResolvedValue(true);
-            authPasswordUtil.isPasswordExpired.mockReturnValue(false);
-            mfaService.isEnabled.mockResolvedValue(false);
-        });
-
-        it('checks the password, then the MFA code through MfaService.check, when MFA is on', async () => {
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaService.check.mockResolvedValue(mfaCheck);
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    input
-                )
-            ).resolves.toEqual({
-                isPasswordChecked: true,
-                mfa: mfaCheck,
-                verificationId: null,
-                passkeyChallengeToken: null,
-            });
-            expect(authPasswordUtil.isPasswordMatched).toHaveBeenCalledWith(
-                'plain-password',
-                'hashed-password'
-            );
-            expect(authPasswordUtil.isPasswordMatched).toHaveBeenCalledBefore(
-                mfaService.check
-            );
-            expect(mfaService.check).toHaveBeenCalledWith(
-                userRequestContext,
-                userApiKeyContext,
-                'user-halcyon',
-                {
-                    method: EnumMfaMethod.totp,
-                    code: '123456',
-                    backupCode: null,
-                    passkeyResponse: null,
-                },
-                null
-            );
-        });
-
-        it('passes a backup code on', async () => {
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaService.check.mockResolvedValue({
-                method: EnumMfaMethod.backupCode,
-                totpStep: null,
-                backupCodeHash: 'hash-one',
-                passkey: null,
-            });
-
-            await service.assertReauthentication(
-                userRequestContext,
-                userApiKeyContext,
-                baseUser,
-                {
-                    ...input,
-                    method: EnumMfaMethod.backupCode,
-                    code: null,
-                    backupCode: 'BACKUP1',
-                }
-            );
-
-            expect(mfaService.check).toHaveBeenCalledWith(
-                userRequestContext,
-                userApiKeyContext,
-                'user-halcyon',
-                {
-                    method: EnumMfaMethod.backupCode,
-                    code: null,
-                    backupCode: 'BACKUP1',
-                    passkeyResponse: null,
-                },
-                null
-            );
-        });
-
-        it('answers the MFA exception of the check and counts nothing on the password budget', async () => {
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaService.check.mockRejectedValue(new MfaInvalidException());
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    { ...input, code: null }
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-                statusCode: EnumMfaStatusCodeError.invalid,
-                messagePath: 'mfa.error.invalid',
-            });
-        });
-
-        it('throws MfaMethodRequiredException uncounted when the method is missing', async () => {
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaService.check.mockRejectedValue(
-                new MfaMethodRequiredException()
-            );
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    { ...input, method: null }
-                )
-            ).rejects.toMatchObject({
-                statusCode: EnumMfaStatusCodeError.methodRequired,
-
-                module: 'mfa',
-                messagePath: 'mfa.error.methodRequired',
-            });
-            expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).not.toHaveBeenCalled();
-        });
-
-        it('asks no MFA code for the mfaTotpEnable action', async () => {
-            mfaService.isEnabled.mockResolvedValue(true);
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    {
-                        ...input,
-                        action: EnumUserReauthenticationAction.mfaTotpEnable,
-                        method: null,
-                        code: null,
-                    }
-                )
-            ).resolves.toEqual({
-                isPasswordChecked: true,
-                mfa: null,
-                verificationId: null,
-                passkeyChallengeToken: null,
-            });
-            expect(mfaService.check).not.toHaveBeenCalled();
-        });
-
-        it('checks the backup code of a passwordless account with MFA on for the mfaTotpEnable action', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaService.check.mockResolvedValue({
-                method: EnumMfaMethod.backupCode,
-                totpStep: null,
-                backupCodeHash: 'hash-one',
-                passkey: null,
-            });
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    {
-                        ...input,
-                        action: EnumUserReauthenticationAction.mfaTotpEnable,
-                        password: null,
-                        method: EnumMfaMethod.backupCode,
-                        code: null,
-                        backupCode: 'ABCD1234EF',
-                    }
-                )
-            ).resolves.toMatchObject({
-                isPasswordChecked: false,
-                mfa: { method: EnumMfaMethod.backupCode },
-                verificationId: null,
-            });
-            expect(mfaService.check).toHaveBeenCalledWith(
-                userRequestContext,
-                userApiKeyContext,
-                'user-halcyon',
-                {
-                    method: EnumMfaMethod.backupCode,
-                    code: null,
-                    backupCode: 'ABCD1234EF',
-                    passkeyResponse: null,
-                },
-                null
-            );
-        });
-
-        it('passes on the MfaMethodRequiredException for a passwordless account with MFA on and no proof at mfaTotpEnable', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaService.check.mockRejectedValue(
-                new MfaMethodRequiredException()
-            );
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    {
-                        ...input,
-                        action: EnumUserReauthenticationAction.mfaTotpEnable,
-                        password: null,
-                        method: null,
-                        code: null,
-                    }
-                )
-            ).rejects.toMatchObject({
-                statusCode: EnumMfaStatusCodeError.methodRequired,
-
-                module: 'mfa',
-                messagePath: 'mfa.error.methodRequired',
-            });
-            expect(
-                userVerificationService.getOneActiveReauthentication
-            ).not.toHaveBeenCalled();
-        });
-
-        it('asks the email code of a passwordless account with MFA off for the mfaTotpEnable action', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-            userVerificationService.getOneActiveReauthentication.mockResolvedValue(
-                { id: 'verification-halcyon' } as never
-            );
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    {
-                        ...input,
-                        action: EnumUserReauthenticationAction.mfaTotpEnable,
-                        password: null,
-                        otp: '123456',
-                    }
-                )
-            ).resolves.toMatchObject({
-                verificationId: 'verification-halcyon',
-            });
-            expect(mfaService.check).not.toHaveBeenCalled();
-        });
-
-        it('asks no MFA code and returns no check with MFA off', async () => {
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    input
-                )
-            ).resolves.toEqual({
-                isPasswordChecked: true,
-                mfa: null,
-                verificationId: null,
-                passkeyChallengeToken: null,
-            });
-            expect(mfaService.check).not.toHaveBeenCalled();
-        });
-
-        it('asks no email code for an account with a password', async () => {
-            await service.assertReauthentication(
-                userRequestContext,
-                userApiKeyContext,
-                baseUser,
-                { ...input, otp: '123456' }
-            );
-
-            expect(
-                userVerificationService.getOneActiveReauthentication
-            ).not.toHaveBeenCalled();
-        });
-
-        it('asks no email code for an account with no password and MFA on', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaService.check.mockResolvedValue(mfaCheck);
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    { ...baseUser, password: null },
-                    { ...input, password: null }
-                )
-            ).resolves.toEqual({
-                isPasswordChecked: false,
-                mfa: mfaCheck,
-                verificationId: null,
-                passkeyChallengeToken: null,
-            });
-            expect(
-                userVerificationService.getOneActiveReauthentication
-            ).not.toHaveBeenCalled();
-        });
-
-        it('throws UserReauthenticationOtpRequiredException for an account with neither proof and no email code', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    { ...baseUser, password: null },
-                    { ...input, password: null }
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.reauthenticationOtpRequired,
-                messagePath: 'user.error.reauthenticationOtpRequired',
-            });
-            expect(
-                userVerificationService.getOneActiveReauthentication
-            ).not.toHaveBeenCalled();
-            expect(mfaService.check).not.toHaveBeenCalled();
-        });
-
-        it('throws UserReauthenticationOtpInvalidException for a wrong, expired, or other-action email code', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-            userVerificationService.getOneActiveReauthentication.mockRejectedValue(
-                new UserReauthenticationOtpInvalidException()
-            );
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    { ...baseUser, password: null },
-                    { ...input, password: null, otp: '000000' }
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.reauthenticationOtpInvalid,
-            });
-            expect(
-                userVerificationService.getOneActiveReauthentication
-            ).toHaveBeenCalledWith(
-                'user-halcyon',
-                EnumUserReauthenticationAction.deleteSelf,
-                '000000'
-            );
-        });
-
-        it('checks the email code of the action and answers its verification id for an account with neither proof', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
+        it('answers the id of the email code of the action while MFA is off', async () => {
             userVerificationService.getOneActiveReauthentication.mockResolvedValue(
                 reauthenticationVerification
             );
 
             await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    { ...baseUser, password: null },
-                    {
-                        ...input,
-                        action: EnumUserReauthenticationAction.mobileNumberAdd,
-                        password: null,
-                        otp: '123456',
-                    }
+                service.getReauthenticationVerificationId(
+                    baseUser,
+                    input,
+                    false
                 )
-            ).resolves.toEqual({
-                isPasswordChecked: false,
-                mfa: null,
-                verificationId: 'verification-halcyon',
-                passkeyChallengeToken: null,
-            });
+            ).resolves.toBe('verification-halcyon');
             expect(
                 userVerificationService.getOneActiveReauthentication
             ).toHaveBeenCalledWith(
@@ -2152,419 +1345,34 @@ describe('UserAuthService', () => {
                 EnumUserReauthenticationAction.mobileNumberAdd,
                 '123456'
             );
-            expect(authPasswordUtil.isPasswordMatched).not.toHaveBeenCalled();
-            expect(mfaService.check).not.toHaveBeenCalled();
         });
 
-        it('checks the passkey only and never calls the password or TOTP check for a valid passkey proof on an account with a password and TOTP', async () => {
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
-                'webauthn-halcyon'
-            );
-            mfaService.check.mockResolvedValue(passkeyCheck);
-
+        it('throws UserReauthenticationOtpRequiredException while MFA is off, a password is set, and no email code is given', async () => {
             await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
+                service.getReauthenticationVerificationId(
                     baseUser,
-                    {
-                        ...input,
-                        passkeyChallengeToken: 'challenge-halcyon',
-                        passkeyResponse,
-                    }
+                    { ...input, password: 'plain-password', otp: null },
+                    false
                 )
-            ).resolves.toEqual({
-                isPasswordChecked: false,
-                mfa: passkeyCheck,
-                verificationId: null,
-                passkeyChallengeToken: 'challenge-halcyon',
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.reauthenticationOtpRequired,
             });
-            expect(
-                mfaChallengeService.getWebAuthnChallengeForUser
-            ).toHaveBeenCalledWith(
-                'challenge-halcyon',
-                EnumMfaChallengePurpose.reauthentication,
-                'user-halcyon'
-            );
-            expect(mfaService.check).toHaveBeenCalledTimes(1);
-            expect(mfaService.check).toHaveBeenCalledWith(
-                userRequestContext,
-                userApiKeyContext,
-                'user-halcyon',
-                {
-                    method: EnumMfaMethod.passkey,
-                    code: null,
-                    backupCode: null,
-                    passkeyResponse,
-                },
-                'webauthn-halcyon'
-            );
-            expect(authPasswordUtil.isPasswordMatched).not.toHaveBeenCalled();
-            expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).not.toHaveBeenCalled();
             expect(
                 userVerificationService.getOneActiveReauthentication
             ).not.toHaveBeenCalled();
         });
 
-        it('takes a passkey proof for the mfaTotpEnable action too', async () => {
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
-                'webauthn-halcyon'
+        it('throws UserReauthenticationOtpInvalidException for a wrong, expired, or other-action email code', async () => {
+            userVerificationService.getOneActiveReauthentication.mockRejectedValue(
+                new UserReauthenticationOtpInvalidException()
             );
-            mfaService.check.mockResolvedValue(passkeyCheck);
 
             await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
+                service.getReauthenticationVerificationId(
                     baseUser,
-                    {
-                        ...input,
-                        action: EnumUserReauthenticationAction.mfaTotpEnable,
-                        passkeyChallengeToken: 'challenge-halcyon',
-                        passkeyResponse,
-                    }
-                )
-            ).resolves.toMatchObject({ mfa: passkeyCheck });
-            expect(authPasswordUtil.isPasswordMatched).not.toHaveBeenCalled();
-        });
-
-        it('passes on the MfaChallengeInvalidException of the challenge service and checks nothing', async () => {
-            mfaChallengeService.getWebAuthnChallengeForUser.mockRejectedValue(
-                new MfaChallengeInvalidException()
-            );
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    {
-                        ...input,
-                        passkeyChallengeToken: 'challenge-halcyon',
-                        passkeyResponse,
-                    }
-                )
-            ).rejects.toMatchObject({
-                statusCode: EnumMfaStatusCodeError.challengeInvalid,
-
-                module: 'mfa',
-                messagePath: 'mfa.error.challengeInvalid',
-            });
-            expect(mfaService.check).not.toHaveBeenCalled();
-        });
-
-        it('throws MfaMethodUnavailableException for a passkey proof on an account without a passkey', async () => {
-            mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
-                'webauthn-halcyon'
-            );
-            mfaService.check.mockRejectedValue(
-                new MfaMethodUnavailableException()
-            );
-
-            await expect(
-                service.assertReauthentication(
-                    userRequestContext,
-                    userApiKeyContext,
-                    baseUser,
-                    {
-                        ...input,
-                        passkeyChallengeToken: 'challenge-halcyon',
-                        passkeyResponse,
-                    }
-                )
-            ).rejects.toMatchObject({
-                statusCode: EnumMfaStatusCodeError.methodUnavailable,
-
-                module: 'mfa',
-                messagePath: 'mfa.error.methodUnavailable',
-            });
-        });
-
-        it('keeps the password and code order when only one passkey field is present', async () => {
-            mfaService.isEnabled.mockResolvedValue(true);
-            mfaService.check.mockResolvedValue(mfaCheck);
-
-            await service.assertReauthentication(
-                userRequestContext,
-                userApiKeyContext,
-                baseUser,
-                { ...input, passkeyChallengeToken: 'challenge-halcyon' }
-            );
-
-            expect(
-                mfaChallengeService.getWebAuthnChallengeForUser
-            ).not.toHaveBeenCalled();
-            expect(authPasswordUtil.isPasswordMatched).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    describe('assertReauthenticationOtpAllowed', () => {
-        it('answers nothing for an account with no password and MFA off', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-            mfaService.isEnabled.mockResolvedValue(false);
-
-            await expect(
-                service.assertReauthenticationOtpAllowed(baseUser)
-            ).resolves.toBeUndefined();
-            expect(mfaService.isEnabled).toHaveBeenCalledWith('user-halcyon');
-        });
-
-        it('throws UserReauthenticationOtpNotAllowedException for an account with a password', async () => {
-            userPasswordService.getCredential.mockReturnValue({
-                user: baseUser,
-                hashedPassword: 'hashed-password',
-            });
-            mfaService.isEnabled.mockResolvedValue(false);
-
-            await expect(
-                service.assertReauthenticationOtpAllowed(baseUser)
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode:
-                    EnumUserStatusCodeError.reauthenticationOtpNotAllowed,
-            });
-        });
-
-        it('throws UserReauthenticationOtpNotAllowedException for an account with MFA on', async () => {
-            userPasswordService.getCredential.mockReturnValue(null);
-            mfaService.isEnabled.mockResolvedValue(true);
-
-            await expect(
-                service.assertReauthenticationOtpAllowed(baseUser)
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode:
-                    EnumUserStatusCodeError.reauthenticationOtpNotAllowed,
-            });
-        });
-    });
-
-    describe('completeReauthenticationInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
-        const authContext = buildAuthJwtAccessContext('user-halcyon');
-        const mfaCheck: IMfaCheck = {
-            method: EnumMfaMethod.backupCode,
-            totpStep: null,
-            backupCodeHash: 'hash-one',
-            passkey: null,
-        };
-        const passwordOnly: IUserReauthenticationCheck = {
-            isPasswordChecked: true,
-            mfa: null,
-            verificationId: null,
-            passkeyChallengeToken: null,
-        };
-        const both: IUserReauthenticationCheck = {
-            isPasswordChecked: true,
-            mfa: mfaCheck,
-            verificationId: null,
-            passkeyChallengeToken: null,
-        };
-
-        beforeEach(() => {
-            activityLogService.recordEffect.mockReturnValue(entryEffect);
-        });
-
-        it('resets only the password counter for a password proof', async () => {
-            await expect(
-                service.completeReauthenticationInTx(
-                    tx,
-                    userRequestContext,
-                    userApiKeyContext,
-                    authContext,
-                    passwordOnly
-                )
-            ).resolves.toBeUndefined();
-
-            expect(
-                userPasswordService.resetPasswordAttemptInTx
-            ).toHaveBeenCalledWith(tx, 'user-halcyon');
-            expect(mfaService.completeInTx).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('completes the MFA proof on the tx and adds the verify entry', async () => {
-            await service.completeReauthenticationInTx(
-                tx,
-                userRequestContext,
-                userApiKeyContext,
-                authContext,
-                both
-            );
-
-            expect(
-                userPasswordService.resetPasswordAttemptInTx
-            ).toHaveBeenCalledWith(tx, 'user-halcyon');
-            expect(mfaService.completeInTx).toHaveBeenCalledWith(
-                tx,
-                'user-halcyon',
-                mfaCheck
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
-                userRequestContext,
-                userApiKeyContext,
-                authContext,
-                null,
-                {
-                    action: EnumActivityLogAction.userVerifyMfa,
-                    userId: 'user-halcyon',
-                    createdBy: 'user-halcyon',
-                }
-            );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
-        });
-
-        it('claims the reauthentication challenge first, then completes the passkey proof and adds the verify entry on the given tx', async () => {
-            const passkeyMfa: IMfaCheck = {
-                method: EnumMfaMethod.passkey,
-                totpStep: null,
-                backupCodeHash: null,
-                passkey: { id: 'passkey-halcyon', counter: 5 },
-            };
-
-            await service.completeReauthenticationInTx(
-                tx,
-                userRequestContext,
-                userApiKeyContext,
-                authContext,
-                {
-                    isPasswordChecked: false,
-                    mfa: passkeyMfa,
-                    verificationId: null,
-                    passkeyChallengeToken: 'challenge-halcyon',
-                }
-            );
-
-            expect(mfaChallengeService.consumeInTx).toHaveBeenCalledWith(
-                tx,
-                'challenge-halcyon',
-                EnumMfaChallengePurpose.reauthentication,
-                'user-halcyon'
-            );
-            expect(mfaChallengeService.consumeInTx).toHaveBeenCalledBefore(
-                mfaService.completeInTx
-            );
-            expect(mfaService.completeInTx).toHaveBeenCalledWith(
-                tx,
-                'user-halcyon',
-                passkeyMfa
-            );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
-            expect(
-                userPasswordService.resetPasswordAttemptInTx
-            ).not.toHaveBeenCalled();
-        });
-
-        it('completes nothing when the challenge claim is lost', async () => {
-            mfaChallengeService.consumeInTx.mockRejectedValue(
-                new MfaChallengeInvalidException()
-            );
-
-            await expect(
-                service.completeReauthenticationInTx(
-                    tx,
-                    userRequestContext,
-                    userApiKeyContext,
-                    authContext,
-                    {
-                        isPasswordChecked: false,
-                        mfa: mfaCheck,
-                        verificationId: null,
-                        passkeyChallengeToken: 'challenge-halcyon',
-                    }
-                )
-            ).rejects.toMatchObject({
-                statusCode: EnumMfaStatusCodeError.challengeInvalid,
-
-                module: 'mfa',
-                messagePath: 'mfa.error.challengeInvalid',
-            });
-            expect(mfaService.completeInTx).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('claims no challenge for a proof without a passkey token', async () => {
-            await service.completeReauthenticationInTx(
-                tx,
-                userRequestContext,
-                userApiKeyContext,
-                authContext,
-                both
-            );
-
-            expect(mfaChallengeService.consumeInTx).not.toHaveBeenCalled();
-        });
-
-        it('adds no entry when the MFA completion throws', async () => {
-            mfaService.completeInTx.mockRejectedValue(
-                new MfaInvalidException()
-            );
-
-            await expect(
-                service.completeReauthenticationInTx(
-                    tx,
-                    userRequestContext,
-                    userApiKeyContext,
-                    authContext,
-                    both
-                )
-            ).rejects.toMatchObject({
-                statusCode: EnumMfaStatusCodeError.invalid,
-
-                module: 'mfa',
-                messagePath: 'mfa.error.invalid',
-            });
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('marks the email code used for an account with neither proof', async () => {
-            userVerificationService.markUsedInTx.mockResolvedValue(true);
-
-            await expect(
-                service.completeReauthenticationInTx(
-                    tx,
-                    userRequestContext,
-                    userApiKeyContext,
-                    authContext,
-                    {
-                        isPasswordChecked: false,
-                        mfa: null,
-                        verificationId: 'verification-halcyon',
-                        passkeyChallengeToken: null,
-                    }
-                )
-            ).resolves.toBeUndefined();
-
-            expect(userVerificationService.markUsedInTx).toHaveBeenCalledWith(
-                tx,
-                'verification-halcyon',
-                authContext.userId
-            );
-            expect(
-                userPasswordService.resetPasswordAttemptInTx
-            ).not.toHaveBeenCalled();
-            expect(mfaService.completeInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws UserReauthenticationOtpInvalidException when the email code was used first', async () => {
-            userVerificationService.markUsedInTx.mockResolvedValue(false);
-
-            await expect(
-                service.completeReauthenticationInTx(
-                    tx,
-                    userRequestContext,
-                    userApiKeyContext,
-                    authContext,
-                    {
-                        isPasswordChecked: false,
-                        mfa: null,
-                        verificationId: 'verification-halcyon',
-                        passkeyChallengeToken: null,
-                    }
+                    { ...input, otp: '000000' },
+                    false
                 )
             ).rejects.toMatchObject({
                 module: 'user',
@@ -2572,16 +1380,238 @@ describe('UserAuthService', () => {
             });
         });
 
-        it('marks no email code used for a password or MFA proof', async () => {
-            await service.completeReauthenticationInTx(
-                tx,
-                userRequestContext,
-                userApiKeyContext,
-                authContext,
-                passwordOnly
+        it('answers null and reads nothing while MFA is on', async () => {
+            await expect(
+                service.getReauthenticationVerificationId(baseUser, input, true)
+            ).resolves.toBeNull();
+            expect(
+                userVerificationService.getOneActiveReauthentication
+            ).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('countFailedReauthenticationInTx', () => {
+        const tx = {} as IDatabaseTransactionClient;
+        const authContext = buildAuthJwtAccessContext('user-halcyon');
+        const passwordLimit: IUserPasswordAttemptLimit = {
+            maxAttempts: 5,
+            lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
+        };
+
+        beforeEach(() => {
+            activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        });
+
+        it.each([false, true])(
+            'counts the password failure on the tx, then adds the userReauthenticationFailed entry, and answers lock %s',
+            async isLocked => {
+                userPasswordService.countFailedPasswordAttemptInTx.mockResolvedValue(
+                    isLocked
+                );
+
+                await expect(
+                    service.countFailedReauthenticationInTx(
+                        tx,
+                        requestContext,
+                        apiKeyContext,
+                        authContext,
+                        passwordLimit
+                    )
+                ).resolves.toBe(isLocked);
+
+                expect(
+                    userPasswordService.countFailedPasswordAttemptInTx
+                ).toHaveBeenCalledWith(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    'user-halcyon',
+                    passwordLimit
+                );
+                expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    null,
+                    {
+                        action: EnumActivityLogAction.userReauthenticationFailed,
+                        userId: 'user-halcyon',
+                        createdBy: 'user-halcyon',
+                    }
+                );
+                expect(outboxService.addInTx).toHaveBeenCalledWith(
+                    tx,
+                    entryEffect
+                );
+                expect(
+                    userPasswordService.countFailedPasswordAttemptInTx
+                ).toHaveBeenCalledBefore(outboxService.addInTx);
+                expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            }
+        );
+    });
+
+    describe('throwFailedReauthentication', () => {
+        it('throws UserPasswordAttemptMaxException for a locking failure', () => {
+            expect(() => service.throwFailedReauthentication(true)).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode: EnumUserStatusCodeError.passwordAttemptMax,
+                })
+            );
+        });
+
+        it('throws UserPasswordNotMatchException for a failure below the budget', () => {
+            expect(() => service.throwFailedReauthentication(false)).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode: EnumUserStatusCodeError.passwordNotMatch,
+                })
+            );
+        });
+    });
+
+    describe('assertReauthenticationOtpAllowed', () => {
+        it('answers nothing while MFA is off', () => {
+            expect(
+                service.assertReauthenticationOtpAllowed(false)
+            ).toBeUndefined();
+        });
+
+        it('throws UserReauthenticationOtpNotAllowedException while MFA is on', () => {
+            expect(() =>
+                service.assertReauthenticationOtpAllowed(true)
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode:
+                        EnumUserStatusCodeError.reauthenticationOtpNotAllowed,
+                })
+            );
+        });
+    });
+
+    describe('completeReauthenticationInTx', () => {
+        const tx = {} as IDatabaseTransactionClient;
+        const authContext = buildAuthJwtAccessContext('user-halcyon');
+
+        it('resets the password counter on the tx for a password proof and marks no code used', async () => {
+            await expect(
+                service.completeReauthenticationInTx(
+                    tx,
+                    authContext,
+                    true,
+                    null,
+                    false
+                )
+            ).resolves.toBeUndefined();
+
+            expect(
+                userPasswordService.resetPasswordAttemptInTx
+            ).toHaveBeenCalledWith(tx, 'user-halcyon');
+            expect(
+                userVerificationService.markReauthenticationUsedInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('resets no counter for a password proof the caller carried in its own write', async () => {
+            await expect(
+                service.completeReauthenticationInTx(
+                    tx,
+                    authContext,
+                    true,
+                    null,
+                    true
+                )
+            ).resolves.toBeUndefined();
+
+            expect(
+                userPasswordService.resetPasswordAttemptInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                userVerificationService.markReauthenticationUsedInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('marks the email code used on the tx and resets no counter for an account with neither proof', async () => {
+            userVerificationService.markReauthenticationUsedInTx.mockResolvedValue(
+                true
             );
 
-            expect(userVerificationService.markUsedInTx).not.toHaveBeenCalled();
+            await expect(
+                service.completeReauthenticationInTx(
+                    tx,
+                    authContext,
+                    false,
+                    'verification-halcyon',
+                    false
+                )
+            ).resolves.toBeUndefined();
+
+            expect(
+                userVerificationService.markReauthenticationUsedInTx
+            ).toHaveBeenCalledWith(tx, 'verification-halcyon', 'user-halcyon');
+            expect(
+                userPasswordService.resetPasswordAttemptInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('resets no counter when the email code was used first', async () => {
+            userVerificationService.markReauthenticationUsedInTx.mockResolvedValue(
+                false
+            );
+
+            await expect(
+                service.completeReauthenticationInTx(
+                    tx,
+                    authContext,
+                    true,
+                    'verification-halcyon',
+                    false
+                )
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.reauthenticationOtpInvalid,
+            });
+            expect(
+                userPasswordService.resetPasswordAttemptInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('throws UserReauthenticationOtpInvalidException when the email code was used first', async () => {
+            userVerificationService.markReauthenticationUsedInTx.mockResolvedValue(
+                false
+            );
+
+            await expect(
+                service.completeReauthenticationInTx(
+                    tx,
+                    authContext,
+                    false,
+                    'verification-halcyon',
+                    false
+                )
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.reauthenticationOtpInvalid,
+            });
+        });
+
+        it('writes nothing when neither a password was checked nor a code was read', async () => {
+            await service.completeReauthenticationInTx(
+                tx,
+                authContext,
+                false,
+                null,
+                false
+            );
+
+            expect(
+                userPasswordService.resetPasswordAttemptInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                userVerificationService.markReauthenticationUsedInTx
+            ).not.toHaveBeenCalled();
         });
     });
 });

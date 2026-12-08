@@ -1,16 +1,20 @@
-import { EnumSessionProcess } from '@modules/session/enums/session.enum';
-import type { ISessionPurgeLoginsPayload } from '@modules/session/interfaces/session.interface';
-import { SessionProcessPurgeLoginsUseCase } from '@modules/session/use-cases/session.process-purge-logins.use-case';
-import { Job } from 'bullmq';
 import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
-import { EnumSessionQueue } from '@modules/session/enums/session.enum';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
+import {
+    EnumSessionProcess,
+    EnumSessionQueue,
+} from '@modules/session/enums/session.enum';
+import type { ISessionPurgeLoginsPayload } from '@modules/session/interfaces/session.interface';
+import { SessionProcessPurgeExpiredUseCase } from '@modules/session/use-cases/session.process-purge-expired.use-case';
+import { SessionProcessPurgeLoginsUseCase } from '@modules/session/use-cases/session.process-purge-logins.use-case';
+import { Job } from 'bullmq';
 
 @QueueProcessor(EnumSessionQueue.session)
 export class SessionProcessor extends QueueProcessorBase {
     constructor(
-        private readonly sessionProcessPurgeLoginsUseCase: SessionProcessPurgeLoginsUseCase
+        private readonly sessionProcessPurgeLoginsUseCase: SessionProcessPurgeLoginsUseCase,
+        private readonly sessionProcessPurgeExpiredUseCase: SessionProcessPurgeExpiredUseCase
     ) {
         super();
     }
@@ -24,6 +28,8 @@ export class SessionProcessor extends QueueProcessorBase {
                 return await this.sessionProcessPurgeLoginsUseCase.execute(
                     data as ISessionPurgeLoginsPayload
                 );
+            case EnumSessionProcess.purgeExpired:
+                return await this.sessionProcessPurgeExpiredUseCase.execute();
             default:
                 this.throwUnknownProcess(
                     'session.queue.error.unknownProcess',

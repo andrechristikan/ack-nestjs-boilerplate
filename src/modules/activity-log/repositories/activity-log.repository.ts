@@ -11,7 +11,10 @@ import type {
     IActivityLog,
     IActivityLogCreate,
 } from '@modules/activity-log/interfaces/activity-log.interface';
-import { UserRefSelect } from '@modules/user/constants/user.constant';
+import {
+    ActivityLogRefSelect,
+    ActivityLogWithUserInclude,
+} from '@modules/activity-log/constants/activity-log.constant';
 import type { IActivityLogRepository } from '@modules/activity-log/interfaces/activity-log.repository.interface';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@generated/prisma-client/client';
@@ -26,24 +29,33 @@ export class ActivityLogRepository implements IActivityLogRepository {
 
     private buildUserScopedWhere(
         userId: string,
-        where?: Prisma.ActivityLogWhereInput
+        where: Prisma.ActivityLogWhereInput | null
     ): Prisma.ActivityLogWhereInput {
         return {
-            AND: [...(where ? [where] : []), { userId }],
+            AND: [...(where !== null ? [where] : []), { userId }],
         };
     }
 
     private buildWorkspaceScopedWhere(
         workspaceId: string,
         userId: string | null,
-        where?: Prisma.ActivityLogWhereInput
+        where: Prisma.ActivityLogWhereInput | null
     ): Prisma.ActivityLogWhereInput {
         return {
             AND: [
-                ...(where ? [where] : []),
+                ...(where !== null ? [where] : []),
                 { workspaceId },
                 ...(userId !== null ? [{ userId }] : []),
             ],
+        };
+    }
+
+    private buildApiKeyScopedWhere(
+        apiKeyId: string,
+        where: Prisma.ActivityLogWhereInput | null
+    ): Prisma.ActivityLogWhereInput {
+        return {
+            AND: [...(where !== null ? [where] : []), { apiKeyId }],
         };
     }
 
@@ -56,6 +68,7 @@ export class ActivityLogRepository implements IActivityLogRepository {
                 userId,
                 createdBy,
                 workspaceId,
+                apiKeyId,
                 action,
                 description,
                 requestLog: { ipAddress, userAgent, geoLocation },
@@ -71,6 +84,7 @@ export class ActivityLogRepository implements IActivityLogRepository {
                     id,
                     userId,
                     workspaceId,
+                    apiKeyId,
                     action,
                     ipAddress,
                     userAgent: plainUserAgent,
@@ -91,18 +105,14 @@ export class ActivityLogRepository implements IActivityLogRepository {
         userId: string,
         { where, ...params }: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IActivityLog>> {
-        const scopedWhere = this.buildUserScopedWhere(userId, where);
+        const scopedWhere = this.buildUserScopedWhere(userId, where ?? null);
 
         return this.paginationService.offset(
             this.databaseService.client.activityLog,
             {
                 ...params,
                 where: scopedWhere,
-                include: {
-                    user: {
-                        select: UserRefSelect,
-                    },
-                },
+                include: ActivityLogWithUserInclude,
             }
         );
     }
@@ -111,18 +121,14 @@ export class ActivityLogRepository implements IActivityLogRepository {
         userId: string,
         { where, ...params }: IPaginationQueryCursorParams
     ): Promise<IPaginationCursorReturn<IActivityLog>> {
-        const scopedWhere = this.buildUserScopedWhere(userId, where);
+        const scopedWhere = this.buildUserScopedWhere(userId, where ?? null);
 
         return this.paginationService.cursor(
             this.databaseService.client.activityLog,
             {
                 ...params,
                 where: scopedWhere,
-                include: {
-                    user: {
-                        select: UserRefSelect,
-                    },
-                },
+                include: ActivityLogWithUserInclude,
             }
         );
     }
@@ -135,7 +141,7 @@ export class ActivityLogRepository implements IActivityLogRepository {
         const scopedWhere = this.buildWorkspaceScopedWhere(
             workspaceId,
             userId,
-            where
+            where ?? null
         );
 
         return this.paginationService.offset(
@@ -143,11 +149,7 @@ export class ActivityLogRepository implements IActivityLogRepository {
             {
                 ...params,
                 where: scopedWhere,
-                include: {
-                    user: {
-                        select: UserRefSelect,
-                    },
-                },
+                include: ActivityLogWithUserInclude,
             }
         );
     }
@@ -160,7 +162,7 @@ export class ActivityLogRepository implements IActivityLogRepository {
         const scopedWhere = this.buildWorkspaceScopedWhere(
             workspaceId,
             userId,
-            where
+            where ?? null
         );
 
         return this.paginationService.cursor(
@@ -168,11 +170,26 @@ export class ActivityLogRepository implements IActivityLogRepository {
             {
                 ...params,
                 where: scopedWhere,
-                include: {
-                    user: {
-                        select: UserRefSelect,
-                    },
-                },
+                include: ActivityLogWithUserInclude,
+            }
+        );
+    }
+
+    async findByApiKeyWithPaginationOffset(
+        apiKeyId: string,
+        { where, ...params }: IPaginationQueryOffsetParams
+    ): Promise<IResponsePaginationReturn<IActivityLog>> {
+        const scopedWhere = this.buildApiKeyScopedWhere(
+            apiKeyId,
+            where ?? null
+        );
+
+        return this.paginationService.offset(
+            this.databaseService.client.activityLog,
+            {
+                ...params,
+                where: scopedWhere,
+                include: ActivityLogWithUserInclude,
             }
         );
     }
@@ -180,19 +197,28 @@ export class ActivityLogRepository implements IActivityLogRepository {
     async createMany(rows: IActivityLogCreate[]): Promise<void> {
         const ids = rows.map(({ id }) => id);
 
-        await this.databaseService.withTransaction(async tx => {
-            const existing = await tx.activityLog.findMany({
+        const existing = await this.databaseService.client.activityLog.findMany(
+            {
                 where: { id: { in: ids } },
-                select: { id: true },
-            });
-            const existingIds = new Set(existing.map(row => row.id));
-            const absentRows = rows.filter(({ id }) => !existingIds.has(id));
-            if (absentRows.length === 0) {
-                return;
+                select: ActivityLogRefSelect,
             }
+        );
+        const existingIds = new Set(existing.map(row => row.id));
+        const absentRows = rows.filter(({ id }) => !existingIds.has(id));
+        if (absentRows.length === 0) {
+            return;
+        }
 
-            const data = this.mapCreateManyData(absentRows);
-            await tx.activityLog.createMany({ data });
-        });
+        const data = this.mapCreateManyData(absentRows);
+        await this.databaseService.client.activityLog.createMany({ data });
+    }
+
+    async deleteExpiredBefore(threshold: Date): Promise<number> {
+        const { count } =
+            await this.databaseService.client.activityLog.deleteMany({
+                where: { createdAt: { lt: threshold } },
+            });
+
+        return count;
     }
 }

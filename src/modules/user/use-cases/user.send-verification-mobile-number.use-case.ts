@@ -1,8 +1,9 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { Injectable } from '@nestjs/common';
@@ -18,7 +19,8 @@ export class UserSendVerificationMobileNumberUseCase implements IAppUseCase<
     constructor(
         private readonly userMobileNumberService: UserMobileNumberService,
         private readonly userVerificationService: UserVerificationService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService
     ) {}
 
@@ -29,36 +31,35 @@ export class UserSendVerificationMobileNumberUseCase implements IAppUseCase<
         mobileNumberId: string
     ): Promise<IResponseReturn<void>> {
         const { userId } = authContext;
-        // Sequential by design: gates before the write they guard
-        const mobileNumber =
-            await this.userMobileNumberService.getOneUnverifiedMobileNumber(
+        const [mobileNumber, isResendable] = await Promise.all([
+            this.userMobileNumberService.getOneUnverifiedMobileNumber(
                 userId,
                 mobileNumberId
-            );
-        const isResendable =
-            await this.userVerificationService.isMobileResendable(
+            ),
+            this.userVerificationService.isMobileResendable(
                 userId,
                 mobileNumberId
-            );
+            ),
+        ]);
         if (!isResendable) {
             return {};
         }
 
         const to = this.userMobileNumberService.toDialableNumber(mobileNumber);
-        await this.outboxService.withTransaction(async tx => {
+        await this.databaseService.withTransaction(async tx => {
             await this.userVerificationService.sendMobileInTx(
                 tx,
                 userId,
                 mobileNumberId,
                 to
             );
-            const entry = this.activityLogService.recordEffect(
+            const entry = this.activityLogQueue.recordEffect(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userSendVerificationMobileNumber,
+                    action: EnumActivityLogAction.userVerificationMobileNumberSent,
                 }
             );
             await this.outboxService.addInTx(tx, entry);

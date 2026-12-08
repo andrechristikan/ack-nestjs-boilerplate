@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -8,20 +9,32 @@ import type { IDatabaseData } from '@common/database/interfaces/database.extensi
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
-import { extractDatabaseExtension } from '@test/unit/helpers/test.unit.database.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
+import {
+    extractDatabaseExtension,
+    extractDatabaseUnavailableExtension,
+} from '@test/unit/helpers/test.unit.database.helper';
 import { EnumDatabaseAuditField } from '@common/database/enums/database.enum';
+import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
+import { EnumDatabaseStatusCodeError } from '@common/database/enums/database.status-code.enum';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 
 describe('DatabaseExtensionFactory', () => {
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
 
     let factory: DatabaseExtensionFactory;
 
-    beforeEach(async () => {
-        vi.resetAllMocks();
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
 
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 DatabaseExtensionFactory,
@@ -29,7 +42,12 @@ describe('DatabaseExtensionFactory', () => {
                     provide: RequestStoreService,
                     useValue: requestStoreService,
                 },
-                { provide: HelperDateService, useValue: helperDateService },
+                HelperDateService,
+                DatabaseUtil,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
@@ -284,7 +302,7 @@ describe('DatabaseExtensionFactory', () => {
         describe('model.$allModels.softDelete', () => {
             it('fills deletedAt, deletedBy and updatedBy when data is absent', async () => {
                 const now = new Date('2026-01-01T00:00:00.000Z');
-                helperDateService.create.mockReturnValue(now);
+                vi.setSystemTime(now);
                 requestStoreService.get.mockReturnValue('actor-1');
                 const ext = extractDatabaseExtension(factory);
                 const update = vi.fn().mockResolvedValue('soft-deleted');
@@ -328,7 +346,6 @@ describe('DatabaseExtensionFactory', () => {
                         updatedBy: 'other-actor',
                     },
                 });
-                expect(helperDateService.create).not.toHaveBeenCalled();
             });
         });
 
@@ -373,6 +390,81 @@ describe('DatabaseExtensionFactory', () => {
                     },
                 });
             });
+        });
+    });
+
+    describe('buildUnavailable', () => {
+        const outage = new Prisma.PrismaClientKnownRequestError(
+            "Raw query failed. Can't reach database server at localhost:5432",
+            { code: 'P2010', clientVersion: '6.19.0' }
+        );
+
+        it('returns the resolved query value', async () => {
+            const ext = extractDatabaseUnavailableExtension(factory);
+            const query = vi.fn().mockResolvedValue('rows');
+            const args = { where: { id: '1' } };
+
+            const result = await ext.query.$allOperations({
+                model: 'ApiKey',
+                operation: 'findFirst',
+                args,
+                query,
+            });
+
+            expect(result).toBe('rows');
+            expect(query).toHaveBeenCalledWith(args);
+        });
+
+        it('throws DatabaseUnavailableException carrying the outage error', async () => {
+            const ext = extractDatabaseUnavailableExtension(factory);
+            const query = vi.fn().mockRejectedValue(outage);
+
+            const rejection = ext.query.$allOperations({
+                model: 'ApiKey',
+                operation: 'findFirst',
+                args: {},
+                query,
+            });
+
+            await expect(rejection).rejects.toBeInstanceOf(
+                DatabaseUnavailableException
+            );
+            await expect(rejection).rejects.toMatchObject({
+                module: 'database',
+                statusCode: EnumDatabaseStatusCodeError.unavailable,
+                rawError: outage,
+            });
+        });
+
+        it('throws DatabaseUnavailableException for a raw command with no model', async () => {
+            const ext = extractDatabaseUnavailableExtension(factory);
+            const query = vi.fn().mockRejectedValue(outage);
+
+            await expect(
+                ext.query.$allOperations({
+                    operation: '$runCommandRaw',
+                    args: { ping: 1 },
+                    query,
+                })
+            ).rejects.toBeInstanceOf(DatabaseUnavailableException);
+        });
+
+        it('rethrows any other rejection as the same instance', async () => {
+            const ext = extractDatabaseUnavailableExtension(factory);
+            const error = new Prisma.PrismaClientKnownRequestError(
+                'Unique constraint failed',
+                { code: 'P2002', clientVersion: '6.19.0' }
+            );
+            const query = vi.fn().mockRejectedValue(error);
+
+            await expect(
+                ext.query.$allOperations({
+                    model: 'ApiKey',
+                    operation: 'create',
+                    args: {},
+                    query,
+                })
+            ).rejects.toBe(error);
         });
     });
 

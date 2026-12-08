@@ -1,28 +1,25 @@
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
     EnumRoleType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { AuthJwtService } from '@modules/auth/services/auth.jwt.service';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
@@ -33,7 +30,9 @@ import type {
     IAuthToken,
 } from '@modules/auth/interfaces/auth.interface';
 import { SessionService } from '@modules/session/services/session.service';
+import { SessionNotFoundException } from '@modules/session/exceptions/session.not-found.exception';
 import { SessionRevokedException } from '@modules/session/exceptions/session.revoked.exception';
+import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
 import { DeviceService } from '@modules/device/services/device.service';
 import { UserService } from '@modules/user/services/user.service';
 import type { IUser } from '@modules/user/interfaces/user.interface';
@@ -44,23 +43,25 @@ import {
 import type { IUserRefreshSessionDoubles } from '@test/unit/helpers/test.unit.user-refresh.helper';
 import { UserRefreshUseCase } from '@modules/user/use-cases/user.refresh.use-case';
 import {
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtRefreshContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('UserRefreshUseCase', () => {
     const userService: MockProxy<UserService> = mock<UserService>();
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
     const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
     const authJwtService: MockProxy<AuthJwtService> = mock<AuthJwtService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const refreshSessionDoubles: IUserRefreshSessionDoubles = {
         authJwtService,
         sessionService,
@@ -83,51 +84,7 @@ describe('UserRefreshUseCase', () => {
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
-    const baseUser: IUser = {
-        id: 'user-bramble',
-        name: 'Bramble Fox',
-        username: 'bramble2fox',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'bramble@example.com',
-        roleId: 'role-bramble',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-bramble',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-bramble',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
-    };
+    const baseUser: IUser = buildUser('user-bramble', 'bramble@example.com');
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(baseUser);
@@ -137,25 +94,25 @@ describe('UserRefreshUseCase', () => {
         deviceOwnershipId: 'device-ownership-bramble',
     };
     const { requestLog } = requestContext;
-    const committedUser: IUser = baseUser;
-    beforeEach(async () => {
-        vi.resetAllMocks();
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
 
-        outboxService.withTransaction.mockImplementation(
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        helperDateService.create.mockReturnValue(now);
-        helperDateService.forward.mockImplementation(date => date);
-        helperDateService.formatToIso.mockReturnValue(
-            '2026-03-05T00:00:00.000Z'
-        );
-        activityLogService.recordEffect.mockReturnValue(entryEffect);
+        vi.setSystemTime(now);
+        activityLogQueue.recordEffect.mockReturnValue(entryEffect);
         authJwtService.createTokens.mockReturnValue(tokens);
         Object.defineProperty(authJwtService, 'refreshTokenExpiresInSeconds', {
             value: 2592000,
             configurable: true,
         });
-        userService.createManyInTx.mockResolvedValue([committedUser]);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -164,10 +121,14 @@ describe('UserRefreshUseCase', () => {
                 { provide: SessionService, useValue: sessionService },
                 { provide: DeviceService, useValue: deviceService },
                 { provide: AuthJwtService, useValue: authJwtService },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
+                HelperDateService,
             ],
         }).compile();
         useCase = module.get(UserRefreshUseCase);
@@ -225,7 +186,11 @@ describe('UserRefreshUseCase', () => {
                 )
             ).resolves.toEqual({ data: tokens });
 
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(sessionService.existsLiveByJti).toHaveBeenCalledWith(
+                'session-bramble',
+                'old-jti'
+            );
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(sessionService.updateJtiInTx).toHaveBeenCalledWith(
                 tx,
                 'session-bramble',
@@ -238,14 +203,15 @@ describe('UserRefreshUseCase', () => {
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
                 requestLog.ipAddress,
-                now
+                now,
+                false
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
-                { action: EnumActivityLogAction.userRefreshToken }
+                { action: EnumActivityLogAction.userTokenRefreshed }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
             expect(sessionService.getRefreshedTokens).toHaveBeenCalledWith(
@@ -266,6 +232,50 @@ describe('UserRefreshUseCase', () => {
             ]);
         });
 
+        it('starts the device touch before the login stamp resolves, both on the one tx', async () => {
+            stubUserRefreshSession(refreshSessionDoubles, {
+                payload,
+                oldJti: 'old-jti',
+                refreshed,
+            });
+            sessionService.getRefreshedTokens.mockReturnValue(tokens);
+            sessionService.updateJtiInTx.mockResolvedValue(true);
+            const login = buildDeferred<IUser>();
+            userService.updateLoginInTx.mockReturnValue(login.promise);
+            deviceService.touchOwnershipInTx.mockResolvedValue(undefined);
+            outboxService.addInTx.mockResolvedValue('outbox-id');
+
+            const pending = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext
+            );
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(deviceService.touchOwnershipInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                'device-ownership-bramble',
+                expect.any(Date)
+            );
+            expect(userService.updateLoginInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                EnumUserLoginFrom.website,
+                EnumUserLoginWith.credential,
+                requestLog.ipAddress,
+                expect.any(Date),
+                false
+            );
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+
+            login.resolve(baseUser);
+
+            await expect(pending).resolves.toEqual({ data: tokens });
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+        });
+
         it('throws AuthJwtRefreshTokenInvalidException when the token carries no jti', async () => {
             authJwtService.payloadToken.mockReturnValue(payload);
             authJwtService.getRefreshJti.mockImplementation(() => {
@@ -282,20 +292,19 @@ describe('UserRefreshUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'auth',
                 statusCode: EnumAuthStatusCodeError.jwtRefreshTokenInvalid,
-                messagePath: 'auth.error.refreshTokenUnauthorized',
             });
         });
 
-        it('revokes the session and adds the revoke entry on the same tx, then answers revoked, when the rotation matches no row', async () => {
+        it('revokes the session and adds the revoke entry in one tx of its own, then answers revoked, when no live row holds the jti', async () => {
             stubUserRefreshSession(refreshSessionDoubles, {
                 payload,
                 oldJti: 'old-jti',
                 refreshed,
             });
+            sessionService.existsLiveByJti.mockResolvedValue(false);
             sessionService.getRefreshedTokens.mockImplementation(() => {
                 throw new SessionRevokedException();
             });
-            sessionService.updateJtiInTx.mockResolvedValue(false);
             sessionService.revokeReusedInTx.mockResolvedValue(true);
 
             await expectSessionRevoked(
@@ -307,7 +316,11 @@ describe('UserRefreshUseCase', () => {
                 )
             );
 
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(sessionService.existsLiveByJti).toHaveBeenCalledWith(
+                'session-bramble',
+                'old-jti'
+            );
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(sessionService.revokeReusedInTx).toHaveBeenCalledWith(
                 tx,
                 'user-bramble',
@@ -315,31 +328,33 @@ describe('UserRefreshUseCase', () => {
                 'user-bramble',
                 now
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
-                { action: EnumActivityLogAction.userRevokeSession }
+                { action: EnumActivityLogAction.userSessionRevoked }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
             expect(sessionService.getRefreshedTokens).toHaveBeenCalledWith(
                 null
             );
+            expect(sessionService.updateJtiInTx).not.toHaveBeenCalled();
+            expect(authJwtService.refreshToken).not.toHaveBeenCalled();
             expect(userService.updateLoginInTx).not.toHaveBeenCalled();
             expect(deviceService.touchOwnershipInTx).not.toHaveBeenCalled();
         });
 
-        it('adds no entry and answers revoked when the rotation matches no row of a revoked, expired, or idle session', async () => {
+        it('adds no entry and answers revoked when the reuse revoke matches no row of a revoked, expired, or idle session', async () => {
             stubUserRefreshSession(refreshSessionDoubles, {
                 payload,
                 oldJti: 'old-jti',
                 refreshed,
             });
+            sessionService.existsLiveByJti.mockResolvedValue(false);
             sessionService.getRefreshedTokens.mockImplementation(() => {
                 throw new SessionRevokedException();
             });
-            sessionService.updateJtiInTx.mockResolvedValue(false);
             sessionService.revokeReusedInTx.mockResolvedValue(false);
 
             await expectSessionRevoked(
@@ -352,14 +367,14 @@ describe('UserRefreshUseCase', () => {
             );
 
             expect(sessionService.revokeReusedInTx).toHaveBeenCalledTimes(1);
-            expect(activityLogService.recordEffect).not.toHaveBeenCalled();
+            expect(activityLogQueue.recordEffect).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(sessionService.getRefreshedTokens).toHaveBeenCalledWith(
                 null
             );
         });
 
-        it('answers SessionRevokedException on a write conflict', async () => {
+        it('answers revoked without revoking when the guarded rotation matches no row after a live read', async () => {
             stubUserRefreshSession(refreshSessionDoubles, {
                 payload,
                 oldJti: 'old-jti',
@@ -368,11 +383,7 @@ describe('UserRefreshUseCase', () => {
             sessionService.getRefreshedTokens.mockImplementation(() => {
                 throw new SessionRevokedException();
             });
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
+            sessionService.updateJtiInTx.mockResolvedValue(false);
 
             await expectSessionRevoked(
                 useCase.execute(
@@ -383,20 +394,53 @@ describe('UserRefreshUseCase', () => {
                 )
             );
 
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(sessionService.revokeReusedInTx).not.toHaveBeenCalled();
+            expect(activityLogQueue.recordEffect).not.toHaveBeenCalled();
+            expect(userService.updateLoginInTx).not.toHaveBeenCalled();
             expect(sessionService.getRefreshedTokens).toHaveBeenCalledWith(
                 null
             );
         });
 
-        it('rethrows an app exception raised while rotating the session unchanged', async () => {
+        it.each([
+            ['the session row', new SessionNotFoundException()],
+            ['the device ownership', new DeviceNotFoundException()],
+            ['the unknown failure', new AppUnknownException(null)],
+        ])(
+            'passes the exception %s raises while rotating the session through untouched',
+            async (_subject, failure) => {
+                stubUserRefreshSession(refreshSessionDoubles, {
+                    payload,
+                    oldJti: 'old-jti',
+                    refreshed,
+                });
+                sessionService.updateJtiInTx.mockResolvedValue(true);
+                deviceService.touchOwnershipInTx.mockRejectedValue(failure);
+
+                await expect(
+                    useCase.execute(
+                        requestContext,
+                        apiKeyContext,
+                        authContext,
+                        userContext
+                    )
+                ).rejects.toBe(failure);
+
+                expect(
+                    sessionService.getRefreshedTokens
+                ).not.toHaveBeenCalled();
+            }
+        );
+
+        it('passes the exception updateJtiInTx rejects with through untouched', async () => {
             stubUserRefreshSession(refreshSessionDoubles, {
                 payload,
                 oldJti: 'old-jti',
                 refreshed,
             });
-            const failure = new SessionRevokedException();
-            outboxService.withTransaction.mockRejectedValue(failure);
+            const failure = new SessionNotFoundException();
+            sessionService.updateJtiInTx.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(
@@ -406,18 +450,20 @@ describe('UserRefreshUseCase', () => {
                     userContext
                 )
             ).rejects.toBe(failure);
-            expect(databaseUtil.toException).not.toHaveBeenCalled();
+
+            expect(deviceService.touchOwnershipInTx).not.toHaveBeenCalled();
+            expect(sessionService.getRefreshedTokens).not.toHaveBeenCalled();
         });
 
-        it('wraps any other failure raised while rotating the session in the unknown exception', async () => {
+        it('passes the exception revokeReusedInTx rejects with through untouched', async () => {
             stubUserRefreshSession(refreshSessionDoubles, {
                 payload,
                 oldJti: 'old-jti',
                 refreshed,
             });
-            const failure = new Error('boom');
-            outboxService.withTransaction.mockRejectedValue(failure);
-            databaseUtil.toException.mockReturnValue(null);
+            sessionService.existsLiveByJti.mockResolvedValue(false);
+            const failure = new SessionNotFoundException();
+            sessionService.revokeReusedInTx.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(
@@ -426,11 +472,9 @@ describe('UserRefreshUseCase', () => {
                     authContext,
                     userContext
                 )
-            ).rejects.toMatchObject({
-                module: 'app',
-                statusCode: EnumAppStatusCodeError.unknown,
-                rawError: failure,
-            });
+            ).rejects.toBe(failure);
+
+            expect(sessionService.getRefreshedTokens).not.toHaveBeenCalled();
         });
     });
 });

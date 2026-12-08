@@ -3,66 +3,165 @@ import {
     EnumNotificationType,
 } from '@generated/prisma-client/client';
 import { NotificationKindContract } from '@modules/notification/contracts/notification.kind.contract';
-import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
+import {
+    EnumNotificationKind,
+    EnumNotificationProcessResultStatus,
+} from '@modules/notification/enums/notification.enum';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { ConfigService } from '@nestjs/config';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
-import { ConfigService } from '@nestjs/config';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { EnumNotificationEmailProcess } from '@modules/notification/enums/notification.enum';
+import {
+    buildSealedNotificationPayload,
+    buildUnsealedNotificationPayloads,
+} from '@test/unit/helpers/test.unit.notification-push.helper';
+import { buildInactiveNotificationSettings } from '@test/unit/helpers/test.unit.notification.helper';
 
 describe('NotificationUtil', () => {
-    const configService: MockProxy<ConfigService> = mock<ConfigService>();
-    const helperEncryptionService: MockProxy<HelperEncryptionService> =
-        mock<HelperEncryptionService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const loginAtIso = '2026-03-01T00:05:00.000Z';
     const loginAtRfc2822 = 'Sun, 01 Mar 2026 00:05:00 +0000';
-    const loginAtDate = new Date(loginAtIso);
     let util: NotificationUtil;
 
     beforeEach(() => {
-        vi.resetAllMocks();
-        vi.mocked(configService.get).mockReturnValue('secret-key');
-        helperDateService.createFromIso.mockReturnValue(loginAtDate);
-        helperDateService.formatToRFC2822.mockReturnValue(loginAtRfc2822);
         util = new NotificationUtil(
-            configService,
-            helperEncryptionService,
-            helperDateService
+            buildConfigService({
+                ...TestUnitKitConfigValues,
+                'notification.idempotencyKey.stepPattern':
+                    '{process}-{notificationId}',
+            }) as ConfigService,
+            new HelperEncryptionService(),
+            new HelperDateService(
+                buildConfigService(TestUnitKitConfigValues) as ConfigService
+            ),
+            new HelperStringService()
         );
     });
 
     describe('decryptPayload', () => {
-        it('decrypts with the encryption secret and the notification purpose bound to the context', () => {
-            helperEncryptionService.aes256Decrypt.mockReturnValue('plain');
+        it('decrypts a payload sealed for the context with the notification purpose', () => {
+            const sealed = buildSealedNotificationPayload('plain', 'user-id');
 
-            expect(util.decryptPayload('cipher', 'user-id')).toBe('plain');
-            expect(helperEncryptionService.aes256Decrypt).toHaveBeenCalledWith(
-                'cipher',
-                'secret-key',
-                'notification.payload',
-                'user-id'
-            );
+            expect(util.decryptPayload(sealed, 'user-id')).toBe('plain');
+        });
+
+        it('throws when the context differs from the sealed one', () => {
+            const sealed = buildSealedNotificationPayload('plain', 'user-id');
+
+            expect(() => util.decryptPayload(sealed, 'other-id')).toThrow();
         });
     });
 
-    describe('toSealedField', () => {
-        it('returns the encrypted field name', () => {
-            expect(util.toSealedField('link')).toBe('encryptedLink');
+    describe('encryptPayload', () => {
+        it('round-trips through decryptPayload under its context', () => {
+            const sealed = util.encryptPayload('plain', 'user-id');
+
+            expect(sealed).not.toBe('plain');
+            expect(util.decryptPayload(sealed, 'user-id')).toBe('plain');
+        });
+    });
+
+    describe('sealSnapshot', () => {
+        const user = {
+            id: 'user-id',
+            email: 'user@example.com',
+            username: 'user',
+            name: null,
+        };
+
+        it('encrypts the email and each distinct token against the user id', () => {
+            const result = util.sealSnapshot(user, ['a', 'a', 'b']);
+
+            expect(result.username).toBe('user');
+            expect(util.decryptPayload(result.encryptedEmail, 'user-id')).toBe(
+                'user@example.com'
+            );
+            expect(
+                buildUnsealedNotificationPayloads(
+                    result.encryptedTokens,
+                    'user-id'
+                )
+            ).toEqual(['a', 'b']);
+        });
+
+        it('yields no encrypted tokens for an empty token list', () => {
+            const result = util.sealSnapshot(user, []);
+
+            expect(result.encryptedTokens).toEqual([]);
+        });
+    });
+
+    describe('sealContext', () => {
+        it('renames and encrypts only the secret fields', () => {
+            const result = util.sealContext(
+                { userId: 'user-id', proceedBy: 'actor-id', otp: '482913' },
+                ['otp'],
+                'user-id'
+            );
+
+            expect(result).toEqual({
+                userId: 'user-id',
+                proceedBy: 'actor-id',
+                encryptedOtp: expect.any(String),
+            });
+            expect(
+                util.decryptPayload(String(result.encryptedOtp), 'user-id')
+            ).toBe('482913');
+        });
+
+        it('keeps a null secret as null under its encrypted name without encrypting it', () => {
+            const result = util.sealContext(
+                {
+                    userId: 'admin-id',
+                    proceedBy: 'admin-id',
+                    reference: 'outbox-id',
+                    status: EnumNotificationProcessResultStatus.error,
+                    title: 'User import failed',
+                    description: 'No user was created.',
+                    link: null,
+                    linkExpiredAt: null,
+                },
+                ['link'],
+                'admin-id'
+            );
+
+            expect(result).toEqual({
+                userId: 'admin-id',
+                proceedBy: 'admin-id',
+                reference: 'outbox-id',
+                status: 'error',
+                title: 'User import failed',
+                description: 'No user was created.',
+                encryptedLink: null,
+                linkExpiredAt: null,
+            });
+        });
+    });
+
+    describe('toStepKey', () => {
+        it('fills the step pattern with the process and the notification id', () => {
+            expect(
+                util.toStepKey(
+                    'notification-id',
+                    EnumNotificationEmailProcess.send
+                )
+            ).toBe('send-notification-id');
         });
     });
 
     describe('openContext', () => {
         it('decrypts each secret of the kind back into its plain field', () => {
-            helperEncryptionService.aes256Decrypt.mockReturnValue('plain-link');
-
             const result = util.openContext(
                 EnumNotificationKind.workspaceInvite,
                 {
                     reference: 'WI-ref',
-                    encryptedInviteAcceptLink: 'cipher-link',
+                    encryptedInviteAcceptLink: buildSealedNotificationPayload(
+                        'plain-link',
+                        'user-id'
+                    ),
                 },
                 'user-id'
             );
@@ -71,12 +170,16 @@ describe('NotificationUtil', () => {
                 reference: 'WI-ref',
                 inviteAcceptLink: 'plain-link',
             });
-            expect(helperEncryptionService.aes256Decrypt).toHaveBeenCalledWith(
-                'cipher-link',
-                'secret-key',
-                'notification.payload',
-                'user-id'
+        });
+
+        it('opens a null sealed secret to null', () => {
+            const result = util.openContext(
+                EnumNotificationKind.processResult,
+                { reference: 'outbox-id', encryptedLink: null },
+                'admin-id'
             );
+
+            expect(result).toEqual({ reference: 'outbox-id', link: null });
         });
     });
 
@@ -101,6 +204,34 @@ describe('NotificationUtil', () => {
             });
         });
 
+        it('keeps a secret metadata field sealed under its sealed name for a sealed context', () => {
+            const sealed = util.encryptPayload('+6281234567890', 'user-id');
+
+            const result = util.toMetadata(
+                EnumNotificationKind.verifiedMobileNumber,
+                { reference: 'VRF-abc', encryptedMobileNumber: sealed },
+                'ana'
+            );
+
+            expect(result).toEqual({
+                username: 'ana',
+                encryptedMobileNumber: sealed,
+            });
+        });
+
+        it('returns a secret metadata field plain under its plain name for an opened context', () => {
+            const result = util.toMetadata(
+                EnumNotificationKind.verifiedMobileNumber,
+                { reference: 'VRF-abc', mobileNumber: '+6281234567890' },
+                'ana'
+            );
+
+            expect(result).toEqual({
+                username: 'ana',
+                mobileNumber: '+6281234567890',
+            });
+        });
+
         it('keeps a date field as the ISO string the context holds', () => {
             const result = util.toMetadata(
                 EnumNotificationKind.newDeviceLogin,
@@ -109,7 +240,6 @@ describe('NotificationUtil', () => {
             );
 
             expect(result.loginAt).toBe(loginAtIso);
-            expect(helperDateService.formatToRFC2822).not.toHaveBeenCalled();
         });
     });
 
@@ -133,12 +263,63 @@ describe('NotificationUtil', () => {
 
             expect(result.loginAt).toBe(loginAtRfc2822);
             expect(result.loginFrom).toBe('web');
-            expect(helperDateService.createFromIso).toHaveBeenCalledWith(
-                loginAtIso
+        });
+
+        it.each([
+            [EnumNotificationProcessResultStatus.success, '#2e7d32'],
+            [EnumNotificationProcessResultStatus.warning, '#ed6c02'],
+            [EnumNotificationProcessResultStatus.error, '#d32f2f'],
+        ])(
+            'adds the %s status color and formats the link expiry for a processResult',
+            (status, color) => {
+                const result = util.toTemplateData(
+                    EnumNotificationKind.processResult,
+                    {
+                        status,
+                        title: 'User export ready',
+                        description: '12 users were exported.',
+                        link: 'https://s3.test/export.csv',
+                        linkExpiredAt: loginAtIso,
+                    },
+                    'ana'
+                );
+
+                expect(result).toEqual({
+                    username: 'ana',
+                    status,
+                    title: 'User export ready',
+                    description: '12 users were exported.',
+                    link: 'https://s3.test/export.csv',
+                    linkExpiredAt: loginAtRfc2822,
+                    statusColor: color,
+                });
+            }
+        );
+
+        it('answers an empty link and an empty expiry for a processResult with none', () => {
+            const result = util.toTemplateData(
+                EnumNotificationKind.processResult,
+                {
+                    status: EnumNotificationProcessResultStatus.error,
+                    title: 'User import failed',
+                    description: 'No user was created.',
+                    link: null,
+                    linkExpiredAt: null,
+                },
+                'ana'
             );
-            expect(helperDateService.formatToRFC2822).toHaveBeenCalledWith(
-                loginAtDate
+
+            expect(result).toMatchObject({ link: '', linkExpiredAt: '' });
+        });
+
+        it('adds no status color for another kind', () => {
+            const result = util.toTemplateData(
+                EnumNotificationKind.workspaceJoinAccepted,
+                { workspaceId: 'workspace-id', workspaceName: 'Acme' },
+                'user'
             );
+
+            expect(result).not.toHaveProperty('statusColor');
         });
     });
 
@@ -163,7 +344,6 @@ describe('NotificationUtil', () => {
             );
 
             expect(result).toEqual({ username: 'ana', workspaceName: 'Acme' });
-            expect(helperDateService.createFromIso).not.toHaveBeenCalled();
         });
 
         it('returns the properties as they are for a kind with no date field', () => {
@@ -175,7 +355,6 @@ describe('NotificationUtil', () => {
             );
 
             expect(result).toEqual(properties);
-            expect(helperDateService.formatToRFC2822).not.toHaveBeenCalled();
         });
     });
 
@@ -213,6 +392,33 @@ describe('NotificationUtil', () => {
             ]);
         });
 
+        it.each(Object.values(EnumNotificationKind))(
+            'includes inApp for %s when the user has no setting rows',
+            kind => {
+                expect(util['resolveChannels'](kind, [])).toContain(
+                    EnumNotificationChannel.inApp
+                );
+            }
+        );
+
+        it('drops inApp for verifiedEmail when the user disabled it', () => {
+            expect(
+                util['resolveChannels'](EnumNotificationKind.verifiedEmail, [
+                    userActivityInAppOff,
+                ])
+            ).not.toContain(EnumNotificationChannel.inApp);
+        });
+
+        it.each([
+            EnumNotificationKind.loginLocked,
+            EnumNotificationKind.reauthenticationOtp,
+        ])('keeps inApp for %s whatever the settings', kind => {
+            const settings = buildInactiveNotificationSettings();
+            expect(util['resolveChannels'](kind, settings)).toContain(
+                EnumNotificationChannel.inApp
+            );
+        });
+
         it('drops a channel the user disabled for a configurable type', () => {
             const channels = util['resolveChannels'](
                 EnumNotificationKind.workspaceInvite,
@@ -228,6 +434,21 @@ describe('NotificationUtil', () => {
             );
             expect(channels).not.toContain(EnumNotificationChannel.inApp);
             expect(channels).toContain(EnumNotificationChannel.silent);
+        });
+
+        it('returns email, push, silent, and inApp for changeMfa whatever the settings', () => {
+            expect(
+                util['resolveChannels'](EnumNotificationKind.changeMfa, [
+                    securityAlertEmailOff,
+                    userActivityEmailOff,
+                    userActivityInAppOff,
+                ])
+            ).toEqual([
+                EnumNotificationChannel.email,
+                EnumNotificationChannel.push,
+                EnumNotificationChannel.silent,
+                EnumNotificationChannel.inApp,
+            ]);
         });
 
         it('returns no channel when only silent survives the disabled settings', () => {
@@ -270,6 +491,12 @@ describe('NotificationUtil', () => {
                     marketingEmailOff,
                 ])
             ).toContain(EnumNotificationChannel.email);
+        });
+    });
+
+    describe('toSealedField', () => {
+        it('returns the encrypted field name', () => {
+            expect(util['toSealedField']('link')).toBe('encryptedLink');
         });
     });
 });

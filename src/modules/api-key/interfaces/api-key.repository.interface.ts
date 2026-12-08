@@ -24,16 +24,13 @@ export interface IApiKeyRepository {
         key: string,
         hash: string
     ): Promise<IApiKey>;
-    findOneByIdInTx(
-        tx: IDatabaseTransactionClient,
-        id: string
-    ): Promise<IApiKey | null>;
+    findOneById(id: string): Promise<IApiKey | null>;
     updateStatusInTx(
         tx: IDatabaseTransactionClient,
         id: string,
         expectedIsActive: boolean,
         isActive: boolean
-    ): Promise<IApiKey | null>;
+    ): Promise<IApiKey>;
     updateNameInTx(
         tx: IDatabaseTransactionClient,
         id: string,
@@ -44,12 +41,17 @@ export interface IApiKeyRepository {
         id: string,
         startAt: Date | null,
         endAt: Date | null
-    ): Promise<IApiKey | null>;
+    ): Promise<IApiKey>;
     updateHashInTx(
         tx: IDatabaseTransactionClient,
         id: string,
         hash: string
-    ): Promise<IApiKey | null>;
-    deleteInTx(tx: IDatabaseTransactionClient, id: string): Promise<boolean>;
+    ): Promise<IApiKey>;
+    softDeleteInTx(
+        tx: IDatabaseTransactionClient,
+        id: string,
+        deletedAt: Date,
+        deletedBy: string
+    ): Promise<IApiKey>;
     findOneByKey(key: string): Promise<ApiKey | null>;
 }

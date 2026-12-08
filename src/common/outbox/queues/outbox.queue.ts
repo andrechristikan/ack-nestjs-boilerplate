@@ -1,43 +1,64 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
-import type { OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
-import { CacheService } from '@common/cache/services/cache.service';
 import { QueueBase } from '@common/queue/bases/queue.base';
+import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
 import {
     EnumOutboxProcess,
     EnumOutboxQueue,
 } from '@common/outbox/enums/outbox.enum';
 
 @Injectable()
-export class OutboxQueue extends QueueBase implements OnModuleInit {
+export class OutboxQueue extends QueueBase {
+    private readonly timezone: string;
     private readonly sweepIntervalInMs: number;
     private readonly sweepKeepCompleted: number;
+    private readonly scrubExpiredCron: string;
 
     constructor(
-        @InjectQueue(EnumOutboxQueue.outbox) protected readonly queue: Queue,
-        protected readonly cacheService: CacheService,
+        @InjectQueue(EnumOutboxQueue.outbox)
+        protected override readonly queue: Queue,
         private readonly configService: ConfigService
     ) {
-        super(queue, cacheService);
+        super(queue);
+        this.timezone = this.configService.get<string>('app.timezone')!;
         this.sweepIntervalInMs = this.configService.get<number>(
             'outbox.sweepIntervalInMs'
         )!;
         this.sweepKeepCompleted = this.configService.get<number>(
             'outbox.sweepKeepCompleted'
         )!;
+        this.scrubExpiredCron = this.configService.get<string>(
+            'outbox.scrubExpiredCron'
+        )!;
     }
 
-    async onModuleInit(): Promise<void> {
-        await this.queue.upsertJobScheduler(
-            EnumOutboxProcess.sweep,
-            { every: this.sweepIntervalInMs },
+    protected override schedulers(): IQueueScheduler[] {
+        return [
             {
-                name: EnumOutboxProcess.sweep,
-                data: {},
-                opts: { removeOnComplete: { count: this.sweepKeepCompleted } },
-            }
-        );
+                id: EnumOutboxProcess.sweep,
+                repeat: { every: this.sweepIntervalInMs },
+                template: {
+                    name: EnumOutboxProcess.sweep,
+                    data: {},
+                    opts: {
+                        removeOnComplete: { count: this.sweepKeepCompleted },
+                    },
+                },
+            },
+            {
+                id: EnumOutboxProcess.scrubExpired,
+                repeat: {
+                    pattern: this.scrubExpiredCron,
+                    tz: this.timezone,
+                },
+                template: {
+                    name: EnumOutboxProcess.scrubExpired,
+                    data: {},
+                    opts: {},
+                },
+            },
+        ];
     }
 }

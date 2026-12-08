@@ -1,27 +1,25 @@
-import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Test } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { TemplateDoesNotExistException } from '@aws-sdk/client-ses';
-import type { GetTemplateCommandOutput } from '@aws-sdk/client-ses';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { AwsSESService } from '@common/aws/services/aws.ses.service';
+import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
+import { AwsSesService } from '@common/aws/services/aws.ses.service';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
-import type { INotificationTemplateName } from '@modules/notification/interfaces/notification.interface';
 import { NotificationTemplateService } from '@modules/notification/services/notification.template.service';
+import {
+    buildExpectedTemplates,
+    buildTemplateNames,
+} from '@test/unit/helpers/test.unit.notification-template.helper';
+import type { ITestNotificationTemplateFile } from '@test/unit/helpers/test.unit.notification-template.helper';
 
 describe('NotificationTemplateService', () => {
-    const awsSESService: MockProxy<AwsSESService> = mock<AwsSESService>();
+    const awsSesService: MockProxy<AwsSesService> = mock<AwsSesService>();
     const templateDir = join(
         import.meta.dirname,
         '../../../../../src/modules/notification/templates'
     );
-    const templates: {
-        name: INotificationTemplateName;
-        file: string;
-        subject: string;
-    }[] = [
+    const templates: ITestNotificationTemplateFile[] = [
         {
             name: EnumNotificationKind.welcome,
             file: 'notification.welcome.template.hbs',
@@ -50,7 +48,7 @@ describe('NotificationTemplateService', () => {
         {
             name: EnumNotificationKind.verifiedMobileNumber,
             file: 'notification.verified-mobile-number.template.hbs',
-            subject: 'MobileNumber Verified',
+            subject: 'Mobile Number Verified',
         },
         {
             name: EnumNotificationKind.changePassword,
@@ -83,6 +81,11 @@ describe('NotificationTemplateService', () => {
             subject: 'Confirmation Code',
         },
         {
+            name: EnumNotificationKind.changeMfa,
+            file: 'notification.change-mfa.template.hbs',
+            subject: 'Multi-factor Authentication Changed',
+        },
+        {
             name: EnumNotificationKind.loginLocked,
             file: 'notification.login-locked.template.hbs',
             subject: 'Login Locked',
@@ -98,9 +101,9 @@ describe('NotificationTemplateService', () => {
             subject: 'Publish Term Policy',
         },
         {
-            name: EnumNotificationKind.userImportResult,
-            file: 'notification.user-import-result.template.hbs',
-            subject: 'User Import Result',
+            name: EnumNotificationKind.processResult,
+            file: 'notification.process-result.template.hbs',
+            subject: '{{title}}',
         },
         {
             name: EnumNotificationKind.workspaceInvite,
@@ -123,153 +126,97 @@ describe('NotificationTemplateService', () => {
             subject: 'Workspace Join Request Rejected',
         },
     ];
-    const labels: [INotificationTemplateName, string][] = [
-        [EnumNotificationKind.welcome, 'welcome'],
-        [EnumNotificationKind.welcomeSocial, 'welcome social'],
-        [EnumNotificationKind.welcomeByAdmin, 'welcome by admin'],
-        [EnumNotificationKind.verificationEmail, 'verification email'],
-        [EnumNotificationKind.verifiedEmail, 'verified email'],
-        [EnumNotificationKind.verifiedMobileNumber, 'verified mobile number'],
-        [EnumNotificationKind.changePassword, 'change password'],
-        [
-            EnumNotificationKind.temporaryPasswordByAdmin,
-            'temporary password by admin',
-        ],
-        [EnumNotificationKind.resetPassword, 'reset password'],
-        [EnumNotificationKind.forgotPassword, 'forgot password'],
-        [EnumNotificationKind.resetMfaByAdmin, 'reset mfa by admin'],
-        [EnumNotificationKind.newDeviceLogin, 'new device login'],
-        [EnumNotificationKind.publishTermPolicy, 'publish term policy'],
-        [EnumNotificationKind.workspaceInvite, 'workspace invite'],
-        [EnumNotificationKind.workspaceJoinRequest, 'workspace join request'],
-        [EnumNotificationKind.workspaceJoinAccepted, 'workspace join accepted'],
-        [EnumNotificationKind.workspaceJoinRejected, 'workspace join rejected'],
-    ];
     let service: NotificationTemplateService;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         const module = await Test.createTestingModule({
             providers: [
                 NotificationTemplateService,
-                { provide: AwsSESService, useValue: awsSESService },
+                { provide: AwsSesService, useValue: awsSesService },
             ],
         }).compile();
         service = module.get(NotificationTemplateService);
     });
 
-    describe('emailImport', () => {
-        it.each(templates)(
-            'creates the $name template from $file',
-            async ({ name, file, subject }) => {
-                awsSESService.createTemplate.mockResolvedValue({
-                    $metadata: {},
-                });
-
-                await expect(
-                    service.emailImport(name)
-                ).resolves.toBeUndefined();
-                expect(awsSESService.createTemplate).toHaveBeenCalledWith({
-                    name,
-                    subject,
-                    htmlBody: readFileSync(join(templateDir, file), 'utf8'),
-                });
-            }
+    describe('emailUpsertAll', () => {
+        const names = buildTemplateNames(templates);
+        const expectedTemplates = buildExpectedTemplates(
+            templates,
+            templateDir
         );
 
-        it('throws an AppUnknownException naming the import when the create call rejects', async () => {
-            const error = new Error('ses down');
-            awsSESService.createTemplate.mockRejectedValue(error);
+        it('upserts every template from its file in one call', async () => {
+            awsSesService.upsertTemplates.mockResolvedValue(undefined);
 
             await expect(
-                service.emailImport(EnumNotificationKind.workspaceInvite)
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: error,
-                description: 'Failed to import workspace invite template',
-            });
-        });
-    });
-
-    describe('emailGet', () => {
-        it('returns the template from SES', async () => {
-            const template: GetTemplateCommandOutput = {
-                $metadata: {},
-                Template: { TemplateName: EnumNotificationKind.welcome },
-            };
-            awsSESService.getTemplate.mockResolvedValue(template);
-
-            const result = await service.emailGet(EnumNotificationKind.welcome);
-
-            expect(result).toBe(template);
-            expect(awsSESService.getTemplate).toHaveBeenCalledWith({
-                name: EnumNotificationKind.welcome,
-            });
-        });
-
-        it('returns null for the template-not-found answer', async () => {
-            awsSESService.getTemplate.mockRejectedValue(
-                new TemplateDoesNotExistException({
-                    message: 'missing',
-                    $metadata: {},
-                })
-            );
-
-            await expect(
-                service.emailGet(EnumNotificationKind.welcome)
-            ).resolves.toBeNull();
-        });
-
-        it('throws an AppUnknownException naming the get for any other error', async () => {
-            const error = new Error('ses down');
-            awsSESService.getTemplate.mockRejectedValue(error);
-
-            await expect(
-                service.emailGet(EnumNotificationKind.welcome)
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: error,
-                description: 'Failed to get welcome template',
-            });
-        });
-    });
-
-    describe('emailDelete', () => {
-        it('deletes the template', async () => {
-            awsSESService.deleteTemplate.mockResolvedValue({ $metadata: {} });
-
-            await expect(
-                service.emailDelete(EnumNotificationKind.welcome)
+                service.emailUpsertAll(names)
             ).resolves.toBeUndefined();
-            expect(awsSESService.deleteTemplate).toHaveBeenCalledWith({
-                name: EnumNotificationKind.welcome,
+            expect(awsSesService.upsertTemplates).toHaveBeenCalledTimes(1);
+            expect(awsSesService.upsertTemplates).toHaveBeenCalledWith(
+                expectedTemplates
+            );
+        });
+
+        it('rethrows the AwsUnavailableException the upsert call rejects with unchanged', async () => {
+            const error = new AwsUnavailableException(new Error('ses down'));
+            awsSesService.upsertTemplates.mockRejectedValue(error);
+
+            await expect(
+                service.emailUpsertAll([EnumNotificationKind.workspaceInvite])
+            ).rejects.toBe(error);
+        });
+
+        it('throws an AppUnknownException naming the upsert when the upsert call rejects', async () => {
+            const error = new Error('ses down');
+            awsSesService.upsertTemplates.mockRejectedValue(error);
+
+            await expect(
+                service.emailUpsertAll([EnumNotificationKind.workspaceInvite])
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: error,
+                description: 'Failed to upsert email templates',
             });
+        });
+    });
+
+    describe('emailDeleteAll', () => {
+        it('deletes every template in one call', async () => {
+            awsSesService.deleteTemplates.mockResolvedValue(undefined);
+
+            await expect(
+                service.emailDeleteAll([
+                    EnumNotificationKind.welcome,
+                    EnumNotificationKind.resetPassword,
+                ])
+            ).resolves.toBeUndefined();
+            expect(awsSesService.deleteTemplates).toHaveBeenCalledTimes(1);
+            expect(awsSesService.deleteTemplates).toHaveBeenCalledWith([
+                { name: EnumNotificationKind.welcome },
+                { name: EnumNotificationKind.resetPassword },
+            ]);
+        });
+
+        it('rethrows the AwsUnavailableException the delete call rejects with unchanged', async () => {
+            const error = new AwsUnavailableException(new Error('ses down'));
+            awsSesService.deleteTemplates.mockRejectedValue(error);
+
+            await expect(
+                service.emailDeleteAll([EnumNotificationKind.welcome])
+            ).rejects.toBe(error);
         });
 
         it('throws an AppUnknownException naming the delete when the delete call rejects', async () => {
             const error = new Error('ses down');
-            awsSESService.deleteTemplate.mockRejectedValue(error);
+            awsSesService.deleteTemplates.mockRejectedValue(error);
 
             await expect(
-                service.emailDelete(EnumNotificationKind.welcome)
+                service.emailDeleteAll([EnumNotificationKind.welcome])
             ).rejects.toMatchObject({
                 constructor: AppUnknownException,
                 rawError: error,
-                description: 'Failed to delete welcome template',
+                description: 'Failed to delete email templates',
             });
         });
-
-        it.each(labels)(
-            'names the lowercase words of %s in the failure',
-            async (name, label) => {
-                awsSESService.deleteTemplate.mockRejectedValue(
-                    new Error('ses down')
-                );
-
-                await expect(service.emailDelete(name)).rejects.toMatchObject({
-                    description: `Failed to delete ${label} template`,
-                });
-            }
-        );
     });
 });

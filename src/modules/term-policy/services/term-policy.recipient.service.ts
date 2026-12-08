@@ -3,7 +3,7 @@ import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { INotificationTermPolicyBatchRecipient } from '@modules/notification/interfaces/notification.interface';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationEmailQueue } from '@modules/notification/queues/notification.email.queue';
 import type {
     ITermPolicyPublishPayload,
     ITermPolicyRecipientBatch,
@@ -20,18 +20,17 @@ import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class TermPolicyRecipientService {
-    readonly emailBatchSize: number;
+    readonly batchSize: number;
 
     constructor(
         private readonly termPolicyRecipientRepository: TermPolicyRecipientRepository,
-        private readonly notificationService: NotificationService,
+        private readonly notificationEmailQueue: NotificationEmailQueue,
         private readonly outboxService: OutboxService,
         private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService,
         private readonly configService: ConfigService
     ) {
-        this.emailBatchSize =
-            this.configService.get<number>('email.batchSize')!;
+        this.batchSize = this.configService.get<number>('email.batchSize')!;
     }
 
     private listPendingBatchIds(
@@ -91,8 +90,9 @@ export class TermPolicyRecipientService {
         return { sendableMarkers, offPageUserIds };
     }
 
-    /** Re-adds each pending batch of one page from its stored markers in one outbox add, and returns how many it added. */
-    async sendPendingBatches(
+    /** Re-adds each pending batch of one page from its stored markers in one outbox add on the given transaction, and returns how many it added. */
+    async sendPendingBatchesInTx(
+        tx: IDatabaseTransactionClient,
         proceedBy: string,
         data: ITermPolicyPublishPayload,
         { users, pendingBatchIds }: ITermPolicyRecipientPage,
@@ -126,19 +126,19 @@ export class TermPolicyRecipientService {
         }
 
         const effects = pendingBatchIds.map(batchId =>
-            this.notificationService.emailPublishTermPolicyEffect(
+            this.notificationEmailQueue.emailPublishTermPolicyEffect(
                 data,
                 batchId,
                 proceedBy,
                 recipientsByBatchId.get(batchId) ?? []
             )
         );
-        await this.outboxService.addMany(effects);
+        await this.outboxService.addManyInTx(tx, effects);
 
         return pendingBatchIds.length;
     }
 
-    /** Draws a new batch id and a new notification id per user. */
+    /** Draws a fresh batch id and a fresh notification id per user. */
     buildBatch(users: ITermPolicyRecipientUser[]): ITermPolicyRecipientBatch {
         const batchId = this.databaseUtil.createId();
         const recipients: INotificationTermPolicyBatchRecipient[] = [];
@@ -166,7 +166,7 @@ export class TermPolicyRecipientService {
         );
     }
 
-    /** Claims the unsent, unclaimed recipients among the user ids under a new nonce and returns the ids it claimed. */
+    /** Claims the unsent, unclaimed recipients of the batch among the user ids under a freshly drawn nonce and returns that nonce with the ids it claimed. */
     async claim(
         termPolicyId: string,
         batchId: string,
@@ -174,7 +174,7 @@ export class TermPolicyRecipientService {
         proceedBy: string
     ): Promise<ITermPolicyRecipientClaim> {
         const claimNonce = this.databaseUtil.createId();
-        const claimedAt = this.helperDateService.create();
+        const claimedAt = this.helperDateService.now();
         const claimedUserIds = await this.termPolicyRecipientRepository.claim(
             termPolicyId,
             batchId,

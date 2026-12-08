@@ -4,7 +4,6 @@ import ms from 'ms';
 export interface IConfigWorkspace {
     personalNamePattern: string;
     slugPrefix: string;
-    slugRegex: RegExp;
     slugMaxLength: number;
     slugMaxAttempts: number;
     deletedSlugPattern: string;
@@ -19,18 +18,26 @@ export interface IConfigWorkspace {
         expireChunkSize: number;
         linkPattern: string;
         signUpLinkPattern: string;
+        noncePattern: string;
         expirySweepCron: string;
     };
     joinRequest: {
         reviewLinkPattern: string;
+        noncePattern: string;
         expireChunkSize: number;
+    };
+    queue: {
+        maxAttempts: number;
+        keepLogs: number;
+        removeOnCompleteAgeInSeconds: number;
+        removeOnFailAgeInSeconds: number;
+        backoffDelayInMs: number;
     };
 }
 
 export default registerAs('workspace', (): IConfigWorkspace => ({
-    personalNamePattern: "{username}'s Workspace",
+    personalNamePattern: "{username}'s workspace",
     slugPrefix: 'w-',
-    slugRegex: /^[0-9a-z-]+$/,
     slugMaxLength: 30,
     slugMaxAttempts: 5,
     deletedSlugPattern: 'deleted-{id}',
@@ -45,11 +52,20 @@ export default registerAs('workspace', (): IConfigWorkspace => ({
         expireChunkSize: 100,
         linkPattern: '{frontendBaseUrl}/workspace/invites?inviteToken={token}',
         signUpLinkPattern: '{frontendBaseUrl}/sign-up?inviteToken={token}',
+        noncePattern: '{workspaceId}:{email}',
         expirySweepCron: '0 * * * *',
     },
     joinRequest: {
         reviewLinkPattern:
             '{frontendBaseUrl}/workspace/join-requests/{joinRequestId}',
+        noncePattern: '{workspaceId}:{userId}',
         expireChunkSize: 100,
+    },
+    queue: {
+        maxAttempts: 3,
+        keepLogs: 20,
+        removeOnCompleteAgeInSeconds: ms('7d') / 1000,
+        removeOnFailAgeInSeconds: ms('14d') / 1000,
+        backoffDelayInMs: ms('10s'),
     },
 }));

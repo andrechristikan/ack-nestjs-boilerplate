@@ -4,10 +4,10 @@ import type { NextFunction, Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import helmet from 'helmet';
 import {
-    RequestHelmetCacheControlHeaderName,
     RequestHelmetCacheControlHeaderValue,
     RequestHelmetCspDirectives,
 } from '@common/request/constants/request.constant';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 @Injectable()
 export class RequestHelmetMiddleware implements NestMiddleware {
@@ -29,7 +29,7 @@ export class RequestHelmetMiddleware implements NestMiddleware {
 
     use(req: Request, res: Response, next: NextFunction): void {
         res.setHeader(
-            RequestHelmetCacheControlHeaderName,
+            EnumRequestHeader.cacheControl,
             RequestHelmetCacheControlHeaderValue
         );
         helmet({

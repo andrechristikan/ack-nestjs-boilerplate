@@ -1,7 +1,7 @@
 ---
 name: ack-harness
 description: >-
-    Changes the AI configuration from a requirement settled with the owner: .claude/**, AGENTS.md, .github/copilot-instructions.md, the decision entries in .claude/decisions/, and docs/ai-harness.md, final state only. Use when the owner wants to change how Claude or Copilot works in this repository, to record a decision, or with diagnose to turn a session transcript into that change. Not for src/ or test/ (ack-design, ack-spec) or other docs (ack-doc).
+    Changes the AI configuration from a requirement settled with the owner: .claude/**, AGENTS.md, .github/copilot-instructions.md, the decision entries in .claude/decisions/, and docs/*/ai-harness.md, final state only. Use when the owner wants to change how Claude or Copilot works in this repository, to record a decision, or with diagnose to turn a session transcript into that change. Not for src/ or test/ (ack-design, ack-spec) or other docs (ack-doc).
 blurb: '.claude, AGENTS.md, copilot digest, decision entries'
 disable-model-invocation: true
 argument-hint: '<the change: files, what changes, expected outcome> | <a .scratch/ plan or requirement path> | diagnose [session id | last]'
@@ -13,7 +13,7 @@ argument-hint: '<the change: files, what changes, expected outcome> | <a .scratc
 
 Requirement: $ARGUMENTS
 
-The session settles the requirement with the owner, writes the files itself, and verifies them. No agent runs while the session writes: an agent would read the tree the run is rewriting. Final state only: `.claude/rules/authoring.md`.
+The session settles the requirement with the owner, dispatches `harness` to write the files, and verifies them. No other agent runs while `harness` writes: it would read the tree the run is rewriting. Final state only: `.claude/rules/authoring.md`.
 
 ## 1. Settle
 
@@ -31,13 +31,17 @@ With `diagnose`:
 
 ## 2. Write
 
-- Verify every path, class, script, and flag against the checkout before writing it: `package.json`, `vitest.config.ts`, `docker-compose.yml`, `.husky/`, `.commitlintrc`, `eslint.config.mjs`, `knip.json`, the source file itself.
-- A skill, an agent, or a rule: follow `.claude/skills/writing-for-agents/SKILL.md`. Where it and `.claude/rules/authoring.md` or `.claude/rules/harness.md` differ, the rule wins.
-- A decision: `.claude/skills/ack-harness/references/decision-record.md`.
-- A change to the flow, a skill, an agent, or the copied-skill set updates `docs/ai-harness.md` in the same run.
-- A `src/` defect found on the way is one row in `generated/report-src-sweep.md`, not a fix.
+Dispatch `harness` in the foreground, and wait for its hand-back:
 
-The copied skills (the folders `skills-lock.json` names) are never edited. Adapt one in the `ack-*` skill or the agent that follows it. Update them with `pnpm skills:update`, then re-read each `ack-*` departure against the new text.
+- `Requirement`: the settled text, or its `.scratch/` path.
+- `Files`: each file edited, added, or deleted.
+- `Left alone`: what stays out.
+- `Expected outcomes`: the checks the settled requirement names.
+- `Report`: `.claude/agents/harness.md`, Hand back.
+
+A question it hands back goes to the owner with `AskUserQuestion`; dispatch again with the answer. A `src/` defect it reports is one row in `generated/report-src-sweep.md`, not a fix.
+
+Copied skills: `.claude/rules/harness.md`, Copied skills.
 
 ## 3. Verify
 
@@ -45,13 +49,13 @@ The copied skills (the folders `skills-lock.json` names) are never edited. Adapt
 bash .claude/hooks/check.sh
 ```
 
-- Every line it prints is a defect: fix it and run it again.
-- When a skill, an agent, or a rule body changed, dispatch `reviewer` with `Depth: harness` and the changed paths. Confirm or reject each finding by opening the file.
-- A path permission in `.claude/settings.json` takes the `Edit(path)` form only: `Edit` rules cover every file-editing tool, and a `Write(path)` rule never matches.
+- Every line it prints is a defect.
+- When a skill, an agent, or a rule body changed, dispatch `reader` with the changed paths. Confirm or reject each finding by opening the file.
+- The `check.sh` lines and the confirmed findings go back to `harness` in one repair dispatch; run `check.sh` again after it.
 
 ## Boundaries
 
-- No `src/`, `test/`, `prisma/`, no `docs/` beyond `docs/ai-harness.md`, no `.github/**` beyond the Copilot digest.
+- No `src/`, `test/`, `prisma/`, no `docs/` beyond `docs/*/ai-harness.md`, no `.github/**` beyond the Copilot digest.
 - No database or seed command.
 - Commits go through `ask`.
 
@@ -59,9 +63,9 @@ bash .claude/hooks/check.sh
 
 - The settled requirement; for `diagnose`, the transcript read and each finding kept or dropped.
 - Each file written or deleted, with `wc -w` and what it now says.
-- The `check.sh` output and the reviewer's findings with their state.
+- The `check.sh` output and the reader's findings with their state.
 - Every `src/` finding recorded rather than fixed.
 
 ## Next
 
-After a plan's `## Harness changes`, `/ack-build <the plan path>`: builds every ticket test-first. `/ack-review <the plan path>` when a review added the line: reviews the build and settles the findings. `/ack-debug` with the symptom for a recorded `src/` finding: finds the root cause and fixes it.
+After a plan's `## Harness changes`, `/ack-build <the plan path>`: builds every ticket test-first. `/ack-review <the plan path>` when a review added the line: settles the findings in `review.md` and fixes the kept ones. `/ack-quick` with the symptom for a recorded `src/` finding: finds the root cause, fixes it test-first, and reviews the fix.

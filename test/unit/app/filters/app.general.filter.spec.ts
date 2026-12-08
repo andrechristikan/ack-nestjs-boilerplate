@@ -1,6 +1,5 @@
 import type { ArgumentsHost } from '@nestjs/common';
 import { HttpStatus, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import type { Response } from 'express';
@@ -10,10 +9,8 @@ import { Prisma } from '@generated/prisma-client/client';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { AppGeneralFilter } from '@app/filters/app.general.filter';
-import { DatabaseService } from '@common/database/services/database.service';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { EnumDatabaseStatusCodeError } from '@common/database/enums/database.status-code.enum';
-import { CacheService } from '@common/cache/services/cache.service';
+import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
+import { AuthSocialGoogleNotConfiguredException } from '@modules/auth/exceptions/auth.social-google-not-configured.exception';
 import { EnumRedisStatusCodeError } from '@common/redis/enums/redis.status-code.enum';
 import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
@@ -26,15 +23,12 @@ import { ResponseMetadataService } from '@common/response/services/response.meta
 import { SentryService } from '@common/sentry/services/sentry.service';
 import { UserImportEmailExistException } from '@modules/user/exceptions/user.import-email-exist.exception';
 import { buildStatusException } from '@test/unit/helpers/test.unit.app-exception.helper';
-import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('AppGeneralFilter', () => {
     const messageService: MockProxy<MessageService> = mock<MessageService>();
     const responseMetadataService: MockProxy<ResponseMetadataService> =
         mock<ResponseMetadataService>();
     const sentryService: MockProxy<SentryService> = mock<SentryService>();
-    const cacheService: MockProxy<CacheService> = mock<CacheService>();
-    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const response: MockProxy<Response> = mock<Response>();
     const httpArgumentsHost: MockProxy<
         ReturnType<ArgumentsHost['switchToHttp']>
@@ -45,7 +39,7 @@ describe('AppGeneralFilter', () => {
 
     const metadata: ResponseMetadataDto = {
         language: EnumMessageLanguage.en,
-        timestamp: 1758153600000,
+        timestamp: '2026-01-01T00:00:00.000Z',
         timezone: 'Asia/Jakarta',
         version: '1',
         repoVersion: '1.0.0',
@@ -53,19 +47,12 @@ describe('AppGeneralFilter', () => {
         correlationId: '01966c9a-2b8d-7000-a957-4e1c1de0c8f8',
     };
 
-    afterEach(() => {
-        vi.restoreAllMocks();
-    });
-
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         argumentsHost.switchToHttp.mockReturnValue(httpArgumentsHost);
         httpArgumentsHost.getResponse.mockReturnValue(response);
         response.status.mockReturnValue(response);
         responseMetadataService.create.mockReturnValue(metadata);
         messageService.setMessage.mockReturnValue('Internal Server Error');
-        cacheService.isConnectionError.mockReturnValue(false);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -76,10 +63,6 @@ describe('AppGeneralFilter', () => {
                     useValue: responseMetadataService,
                 },
                 { provide: SentryService, useValue: sentryService },
-                DatabaseUtil,
-                { provide: ConfigService, useValue: buildConfigService({}) },
-                { provide: CacheService, useValue: cacheService },
-                { provide: DatabaseService, useValue: databaseService },
             ],
         }).compile();
 
@@ -130,26 +113,54 @@ describe('AppGeneralFilter', () => {
 
             expect(error).toHaveBeenCalledTimes(1);
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                exception
+                exception,
+                null
             );
             expect(warn).not.toHaveBeenCalled();
         });
 
-        const unreachableDatabase = new Prisma.PrismaClientKnownRequestError(
-            "Raw query failed. Code: `unknown`. Message: `Can't reach database server at `h:5432``",
-            { code: 'P2010', clientVersion: '6.19.0' }
-        );
-        const initializationError = new Prisma.PrismaClientInitializationError(
-            'cannot reach database',
-            '6.19.0'
-        );
-        const databaseUnavailableBody = {
-            statusCode: EnumDatabaseStatusCodeError.unavailable,
+        const databaseErrors: [string, Error][] = [
+            [
+                'a P2002 unique collision',
+                new Prisma.PrismaClientKnownRequestError('unique', {
+                    code: 'P2002',
+                    clientVersion: '6.19.0',
+                }),
+            ],
+            [
+                'a P2023 malformed id',
+                new Prisma.PrismaClientKnownRequestError('id', {
+                    code: 'P2023',
+                    clientVersion: '6.19.0',
+                }),
+            ],
+            [
+                'a P2028 expired transaction',
+                new Prisma.PrismaClientKnownRequestError('expired', {
+                    code: 'P2028',
+                    clientVersion: '6.19.0',
+                }),
+            ],
+            [
+                'a P2034 write conflict',
+                new Prisma.PrismaClientKnownRequestError('conflict', {
+                    code: 'P2034',
+                    clientVersion: '6.19.0',
+                }),
+            ],
+            [
+                'a PrismaClientInitializationError',
+                new Prisma.PrismaClientInitializationError(
+                    'cannot reach database',
+                    '6.19.0'
+                ),
+            ],
+        ];
+        const unknownBody = {
+            statusCode: EnumAppStatusCodeError.unknown,
             statusCodeKey:
-                EnumDatabaseStatusCodeError[
-                    EnumDatabaseStatusCodeError.unavailable
-                ],
-            module: 'database',
+                EnumAppStatusCodeError[EnumAppStatusCodeError.unknown],
+            module: 'app',
             message: 'Internal Server Error',
         };
 
@@ -169,85 +180,59 @@ describe('AppGeneralFilter', () => {
             });
         });
 
-        it('answers 409 with the database write-conflict code for a Prisma P2034 error', async () => {
-            const error = new Prisma.PrismaClientKnownRequestError('conflict', {
-                code: 'P2034',
-                clientVersion: '6.19.0',
-            });
+        it.each(databaseErrors)(
+            'answers 500 with the unknown status code and reports %s',
+            async (_label, rawError) => {
+                const error = vi.spyOn(Logger.prototype, 'error');
+
+                await filter.catch(rawError, argumentsHost);
+
+                expect(response.status).toHaveBeenCalledWith(
+                    HttpStatus.INTERNAL_SERVER_ERROR
+                );
+                expect(response.json).toHaveBeenCalledWith({
+                    ...unknownBody,
+                    metadata,
+                });
+                expect(error).toHaveBeenCalledTimes(1);
+                expect(sentryService.captureException).toHaveBeenCalledWith(
+                    rawError,
+                    null
+                );
+            }
+        );
+
+        it('renders a raw connection-shaped Error as a 500 AppUnknownException', async () => {
+            const error = new Error('Connection is closed.');
 
             await filter.catch(error, argumentsHost);
 
-            expect(response.status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
-            expect(response.json).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    statusCode: EnumDatabaseStatusCodeError.writeConflict,
-                    module: 'database',
-                })
-            );
-            expect(messageService.setMessage).toHaveBeenCalledWith(
-                'database.error.writeConflict',
-                { customLanguage: EnumMessageLanguage.en }
-            );
-            expect(sentryService.captureException).not.toHaveBeenCalled();
-        });
-
-        it('renders RedisUnavailableException (503, 52400) carrying the raw error as rawError when the raw error is a connection error', async () => {
-            const error = new Error('connection lost');
-            cacheService.isConnectionError.mockReturnValue(true);
-            cacheService.isFirstInWindow.mockReturnValue(true);
-
-            await filter.catch(error, argumentsHost);
-
-            expect(cacheService.isConnectionError).toHaveBeenCalledWith(error);
             expect(response.status).toHaveBeenCalledWith(
-                HttpStatus.SERVICE_UNAVAILABLE
+                HttpStatus.INTERNAL_SERVER_ERROR
             );
-            expect(response.json).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    statusCode: EnumRedisStatusCodeError.unavailable,
-                    statusCodeKey:
-                        EnumRedisStatusCodeError[
-                            EnumRedisStatusCodeError.unavailable
-                        ],
-                    module: 'redis',
-                })
+            expect(response.json).toHaveBeenCalledWith({
+                ...unknownBody,
+                metadata,
+            });
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                error,
+                null
             );
-            expect(messageService.setMessage).toHaveBeenCalledWith(
-                'redis.error.unavailable',
-                { customLanguage: EnumMessageLanguage.en }
-            );
-            expect(sentryService.captureException).toHaveBeenCalledWith(error);
         });
 
-        it('logs and reports the first RedisUnavailableException in a window', async () => {
+        it('logs and reports every RedisUnavailableException', async () => {
             const rawError = new Error('connection lost');
-            cacheService.isFirstInWindow.mockReturnValue(true);
+            const error = vi.spyOn(Logger.prototype, 'error');
 
             await filter.catch(
                 new RedisUnavailableException(rawError),
                 argumentsHost
             );
-
-            expect(cacheService.isFirstInWindow).toHaveBeenCalledWith(
-                RedisUnavailableException.name
-            );
-            expect(sentryService.captureException).toHaveBeenCalledTimes(1);
-            expect(sentryService.captureException).toHaveBeenCalledWith(
-                rawError
-            );
-        });
-
-        it('answers 503 without a report for a RedisUnavailableException inside the window', async () => {
-            cacheService.isFirstInWindow.mockReturnValue(false);
-
             await filter.catch(
-                new RedisUnavailableException(new Error('connection lost')),
+                new RedisUnavailableException(rawError),
                 argumentsHost
             );
 
-            expect(cacheService.isFirstInWindow).toHaveBeenCalledWith(
-                RedisUnavailableException.name
-            );
             expect(response.status).toHaveBeenCalledWith(
                 HttpStatus.SERVICE_UNAVAILABLE
             );
@@ -261,83 +246,36 @@ describe('AppGeneralFilter', () => {
                 message: 'Internal Server Error',
                 metadata,
             });
-            expect(sentryService.captureException).not.toHaveBeenCalled();
-        });
-
-        it('logs and reports a P2010 server selection timeout first in the database window', async () => {
-            databaseService.isFirstUnavailableInWindow.mockReturnValue(true);
-
-            await filter.catch(unreachableDatabase, argumentsHost);
-
-            expect(response.status).toHaveBeenCalledWith(
-                HttpStatus.SERVICE_UNAVAILABLE
+            expect(error).toHaveBeenCalledTimes(2);
+            expect(sentryService.captureException).toHaveBeenCalledTimes(2);
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                rawError,
+                null
             );
-            expect(response.json).toHaveBeenCalledWith({
-                ...databaseUnavailableBody,
-                metadata,
-            });
-            expect(sentryService.captureException).toHaveBeenCalledTimes(1);
-            expect(cacheService.isFirstInWindow).not.toHaveBeenCalled();
         });
 
-        it('answers 503 without a report for a P2010 server selection timeout inside the database window', async () => {
-            databaseService.isFirstUnavailableInWindow.mockReturnValue(false);
+        it('logs and reports every 501 exception', async () => {
+            const exception = new AuthSocialGoogleNotConfiguredException();
+            const error = vi.spyOn(Logger.prototype, 'error');
 
-            await filter.catch(unreachableDatabase, argumentsHost);
+            await filter.catch(exception, argumentsHost);
+            await filter.catch(exception, argumentsHost);
 
-            expect(response.status).toHaveBeenCalledWith(
-                HttpStatus.SERVICE_UNAVAILABLE
+            expect(error).toHaveBeenCalledTimes(2);
+            expect(sentryService.captureException).toHaveBeenCalledTimes(2);
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                exception,
+                null
             );
-            expect(response.json).toHaveBeenCalledWith({
-                ...databaseUnavailableBody,
-                metadata,
-            });
-            expect(sentryService.captureException).not.toHaveBeenCalled();
-            expect(cacheService.isFirstInWindow).not.toHaveBeenCalled();
-        });
-
-        it('logs and reports a PrismaClientInitializationError first in the database window', async () => {
-            databaseService.isFirstUnavailableInWindow.mockReturnValue(true);
-
-            await filter.catch(initializationError, argumentsHost);
-
             expect(response.status).toHaveBeenCalledWith(
-                HttpStatus.SERVICE_UNAVAILABLE
+                HttpStatus.NOT_IMPLEMENTED
             );
-            expect(response.json).toHaveBeenCalledWith({
-                ...databaseUnavailableBody,
-                metadata,
-            });
-            expect(sentryService.captureException).toHaveBeenCalledTimes(1);
-            expect(cacheService.isFirstInWindow).not.toHaveBeenCalled();
-        });
-
-        it('answers 503 without a report for a PrismaClientInitializationError inside the database window', async () => {
-            databaseService.isFirstUnavailableInWindow.mockReturnValue(false);
-
-            await filter.catch(initializationError, argumentsHost);
-
-            expect(response.status).toHaveBeenCalledWith(
-                HttpStatus.SERVICE_UNAVAILABLE
+            expect(response.json).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    statusCode:
+                        EnumAuthStatusCodeError.socialGoogleNotConfigured,
+                })
             );
-            expect(response.json).toHaveBeenCalledWith({
-                ...databaseUnavailableBody,
-                metadata,
-            });
-            expect(sentryService.captureException).not.toHaveBeenCalled();
-            expect(cacheService.isFirstInWindow).not.toHaveBeenCalled();
-        });
-
-        it('reports every other 5xx without consulting the window', async () => {
-            const error = new Error('boom');
-
-            await filter.catch(error, argumentsHost);
-
-            expect(cacheService.isFirstInWindow).not.toHaveBeenCalled();
-            expect(
-                databaseService.isFirstUnavailableInWindow
-            ).not.toHaveBeenCalled();
-            expect(sentryService.captureException).toHaveBeenCalledWith(error);
         });
 
         it('answers 500 for a raw ECONNREFUSED error that names no subject', async () => {
@@ -350,7 +288,10 @@ describe('AppGeneralFilter', () => {
             expect(response.status).toHaveBeenCalledWith(
                 HttpStatus.INTERNAL_SERVER_ERROR
             );
-            expect(sentryService.captureException).toHaveBeenCalledWith(error);
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                error,
+                null
+            );
         });
 
         it('reports the error itself to Sentry', async () => {
@@ -359,7 +300,8 @@ describe('AppGeneralFilter', () => {
             await filter.catch(exception, argumentsHost);
 
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                exception
+                exception,
+                null
             );
         });
 
@@ -367,7 +309,8 @@ describe('AppGeneralFilter', () => {
             await filter.catch('database is gone', argumentsHost);
 
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                'database is gone'
+                'database is gone',
+                null
             );
             expect(response.status).toHaveBeenCalledWith(
                 HttpStatus.INTERNAL_SERVER_ERROR
@@ -485,31 +428,30 @@ describe('AppGeneralFilter', () => {
             );
         });
 
-        it('answers 409 with the database write-conflict code for an AppUnknownException wrapping a Prisma P2034 error', async () => {
-            const rawError = new Prisma.PrismaClientKnownRequestError(
-                'conflict',
-                { code: 'P2034', clientVersion: '6.19.0' }
-            );
+        it.each(databaseErrors)(
+            'answers 500 with the unknown status code and reports the rawError for an AppUnknownException wrapping %s',
+            async (_label, rawError) => {
+                await filter.catch(
+                    new AppUnknownException(rawError),
+                    argumentsHost
+                );
 
-            await filter.catch(
-                new AppUnknownException(rawError),
-                argumentsHost
-            );
+                expect(response.status).toHaveBeenCalledWith(
+                    HttpStatus.INTERNAL_SERVER_ERROR
+                );
+                expect(response.json).toHaveBeenCalledWith({
+                    ...unknownBody,
+                    metadata,
+                });
+                expect(sentryService.captureException).toHaveBeenCalledWith(
+                    rawError,
+                    null
+                );
+            }
+        );
 
-            expect(response.status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
-            expect(response.json).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    statusCode: EnumDatabaseStatusCodeError.writeConflict,
-                    module: 'database',
-                })
-            );
-            expect(sentryService.captureException).not.toHaveBeenCalled();
-        });
-
-        it('renders the mapped RedisUnavailableException for an AppUnknownException whose rawError is a connection error', async () => {
-            const rawError = new Error('connection lost');
-            cacheService.isConnectionError.mockReturnValue(true);
-            cacheService.isFirstInWindow.mockReturnValue(true);
+        it('renders 500 for an AppUnknownException whose rawError is a connection-shaped error', async () => {
+            const rawError = new Error('Connection is closed.');
 
             await filter.catch(
                 new AppUnknownException(rawError),
@@ -517,16 +459,15 @@ describe('AppGeneralFilter', () => {
             );
 
             expect(response.status).toHaveBeenCalledWith(
-                HttpStatus.SERVICE_UNAVAILABLE
+                HttpStatus.INTERNAL_SERVER_ERROR
             );
-            expect(response.json).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    statusCode: EnumRedisStatusCodeError.unavailable,
-                    module: 'redis',
-                })
-            );
+            expect(response.json).toHaveBeenCalledWith({
+                ...unknownBody,
+                metadata,
+            });
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                rawError
+                rawError,
+                null
             );
         });
 
@@ -569,7 +510,8 @@ describe('AppGeneralFilter', () => {
                 HttpStatus.INTERNAL_SERVER_ERROR
             );
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                exception
+                exception,
+                null
             );
         });
 
@@ -583,7 +525,8 @@ describe('AppGeneralFilter', () => {
             await filter.catch(exception, argumentsHost);
 
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                exception
+                exception,
+                null
             );
             expect(sentryService.captureException).not.toHaveBeenCalledWith(
                 rawError
@@ -612,7 +555,10 @@ describe('AppGeneralFilter', () => {
 
             filter['sendToSentry'](error, new AppUnknownException(error));
 
-            expect(sentryService.captureException).toHaveBeenCalledWith(error);
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                error,
+                null
+            );
         });
 
         it('reports the rawError when the exception is 500 or above', () => {
@@ -622,7 +568,8 @@ describe('AppGeneralFilter', () => {
             filter['sendToSentry'](exception, exception);
 
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                rawError
+                rawError,
+                null
             );
         });
 
@@ -635,7 +582,8 @@ describe('AppGeneralFilter', () => {
             filter['sendToSentry'](exception, exception);
 
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                exception
+                exception,
+                null
             );
         });
 
@@ -645,16 +593,19 @@ describe('AppGeneralFilter', () => {
             filter['sendToSentry'](exception, exception);
 
             expect(sentryService.captureException).toHaveBeenCalledWith(
-                exception
+                exception,
+                null
             );
         });
 
         it('reports nothing when the resolved exception is below 500', () => {
             const exception = new RequestValidationException([]);
+            const error = vi.spyOn(Logger.prototype, 'error');
 
             filter['sendToSentry'](exception, exception);
 
             expect(sentryService.captureException).not.toHaveBeenCalled();
+            expect(error).not.toHaveBeenCalled();
         });
     });
 });

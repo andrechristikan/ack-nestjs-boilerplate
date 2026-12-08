@@ -1,3 +1,5 @@
+import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
+
 /** @public */
 export const DatabaseClient = Symbol('DatabaseClient');
 
@@ -5,34 +7,19 @@ export const DatabaseClient = Symbol('DatabaseClient');
 export const DatabaseQueryTargetRegex = /^db\.(\w+)\.(\w+)\(/;
 
 /** @public */
-export const DatabaseUnavailableCodes: readonly string[] = [
-    'P1001',
-    'P1002',
-    'P1008',
-    'P1017',
-    'P2024',
-];
-
-/** @public */
-export const DatabaseRawQueryFailedCode = 'P2010';
+export const DatabaseUnavailableCodes: ReadonlySet<string> = new Set<string>([
+    EnumDatabasePrismaErrorCode.serverUnreachable,
+    EnumDatabasePrismaErrorCode.serverTimeout,
+    EnumDatabasePrismaErrorCode.operationTimeout,
+    EnumDatabasePrismaErrorCode.connectionClosed,
+    EnumDatabasePrismaErrorCode.poolTimeout,
+]);
 
 /** @public */
 export const DatabaseUnavailableMessages: readonly string[] = [
     "Can't reach database server",
     'Timed out fetching a new connection',
 ];
-
-/** @public */
-export const DatabaseUniqueConstraintCode = 'P2002';
-
-/** @public */
-export const DatabaseWriteConflictCode = 'P2034';
-
-/** @public */
-export const DatabaseIdInvalidCode = 'P2023';
-
-/** @public */
-export const DatabaseTransactionExpiredCode = 'P2028';
 
 /** @public */
 export const DatabaseUrlCensoredValue = '***';

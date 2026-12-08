@@ -1,3 +1,4 @@
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
 import { Test } from '@nestjs/testing';
@@ -8,19 +9,21 @@ import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
     EnumRoleType,
-    EnumUserLoginFrom,
-    EnumUserLoginWith,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { PasswordHistory, User } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IAuthPasswordTemporary } from '@modules/auth/interfaces/auth.interface';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { DeviceService } from '@modules/device/services/device.service';
+import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { buildUnsealedNotificationPayloads } from '@test/unit/helpers/test.unit.notification-push.helper';
+import type { MockInstance } from 'vitest';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
@@ -38,11 +41,15 @@ import { UserUtil } from '@modules/user/utils/user.util';
 import type { IUser } from '@modules/user/interfaces/user.interface';
 import { UserUpdatePasswordByAdminUseCase } from '@modules/user/use-cases/user.update-password-by-admin.use-case';
 import {
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserUpdatePasswordByAdminUseCase', () => {
     const userService: MockProxy<UserService> = mock<UserService>();
@@ -51,63 +58,20 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
     const passwordHistoryService: MockProxy<PasswordHistoryService> =
         mock<PasswordHistoryService>();
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
+    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
     const roleService: MockProxy<RoleService> = mock<RoleService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const userUtil: MockProxy<UserUtil> = mock<UserUtil>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
 
+    let notificationUtil: NotificationUtil;
+    let sealSnapshot: MockInstance<NotificationUtil['sealSnapshot']>;
     let useCase: UserUpdatePasswordByAdminUseCase;
 
-    const user: IUser = {
-        id: 'user-linden',
-        name: 'Linden Frost',
-        username: 'lindenFrost',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'linden@example.com',
-        roleId: 'role-linden',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-linden',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: EnumUserLoginFrom.website,
-        lastLoginWith: EnumUserLoginWith.credential,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-linden',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
-    };
+    const user: IUser = buildUser('user-linden', 'linden@example.com');
     const admin: IUser = {
         ...user,
         id: 'admin-linden',
@@ -147,18 +111,26 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
         priority: EnumQueuePriority.high,
         idempotencyKey: null,
     };
-    const revoked: ISessionRef[] = [{ id: 'session-one' }];
+    const revoked: ISessionRef[] = [{ id: 'session-one', userId: 'user-1' }];
     const tx = {} as IDatabaseTransactionClient;
     const now = new Date('2026-03-05T00:00:00.000Z');
     const passwordHistory = { id: 'history-linden' } as PasswordHistory;
     const updatedRow = {
         id: 'user-linden',
+        username: 'lindenFrost',
         updatedAt: new Date('2026-03-01T00:00:00.000Z'),
     } as User;
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        activityLogService.recordEffect.mockImplementation(
+        activityLogQueue.recordEffect.mockImplementation(
             (
                 _requestContext,
                 _apiKeyContext,
@@ -166,19 +138,16 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 _workspaceContext,
                 input
             ) =>
-                input.action === EnumActivityLogAction.adminUserUpdatePassword
+                input.action === EnumActivityLogAction.adminUserPasswordUpdated
                     ? adminEntry
                     : targetEntry
         );
-        helperDateService.create.mockReturnValue(now);
-        helperDateService.formatToIso
-            .mockReturnValueOnce('2026-01-01T00:00:00.000Z')
-            .mockReturnValueOnce('2026-06-01T00:00:00.000Z');
-        outboxService.withTransaction.mockImplementation(
+        vi.setSystemTime(now);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        notificationService.getSnapshot.mockResolvedValue(snapshot);
-        notificationService.notify.mockReturnValue(notifyEffect);
+        deviceService.getNotificationTokens.mockResolvedValue(['token-one']);
+        notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -190,17 +159,27 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                     useValue: passwordHistoryService,
                 },
                 { provide: SessionService, useValue: sessionService },
-                {
-                    provide: NotificationService,
-                    useValue: notificationService,
-                },
+                { provide: DeviceService, useValue: deviceService },
+                NotificationUtil,
+                HelperEncryptionService,
+                HelperStringService,
+                { provide: NotificationQueue, useValue: notificationQueue },
                 { provide: RoleService, useValue: roleService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: UserUtil, useValue: userUtil },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                UserUtil,
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
+                HelperDateService,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitUserConfigValues),
+                },
             ],
         }).compile();
+        notificationUtil = module.get(NotificationUtil);
+        sealSnapshot = vi
+            .spyOn(notificationUtil, 'sealSnapshot')
+            .mockReturnValue(snapshot);
         useCase = module.get(UserUpdatePasswordByAdminUseCase);
     });
 
@@ -211,24 +190,18 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 password,
                 passwordString: 'temp-password',
             });
-            userUtil.mapActivityLogActorMetadata.mockReturnValue({
-                targetUserId: 'user-linden',
-            });
-            userUtil.mapActivityLogTargetMetadata.mockReturnValue({
-                actorUserId: 'admin-linden',
-            });
         });
 
         it('gates the actor rank, writes the password, history, and revoke on one transaction, and adds both entries and the notification on it', async () => {
             const calls: string[] = [];
-            outboxService.withTransaction.mockImplementation(async fn => {
+            databaseService.withTransaction.mockImplementation(async fn => {
                 calls.push('begin');
                 const value = await fn(tx);
                 calls.push('commit');
 
                 return value as never;
             });
-            userService.updatePasswordInTx.mockImplementation(async () => {
+            userPasswordService.replaceInTx.mockImplementation(async () => {
                 calls.push('updatePassword');
 
                 return updatedRow;
@@ -238,15 +211,10 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
 
                 return passwordHistory;
             });
-            userPasswordService.markUnusedResetsUsedInTx.mockImplementation(
-                async () => {
-                    calls.push('markUnusedResetsUsed');
-                }
-            );
-            notificationService.getSnapshot.mockImplementation(async () => {
-                calls.push('snapshot');
+            deviceService.getNotificationTokens.mockImplementation(async () => {
+                calls.push('readTokens');
 
-                return snapshot;
+                return ['token-one'];
             });
             sessionService.revokeActiveByUserInTx.mockImplementation(
                 async () => {
@@ -282,8 +250,11 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 EnumRoleType.admin,
                 EnumRoleType.user
             );
-            expect(notificationService.getSnapshot).toHaveBeenCalledWith(user);
-            expect(userService.updatePasswordInTx).toHaveBeenCalledWith(
+            expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
+                'user-linden'
+            );
+            expect(sealSnapshot).toHaveBeenCalledWith(user, ['token-one']);
+            expect(userPasswordService.replaceInTx).toHaveBeenCalledWith(
                 tx,
                 'user-linden',
                 password,
@@ -298,9 +269,6 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 password.passwordCreated,
                 'admin-linden'
             );
-            expect(
-                userPasswordService.markUnusedResetsUsedInTx
-            ).toHaveBeenCalledWith(tx, 'user-linden', 'admin-linden');
             expect(sessionService.revokeActiveByUserInTx).toHaveBeenCalledWith(
                 tx,
                 'user-linden',
@@ -308,16 +276,15 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 password.passwordCreated
             );
             expect(calls).toEqual([
+                'readTokens',
                 'begin',
                 'updatePassword',
-                'snapshot',
                 'createHistory',
-                'markUnusedResetsUsed',
                 'revokeSessions',
                 'addEffects',
                 'commit',
             ]);
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.temporaryPasswordByAdmin,
                 {
                     userId: 'user-linden',
@@ -328,28 +295,35 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                     snapshot,
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminUserUpdatePassword,
-                    metadata: { targetUserId: 'user-linden' },
+                    action: EnumActivityLogAction.adminUserPasswordUpdated,
+                    metadata: {
+                        targetUserId: 'user-linden',
+                        targetUsername: 'lindenFrost',
+                        timestamp: updatedRow.updatedAt,
+                    },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 2,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userUpdatePasswordByAdmin,
+                    action: EnumActivityLogAction.userPasswordUpdatedByAdmin,
                     userId: 'user-linden',
                     createdBy: 'admin-linden',
-                    metadata: { actorUserId: 'admin-linden' },
+                    metadata: {
+                        actorUserId: 'admin-linden',
+                        timestamp: updatedRow.updatedAt,
+                    },
                 }
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
@@ -359,23 +333,60 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
             ]);
         });
 
-        it('starts the snapshot read while the first statement is pending and reads it before the revoke', async () => {
-            let snapshotStarted = false;
-            let startedWhenFirstSettles = false;
-            notificationService.getSnapshot.mockImplementation(async () => {
-                snapshotStarted = true;
+        it('starts the history and the session revoke while the password update is pending', async () => {
+            const update = buildDeferred<User>();
+            userPasswordService.replaceInTx.mockReturnValue(update.promise);
 
-                return snapshot;
-            });
-            outboxService.withTransaction.mockImplementation(
-                async fn => fn(tx) as never
+            const running = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-linden'
             );
-            userService.updatePasswordInTx.mockImplementation(async () => {
-                await Promise.resolve();
-                startedWhenFirstSettles = snapshotStarted;
+            await vi.advanceTimersByTimeAsync(0);
 
-                return updatedRow;
-            });
+            expect(passwordHistoryService.createInTx).toHaveBeenCalledWith(
+                tx,
+                'user-linden',
+                'hashed',
+                EnumPasswordHistoryType.admin,
+                password.passwordPeriodExpired,
+                password.passwordCreated,
+                'admin-linden'
+            );
+            expect(sessionService.revokeActiveByUserInTx).toHaveBeenCalledWith(
+                tx,
+                'user-linden',
+                'admin-linden',
+                password.passwordCreated
+            );
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+
+            update.resolve(updatedRow);
+            await running;
+
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+        });
+
+        it('reads the device tokens before it opens the transaction and hands the sealed tokens to the notification effect', async () => {
+            sealSnapshot.mockRestore();
+            deviceService.getNotificationTokens.mockResolvedValue([
+                'a',
+                'a',
+                'b',
+            ]);
+            userPasswordService.replaceInTx.mockResolvedValue(updatedRow);
+            let encryptedTokens: string[] = [];
+            notificationQueue.notifyEffect.mockImplementation(
+                (_kind, context) => {
+                    if ('snapshot' in context) {
+                        encryptedTokens = context.snapshot.encryptedTokens;
+                    }
+
+                    return notifyEffect;
+                }
+            );
 
             await useCase.execute(
                 requestContext,
@@ -385,14 +396,19 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 'user-linden'
             );
 
-            expect(startedWhenFirstSettles).toBe(true);
-            expect(notificationService.getSnapshot).toHaveBeenCalledBefore(
-                sessionService.revokeActiveByUserInTx
+            expect(deviceService.getNotificationTokens).toHaveBeenCalledBefore(
+                databaseService.withTransaction
             );
+            expect(
+                buildUnsealedNotificationPayloads(
+                    encryptedTokens,
+                    'user-linden'
+                )
+            ).toEqual(['a', 'b']);
         });
 
         it('reads the actor id from the context actorUserId', async () => {
-            userService.updatePasswordInTx.mockResolvedValue(updatedRow);
+            userPasswordService.replaceInTx.mockResolvedValue(updatedRow);
 
             await useCase.execute(
                 requestContext,
@@ -406,7 +422,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 'user-linden',
                 'admin-other'
             );
-            expect(userService.updatePasswordInTx).toHaveBeenCalledWith(
+            expect(userPasswordService.replaceInTx).toHaveBeenCalledWith(
                 tx,
                 'user-linden',
                 password,
@@ -418,7 +434,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 'admin-other',
                 password.passwordCreated
             );
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.temporaryPasswordByAdmin,
                 expect.objectContaining({ proceedBy: 'admin-other' })
             );
@@ -439,11 +455,11 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 )
             ).rejects.toThrow('rank');
             expect(userService.assertUnblocked).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('revokes nothing and adds no effect when the snapshot read rejects', async () => {
-            notificationService.getSnapshot.mockRejectedValue(
+        it('revokes nothing and adds no effect when the token read rejects', async () => {
+            deviceService.getNotificationTokens.mockRejectedValue(
                 new Error('read')
             );
 
@@ -456,6 +472,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                     'user-linden'
                 )
             ).rejects.toThrow('read');
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 sessionService.revokeActiveByUserInTx
             ).not.toHaveBeenCalled();
@@ -464,7 +481,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
 
         it('adds nothing when the transaction fails', async () => {
             const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
+            databaseService.withTransaction.mockRejectedValue(cause);
 
             await expect(
                 useCase.execute(

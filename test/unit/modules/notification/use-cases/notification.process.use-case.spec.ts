@@ -1,6 +1,12 @@
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { MessageService } from '@common/message/services/message.service';
@@ -26,6 +32,7 @@ import type {
 import { NotificationService } from '@modules/notification/services/notification.service';
 import { NotificationProcessUseCase } from '@modules/notification/use-cases/notification.process.use-case';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
@@ -37,13 +44,12 @@ describe('NotificationProcessUseCase', () => {
     const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
-    const notificationUtil: MockProxy<NotificationUtil> =
-        mock<NotificationUtil>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
     const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
     let useCase: NotificationProcessUseCase;
+    let databaseUtil: DatabaseUtil;
 
     const data: INotificationNotifyPayload = {
         kind: EnumNotificationKind.workspaceInvite,
@@ -98,7 +104,7 @@ describe('NotificationProcessUseCase', () => {
         gender: null,
         countryId: 'country-id',
         lastLoginAt: null,
-        lastIPAddress: null,
+        lastIpAddress: null,
         lastLoginFrom: null,
         lastLoginWith: null,
         lastWorkspaceId: null,
@@ -124,9 +130,8 @@ describe('NotificationProcessUseCase', () => {
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         messageService.setMessage.mockImplementation((path: string) => path);
-        outboxService.withTransaction.mockImplementation(async fn => fn(tx));
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
         const module = await Test.createTestingModule({
             providers: [
                 NotificationProcessUseCase,
@@ -137,13 +142,19 @@ describe('NotificationProcessUseCase', () => {
                 },
                 { provide: DeviceService, useValue: deviceService },
                 { provide: NotificationService, useValue: notificationService },
-                { provide: NotificationUtil, useValue: notificationUtil },
+                NotificationUtil,
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
                 { provide: MessageService, useValue: messageService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(NotificationProcessUseCase);
+        databaseUtil = module.get(DatabaseUtil);
     });
 
     describe('execute', () => {
@@ -151,11 +162,10 @@ describe('NotificationProcessUseCase', () => {
             userService.getOneActive.mockResolvedValue(user);
             notificationService.getListUserSetting.mockResolvedValue([setting]);
             deviceService.getNotificationTokens.mockResolvedValue(['token']);
-            notificationUtil.resolveChannels.mockReturnValue(
-                recipient.channels
-            );
             notificationService.toRecipientRecord.mockReturnValue(recipient);
-            databaseUtil.createId.mockReturnValue('notification-id');
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(
+                'notification-id'
+            );
 
             const result = await useCase.execute('outbox-id', data);
 
@@ -166,10 +176,6 @@ describe('NotificationProcessUseCase', () => {
             expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
                 'user-id'
             );
-            expect(notificationUtil.resolveChannels).toHaveBeenCalledWith(
-                EnumNotificationKind.workspaceInvite,
-                [setting]
-            );
             expect(notificationService.toRecipientRecord).toHaveBeenCalledWith(
                 user,
                 ['token'],
@@ -179,16 +185,21 @@ describe('NotificationProcessUseCase', () => {
             expect(
                 userVerificationService.getOneActiveMobileRecipient
             ).not.toHaveBeenCalled();
-            expect(outboxService.updateData).toHaveBeenCalledWith('outbox-id', {
-                recipient,
-                notificationId: 'notification-id',
-            });
+            expect(outboxService.replaceData).toHaveBeenCalledWith(
+                'outbox-id',
+                {
+                    ...data,
+                    recipient,
+                    notificationId: 'notification-id',
+                }
+            );
             expect(notificationService.createInTx).toHaveBeenCalledWith(
                 tx,
                 'notification-id',
                 EnumNotificationKind.workspaceInvite,
                 data.context,
-                recipient
+                recipient,
+                true
             );
             expect(result).toEqual({
                 message: 'notification.queue.notify',
@@ -213,14 +224,16 @@ describe('NotificationProcessUseCase', () => {
             const smsChannels = [
                 EnumNotificationChannel.sms,
                 EnumNotificationChannel.silent,
+                EnumNotificationChannel.inApp,
             ];
 
             beforeEach(() => {
                 userService.getOneActive.mockResolvedValue(user);
                 notificationService.getListUserSetting.mockResolvedValue([]);
                 deviceService.getNotificationTokens.mockResolvedValue([]);
-                notificationUtil.resolveChannels.mockReturnValue(smsChannels);
-                databaseUtil.createId.mockReturnValue('notification-id');
+                vi.spyOn(databaseUtil, 'createId').mockReturnValue(
+                    'notification-id'
+                );
             });
 
             it('reads the number from the verification row and passes it into the recipient', async () => {
@@ -244,9 +257,10 @@ describe('NotificationProcessUseCase', () => {
                 expect(
                     notificationService.toRecipientRecord
                 ).toHaveBeenCalledWith(user, [], '+6281234567890', smsChannels);
-                expect(outboxService.updateData).toHaveBeenCalledWith(
+                expect(outboxService.replaceData).toHaveBeenCalledWith(
                     'outbox-id',
                     {
+                        ...smsData,
                         recipient: smsRecipient,
                         notificationId: 'notification-id',
                     }
@@ -256,7 +270,8 @@ describe('NotificationProcessUseCase', () => {
                     'notification-id',
                     EnumNotificationKind.verificationMobileNumber,
                     smsData.context,
-                    smsRecipient
+                    smsRecipient,
+                    true
                 );
             });
 
@@ -319,7 +334,9 @@ describe('NotificationProcessUseCase', () => {
             notificationService.toSnapshotRecipientRecord.mockReturnValue(
                 recipient
             );
-            databaseUtil.createId.mockReturnValue('notification-id');
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(
+                'notification-id'
+            );
 
             const result = await useCase.execute('outbox-id', snapshotData);
 
@@ -335,16 +352,21 @@ describe('NotificationProcessUseCase', () => {
             expect(
                 notificationService.getListUserSetting
             ).not.toHaveBeenCalled();
-            expect(outboxService.updateData).toHaveBeenCalledWith('outbox-id', {
-                recipient,
-                notificationId: 'notification-id',
-            });
+            expect(outboxService.replaceData).toHaveBeenCalledWith(
+                'outbox-id',
+                {
+                    ...snapshotData,
+                    recipient,
+                    notificationId: 'notification-id',
+                }
+            );
             expect(notificationService.createInTx).toHaveBeenCalledWith(
                 tx,
                 'notification-id',
                 EnumNotificationKind.resetPassword,
                 snapshotData.context,
-                recipient
+                recipient,
+                true
             );
             expect(result).toEqual({
                 message: 'notification.queue.notify',
@@ -352,6 +374,7 @@ describe('NotificationProcessUseCase', () => {
         });
 
         it('reuses the recorded recipient and notification id on a later attempt', async () => {
+            const createId = vi.spyOn(databaseUtil, 'createId');
             await useCase.execute('outbox-id', {
                 ...data,
                 recipient,
@@ -360,14 +383,44 @@ describe('NotificationProcessUseCase', () => {
 
             expect(userService.getOneActive).not.toHaveBeenCalled();
             expect(deviceService.getNotificationTokens).not.toHaveBeenCalled();
-            expect(databaseUtil.createId).not.toHaveBeenCalled();
-            expect(outboxService.updateData).not.toHaveBeenCalled();
+            expect(createId).not.toHaveBeenCalled();
+            expect(outboxService.replaceData).not.toHaveBeenCalled();
             expect(notificationService.createInTx).toHaveBeenCalledWith(
                 tx,
                 'notification-id',
                 EnumNotificationKind.workspaceInvite,
                 data.context,
-                recipient
+                recipient,
+                false
+            );
+        });
+
+        it('passes a fresh notification when the recipient is recorded and no notification id is', async () => {
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(
+                'notification-id'
+            );
+
+            await useCase.execute('outbox-id', {
+                ...data,
+                recipient,
+                notificationId: null,
+            });
+
+            expect(outboxService.replaceData).toHaveBeenCalledWith(
+                'outbox-id',
+                {
+                    ...data,
+                    recipient,
+                    notificationId: 'notification-id',
+                }
+            );
+            expect(notificationService.createInTx).toHaveBeenCalledWith(
+                tx,
+                'notification-id',
+                EnumNotificationKind.workspaceInvite,
+                data.context,
+                recipient,
+                true
             );
         });
 
@@ -393,13 +446,14 @@ describe('NotificationProcessUseCase', () => {
             expect(
                 notificationService.toSnapshotRecipientRecord
             ).not.toHaveBeenCalled();
-            expect(outboxService.updateData).not.toHaveBeenCalled();
+            expect(outboxService.replaceData).not.toHaveBeenCalled();
             expect(notificationService.createInTx).toHaveBeenCalledWith(
                 tx,
                 'notification-id',
                 EnumNotificationKind.resetPassword,
                 snapshotData.context,
-                recipient
+                recipient,
+                false
             );
         });
 
@@ -410,8 +464,8 @@ describe('NotificationProcessUseCase', () => {
 
             const result = await useCase.execute('outbox-id', data);
 
-            expect(outboxService.updateData).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.replaceData).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(result).toEqual({
                 message: 'notification.queue.error.noRecipient',
             });
@@ -419,17 +473,32 @@ describe('NotificationProcessUseCase', () => {
 
         it('completes with no row when only the silent channel is left', async () => {
             userService.getOneActive.mockResolvedValue(user);
-            notificationService.getListUserSetting.mockResolvedValue([setting]);
+            notificationService.getListUserSetting.mockResolvedValue([
+                {
+                    ...setting,
+                    channel: EnumNotificationChannel.email,
+                    isActive: false,
+                },
+                {
+                    ...setting,
+                    channel: EnumNotificationChannel.push,
+                    isActive: false,
+                },
+                {
+                    ...setting,
+                    channel: EnumNotificationChannel.inApp,
+                    isActive: false,
+                },
+            ]);
             deviceService.getNotificationTokens.mockResolvedValue([]);
-            notificationUtil.resolveChannels.mockReturnValue([]);
 
             const result = await useCase.execute('outbox-id', data);
 
             expect(
                 notificationService.toRecipientRecord
             ).not.toHaveBeenCalled();
-            expect(outboxService.updateData).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.replaceData).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(result).toEqual({
                 message: 'notification.queue.error.noChannel',
             });

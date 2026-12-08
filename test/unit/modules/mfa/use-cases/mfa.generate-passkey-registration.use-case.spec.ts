@@ -1,4 +1,5 @@
 import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { Test } from '@nestjs/testing';
@@ -11,6 +12,9 @@ import { DatabaseService } from '@common/database/services/database.service';
 import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
 import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
 import { MfaGeneratePasskeyRegistrationUseCase } from '@modules/mfa/use-cases/mfa.generate-passkey-registration.use-case';
+import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import { UserPasswordNotSetException } from '@modules/user/exceptions/user.password-not-set.exception';
+import { UserPasswordService } from '@modules/user/services/user.password.service';
 import {
     buildAuthJwtAccessContext,
     buildUser,
@@ -24,6 +28,8 @@ describe('MfaGeneratePasskeyRegistrationUseCase', () => {
     const mfaChallengeService: MockProxy<MfaChallengeService> =
         mock<MfaChallengeService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
+    const userPasswordService: MockProxy<UserPasswordService> =
+        mock<UserPasswordService>();
 
     let useCase: MfaGeneratePasskeyRegistrationUseCase;
 
@@ -35,7 +41,6 @@ describe('MfaGeneratePasskeyRegistrationUseCase', () => {
     } as PublicKeyCredentialCreationOptionsJSON;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         mfaPasskeyService.getRegistrationOptions.mockResolvedValue(
             passkeyOptions
         );
@@ -51,27 +56,62 @@ describe('MfaGeneratePasskeyRegistrationUseCase', () => {
                 { provide: MfaPasskeyService, useValue: mfaPasskeyService },
                 { provide: MfaChallengeService, useValue: mfaChallengeService },
                 { provide: DatabaseService, useValue: databaseService },
+                { provide: UserPasswordService, useValue: userPasswordService },
             ],
         }).compile();
         useCase = module.get(MfaGeneratePasskeyRegistrationUseCase);
     });
 
     describe('execute', () => {
-        it('rejects with the enrolment gate exception and calls no other collaborator', async () => {
+        it('rejects a user with no password before any read', async () => {
+            userPasswordService.assertPasswordSet.mockImplementation(() => {
+                throw new UserPasswordNotSetException();
+            });
+
+            await expect(
+                useCase.execute(authContext, userContext)
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.passwordNotSet,
+            });
+
+            expect(userPasswordService.assertPasswordSet).toHaveBeenCalledWith(
+                user
+            );
+            expect(
+                mfaPasskeyService.getRegistrationOptions
+            ).not.toHaveBeenCalled();
+            expect(mfaService.assertEnrollmentAllowed).not.toHaveBeenCalled();
+            expect(mfaChallengeService.create).not.toHaveBeenCalled();
+        });
+
+        it('rejects with the enrollment gate exception and calls no other collaborator', async () => {
             const failure = new FeatureFlagDisabledException();
-            mfaService.assertEnrolmentAllowed.mockRejectedValue(failure);
+            mfaService.assertEnrollmentAllowed.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(authContext, userContext)
             ).rejects.toBe(failure);
 
-            expect(mfaService.assertEnrolmentAllowed).toHaveBeenCalledWith(
+            expect(mfaService.assertEnrollmentAllowed).toHaveBeenCalledWith(
                 EnumMfaMethod.passkey
             );
-            expect(
-                mfaPasskeyService.getRegistrationOptions
-            ).not.toHaveBeenCalled();
             expect(mfaChallengeService.create).not.toHaveBeenCalled();
+        });
+
+        it('reads the options and asserts the enrollment gate together', async () => {
+            const gate = buildDeferred<void>();
+            mfaService.assertEnrollmentAllowed.mockReturnValue(gate.promise);
+            mfaPasskeyService.getRegistrationOptions.mockImplementation(
+                async () => {
+                    gate.resolve();
+                    return passkeyOptions;
+                }
+            );
+
+            await expect(
+                useCase.execute(authContext, userContext)
+            ).resolves.toMatchObject({ data: { passkeyOptions } });
         });
 
         it('reads the options for the caller, stores the challenge of the options as a registration challenge without a transaction, and answers the token with the options', async () => {
@@ -87,7 +127,7 @@ describe('MfaGeneratePasskeyRegistrationUseCase', () => {
 
             expect(
                 mfaPasskeyService.getRegistrationOptions
-            ).toHaveBeenCalledWith('user-quartz', 'quartz@example.com', 'jane');
+            ).toHaveBeenCalledWith('user-quartz', 'jane');
             expect(mfaChallengeService.create).toHaveBeenCalledWith({
                 purpose: EnumMfaChallengePurpose.registration,
                 userId: 'user-quartz',

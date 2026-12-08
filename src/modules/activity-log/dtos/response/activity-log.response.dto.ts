@@ -25,6 +25,11 @@ export const ActivityLogResponseSchema = DatabaseResponseSchema.omit({
             'Identifier of the user this entry belongs to: the actor for payload actions, the affected user for target actions',
         example: faker.string.uuid(),
     }),
+    apiKeyId: z.string().nullable().meta({
+        description:
+            'Identifier of the API key the request came with; `null` on the shared scope.',
+        example: faker.string.uuid(),
+    }),
     user: UserRefResponseSchema.meta({
         description:
             'Embedded user this entry belongs to: the actor for payload actions, the affected user for target actions',
@@ -52,7 +57,7 @@ export const ActivityLogResponseSchema = DatabaseResponseSchema.omit({
     }),
     action: z.enum(EnumActivityLogAction).meta({
         description: 'Action recorded in the activity log',
-        example: EnumActivityLogAction.userLoginCredential,
+        example: EnumActivityLogAction.userLoggedInWithCredential,
     }),
     description: z.string().meta({
         description: 'Description of the activity log',

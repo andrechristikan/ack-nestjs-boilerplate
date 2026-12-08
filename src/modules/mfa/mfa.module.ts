@@ -1,16 +1,17 @@
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
-import { MfaAnalyticRepository } from '@modules/mfa/repositories/mfa.analytic.repository';
+import { EnumMfaQueue } from '@modules/mfa/enums/mfa.enum';
+import { MfaQueueFactory } from '@modules/mfa/factories/mfa.queue.factory';
+import { MfaQueue } from '@modules/mfa/queues/mfa.queue';
 import { MfaChallengeRepository } from '@modules/mfa/repositories/mfa.challenge.repository';
 import { MfaPasskeyRepository } from '@modules/mfa/repositories/mfa.passkey.repository';
 import { MfaRepository } from '@modules/mfa/repositories/mfa.repository';
 import { MfaTotpRepository } from '@modules/mfa/repositories/mfa.totp.repository';
-import { MfaAnalyticService } from '@modules/mfa/services/mfa.analytic.service';
 import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
 import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { MfaTotpService } from '@modules/mfa/services/mfa.totp.service';
-import { MfaUtil } from '@modules/mfa/utils/mfa.util';
 import { NotificationModule } from '@modules/notification/notification.module';
+import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
 @Module({
@@ -20,22 +21,30 @@ import { Module } from '@nestjs/common';
         MfaTotpRepository,
         MfaChallengeRepository,
         MfaPasskeyRepository,
-        MfaAnalyticRepository,
         MfaService,
         MfaTotpService,
         MfaPasskeyService,
         MfaChallengeService,
-        MfaAnalyticService,
-        MfaUtil,
+        MfaQueue,
+        {
+            provide: EnumMfaQueue.mfa,
+            useExisting: MfaQueue,
+        },
     ],
     exports: [
         MfaService,
         MfaTotpService,
         MfaPasskeyService,
         MfaChallengeService,
-        MfaAnalyticService,
-        MfaUtil,
+        MfaQueue,
     ],
-    imports: [ActivityLogModule, NotificationModule],
+    imports: [
+        ActivityLogModule,
+        NotificationModule,
+        BullModule.registerQueueAsync({
+            name: EnumMfaQueue.mfa,
+            useClass: MfaQueueFactory,
+        }),
+    ],
 })
 export class MfaModule {}

@@ -1,57 +1,51 @@
-import { HttpStatus } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
-import type { Job, Queue } from 'bullmq';
-import { Duration } from 'luxon';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumOutboxStatus } from '@generated/prisma-client/client';
 import type { Outbox } from '@generated/prisma-client/client';
-import { CacheService } from '@common/cache/services/cache.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
-import {
-    EnumSessionProcess,
-    EnumSessionQueue,
-} from '@modules/session/enums/session.enum';
 import {
     EnumTermPolicyProcess,
     EnumTermPolicyQueue,
 } from '@modules/term-policy/enums/term-policy.enum';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
+import {
+    EnumSessionProcess,
+    EnumSessionQueue,
+} from '@modules/session/enums/session.enum';
+import { QueueBase } from '@common/queue/bases/queue.base';
 import {
     EnumQueueJobState,
     EnumQueuePriority,
 } from '@common/queue/enums/queue.enum';
+import type { IQueueJobState } from '@common/queue/interfaces/queue.interface';
 import { OutboxDispatchWarnKey } from '@common/outbox/constants/outbox.constant';
-import { EnumOutboxStatusCodeError } from '@common/outbox/enums/outbox.status-code.enum';
-import type {
-    IOutboxEffect,
-    IOutboxJobPayload,
-} from '@common/outbox/interfaces/outbox.interface';
+import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxRepository } from '@common/outbox/repositories/outbox.repository';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import {
+    runCommitCallbacks,
+    stubCommitCallbacks,
+} from '@test/unit/helpers/test.unit.outbox.helper';
+import type { ITestUnitCommitCallbacks } from '@test/unit/helpers/test.unit.outbox.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('OutboxService', () => {
     const outboxRepository: MockProxy<OutboxRepository> =
         mock<OutboxRepository>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
     const moduleRef: MockProxy<ModuleRef> = mock<ModuleRef>();
-    const cacheService: MockProxy<CacheService> = mock<CacheService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const configGet = vi.fn<(key: string) => unknown>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
-    const sessionQueue: MockProxy<Queue<IOutboxJobPayload>> =
-        mock<Queue<IOutboxJobPayload>>();
+    let configService: MockProxy<ConfigService>;
+    const userQueue: MockProxy<QueueBase> = mock<QueueBase>();
     const tx: MockProxy<IDatabaseTransactionClient> =
         mock<IDatabaseTransactionClient>();
     const now = new Date('2026-11-11T10:00:00.000Z');
@@ -83,6 +77,7 @@ describe('OutboxService', () => {
         sweptAt: null,
         completedAt: null,
         failedAt: null,
+        scrubbedAt: null,
         createdAt: new Date('2026-11-11T09:00:00.000Z'),
         createdBy: null,
         updatedAt: new Date('2026-11-11T09:00:00.000Z'),
@@ -90,153 +85,68 @@ describe('OutboxService', () => {
     };
 
     let service: OutboxService;
+    let databaseUtil: DatabaseUtil;
+    let commit: ITestUnitCommitCallbacks;
+
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockImplementation((key: string) => {
-            const values: Record<string, number> = {
-                'outbox.pendingAfterInMs': 30000,
-                'outbox.enqueuedAfterInMs': 3600000,
-                'outbox.sweepBatch': 100,
-            };
-
-            return values[key];
+        configService = buildConfigService({
+            ...TestUnitKitConfigValues,
+            'outbox.pendingAfterInMs': 30000,
+            'outbox.enqueuedAfterInMs': 3600000,
+            'outbox.sweepBatch': 100,
+            'outbox.retentionInMs': 2592000000,
         });
         databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        databaseUtil.toPlainObject.mockImplementation(data => data as never);
-        helperDateService.create.mockReturnValue(now);
-        moduleRef.get.mockReturnValue(sessionQueue);
-        outboxRepository.findManyPendingByIds.mockResolvedValue([]);
-        sessionQueue.addBulk.mockResolvedValue([]);
+        vi.setSystemTime(now);
+        moduleRef.get.mockReturnValue(userQueue);
+        userQueue.enqueue.mockResolvedValue();
+        commit = stubCommitCallbacks(databaseService);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 OutboxService,
                 { provide: OutboxRepository, useValue: outboxRepository },
                 { provide: DatabaseService, useValue: databaseService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                ...TestUnitKitProviders,
                 { provide: ModuleRef, useValue: moduleRef },
-                { provide: CacheService, useValue: cacheService },
                 { provide: ConfigService, useValue: configService },
-                { provide: HelperDateService, useValue: helperDateService },
             ],
         }).compile();
 
         service = module.get(OutboxService);
-    });
-
-    describe('withTransaction', () => {
-        it('runs the callback on the opened tx and dispatches its rows after the commit', async () => {
-            databaseUtil.createId.mockReturnValue('outbox-1');
-            outboxRepository.findManyPendingByIds.mockResolvedValue([purgeRow]);
-            sessionQueue.addBulk.mockResolvedValue([
-                { data: { outboxId: 'outbox-1' } } as Job<IOutboxJobPayload>,
-            ]);
-
-            const callback = vi
-                .fn<(openedTx: IDatabaseTransactionClient) => Promise<string>>()
-                .mockImplementation(async openedTx => {
-                    await service.addInTx(openedTx, purgeEffect);
-
-                    return 'result';
-                });
-
-            const result = await service.withTransaction(callback);
-
-            expect(result).toBe('result');
-            expect(outboxRepository.createManyInTx).toHaveBeenCalledWith(tx, [
-                expect.objectContaining({ id: 'outbox-1' }),
-            ]);
-            expect(outboxRepository.findManyPendingByIds).toHaveBeenCalledWith([
-                'outbox-1',
-            ]);
-            expect(moduleRef.get).toHaveBeenCalledWith(
-                getQueueToken(EnumSessionQueue.session),
-                { strict: false }
-            );
-            expect(sessionQueue.addBulk).toHaveBeenCalledWith([
-                {
-                    name: EnumSessionProcess.purgeLogins,
-                    data: { outboxId: 'outbox-1' },
-                    opts: {
-                        jobId: 'outbox-1',
-                        priority: EnumQueuePriority.high,
-                    },
-                },
-            ]);
-        });
-
-        it('dispatches every id added on the tx, by any caller on it', async () => {
-            databaseUtil.createId
-                .mockReturnValueOnce('outbox-1')
-                .mockReturnValueOnce('outbox-2');
-
-            const callback = vi
-                .fn<(openedTx: IDatabaseTransactionClient) => Promise<void>>()
-                .mockImplementation(async openedTx => {
-                    await service.addInTx(openedTx, purgeEffect);
-                    await service.addManyInTx(openedTx, [purgeEffect]);
-                });
-
-            await service.withTransaction(callback);
-
-            expect(outboxRepository.findManyPendingByIds).toHaveBeenCalledWith([
-                'outbox-1',
-                'outbox-2',
-            ]);
-        });
-
-        it('rethrows a failed callback and dispatches nothing', async () => {
-            const error = new Error('write failed');
-            databaseUtil.createId.mockReturnValue('outbox-1');
-
-            const callback = vi
-                .fn<(openedTx: IDatabaseTransactionClient) => Promise<void>>()
-                .mockImplementation(async openedTx => {
-                    await service.addInTx(openedTx, purgeEffect);
-                    throw error;
-                });
-
-            await expect(service.withTransaction(callback)).rejects.toBe(error);
-
-            expect(
-                outboxRepository.findManyPendingByIds
-            ).not.toHaveBeenCalled();
-            expect(sessionQueue.addBulk).not.toHaveBeenCalled();
-        });
-
-        it('passes the options to the database transaction and reads nothing when no row was added', async () => {
-            const callback = vi
-                .fn<(openedTx: IDatabaseTransactionClient) => Promise<null>>()
-                .mockResolvedValue(null);
-
-            await service.withTransaction(callback, { timeout: 5000 });
-
-            expect(databaseService.withTransaction).toHaveBeenCalledWith(
-                expect.any(Function),
-                { timeout: 5000 }
-            );
-            expect(
-                outboxRepository.findManyPendingByIds
-            ).not.toHaveBeenCalled();
-        });
+        databaseUtil = module.get(DatabaseUtil);
     });
 
     describe('addInTx', () => {
-        it('throws when the tx was not opened by withTransaction', async () => {
-            await expect(
-                service.addInTx(tx, purgeEffect)
-            ).rejects.toMatchObject({
-                module: 'outbox',
-                statusCode: EnumOutboxStatusCodeError.transactionMissing,
-                statusCodeKey: 'transactionMissing',
-                messagePath: 'outbox.error.transactionMissing',
-                httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
-            });
+        it('inserts the rows of two adds on one tx with one createMany when the before-commit callback runs', async () => {
+            vi.spyOn(databaseUtil, 'createId')
+                .mockReturnValueOnce('outbox-1')
+                .mockReturnValueOnce('outbox-2');
 
+            const first = await service.addInTx(tx, purgeEffect);
+            const second = await service.addInTx(tx, purgeEffect);
+
+            expect(first).toBe('outbox-1');
+            expect(second).toBe('outbox-2');
             expect(outboxRepository.createManyInTx).not.toHaveBeenCalled();
+
+            await runCommitCallbacks(commit.beforeCommit);
+
+            expect(outboxRepository.createManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxRepository.createManyInTx).toHaveBeenCalledWith(tx, [
+                expect.objectContaining({ id: 'outbox-1' }),
+                expect.objectContaining({ id: 'outbox-2' }),
+            ]);
         });
     });
 
@@ -248,19 +158,94 @@ describe('OutboxService', () => {
             priority: EnumQueuePriority.medium,
             idempotencyKey: 'publish:term-policy-1',
         };
+        const publishRow: Outbox = {
+            ...purgeRow,
+            id: 'outbox-existing',
+            queue: EnumTermPolicyQueue.termPolicy,
+            name: EnumTermPolicyProcess.publish,
+            idempotencyKey: 'publish:term-policy-1',
+        };
+
+        it('registers one before-commit and one after-commit callback on the first add on a tx, none on a second add, and its own on another tx', async () => {
+            const otherTx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
+
+            await service.addManyInTx(tx, [purgeEffect]);
+
+            expect(databaseService.beforeCommit).toHaveBeenCalledTimes(1);
+            expect(databaseService.beforeCommit).toHaveBeenCalledWith(
+                tx,
+                expect.any(Function)
+            );
+            expect(databaseService.afterCommit).toHaveBeenCalledTimes(1);
+            expect(databaseService.afterCommit).toHaveBeenCalledWith(
+                tx,
+                expect.any(Function)
+            );
+
+            await service.addManyInTx(tx, [purgeEffect]);
+
+            expect(databaseService.beforeCommit).toHaveBeenCalledTimes(1);
+            expect(databaseService.afterCommit).toHaveBeenCalledTimes(1);
+
+            await service.addManyInTx(otherTx, [purgeEffect]);
+
+            expect(databaseService.beforeCommit).toHaveBeenCalledTimes(2);
+            expect(databaseService.beforeCommit).toHaveBeenLastCalledWith(
+                otherTx,
+                expect.any(Function)
+            );
+            expect(databaseService.afterCommit).toHaveBeenCalledTimes(2);
+            expect(databaseService.afterCommit).toHaveBeenLastCalledWith(
+                otherTx,
+                expect.any(Function)
+            );
+        });
+
+        it('registers its callbacks once for two adds running together on one tx', async () => {
+            outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue(
+                []
+            );
+
+            await Promise.all([
+                service.addManyInTx(tx, [publishEffect]),
+                service.addManyInTx(tx, [purgeEffect]),
+            ]);
+
+            expect(databaseService.beforeCommit).toHaveBeenCalledTimes(1);
+            expect(databaseService.afterCommit).toHaveBeenCalledTimes(1);
+        });
+
+        it('inserts two addInTx and one addManyInTx on one tx with one createMany', async () => {
+            vi.spyOn(databaseUtil, 'createId')
+                .mockReturnValueOnce('outbox-1')
+                .mockReturnValueOnce('outbox-2')
+                .mockReturnValueOnce('outbox-3')
+                .mockReturnValueOnce('outbox-4');
+
+            await service.addInTx(tx, purgeEffect);
+            await service.addInTx(tx, purgeEffect);
+            const ids = await service.addManyInTx(tx, [
+                purgeEffect,
+                purgeEffect,
+            ]);
+            await runCommitCallbacks(commit.beforeCommit);
+
+            expect(ids).toEqual(['outbox-3', 'outbox-4']);
+            expect(outboxRepository.createManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxRepository.createManyInTx).toHaveBeenCalledWith(tx, [
+                expect.objectContaining({ id: 'outbox-1' }),
+                expect.objectContaining({ id: 'outbox-2' }),
+                expect.objectContaining({ id: 'outbox-3' }),
+                expect.objectContaining({ id: 'outbox-4' }),
+            ]);
+        });
 
         it('inserts pending rows with generated ids, a null key stored as the row id, and returns the ids', async () => {
-            databaseUtil.createId.mockReturnValue('outbox-1');
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue('outbox-1');
 
-            const callback = vi
-                .fn<
-                    (openedTx: IDatabaseTransactionClient) => Promise<string[]>
-                >()
-                .mockImplementation(async openedTx =>
-                    service.addManyInTx(openedTx, [purgeEffect])
-                );
-
-            const ids = await service.withTransaction(callback);
+            const ids = await service.addManyInTx(tx, [purgeEffect]);
+            await runCommitCallbacks(commit.beforeCommit);
 
             expect(ids).toEqual(['outbox-1']);
             expect(
@@ -275,31 +260,22 @@ describe('OutboxService', () => {
                     priority: EnumQueuePriority.high,
                     idempotencyKey: 'outbox-1',
                     status: EnumOutboxStatus.pending,
+                    scrubbedAt: null,
                 },
             ]);
         });
 
-        it('returns the existing row id for a keyed effect whose key has a row and inserts the rest in one createMany', async () => {
-            databaseUtil.createId.mockReturnValue('outbox-2');
+        it('returns the stored row id for a keyed effect whose key has a row and inserts the rest in one createMany', async () => {
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue('outbox-2');
             outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue([
-                {
-                    ...purgeRow,
-                    id: 'outbox-existing',
-                    queue: EnumTermPolicyQueue.termPolicy,
-                    name: EnumTermPolicyProcess.publish,
-                    idempotencyKey: 'publish:term-policy-1',
-                },
+                publishRow,
             ]);
 
-            const callback = vi
-                .fn<
-                    (openedTx: IDatabaseTransactionClient) => Promise<string[]>
-                >()
-                .mockImplementation(async openedTx =>
-                    service.addManyInTx(openedTx, [publishEffect, purgeEffect])
-                );
-
-            const ids = await service.withTransaction(callback);
+            const ids = await service.addManyInTx(tx, [
+                publishEffect,
+                purgeEffect,
+            ]);
+            await runCommitCallbacks(commit.beforeCommit);
 
             expect(ids).toEqual(['outbox-existing', 'outbox-2']);
             expect(
@@ -318,38 +294,21 @@ describe('OutboxService', () => {
                     idempotencyKey: 'outbox-2',
                 }),
             ]);
-            expect(outboxRepository.findManyPendingByIds).toHaveBeenCalledWith([
-                'outbox-existing',
-                'outbox-2',
-            ]);
         });
 
         it('inserts nothing when every keyed effect already has a row', async () => {
             outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue([
-                {
-                    ...purgeRow,
-                    id: 'outbox-existing',
-                    queue: EnumTermPolicyQueue.termPolicy,
-                    name: EnumTermPolicyProcess.publish,
-                    idempotencyKey: 'publish:term-policy-1',
-                },
+                publishRow,
             ]);
 
-            const callback = vi
-                .fn<
-                    (openedTx: IDatabaseTransactionClient) => Promise<string[]>
-                >()
-                .mockImplementation(async openedTx =>
-                    service.addManyInTx(openedTx, [publishEffect])
-                );
-
-            const ids = await service.withTransaction(callback);
+            const ids = await service.addManyInTx(tx, [publishEffect]);
+            await runCommitCallbacks(commit.beforeCommit);
 
             expect(ids).toEqual(['outbox-existing']);
             expect(outboxRepository.createManyInTx).not.toHaveBeenCalled();
         });
 
-        it('matches an existing row on queue, name, and key, and inserts an effect sharing only the key', async () => {
+        it('matches a stored row on queue, name, and key, and inserts an effect sharing only the key', async () => {
             const deleteEffect: IOutboxEffect = {
                 queue: EnumTermPolicyQueue.termPolicy,
                 name: EnumTermPolicyProcess.deleteContent,
@@ -357,26 +316,16 @@ describe('OutboxService', () => {
                 priority: EnumQueuePriority.high,
                 idempotencyKey: 'publish:term-policy-1',
             };
-            databaseUtil.createId.mockReturnValue('outbox-2');
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue('outbox-2');
             outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue([
-                {
-                    ...purgeRow,
-                    id: 'outbox-existing',
-                    queue: EnumTermPolicyQueue.termPolicy,
-                    name: EnumTermPolicyProcess.publish,
-                    idempotencyKey: 'publish:term-policy-1',
-                },
+                publishRow,
             ]);
 
-            const callback = vi
-                .fn<
-                    (openedTx: IDatabaseTransactionClient) => Promise<string[]>
-                >()
-                .mockImplementation(async openedTx =>
-                    service.addManyInTx(openedTx, [publishEffect, deleteEffect])
-                );
-
-            const ids = await service.withTransaction(callback);
+            const ids = await service.addManyInTx(tx, [
+                publishEffect,
+                deleteEffect,
+            ]);
+            await runCommitCallbacks(commit.beforeCommit);
 
             expect(ids).toEqual(['outbox-existing', 'outbox-2']);
             expect(
@@ -403,23 +352,16 @@ describe('OutboxService', () => {
         });
 
         it('inserts one row for two effects sharing a new key', async () => {
-            databaseUtil.createId.mockReturnValue('outbox-1');
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue('outbox-1');
             outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue(
                 []
             );
 
-            const callback = vi
-                .fn<
-                    (openedTx: IDatabaseTransactionClient) => Promise<string[]>
-                >()
-                .mockImplementation(async openedTx =>
-                    service.addManyInTx(openedTx, [
-                        publishEffect,
-                        publishEffect,
-                    ])
-                );
-
-            const ids = await service.withTransaction(callback);
+            const ids = await service.addManyInTx(tx, [
+                publishEffect,
+                publishEffect,
+            ]);
+            await runCommitCallbacks(commit.beforeCommit);
 
             expect(ids).toEqual(['outbox-1', 'outbox-1']);
             expect(outboxRepository.createManyInTx).toHaveBeenCalledWith(tx, [
@@ -429,219 +371,113 @@ describe('OutboxService', () => {
                 }),
             ]);
         });
-    });
 
-    describe('add', () => {
-        it('inserts the row, then dispatches it and returns its id', async () => {
-            databaseUtil.createId.mockReturnValue('outbox-1');
-            outboxRepository.findManyPendingByIds.mockResolvedValue([purgeRow]);
+        it('returns the same id and buffers one row for a key added twice on one tx, the second add reading no key', async () => {
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue('outbox-1');
+            outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue(
+                []
+            );
 
-            const id = await service.add(purgeEffect);
+            const first = await service.addManyInTx(tx, [publishEffect]);
+            const second = await service.addManyInTx(tx, [publishEffect]);
+            await runCommitCallbacks(commit.beforeCommit);
 
-            expect(id).toBe('outbox-1');
-
+            expect(first).toEqual(['outbox-1']);
+            expect(second).toEqual(['outbox-1']);
+            expect(
+                outboxRepository.findManyByIdempotencyKeysInTx
+            ).toHaveBeenCalledTimes(1);
             expect(outboxRepository.createManyInTx).toHaveBeenCalledWith(tx, [
                 expect.objectContaining({ id: 'outbox-1' }),
             ]);
-            expect(outboxRepository.findManyPendingByIds).toHaveBeenCalledWith([
-                'outbox-1',
-            ]);
-            expect(sessionQueue.addBulk).toHaveBeenCalledTimes(1);
         });
-    });
 
-    describe('addMany', () => {
-        it('inserts the rows, then dispatches them and returns their ids', async () => {
-            databaseUtil.createId
+        it('buffers one row and answers both adds with one id when two adds running together both read the key as absent', async () => {
+            vi.spyOn(databaseUtil, 'createId')
                 .mockReturnValueOnce('outbox-1')
                 .mockReturnValueOnce('outbox-2');
+            outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue(
+                []
+            );
 
-            const ids = await service.addMany([purgeEffect, purgeEffect]);
+            const [first, second] = await Promise.all([
+                service.addManyInTx(tx, [publishEffect]),
+                service.addManyInTx(tx, [publishEffect]),
+            ]);
+            await runCommitCallbacks(commit.beforeCommit);
 
-            expect(ids).toEqual(['outbox-1', 'outbox-2']);
-
+            expect(first).toEqual(['outbox-1']);
+            expect(second).toEqual(['outbox-1']);
             expect(outboxRepository.createManyInTx).toHaveBeenCalledWith(tx, [
                 expect.objectContaining({ id: 'outbox-1' }),
-                expect.objectContaining({ id: 'outbox-2' }),
-            ]);
-            expect(outboxRepository.findManyPendingByIds).toHaveBeenCalledWith([
-                'outbox-1',
-                'outbox-2',
             ]);
         });
-    });
 
-    describe('dispatch', () => {
-        const userRow: Outbox = {
-            ...purgeRow,
-            id: 'outbox-2',
-            queue: EnumUserQueue.user,
-            name: EnumUserProcess.deletePhoto,
-            data: { userId: 'user-1', key: 'photo-key', access: 'private' },
-            idempotencyKey: 'outbox-2',
-        };
+        it('reads a stored pending key once and dispatches its row once when the key is added twice on one tx', async () => {
+            outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue([
+                publishRow,
+            ]);
 
-        it('enqueues only the rows still pending, one addBulk per queue, then stamps them enqueued', async () => {
-            const userQueue: MockProxy<Queue<IOutboxJobPayload>> =
-                mock<Queue<IOutboxJobPayload>>();
+            const first = await service.addManyInTx(tx, [publishEffect]);
+            const second = await service.addManyInTx(tx, [publishEffect]);
+            await runCommitCallbacks(commit.afterCommit);
+
+            expect(first).toEqual(['outbox-existing']);
+            expect(second).toEqual(['outbox-existing']);
+            expect(
+                outboxRepository.findManyByIdempotencyKeysInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(userQueue.enqueue).toHaveBeenCalledTimes(1);
+            expect(userQueue.enqueue).toHaveBeenCalledWith([publishRow]);
+        });
+
+        it('dispatches the buffered rows and the stored pending keyed rows from memory, one enqueue per queue, when the after-commit callback runs', async () => {
+            const termPolicyQueue: MockProxy<QueueBase> = mock<QueueBase>();
             moduleRef.get.mockImplementation(token =>
-                token === getQueueToken(EnumUserQueue.user)
-                    ? userQueue
-                    : sessionQueue
+                token === EnumTermPolicyQueue.termPolicy
+                    ? termPolicyQueue
+                    : userQueue
             );
-            outboxRepository.findManyPendingByIds.mockResolvedValue([
-                purgeRow,
-                userRow,
-            ]);
-            sessionQueue.addBulk.mockResolvedValue([
-                { data: { outboxId: 'outbox-1' } } as Job<IOutboxJobPayload>,
-            ]);
-            userQueue.addBulk.mockResolvedValue([
-                { data: { outboxId: 'outbox-2' } } as Job<IOutboxJobPayload>,
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue('outbox-2');
+            outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue([
+                publishRow,
             ]);
 
-            await service.dispatch(['outbox-1', 'outbox-2', 'outbox-done']);
+            await service.addManyInTx(tx, [publishEffect]);
+            await service.addManyInTx(tx, [purgeEffect]);
 
-            expect(outboxRepository.findManyPendingByIds).toHaveBeenCalledWith([
-                'outbox-1',
-                'outbox-2',
-                'outbox-done',
-            ]);
-            expect(sessionQueue.addBulk).toHaveBeenCalledWith([
+            expect(userQueue.enqueue).not.toHaveBeenCalled();
+
+            await runCommitCallbacks(commit.afterCommit);
+
+            expect(termPolicyQueue.enqueue).toHaveBeenCalledTimes(1);
+            expect(termPolicyQueue.enqueue).toHaveBeenCalledWith([publishRow]);
+            expect(userQueue.enqueue).toHaveBeenCalledTimes(1);
+            expect(userQueue.enqueue).toHaveBeenCalledWith([
                 {
+                    id: 'outbox-2',
+                    queue: EnumSessionQueue.session,
                     name: EnumSessionProcess.purgeLogins,
-                    data: { outboxId: 'outbox-1' },
-                    opts: {
-                        jobId: 'outbox-1',
-                        priority: EnumQueuePriority.high,
-                    },
+                    priority: EnumQueuePriority.high,
+                    idempotencyKey: 'outbox-2',
                 },
             ]);
-            expect(userQueue.addBulk).toHaveBeenCalledWith([
-                {
-                    name: EnumUserProcess.deletePhoto,
-                    data: { outboxId: 'outbox-2' },
-                    opts: {
-                        jobId: 'outbox-2',
-                        priority: EnumQueuePriority.high,
-                    },
-                },
-            ]);
-            expect(outboxRepository.updateEnqueued).toHaveBeenCalledTimes(1);
             expect(outboxRepository.updateEnqueued).toHaveBeenCalledWith(
-                ['outbox-1', 'outbox-2'],
+                ['outbox-existing', 'outbox-2'],
                 now
             );
         });
 
-        it('stamps every dispatched row enqueued whatever outboxId the returned jobs carry', async () => {
-            outboxRepository.findManyPendingByIds.mockResolvedValue([purgeRow]);
-            sessionQueue.addBulk.mockResolvedValue([
-                {
-                    data: { outboxId: 'outbox-other' },
-                } as Job<IOutboxJobPayload>,
+        it('does not dispatch a stored row that is already enqueued', async () => {
+            outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue([
+                { ...publishRow, status: EnumOutboxStatus.enqueued },
             ]);
 
-            await service.dispatch(['outbox-1']);
+            const ids = await service.addManyInTx(tx, [publishEffect]);
+            await runCommitCallbacks(commit.afterCommit);
 
-            expect(outboxRepository.updateEnqueued).toHaveBeenCalledWith(
-                ['outbox-1'],
-                now
-            );
-        });
-
-        it('leaves the rows of a rejected addBulk pending, stamps the other queue, and consults the window on a connection error', async () => {
-            const userQueue: MockProxy<Queue<IOutboxJobPayload>> =
-                mock<Queue<IOutboxJobPayload>>();
-            const error = new Error('Connection is closed.');
-            moduleRef.get.mockImplementation(token =>
-                token === getQueueToken(EnumUserQueue.user)
-                    ? userQueue
-                    : sessionQueue
-            );
-            outboxRepository.findManyPendingByIds.mockResolvedValue([
-                purgeRow,
-                userRow,
-            ]);
-            sessionQueue.addBulk.mockRejectedValue(error);
-            userQueue.addBulk.mockResolvedValue([
-                { data: { outboxId: 'outbox-2' } } as Job<IOutboxJobPayload>,
-            ]);
-            cacheService.isConnectionError.mockReturnValue(true);
-            cacheService.isFirstInWindow.mockReturnValue(false);
-
-            await expect(
-                service.dispatch(['outbox-1', 'outbox-2'])
-            ).resolves.toBeUndefined();
-
-            expect(outboxRepository.updateEnqueued).toHaveBeenCalledWith(
-                ['outbox-2'],
-                now
-            );
-            expect(cacheService.isConnectionError).toHaveBeenCalledWith(error);
-            expect(cacheService.isFirstInWindow).toHaveBeenCalledWith(
-                OutboxDispatchWarnKey
-            );
-        });
-
-        it('resolves without consulting the window on any other addBulk error', async () => {
-            outboxRepository.findManyPendingByIds.mockResolvedValue([purgeRow]);
-            sessionQueue.addBulk.mockRejectedValue(new Error('bad job'));
-            cacheService.isConnectionError.mockReturnValue(false);
-
-            await expect(
-                service.dispatch(['outbox-1'])
-            ).resolves.toBeUndefined();
-
-            expect(outboxRepository.updateEnqueued).not.toHaveBeenCalled();
-            expect(cacheService.isFirstInWindow).not.toHaveBeenCalled();
-        });
-
-        it('resolves when the connection error is the first in its window', async () => {
-            outboxRepository.findManyPendingByIds.mockResolvedValue([purgeRow]);
-            sessionQueue.addBulk.mockRejectedValue(
-                new Error('Connection is closed.')
-            );
-            cacheService.isConnectionError.mockReturnValue(true);
-            cacheService.isFirstInWindow.mockReturnValue(true);
-
-            await expect(
-                service.dispatch(['outbox-1'])
-            ).resolves.toBeUndefined();
-
-            expect(cacheService.isFirstInWindow).toHaveBeenCalledTimes(1);
-        });
-
-        it('resolves when the pending read fails', async () => {
-            outboxRepository.findManyPendingByIds.mockRejectedValue(
-                new Error('server selection timeout')
-            );
-
-            await expect(
-                service.dispatch(['outbox-1'])
-            ).resolves.toBeUndefined();
-
-            expect(sessionQueue.addBulk).not.toHaveBeenCalled();
-        });
-
-        it('resolves when the enqueued stamp fails', async () => {
-            outboxRepository.findManyPendingByIds.mockResolvedValue([purgeRow]);
-            sessionQueue.addBulk.mockResolvedValue([
-                { data: { outboxId: 'outbox-1' } } as Job<IOutboxJobPayload>,
-            ]);
-            outboxRepository.updateEnqueued.mockRejectedValue(
-                new Error('server selection timeout')
-            );
-
-            await expect(
-                service.dispatch(['outbox-1'])
-            ).resolves.toBeUndefined();
-        });
-
-        it('enqueues nothing when no id is still pending', async () => {
-            await service.dispatch(['outbox-done']);
-
-            expect(moduleRef.get).not.toHaveBeenCalled();
+            expect(ids).toEqual(['outbox-existing']);
+            expect(userQueue.enqueue).not.toHaveBeenCalled();
             expect(outboxRepository.updateEnqueued).not.toHaveBeenCalled();
         });
     });
@@ -692,62 +528,49 @@ describe('OutboxService', () => {
         });
     });
 
-    describe('updateData', () => {
-        it('writes the row data with the patch merged over it', async () => {
-            outboxRepository.findOneById.mockResolvedValue({
-                ...purgeRow,
-                data: { userId: 'user-1', completedSteps: [] },
-            });
-
-            await service.updateData('outbox-1', {
+    describe('replaceData', () => {
+        it('writes the given payload and reads no row', async () => {
+            await service.replaceData('outbox-1', {
+                userId: 'user-1',
                 completedSteps: ['email'],
             });
 
-            expect(outboxRepository.updateData).toHaveBeenCalledWith(
+            expect(outboxRepository.replaceData).toHaveBeenCalledWith(
                 'outbox-1',
                 { userId: 'user-1', completedSteps: ['email'] }
             );
-        });
-
-        it('writes nothing when the row does not exist', async () => {
-            outboxRepository.findOneById.mockResolvedValue(null);
-
-            await service.updateData('outbox-missing', {
-                completedSteps: ['email'],
-            });
-
-            expect(outboxRepository.updateData).not.toHaveBeenCalled();
+            expect(outboxRepository.findOneById).not.toHaveBeenCalled();
         });
     });
 
-    describe('updateDataInTx', () => {
-        it('writes the row data with the patch merged over it on the given transaction', async () => {
-            outboxRepository.findOneByIdInTx.mockResolvedValue({
-                ...purgeRow,
-                data: { userId: 'user-1', created: null },
+    describe('replaceDataInTx', () => {
+        it('writes the given payload on the given transaction and reads no row', async () => {
+            await service.replaceDataInTx(tx, 'outbox-1', {
+                userId: 'user-1',
+                created: 3,
             });
 
-            await service.updateDataInTx(tx, 'outbox-1', { created: 3 });
-
-            expect(outboxRepository.findOneByIdInTx).toHaveBeenCalledWith(
-                tx,
-                'outbox-1'
-            );
-            expect(outboxRepository.updateDataInTx).toHaveBeenCalledWith(
+            expect(outboxRepository.replaceDataInTx).toHaveBeenCalledWith(
                 tx,
                 'outbox-1',
                 { userId: 'user-1', created: 3 }
             );
+            expect(outboxRepository.replaceData).not.toHaveBeenCalled();
             expect(outboxRepository.findOneById).not.toHaveBeenCalled();
-            expect(outboxRepository.updateData).not.toHaveBeenCalled();
         });
+    });
 
-        it('writes nothing when the row does not exist', async () => {
-            outboxRepository.findOneByIdInTx.mockResolvedValue(null);
+    describe('scrubExpired', () => {
+        it('scrubs the rows finished before now minus the retention, stamps now, and returns the count', async () => {
+            outboxRepository.scrubExpired.mockResolvedValue(4);
 
-            await service.updateDataInTx(tx, 'outbox-missing', { created: 3 });
+            const count = await service.scrubExpired();
 
-            expect(outboxRepository.updateDataInTx).not.toHaveBeenCalled();
+            expect(count).toBe(4);
+            expect(outboxRepository.scrubExpired).toHaveBeenCalledWith(
+                new Date('2026-10-12T10:00:00.000Z'),
+                now
+            );
         });
     });
 
@@ -762,12 +585,6 @@ describe('OutboxService', () => {
         };
 
         beforeEach(() => {
-            helperDateService.createDuration.mockImplementation(value =>
-                Duration.fromObject(value)
-            );
-            helperDateService.backward.mockImplementation((_date, value) =>
-                value.toMillis() === 3600000 ? enqueuedCutoff : pendingCutoff
-            );
             outboxRepository.findManyPendingBefore.mockResolvedValue([]);
             outboxRepository.findManyEnqueuedBefore.mockResolvedValue([]);
         });
@@ -776,27 +593,10 @@ describe('OutboxService', () => {
             outboxRepository.findManyPendingBefore.mockResolvedValue([
                 purgeRow,
             ]);
-            sessionQueue.addBulk.mockResolvedValue([
-                { data: { outboxId: 'outbox-1' } } as Job<IOutboxJobPayload>,
-            ]);
 
             const result = await service.sweep();
 
             expect(result).toBe(1);
-            expect(helperDateService.createDuration).toHaveBeenCalledWith({
-                milliseconds: 30000,
-            });
-            expect(helperDateService.createDuration).toHaveBeenCalledWith({
-                milliseconds: 3600000,
-            });
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                Duration.fromMillis(30000)
-            );
-            expect(helperDateService.backward).toHaveBeenCalledWith(
-                now,
-                Duration.fromMillis(3600000)
-            );
             expect(outboxRepository.findManyPendingBefore).toHaveBeenCalledWith(
                 pendingCutoff,
                 100
@@ -804,8 +604,8 @@ describe('OutboxService', () => {
             expect(
                 outboxRepository.findManyEnqueuedBefore
             ).toHaveBeenCalledWith(enqueuedCutoff, 100);
-            expect(sessionQueue.getJob).not.toHaveBeenCalled();
-            expect(sessionQueue.addBulk).toHaveBeenCalledTimes(1);
+            expect(userQueue.getJobState).not.toHaveBeenCalled();
+            expect(userQueue.enqueue).toHaveBeenCalledTimes(1);
             expect(outboxRepository.updateEnqueued).toHaveBeenCalledWith(
                 ['outbox-1'],
                 now
@@ -823,15 +623,13 @@ describe('OutboxService', () => {
             outboxRepository.updateSwept.mockImplementation(async () => {
                 calls.push('updateSwept');
             });
-            sessionQueue.getJob.mockImplementation(async () => {
-                calls.push('getJob');
+            userQueue.getJobState.mockImplementation(async () => {
+                calls.push('getJobState');
 
-                return undefined;
+                return null;
             });
-            sessionQueue.addBulk.mockImplementation(async () => {
-                calls.push('addBulk');
-
-                return [];
+            userQueue.enqueue.mockImplementation(async () => {
+                calls.push('enqueue');
             });
 
             await service.sweep();
@@ -841,7 +639,7 @@ describe('OutboxService', () => {
                 ['outbox-1', 'outbox-2'],
                 now
             );
-            expect(calls).toEqual(['updateSwept', 'getJob', 'addBulk']);
+            expect(calls).toEqual(['updateSwept', 'getJobState', 'enqueue']);
         });
 
         it('stamps nothing as swept when both reads return no row', async () => {
@@ -851,36 +649,38 @@ describe('OutboxService', () => {
         });
 
         it('stamps an enqueued row completed with the attempts of its completed job', async () => {
-            const job: MockProxy<Job<IOutboxJobPayload>> = mock<
-                Job<IOutboxJobPayload>
-            >({ attemptsMade: 2 });
-            job.getState.mockResolvedValue(EnumQueueJobState.completed);
+            const jobState: IQueueJobState = {
+                state: EnumQueueJobState.completed,
+                attemptsMade: 2,
+                failedReason: null,
+            };
             outboxRepository.findManyEnqueuedBefore.mockResolvedValue([
                 enqueuedRow,
             ]);
-            sessionQueue.getJob.mockResolvedValue(job);
+            userQueue.getJobState.mockResolvedValue(jobState);
 
             const result = await service.sweep();
 
             expect(result).toBe(1);
-            expect(sessionQueue.getJob).toHaveBeenCalledWith('outbox-1');
+            expect(userQueue.getJobState).toHaveBeenCalledWith('outbox-1');
             expect(outboxRepository.updateCompleted).toHaveBeenCalledWith(
                 'outbox-1',
                 2,
                 now
             );
-            expect(sessionQueue.addBulk).not.toHaveBeenCalled();
+            expect(userQueue.enqueue).not.toHaveBeenCalled();
         });
 
         it('stamps an enqueued row failed with the attempts and the reason of its failed job', async () => {
-            const job: MockProxy<Job<IOutboxJobPayload>> = mock<
-                Job<IOutboxJobPayload>
-            >({ attemptsMade: 3, failedReason: 'S3 delete failed' });
-            job.getState.mockResolvedValue(EnumQueueJobState.failed);
+            const jobState: IQueueJobState = {
+                state: EnumQueueJobState.failed,
+                attemptsMade: 3,
+                failedReason: 'S3 delete failed',
+            };
             outboxRepository.findManyEnqueuedBefore.mockResolvedValue([
                 enqueuedRow,
             ]);
-            sessionQueue.getJob.mockResolvedValue(job);
+            userQueue.getJobState.mockResolvedValue(jobState);
 
             const result = await service.sweep();
 
@@ -894,28 +694,37 @@ describe('OutboxService', () => {
             expect(outboxRepository.updateCompleted).not.toHaveBeenCalled();
         });
 
+        it('stamps an enqueued row failed with an empty reason when its failed job has none', async () => {
+            const jobState: IQueueJobState = {
+                state: EnumQueueJobState.failed,
+                attemptsMade: 3,
+                failedReason: null,
+            };
+            outboxRepository.findManyEnqueuedBefore.mockResolvedValue([
+                enqueuedRow,
+            ]);
+            userQueue.getJobState.mockResolvedValue(jobState);
+
+            await service.sweep();
+
+            expect(outboxRepository.updateFailed).toHaveBeenCalledWith(
+                'outbox-1',
+                3,
+                '',
+                now
+            );
+        });
+
         it('re-dispatches an enqueued row whose job is gone and stamps it enqueued again', async () => {
             outboxRepository.findManyEnqueuedBefore.mockResolvedValue([
                 enqueuedRow,
             ]);
-            sessionQueue.getJob.mockResolvedValue(undefined);
-            sessionQueue.addBulk.mockResolvedValue([
-                { data: { outboxId: 'outbox-1' } } as Job<IOutboxJobPayload>,
-            ]);
+            userQueue.getJobState.mockResolvedValue(null);
 
             const result = await service.sweep();
 
             expect(result).toBe(1);
-            expect(sessionQueue.addBulk).toHaveBeenCalledWith([
-                {
-                    name: EnumSessionProcess.purgeLogins,
-                    data: { outboxId: 'outbox-1' },
-                    opts: {
-                        jobId: 'outbox-1',
-                        priority: EnumQueuePriority.high,
-                    },
-                },
-            ]);
+            expect(userQueue.enqueue).toHaveBeenCalledWith([enqueuedRow]);
             expect(outboxRepository.updateEnqueued).toHaveBeenCalledWith(
                 ['outbox-1'],
                 now
@@ -924,26 +733,36 @@ describe('OutboxService', () => {
             expect(outboxRepository.updateFailed).not.toHaveBeenCalled();
         });
 
-        it('re-dispatches the pending rows and every enqueued row whose job is gone in one bulk enqueue and one stamp', async () => {
+        it('re-dispatches the pending rows and every enqueued row whose job is gone in one enqueue and one stamp', async () => {
+            const goneRow2 = {
+                ...enqueuedRow,
+                id: 'outbox-2',
+                idempotencyKey: 'outbox-2',
+            };
+            const goneRow3 = {
+                ...enqueuedRow,
+                id: 'outbox-3',
+                idempotencyKey: 'outbox-3',
+            };
             outboxRepository.findManyPendingBefore.mockResolvedValue([
                 purgeRow,
             ]);
             outboxRepository.findManyEnqueuedBefore.mockResolvedValue([
-                { ...enqueuedRow, id: 'outbox-2', idempotencyKey: 'outbox-2' },
-                { ...enqueuedRow, id: 'outbox-3', idempotencyKey: 'outbox-3' },
+                goneRow2,
+                goneRow3,
             ]);
-            sessionQueue.getJob.mockResolvedValue(undefined);
+            userQueue.getJobState.mockResolvedValue(null);
 
             const result = await service.sweep();
 
             expect(result).toBe(3);
-            expect(sessionQueue.getJob).toHaveBeenCalledWith('outbox-2');
-            expect(sessionQueue.getJob).toHaveBeenCalledWith('outbox-3');
-            expect(sessionQueue.addBulk).toHaveBeenCalledTimes(1);
-            expect(sessionQueue.addBulk).toHaveBeenCalledWith([
-                expect.objectContaining({ data: { outboxId: 'outbox-1' } }),
-                expect.objectContaining({ data: { outboxId: 'outbox-2' } }),
-                expect.objectContaining({ data: { outboxId: 'outbox-3' } }),
+            expect(userQueue.getJobState).toHaveBeenCalledWith('outbox-2');
+            expect(userQueue.getJobState).toHaveBeenCalledWith('outbox-3');
+            expect(userQueue.enqueue).toHaveBeenCalledTimes(1);
+            expect(userQueue.enqueue).toHaveBeenCalledWith([
+                purgeRow,
+                goneRow2,
+                goneRow3,
             ]);
             expect(outboxRepository.updateEnqueued).toHaveBeenCalledTimes(1);
             expect(outboxRepository.updateEnqueued).toHaveBeenCalledWith(
@@ -953,25 +772,27 @@ describe('OutboxService', () => {
         });
 
         it('leaves an enqueued row whose job is still active', async () => {
-            const job: MockProxy<Job<IOutboxJobPayload>> = mock<
-                Job<IOutboxJobPayload>
-            >({ attemptsMade: 1 });
-            job.getState.mockResolvedValue(EnumQueueJobState.active);
+            const jobState: IQueueJobState = {
+                state: EnumQueueJobState.active,
+                attemptsMade: 1,
+                failedReason: null,
+            };
             outboxRepository.findManyEnqueuedBefore.mockResolvedValue([
                 enqueuedRow,
             ]);
-            sessionQueue.getJob.mockResolvedValue(job);
+            userQueue.getJobState.mockResolvedValue(jobState);
 
             const result = await service.sweep();
 
             expect(result).toBe(0);
             expect(outboxRepository.updateCompleted).not.toHaveBeenCalled();
             expect(outboxRepository.updateFailed).not.toHaveBeenCalled();
-            expect(sessionQueue.addBulk).not.toHaveBeenCalled();
+            expect(userQueue.enqueue).not.toHaveBeenCalled();
             expect(outboxRepository.updateEnqueued).not.toHaveBeenCalled();
         });
 
-        it('leaves an enqueued row whose job read rejects, dispatches the pending rows, and resolves', async () => {
+        it('warns on every call, leaves an enqueued row whose job read rejects, dispatches the pending rows, and resolves', async () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn');
             const error = new Error('Connection is closed.');
             outboxRepository.findManyPendingBefore.mockResolvedValue([
                 purgeRow,
@@ -979,44 +800,47 @@ describe('OutboxService', () => {
             outboxRepository.findManyEnqueuedBefore.mockResolvedValue([
                 { ...enqueuedRow, id: 'outbox-3', idempotencyKey: 'outbox-3' },
             ]);
-            sessionQueue.getJob.mockRejectedValue(error);
-            sessionQueue.addBulk.mockResolvedValue([
-                { data: { outboxId: 'outbox-1' } } as Job<IOutboxJobPayload>,
-            ]);
-            cacheService.isConnectionError.mockReturnValue(true);
-            cacheService.isFirstInWindow.mockReturnValue(true);
+            userQueue.getJobState.mockRejectedValue(error);
 
+            const first = await service.sweep();
             const result = await service.sweep();
 
+            expect(first).toBe(1);
             expect(result).toBe(1);
-            expect(sessionQueue.getJob).toHaveBeenCalledWith('outbox-3');
+            expect(userQueue.getJobState).toHaveBeenCalledWith('outbox-3');
             expect(outboxRepository.updateEnqueued).toHaveBeenCalledWith(
                 ['outbox-1'],
                 now
             );
             expect(outboxRepository.updateCompleted).not.toHaveBeenCalled();
             expect(outboxRepository.updateFailed).not.toHaveBeenCalled();
-            expect(cacheService.isFirstInWindow).toHaveBeenCalledWith(
-                OutboxDispatchWarnKey
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledWith(
+                { key: OutboxDispatchWarnKey, err: error },
+                'Outbox dispatch failed'
             );
         });
 
-        it('resolves zero and dispatches nothing when the stale read fails', async () => {
-            outboxRepository.findManyPendingBefore.mockRejectedValue(
-                new Error('server selection timeout')
-            );
+        it('warns on every call, resolves zero, and dispatches nothing when the stale read fails', async () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn');
+            const error = new Error('server selection timeout');
+            outboxRepository.findManyPendingBefore.mockRejectedValue(error);
 
             await expect(service.sweep()).resolves.toBe(0);
+            await expect(service.sweep()).resolves.toBe(0);
 
-            expect(sessionQueue.getJob).not.toHaveBeenCalled();
-            expect(sessionQueue.addBulk).not.toHaveBeenCalled();
-            expect(cacheService.isFirstInWindow).not.toHaveBeenCalled();
+            expect(userQueue.getJobState).not.toHaveBeenCalled();
+            expect(userQueue.enqueue).not.toHaveBeenCalled();
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledWith(
+                { key: OutboxDispatchWarnKey, err: error },
+                'Outbox dispatch failed'
+            );
         });
     });
 
     describe('onApplicationBootstrap', () => {
         it('runs the sweep once', async () => {
-            helperDateService.backward.mockReturnValue(now);
             outboxRepository.findManyPendingBefore.mockResolvedValue([]);
             outboxRepository.findManyEnqueuedBefore.mockResolvedValue([]);
 
@@ -1028,6 +852,137 @@ describe('OutboxService', () => {
             expect(
                 outboxRepository.findManyEnqueuedBefore
             ).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('dispatch', () => {
+        const termPolicyRow: Outbox = {
+            ...purgeRow,
+            id: 'outbox-2',
+            queue: EnumTermPolicyQueue.termPolicy,
+            name: EnumTermPolicyProcess.deleteContent,
+            data: { path: 'term-policy/draft' },
+            idempotencyKey: 'outbox-2',
+        };
+
+        it('enqueues the rows with one enqueue per queue and no read, then stamps them enqueued', async () => {
+            const termPolicyQueue: MockProxy<QueueBase> = mock<QueueBase>();
+            moduleRef.get.mockImplementation(token =>
+                token === EnumTermPolicyQueue.termPolicy
+                    ? termPolicyQueue
+                    : userQueue
+            );
+
+            await service['dispatch']([purgeRow, termPolicyRow]);
+
+            expect(moduleRef.get).toHaveBeenCalledWith(
+                EnumSessionQueue.session,
+                {
+                    strict: false,
+                }
+            );
+            expect(moduleRef.get).toHaveBeenCalledWith(
+                EnumTermPolicyQueue.termPolicy,
+                { strict: false }
+            );
+            expect(userQueue.enqueue).toHaveBeenCalledTimes(1);
+            expect(userQueue.enqueue).toHaveBeenCalledWith([purgeRow]);
+            expect(termPolicyQueue.enqueue).toHaveBeenCalledTimes(1);
+            expect(termPolicyQueue.enqueue).toHaveBeenCalledWith([
+                termPolicyRow,
+            ]);
+            expect(outboxRepository.updateEnqueued).toHaveBeenCalledTimes(1);
+            expect(outboxRepository.updateEnqueued).toHaveBeenCalledWith(
+                ['outbox-1', 'outbox-2'],
+                now
+            );
+        });
+
+        it('resolves and enqueues and stamps nothing when no row is given', async () => {
+            await expect(service['dispatch']([])).resolves.toBeUndefined();
+
+            expect(moduleRef.get).not.toHaveBeenCalled();
+            expect(userQueue.enqueue).not.toHaveBeenCalled();
+            expect(outboxRepository.updateEnqueued).not.toHaveBeenCalled();
+        });
+
+        it('leaves the rows of a rejected enqueue pending, stamps the other queue, and warns on every connection error', async () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn');
+            const termPolicyQueue: MockProxy<QueueBase> = mock<QueueBase>();
+            const error = new Error('Connection is closed.');
+            moduleRef.get.mockImplementation(token =>
+                token === EnumTermPolicyQueue.termPolicy
+                    ? termPolicyQueue
+                    : userQueue
+            );
+            userQueue.enqueue.mockRejectedValue(error);
+
+            await expect(
+                service['dispatch']([purgeRow, termPolicyRow])
+            ).resolves.toBeUndefined();
+            await expect(
+                service['dispatch']([purgeRow, termPolicyRow])
+            ).resolves.toBeUndefined();
+
+            expect(outboxRepository.updateEnqueued).toHaveBeenCalledWith(
+                ['outbox-2'],
+                now
+            );
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledWith(
+                { key: OutboxDispatchWarnKey, err: error },
+                'Outbox dispatch failed'
+            );
+        });
+
+        it('leaves the rows unstamped and warns once when the queue class cannot be resolved', async () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn');
+            const error = new Error('queue class not found');
+            moduleRef.get.mockImplementation(() => {
+                throw error;
+            });
+
+            await expect(
+                service['dispatch']([purgeRow])
+            ).resolves.toBeUndefined();
+
+            expect(userQueue.enqueue).not.toHaveBeenCalled();
+            expect(outboxRepository.updateEnqueued).not.toHaveBeenCalled();
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(warn).toHaveBeenCalledWith(
+                { key: OutboxDispatchWarnKey, err: error },
+                'Outbox dispatch failed'
+            );
+        });
+
+        it('resolves, warns on every call, and leaves the rows unstamped on any other enqueue error', async () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn');
+            const error = new Error('bad job');
+            userQueue.enqueue.mockRejectedValue(error);
+
+            await expect(
+                service['dispatch']([purgeRow])
+            ).resolves.toBeUndefined();
+            await expect(
+                service['dispatch']([purgeRow])
+            ).resolves.toBeUndefined();
+
+            expect(outboxRepository.updateEnqueued).not.toHaveBeenCalled();
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledWith(
+                { key: OutboxDispatchWarnKey, err: error },
+                'Outbox dispatch failed'
+            );
+        });
+
+        it('resolves when the enqueued stamp fails', async () => {
+            outboxRepository.updateEnqueued.mockRejectedValue(
+                new Error('server selection timeout')
+            );
+
+            await expect(
+                service['dispatch']([purgeRow])
+            ).resolves.toBeUndefined();
         });
     });
 });

@@ -9,6 +9,7 @@ import type { PolicyRequestDto } from '@modules/policy/dtos/request/policy.reque
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 @Command({
@@ -30,7 +31,7 @@ export class MigrationPolicySeed
     private readonly seedTransactionTimeoutInMs: number;
 
     constructor(
-        protected readonly cacheService: CacheService,
+        protected override readonly cacheService: CacheService,
         private readonly databaseService: DatabaseService,
         private readonly configService: ConfigService
     ) {
@@ -60,45 +61,52 @@ export class MigrationPolicySeed
         });
 
         if (roles.length !== roleNames.length) {
-            this.logger.error('Roles not found for policies, cannot seed.');
+            this.logger.warn('Roles not found for policies, cannot seed.');
             return;
         }
 
+        const roleIdByName = new Map(roles.map(role => [role.name, role.id]));
         const rows = this.rolePolicies.flatMap(rolePolicy =>
             rolePolicy.policies.map(policy => ({
-                roleId: roles.find(role => role.name === rolePolicy.role)!.id,
+                roleId: roleIdByName.get(rolePolicy.role)!,
                 subject: policy.subject,
                 action: policy.action,
             }))
         );
 
-        this.logger.log(`Found ${rows.length} Policies to seed.`);
+        this.logger.log({ count: rows.length }, 'Found policies to seed');
 
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    for (const row of rows) {
-                        await tx.policy.upsert({
-                            where: {
-                                roleId_subject: {
-                                    roleId: row.roleId,
-                                    subject: row.subject,
+                    await Promise.all(
+                        rows.map(row =>
+                            tx.policy.upsert({
+                                where: {
+                                    roleId_subject: {
+                                        roleId: row.roleId,
+                                        subject: row.subject,
+                                    },
                                 },
-                            },
-                            create: {
-                                ...row,
-                                createdBy: MigrationUserSuperAdminId,
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                            update: {
-                                updatedBy: MigrationUserSuperAdminId,
-                            },
-                        });
-                    }
+                                create: {
+                                    ...row,
+                                    createdBy: MigrationUserSuperAdminId,
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                                update: {
+                                    updatedBy: MigrationUserSuperAdminId,
+                                },
+                            })
+                        )
+                    );
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Seeding policies failed');
         }
 
@@ -131,6 +139,10 @@ export class MigrationPolicySeed
                 },
             });
         } catch (error: unknown) {
+            if (error instanceof AppBaseException) {
+                throw error;
+            }
+
             throw new AppUnknownException(error, 'Removing policies failed');
         }
 

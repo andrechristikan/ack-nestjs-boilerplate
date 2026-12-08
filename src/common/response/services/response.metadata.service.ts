@@ -5,21 +5,14 @@ import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import {
-    RequestCorrelationIdHeaderName,
     RequestCorrelationIdStoreKey,
-    RequestCustomLangHeaderName,
-    RequestIdHeaderName,
     RequestIdStoreKey,
     RequestLanguageStoreKey,
     RequestVersionStoreKey,
 } from '@common/request/constants/request.constant';
-import {
-    ResponseRepoVersionHeaderName,
-    ResponseTimestampHeaderName,
-    ResponseTimezoneHeaderName,
-    ResponseVersionHeaderName,
-} from '@common/response/constants/response.constant';
 import type { ResponseMetadataDto } from '@common/response/dtos/response.metadata.dto';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 
 @Injectable()
 export class ResponseMetadataService {
@@ -42,12 +35,12 @@ export class ResponseMetadataService {
     }
 
     create(): ResponseMetadataDto {
-        const today = this.helperDateService.create();
+        const today = this.helperDateService.now();
 
         const storedLanguage = this.requestStoreService.get<string>(
             RequestLanguageStoreKey
         );
-        const timestamp = this.helperDateService.getTimestamp(today);
+        const timestamp = this.helperDateService.formatToIso(today);
         const timezone = this.helperDateService.getZone(today);
         const storedVersion = this.requestStoreService.get<string>(
             RequestVersionStoreKey
@@ -74,17 +67,20 @@ export class ResponseMetadataService {
     }
 
     setHeaders(response: Response, metadata: ResponseMetadataDto): void {
-        response.setHeader(RequestCustomLangHeaderName, metadata.language);
-        response.setHeader(ResponseTimestampHeaderName, metadata.timestamp);
-        response.setHeader(ResponseTimezoneHeaderName, metadata.timezone);
-        response.setHeader(ResponseVersionHeaderName, metadata.version);
-        response.setHeader(ResponseRepoVersionHeaderName, metadata.repoVersion);
+        response.setHeader(EnumRequestHeader.customLang, metadata.language);
+        response.setHeader(EnumResponseHeader.timestamp, metadata.timestamp);
+        response.setHeader(EnumResponseHeader.timezone, metadata.timezone);
+        response.setHeader(EnumResponseHeader.version, metadata.version);
+        response.setHeader(
+            EnumResponseHeader.repoVersion,
+            metadata.repoVersion
+        );
         if (metadata.requestId !== null) {
-            response.setHeader(RequestIdHeaderName, metadata.requestId);
+            response.setHeader(EnumRequestHeader.id, metadata.requestId);
         }
         if (metadata.correlationId !== null) {
             response.setHeader(
-                RequestCorrelationIdHeaderName,
+                EnumRequestHeader.correlationId,
                 metadata.correlationId
             );
         }

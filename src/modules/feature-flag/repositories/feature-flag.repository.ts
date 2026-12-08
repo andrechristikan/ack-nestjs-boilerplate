@@ -1,137 +1,139 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { FeatureFlagDatabaseErrorContract } from '@modules/feature-flag/contracts/feature-flag.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type {
     IPaginationQueryCursorParams,
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import { FeatureFlagWithTargetsInclude } from '@modules/feature-flag/constants/feature-flag.constant';
 import type {
     IFeatureFlag,
     IFeatureFlagUpdateMetadata,
     IFeatureFlagUpdateStatus,
+    IFeatureFlagWithTargets,
 } from '@modules/feature-flag/interfaces/feature-flag.interface';
 import type { IFeatureFlagRepository } from '@modules/feature-flag/interfaces/feature-flag.repository.interface';
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@generated/prisma-client/client';
-import { FeatureFlagInclude } from '@modules/feature-flag/constants/feature-flag.constant';
 
 @Injectable()
-export class FeatureFlagRepository implements IFeatureFlagRepository {
+export class FeatureFlagRepository
+    extends DatabaseRepositoryBase
+    implements IFeatureFlagRepository
+{
+    protected override readonly errorContract =
+        FeatureFlagDatabaseErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
-        private readonly paginationService: PaginationService
-    ) {}
+        private readonly paginationService: PaginationService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
 
     private toFeatureFlag({
-        targetUsers,
-        ...flag
-    }: Prisma.FeatureFlagGetPayload<{
-        include: typeof FeatureFlagInclude;
-    }>): IFeatureFlag {
-        return { ...flag, targetUserIds: targetUsers.map(user => user.userId) };
+        targets,
+        ...featureFlag
+    }: IFeatureFlagWithTargets): IFeatureFlag {
+        return {
+            ...featureFlag,
+            targetUserIds: targets.map(target => target.userId),
+        };
     }
 
     async findWithPaginationOffsetByAdmin(
         pagination: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IFeatureFlag>> {
-        const result = await this.paginationService.offset(
+        const page = await this.paginationService.offset(
             this.databaseService.client.featureFlag,
-            { ...pagination, include: FeatureFlagInclude }
+            { ...pagination, include: FeatureFlagWithTargetsInclude }
         );
 
-        const data = result.data.map(row => this.toFeatureFlag(row));
-
-        return { ...result, data };
+        return { ...page, data: page.data.map(row => this.toFeatureFlag(row)) };
     }
 
     async findWithPaginationCursor(
         pagination: IPaginationQueryCursorParams
     ): Promise<IResponsePaginationReturn<IFeatureFlag>> {
-        const result = await this.paginationService.cursor(
+        const page = await this.paginationService.cursor(
             this.databaseService.client.featureFlag,
-            { ...pagination, include: FeatureFlagInclude }
+            { ...pagination, include: FeatureFlagWithTargetsInclude }
         );
 
-        const data = result.data.map(row => this.toFeatureFlag(row));
-
-        return { ...result, data };
+        return { ...page, data: page.data.map(row => this.toFeatureFlag(row)) };
     }
 
     async findOneByKey(key: string): Promise<IFeatureFlag | null> {
-        const row = await this.databaseService.client.featureFlag.findUnique({
-            where: { key },
-            include: FeatureFlagInclude,
-        });
+        const featureFlag =
+            await this.databaseService.client.featureFlag.findUnique({
+                where: {
+                    key,
+                },
+                include: FeatureFlagWithTargetsInclude,
+            });
 
-        if (row === null) {
+        if (featureFlag === null) {
             return null;
         }
-        const flag = this.toFeatureFlag(row);
 
-        return flag;
+        return this.toFeatureFlag(featureFlag);
     }
 
     async findOneById(id: string): Promise<IFeatureFlag | null> {
-        const row = await this.databaseService.client.featureFlag.findFirst({
-            where: { id },
-            include: FeatureFlagInclude,
-        });
+        const featureFlag =
+            await this.databaseService.client.featureFlag.findFirst({
+                where: {
+                    id,
+                },
+                include: FeatureFlagWithTargetsInclude,
+            });
 
-        if (row === null) {
+        if (featureFlag === null) {
             return null;
         }
-        const flag = this.toFeatureFlag(row);
 
-        return flag;
+        return this.toFeatureFlag(featureFlag);
     }
 
     async updateStatusInTx(
         tx: IDatabaseTransactionClient,
         id: string,
-        { isEnable, rolloutPercent }: IFeatureFlagUpdateStatus
-    ): Promise<IFeatureFlag | null> {
-        const { count } = await tx.featureFlag.updateMany({
-            where: { id },
-            data: { isEnable, rolloutPercent },
+        { isEnable, rolloutPercent, targetUserIds }: IFeatureFlagUpdateStatus
+    ): Promise<IFeatureFlag> {
+        await tx.featureFlagTarget.deleteMany({
+            where: {
+                featureFlagId: id,
+            },
         });
-        if (count === 0) {
-            return null;
+        if (targetUserIds.length > 0) {
+            await tx.featureFlagTarget.createMany({
+                data: targetUserIds.map(userId => ({
+                    featureFlagId: id,
+                    userId,
+                })),
+            });
         }
 
-        const row = await tx.featureFlag.findFirst({
-            where: { id },
-            include: FeatureFlagInclude,
-        });
+        try {
+            const featureFlag = await tx.featureFlag.update({
+                where: {
+                    id,
+                },
+                data: {
+                    isEnable,
+                    rolloutPercent,
+                },
+                include: FeatureFlagWithTargetsInclude,
+            });
 
-        if (row === null) {
-            return null;
+            return this.toFeatureFlag(featureFlag);
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-        const flag = this.toFeatureFlag(row);
-
-        return flag;
-    }
-
-    async addTargetUserInTx(
-        tx: IDatabaseTransactionClient,
-        featureFlagId: string,
-        userId: string
-    ): Promise<void> {
-        await tx.featureFlagUser.upsert({
-            where: { featureFlagId_userId: { featureFlagId, userId } },
-            create: { featureFlagId, userId },
-            update: {},
-        });
-    }
-
-    async removeTargetUserInTx(
-        tx: IDatabaseTransactionClient,
-        featureFlagId: string,
-        userId: string
-    ): Promise<void> {
-        await tx.featureFlagUser.deleteMany({
-            where: { featureFlagId, userId },
-        });
     }
 
     async updateMetadataInTx(
@@ -139,14 +141,16 @@ export class FeatureFlagRepository implements IFeatureFlagRepository {
         id: string,
         { metadata }: IFeatureFlagUpdateMetadata
     ): Promise<IFeatureFlag> {
-        const row = await tx.featureFlag.update({
-            where: { id },
-            data: { metadata },
-            include: FeatureFlagInclude,
+        const featureFlag = await tx.featureFlag.update({
+            where: {
+                id,
+            },
+            data: {
+                metadata,
+            },
+            include: FeatureFlagWithTargetsInclude,
         });
 
-        const flag = this.toFeatureFlag(row);
-
-        return flag;
+        return this.toFeatureFlag(featureFlag);
     }
 }

@@ -3,63 +3,53 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
-    EnumActivityLogAction,
-    EnumApiKeyType,
-} from '@generated/prisma-client/client';
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import type { ApiKey } from '@generated/prisma-client/client';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { ApiKeyNotFoundException } from '@modules/api-key/exceptions/api-key.not-found.exception';
 import { ApiKeyService } from '@modules/api-key/services/api-key.service';
 import { ApiKeyDeleteByAdminUseCase } from '@modules/api-key/use-cases/api-key.delete-by-admin.use-case';
 import { ApiKeyUtil } from '@modules/api-key/utils/api-key.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import {
-    buildUser,
-    buildRequestContext,
+    buildApiKey,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('ApiKeyDeleteByAdminUseCase', () => {
     const apiKeyService: MockProxy<ApiKeyService> = mock<ApiKeyService>();
-    const apiKeyUtil: MockProxy<ApiKeyUtil> = mock<ApiKeyUtil>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const tx: MockProxy<IDatabaseTransactionClient> =
         mock<IDatabaseTransactionClient>();
 
     const now = new Date('2026-01-01T00:00:00.000Z');
-    const apiKey: ApiKey = {
-        id: 'api-key-1',
-        name: 'Acme Api Key',
-        type: EnumApiKeyType.default,
-        key: 'local_abc123',
-        hash: 'hashed-secret',
-        isActive: true,
-        startAt: null,
-        endAt: null,
-        createdAt: now,
-        createdBy: 'user-1',
-        updatedAt: now,
-        updatedBy: 'user-1',
+    const apiKey: ApiKey = buildApiKey();
+    const metadata = {
+        apiKeyId: apiKey.id,
+        apiKeyName: apiKey.name,
+        apiKeyType: apiKey.type,
+        timestamp: now,
     };
-    const metadata = { apiKeyId: apiKey.id };
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -76,12 +66,18 @@ describe('ApiKeyDeleteByAdminUseCase', () => {
 
     let useCase: ApiKeyDeleteByAdminUseCase;
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        helperDateService.create.mockReturnValue(now);
-        apiKeyUtil.mapActivityLogMetadata.mockReturnValue(metadata);
-        activityLogService.recordEffect.mockReturnValue(effect);
-        outboxService.withTransaction.mockImplementation(
+        activityLogQueue.recordEffect.mockReturnValue(effect);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
 
@@ -89,11 +85,15 @@ describe('ApiKeyDeleteByAdminUseCase', () => {
             providers: [
                 ApiKeyDeleteByAdminUseCase,
                 { provide: ApiKeyService, useValue: apiKeyService },
-                { provide: ApiKeyUtil, useValue: apiKeyUtil },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
+                ApiKeyUtil,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
@@ -101,6 +101,25 @@ describe('ApiKeyDeleteByAdminUseCase', () => {
     });
 
     describe('execute', () => {
+        beforeEach(() => {
+            apiKeyService.getOneById.mockResolvedValue(apiKey);
+        });
+
+        it('throws ApiKeyNotFoundException from getOneById and opens no transaction', async () => {
+            const failure = new ApiKeyNotFoundException();
+            apiKeyService.getOneById.mockRejectedValue(failure);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    apiKey.id
+                )
+            ).rejects.toBe(failure);
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
         it('deletes the api key on the outbox transaction and wraps the result', async () => {
             apiKeyService.deleteByAdminInTx.mockResolvedValue(apiKey);
 
@@ -112,8 +131,10 @@ describe('ApiKeyDeleteByAdminUseCase', () => {
             );
 
             expect(result).toEqual({ data: apiKey });
+            expect(apiKeyService.getOneById).toHaveBeenCalledWith(apiKey.id);
             expect(apiKeyService.deleteByAdminInTx).toHaveBeenCalledWith(
                 tx,
+                authContext,
                 apiKey.id
             );
         });
@@ -128,17 +149,13 @@ describe('ApiKeyDeleteByAdminUseCase', () => {
                 apiKey.id
             );
 
-            expect(apiKeyUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                apiKey,
-                now
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminApiKeyDelete,
+                    action: EnumActivityLogAction.adminApiKeyDeleted,
                     metadata,
                 }
             );
@@ -158,42 +175,6 @@ describe('ApiKeyDeleteByAdminUseCase', () => {
                 )
             ).rejects.toBe(failure);
             expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('maps a write conflict to ApiKeyNotFoundException', async () => {
-            apiKeyService.deleteByAdminInTx.mockRejectedValue(
-                new Error('conflict')
-            );
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    apiKey.id
-                )
-            ).rejects.toBeInstanceOf(ApiKeyNotFoundException);
-        });
-
-        it('wraps any other error in AppUnknownException', async () => {
-            const cause = new Error('boom');
-            apiKeyService.deleteByAdminInTx.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    apiKey.id
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
         });
     });
 });

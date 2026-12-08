@@ -1,9 +1,7 @@
 import { EnumApiKeyType } from '@generated/prisma-client/client';
 import { ApiKeyListRequestSchema } from '@modules/api-key/dtos/request/api-key.list.request.dto';
-import {
-    ApiKeyDefaultAvailableSearch,
-    ApiKeyDefaultAvailableOrderBy,
-} from '@modules/api-key/constants/api-key.list.constant';
+import { ApiKeyDefaultAvailableSearch } from '@modules/api-key/constants/api-key.list.constant';
+import { EnumApiKeyOrderBy } from '@modules/api-key/enums/api-key.enum';
 
 describe('ApiKeyListRequestSchema', () => {
     it('parses page, perPage, search, orderBy, isActive, and type', () => {
@@ -11,7 +9,7 @@ describe('ApiKeyListRequestSchema', () => {
             page: 1,
             perPage: 20,
             search: 'acme',
-            orderBy: 'createdAt:desc',
+            orderBy: 'latest',
             isActive: 'true',
             type: EnumApiKeyType.default,
         });
@@ -20,7 +18,7 @@ describe('ApiKeyListRequestSchema', () => {
             page: 1,
             perPage: 20,
             search: 'acme',
-            orderBy: 'createdAt:desc',
+            orderBy: 'latest',
             isActive: true,
             type: EnumApiKeyType.default,
         });
@@ -33,70 +31,91 @@ describe('ApiKeyListRequestSchema', () => {
     });
 
     it('rejects an isActive value other than true or false', () => {
-        expect(() =>
-            ApiKeyListRequestSchema.parse({ isActive: 'yes' })
-        ).toThrow();
+        const result = ApiKeyListRequestSchema.safeParse({ isActive: 'yes' });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['isActive'],
+                code: 'invalid_value',
+            }),
+        ]);
     });
 
     it('rejects an undeclared key', () => {
-        expect(() => ApiKeyListRequestSchema.parse({ extra: true })).toThrow();
-    });
+        const result = ApiKeyListRequestSchema.safeParse({ extra: true });
 
-    it('keeps the module search and orderBy descriptions', () => {
-        expect(
-            ApiKeyListRequestSchema.shape.search.meta()?.description
-        ).toContain(ApiKeyDefaultAvailableSearch.join(', '));
-        expect(
-            ApiKeyListRequestSchema.shape.orderBy.meta()?.description
-        ).toContain(ApiKeyDefaultAvailableOrderBy.join(', '));
-    });
-
-    it('accepts an empty orderBy so the module default order applies', () => {
-        expect(ApiKeyListRequestSchema.safeParse({ orderBy: '' }).success).toBe(
-            true
-        );
-    });
-
-    it('accepts a single orderBy built from the allow-list', () => {
-        const first = ApiKeyDefaultAvailableOrderBy[0];
-
-        expect(
-            ApiKeyListRequestSchema.safeParse({ orderBy: `${first}:asc` })
-                .success
-        ).toBe(true);
-    });
-
-    it('rejects a repeated orderBy built from the allow-list', () => {
-        const first = ApiKeyDefaultAvailableOrderBy[0];
-        const last =
-            ApiKeyDefaultAvailableOrderBy[
-                ApiKeyDefaultAvailableOrderBy.length - 1
-            ];
-
-        expect(
-            ApiKeyListRequestSchema.safeParse({
-                orderBy: [`${first}:asc`, `${last}:desc`],
-            }).success
-        ).toBe(false);
-    });
-
-    it.each([
-        'unknownField:asc',
-        `${ApiKeyDefaultAvailableOrderBy[0]}:`,
-        `${ApiKeyDefaultAvailableOrderBy[0]}:DESC`,
-        `${ApiKeyDefaultAvailableOrderBy[0]}:up`,
-    ])('rejects the orderBy %s', orderBy => {
-        expect(ApiKeyListRequestSchema.safeParse({ orderBy }).success).toBe(
-            false
-        );
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 
     it('accepts a type of 256 characters and rejects one of 257', () => {
         expect(() =>
             ApiKeyListRequestSchema.parse({ type: 'a'.repeat(256) })
         ).not.toThrow();
-        expect(() =>
-            ApiKeyListRequestSchema.parse({ type: 'a'.repeat(257) })
-        ).toThrow();
+        const result = ApiKeyListRequestSchema.safeParse({
+            type: 'a'.repeat(257),
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['type'], code: 'too_big' }),
+        ]);
+    });
+
+    it('keeps the module search description', () => {
+        expect(
+            ApiKeyListRequestSchema.shape.search.meta()?.description
+        ).toContain(ApiKeyDefaultAvailableSearch.join(', '));
+    });
+
+    it('keeps the preset names in the orderBy description', () => {
+        expect(
+            ApiKeyListRequestSchema.shape.orderBy.meta()?.description
+        ).toContain(Object.values(EnumApiKeyOrderBy).join(', '));
+    });
+
+    it.each(Object.values(EnumApiKeyOrderBy))(
+        'accepts the preset %s',
+        orderBy => {
+            expect(ApiKeyListRequestSchema.safeParse({ orderBy }).success).toBe(
+                true
+            );
+        }
+    );
+
+    it('accepts an empty orderBy so the default preset applies', () => {
+        expect(ApiKeyListRequestSchema.safeParse({ orderBy: '' }).success).toBe(
+            true
+        );
+    });
+
+    it.each([
+        'unknownPreset',
+        'createdAt:desc',
+        'latest:asc',
+        'default',
+        'createdAt',
+    ])('rejects the orderBy %s', orderBy => {
+        expect(
+            ApiKeyListRequestSchema.safeParse({ orderBy }).error?.issues
+        ).toEqual([
+            expect.objectContaining({
+                path: ['orderBy'],
+                code: 'invalid_union',
+            }),
+        ]);
+    });
+
+    it('rejects a repeated orderBy', () => {
+        expect(
+            ApiKeyListRequestSchema.safeParse({
+                orderBy: ['latest', 'latest'],
+            }).error?.issues
+        ).toEqual([
+            expect.objectContaining({
+                path: ['orderBy'],
+                code: 'invalid_union',
+            }),
+        ]);
     });
 });

@@ -1,8 +1,4 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
@@ -16,8 +12,7 @@ import {
     EnumDeviceNotificationProvider,
     EnumDevicePlatform,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
-import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type {
     IDeviceIdentity,
     IDeviceLoginUpsert,
@@ -43,14 +38,29 @@ export class DeviceService {
         private readonly configService: ConfigService,
         private readonly deviceOwnershipRepository: DeviceOwnershipRepository,
         private readonly deviceRepository: DeviceRepository,
-        private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService,
         private readonly outboxService: OutboxService,
-        private readonly activityLogService: ActivityLogService
+        private readonly activityLogQueue: ActivityLogQueue
     ) {
         this.idleTimeoutInMs = this.configService.get<number>(
             'session.idleTimeoutInMs'
         )!;
+    }
+
+    private async clearTokenFromOtherUsersInTx(
+        tx: IDatabaseTransactionClient,
+        notificationToken: string | null,
+        userId: string
+    ): Promise<void> {
+        if (notificationToken === null) {
+            return;
+        }
+
+        await this.deviceOwnershipRepository.clearTokenFromOtherUsersInTx(
+            tx,
+            notificationToken,
+            userId
+        );
     }
 
     private resolveNotificationProvider(
@@ -77,7 +87,7 @@ export class DeviceService {
         pagination: IPaginationQueryOffsetParams,
         isRevoked?: Record<string, IPaginationEqual>
     ): Promise<IResponsePaginationReturn<IDeviceOwnership>> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const idleSince = this.helperDateService.backward(
             now,
             Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
@@ -96,7 +106,7 @@ export class DeviceService {
         sessionId: string,
         pagination: IPaginationQueryCursorParams
     ): Promise<IResponsePaginationReturn<IDeviceOwnershipWithSession>> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const idleSince = this.helperDateService.backward(
             now,
             Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
@@ -111,7 +121,7 @@ export class DeviceService {
     }
 
     async getNotificationTokens(userId: string): Promise<string[]> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const idleSince = this.helperDateService.backward(
             now,
             Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
@@ -124,43 +134,22 @@ export class DeviceService {
         );
     }
 
-    async clearNotificationsWithoutLiveSession(
-        userId: string,
-        now: Date
-    ): Promise<void> {
-        const idleSince = this.helperDateService.backward(
-            now,
-            Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
-        );
-
-        await this.deviceOwnershipRepository.clearTokensWithoutLiveSession(
-            userId,
-            now,
-            idleSince
-        );
-    }
-
-    async cleanupNotificationTokens(
+    async cleanupNotificationTokensInTx(
+        tx: IDatabaseTransactionClient,
         userId: string,
         tokens: string[]
-    ): Promise<number> {
-        const { count } = await this.deviceOwnershipRepository.clearTokens(
+    ): Promise<void> {
+        await this.deviceOwnershipRepository.clearTokensInTx(
+            tx,
             userId,
             tokens
         );
-
-        return count;
     }
 
     async cleanupStaleNotificationTokens(
         thresholdInMs: number
     ): Promise<number> {
-        const { count } =
-            await this.deviceOwnershipRepository.clearStaleTokens(
-                thresholdInMs
-            );
-
-        return count;
+        return this.deviceOwnershipRepository.clearStaleTokens(thresholdInMs);
     }
 
     async upsertForLoginInTx(
@@ -173,12 +162,19 @@ export class DeviceService {
             device.platform,
             device.notificationToken
         );
-        const upserted = await this.deviceRepository.upsertByFingerprintInTx(
-            tx,
-            userId,
-            device,
-            now
-        );
+        const [upserted] = await Promise.all([
+            this.deviceRepository.upsertByFingerprintInTx(
+                tx,
+                userId,
+                device,
+                now
+            ),
+            this.clearTokenFromOtherUsersInTx(
+                tx,
+                device.notificationToken,
+                userId
+            ),
+        ]);
         const { deviceOwnership, isNewOwnership } =
             await this.deviceOwnershipRepository.upsertActiveInTx(
                 tx,
@@ -188,31 +184,20 @@ export class DeviceService {
                 notificationProvider,
                 now
             );
-        if (device.notificationToken !== null) {
-            await this.deviceOwnershipRepository.clearTokenFromOtherUsersInTx(
+
+        const otherOwnershipIds =
+            await this.deviceOwnershipRepository.findOtherIdsByDeviceInTx(
                 tx,
-                device.notificationToken,
+                upserted.id,
                 userId
             );
-        }
 
         return {
             device: upserted,
             deviceOwnership,
             isNewDevice: isNewOwnership,
+            otherOwnershipIds,
         };
-    }
-
-    async getOtherOwnershipIdsByDeviceInTx(
-        tx: IDatabaseTransactionClient,
-        deviceId: string,
-        userId: string
-    ): Promise<string[]> {
-        return this.deviceOwnershipRepository.findOtherIdsByDeviceInTx(
-            tx,
-            deviceId,
-            userId
-        );
     }
 
     async clearNotificationInTx(
@@ -264,9 +249,7 @@ export class DeviceService {
             deviceOwnershipId,
             now
         );
-        if (deviceId !== null) {
-            await this.deviceRepository.touchInTx(tx, deviceId, now);
-        }
+        await this.deviceRepository.touchInTx(tx, deviceId, now);
     }
 
     async removeOwnershipInTx(
@@ -280,23 +263,20 @@ export class DeviceService {
             now,
             Duration.fromObject({ milliseconds: this.idleTimeoutInMs })
         );
-        const deviceOwnership =
-            await this.deviceOwnershipRepository.removeOwnershipInTx(
-                tx,
-                userId,
-                deviceOwnershipId,
-                removedBy,
-                now,
-                idleSince
-            );
-        if (deviceOwnership === null) {
-            throw new DeviceNotFoundException();
-        }
 
-        return deviceOwnership;
+        return this.deviceOwnershipRepository.removeOwnershipInTx(
+            tx,
+            userId,
+            deviceOwnershipId,
+            removedBy,
+            now,
+            idleSince
+        );
     }
 
-    async refresh(
+    /** Refreshes the ownership and its device on the caller's transaction, clears the token from other users, and adds the refresh entry; no live ownership throws DeviceNotFoundException. */
+    async refreshInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
@@ -308,58 +288,34 @@ export class DeviceService {
             data.platform,
             data.notificationToken
         );
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
 
-        try {
-            await this.outboxService.withTransaction(async tx => {
-                const deviceId =
-                    await this.deviceOwnershipRepository.refreshInTx(
-                        tx,
-                        userId,
-                        deviceOwnershipId,
-                        data,
-                        notificationProvider,
-                        now
-                    );
-                if (deviceId === null) {
-                    throw new DeviceNotFoundException();
-                }
-                await this.deviceRepository.refreshInTx(
-                    tx,
-                    deviceId,
-                    data,
-                    now
-                );
-                if (data.notificationToken !== null) {
-                    await this.deviceOwnershipRepository.clearTokenFromOtherUsersInTx(
-                        tx,
-                        data.notificationToken,
-                        userId
-                    );
-                }
+        const deviceId = await this.deviceOwnershipRepository.refreshInTx(
+            tx,
+            userId,
+            deviceOwnershipId,
+            data,
+            notificationProvider,
+            now
+        );
+        await Promise.all([
+            this.deviceRepository.refreshInTx(tx, deviceId, data, now),
+            this.clearTokenFromOtherUsersInTx(
+                tx,
+                data.notificationToken,
+                userId
+            ),
+        ]);
 
-                const entry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.userDeviceRefresh,
-                    }
-                );
-                await this.outboxService.addInTx(tx, entry);
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.userDeviceRefreshed,
             }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new DeviceNotFoundException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+        );
+        await this.outboxService.addInTx(tx, entry);
     }
 }

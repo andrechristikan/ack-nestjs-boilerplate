@@ -1,3 +1,14 @@
+import { UserUtil } from '@modules/user/utils/user.util';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import { ConfigService } from '@nestjs/config';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -19,7 +30,9 @@ import type {
 import { UserService } from '@modules/user/services/user.service';
 import type { WorkspaceInviteResendRequestDto } from '@modules/workspace/dtos/request/workspace.invite-resend.request.dto';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
+import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import { WorkspaceInviteAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.invite-already-processed.exception';
+import { WorkspaceInviteReferenceExistException } from '@modules/workspace/exceptions/workspace.invite-reference-exist.exception';
 import { WorkspaceInviteNotFoundException } from '@modules/workspace/exceptions/workspace.invite-not-found.exception';
 import type {
     IWorkspaceInviteNotice,
@@ -27,32 +40,21 @@ import type {
 } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceResendInviteUseCase } from '@modules/workspace/use-cases/workspace.resend-invite.use-case';
 import {
-    buildUser,
-    buildWorkspaceMember,
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
+    buildWorkspace,
     buildWorkspaceContext,
+    buildWorkspaceMember,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('WorkspaceResendInviteUseCase', () => {
     const workspaceInviteService: MockProxy<WorkspaceInviteService> =
         mock<WorkspaceInviteService>();
     const userService: MockProxy<UserService> = mock<UserService>();
-    const workspace: Workspace = {
-        id: 'workspace-1',
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: 'user-1',
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: 'user-1',
-        deletedAt: null,
-        deletedBy: null,
-        name: 'Acme',
-        slug: 'acme-team',
-        description: null,
-        isPublic: false,
-    };
+    const workspace: Workspace = buildWorkspace();
     const invite: WorkspaceInvite = {
         id: 'invite-1',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -93,7 +95,7 @@ describe('WorkspaceResendInviteUseCase', () => {
         gender: null,
         countryId: 'country-1',
         lastLoginAt: null,
-        lastIPAddress: null,
+        lastIpAddress: null,
         lastLoginFrom: EnumUserLoginFrom.website,
         lastLoginWith: EnumUserLoginWith.credential,
         lastWorkspaceId: null,
@@ -114,6 +116,8 @@ describe('WorkspaceResendInviteUseCase', () => {
             'https://app.example.com/workspace/invites?inviteToken=token-value',
         signUpLink: 'https://app.example.com/sign-up/token-value',
     };
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
+    const tx = {} as IDatabaseTransactionClient;
     const notice: IWorkspaceInviteNotice = {
         workspaceName: 'Acme',
         inviterName: 'Jane Doe',
@@ -133,8 +137,6 @@ describe('WorkspaceResendInviteUseCase', () => {
     let useCase: WorkspaceResendInviteUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 WorkspaceResendInviteUseCase,
@@ -143,6 +145,17 @@ describe('WorkspaceResendInviteUseCase', () => {
                     useValue: workspaceInviteService,
                 },
                 { provide: UserService, useValue: userService },
+                { provide: DatabaseService, useValue: databaseService },
+                UserUtil,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'message.availableLanguages': ['en'],
+                        'workspace.invite.referenceMaxAttempts': 3,
+                    }),
+                },
             ],
         }).compile();
 
@@ -155,11 +168,12 @@ describe('WorkspaceResendInviteUseCase', () => {
         beforeEach(() => {
             workspaceInviteService.getResendableById.mockResolvedValue(invite);
             userService.getOneActiveByEmail.mockResolvedValue(null);
-            workspaceInviteService.getInviterName.mockResolvedValue('Jane Doe');
-            workspaceInviteService.resendInvite.mockResolvedValue({
-                invite,
-                tokenData,
-            });
+            databaseService.withTransaction.mockImplementation(fn => fn(tx));
+            workspaceInviteService.resolveExpiresInDays.mockResolvedValue(7);
+            workspaceInviteService.createInviteTokenData.mockReturnValue(
+                tokenData
+            );
+            workspaceInviteService.resendInviteInTx.mockResolvedValue(invite);
         });
 
         it('reads the pending invite, then rotates with the notice and the context for an invitee with no account', async () => {
@@ -171,16 +185,19 @@ describe('WorkspaceResendInviteUseCase', () => {
                     return invite;
                 }
             );
-            workspaceInviteService.resendInvite.mockImplementation(async () => {
-                callOrder.push('rotate');
+            workspaceInviteService.resendInviteInTx.mockImplementation(
+                async () => {
+                    callOrder.push('rotate');
 
-                return { invite, tokenData };
-            });
+                    return invite;
+                }
+            );
 
             const result = await useCase.execute(
                 requestContext,
                 apiKeyContext,
                 authContext,
+                userContext,
                 workspaceContext,
                 'invite-1',
                 body
@@ -194,21 +211,60 @@ describe('WorkspaceResendInviteUseCase', () => {
             expect(userService.getOneActiveByEmail).toHaveBeenCalledWith(
                 'invitee@example.com'
             );
-            expect(workspaceInviteService.resendInvite).toHaveBeenCalledWith(
+            expect(
+                workspaceInviteService.resolveExpiresInDays
+            ).toHaveBeenCalledWith(null);
+            expect(
+                workspaceInviteService.createInviteTokenData
+            ).toHaveBeenCalledWith(7);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceInviteService.resendInviteInTx
+            ).toHaveBeenCalledWith(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'invite-1',
-                null,
+                tokenData,
                 notice
             );
         });
 
-        it('forwards the requested expiry to the domain', async () => {
+        it('resolves the lifetime while the pending invite read is still pending', async () => {
+            const pendingInvite = buildDeferred<WorkspaceInvite>();
+            workspaceInviteService.getResendableById.mockReturnValue(
+                pendingInvite.promise
+            );
+
+            const pending = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                workspaceContext,
+                'invite-1',
+                { expiryDuration: 14 } as WorkspaceInviteResendRequestDto
+            );
+            expect(
+                workspaceInviteService.resolveExpiresInDays
+            ).toHaveBeenCalledWith(14);
+            expect(userService.getOneActiveByEmail).not.toHaveBeenCalled();
+
+            pendingInvite.resolve(invite);
+
+            await expect(pending).resolves.toEqual({ data: invite });
+            expect(userService.getOneActiveByEmail).toHaveBeenCalledWith(
+                'invitee@example.com'
+            );
+        });
+
+        it('resolves the lifetime from the requested expiry', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
                 authContext,
+                userContext,
                 workspaceContext,
                 'invite-1',
                 {
@@ -216,14 +272,9 @@ describe('WorkspaceResendInviteUseCase', () => {
                 } as WorkspaceInviteResendRequestDto
             );
 
-            expect(workspaceInviteService.resendInvite).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'invite-1',
-                14,
-                notice
-            );
+            expect(
+                workspaceInviteService.resolveExpiresInDays
+            ).toHaveBeenCalledWith(14);
         });
 
         it('passes the invitee user id in the notice when the invitee has an account', async () => {
@@ -233,17 +284,21 @@ describe('WorkspaceResendInviteUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
+                userContext,
                 workspaceContext,
                 'invite-1',
                 body
             );
 
-            expect(workspaceInviteService.resendInvite).toHaveBeenCalledWith(
+            expect(
+                workspaceInviteService.resendInviteInTx
+            ).toHaveBeenCalledWith(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'invite-1',
-                null,
+                tokenData,
                 { ...notice, inviteeUserId: 'user-2' }
             );
         });
@@ -258,33 +313,20 @@ describe('WorkspaceResendInviteUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
+                    userContext,
                     workspaceContext,
                     'invite-1',
                     body
                 )
-            ).rejects.toBeInstanceOf(WorkspaceInviteNotFoundException);
-            expect(workspaceInviteService.resendInvite).not.toHaveBeenCalled();
+            ).rejects.toMatchObject({
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.inviteNotFound,
+            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('rotates nothing when the inviter name read rejects', async () => {
-            const failure = new Error('read-failed');
-            workspaceInviteService.getInviterName.mockRejectedValue(failure);
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    workspaceContext,
-                    'invite-1',
-                    body
-                )
-            ).rejects.toBe(failure);
-            expect(workspaceInviteService.resendInvite).not.toHaveBeenCalled();
-        });
-
-        it('rejects with the rotation failure', async () => {
-            workspaceInviteService.resendInvite.mockRejectedValue(
+        it('throws WorkspaceInviteAlreadyProcessedException from a missed guarded rotation without retrying', async () => {
+            workspaceInviteService.resendInviteInTx.mockRejectedValue(
                 new WorkspaceInviteAlreadyProcessedException()
             );
 
@@ -293,11 +335,101 @@ describe('WorkspaceResendInviteUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
+                    userContext,
                     workspaceContext,
                     'invite-1',
                     body
                 )
-            ).rejects.toBeInstanceOf(WorkspaceInviteAlreadyProcessedException);
+            ).rejects.toMatchObject({
+                constructor: WorkspaceInviteAlreadyProcessedException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
+            });
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+        });
+
+        it('draws fresh token data and opens another transaction when the reference collides', async () => {
+            const retried = {
+                ...tokenData,
+                hashedToken: 'hashed-token-2',
+            };
+            workspaceInviteService.createInviteTokenData
+                .mockReturnValueOnce(tokenData)
+                .mockReturnValueOnce(retried);
+            workspaceInviteService.resendInviteInTx
+                .mockRejectedValueOnce(
+                    new WorkspaceInviteReferenceExistException()
+                )
+                .mockResolvedValueOnce(invite);
+
+            const result = await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                workspaceContext,
+                'invite-1',
+                body
+            );
+
+            expect(result).toEqual({ data: invite });
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
+            expect(
+                workspaceInviteService.resendInviteInTx
+            ).toHaveBeenNthCalledWith(
+                2,
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'invite-1',
+                retried,
+                notice
+            );
+        });
+
+        it('throws AppUnknownException carrying the last collision once the attempt budget is spent', async () => {
+            const collision = new WorkspaceInviteReferenceExistException();
+            workspaceInviteService.resendInviteInTx.mockRejectedValue(
+                collision
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    workspaceContext,
+                    'invite-1',
+                    body
+                )
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: collision,
+            });
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(3);
+        });
+
+        it('wraps another failure in AppUnknownException without retrying', async () => {
+            const cause = new Error('db-down');
+            workspaceInviteService.resendInviteInTx.mockRejectedValue(cause);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    workspaceContext,
+                    'invite-1',
+                    body
+                )
+            ).rejects.toMatchObject({
+                constructor: AppUnknownException,
+                rawError: cause,
+            });
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
         });
     });
 });

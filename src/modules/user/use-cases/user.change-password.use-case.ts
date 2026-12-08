@@ -1,7 +1,4 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
@@ -10,16 +7,15 @@ import {
     EnumPasswordHistoryType,
     EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
-import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
 import { SessionService } from '@modules/session/services/session.service';
+import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
-import { UserService } from '@modules/user/services/user.service';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
 import type { UserChangePasswordRequestDto } from '@modules/user/dtos/request/user.change-password.request.dto';
 import { Injectable } from '@nestjs/common';
@@ -43,17 +39,17 @@ export class UserChangePasswordUseCase implements IAppUseCase<
     private readonly appName: string;
 
     constructor(
-        private readonly userService: UserService,
         private readonly userPasswordService: UserPasswordService,
         private readonly userAuthService: UserAuthService,
+        private readonly mfaService: MfaService,
         private readonly passwordHistoryService: PasswordHistoryService,
         private readonly sessionService: SessionService,
-        private readonly notificationService: NotificationService,
+        private readonly notificationQueue: NotificationQueue,
         private readonly authPasswordService: AuthPasswordService,
         private readonly authPasswordUtil: AuthPasswordUtil,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
-        private readonly databaseUtil: DatabaseUtil,
         private readonly configService: ConfigService
     ) {
         this.appName = this.configService.get<string>('app.name')!;
@@ -76,28 +72,66 @@ export class UserChangePasswordUseCase implements IAppUseCase<
         }: UserChangePasswordRequestDto
     ): Promise<IResponseReturn<void>> {
         const { user } = userContext;
-        // Sequential by design: gate before the work it guards
-        const check = await this.userAuthService.assertReauthentication(
-            requestContext,
-            apiKeyContext,
-            user,
-            {
-                action: EnumUserReauthenticationAction.changePassword,
-                password: currentPassword ?? null,
-                method: method ?? null,
-                code: code ?? null,
-                backupCode: backupCode ?? null,
-                passkeyChallengeToken: passkeyChallengeToken ?? null,
-                passkeyResponse: passkeyResponse ?? null,
-                otp: otp ?? null,
-            }
-        );
-        if (check.isPasswordChecked) {
-            await this.passwordHistoryService.assertNew(
-                authContext.userId,
-                newPassword
+        const state = await this.mfaService.getFactorState(user.id);
+        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write; a cheap check before the expensive or external work it guards
+        const input = {
+            action: EnumUserReauthenticationAction.changePassword,
+            password: currentPassword ?? null,
+            method: method ?? null,
+            code: code ?? null,
+            backupCode: backupCode ?? null,
+            passkeyChallengeToken: passkeyChallengeToken ?? null,
+            passkeyResponse: passkeyResponse ?? null,
+            otp: otp ?? null,
+        };
+        const passwordCheck =
+            await this.userAuthService.checkReauthenticationPassword(
+                user,
+                input
             );
+        if (passwordCheck.limit !== null) {
+            const limit = passwordCheck.limit;
+            const isLocked = await this.databaseService.withTransaction(
+                async tx =>
+                    this.userAuthService.countFailedReauthenticationInTx(
+                        tx,
+                        requestContext,
+                        apiKeyContext,
+                        authContext,
+                        limit
+                    )
+            );
+
+            return this.userAuthService.throwFailedReauthentication(isLocked);
         }
+
+        const mfaCheck = await this.mfaService.checkReauthentication(
+            user.id,
+            input,
+            state
+        );
+        if (mfaCheck.failure !== null) {
+            const failure = mfaCheck.failure;
+            const isLocked = await this.databaseService.withTransaction(
+                async tx =>
+                    this.mfaService.countFailedAttemptInTx(
+                        tx,
+                        requestContext,
+                        apiKeyContext,
+                        authContext.userId,
+                        failure
+                    )
+            );
+
+            return this.mfaService.throwFailedAttempt(failure, isLocked);
+        }
+
+        const verificationId =
+            await this.userAuthService.getReauthenticationVerificationId(
+                user,
+                input,
+                mfaCheck.isEnabled
+            );
 
         const contextWords = this.authPasswordUtil.createContextWords(
             this.appName,
@@ -105,26 +139,42 @@ export class UserChangePasswordUseCase implements IAppUseCase<
             user.username,
             user.name
         );
-        await this.authPasswordService.assertAllowed(newPassword, contextWords);
-        const password =
-            await this.authPasswordUtil.createPassword(newPassword);
+        const checks = [
+            this.authPasswordService.assertAllowed(newPassword, contextWords),
+        ];
+        if (passwordCheck.isPasswordChecked) {
+            const historyCheck = this.passwordHistoryService.assertNew(
+                authContext.userId,
+                newPassword
+            );
+            checks.push(historyCheck);
+        }
+        await Promise.all(checks);
+        const password = await this.authPasswordService.create(newPassword);
 
-        try {
-            await this.outboxService.withTransaction(async tx => {
-                await this.userAuthService.completeReauthenticationInTx(
-                    tx,
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    check
-                );
-                await this.userService.updatePasswordInTx(
+        await this.databaseService.withTransaction(async tx => {
+            await this.userAuthService.completeReauthenticationInTx(
+                tx,
+                authContext,
+                passwordCheck.isPasswordChecked,
+                verificationId,
+                true
+            );
+            await this.mfaService.completeReauthenticationInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                mfaCheck
+            );
+            await Promise.all([
+                this.userPasswordService.replaceInTx(
                     tx,
                     authContext.userId,
                     password,
                     authContext.userId
-                );
-                await this.passwordHistoryService.createInTx(
+                ),
+                this.passwordHistoryService.createInTx(
                     tx,
                     authContext.userId,
                     password.passwordHash,
@@ -132,52 +182,33 @@ export class UserChangePasswordUseCase implements IAppUseCase<
                     password.passwordPeriodExpired,
                     password.passwordCreated,
                     authContext.userId
-                );
-                await this.userPasswordService.markUnusedResetsUsedInTx(
-                    tx,
-                    authContext.userId,
-                    authContext.userId
-                );
-                await this.sessionService.revokeActiveByUserExceptInTx(
+                ),
+                this.sessionService.revokeActiveByUserExceptInTx(
                     tx,
                     authContext.userId,
                     authContext.sessionId,
                     authContext.userId,
                     password.passwordCreated
-                );
-                const entry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.userChangePassword,
-                    }
-                );
-                const effect = this.notificationService.notify(
-                    EnumNotificationKind.changePassword,
-                    {
-                        userId: authContext.userId,
-                        proceedBy: authContext.userId,
-                    }
-                );
-                await this.outboxService.addManyInTx(tx, [entry, effect]);
-            });
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (
-                check.mfa !== null &&
-                mapped instanceof DatabaseWriteConflictException
-            ) {
-                throw new MfaInvalidException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+                ),
+            ]);
+            const entry = this.activityLogQueue.recordEffect(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.userPasswordChanged,
+                }
+            );
+            const effect = this.notificationQueue.notifyEffect(
+                EnumNotificationKind.changePassword,
+                {
+                    userId: authContext.userId,
+                    proceedBy: authContext.userId,
+                }
+            );
+            await this.outboxService.addManyInTx(tx, [entry, effect]);
+        });
 
         return {};
     }

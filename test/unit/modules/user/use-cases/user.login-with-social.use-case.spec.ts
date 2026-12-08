@@ -1,3 +1,5 @@
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
 import { Test } from '@nestjs/testing';
@@ -6,8 +8,8 @@ import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { EnumDatabaseStatusCodeError } from '@common/database/enums/database.status-code.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -15,6 +17,7 @@ import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
     EnumDevicePlatform,
+    EnumMfaChallengePurpose,
     EnumPasswordHistoryType,
     EnumProjectMemberRole,
     EnumRoleType,
@@ -23,13 +26,13 @@ import {
     EnumUserLoginWith,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
-    EnumUserStatus,
+    EnumUserSocialProvider,
     EnumVerificationType,
     EnumWorkspaceInviteStatus,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
 import type { Country, WorkspaceInvite } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
@@ -42,9 +45,13 @@ import { AuthSocialGoogleInvalidException } from '@modules/auth/exceptions/auth.
 import { CountryService } from '@modules/country/services/country.service';
 import { CountryNotFoundException } from '@modules/country/exceptions/country.not-found.exception';
 import { EnumCountryStatusCodeError } from '@modules/country/enums/country.status-code.enum';
-import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
+import type {
+    IDeviceIdentity,
+    IDeviceLoginUpsert,
+} from '@modules/device/interfaces/device.interface';
+import { DeviceService } from '@modules/device/services/device.service';
 import { DeviceUtil } from '@modules/device/utils/device.util';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
@@ -56,14 +63,19 @@ import { RoleNotFoundException } from '@modules/role/exceptions/role.not-found.e
 import { EnumRoleStatusCodeError } from '@modules/role/enums/role.status-code.enum';
 import type { IRole } from '@modules/role/interfaces/role.interface';
 import { TermPolicyAcceptanceService } from '@modules/term-policy/services/term-policy.acceptance.service';
-import type { ITermPolicyAcceptanceCreate } from '@modules/term-policy/interfaces/term-policy.interface';
+import type {
+    ITermPolicyAcceptanceCreate,
+    ITermPolicyRef,
+} from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyRequiredNotPublishedException } from '@modules/term-policy/exceptions/term-policy.required-not-published.exception';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
+import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
+import { NotificationService } from '@modules/notification/services/notification.service';
 import { UserRegistrationService } from '@modules/user/services/user.registration.service';
 import { UserService } from '@modules/user/services/user.service';
 import { UserSocialService } from '@modules/user/services/user.social.service';
 import type { UserCreateSocialRequestDto } from '@modules/user/dtos/request/user.create-social.request.dto';
-import { EnumUserSignUpWorkspaceContextType } from '@modules/user/enums/user.enum';
+import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import { UserEmailExistException } from '@modules/user/exceptions/user.email-exist.exception';
 import { UserNotFoundException } from '@modules/user/exceptions/user.not-found.exception';
 import { UserUsernameExistException } from '@modules/user/exceptions/user.username-exist.exception';
@@ -71,42 +83,57 @@ import type {
     IUser,
     IUserCheckUsername,
     IUserCreateWithWorkspaceInput,
-    IUserLoginOutcome,
+    IUserAuthOutcome,
     IUserLoginSocial,
-    IUserLoginMfaChallenge,
-    IUserSignUpWorkspaceInvite,
-    IUserSignUpWorkspacePersonal,
+    IUserAuthMfaChallenge,
+    IUserCreateWorkspaceInvite,
+    IUserCreateWorkspacePersonal,
 } from '@modules/user/interfaces/user.interface';
-import type { IUserLoginSession } from '@modules/user/interfaces/user.login.interface';
-import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
+import type { IUserAuthSession } from '@modules/user/interfaces/user.auth.interface';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
+import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
+import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
+import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
 import { UserUtil } from '@modules/user/utils/user.util';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
+import { WorkspaceInviteAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.invite-already-processed.exception';
+import { WorkspaceSlugAlreadyExistsException } from '@modules/workspace/exceptions/workspace.slug-already-exists.exception';
 import { WorkspaceInviteInvalidException } from '@modules/workspace/exceptions/workspace.invite-invalid.exception';
 import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import { UserLoginWithSocialUseCase } from '@modules/user/use-cases/user.login-with-social.use-case';
 import {
-    buildRequestContext,
     buildApiKeyContext,
     buildAuthSocialContext,
+    buildRequestContext,
+    buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserLoginWithSocialUseCase', () => {
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
     const userService: MockProxy<UserService> = mock<UserService>();
     const userSocialService: MockProxy<UserSocialService> =
         mock<UserSocialService>();
-    const userCreateUtil: MockProxy<UserCreateUtil> = mock<UserCreateUtil>();
-    const userUtil: MockProxy<UserUtil> = mock<UserUtil>();
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
+    const mfaPasskeyService: MockProxy<MfaPasskeyService> =
+        mock<MfaPasskeyService>();
+    const mfaChallengeService: MockProxy<MfaChallengeService> =
+        mock<MfaChallengeService>();
+    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
     const userRegistrationService: MockProxy<UserRegistrationService> =
         mock<UserRegistrationService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const passwordHistoryService: MockProxy<PasswordHistoryService> =
+        mock<PasswordHistoryService>();
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
     const termPolicyAcceptanceService: MockProxy<TermPolicyAcceptanceService> =
@@ -117,25 +144,25 @@ describe('UserLoginWithSocialUseCase', () => {
         mock<WorkspaceInviteService>();
     const workspaceMemberService: MockProxy<WorkspaceMemberService> =
         mock<WorkspaceMemberService>();
-    const workspaceUtil: MockProxy<WorkspaceUtil> = mock<WorkspaceUtil>();
     const projectMemberService: MockProxy<ProjectMemberService> =
         mock<ProjectMemberService>();
     const roleService: MockProxy<RoleService> = mock<RoleService>();
     const countryService: MockProxy<CountryService> = mock<CountryService>();
-    const deviceUtil: MockProxy<DeviceUtil> = mock<DeviceUtil>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     let useCase: UserLoginWithSocialUseCase;
+    let databaseUtil: DatabaseUtil;
+    let helperStringService: HelperStringService;
 
     const tx = {} as IDatabaseTransactionClient;
     const now = new Date('2026-03-01T00:00:00.000Z');
     const configValues: Record<string, unknown> = {
+        ...TestUnitUserConfigValues,
+        'workspace.slugMaxAttempts': 2,
         'user.default.role': 'user',
-        'user.create.timeoutInMs': 5000,
+        'user.createTimeoutInMs': 5000,
     };
     const tokens: IAuthToken = {
         tokenType: 'Bearer',
@@ -144,7 +171,7 @@ describe('UserLoginWithSocialUseCase', () => {
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
     };
-    const tokenOutcome: IUserLoginOutcome = {
+    const tokenOutcome: IUserAuthOutcome = {
         isMfaRequired: false,
         lastWorkspaceId: null,
         lastWorkspaceChangedAt: null,
@@ -160,11 +187,19 @@ describe('UserLoginWithSocialUseCase', () => {
         platform: EnumDevicePlatform.web,
         notificationToken: null,
     };
+    const upserted = {
+        device: { id: 'device-one' },
+        deviceOwnership: { id: 'ownership-one' },
+        isNewDevice: true,
+        otherOwnershipIds: [],
+    } as unknown as IDeviceLoginUpsert;
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthSocialContext(
         'bramble@example.com',
-        'subject-bramble'
+        'subject-bramble',
+        'token-bramble',
+        'client-bramble'
     );
     const entryEffect: IActivityLogCreateManyEffect = {
         queue: EnumActivityLogQueue.activityLog,
@@ -191,58 +226,21 @@ describe('UserLoginWithSocialUseCase', () => {
         idempotencyKey: 'welcomeSocial-user-bramble',
     };
     const baseUser: IUser = {
-        id: 'user-bramble',
-        name: 'Bramble Fox',
-        username: 'bramble2fox',
+        ...buildUser('user-bramble', 'bramble@example.com'),
         isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'bramble@example.com',
-        roleId: 'role-bramble',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-bramble',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-bramble',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
     };
     const committedUser: IUser = baseUser;
-    const mfaChallenge: IUserLoginMfaChallenge = {
+    const passkeyOptions: PublicKeyCredentialRequestOptionsJSON = {
+        challenge: 'challenge-webauthn',
+    };
+    const factorState = buildMfaFactorState('user-bramble');
+    const mfaChallenge: IUserAuthMfaChallenge = {
         challengeToken: 'challenge-token',
         expiresInMs: 60000,
         methods: [EnumMfaMethod.passkey, EnumMfaMethod.backupCode],
         passkeyOptions: { challenge: 'challenge-webauthn' },
     };
-    const session: IUserLoginSession = {
+    const session: IUserAuthSession = {
         tokens,
         sessionId: 'session-bramble',
     };
@@ -259,14 +257,14 @@ describe('UserLoginWithSocialUseCase', () => {
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedBy: null,
     };
-    const personalContext: IUserSignUpWorkspacePersonal = {
-        type: EnumUserSignUpWorkspaceContextType.personal,
+    const personalContext: IUserCreateWorkspacePersonal = {
+        type: EnumUserCreateWorkspaceContextType.personal,
         workspaceId: 'workspace-bramble',
         slugCandidates: ['w-bramble', 'w-bramble-b'],
         name: "bramble2fox's Workspace",
     };
-    const inviteContext: IUserSignUpWorkspaceInvite = {
-        type: EnumUserSignUpWorkspaceContextType.invite,
+    const inviteContext: IUserCreateWorkspaceInvite = {
+        type: EnumUserCreateWorkspaceContextType.invite,
         workspaceId: 'workspace-invite',
         workspaceInviteId: 'invite-bramble',
         invitedByUserId: 'user-inviter',
@@ -305,7 +303,9 @@ describe('UserLoginWithSocialUseCase', () => {
             verifiedAt: null,
             isUsed: false,
         },
+        login: null,
         workspaceContext: personalContext,
+        createdAt: new Date('2026-03-01T00:00:00.000Z'),
         createdBy: 'user-bramble',
     };
     const inviteInput: IUserCreateWithWorkspaceInput = {
@@ -317,8 +317,15 @@ describe('UserLoginWithSocialUseCase', () => {
         types: [EnumTermPolicyType.termsOfService],
         createdBy: 'user-bramble',
     };
+    const termPolicyRefs: ITermPolicyRef[] = [
+        {
+            id: 'term-policy-terms',
+            type: EnumTermPolicyType.termsOfService,
+            version: 1,
+        },
+    ];
     const stageInput = {
-        action: EnumActivityLogAction.userSignedUp,
+        action: EnumActivityLogAction.userCreated,
         userId: 'user-bramble',
         createdBy: 'user-bramble',
         metadata: {},
@@ -354,25 +361,34 @@ describe('UserLoginWithSocialUseCase', () => {
         acceptedByUserId: null,
         nonce: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     };
-    beforeEach(async () => {
-        vi.resetAllMocks();
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
 
-        outboxService.withTransaction.mockImplementation(
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        helperDateService.create.mockReturnValue(now);
-        activityLogService.recordEffect.mockReturnValue(entryEffect);
-        notificationService.notify.mockReturnValue(welcomeSocialEffect);
-        userUtil.isUnverified.mockReturnValue(false);
+        vi.setSystemTime(now);
+        activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        notificationQueue.notifyEffect.mockReturnValue(welcomeSocialEffect);
         mfaService.isEnabled.mockResolvedValue(false);
-        deviceUtil.toIdentity.mockReturnValue(deviceIdentity);
+        mfaService.getFactorState.mockResolvedValue(factorState);
+        mfaService.getLoginMethods.mockResolvedValue([EnumMfaMethod.totp]);
+        deviceService.upsertForLoginInTx.mockResolvedValue(upserted);
+        mfaChallengeService.createInTx.mockResolvedValue({
+            challengeToken: mfaChallenge.challengeToken,
+            expiresInMs: mfaChallenge.expiresInMs,
+        });
         userAuthService.createTokenAndSessionInTx.mockResolvedValue(session);
-        userRegistrationService.createInTx.mockResolvedValue([committedUser]);
-        userCreateUtil.buildTermPolicyAcceptanceEntries.mockReturnValue([
-            acceptanceEntry,
-        ]);
-        workspaceUtil.countSlugAttempts.mockReturnValue(2);
-        workspaceUtil.buildOwnedUsers.mockReturnValue([]);
+        userService.createInTx.mockResolvedValue(committedUser);
+        termPolicyAcceptanceService.getPublishedForAcceptance.mockResolvedValue(
+            termPolicyRefs
+        );
         roleService.getByName.mockResolvedValue(role);
         countryService.getOne.mockResolvedValue(country);
         workspaceMemberService.resolveLastWorkspaceId.mockResolvedValue(null);
@@ -387,7 +403,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     provide: UserRegistrationService,
                     useValue: userRegistrationService,
                 },
-                { provide: NotificationService, useValue: notificationService },
+                { provide: NotificationQueue, useValue: notificationQueue },
                 {
                     provide: TermPolicyAcceptanceService,
                     useValue: termPolicyAcceptanceService,
@@ -407,15 +423,29 @@ describe('UserLoginWithSocialUseCase', () => {
                 },
                 { provide: RoleService, useValue: roleService },
                 { provide: CountryService, useValue: countryService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: UserCreateUtil, useValue: userCreateUtil },
-                { provide: UserUtil, useValue: userUtil },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                UserCreateUtil,
+                HelperStringService,
+                UserUtil,
                 { provide: MfaService, useValue: mfaService },
-                { provide: WorkspaceUtil, useValue: workspaceUtil },
-                { provide: DeviceUtil, useValue: deviceUtil },
+                {
+                    provide: PasswordHistoryService,
+                    useValue: passwordHistoryService,
+                },
+                {
+                    provide: NotificationService,
+                    useValue: notificationService,
+                },
+
+                { provide: MfaPasskeyService, useValue: mfaPasskeyService },
+                { provide: MfaChallengeService, useValue: mfaChallengeService },
+                { provide: DeviceService, useValue: deviceService },
+                WorkspaceUtil,
+                DeviceUtil,
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: HelperDateService, useValue: helperDateService },
+                DatabaseUtil,
+                HelperDateService,
                 {
                     provide: ConfigService,
                     useValue: buildConfigService(configValues),
@@ -423,6 +453,8 @@ describe('UserLoginWithSocialUseCase', () => {
             ],
         }).compile();
         useCase = module.get(UserLoginWithSocialUseCase);
+        databaseUtil = module.get(DatabaseUtil);
+        helperStringService = module.get(HelperStringService);
     });
 
     describe('execute', () => {
@@ -448,17 +480,20 @@ describe('UserLoginWithSocialUseCase', () => {
 
         beforeEach(() => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(null);
-            userCreateUtil.buildSignUpWorkspaceContext.mockReturnValue(
-                personalContext
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue(
+                'workspace-bramble'
             );
+            vi.spyOn(helperStringService, 'random')
+                .mockReturnValueOnce('bramble')
+                .mockReturnValueOnce('bramble-b');
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 true
             );
             userSocialService.getUserIdBySubject.mockResolvedValue(null);
             userRegistrationService.buildSocialCreate.mockReturnValue(input);
             userService.checkUsername.mockResolvedValue(clearUsername);
-            userAuthService.getOneForSocialLogin.mockResolvedValue(baseUser);
-            userCreateUtil.buildStages.mockReturnValue([stageInput]);
+            userAuthService.getOneByEmail.mockResolvedValue(null);
+            userAuthService.assertSocialLoginAllowed.mockReturnValue(baseUser);
         });
 
         it('logs the user linked to the subject in without the email lookup or the sign-up check', async () => {
@@ -474,24 +509,37 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({ data: tokenOutcome });
 
             expect(userSocialService.getUserIdBySubject).toHaveBeenCalledWith(
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 'subject-bramble'
             );
             expect(
                 userAuthService.getOneForSocialLoginById
             ).toHaveBeenCalledWith('user-bramble');
+            expect(userAuthService.getOneByEmail).not.toHaveBeenCalled();
             expect(
                 userRegistrationService.isSocialSignUpAllowed
             ).not.toHaveBeenCalled();
-            expect(userAuthService.getOneForSocialLogin).not.toHaveBeenCalled();
+            expect(
+                userAuthService.assertSocialLoginAllowed
+            ).not.toHaveBeenCalled();
             expect(userSocialService.assertLinkable).not.toHaveBeenCalled();
             expect(userSocialService.linkInTx).not.toHaveBeenCalled();
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                EnumUserSocialProvider.socialGoogle,
+                'token-bramble',
+                'client-bramble'
+            );
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledBefore(
+                userAuthService.createTokenAndSessionInTx
+            );
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).toHaveBeenCalledWith(
@@ -499,18 +547,90 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
+                now,
+                false,
+                false
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                baseUser.id,
+                deviceIdentity,
                 now
             );
         });
 
+        it('hands a null token of a linked login to updateTokenInTx', async () => {
+            const nullTokenContext = buildAuthSocialContext(
+                'bramble@example.com',
+                'subject-bramble',
+                null,
+                'client-bramble'
+            );
+            userSocialService.getUserIdBySubject.mockResolvedValue(
+                'user-bramble'
+            );
+            userAuthService.getOneForSocialLoginById.mockResolvedValue(
+                baseUser
+            );
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                nullTokenContext,
+                EnumUserSocialProvider.socialGoogle,
+                dto
+            );
+
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                EnumUserSocialProvider.socialGoogle,
+                null,
+                'client-bramble'
+            );
+        });
+
+        it('writes the token of a linked MFA user in the login transaction before the challenge', async () => {
+            userSocialService.getUserIdBySubject.mockResolvedValue(
+                'user-bramble'
+            );
+            userAuthService.getOneForSocialLoginById.mockResolvedValue(
+                baseUser
+            );
+            mfaService.isEnabled.mockResolvedValue(true);
+            mfaService.getLoginMethods.mockResolvedValue(mfaChallenge.methods);
+            mfaPasskeyService.getAssertionOptions.mockResolvedValue(
+                passkeyOptions
+            );
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                EnumUserSocialProvider.socialGoogle,
+                dto
+            );
+
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                EnumUserSocialProvider.socialGoogle,
+                'token-bramble',
+                'client-bramble'
+            );
+            expect(userSocialService.updateTokenInTx).toHaveBeenCalledBefore(
+                mfaChallengeService.createInTx
+            );
+            expect(
+                userAuthService.createTokenAndSessionInTx
+            ).not.toHaveBeenCalled();
+        });
+
         it('commits the new user, the social welcome effect, the created entries, and the session on one tx', async () => {
             const callOrder: string[] = [];
-            userRegistrationService.createInTx.mockResolvedValue([
-                committedUser,
-            ]);
             userAuthService.createTokenAndSessionInTx.mockImplementation(
                 async () => {
                     callOrder.push('login');
@@ -524,56 +644,61 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({ data: tokenOutcome });
 
+            expect(userAuthService.getOneByEmail).toHaveBeenCalledTimes(1);
+            expect(userAuthService.getOneByEmail).toHaveBeenCalledWith(
+                'bramble@example.com'
+            );
             expect(
                 userRegistrationService.isSocialSignUpAllowed
-            ).toHaveBeenCalledWith(
-                'bramble@example.com',
-                EnumUserLoginWith.socialGoogle
-            );
-            expect(deviceUtil.toIdentity).toHaveBeenCalledWith(device);
+            ).toHaveBeenCalledWith(null, EnumUserSocialProvider.socialGoogle);
             expect(
                 userRegistrationService.buildSocialCreate
             ).toHaveBeenCalledWith(
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                { roleId: 'role-bramble', workspaceContext: personalContext }
+                { roleId: 'role-bramble', workspaceContext: personalContext },
+                {
+                    loginAt: now,
+                    ipAddress: requestContext.requestLog.ipAddress,
+                    loginFrom: EnumUserLoginFrom.website,
+                    loginWith: EnumUserLoginWith.socialGoogle,
+                }
             );
-            expect(outboxService.withTransaction).toHaveBeenNthCalledWith(
+            expect(databaseService.withTransaction).toHaveBeenNthCalledWith(
                 1,
                 expect.any(Function),
                 { timeout: 5000 }
             );
-            expect(userCreateUtil.buildStages).toHaveBeenCalledWith(
-                UserCreateContract.social,
-                [input],
-                [committedUser]
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                1,
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 stageInput
             );
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 { userId: 'user-bramble', proceedBy: 'user-bramble' }
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 welcomeSocialEffect,
                 entryEffect,
+                entryEffect,
             ]);
-            expect(userAuthService.getOneForSocialLogin).not.toHaveBeenCalled();
+            expect(
+                userAuthService.assertSocialLoginAllowed
+            ).not.toHaveBeenCalled();
             expect(
                 workspaceMemberService.resolveLastWorkspaceId
-            ).toHaveBeenCalledWith('user-bramble', null);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            ).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).toHaveBeenCalledWith(
@@ -581,9 +706,17 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 committedUser,
-                deviceIdentity,
+                upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
+                now,
+                true,
+                false
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                committedUser.id,
+                deviceIdentity,
                 now
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledBefore(
@@ -596,30 +729,41 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
 
             await expect(
                 useCase.execute(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({ data: tokenOutcome });
 
             expect(roleService.getByName).not.toHaveBeenCalled();
-            expect(userAuthService.getOneForSocialLogin).toHaveBeenCalledWith(
+            expect(userAuthService.getOneByEmail).toHaveBeenCalledTimes(1);
+            expect(userAuthService.getOneByEmail).toHaveBeenCalledWith(
                 'bramble@example.com'
             );
+            expect(
+                userRegistrationService.isSocialSignUpAllowed
+            ).toHaveBeenCalledWith(
+                baseUser,
+                EnumUserSocialProvider.socialGoogle
+            );
+            expect(
+                userAuthService.assertSocialLoginAllowed
+            ).toHaveBeenCalledWith(baseUser);
             expect(
                 userAuthService.verifyEmailBySocialInTx
             ).not.toHaveBeenCalled();
             expect(userAuthService.assertVerified).not.toHaveBeenCalled();
-            expect(notificationService.notify).not.toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 expect.anything()
             );
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).toHaveBeenCalledWith(
@@ -627,11 +771,25 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
+                now,
+                false,
+                false
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                baseUser.id,
+                deviceIdentity,
                 now
             );
+            expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
+            expect(mfaService.isEnabled).toHaveBeenCalledWith(factorState);
+            expect(mfaService.getLoginMethods).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyService.getAssertionOptions
+            ).not.toHaveBeenCalled();
         });
 
         it('links the subject of a new user inside the sign-up transaction after the user row', async () => {
@@ -639,20 +797,25 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialApple,
+                EnumUserSocialProvider.socialGithub,
                 dto
             );
 
             expect(userSocialService.linkInTx).toHaveBeenCalledWith(
                 tx,
                 'user-bramble',
-                EnumUserLoginWith.socialApple,
-                'subject-bramble'
+                EnumUserSocialProvider.socialGithub,
+                'subject-bramble',
+                'token-bramble',
+                'client-bramble',
+                'user-bramble'
             );
-            expect(userRegistrationService.createInTx).toHaveBeenCalledBefore(
+            expect(userService.createInTx).toHaveBeenCalledBefore(
                 userSocialService.linkInTx
             );
-            expect(userAuthService.getOneForSocialLogin).not.toHaveBeenCalled();
+            expect(
+                userAuthService.assertSocialLoginAllowed
+            ).not.toHaveBeenCalled();
             expect(userSocialService.assertLinkable).not.toHaveBeenCalled();
         });
 
@@ -660,34 +823,39 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
 
             await expect(
                 useCase.execute(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({ data: tokenOutcome });
 
             expect(userSocialService.assertLinkable).toHaveBeenCalledWith(
                 'user-bramble',
-                EnumUserLoginWith.socialGoogle
+                EnumUserSocialProvider.socialGoogle
             );
             expect(userSocialService.linkInTx).toHaveBeenCalledWith(
                 tx,
                 'user-bramble',
-                EnumUserLoginWith.socialGoogle,
-                'subject-bramble'
+                EnumUserSocialProvider.socialGoogle,
+                'subject-bramble',
+                'token-bramble',
+                'client-bramble',
+                'user-bramble'
             );
+            expect(userSocialService.updateTokenInTx).not.toHaveBeenCalled();
             expect(userSocialService.assertLinkable).toHaveBeenCalledBefore(
-                outboxService.withTransaction
+                databaseService.withTransaction
             );
             expect(userSocialService.linkInTx).toHaveBeenCalledBefore(
                 userAuthService.createTokenAndSessionInTx
             );
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
         });
 
         it('rejects with the not found exception and opens no transaction when no account holds the email', async () => {
@@ -695,20 +863,24 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneForSocialLogin.mockRejectedValue(failure);
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userAuthService.getOneByEmail.mockResolvedValue(null);
+            userAuthService.assertSocialLoginAllowed.mockImplementation(() => {
+                throw failure;
+            });
 
             await expect(
                 useCase.execute(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toBe(failure);
 
             expect(userSocialService.assertLinkable).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('rejects with the provider exception and writes nothing when the account holds another subject', async () => {
@@ -718,6 +890,7 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
             userSocialService.assertLinkable.mockRejectedValue(failure);
 
             await expect(
@@ -725,12 +898,12 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toBe(failure);
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(userSocialService.linkInTx).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx
@@ -741,10 +914,13 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneForSocialLogin.mockResolvedValue(baseUser);
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userAuthService.assertSocialLoginAllowed.mockReturnValue(baseUser);
             mfaService.isEnabled.mockResolvedValue(true);
-            userAuthService.createMfaChallengeInTx.mockResolvedValue(
-                mfaChallenge
+            mfaService.getLoginMethods.mockResolvedValue(mfaChallenge.methods);
+            mfaPasskeyService.getAssertionOptions.mockResolvedValue(
+                passkeyOptions
             );
 
             await expect(
@@ -752,7 +928,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).resolves.toEqual({
@@ -766,43 +942,55 @@ describe('UserLoginWithSocialUseCase', () => {
 
             expect(
                 workspaceMemberService.resolveLastWorkspaceId
-            ).toHaveBeenCalledBefore(userAuthService.createMfaChallengeInTx);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(userAuthService.createMfaChallengeInTx).toHaveBeenCalledWith(
-                tx,
-                baseUser.id,
-                deviceIdentity,
-                EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle
+            ).toHaveBeenCalledBefore(mfaChallengeService.createInTx);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(mfaChallengeService.createInTx).toHaveBeenCalledWith(tx, {
+                purpose: EnumMfaChallengePurpose.login,
+                userId: baseUser.id,
+                device: deviceIdentity,
+                loginFrom: EnumUserLoginFrom.website,
+                loginWith: EnumUserLoginWith.socialGoogle,
+                webAuthnChallenge: 'challenge-webauthn',
+            });
+            expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
+            expect(mfaService.getFactorState).toHaveBeenCalledWith(baseUser.id);
+            expect(mfaService.getLoginMethods).toHaveBeenCalledWith(
+                factorState
             );
-            expect(mfaService.isEnabled).toHaveBeenCalledWith('user-bramble');
+            expect(mfaPasskeyService.getAssertionOptions).toHaveBeenCalledWith(
+                factorState.passkeys
+            );
+            expect(mfaService.getFactorState).toHaveBeenCalledBefore(
+                databaseService.withTransaction
+            );
+            expect(mfaService.getLoginMethods).toHaveBeenCalledBefore(
+                databaseService.withTransaction
+            );
+            expect(
+                mfaPasskeyService.getAssertionOptions
+            ).toHaveBeenCalledBefore(databaseService.withTransaction);
+            expect(mfaService.isEnabled).toHaveBeenCalledWith(factorState);
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
         });
 
-        it('checks the sign-up gate with the apple provider for an apple sign-in', async () => {
+        it('checks the sign-up gate with the github provider for a github sign-in', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialApple,
+                EnumUserSocialProvider.socialGithub,
                 dto
             );
 
             expect(
                 userRegistrationService.isSocialSignUpAllowed
-            ).toHaveBeenCalledWith(
-                'bramble@example.com',
-                EnumUserLoginWith.socialApple
-            );
+            ).toHaveBeenCalledWith(null, EnumUserSocialProvider.socialGithub);
         });
 
         it('creates a new invited user, joins the workspace, and issues tokens', async () => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
-            userCreateUtil.buildSignUpWorkspaceContext.mockReturnValue(
-                inviteContext
-            );
             userRegistrationService.buildSocialCreate.mockReturnValue(
                 inviteInput
             );
@@ -812,7 +1000,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     {
                         ...dto,
                         inviteToken: 'invite-bramble',
@@ -836,30 +1024,25 @@ describe('UserLoginWithSocialUseCase', () => {
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).toHaveBeenCalledTimes(1);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
         });
 
         it('leaves no user row when the workspace join fails', async () => {
             const failure = new WorkspaceInviteInvalidException();
             workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
-            userCreateUtil.buildSignUpWorkspaceContext.mockReturnValue(
-                inviteContext
-            );
             userRegistrationService.buildSocialCreate.mockReturnValue(
                 inviteInput
             );
             workspaceInviteService.acceptOnSignUpInTx.mockRejectedValue(
                 failure
             );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(failure);
 
             await expect(
                 useCase.execute(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     {
                         ...dto,
                         inviteToken: 'invite-bramble',
@@ -867,19 +1050,21 @@ describe('UserLoginWithSocialUseCase', () => {
                 )
             ).rejects.toBe(failure);
 
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(userRegistrationService.createInTx).toHaveBeenCalledWith(
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(userService.createInTx).toHaveBeenCalledWith(
                 tx,
-                [inviteInput]
+                inviteInput
             );
             expect(
                 termPolicyAcceptanceService.acceptPublishedManyInTx
             ).not.toHaveBeenCalled();
-            expect(userAuthService.getOneForSocialLogin).not.toHaveBeenCalled();
+            expect(
+                userAuthService.assertSocialLoginAllowed
+            ).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
-            expect(notificationService.notify).not.toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 expect.anything()
             );
@@ -887,9 +1072,6 @@ describe('UserLoginWithSocialUseCase', () => {
 
         it('passes a null name and forwards the invite token', async () => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
-            userCreateUtil.buildSignUpWorkspaceContext.mockReturnValue(
-                inviteContext
-            );
             const dtoWithoutName: UserCreateSocialRequestDto = {
                 username: dto.username,
                 countryId: dto.countryId,
@@ -904,7 +1086,7 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 dtoWithoutName
             );
 
@@ -912,12 +1094,15 @@ describe('UserLoginWithSocialUseCase', () => {
                 userRegistrationService.buildSocialCreate
             ).toHaveBeenCalledWith(
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 expect.objectContaining({
                     name: null,
                     inviteToken: 'invite-bramble',
                 }),
-                { roleId: 'role-bramble', workspaceContext: inviteContext }
+                { roleId: 'role-bramble', workspaceContext: inviteContext },
+                expect.objectContaining({
+                    loginWith: EnumUserLoginWith.socialGoogle,
+                })
             );
         });
 
@@ -928,13 +1113,14 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
 
             await expect(
                 useCase.execute(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     {
                         ...dto,
                         inviteToken: 'stale-token',
@@ -944,9 +1130,6 @@ describe('UserLoginWithSocialUseCase', () => {
 
             expect(
                 workspaceInviteService.getSignUpInvite
-            ).not.toHaveBeenCalled();
-            expect(
-                userCreateUtil.buildSignUpWorkspaceContext
             ).not.toHaveBeenCalled();
             expect(
                 userRegistrationService.buildSocialCreate
@@ -963,7 +1146,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     {
                         ...dto,
                         inviteToken: 'raw-token',
@@ -972,11 +1155,6 @@ describe('UserLoginWithSocialUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteInvalid,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.inviteInvalid
-                    ],
-                messagePath: 'workspace.error.inviteInvalid',
             });
             expect(
                 userRegistrationService.isSocialSignUpAllowed
@@ -985,15 +1163,12 @@ describe('UserLoginWithSocialUseCase', () => {
 
         it('validates the invite against the trimmed lowercase email', async () => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
-            userCreateUtil.buildSignUpWorkspaceContext.mockReturnValue(
-                inviteContext
-            );
 
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
                 { ...authContext, email: ' Bramble@Example.COM ' },
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 { ...dto, inviteToken: 'invite-bramble' }
             );
 
@@ -1001,21 +1176,19 @@ describe('UserLoginWithSocialUseCase', () => {
                 'invite-bramble',
                 'bramble@example.com'
             );
-            expect(
-                userCreateUtil.buildSignUpWorkspaceContext
-            ).toHaveBeenCalledWith(invite, dto.username);
         });
 
         it('creates no user when sign-up is not allowed', async () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
 
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 dto
             );
 
@@ -1023,7 +1196,7 @@ describe('UserLoginWithSocialUseCase', () => {
             expect(
                 userRegistrationService.buildSocialCreate
             ).not.toHaveBeenCalled();
-            expect(notificationService.notify).not.toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 expect.anything()
             );
@@ -1042,7 +1215,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toMatchObject({
@@ -1062,7 +1235,7 @@ describe('UserLoginWithSocialUseCase', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toMatchObject({
@@ -1075,23 +1248,26 @@ describe('UserLoginWithSocialUseCase', () => {
         });
 
         it('verifies an unverified user and starts the session on one tx', async () => {
-            userUtil.isUnverified.mockReturnValueOnce(true);
             const unverified = { ...baseUser, isVerified: false };
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneForSocialLogin.mockResolvedValue(unverified);
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userAuthService.getOneByEmail.mockResolvedValue(unverified);
+            userAuthService.assertSocialLoginAllowed.mockReturnValue(
+                unverified
+            );
             userAuthService.verifyEmailBySocialInTx.mockResolvedValue(baseUser);
 
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 dto
             );
 
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 userAuthService.verifyEmailBySocialInTx
             ).toHaveBeenCalledWith(
@@ -1108,9 +1284,17 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
+                now,
+                false,
+                false
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                baseUser.id,
+                deviceIdentity,
                 now
             );
             expect(
@@ -1118,44 +1302,106 @@ describe('UserLoginWithSocialUseCase', () => {
             ).toHaveBeenCalledBefore(userAuthService.createTokenAndSessionInTx);
         });
 
+        it('starts the email verification while the link is pending, then the session with the verified user', async () => {
+            const unverified = { ...baseUser, isVerified: false };
+            const link = buildDeferred<void>();
+            userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
+                false
+            );
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userAuthService.getOneByEmail.mockResolvedValue(unverified);
+            userAuthService.assertSocialLoginAllowed.mockReturnValue(
+                unverified
+            );
+            userAuthService.verifyEmailBySocialInTx.mockResolvedValue(baseUser);
+            userSocialService.linkInTx.mockReturnValue(link.promise);
+
+            const running = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                EnumUserSocialProvider.socialGoogle,
+                dto
+            );
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(
+                userAuthService.verifyEmailBySocialInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                unverified
+            );
+            expect(
+                userAuthService.createTokenAndSessionInTx
+            ).not.toHaveBeenCalled();
+
+            link.resolve();
+            await running;
+
+            expect(
+                userAuthService.createTokenAndSessionInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                baseUser,
+                upserted,
+                EnumUserLoginFrom.website,
+                EnumUserSocialProvider.socialGoogle,
+                now,
+                false,
+                false
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                baseUser.id,
+                deviceIdentity,
+                now
+            );
+        });
+
         it('verifies an unverified MFA user and creates the challenge on one tx', async () => {
-            userUtil.isUnverified.mockReturnValueOnce(true);
             const mfaUser: IUser = { ...baseUser, isVerified: false };
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneForSocialLogin.mockResolvedValue(mfaUser);
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userAuthService.getOneByEmail.mockResolvedValue(mfaUser);
+            userAuthService.assertSocialLoginAllowed.mockReturnValue(mfaUser);
             mfaService.isEnabled.mockResolvedValue(true);
             userAuthService.verifyEmailBySocialInTx.mockResolvedValue({
                 ...mfaUser,
                 isVerified: true,
             });
-            userAuthService.createMfaChallengeInTx.mockResolvedValue(
-                mfaChallenge
-            );
 
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 dto
             );
 
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 userAuthService.verifyEmailBySocialInTx
             ).toHaveBeenCalledWith(tx, requestContext, apiKeyContext, mfaUser);
-            expect(userAuthService.createMfaChallengeInTx).toHaveBeenCalledWith(
-                tx,
-                mfaUser.id,
-                deviceIdentity,
-                EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle
-            );
+            expect(mfaChallengeService.createInTx).toHaveBeenCalledWith(tx, {
+                purpose: EnumMfaChallengePurpose.login,
+                userId: mfaUser.id,
+                device: deviceIdentity,
+                loginFrom: EnumUserLoginFrom.website,
+                loginWith: EnumUserLoginWith.socialGoogle,
+                webAuthnChallenge: null,
+            });
+            expect(
+                mfaPasskeyService.getAssertionOptions
+            ).not.toHaveBeenCalled();
             expect(
                 userAuthService.verifyEmailBySocialInTx
-            ).toHaveBeenCalledBefore(userAuthService.createMfaChallengeInTx);
+            ).toHaveBeenCalledBefore(mfaChallengeService.createInTx);
         });
 
         it('answers the lookup error of an existing-user path whose email holds no user', async () => {
@@ -1163,18 +1409,22 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneForSocialLogin.mockRejectedValue(failure);
+            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userAuthService.getOneByEmail.mockResolvedValue(null);
+            userAuthService.assertSocialLoginAllowed.mockImplementation(() => {
+                throw failure;
+            });
 
             await expect(
                 useCase.execute(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toBe(failure);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('wraps a session failure of a new user, whose sign-up shares the transaction', async () => {
@@ -1182,15 +1432,13 @@ describe('UserLoginWithSocialUseCase', () => {
             userAuthService.createTokenAndSessionInTx.mockRejectedValue(
                 failure
             );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(failure);
 
             await expect(
                 useCase.execute(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     dto
                 )
             ).rejects.toMatchObject({
@@ -1218,52 +1466,86 @@ describe('UserLoginWithSocialUseCase', () => {
 
         beforeEach(() => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
-            userCreateUtil.buildSignUpWorkspaceContext.mockReturnValue(
-                inviteContext
-            );
             userRegistrationService.buildSocialCreate.mockReturnValue(
                 inviteInput
             );
             userService.checkUsername.mockResolvedValue(clearUsername);
-            userCreateUtil.buildStages.mockReturnValue([stageInput]);
         });
 
-        it('runs every write on one transaction in sign-up order', async () => {
-            const owned = {
-                userId: 'user-bramble',
-                workspaceId: 'workspace-invite',
-                name: 'Bramble',
-                slug: 'w-bramble',
-            };
-            workspaceUtil.buildOwnedUsers.mockReturnValue([owned]);
-
+        it('writes the Mfa rows, password history, and notification defaults on tx right after the users', async () => {
             await useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                now,
-                'subject-bramble'
+                now
+            );
+
+            expect(mfaService.createManyInTx).toHaveBeenCalledTimes(1);
+            expect(mfaService.createManyInTx).toHaveBeenCalledWith(tx, [
+                inviteInput,
+            ]);
+            expect(passwordHistoryService.createManyInTx).toHaveBeenCalledWith(
+                tx,
+                [
+                    {
+                        userId: 'user-bramble',
+                        password: 'hashed',
+                        type: EnumPasswordHistoryType.signUp,
+                        expiredAt: new Date('2026-04-01T00:00:00.000Z'),
+                        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                        createdBy: 'user-bramble',
+                    },
+                ]
+            );
+            expect(
+                notificationService.createDefaultsManyInTx
+            ).toHaveBeenCalledWith(tx, ['user-bramble'], 'user-bramble');
+            expect(userService.createInTx).toHaveBeenCalledBefore(
+                mfaService.createManyInTx
+            );
+            expect(userService.createInTx).toHaveBeenCalledBefore(
+                passwordHistoryService.createManyInTx
+            );
+            expect(userService.createInTx).toHaveBeenCalledBefore(
+                notificationService.createDefaultsManyInTx
+            );
+            expect(mfaService.createManyInTx).toHaveBeenCalledBefore(
+                workspaceService.createOwnedForUsersInTx
+            );
+        });
+
+        it('runs every write on one transaction in sign-up order', async () => {
+            await useCase['signUpWithSocial'](
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'bramble@example.com',
+                EnumUserSocialProvider.socialGoogle,
+                social,
+                now
             );
 
             expect(
-                termPolicyAcceptanceService.assertRequiredPublishedInTx
-            ).toHaveBeenCalledWith(tx, [
-                EnumTermPolicyType.termsOfService,
-                EnumTermPolicyType.privacy,
-            ]);
-            expect(userRegistrationService.createInTx).toHaveBeenCalledWith(
-                tx,
-                [inviteInput]
+                termPolicyAcceptanceService.getPublishedForAcceptance
+            ).toHaveBeenCalledWith(
+                [EnumTermPolicyType.termsOfService, EnumTermPolicyType.privacy],
+                [
+                    EnumTermPolicyType.termsOfService,
+                    EnumTermPolicyType.privacy,
+                    EnumTermPolicyType.cookies,
+                    EnumTermPolicyType.marketing,
+                ]
             );
-            expect(workspaceUtil.buildOwnedUsers).toHaveBeenCalledWith(
-                [inviteInput],
-                0
+            expect(userService.createInTx).toHaveBeenCalledWith(
+                tx,
+                inviteInput
             );
             expect(
                 workspaceService.createOwnedForUsersInTx
-            ).toHaveBeenCalledWith(tx, [owned]);
+            ).toHaveBeenCalledWith(tx, []);
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
             ).toHaveBeenCalledWith(tx, 'user-bramble', inviteContext);
@@ -1276,12 +1558,12 @@ describe('UserLoginWithSocialUseCase', () => {
             );
             expect(
                 termPolicyAcceptanceService.acceptPublishedManyInTx
-            ).toHaveBeenCalledWith(tx, [acceptanceEntry]);
+            ).toHaveBeenCalledWith(tx, termPolicyRefs, [acceptanceEntry]);
 
             expect(
-                termPolicyAcceptanceService.assertRequiredPublishedInTx
-            ).toHaveBeenCalledBefore(userRegistrationService.createInTx);
-            expect(userRegistrationService.createInTx).toHaveBeenCalledBefore(
+                termPolicyAcceptanceService.getPublishedForAcceptance
+            ).toHaveBeenCalledBefore(databaseService.withTransaction);
+            expect(userService.createInTx).toHaveBeenCalledBefore(
                 workspaceService.createOwnedForUsersInTx
             );
             expect(
@@ -1289,20 +1571,21 @@ describe('UserLoginWithSocialUseCase', () => {
             ).toHaveBeenCalledBefore(workspaceInviteService.acceptOnSignUpInTx);
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
-            ).toHaveBeenCalledBefore(projectMemberService.createInTx);
-            expect(projectMemberService.createInTx).toHaveBeenCalledBefore(
+            ).toHaveBeenCalledBefore(userSocialService.linkInTx);
+            expect(
+                workspaceInviteService.acceptOnSignUpInTx
+            ).toHaveBeenCalledBefore(
                 termPolicyAcceptanceService.acceptPublishedManyInTx
             );
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(
+                workspaceInviteService.acceptOnSignUpInTx
+            ).toHaveBeenCalledBefore(projectMemberService.createInTx);
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.welcomeSocial,
                 { userId: 'user-bramble', proceedBy: 'user-bramble' }
             );
-            expect(userCreateUtil.buildStages).toHaveBeenCalledWith(
-                UserCreateContract.social,
-                [inviteInput],
-                [committedUser]
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
+                1,
                 requestContext,
                 apiKeyContext,
                 null,
@@ -1311,6 +1594,8 @@ describe('UserLoginWithSocialUseCase', () => {
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 welcomeSocialEffect,
+                entryEffect,
+                entryEffect,
                 entryEffect,
             ]);
             expect(
@@ -1326,15 +1611,72 @@ describe('UserLoginWithSocialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 committedUser,
-                deviceIdentity,
+                upserted,
                 EnumUserLoginFrom.website,
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
+                now,
+                true,
+                false
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                committedUser.id,
+                deviceIdentity,
                 now
             );
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(outboxService.withTransaction).toHaveBeenCalledWith(
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledWith(
                 expect.any(Function),
                 { timeout: 5000 }
+            );
+        });
+
+        it('accepts the term policy alone, then starts the link and the project membership together, then the welcome and the session', async () => {
+            const acceptance = buildDeferred<void>();
+            const link = buildDeferred<void>();
+            termPolicyAcceptanceService.acceptPublishedManyInTx.mockReturnValue(
+                acceptance.promise
+            );
+            userSocialService.linkInTx.mockReturnValue(link.promise);
+
+            const running = useCase['signUpWithSocial'](
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'bramble@example.com',
+                EnumUserSocialProvider.socialGoogle,
+                social,
+                now
+            );
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(
+                termPolicyAcceptanceService.acceptPublishedManyInTx
+            ).toHaveBeenCalledWith(tx, termPolicyRefs, [acceptanceEntry]);
+            expect(userSocialService.linkInTx).not.toHaveBeenCalled();
+            expect(projectMemberService.createInTx).not.toHaveBeenCalled();
+
+            acceptance.resolve();
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(userSocialService.linkInTx).toHaveBeenCalledTimes(1);
+            expect(projectMemberService.createInTx).toHaveBeenCalledWith(
+                tx,
+                'project-bramble',
+                'user-bramble',
+                EnumProjectMemberRole.admin,
+                'user-bramble'
+            );
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+            expect(
+                userAuthService.createTokenAndSessionInTx
+            ).not.toHaveBeenCalled();
+
+            link.resolve();
+            await running;
+
+            expect(outboxService.addManyInTx).toHaveBeenCalledBefore(
+                userAuthService.createTokenAndSessionInTx
             );
         });
 
@@ -1343,11 +1685,11 @@ describe('UserLoginWithSocialUseCase', () => {
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).resolves.toEqual({ user: committedUser, tokens });
         });
@@ -1365,11 +1707,11 @@ describe('UserLoginWithSocialUseCase', () => {
             await useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                now,
-                'subject-bramble'
+                now
             );
 
             expect(
@@ -1379,9 +1721,6 @@ describe('UserLoginWithSocialUseCase', () => {
         });
 
         it('accepts no invite for a personal input', async () => {
-            userCreateUtil.buildSignUpWorkspaceContext.mockReturnValue(
-                personalContext
-            );
             userRegistrationService.buildSocialCreate.mockReturnValue({
                 ...input,
                 password: null,
@@ -1392,134 +1731,195 @@ describe('UserLoginWithSocialUseCase', () => {
             await useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 { ...social, inviteToken: null },
-                now,
-                'subject-bramble'
+                now
             );
 
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
             ).not.toHaveBeenCalled();
             expect(
-                termPolicyAcceptanceService.assertRequiredPublishedInTx
+                termPolicyAcceptanceService.getPublishedForAcceptance
             ).toHaveBeenCalledTimes(1);
         });
 
-        it('inserts nothing when a required term policy is not published', async () => {
+        it('calls the role, username, country, and term policy checks while the invite read is still pending', async () => {
+            const inviteRead = buildDeferred<typeof invite>();
+            workspaceInviteService.getSignUpInvite.mockReturnValue(
+                inviteRead.promise
+            );
+
+            const running = useCase['signUpWithSocial'](
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'bramble@example.com',
+                EnumUserSocialProvider.socialGoogle,
+                social,
+                now
+            );
+
+            expect(roleService.getByName).toHaveBeenCalled();
+            expect(userService.checkUsername).toHaveBeenCalledWith(
+                'bramble2fox'
+            );
+            expect(countryService.getOne).toHaveBeenCalledWith(
+                'country-bramble'
+            );
+            expect(
+                termPolicyAcceptanceService.getPublishedForAcceptance
+            ).toHaveBeenCalled();
+
+            inviteRead.resolve(invite);
+            await running;
+        });
+
+        it('opens no transaction when a required term policy is not published', async () => {
             const failure = new TermPolicyRequiredNotPublishedException();
-            termPolicyAcceptanceService.assertRequiredPublishedInTx.mockRejectedValue(
+            termPolicyAcceptanceService.getPublishedForAcceptance.mockRejectedValue(
                 failure
             );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(failure);
 
             await expect(
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).rejects.toBe(failure);
-            expect(userRegistrationService.createInTx).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(userService.createInTx).not.toHaveBeenCalled();
         });
 
         it('retries with the next slug candidate after a slug collision and commits', async () => {
-            const collision = new Error('slug collision');
-            outboxService.withTransaction
+            userRegistrationService.buildSocialCreate.mockReturnValue(input);
+            const collision = new WorkspaceSlugAlreadyExistsException();
+            databaseService.withTransaction
                 .mockRejectedValueOnce(collision)
                 .mockImplementationOnce(async fn => fn(tx) as never);
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
 
             await useCase['signUpWithSocial'](
                 requestContext,
                 apiKeyContext,
+                authContext,
                 'bramble@example.com',
-                EnumUserLoginWith.socialGoogle,
+                EnumUserSocialProvider.socialGoogle,
                 social,
-                now,
-                'subject-bramble'
+                now
             );
 
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(2);
-            expect(workspaceUtil.buildOwnedUsers).toHaveBeenCalledWith(
-                [inviteInput],
-                1
-            );
-            expect(databaseUtil.isUniqueCollision).toHaveBeenCalledWith(
-                collision,
-                'slug'
-            );
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
+            expect(
+                workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenLastCalledWith(tx, [
+                {
+                    userId: 'user-bramble',
+                    workspaceId: 'workspace-bramble',
+                    name: "bramble2fox's Workspace",
+                    slug: 'w-bramble-b',
+                },
+            ]);
         });
 
-        it('throws DatabaseUniqueValueGenerationFailedException when every slug candidate collides', async () => {
-            outboxService.withTransaction.mockRejectedValue(
-                new Error('slug collision')
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
+        it('throws AppUnknownException carrying the last collision when every slug candidate collides', async () => {
+            userRegistrationService.buildSocialCreate.mockReturnValue(input);
+            const collision = new WorkspaceSlugAlreadyExistsException();
+            databaseService.withTransaction.mockRejectedValue(collision);
 
             await expect(
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
             ).rejects.toMatchObject({
-                module: 'database',
-                statusCode:
-                    EnumDatabaseStatusCodeError.uniqueValueGenerationFailed,
-                messagePath: 'database.error.uniqueValueGenerationFailed',
+                constructor: AppUnknownException,
+                rawError: collision,
             });
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(2);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
         });
 
-        it('throws the exception the create util maps a non-slug collision to', async () => {
-            const otherError = new Error('duplicate email');
-            outboxService.withTransaction.mockRejectedValue(otherError);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            const mapped = new UserEmailExistException();
-            userCreateUtil.mapCreateCollision.mockReturnValue(mapped);
+        it('passes a rejected UserEmailExistException through untouched', async () => {
+            const collision = new UserEmailExistException();
+            databaseService.withTransaction.mockRejectedValue(collision);
 
             await expect(
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
                 )
-            ).rejects.toBe(mapped);
-            expect(userCreateUtil.mapCreateCollision).toHaveBeenCalledWith(
-                otherError
-            );
+            ).rejects.toBe(collision);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
         });
 
-        it('wraps a non-collision error the create util leaves unmapped in the unknown exception', async () => {
-            const otherError = new Error('unexpected');
-            outboxService.withTransaction.mockRejectedValue(otherError);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            userCreateUtil.mapCreateCollision.mockReturnValue(otherError);
+        it('passes a rejected WorkspaceInviteAlreadyProcessedException through untouched', async () => {
+            const processed = new WorkspaceInviteAlreadyProcessedException();
+            databaseService.withTransaction.mockRejectedValue(processed);
 
             await expect(
                 useCase['signUpWithSocial'](
                     requestContext,
                     apiKeyContext,
+                    authContext,
                     'bramble@example.com',
-                    EnumUserLoginWith.socialGoogle,
+                    EnumUserSocialProvider.socialGoogle,
                     social,
-                    now,
-                    'subject-bramble'
+                    now
+                )
+            ).rejects.toBe(processed);
+        });
+
+        it('wraps a raw write conflict in the unknown exception', async () => {
+            const conflict = new Error('write conflict');
+            userRegistrationService.buildSocialCreate.mockReturnValue(input);
+            databaseService.withTransaction.mockRejectedValue(conflict);
+
+            await expect(
+                useCase['signUpWithSocial'](
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    'bramble@example.com',
+                    EnumUserSocialProvider.socialGoogle,
+                    social,
+                    now
+                )
+            ).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+                rawError: conflict,
+            });
+        });
+
+        it('wraps an untyped error in the unknown exception', async () => {
+            const otherError = new Error('unexpected');
+            databaseService.withTransaction.mockRejectedValue(otherError);
+
+            await expect(
+                useCase['signUpWithSocial'](
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    'bramble@example.com',
+                    EnumUserSocialProvider.socialGoogle,
+                    social,
+                    now
                 )
             ).rejects.toMatchObject({
                 module: 'app',

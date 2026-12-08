@@ -8,12 +8,14 @@ import { AuthJwtAccessStrategy } from '@modules/auth/guards/jwt/strategies/auth.
 import { AuthService } from '@modules/auth/services/auth.service';
 import { SessionService } from '@modules/session/services/session.service';
 import { SessionRevokedException } from '@modules/session/exceptions/session.revoked.exception';
+import { EnumSessionStatusCodeError } from '@modules/session/enums/session.status-code.enum';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import type { IAuthJwtAccessTokenPayload } from '@modules/auth/interfaces/auth.interface';
 import {
     EnumUserLoginFrom,
     EnumUserLoginWith,
 } from '@generated/prisma-client/client';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 const { passportJwtSecretMock } = vi.hoisted(() => ({
     passportJwtSecretMock: vi.fn(),
@@ -26,27 +28,20 @@ vi.mock('jwks-rsa', () => ({
 describe('AuthJwtAccessStrategy', () => {
     const authService: MockProxy<AuthService> = mock<AuthService>();
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
-    const configGet = vi.fn<(key: string) => string | number | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    let configService: MockProxy<ConfigService>;
 
     let strategy: AuthJwtAccessStrategy;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         passportJwtSecretMock.mockReturnValue(vi.fn());
-        configGet.mockImplementation((key: string) => {
-            const values: Record<string, string | number> = {
-                'auth.jwks.requestsPerMinute': 60,
-                'auth.jwks.cacheMaxAgeInMs': 600000,
-                'auth.jwt.audience': 'aud',
-                'auth.jwt.issuer': 'iss',
-                'auth.jwt.accessToken.jwksUri':
-                    'https://example.com/.well-known/jwks.json',
-                'auth.jwt.accessToken.algorithm': 'ES256',
-            };
-            return values[key];
+        configService = buildConfigService({
+            'auth.jwks.requestsPerMinute': 60,
+            'auth.jwks.cacheMaxAgeInMs': 600000,
+            'auth.jwt.audience': 'aud',
+            'auth.jwt.issuer': 'iss',
+            'auth.jwt.accessToken.jwksUri':
+                'https://example.com/.well-known/jwks.json',
+            'auth.jwt.accessToken.algorithm': 'ES256',
         });
 
         const module: TestingModule = await Test.createTestingModule({
@@ -118,7 +113,6 @@ describe('AuthJwtAccessStrategy', () => {
             loginAt: new Date('2026-01-01T00:00:00.000Z'),
             loginFrom: EnumUserLoginFrom.website,
             loginWith: EnumUserLoginWith.credential,
-            email: 'jane@example.com',
             username: 'jane',
             userId: 'user-1',
             sessionId: 'session-1',
@@ -159,9 +153,10 @@ describe('AuthJwtAccessStrategy', () => {
                 throw new SessionRevokedException();
             });
 
-            await expect(strategy.validate(payload)).rejects.toBeInstanceOf(
-                SessionRevokedException
-            );
+            await expect(strategy.validate(payload)).rejects.toMatchObject({
+                module: 'session',
+                statusCode: EnumSessionStatusCodeError.revoked,
+            });
             expect(authService.validateJwtAccessSession).toHaveBeenCalledWith(
                 identified,
                 false

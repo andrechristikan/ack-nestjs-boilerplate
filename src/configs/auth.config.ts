@@ -9,7 +9,6 @@ export interface IConfigAuth {
             kid: string;
             algorithm: Algorithm;
             privateKey: string;
-            publicKey: string;
             expiresInSeconds: number;
         };
         refreshToken: {
@@ -17,7 +16,6 @@ export interface IConfigAuth {
             kid: string;
             algorithm: Algorithm;
             privateKey: string;
-            publicKey: string;
             expiresInSeconds: number;
         };
         audience: string;
@@ -31,16 +29,19 @@ export interface IConfigAuth {
         contextWordMinLength: number;
     };
     social: {
+        github: {
+            clientId: string | null;
+            clientSecret: string | null;
+        };
         google: {
             clientId: string | null;
-        };
-        apple: {
-            clientIds: string[];
+            clientSecret: string | null;
         };
         nonce: {
             length: number;
             expiresInMs: number;
         };
+        timeoutInMs: number;
     };
     xApiKey: {
         keyLength: number;
@@ -64,7 +65,6 @@ export default registerAs('auth', (): IConfigAuth => {
                 kid: process.env.AUTH_JWT_ACCESS_TOKEN_KID!,
                 algorithm: 'ES256',
                 privateKey: process.env.AUTH_JWT_ACCESS_TOKEN_PRIVATE_KEY!,
-                publicKey: process.env.AUTH_JWT_ACCESS_TOKEN_PUBLIC_KEY!,
                 expiresInSeconds: ms('1h') / 1000,
             },
 
@@ -73,7 +73,6 @@ export default registerAs('auth', (): IConfigAuth => {
                 kid: process.env.AUTH_JWT_REFRESH_TOKEN_KID!,
                 algorithm: 'ES512',
                 privateKey: process.env.AUTH_JWT_REFRESH_TOKEN_PRIVATE_KEY!,
-                publicKey: process.env.AUTH_JWT_REFRESH_TOKEN_PUBLIC_KEY!,
                 expiresInSeconds: ms('30d') / 1000,
             },
 
@@ -90,22 +89,33 @@ export default registerAs('auth', (): IConfigAuth => {
         },
 
         social: {
+            github: {
+                clientId:
+                    process.env.AUTH_SOCIAL_GITHUB_CLIENT_ID === ''
+                        ? null
+                        : (process.env.AUTH_SOCIAL_GITHUB_CLIENT_ID ?? null),
+                clientSecret:
+                    process.env.AUTH_SOCIAL_GITHUB_CLIENT_SECRET === ''
+                        ? null
+                        : (process.env.AUTH_SOCIAL_GITHUB_CLIENT_SECRET ??
+                          null),
+            },
             google: {
                 clientId:
                     process.env.AUTH_SOCIAL_GOOGLE_CLIENT_ID === ''
                         ? null
                         : (process.env.AUTH_SOCIAL_GOOGLE_CLIENT_ID ?? null),
-            },
-            apple: {
-                clientIds: (process.env.AUTH_SOCIAL_APPLE_CLIENT_IDS ?? '')
-                    .split(',')
-                    .map(clientId => clientId.trim())
-                    .filter(clientId => clientId !== ''),
+                clientSecret:
+                    process.env.AUTH_SOCIAL_GOOGLE_CLIENT_SECRET === ''
+                        ? null
+                        : (process.env.AUTH_SOCIAL_GOOGLE_CLIENT_SECRET ??
+                          null),
             },
             nonce: {
                 length: 32,
                 expiresInMs: ms('5m'),
             },
+            timeoutInMs: ms('10s'),
         },
         xApiKey: {
             keyLength: 25,

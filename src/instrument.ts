@@ -28,17 +28,21 @@ if (sentryConfigs.dsn) {
         debug: false,
         environment: appConfigs.env,
         release: appConfigs.version,
-        enableLogs: true,
         integrations: [
             nodeProfilingIntegration(),
             Sentry.pinoIntegration({ log: { levels: sentryLogLevels } }),
         ],
         tracesSampleRate: sentryConfigs.tracesSampleRate,
-        profilesSampleRate: sentryConfigs.profilesSampleRate,
+        profileSessionSampleRate: sentryConfigs.profileSessionSampleRate,
+        profileLifecycle: 'trace',
         normalizeDepth: sentryConfigs.normalizeDepth,
         maxValueLength: sentryConfigs.maxValueLength,
         attachStacktrace: true,
-        sendDefaultPii: false,
+        dataCollection: {
+            userInfo: false,
+            cookies: false,
+            httpBodies: ['incomingRequest'],
+        },
         maxBreadcrumbs: sentryConfigs.maxBreadcrumbs,
         beforeSend(event, hint) {
             const originalException = hint?.originalException;
@@ -75,8 +79,8 @@ if (sentryConfigs.dsn) {
 
             return sentryUtil.scrubEvent(event);
         },
-        beforeSendTransaction(event) {
-            return sentryUtil.scrubEvent(event);
+        beforeSendSpan(span) {
+            return sentryUtil.scrubSpan(span);
         },
         beforeBreadcrumb(breadcrumb) {
             return sentryUtil.scrubBreadcrumb(breadcrumb);

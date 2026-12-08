@@ -1,3 +1,4 @@
+import { CacheQueue } from '@common/cache/queues/cache.queue';
 import { CacheService } from '@common/cache/services/cache.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
@@ -6,7 +7,6 @@ import type {
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import { FeatureFlagCacheSchema } from '@modules/feature-flag/constants/feature-flag.constant';
 import { FeatureFlagInvalidMetadataException } from '@modules/feature-flag/exceptions/feature-flag.invalid-metadata.exception';
 import { FeatureFlagNotFoundException } from '@modules/feature-flag/exceptions/feature-flag.not-found.exception';
 import { FeatureFlagNotConfiguredException } from '@modules/feature-flag/exceptions/feature-flag.not-configured.exception';
@@ -26,6 +26,7 @@ import type {
 } from '@modules/feature-flag/enums/feature-flag.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { Injectable } from '@nestjs/common';
+import { FeatureFlagCacheSchema } from '@modules/feature-flag/dtos/feature-flag.cache.dto';
 
 @Injectable()
 export class FeatureFlagService {
@@ -33,6 +34,7 @@ export class FeatureFlagService {
         private readonly featureFlagRepository: FeatureFlagRepository,
         private readonly featureFlagCache: FeatureFlagCache,
         private readonly cacheService: CacheService,
+        private readonly cacheQueue: CacheQueue,
         private readonly helperHashService: HelperHashService,
         private readonly outboxService: OutboxService
     ) {}
@@ -71,7 +73,6 @@ export class FeatureFlagService {
             if (newValueType !== oldValueType) {
                 return false;
             } else if (
-                (newVal ?? null) === null ||
                 newVal === '' ||
                 (Array.isArray(newVal) && newVal.length === 0)
             ) {
@@ -110,7 +111,7 @@ export class FeatureFlagService {
         key: string
     ): Promise<void> {
         const keys = this.featureFlagCache.buildFeatureFlagKeys(key);
-        const effect = this.cacheService.invalidateEffect(keys);
+        const effect = this.cacheQueue.invalidateEffect(keys);
         await this.outboxService.addInTx(tx, effect);
     }
 
@@ -126,15 +127,6 @@ export class FeatureFlagService {
             () => this.featureFlagRepository.findOneByKey(key),
             { lease }
         );
-    }
-
-    async getMetadataByKey<T>(key: EnumFeatureFlagKey): Promise<T | null> {
-        const featureFlag = await this.getByKey(key);
-        if (featureFlag && featureFlag.metadata) {
-            return featureFlag.metadata as T;
-        }
-
-        return null;
     }
 
     async validateFeatureFlag(
@@ -170,7 +162,7 @@ export class FeatureFlagService {
         this.assertRollout(featureFlag.rolloutPercent, key, anonymousId);
     }
 
-    /** Answers true only for an enabled flag whose sub-key holds true; ignores rollout and targeting. */
+    /** Answers true only for an enabled flag whose sub-key holds true, false otherwise; throws when no row exists; ignores rollout and targeting. */
     async isMetadataAllowed(
         key: EnumFeatureFlagKey,
         metadataKey: EnumFeatureFlagMetadataKey
@@ -231,36 +223,19 @@ export class FeatureFlagService {
         return this.featureFlagRepository.findWithPaginationCursor(pagination);
     }
 
-    async updateStatusByAdmin(
-        id: string,
-        data: IFeatureFlagUpdateStatus
-    ): Promise<IFeatureFlag> {
-        return this.outboxService.withTransaction(async tx => {
-            const updated = await this.featureFlagRepository.updateStatusInTx(
-                tx,
-                id,
-                data
-            );
-            if (!updated) {
-                throw new FeatureFlagNotFoundException();
-            }
-
-            await this.addInvalidateEffectInTx(tx, updated.key);
-
-            return updated;
-        });
-    }
-
-    async updateMetadataByAdmin(
-        id: string,
-        data: IFeatureFlagUpdateMetadata
-    ): Promise<IFeatureFlag> {
-        // Sequential by design: gate before the work it guards
+    async getOneById(id: string): Promise<IFeatureFlag> {
         const featureFlag = await this.featureFlagRepository.findOneById(id);
         if (!featureFlag) {
             throw new FeatureFlagNotFoundException();
         }
 
+        return featureFlag;
+    }
+
+    assertMetadataValid(
+        featureFlag: IFeatureFlag,
+        data: IFeatureFlagUpdateMetadata
+    ): void {
         const validated = this.isMetadataValid(
             featureFlag.metadata as IFeatureFlagMetadata | null,
             data.metadata
@@ -268,64 +243,36 @@ export class FeatureFlagService {
         if (!validated) {
             throw new FeatureFlagInvalidMetadataException();
         }
-
-        return this.outboxService.withTransaction(async tx => {
-            const updated = await this.featureFlagRepository.updateMetadataInTx(
-                tx,
-                id,
-                data
-            );
-            await this.addInvalidateEffectInTx(tx, updated.key);
-
-            return updated;
-        });
     }
 
-    async addTargetUserByAdmin(
-        featureFlagId: string,
-        userId: string
+    async updateStatusByAdminInTx(
+        tx: IDatabaseTransactionClient,
+        id: string,
+        data: IFeatureFlagUpdateStatus
     ): Promise<IFeatureFlag> {
-        return this.outboxService.withTransaction(async tx => {
-            const flag =
-                await this.featureFlagRepository.findOneById(featureFlagId);
-            if (!flag) {
-                throw new FeatureFlagNotFoundException();
-            }
-            await this.featureFlagRepository.addTargetUserInTx(
-                tx,
-                featureFlagId,
-                userId
-            );
-            await this.addInvalidateEffectInTx(tx, flag.key);
-            return {
-                ...flag,
-                targetUserIds: Array.from(
-                    new Set([...flag.targetUserIds, userId])
-                ),
-            };
-        });
+        const updated = await this.featureFlagRepository.updateStatusInTx(
+            tx,
+            id,
+            data
+        );
+
+        await this.addInvalidateEffectInTx(tx, updated.key);
+
+        return updated;
     }
 
-    async removeTargetUserByAdmin(
-        featureFlagId: string,
-        userId: string
+    async updateMetadataByAdminInTx(
+        tx: IDatabaseTransactionClient,
+        id: string,
+        data: IFeatureFlagUpdateMetadata
     ): Promise<IFeatureFlag> {
-        return this.outboxService.withTransaction(async tx => {
-            const flag =
-                await this.featureFlagRepository.findOneById(featureFlagId);
-            if (!flag) {
-                throw new FeatureFlagNotFoundException();
-            }
-            await this.featureFlagRepository.removeTargetUserInTx(
-                tx,
-                featureFlagId,
-                userId
-            );
-            await this.addInvalidateEffectInTx(tx, flag.key);
-            return {
-                ...flag,
-                targetUserIds: flag.targetUserIds.filter(id => id !== userId),
-            };
-        });
+        const updated = await this.featureFlagRepository.updateMetadataInTx(
+            tx,
+            id,
+            data
+        );
+        await this.addInvalidateEffectInTx(tx, updated.key);
+
+        return updated;
     }
 }

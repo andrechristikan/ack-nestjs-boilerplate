@@ -1,39 +1,53 @@
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
-import type { Duration } from 'luxon';
 import { Test } from '@nestjs/testing';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { MessageService } from '@common/message/services/message.service';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumActivityLogAction,
+    EnumMfaChallengePurpose,
     EnumMfaPasskeyDeviceType,
 } from '@generated/prisma-client/client';
-import type { IMfa } from '@modules/mfa/interfaces/mfa.interface';
+import type { MfaPasskey, MfaTotp } from '@generated/prisma-client/client';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     buildMfaBackupCodes,
     stubBackupCodes,
     stubMfaMetadataNumbers,
 } from '@test/unit/helpers/test.unit.mfa.helper';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
+import type {
+    IMfa,
+    IMfaAttemptFailure,
+    IMfaCheck,
+    IMfaFactorState,
+    IMfaReauthenticationInput,
+    IMfaReauthenticationResult,
+} from '@modules/mfa/interfaces/mfa.interface';
+import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challenge-invalid.exception';
+import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
+import { MfaPasskeyInvalidException } from '@modules/mfa/exceptions/mfa.passkey-invalid.exception';
 import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
 import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
+import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
 import { FeatureFlagNotConfiguredException } from '@modules/feature-flag/exceptions/feature-flag.not-configured.exception';
 import {
     EnumFeatureFlagKey,
@@ -43,6 +57,7 @@ import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.
 import { MfaMethodUnavailableException } from '@modules/mfa/exceptions/mfa.method-unavailable.exception';
 import { MfaRepository } from '@modules/mfa/repositories/mfa.repository';
 import { MfaService } from '@modules/mfa/services/mfa.service';
+import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
 import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
 import { MfaTotpService } from '@modules/mfa/services/mfa.totp.service';
 import {
@@ -52,9 +67,10 @@ import {
     EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import {
     buildApiKeyContext,
+    buildAuthJwtAccessContext,
     buildRequestContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 
@@ -63,27 +79,21 @@ describe('MfaService', () => {
     const mfaTotpService: MockProxy<MfaTotpService> = mock<MfaTotpService>();
     const mfaPasskeyService: MockProxy<MfaPasskeyService> =
         mock<MfaPasskeyService>();
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
-    const helperHashService: MockProxy<HelperHashService> =
-        mock<HelperHashService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
+    const mfaChallengeService: MockProxy<MfaChallengeService> =
+        mock<MfaChallengeService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const featureFlagService: MockProxy<FeatureFlagService> =
         mock<FeatureFlagService>();
-    const configGet = vi.fn<(key: string) => number | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
 
     let service: MfaService;
+    let helperStringService: HelperStringService;
+    let helperHashService: HelperHashService;
 
     const tx = {} as IDatabaseTransactionClient;
     const now = new Date('2026-03-01T00:00:00.000Z');
@@ -120,13 +130,55 @@ describe('MfaService', () => {
     const baseMfa: IMfa = {
         id: 'mfa-quartz',
         userId: 'user-quartz',
-        backupCodes: buildMfaBackupCodes('hash-one', 'hash-two'),
+        backupCodes: buildMfaBackupCodes('mfa-quartz', [
+            'hash-one',
+            'hash-two',
+        ]),
         attempt: 0,
         lockedUntil: null,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         createdBy: null,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedBy: null,
+    };
+    const baseTotp: MfaTotp = {
+        id: 'totp-quartz',
+        userId: 'user-quartz',
+        secret: 'encrypted-secret',
+        pendingSecret: null,
+        lastUsedStep: null,
+        confirmedAt: new Date('2026-01-01T00:00:00.000Z'),
+        lastUsedAt: null,
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdBy: null,
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedBy: null,
+    };
+    const basePasskey: MfaPasskey = {
+        id: 'passkey-one',
+        userId: 'user-quartz',
+        credentialId: 'credential-one',
+        publicKey: 'ZGVm-w',
+        counter: 5,
+        transports: ['internal'],
+        deviceType: EnumMfaPasskeyDeviceType.multiDevice,
+        backedUp: true,
+        name: 'iPhone',
+        lastUsedAt: null,
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdBy: 'user-quartz',
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedBy: null,
+    };
+    const fullState: IMfaFactorState = {
+        mfa: baseMfa,
+        totp: baseTotp,
+        passkeys: [basePasskey],
+    };
+    const emptyState: IMfaFactorState = {
+        mfa: baseMfa,
+        totp: null,
+        passkeys: [],
     };
     const passkeyResponse: AuthenticationResponseJSON = {
         id: 'credential-one',
@@ -151,6 +203,21 @@ describe('MfaService', () => {
         backupCode: ' backup-one ',
         passkeyResponse: null,
     };
+    const totpFailure: IMfaAttemptFailure = {
+        method: EnumMfaMethod.totp,
+        maxAttempts: 5,
+        lockedUntil,
+    };
+    const passkeyFailure: IMfaAttemptFailure = {
+        method: EnumMfaMethod.passkey,
+        maxAttempts: 5,
+        lockedUntil,
+    };
+    const backupCodeFailure: IMfaAttemptFailure = {
+        method: EnumMfaMethod.backupCode,
+        maxAttempts: 5,
+        lockedUntil,
+    };
     const passkeyInput = {
         method: EnumMfaMethod.passkey,
         code: null,
@@ -158,23 +225,18 @@ describe('MfaService', () => {
         passkeyResponse,
     };
 
-    beforeEach(async () => {
-        vi.resetAllMocks();
-        helperDateService.create.mockReturnValue(now);
-        helperDateService.forward.mockImplementation(
-            (date, duration: Duration) =>
-                new Date(date.getTime() + duration.as('milliseconds'))
-        );
-        configGet.mockImplementation((key: string) => {
-            const values: Record<string, number> = {
-                'mfa.backupCodes.count': 3,
-                'mfa.backupCodes.length': 10,
-            };
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
 
-            return values[key];
-        });
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
         stubMfaMetadataNumbers(featureFlagService, 5, 15);
-        outboxService.withTransaction.mockImplementation(
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
 
@@ -184,30 +246,35 @@ describe('MfaService', () => {
                 { provide: MfaRepository, useValue: mfaRepository },
                 { provide: MfaTotpService, useValue: mfaTotpService },
                 { provide: MfaPasskeyService, useValue: mfaPasskeyService },
-                { provide: HelperStringService, useValue: helperStringService },
-                { provide: HelperHashService, useValue: helperHashService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                {
-                    provide: NotificationService,
-                    useValue: notificationService,
-                },
+                { provide: MfaChallengeService, useValue: mfaChallengeService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
                 { provide: MessageService, useValue: messageService },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: ConfigService, useValue: configService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'mfa.backupCodes.count': 3,
+                        'mfa.backupCodes.length': 10,
+                    }),
+                },
                 { provide: FeatureFlagService, useValue: featureFlagService },
             ],
         }).compile();
         service = module.get(MfaService);
+        helperStringService = module.get(HelperStringService);
+        helperHashService = module.get(HelperHashService);
     });
 
-    describe('assertEnrolmentAllowed', () => {
+    describe('assertEnrollmentAllowed', () => {
         it('asserts the mfa flag with totpAllowed for totp', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockResolvedValue();
 
             await expect(
-                service.assertEnrolmentAllowed(EnumMfaMethod.totp)
+                service.assertEnrollmentAllowed(EnumMfaMethod.totp)
             ).resolves.toBeUndefined();
             expect(
                 featureFlagService.validateFeatureFlagMetadata
@@ -220,7 +287,7 @@ describe('MfaService', () => {
         it('asserts the mfa flag with passkeyAllowed for passkey', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockResolvedValue();
 
-            await service.assertEnrolmentAllowed(EnumMfaMethod.passkey);
+            await service.assertEnrollmentAllowed(EnumMfaMethod.passkey);
 
             expect(
                 featureFlagService.validateFeatureFlagMetadata
@@ -236,17 +303,66 @@ describe('MfaService', () => {
             );
 
             await expect(
-                service.assertEnrolmentAllowed(EnumMfaMethod.totp)
-            ).rejects.toBeInstanceOf(FeatureFlagDisabledException);
+                service.assertEnrollmentAllowed(EnumMfaMethod.totp)
+            ).rejects.toMatchObject({
+                module: 'featureFlag',
+                statusCode: EnumFeatureFlagStatusCodeError.disabled,
+            });
+        });
+    });
+
+    describe('getFactorState', () => {
+        it('reads the Mfa row, the TOTP row, and the passkeys once each and answers them as the state', async () => {
+            mfaRepository.findOneByUserId.mockResolvedValue(baseMfa);
+            mfaTotpService.getOneByUser.mockResolvedValue(baseTotp);
+            mfaPasskeyService.getManyForCheckByUser.mockResolvedValue([
+                basePasskey,
+            ]);
+
+            await expect(
+                service.getFactorState('user-quartz')
+            ).resolves.toEqual(fullState);
+            expect(mfaRepository.findOneByUserId).toHaveBeenCalledTimes(1);
+            expect(mfaRepository.findOneByUserId).toHaveBeenCalledWith(
+                'user-quartz'
+            );
+            expect(mfaTotpService.getOneByUser).toHaveBeenCalledTimes(1);
+            expect(mfaTotpService.getOneByUser).toHaveBeenCalledWith(
+                'user-quartz'
+            );
+            expect(
+                mfaPasskeyService.getManyForCheckByUser
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                mfaPasskeyService.getManyForCheckByUser
+            ).toHaveBeenCalledWith('user-quartz');
+        });
+
+        it('starts the three reads together', async () => {
+            const mfa = buildDeferred<IMfa | null>();
+            mfaRepository.findOneByUserId.mockReturnValue(mfa.promise);
+            mfaTotpService.getOneByUser.mockResolvedValue(null);
+            mfaPasskeyService.getManyForCheckByUser.mockResolvedValue([]);
+
+            const pending = service.getFactorState('user-quartz');
+
+            expect(mfaTotpService.getOneByUser).toHaveBeenCalledTimes(1);
+            expect(
+                mfaPasskeyService.getManyForCheckByUser
+            ).toHaveBeenCalledTimes(1);
+
+            mfa.resolve(null);
+            await expect(pending).resolves.toEqual({
+                mfa: null,
+                totp: null,
+                passkeys: [],
+            });
         });
     });
 
     describe('check', () => {
         beforeEach(() => {
-            mfaRepository.findOneByUserId.mockResolvedValue(baseMfa);
             mfaRepository.incrementAttemptInTx.mockResolvedValue(false);
-            mfaTotpService.existsConfirmed.mockResolvedValue(true);
-            mfaPasskeyService.existsByUser.mockResolvedValue(true);
             featureFlagService.isMetadataAllowed.mockResolvedValue(true);
         });
 
@@ -266,11 +382,10 @@ describe('MfaService', () => {
 
                 await expect(
                     service.check(
-                        requestContext,
-                        apiKeyContext,
                         'user-quartz',
                         input,
-                        'challenge-quartz'
+                        'challenge-quartz',
+                        fullState
                     )
                 ).rejects.toMatchObject({
                     module: 'mfa',
@@ -288,13 +403,7 @@ describe('MfaService', () => {
             featureFlagService.isMetadataAllowed.mockResolvedValue(false);
 
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    backupInput,
-                    null
-                )
+                service.check('user-quartz', backupInput, null, fullState)
             ).rejects.toMatchObject({
                 module: 'mfa',
 
@@ -304,62 +413,94 @@ describe('MfaService', () => {
             expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
         });
 
-        it('counts one failure on the Mfa row and throws MfaInvalidException for a wrong totp code', async () => {
-            mfaTotpService.checkCode.mockResolvedValue(null);
+        it('answers the failure with the flag budget and writes nothing for a wrong totp code', async () => {
+            mfaTotpService.checkCode.mockReturnValue(null);
 
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    totpInput,
-                    null
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-                statusCode: EnumMfaStatusCodeError.invalid,
-                statusCodeKey: 'invalid',
-                messagePath: 'mfa.error.invalid',
-            });
+                service.check('user-quartz', totpInput, null, fullState)
+            ).resolves.toEqual({ check: null, failure: totpFailure });
             expect(mfaTotpService.checkCode).toHaveBeenCalledWith(
+                baseTotp,
                 'user-quartz',
                 ' 123456 '
             );
-            expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledTimes(1);
-            expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledWith(
-                tx,
-                'user-quartz',
-                5,
-                lockedUntil,
-                'user-quartz'
+            expect(featureFlagService.getMetadataNumber).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.mfa,
+                EnumFeatureFlagMetadataKey.mfaMaxAttempts
             );
+            expect(featureFlagService.getMetadataNumber).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.mfa,
+                EnumFeatureFlagMetadataKey.mfaLockDurationInMinutes
+            );
+            expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
+        it.each([
+            EnumFeatureFlagMetadataKey.mfaMaxAttempts,
+            EnumFeatureFlagMetadataKey.mfaLockDurationInMinutes,
+        ])(
+            'propagates FeatureFlagNotConfiguredException from the %s read on a mismatch',
+            async failing => {
+                const failure = new FeatureFlagNotConfiguredException(
+                    EnumFeatureFlagKey.mfa,
+                    failing
+                );
+                mfaTotpService.checkCode.mockReturnValue(null);
+                featureFlagService.getMetadataNumber.mockImplementation(
+                    async (_key, metadataKey) => {
+                        if (metadataKey === failing) {
+                            throw failure;
+                        }
+
+                        return 5;
+                    }
+                );
+
+                await expect(
+                    service.check('user-quartz', totpInput, null, fullState)
+                ).rejects.toBe(failure);
+            }
+        );
+
         it('answers the step of a correct totp code and counts nothing', async () => {
-            mfaTotpService.checkCode.mockResolvedValue(58123456);
+            mfaTotpService.checkCode.mockReturnValue(58123456);
 
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    totpInput,
-                    null
-                )
+                service.check('user-quartz', totpInput, null, fullState)
             ).resolves.toEqual({
-                method: EnumMfaMethod.totp,
-                totpStep: 58123456,
-                backupCodeHash: null,
-                passkey: null,
+                check: {
+                    method: EnumMfaMethod.totp,
+                    totpStep: 58123456,
+                    backupCodeHash: null,
+                    passkey: null,
+                },
+                failure: null,
             });
             expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
+        });
+
+        it('checks a backup code against the state alone, reading no factor row', async () => {
+            vi.spyOn(helperHashService, 'argon2Compare').mockResolvedValue(
+                false
+            );
+
+            await service.check('user-quartz', backupInput, null, fullState);
+
+            expect(mfaRepository.findOneByUserId).not.toHaveBeenCalled();
+            expect(mfaTotpService.existsConfirmed).not.toHaveBeenCalled();
+            expect(mfaPasskeyService.existsByUser).not.toHaveBeenCalled();
+            expect(mfaTotpService.getOneByUser).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyService.getManyForCheckByUser
+            ).not.toHaveBeenCalled();
         });
 
         it('throws MfaMethodRequiredException uncounted for a null method', async () => {
             await expect(
                 service.check(
-                    requestContext,
-                    apiKeyContext,
                     'user-quartz',
                     {
                         method: null,
@@ -367,7 +508,8 @@ describe('MfaService', () => {
                         backupCode: null,
                         passkeyResponse: null,
                     },
-                    null
+                    null,
+                    fullState
                 )
             ).rejects.toMatchObject({
                 module: 'mfa',
@@ -378,70 +520,35 @@ describe('MfaService', () => {
         });
 
         it('throws MfaAttemptMaxException during a lock before any check', async () => {
-            mfaRepository.findOneByUserId.mockResolvedValue({
-                ...baseMfa,
-                lockedUntil,
-            });
-
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    totpInput,
-                    null
-                )
+                service.check('user-quartz', totpInput, null, {
+                    ...fullState,
+                    mfa: { ...baseMfa, lockedUntil },
+                })
             ).rejects.toMatchObject({
                 module: 'mfa',
 
                 statusCode: EnumMfaStatusCodeError.attemptMax,
             });
             expect(mfaTotpService.checkCode).not.toHaveBeenCalled();
-        });
-
-        it('throws MfaAttemptMaxException when the failure reached the budget', async () => {
-            mfaTotpService.checkCode.mockResolvedValue(null);
-            mfaRepository.incrementAttemptInTx.mockResolvedValue(true);
-            activityLogService.recordEffect.mockReturnValue(entryEffect);
-            notificationService.notify.mockReturnValue(notifyEffect);
-            messageService.setMessage.mockReturnValue('Label');
-            helperDateService.formatToIso.mockReturnValue(
-                '2026-03-01T00:15:00.000Z'
-            );
-
-            await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    totpInput,
-                    null
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.attemptMax,
-            });
+            expect(mfaPasskeyService.checkAssertion).not.toHaveBeenCalled();
         });
 
         it('verifies a backup code against the stored hashes and answers the matched hash', async () => {
-            helperHashService.argon2Compare.mockImplementation(
+            vi.spyOn(helperHashService, 'argon2Compare').mockImplementation(
                 async (_value, hash) => hash === 'hash-two'
             );
 
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    backupInput,
-                    null
-                )
+                service.check('user-quartz', backupInput, null, fullState)
             ).resolves.toEqual({
-                method: EnumMfaMethod.backupCode,
-                totpStep: null,
-                backupCodeHash: 'hash-two',
-                passkey: null,
+                check: {
+                    method: EnumMfaMethod.backupCode,
+                    totpStep: null,
+                    backupCodeHash: 'hash-two',
+                    passkey: null,
+                },
+                failure: null,
             });
             expect(helperHashService.argon2Compare).toHaveBeenCalledWith(
                 'backup-one',
@@ -449,80 +556,62 @@ describe('MfaService', () => {
             );
         });
 
-        it('compares the stored hashes one at a time and stops at the first match', async () => {
-            helperHashService.argon2Compare.mockResolvedValue(true);
+        it('compares every stored hash and answers the first matching hash in stored order', async () => {
+            vi.spyOn(helperHashService, 'argon2Compare').mockResolvedValue(
+                true
+            );
 
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    backupInput,
-                    null
-                )
-            ).resolves.toMatchObject({ backupCodeHash: 'hash-one' });
-            expect(helperHashService.argon2Compare).toHaveBeenCalledTimes(1);
+                service.check('user-quartz', backupInput, null, fullState)
+            ).resolves.toMatchObject({
+                check: { backupCodeHash: 'hash-one' },
+            });
+            expect(helperHashService.argon2Compare).toHaveBeenCalledTimes(2);
             expect(helperHashService.argon2Compare).toHaveBeenCalledWith(
                 'backup-one',
                 'hash-one'
             );
+            expect(helperHashService.argon2Compare).toHaveBeenCalledWith(
+                'backup-one',
+                'hash-two'
+            );
         });
 
-        it('counts a wrong backup code and throws MfaInvalidException', async () => {
-            helperHashService.argon2Compare.mockResolvedValue(false);
+        it('answers the failure for a wrong backup code and writes nothing', async () => {
+            vi.spyOn(helperHashService, 'argon2Compare').mockResolvedValue(
+                false
+            );
 
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    backupInput,
-                    null
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.invalid,
-            });
+                service.check('user-quartz', backupInput, null, fullState)
+            ).resolves.toEqual({ check: null, failure: backupCodeFailure });
             expect(helperHashService.argon2Compare).toHaveBeenCalledTimes(2);
-            expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledTimes(1);
+            expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
         });
 
-        it('counts a blank backup code without comparing', async () => {
+        it('answers the failure for a blank backup code without comparing', async () => {
+            const compare = vi.spyOn(helperHashService, 'argon2Compare');
             await expect(
                 service.check(
-                    requestContext,
-                    apiKeyContext,
                     'user-quartz',
                     {
                         ...backupInput,
                         backupCode: '  ',
                     },
-                    null
+                    null,
+                    fullState
                 )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.invalid,
-            });
-            expect(helperHashService.argon2Compare).not.toHaveBeenCalled();
-            expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledTimes(1);
+            ).resolves.toEqual({ check: null, failure: backupCodeFailure });
+            expect(compare).not.toHaveBeenCalled();
+            expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
         });
 
         it('throws MfaMethodUnavailableException uncounted for a backup code with no codes left', async () => {
-            mfaRepository.findOneByUserId.mockResolvedValue({
-                ...baseMfa,
-                backupCodes: [],
-            });
-
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    backupInput,
-                    null
-                )
+                service.check('user-quartz', backupInput, null, {
+                    ...fullState,
+                    mfa: { ...baseMfa, backupCodes: [] },
+                })
             ).rejects.toMatchObject({
                 module: 'mfa',
 
@@ -532,16 +621,11 @@ describe('MfaService', () => {
         });
 
         it('throws MfaMethodUnavailableException for a backup code when the user has no Mfa row', async () => {
-            mfaRepository.findOneByUserId.mockResolvedValue(null);
-
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    backupInput,
-                    null
-                )
+                service.check('user-quartz', backupInput, null, {
+                    ...fullState,
+                    mfa: null,
+                })
             ).rejects.toMatchObject({
                 module: 'mfa',
 
@@ -552,41 +636,28 @@ describe('MfaService', () => {
 
     describe('check with a passkey', () => {
         beforeEach(() => {
-            mfaRepository.findOneByUserId.mockResolvedValue(baseMfa);
             mfaRepository.incrementAttemptInTx.mockResolvedValue(false);
             featureFlagService.isMetadataAllowed.mockResolvedValue(true);
         });
 
-        it('counts one failure on the Mfa row and throws MfaPasskeyInvalidException for a library verification failure', async () => {
+        it('answers the passkey failure and writes nothing for a library verification failure', async () => {
             mfaPasskeyService.checkAssertion.mockResolvedValue(null);
 
             await expect(
                 service.check(
-                    requestContext,
-                    apiKeyContext,
                     'user-quartz',
                     passkeyInput,
-                    'challenge-quartz'
+                    'challenge-quartz',
+                    fullState
                 )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-                statusCode: EnumMfaStatusCodeError.passkeyInvalid,
-                statusCodeKey: 'passkeyInvalid',
-                messagePath: 'mfa.error.passkeyInvalid',
-            });
+            ).resolves.toEqual({ check: null, failure: passkeyFailure });
             expect(mfaPasskeyService.checkAssertion).toHaveBeenCalledWith(
-                'user-quartz',
+                [basePasskey],
                 passkeyResponse,
                 'challenge-quartz'
             );
-            expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledTimes(1);
-            expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledWith(
-                tx,
-                'user-quartz',
-                5,
-                lockedUntil,
-                'user-quartz'
-            );
+            expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
         it('answers the passkey id and counter of a valid assertion and counts nothing', async () => {
@@ -597,44 +668,21 @@ describe('MfaService', () => {
 
             await expect(
                 service.check(
-                    requestContext,
-                    apiKeyContext,
                     'user-quartz',
                     passkeyInput,
-                    'challenge-quartz'
+                    'challenge-quartz',
+                    fullState
                 )
             ).resolves.toEqual({
-                method: EnumMfaMethod.passkey,
-                totpStep: null,
-                backupCodeHash: null,
-                passkey: { id: 'passkey-one', counter: 8 },
+                check: {
+                    method: EnumMfaMethod.passkey,
+                    totpStep: null,
+                    backupCodeHash: null,
+                    passkey: { id: 'passkey-one', counter: 8 },
+                },
+                failure: null,
             });
             expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws MfaAttemptMaxException when the passkey failure reached the budget', async () => {
-            mfaPasskeyService.checkAssertion.mockResolvedValue(null);
-            mfaRepository.incrementAttemptInTx.mockResolvedValue(true);
-            activityLogService.recordEffect.mockReturnValue(entryEffect);
-            notificationService.notify.mockReturnValue(notifyEffect);
-            messageService.setMessage.mockReturnValue('Label');
-            helperDateService.formatToIso.mockReturnValue(
-                '2026-03-01T00:15:00.000Z'
-            );
-
-            await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    passkeyInput,
-                    'challenge-quartz'
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.attemptMax,
-            });
         });
 
         it('throws MfaMethodUnavailableException uncounted for a user with no passkey', async () => {
@@ -644,11 +692,10 @@ describe('MfaService', () => {
 
             await expect(
                 service.check(
-                    requestContext,
-                    apiKeyContext,
                     'user-quartz',
                     passkeyInput,
-                    'challenge-quartz'
+                    'challenge-quartz',
+                    fullState
                 )
             ).rejects.toMatchObject({
                 module: 'mfa',
@@ -658,77 +705,17 @@ describe('MfaService', () => {
             expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
         });
 
-        it('counts a null challenge as a mismatch', async () => {
+        it('answers the failure for a null challenge', async () => {
             mfaPasskeyService.checkAssertion.mockResolvedValue(null);
 
             await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    passkeyInput,
-                    null
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.passkeyInvalid,
-            });
+                service.check('user-quartz', passkeyInput, null, fullState)
+            ).resolves.toEqual({ check: null, failure: passkeyFailure });
             expect(mfaPasskeyService.checkAssertion).toHaveBeenCalledWith(
-                'user-quartz',
+                [basePasskey],
                 passkeyResponse,
                 null
             );
-        });
-
-        it('locks at the fifth failure across four wrong totp codes and one wrong passkey', async () => {
-            let attempt = 0;
-            mfaRepository.incrementAttemptInTx.mockImplementation(
-                async (_tx, _userId, maxAttempt) => {
-                    attempt += 1;
-
-                    return attempt >= maxAttempt;
-                }
-            );
-            mfaTotpService.checkCode.mockResolvedValue(null);
-            mfaPasskeyService.checkAssertion.mockResolvedValue(null);
-            activityLogService.recordEffect.mockReturnValue(entryEffect);
-            notificationService.notify.mockReturnValue(notifyEffect);
-            messageService.setMessage.mockReturnValue('Label');
-            helperDateService.formatToIso.mockReturnValue(
-                '2026-03-01T00:15:00.000Z'
-            );
-
-            for (let i = 0; i < 4; i += 1) {
-                await expect(
-                    service.check(
-                        requestContext,
-                        apiKeyContext,
-                        'user-quartz',
-                        totpInput,
-                        null
-                    )
-                ).rejects.toMatchObject({
-                    module: 'mfa',
-
-                    statusCode: EnumMfaStatusCodeError.invalid,
-                });
-            }
-
-            await expect(
-                service.check(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    passkeyInput,
-                    'challenge-quartz'
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.attemptMax,
-            });
-            expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledTimes(5);
         });
     });
 
@@ -747,23 +734,30 @@ describe('MfaService', () => {
 
             await expect(
                 service.checkPasskeyLogin(
-                    requestContext,
-                    apiKeyContext,
                     'user-quartz',
+                    basePasskey,
                     passkeyResponse,
                     'challenge-quartz'
                 )
             ).resolves.toEqual({
-                method: EnumMfaMethod.passkey,
-                totpStep: null,
-                backupCodeHash: null,
-                passkey: { id: 'passkey-one', counter: 8 },
+                check: {
+                    method: EnumMfaMethod.passkey,
+                    totpStep: null,
+                    backupCodeHash: null,
+                    passkey: { id: 'passkey-one', counter: 8 },
+                },
+                failure: null,
             });
+            expect(mfaRepository.findOneByUserId).toHaveBeenCalledTimes(1);
+            expect(mfaRepository.findOneByUserId).toHaveBeenCalledWith(
+                'user-quartz'
+            );
             expect(mfaPasskeyService.checkAssertion).toHaveBeenCalledWith(
-                'user-quartz',
+                [basePasskey],
                 passkeyResponse,
                 'challenge-quartz'
             );
+            expect(mfaTotpService.checkCode).not.toHaveBeenCalled();
             expect(featureFlagService.isMetadataAllowed).not.toHaveBeenCalled();
         });
 
@@ -775,9 +769,8 @@ describe('MfaService', () => {
 
             await expect(
                 service.checkPasskeyLogin(
-                    requestContext,
-                    apiKeyContext,
                     'user-quartz',
+                    basePasskey,
                     passkeyResponse,
                     'challenge-quartz'
                 )
@@ -789,23 +782,18 @@ describe('MfaService', () => {
             expect(mfaPasskeyService.checkAssertion).not.toHaveBeenCalled();
         });
 
-        it('counts one failure and throws MfaPasskeyInvalidException on a mismatch', async () => {
+        it('answers the passkey failure and writes nothing on a mismatch', async () => {
             mfaPasskeyService.checkAssertion.mockResolvedValue(null);
 
             await expect(
                 service.checkPasskeyLogin(
-                    requestContext,
-                    apiKeyContext,
                     'user-quartz',
+                    basePasskey,
                     passkeyResponse,
                     'challenge-quartz'
                 )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.passkeyInvalid,
-            });
-            expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledTimes(1);
+            ).resolves.toEqual({ check: null, failure: passkeyFailure });
+            expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
             expect(featureFlagService.isMetadataAllowed).not.toHaveBeenCalled();
         });
     });
@@ -816,59 +804,40 @@ describe('MfaService', () => {
             mfaRepository.incrementAttemptInTx.mockResolvedValue(false);
         });
 
-        it('answers the step of a correct setup code', async () => {
-            mfaTotpService.checkSetupCode.mockResolvedValue(7);
+        it('answers the step and the pending secret of a correct setup code', async () => {
+            mfaTotpService.checkSetupCode.mockResolvedValue({
+                totpStep: 7,
+                pendingSecret: 'encrypted-pending',
+            });
 
             await expect(
-                service.checkTotpSetupCode(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    '123456'
-                )
-            ).resolves.toBe(7);
+                service.checkTotpSetupCode('user-quartz', '123456')
+            ).resolves.toEqual({
+                totpStep: 7,
+                pendingSecret: 'encrypted-pending',
+                failure: null,
+            });
             expect(mfaTotpService.checkSetupCode).toHaveBeenCalledWith(
                 'user-quartz',
                 '123456'
             );
         });
 
-        it('counts a wrong setup code and throws MfaInvalidException', async () => {
-            mfaTotpService.checkSetupCode.mockResolvedValue(null);
+        it('answers the failure with no pending secret and writes nothing for a wrong setup code', async () => {
+            mfaTotpService.checkSetupCode.mockResolvedValue({
+                totpStep: null,
+                pendingSecret: 'encrypted-pending',
+            });
 
             await expect(
-                service.checkTotpSetupCode(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    '000000'
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.invalid,
+                service.checkTotpSetupCode('user-quartz', '000000')
+            ).resolves.toEqual({
+                totpStep: null,
+                pendingSecret: null,
+                failure: totpFailure,
             });
-            expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledTimes(1);
-        });
-
-        it('throws MfaAttemptMaxException when the failure locked', async () => {
-            mfaTotpService.checkSetupCode.mockResolvedValue(null);
-            mfaRepository.incrementAttemptInTx.mockResolvedValue(true);
-            activityLogService.recordEffect.mockReturnValue(entryEffect);
-            notificationService.notify.mockReturnValue(notifyEffect);
-
-            await expect(
-                service.checkTotpSetupCode(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    '000000'
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.attemptMax,
-            });
+            expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
         it('throws MfaAttemptMaxException during a lock before reading the code', async () => {
@@ -878,12 +847,7 @@ describe('MfaService', () => {
             });
 
             await expect(
-                service.checkTotpSetupCode(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz',
-                    '123456'
-                )
+                service.checkTotpSetupCode('user-quartz', '123456')
             ).rejects.toMatchObject({
                 module: 'mfa',
 
@@ -937,157 +901,97 @@ describe('MfaService', () => {
         });
     });
 
-    describe('countFailedAttempt', () => {
-        it.each([
-            { maxAttempts: 3, minutes: 5, end: '2026-03-01T00:05:00.000Z' },
-            { maxAttempts: 8, minutes: 30, end: '2026-03-01T00:30:00.000Z' },
-        ])(
-            'passes $maxAttempts attempts and a $minutes minute lock from the mfa flag to the counter',
-            async ({ maxAttempts, minutes, end }) => {
-                stubMfaMetadataNumbers(
-                    featureFlagService,
-                    maxAttempts,
-                    minutes
-                );
-                mfaRepository.incrementAttemptInTx.mockResolvedValue(false);
-                activityLogService.recordEffect.mockReturnValue(entryEffect);
-
-                await service.countFailedAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz'
-                );
-
-                expect(
-                    featureFlagService.getMetadataNumber
-                ).toHaveBeenCalledWith(
-                    EnumFeatureFlagKey.mfa,
-                    EnumFeatureFlagMetadataKey.mfaMaxAttempts
-                );
-                expect(
-                    featureFlagService.getMetadataNumber
-                ).toHaveBeenCalledWith(
-                    EnumFeatureFlagKey.mfa,
-                    EnumFeatureFlagMetadataKey.mfaLockDurationInMinutes
-                );
-                expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledWith(
-                    tx,
-                    'user-quartz',
-                    maxAttempts,
-                    new Date(end),
-                    'user-quartz'
-                );
-            }
-        );
-
-        it.each([
-            EnumFeatureFlagMetadataKey.mfaMaxAttempts,
-            EnumFeatureFlagMetadataKey.mfaLockDurationInMinutes,
-        ])(
-            'propagates FeatureFlagNotConfiguredException from the %s read and writes nothing',
-            async failing => {
-                const failure = new FeatureFlagNotConfiguredException(
-                    EnumFeatureFlagKey.mfa,
-                    failing
-                );
-                featureFlagService.getMetadataNumber.mockImplementation(
-                    async (_key, metadataKey) => {
-                        if (metadataKey === failing) {
-                            throw failure;
-                        }
-
-                        return 5;
-                    }
-                );
-
-                await expect(
-                    service.countFailedAttempt(
-                        requestContext,
-                        apiKeyContext,
-                        'user-quartz'
-                    )
-                ).rejects.toBe(failure);
-                expect(outboxService.withTransaction).not.toHaveBeenCalled();
-                expect(
-                    mfaRepository.incrementAttemptInTx
-                ).not.toHaveBeenCalled();
-            }
-        );
-
-        it('adds the userVerifyMfaFailed entry on its transaction below the budget', async () => {
+    describe('countFailedAttemptInTx', () => {
+        it('increments the counter on the given tx with the failure budget and lock end', async () => {
             mfaRepository.incrementAttemptInTx.mockResolvedValue(false);
-            activityLogService.recordEffect.mockReturnValue(entryEffect);
+            activityLogQueue.recordEffect.mockReturnValue(entryEffect);
 
-            await expect(
-                service.countFailedAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz'
-                )
-            ).resolves.toBe(false);
+            await service.countFailedAttemptInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                'user-quartz',
+                { ...totpFailure, maxAttempts: 8, lockedUntil: now }
+            );
+
             expect(mfaRepository.incrementAttemptInTx).toHaveBeenCalledWith(
                 tx,
                 'user-quartz',
-                5,
-                lockedUntil,
+                8,
+                now,
                 'user-quartz'
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('adds the userMfaVerificationFailed entry on the given tx below the budget', async () => {
+            mfaRepository.incrementAttemptInTx.mockResolvedValue(false);
+            activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+
+            await expect(
+                service.countFailedAttemptInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    'user-quartz',
+                    totpFailure
+                )
+            ).resolves.toBe(false);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userVerifyMfaFailed,
+                    action: EnumActivityLogAction.userMfaVerificationFailed,
                     userId: 'user-quartz',
                     createdBy: 'user-quartz',
                 }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-            expect(notificationService.notify).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
         });
 
-        it('adds the failed entry, the reach-max entry and the mfa loginLocked effect when the failure locked', async () => {
+        it('adds the failed entry, the reach-max entry and the mfa loginLocked effect on the given tx when the failure locked', async () => {
             const reachMaxEffect = { ...entryEffect, idempotencyKey: 'reach' };
             mfaRepository.incrementAttemptInTx.mockResolvedValue(true);
-            helperDateService.formatToIso.mockReturnValue(
-                '2026-03-01T00:15:00.000Z'
-            );
-            activityLogService.recordEffect
+            activityLogQueue.recordEffect
                 .mockReturnValueOnce(entryEffect)
                 .mockReturnValueOnce(reachMaxEffect);
-            notificationService.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
             messageService.setMessage.mockReturnValue('Label');
 
             await expect(
-                service.countFailedAttempt(
+                service.countFailedAttemptInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
-                    'user-quartz'
+                    'user-quartz',
+                    totpFailure
                 )
             ).resolves.toBe(true);
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userVerifyMfaFailed,
+                    action: EnumActivityLogAction.userMfaVerificationFailed,
                     userId: 'user-quartz',
                     createdBy: 'user-quartz',
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 2,
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userReachMaxMfaAttempt,
+                    action: EnumActivityLogAction.userMaxMfaAttemptReached,
                     userId: 'user-quartz',
                     createdBy: 'user-quartz',
                 }
@@ -1095,7 +999,7 @@ describe('MfaService', () => {
             expect(messageService.setMessage).toHaveBeenCalledWith(
                 'notification.loginLockedMethod.mfa'
             );
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.loginLocked,
                 {
                     userId: 'user-quartz',
@@ -1112,55 +1016,429 @@ describe('MfaService', () => {
             ]);
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
+    });
 
-        it('throws MfaAttemptMaxException on a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
+    describe('throwFailedAttempt', () => {
+        it('throws MfaAttemptMaxException when the failure locked', () => {
+            expect(() =>
+                service.throwFailedAttempt(passkeyFailure, true)
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'mfa',
+                    statusCode: EnumMfaStatusCodeError.attemptMax,
+                })
             );
+        });
 
+        it('throws MfaPasskeyInvalidException for a passkey below the budget', () => {
+            expect(() =>
+                service.throwFailedAttempt(passkeyFailure, false)
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'mfa',
+                    statusCode: EnumMfaStatusCodeError.passkeyInvalid,
+                })
+            );
+        });
+
+        it.each([totpFailure, backupCodeFailure])(
+            'throws MfaInvalidException for a $method code below the budget',
+            failure => {
+                expect(() =>
+                    service.throwFailedAttempt(failure, false)
+                ).toThrow(
+                    expect.objectContaining({
+                        module: 'mfa',
+                        statusCode: EnumMfaStatusCodeError.invalid,
+                    })
+                );
+            }
+        );
+    });
+
+    describe('checkReauthentication', () => {
+        const baseInput: IMfaReauthenticationInput = {
+            method: EnumMfaMethod.totp,
+            code: ' 123456 ',
+            backupCode: null,
+            passkeyChallengeToken: null,
+            passkeyResponse: null,
+        };
+        const totpCheck: IMfaCheck = {
+            method: EnumMfaMethod.totp,
+            totpStep: 7,
+            backupCodeHash: null,
+            passkey: null,
+        };
+
+        const totpState: IMfaFactorState = {
+            mfa: baseMfa,
+            totp: baseTotp,
+            passkeys: [],
+        };
+
+        beforeEach(() => {
+            featureFlagService.isMetadataAllowed.mockResolvedValue(true);
+        });
+
+        afterEach(() => {
+            expect(mfaRepository.findOneByUserId).not.toHaveBeenCalled();
+            expect(mfaTotpService.getOneByUser).not.toHaveBeenCalled();
+            expect(mfaTotpService.existsConfirmed).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyService.getManyForCheckByUser
+            ).not.toHaveBeenCalled();
+            expect(mfaPasskeyService.existsByUser).not.toHaveBeenCalled();
+        });
+
+        it('answers disabled with nothing checked and no challenge read for a user with MFA off, whatever the passkey fields', async () => {
             await expect(
-                service.countFailedAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz'
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.passkey,
+                        passkeyChallengeToken: 'token-quartz',
+                        passkeyResponse,
+                    },
+                    emptyState
+                )
+            ).resolves.toEqual({
+                isEnabled: false,
+                check: null,
+                failure: null,
+                passkeyChallengeToken: null,
+            });
+            expect(
+                mfaChallengeService.getWebAuthnChallengeForUser
+            ).not.toHaveBeenCalled();
+            expect(mfaTotpService.checkCode).not.toHaveBeenCalled();
+            expect(mfaPasskeyService.checkAssertion).not.toHaveBeenCalled();
+        });
+
+        it('answers disabled with nothing checked for a user with MFA off and no method', async () => {
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    { ...baseInput, method: null },
+                    emptyState
+                )
+            ).resolves.toEqual({
+                isEnabled: false,
+                check: null,
+                failure: null,
+                passkeyChallengeToken: null,
+            });
+            expect(mfaTotpService.checkCode).not.toHaveBeenCalled();
+        });
+
+        it('throws MfaMethodRequiredException with MFA on and no method', async () => {
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    { ...baseInput, method: null },
+                    totpState
                 )
             ).rejects.toMatchObject({
                 module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.attemptMax,
+                statusCode: EnumMfaStatusCodeError.methodRequired,
             });
         });
 
-        it('rethrows an AppBaseException unchanged', async () => {
-            const failure = new DatabaseUnavailableException();
-            outboxService.withTransaction.mockRejectedValue(failure);
+        it('checks the totp code and answers the check', async () => {
+            mfaTotpService.checkCode.mockReturnValue(7);
 
             await expect(
-                service.countFailedAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz'
+                service.checkReauthentication(
+                    'user-quartz',
+                    baseInput,
+                    totpState
                 )
-            ).rejects.toBe(failure);
+            ).resolves.toEqual({
+                isEnabled: true,
+                check: totpCheck,
+                failure: null,
+                passkeyChallengeToken: null,
+            });
+            expect(mfaTotpService.checkCode).toHaveBeenCalledWith(
+                baseTotp,
+                'user-quartz',
+                ' 123456 '
+            );
         });
 
-        it('wraps any other error in AppUnknownException', async () => {
-            const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
+        it('checks the backup code and answers the check', async () => {
+            vi.spyOn(helperHashService, 'argon2Compare').mockImplementation(
+                async (_value, hash) => hash === 'hash-two'
+            );
 
             await expect(
-                service.countFailedAttempt(
-                    requestContext,
-                    apiKeyContext,
-                    'user-quartz'
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.backupCode,
+                        code: null,
+                        backupCode: ' backup-one ',
+                    },
+                    fullState
                 )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
+            ).resolves.toEqual({
+                isEnabled: true,
+                check: {
+                    method: EnumMfaMethod.backupCode,
+                    totpStep: null,
+                    backupCodeHash: 'hash-two',
+                    passkey: null,
+                },
+                failure: null,
+                passkeyChallengeToken: null,
             });
+        });
+
+        it('answers the failure for a wrong backup code', async () => {
+            vi.spyOn(helperHashService, 'argon2Compare').mockResolvedValue(
+                false
+            );
+
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.backupCode,
+                        code: null,
+                        backupCode: ' backup-one ',
+                    },
+                    fullState
+                )
+            ).resolves.toEqual({
+                isEnabled: true,
+                check: null,
+                failure: backupCodeFailure,
+                passkeyChallengeToken: null,
+            });
+        });
+
+        it('throws MfaChallengeInvalidException and reads no challenge for a passkey method with no token', async () => {
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.passkey,
+                        passkeyResponse,
+                    },
+                    fullState
+                )
+            ).rejects.toBeInstanceOf(MfaChallengeInvalidException);
+            expect(
+                mfaChallengeService.getWebAuthnChallengeForUser
+            ).not.toHaveBeenCalled();
+            expect(mfaPasskeyService.checkAssertion).not.toHaveBeenCalled();
+        });
+
+        it('answers the failure and writes nothing for a totp mismatch', async () => {
+            mfaTotpService.checkCode.mockReturnValue(null);
+
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    baseInput,
+                    totpState
+                )
+            ).resolves.toEqual({
+                isEnabled: true,
+                check: null,
+                failure: totpFailure,
+                passkeyChallengeToken: null,
+            });
+            expect(mfaRepository.incrementAttemptInTx).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('reads the reauthentication challenge for a passkey method and answers the token with the check', async () => {
+            mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
+                'challenge-quartz'
+            );
+            mfaPasskeyService.checkAssertion.mockResolvedValue({
+                id: 'passkey-one',
+                counter: 8,
+            });
+
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.passkey,
+                        passkeyChallengeToken: 'token-quartz',
+                        passkeyResponse,
+                    },
+                    fullState
+                )
+            ).resolves.toEqual({
+                isEnabled: true,
+                check: {
+                    method: EnumMfaMethod.passkey,
+                    totpStep: null,
+                    backupCodeHash: null,
+                    passkey: { id: 'passkey-one', counter: 8 },
+                },
+                failure: null,
+                passkeyChallengeToken: 'token-quartz',
+            });
+            expect(
+                mfaChallengeService.getWebAuthnChallengeForUser
+            ).toHaveBeenCalledWith(
+                'token-quartz',
+                EnumMfaChallengePurpose.reauthentication,
+                'user-quartz'
+            );
+            expect(mfaPasskeyService.checkAssertion).toHaveBeenCalledWith(
+                [basePasskey],
+                passkeyResponse,
+                'challenge-quartz'
+            );
+            expect(mfaTotpService.checkCode).not.toHaveBeenCalled();
+        });
+
+        it('answers the passkey failure with no token for a passkey mismatch', async () => {
+            mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
+                'challenge-quartz'
+            );
+            mfaPasskeyService.checkAssertion.mockResolvedValue(null);
+
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.passkey,
+                        passkeyChallengeToken: 'token-quartz',
+                        passkeyResponse,
+                    },
+                    fullState
+                )
+            ).resolves.toEqual({
+                isEnabled: true,
+                check: null,
+                failure: passkeyFailure,
+                passkeyChallengeToken: null,
+            });
+        });
+
+        it('answers the passkey failure with no token for a passkey method with a token and no response', async () => {
+            mfaChallengeService.getWebAuthnChallengeForUser.mockResolvedValue(
+                'challenge-quartz'
+            );
+            mfaPasskeyService.checkAssertion.mockResolvedValue(null);
+
+            await expect(
+                service.checkReauthentication(
+                    'user-quartz',
+                    {
+                        ...baseInput,
+                        method: EnumMfaMethod.passkey,
+                        passkeyChallengeToken: 'token-quartz',
+                    },
+                    fullState
+                )
+            ).resolves.toEqual({
+                isEnabled: true,
+                check: null,
+                failure: passkeyFailure,
+                passkeyChallengeToken: null,
+            });
+        });
+    });
+
+    describe('completeReauthenticationInTx', () => {
+        const check: IMfaCheck = {
+            method: EnumMfaMethod.totp,
+            totpStep: 9,
+            backupCodeHash: null,
+            passkey: null,
+        };
+        const authContext = buildAuthJwtAccessContext('user-quartz');
+        const baseResult: IMfaReauthenticationResult = {
+            isEnabled: true,
+            check: null,
+            failure: null,
+            passkeyChallengeToken: null,
+        };
+
+        it('writes nothing for a result with no check and no token', async () => {
+            await service.completeReauthenticationInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                baseResult
+            );
+
+            expect(mfaChallengeService.consumeInTx).not.toHaveBeenCalled();
+            expect(mfaRepository.resetAttemptInTx).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('completes the check on the tx and adds one userMfaVerified entry', async () => {
+            activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+
+            await service.completeReauthenticationInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                { ...baseResult, check }
+            );
+
+            expect(mfaRepository.resetAttemptInTx).toHaveBeenCalledWith(
+                tx,
+                'user-quartz',
+                'user-quartz'
+            );
+            expect(mfaTotpService.markUsedInTx).toHaveBeenCalledWith(
+                tx,
+                'user-quartz',
+                9
+            );
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                {
+                    action: EnumActivityLogAction.userMfaVerified,
+                    userId: 'user-quartz',
+                    createdBy: 'user-quartz',
+                }
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(mfaChallengeService.consumeInTx).not.toHaveBeenCalled();
+        });
+
+        it('claims the reauthentication challenge first, then completes the check', async () => {
+            activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+
+            await service.completeReauthenticationInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                { ...baseResult, check, passkeyChallengeToken: 'token-quartz' }
+            );
+
+            expect(mfaChallengeService.consumeInTx).toHaveBeenCalledWith(
+                tx,
+                'token-quartz',
+                EnumMfaChallengePurpose.reauthentication,
+                'user-quartz'
+            );
+            expect(mfaChallengeService.consumeInTx).toHaveBeenCalledBefore(
+                mfaRepository.resetAttemptInTx
+            );
         });
     });
 
@@ -1209,7 +1487,9 @@ describe('MfaService', () => {
             expect(mfaRepository.consumeBackupCodeInTx).not.toHaveBeenCalled();
         });
 
-        it('removes the used backup code by compare-and-set', async () => {
+        it('marks the backup code of the matched hash used at the current time', async () => {
+            const now = new Date('2026-01-03T00:00:00.000Z');
+            vi.setSystemTime(now);
             mfaRepository.consumeBackupCodeInTx.mockResolvedValue(true);
 
             await service.completeInTx(tx, 'user-quartz', {
@@ -1228,7 +1508,8 @@ describe('MfaService', () => {
                 tx,
                 'user-quartz',
                 'hash-one',
-                now
+                now,
+                'user-quartz'
             );
             expect(mfaTotpService.markUsedInTx).not.toHaveBeenCalled();
         });
@@ -1252,7 +1533,7 @@ describe('MfaService', () => {
             expect(mfaRepository.consumeBackupCodeInTx).not.toHaveBeenCalled();
         });
 
-        it('throws MfaInvalidException when the backup code was consumed since the check', async () => {
+        it('throws MfaInvalidException when the backup code is used or gone since the check', async () => {
             mfaRepository.consumeBackupCodeInTx.mockResolvedValue(false);
 
             await expect(
@@ -1268,9 +1549,130 @@ describe('MfaService', () => {
                 statusCode: EnumMfaStatusCodeError.invalid,
             });
         });
+
+        it('resets no counter when the totp step is replayed', async () => {
+            mfaTotpService.markUsedInTx.mockRejectedValue(
+                new MfaInvalidException()
+            );
+
+            await expect(
+                service.completeInTx(tx, 'user-quartz', {
+                    method: EnumMfaMethod.totp,
+                    totpStep: 9,
+                    backupCodeHash: null,
+                    passkey: null,
+                })
+            ).rejects.toMatchObject({
+                module: 'mfa',
+                statusCode: EnumMfaStatusCodeError.invalid,
+            });
+            expect(mfaRepository.resetAttemptInTx).not.toHaveBeenCalled();
+        });
+
+        it('resets no counter when the passkey is missing', async () => {
+            mfaPasskeyService.markUsedInTx.mockRejectedValue(
+                new MfaPasskeyInvalidException()
+            );
+
+            await expect(
+                service.completeInTx(tx, 'user-quartz', {
+                    method: EnumMfaMethod.passkey,
+                    totpStep: null,
+                    backupCodeHash: null,
+                    passkey: { id: 'passkey-one', counter: 8 },
+                })
+            ).rejects.toMatchObject({
+                module: 'mfa',
+                statusCode: EnumMfaStatusCodeError.passkeyInvalid,
+            });
+            expect(mfaRepository.resetAttemptInTx).not.toHaveBeenCalled();
+        });
+
+        it('resets no counter when the backup code guard misses', async () => {
+            mfaRepository.consumeBackupCodeInTx.mockResolvedValue(false);
+
+            await expect(
+                service.completeInTx(tx, 'user-quartz', {
+                    method: EnumMfaMethod.backupCode,
+                    totpStep: null,
+                    backupCodeHash: 'hash-one',
+                    passkey: null,
+                })
+            ).rejects.toMatchObject({
+                module: 'mfa',
+                statusCode: EnumMfaStatusCodeError.invalid,
+            });
+            expect(mfaRepository.resetAttemptInTx).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('completeChallengeInTx', () => {
+        const check: IMfaCheck = {
+            method: EnumMfaMethod.totp,
+            totpStep: 9,
+            backupCodeHash: null,
+            passkey: null,
+        };
+
+        it('claims the challenge on the given tx, then completes the check on it', async () => {
+            await service.completeChallengeInTx(
+                tx,
+                'user-quartz',
+                'token-quartz',
+                EnumMfaChallengePurpose.login,
+                check
+            );
+
+            expect(mfaChallengeService.consumeInTx).toHaveBeenCalledWith(
+                tx,
+                'token-quartz',
+                EnumMfaChallengePurpose.login,
+                'user-quartz'
+            );
+            expect(mfaRepository.resetAttemptInTx).toHaveBeenCalledWith(
+                tx,
+                'user-quartz',
+                'user-quartz'
+            );
+            expect(mfaTotpService.markUsedInTx).toHaveBeenCalledWith(
+                tx,
+                'user-quartz',
+                9
+            );
+            expect(mfaChallengeService.consumeInTx).toHaveBeenCalledBefore(
+                mfaRepository.resetAttemptInTx
+            );
+        });
+
+        it('completes nothing when the challenge claim is lost', async () => {
+            const failure = new MfaChallengeInvalidException();
+            mfaChallengeService.consumeInTx.mockRejectedValue(failure);
+
+            await expect(
+                service.completeChallengeInTx(
+                    tx,
+                    'user-quartz',
+                    'token-quartz',
+                    EnumMfaChallengePurpose.login,
+                    check
+                )
+            ).rejects.toBe(failure);
+
+            expect(mfaRepository.resetAttemptInTx).not.toHaveBeenCalled();
+        });
     });
 
     describe('getLoginMethods', () => {
+        afterEach(() => {
+            expect(mfaRepository.findOneByUserId).not.toHaveBeenCalled();
+            expect(mfaTotpService.getOneByUser).not.toHaveBeenCalled();
+            expect(mfaTotpService.existsConfirmed).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyService.getManyForCheckByUser
+            ).not.toHaveBeenCalled();
+            expect(mfaPasskeyService.existsByUser).not.toHaveBeenCalled();
+        });
+
         it.each([
             [
                 'a TOTP only',
@@ -1298,39 +1700,46 @@ describe('MfaService', () => {
         ])(
             'answers the methods of a user with %s and backup codes left',
             async (_label, hasTotp, hasPasskey, expected) => {
-                mfaRepository.findOneByUserId.mockResolvedValue(baseMfa);
-                mfaTotpService.existsConfirmed.mockResolvedValue(hasTotp);
-                mfaPasskeyService.existsByUser.mockResolvedValue(hasPasskey);
                 featureFlagService.isMetadataAllowed.mockResolvedValue(true);
 
                 await expect(
-                    service.getLoginMethods('user-quartz')
+                    service.getLoginMethods({
+                        ...fullState,
+                        totp: hasTotp ? baseTotp : null,
+                        passkeys: hasPasskey ? [basePasskey] : [],
+                    })
                 ).resolves.toEqual(expected);
             }
         );
 
         it('leaves out backupCode when no codes remain', async () => {
-            mfaRepository.findOneByUserId.mockResolvedValue({
-                ...baseMfa,
-                backupCodes: [],
-            });
-            mfaTotpService.existsConfirmed.mockResolvedValue(true);
-            mfaPasskeyService.existsByUser.mockResolvedValue(true);
             featureFlagService.isMetadataAllowed.mockResolvedValue(true);
 
             await expect(
-                service.getLoginMethods('user-quartz')
+                service.getLoginMethods({
+                    ...fullState,
+                    mfa: { ...baseMfa, backupCodes: [] },
+                })
             ).resolves.toEqual([EnumMfaMethod.totp, EnumMfaMethod.passkey]);
         });
 
-        it('reads no flag for a user with no stored factor', async () => {
-            mfaRepository.findOneByUserId.mockResolvedValue(baseMfa);
-            mfaTotpService.existsConfirmed.mockResolvedValue(false);
-            mfaPasskeyService.existsByUser.mockResolvedValue(false);
+        it('treats a TOTP row with no confirmed secret as no TOTP', async () => {
+            featureFlagService.isMetadataAllowed.mockResolvedValue(true);
 
             await expect(
-                service.getLoginMethods('user-quartz')
+                service.getLoginMethods({
+                    mfa: baseMfa,
+                    totp: { ...baseTotp, secret: null },
+                    passkeys: [],
+                })
             ).resolves.toEqual([]);
+            expect(featureFlagService.isMetadataAllowed).not.toHaveBeenCalled();
+        });
+
+        it('reads no flag for a user with no stored factor', async () => {
+            await expect(service.getLoginMethods(emptyState)).resolves.toEqual(
+                []
+            );
             expect(featureFlagService.isMetadataAllowed).not.toHaveBeenCalled();
         });
 
@@ -1361,9 +1770,6 @@ describe('MfaService', () => {
                 passkeyAllowed,
                 expected
             ) => {
-                mfaRepository.findOneByUserId.mockResolvedValue(baseMfa);
-                mfaTotpService.existsConfirmed.mockResolvedValue(hasTotp);
-                mfaPasskeyService.existsByUser.mockResolvedValue(hasPasskey);
                 featureFlagService.isMetadataAllowed.mockImplementation(
                     async (_key, metadataKey) =>
                         metadataKey === EnumFeatureFlagMetadataKey.totpAllowed
@@ -1372,29 +1778,52 @@ describe('MfaService', () => {
                 );
 
                 await expect(
-                    service.getLoginMethods('user-quartz')
+                    service.getLoginMethods({
+                        ...fullState,
+                        totp: hasTotp ? baseTotp : null,
+                        passkeys: hasPasskey ? [basePasskey] : [],
+                    })
                 ).resolves.toEqual(expected);
             }
         );
 
-        it('leaves out backupCode when the user has no Mfa row', async () => {
-            mfaRepository.findOneByUserId.mockResolvedValue(null);
-            mfaTotpService.existsConfirmed.mockResolvedValue(true);
-            mfaPasskeyService.existsByUser.mockResolvedValue(false);
+        it('leaves out backupCode when the state holds no Mfa row', async () => {
             featureFlagService.isMetadataAllowed.mockResolvedValue(true);
 
             await expect(
-                service.getLoginMethods('user-quartz')
+                service.getLoginMethods({
+                    mfa: null,
+                    totp: baseTotp,
+                    passkeys: [],
+                })
             ).resolves.toEqual([EnumMfaMethod.totp]);
         });
     });
 
     describe('isEnabled', () => {
-        it('answers false and reads no flag for a user with no stored factor', async () => {
-            mfaTotpService.existsConfirmed.mockResolvedValue(false);
-            mfaPasskeyService.existsByUser.mockResolvedValue(false);
+        afterEach(() => {
+            expect(mfaRepository.findOneByUserId).not.toHaveBeenCalled();
+            expect(mfaTotpService.getOneByUser).not.toHaveBeenCalled();
+            expect(mfaTotpService.existsConfirmed).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyService.getManyForCheckByUser
+            ).not.toHaveBeenCalled();
+            expect(mfaPasskeyService.existsByUser).not.toHaveBeenCalled();
+        });
 
-            await expect(service.isEnabled('user-quartz')).resolves.toBe(false);
+        it('answers false and reads no flag for a state with no stored factor', async () => {
+            await expect(service.isEnabled(emptyState)).resolves.toBe(false);
+            expect(featureFlagService.isMetadataAllowed).not.toHaveBeenCalled();
+        });
+
+        it('answers false for a TOTP row with no confirmed secret', async () => {
+            await expect(
+                service.isEnabled({
+                    mfa: baseMfa,
+                    totp: { ...baseTotp, secret: null },
+                    passkeys: [],
+                })
+            ).resolves.toBe(false);
             expect(featureFlagService.isMetadataAllowed).not.toHaveBeenCalled();
         });
 
@@ -1420,8 +1849,6 @@ describe('MfaService', () => {
                 passkeyAllowed,
                 expected
             ) => {
-                mfaTotpService.existsConfirmed.mockResolvedValue(hasTotp);
-                mfaPasskeyService.existsByUser.mockResolvedValue(hasPasskey);
                 featureFlagService.isMetadataAllowed.mockImplementation(
                     async (_key, metadataKey) =>
                         metadataKey === EnumFeatureFlagMetadataKey.totpAllowed
@@ -1429,9 +1856,13 @@ describe('MfaService', () => {
                             : passkeyAllowed
                 );
 
-                await expect(service.isEnabled('user-quartz')).resolves.toBe(
-                    expected
-                );
+                await expect(
+                    service.isEnabled({
+                        mfa: baseMfa,
+                        totp: hasTotp ? baseTotp : null,
+                        passkeys: hasPasskey ? [basePasskey] : [],
+                    })
+                ).resolves.toBe(expected);
             }
         );
     });
@@ -1464,29 +1895,27 @@ describe('MfaService', () => {
             ).rejects.toMatchObject({
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.notEnabled,
-                statusCodeKey: 'notEnabled',
-                messagePath: 'mfa.error.notEnabled',
             });
         });
     });
 
     describe('assertEnabled', () => {
-        it('answers nothing with MFA on', async () => {
-            mfaTotpService.existsConfirmed.mockResolvedValue(false);
-            mfaPasskeyService.existsByUser.mockResolvedValue(true);
+        it('answers nothing with MFA on, reading no factor row', async () => {
             featureFlagService.isMetadataAllowed.mockResolvedValue(true);
 
             await expect(
-                service.assertEnabled('user-quartz')
+                service.assertEnabled({
+                    ...emptyState,
+                    passkeys: [basePasskey],
+                })
             ).resolves.toBeUndefined();
+            expect(mfaRepository.findOneByUserId).not.toHaveBeenCalled();
+            expect(mfaPasskeyService.existsByUser).not.toHaveBeenCalled();
         });
 
         it('throws MfaNotEnabledException with MFA off', async () => {
-            mfaTotpService.existsConfirmed.mockResolvedValue(false);
-            mfaPasskeyService.existsByUser.mockResolvedValue(false);
-
             await expect(
-                service.assertEnabled('user-quartz')
+                service.assertEnabled(emptyState)
             ).rejects.toMatchObject({
                 module: 'mfa',
 
@@ -1578,16 +2007,19 @@ describe('MfaService', () => {
         });
     });
 
-    describe('createInTx', () => {
-        it('creates the Mfa row on the tx', async () => {
-            mfaRepository.createInTx.mockResolvedValue(baseMfa);
+    describe('createManyInTx', () => {
+        it('forwards every entry to the repository in one call', async () => {
+            const entries = [
+                { userId: 'user-quartz', createdBy: 'user-quartz' },
+                { userId: 'user-agate', createdBy: 'admin-quartz' },
+            ];
 
-            await service.createInTx(tx, 'user-quartz', 'admin-quartz');
+            await service.createManyInTx(tx, entries);
 
-            expect(mfaRepository.createInTx).toHaveBeenCalledWith(
+            expect(mfaRepository.createManyInTx).toHaveBeenCalledTimes(1);
+            expect(mfaRepository.createManyInTx).toHaveBeenCalledWith(
                 tx,
-                'user-quartz',
-                'admin-quartz'
+                entries
             );
         });
     });
@@ -1632,21 +2064,24 @@ describe('MfaService', () => {
                 'user-quartz',
                 ['$argon2id$hash-A', '$argon2id$hash-B', '$argon2id$hash-C']
             );
-            expect(helperHashService.sha256Hash).not.toHaveBeenCalled();
         });
 
         it('starts every code hash together', async () => {
             let running = 0;
             let peak = 0;
-            helperStringService.randomUppercase.mockReturnValue('CODE');
-            helperHashService.argon2Hash.mockImplementation(async () => {
-                running += 1;
-                peak = Math.max(peak, running);
-                await Promise.resolve();
-                running -= 1;
+            vi.spyOn(helperStringService, 'randomUppercase').mockReturnValue(
+                'CODE'
+            );
+            vi.spyOn(helperHashService, 'argon2Hash').mockImplementation(
+                async () => {
+                    running += 1;
+                    peak = Math.max(peak, running);
+                    await Promise.resolve();
+                    running -= 1;
 
-                return '$argon2id$hash';
-            });
+                    return '$argon2id$hash';
+                }
+            );
             mfaRepository.findOneByUserIdInTx.mockResolvedValue({
                 ...baseMfa,
                 backupCodes: [],
@@ -1659,12 +2094,13 @@ describe('MfaService', () => {
         });
 
         it('answers null when the row holds codes', async () => {
+            const hash = vi.spyOn(helperHashService, 'argon2Hash');
             mfaRepository.findOneByUserIdInTx.mockResolvedValue(baseMfa);
 
             await expect(
                 service.createBackupCodesInTx(tx, 'user-quartz')
             ).resolves.toBeNull();
-            expect(helperHashService.argon2Hash).not.toHaveBeenCalled();
+            expect(hash).not.toHaveBeenCalled();
         });
 
         it('answers null when the guarded write finds codes written first', async () => {
@@ -1758,6 +2194,24 @@ describe('MfaService', () => {
 
             expect(mfaRepository.clearBackupCodesInTx).not.toHaveBeenCalled();
         });
+
+        it('reads the passkeys while the TOTP read is pending', async () => {
+            const totp = buildDeferred<boolean>();
+            mfaTotpService.existsConfirmedInTx.mockReturnValue(totp.promise);
+            mfaPasskeyService.existsByUserInTx.mockResolvedValue(true);
+
+            const cleared = service.clearBackupCodesIfNoFactorInTx(
+                tx,
+                'user-quartz'
+            );
+
+            expect(mfaPasskeyService.existsByUserInTx).toHaveBeenCalledWith(
+                tx,
+                'user-quartz'
+            );
+            totp.resolve(false);
+            await cleared;
+        });
     });
 
     describe('resetByAdminInTx', () => {
@@ -1777,6 +2231,24 @@ describe('MfaService', () => {
                 'user-quartz'
             );
         });
+
+        it('issues the passkey and Mfa row writes while the TOTP delete is pending', async () => {
+            const totp = buildDeferred<void>();
+            mfaTotpService.removeInTx.mockReturnValue(totp.promise);
+
+            const reset = service.resetByAdminInTx(tx, 'user-quartz');
+
+            expect(mfaPasskeyService.deleteByUserInTx).toHaveBeenCalledWith(
+                tx,
+                'user-quartz'
+            );
+            expect(mfaRepository.resetByAdminInTx).toHaveBeenCalledWith(
+                tx,
+                'user-quartz'
+            );
+            totp.resolve();
+            await reset;
+        });
     });
 
     describe('deleteByUserInTx', () => {
@@ -1795,6 +2267,24 @@ describe('MfaService', () => {
                 tx,
                 'user-quartz'
             );
+        });
+
+        it('issues the passkey and Mfa row deletes while the TOTP delete is pending', async () => {
+            const totp = buildDeferred<void>();
+            mfaTotpService.removeInTx.mockReturnValue(totp.promise);
+
+            const deleted = service.deleteByUserInTx(tx, 'user-quartz');
+
+            expect(mfaPasskeyService.deleteByUserInTx).toHaveBeenCalledWith(
+                tx,
+                'user-quartz'
+            );
+            expect(mfaRepository.deleteByUserInTx).toHaveBeenCalledWith(
+                tx,
+                'user-quartz'
+            );
+            totp.resolve();
+            await deleted;
         });
     });
 

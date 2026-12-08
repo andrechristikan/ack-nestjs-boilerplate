@@ -1,6 +1,13 @@
 import { ConfigService } from '@nestjs/config';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
+import {
+    generateAuthenticationOptions,
+    generateRegistrationOptions,
+    verifyAuthenticationResponse,
+    verifyRegistrationResponse,
+} from '@simplewebauthn/server';
 import type {
     AuthenticationResponseJSON,
     PublicKeyCredentialCreationOptionsJSON,
@@ -8,10 +15,12 @@ import type {
     RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import type { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumMfaPasskeyDeviceType } from '@generated/prisma-client/client';
 import type { MfaPasskey } from '@generated/prisma-client/client';
-import type { IMfaPasskey } from '@modules/mfa/interfaces/mfa.interface';
+import type {
+    IMfaPasskey,
+    IMfaPasskeyRegistration,
+} from '@modules/mfa/interfaces/mfa.interface';
 import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
 import {
     EnumFeatureFlagKey,
@@ -24,6 +33,10 @@ import {
     buildClientDataJson,
     createMfaPasskeyService,
 } from '@test/unit/helpers/test.unit.mfa.helper';
+import {
+    buildConfigService,
+    stubConfigValues,
+} from '@test/unit/helpers/test.unit.config.helper';
 
 vi.mock('@simplewebauthn/server', () => ({
     generateAuthenticationOptions: vi.fn(),
@@ -35,20 +48,11 @@ vi.mock('@simplewebauthn/server', () => ({
 describe('MfaPasskeyService', () => {
     const mfaPasskeyRepository: MockProxy<MfaPasskeyRepository> =
         mock<MfaPasskeyRepository>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const featureFlagService: MockProxy<FeatureFlagService> =
         mock<FeatureFlagService>();
-    const configGet = vi.fn<(key: string) => unknown>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    let configService: MockProxy<ConfigService>;
 
     let service: MfaPasskeyService;
-    let generateAuthenticationOptions: typeof import('@simplewebauthn/server').generateAuthenticationOptions;
-    let generateRegistrationOptions: typeof import('@simplewebauthn/server').generateRegistrationOptions;
-    let verifyAuthenticationResponse: typeof import('@simplewebauthn/server').verifyAuthenticationResponse;
-    let verifyRegistrationResponse: typeof import('@simplewebauthn/server').verifyRegistrationResponse;
 
     const options = {
         challenge: 'challenge-quartz',
@@ -82,50 +86,53 @@ describe('MfaPasskeyService', () => {
         type: 'public-key',
     };
 
-    beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockImplementation((key: string) => {
-            const values: Record<string, unknown> = {
-                'mfa.passkey.rpId': 'example.test',
-                'mfa.passkey.rpName': 'Ack Example',
-                'mfa.passkey.origins': [
-                    'https://*.example.test',
-                    'https://app.other.test',
-                    'android:apk-key-hash:x',
-                ],
-            };
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
 
-            return values[key];
-        });
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    const configValues = {
+        'app.timezone': 'UTC',
+        'mfa.passkey.rpId': 'example.test',
+        'mfa.passkey.rpName': 'Ack Example',
+        'mfa.passkey.origins': [
+            'https://*.example.test',
+            'https://app.other.test',
+            'android:apk-key-hash:x',
+        ],
+    };
+
+    beforeEach(async () => {
+        configService = buildConfigService(configValues);
 
         service = await createMfaPasskeyService({
             mfaPasskeyRepository,
-            helperDateService,
             configService,
             featureFlagService,
         });
-        ({
-            generateAuthenticationOptions,
-            generateRegistrationOptions,
-            verifyAuthenticationResponse,
-            verifyRegistrationResponse,
-        } = await import('@simplewebauthn/server'));
     });
 
     describe('getRegistrationOptions', () => {
         it('passes the relying party, the required verification, and the passkeys of the user as excluded credentials to the library', async () => {
             mfaPasskeyRepository.findCredentialsByUserId.mockResolvedValue([
-                { credentialId: 'credential-one', transports: ['internal'] },
-                { credentialId: 'credential-two', transports: [] },
+                {
+                    id: 'passkey-one',
+                    credentialId: 'credential-one',
+                    transports: ['internal'],
+                },
+                {
+                    id: 'passkey-two',
+                    credentialId: 'credential-two',
+                    transports: [],
+                },
             ]);
             vi.mocked(generateRegistrationOptions).mockResolvedValue(options);
 
             await expect(
-                service.getRegistrationOptions(
-                    'user-quartz',
-                    'quartz@example.test',
-                    'quartz'
-                )
+                service.getRegistrationOptions('user-quartz', 'quartz')
             ).resolves.toBe(options);
 
             expect(
@@ -135,7 +142,7 @@ describe('MfaPasskeyService', () => {
                 rpName: 'Ack Example',
                 rpID: 'example.test',
                 userID: new TextEncoder().encode('user-quartz'),
-                userName: 'quartz@example.test',
+                userName: 'quartz',
                 userDisplayName: 'quartz',
                 attestationType: 'none',
                 authenticatorSelection: {
@@ -150,27 +157,72 @@ describe('MfaPasskeyService', () => {
         });
     });
 
+    describe('getCredentialsByUser', () => {
+        it('answers the credentials the repository finds for the user', async () => {
+            const credentials = [
+                {
+                    id: 'passkey-one',
+                    credentialId: 'credential-one',
+                    transports: ['internal'],
+                },
+            ];
+            mfaPasskeyRepository.findCredentialsByUserId.mockResolvedValue(
+                credentials
+            );
+
+            await expect(
+                service.getCredentialsByUser('user-quartz')
+            ).resolves.toBe(credentials);
+
+            expect(
+                mfaPasskeyRepository.findCredentialsByUserId
+            ).toHaveBeenCalledWith('user-quartz');
+        });
+    });
+
+    describe('getManyForCheckByUser', () => {
+        it('answers the full passkey rows the repository finds for the user', async () => {
+            mfaPasskeyRepository.findManyForCheckByUserId.mockResolvedValue([
+                stored,
+            ]);
+
+            await expect(
+                service.getManyForCheckByUser('user-quartz')
+            ).resolves.toEqual([stored]);
+            expect(
+                mfaPasskeyRepository.findManyForCheckByUserId
+            ).toHaveBeenCalledWith('user-quartz');
+        });
+    });
+
     describe('getAssertionOptions', () => {
         const requestOptions = {
             challenge: 'challenge-quartz',
         } as PublicKeyCredentialRequestOptionsJSON;
 
-        it('passes the relying party, the required verification, and the passkeys of the user as allowed credentials to the library', async () => {
-            mfaPasskeyRepository.findCredentialsByUserId.mockResolvedValue([
-                { credentialId: 'credential-one', transports: ['internal'] },
-                { credentialId: 'credential-two', transports: [] },
-            ]);
+        it('passes the relying party, the required verification, and the given credentials as allowed credentials to the library without reading the repository', async () => {
             vi.mocked(generateAuthenticationOptions).mockResolvedValue(
                 requestOptions
             );
 
             await expect(
-                service.getAssertionOptions('user-quartz')
+                service.getAssertionOptions([
+                    {
+                        id: 'passkey-one',
+                        credentialId: 'credential-one',
+                        transports: ['internal'],
+                    },
+                    {
+                        id: 'passkey-two',
+                        credentialId: 'credential-two',
+                        transports: [],
+                    },
+                ])
             ).resolves.toBe(requestOptions);
 
             expect(
                 mfaPasskeyRepository.findCredentialsByUserId
-            ).toHaveBeenCalledWith('user-quartz');
+            ).not.toHaveBeenCalled();
             expect(generateAuthenticationOptions).toHaveBeenCalledWith({
                 rpID: 'example.test',
                 userVerification: 'required',
@@ -181,16 +233,13 @@ describe('MfaPasskeyService', () => {
             });
         });
 
-        it('allows no credential for a null user without reading the repository', async () => {
+        it('allows no credential for an empty list', async () => {
             vi.mocked(generateAuthenticationOptions).mockResolvedValue(
                 requestOptions
             );
 
-            await service.getAssertionOptions(null);
+            await service.getAssertionOptions([]);
 
-            expect(
-                mfaPasskeyRepository.findCredentialsByUserId
-            ).not.toHaveBeenCalled();
             expect(generateAuthenticationOptions).toHaveBeenCalledWith({
                 rpID: 'example.test',
                 userVerification: 'required',
@@ -227,35 +276,29 @@ describe('MfaPasskeyService', () => {
 
     describe('checkAssertion', () => {
         beforeEach(() => {
-            mfaPasskeyRepository.existsByUserId.mockResolvedValue(true);
-            mfaPasskeyRepository.findOneByCredentialId.mockResolvedValue(
-                stored
-            );
             vi.mocked(verifyAuthenticationResponse).mockResolvedValue({
                 verified: true,
                 authenticationInfo: { newCounter: 8 },
             } as Awaited<ReturnType<typeof verifyAuthenticationResponse>>);
         });
 
-        it('throws MfaMethodUnavailableException for a user without a passkey', async () => {
-            mfaPasskeyRepository.existsByUserId.mockResolvedValue(false);
-
+        it('throws MfaMethodUnavailableException for an empty list, reading nothing', async () => {
             await expect(
-                service.checkAssertion(
-                    'user-quartz',
-                    assertion,
-                    'challenge-stored'
-                )
+                service.checkAssertion([], assertion, 'challenge-stored')
             ).rejects.toMatchObject({
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.methodUnavailable,
             });
             expect(verifyAuthenticationResponse).not.toHaveBeenCalled();
+            expect(mfaPasskeyRepository.existsByUserId).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyRepository.findOneByCredentialId
+            ).not.toHaveBeenCalled();
         });
 
         it('verifies the assertion against the stored challenge, the response origin, the relying party id, and the stored credential', async () => {
             await service.checkAssertion(
-                'user-quartz',
+                [stored],
                 assertion,
                 'challenge-stored'
             );
@@ -289,7 +332,7 @@ describe('MfaPasskeyService', () => {
             'passes the response origin of %s to the library',
             async (_label, origin) => {
                 await service.checkAssertion(
-                    'user-quartz',
+                    [stored],
                     {
                         ...assertion,
                         response: {
@@ -327,7 +370,7 @@ describe('MfaPasskeyService', () => {
 
                 await expect(
                     service.checkAssertion(
-                        'user-quartz',
+                        [stored],
                         {
                             ...assertion,
                             response: { ...assertion.response, clientDataJSON },
@@ -348,7 +391,7 @@ describe('MfaPasskeyService', () => {
             async (_label, clientDataJSON) => {
                 await expect(
                     service.checkAssertion(
-                        'user-quartz',
+                        [stored],
                         {
                             ...assertion,
                             response: { ...assertion.response, clientDataJSON },
@@ -362,20 +405,15 @@ describe('MfaPasskeyService', () => {
 
         describe('with the origin entry *', () => {
             beforeEach(async () => {
-                const configImplementation = configGet.getMockImplementation()!;
-                configGet.mockImplementation((key: string) =>
-                    key === 'mfa.passkey.origins'
-                        ? ['*']
-                        : configImplementation(key)
-                );
+                stubConfigValues(configService, {
+                    ...configValues,
+                    'mfa.passkey.origins': ['*'],
+                });
                 service = await createMfaPasskeyService({
                     mfaPasskeyRepository,
-                    helperDateService,
                     configService,
                     featureFlagService,
                 });
-                ({ verifyAuthenticationResponse } =
-                    await import('@simplewebauthn/server'));
                 vi.mocked(verifyAuthenticationResponse).mockResolvedValue({
                     verified: true,
                     authenticationInfo: { newCounter: 8 },
@@ -390,7 +428,7 @@ describe('MfaPasskeyService', () => {
                 'passes the response origin of %s to the library',
                 async (_label, origin) => {
                     await service.checkAssertion(
-                        'user-quartz',
+                        [stored],
                         {
                             ...assertion,
                             response: {
@@ -418,7 +456,7 @@ describe('MfaPasskeyService', () => {
                 async (_label, clientDataJSON) => {
                     await expect(
                         service.checkAssertion(
-                            'user-quartz',
+                            [stored],
                             {
                                 ...assertion,
                                 response: {
@@ -436,55 +474,53 @@ describe('MfaPasskeyService', () => {
 
         it('answers the passkey id and the new counter of a valid assertion and counts nothing', async () => {
             await expect(
-                service.checkAssertion(
-                    'user-quartz',
-                    assertion,
-                    'challenge-stored'
-                )
+                service.checkAssertion([stored], assertion, 'challenge-stored')
             ).resolves.toEqual({ id: 'passkey-one', counter: 8 });
         });
 
         it('answers null for a null response without verifying', async () => {
             await expect(
-                service.checkAssertion('user-quartz', null, 'challenge-stored')
+                service.checkAssertion([stored], null, 'challenge-stored')
             ).resolves.toBeNull();
             expect(verifyAuthenticationResponse).not.toHaveBeenCalled();
         });
 
         it('answers null for a null challenge without verifying', async () => {
             await expect(
-                service.checkAssertion('user-quartz', assertion, null)
+                service.checkAssertion([stored], assertion, null)
             ).resolves.toBeNull();
             expect(verifyAuthenticationResponse).not.toHaveBeenCalled();
         });
 
-        it('answers null for an unknown credential id', async () => {
-            mfaPasskeyRepository.findOneByCredentialId.mockResolvedValue(null);
-
+        it('answers null for a credential id absent from the list, reading nothing', async () => {
             await expect(
                 service.checkAssertion(
-                    'user-quartz',
+                    [{ ...stored, credentialId: 'credential-other' }],
                     assertion,
                     'challenge-stored'
                 )
             ).resolves.toBeNull();
             expect(verifyAuthenticationResponse).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyRepository.findOneByCredentialId
+            ).not.toHaveBeenCalled();
         });
 
-        it('answers null for a credential of another user even when its assertion is valid', async () => {
-            mfaPasskeyRepository.findOneByCredentialId.mockResolvedValue({
-                ...stored,
-                userId: 'user-other',
-            });
-
+        it('verifies the passkey whose credential id the response names among several', async () => {
             await expect(
                 service.checkAssertion(
-                    'user-quartz',
+                    [
+                        {
+                            ...stored,
+                            id: 'passkey-two',
+                            credentialId: 'credential-two',
+                        },
+                        stored,
+                    ],
                     assertion,
                     'challenge-stored'
                 )
-            ).resolves.toBeNull();
-            expect(verifyAuthenticationResponse).not.toHaveBeenCalled();
+            ).resolves.toEqual({ id: 'passkey-one', counter: 8 });
         });
 
         it('answers null when the library throws', async () => {
@@ -493,11 +529,7 @@ describe('MfaPasskeyService', () => {
             );
 
             await expect(
-                service.checkAssertion(
-                    'user-quartz',
-                    assertion,
-                    'challenge-stored'
-                )
+                service.checkAssertion([stored], assertion, 'challenge-stored')
             ).resolves.toBeNull();
         });
 
@@ -508,11 +540,7 @@ describe('MfaPasskeyService', () => {
             } as Awaited<ReturnType<typeof verifyAuthenticationResponse>>);
 
             await expect(
-                service.checkAssertion(
-                    'user-quartz',
-                    assertion,
-                    'challenge-stored'
-                )
+                service.checkAssertion([stored], assertion, 'challenge-stored')
             ).resolves.toBeNull();
         });
 
@@ -523,19 +551,11 @@ describe('MfaPasskeyService', () => {
             } as Awaited<ReturnType<typeof verifyAuthenticationResponse>>);
 
             await expect(
-                service.checkAssertion(
-                    'user-quartz',
-                    assertion,
-                    'challenge-stored'
-                )
+                service.checkAssertion([stored], assertion, 'challenge-stored')
             ).resolves.toBeNull();
         });
 
         it('accepts a counter of 0 against a stored 0', async () => {
-            mfaPasskeyRepository.findOneByCredentialId.mockResolvedValue({
-                ...stored,
-                counter: 0,
-            });
             vi.mocked(verifyAuthenticationResponse).mockResolvedValue({
                 verified: true,
                 authenticationInfo: { newCounter: 0 },
@@ -543,7 +563,7 @@ describe('MfaPasskeyService', () => {
 
             await expect(
                 service.checkAssertion(
-                    'user-quartz',
+                    [{ ...stored, counter: 0 }],
                     assertion,
                     'challenge-stored'
                 )
@@ -556,7 +576,7 @@ describe('MfaPasskeyService', () => {
         const now = new Date('2026-03-01T00:00:00.000Z');
 
         it('stamps the counter and the last use of the passkey on the given tx', async () => {
-            helperDateService.create.mockReturnValue(now);
+            vi.setSystemTime(now);
             mfaPasskeyRepository.markUsedInTx.mockResolvedValue(true);
 
             await service.markUsedInTx(tx, 'passkey-one', 8, 'user-quartz');
@@ -571,7 +591,7 @@ describe('MfaPasskeyService', () => {
         });
 
         it('throws MfaPasskeyInvalidException when the passkey is gone', async () => {
-            helperDateService.create.mockReturnValue(now);
+            vi.setSystemTime(now);
             mfaPasskeyRepository.markUsedInTx.mockResolvedValue(false);
 
             await expect(
@@ -583,27 +603,7 @@ describe('MfaPasskeyService', () => {
         });
     });
 
-    describe('getMaxPerUser', () => {
-        it.each([3, 25])(
-            'returns %i from the passkeyMaxPerUser metadata of the mfa flag',
-            async maxPerUser => {
-                featureFlagService.getMetadataNumber.mockResolvedValue(
-                    maxPerUser
-                );
-
-                await expect(service.getMaxPerUser()).resolves.toBe(maxPerUser);
-                expect(
-                    featureFlagService.getMetadataNumber
-                ).toHaveBeenCalledWith(
-                    EnumFeatureFlagKey.mfa,
-                    EnumFeatureFlagMetadataKey.passkeyMaxPerUser
-                );
-            }
-        );
-    });
-
-    describe('registerInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+    describe('assertRegistrable', () => {
         const response = {
             id: 'credential-new',
             rawId: 'credential-new',
@@ -615,21 +615,11 @@ describe('MfaPasskeyService', () => {
             type: 'public-key',
         } satisfies RegistrationResponseJSON;
         const publicKey = new Uint8Array([100, 101, 102, 251]);
-        const created: IMfaPasskey = {
-            id: 'passkey-new',
-            name: 'iPhone',
-            deviceType: EnumMfaPasskeyDeviceType.multiDevice,
-            backedUp: true,
-            createdAt: new Date('2026-03-01T00:00:00.000Z'),
-            lastUsedAt: null,
-        };
 
         beforeEach(() => {
-            mfaPasskeyRepository.countByUserIdInTx.mockResolvedValue(2);
-            mfaPasskeyRepository.existsByCredentialIdInTx.mockResolvedValue(
-                false
-            );
-            mfaPasskeyRepository.createInTx.mockResolvedValue(created);
+            featureFlagService.getMetadataNumber.mockResolvedValue(10);
+            mfaPasskeyRepository.countByUserId.mockResolvedValue(2);
+            mfaPasskeyRepository.findOneByCredentialId.mockResolvedValue(null);
             vi.mocked(verifyRegistrationResponse).mockResolvedValue({
                 verified: true,
                 registrationInfo: {
@@ -646,13 +636,10 @@ describe('MfaPasskeyService', () => {
         });
 
         it('verifies the attestation against the stored challenge, the response origin, and the relying party id', async () => {
-            await service.registerInTx(
-                tx,
+            await service.assertRegistrable(
                 'user-quartz',
-                'iPhone',
                 response,
-                'challenge-stored',
-                10
+                'challenge-stored'
             );
 
             expect(verifyRegistrationResponse).toHaveBeenCalledWith({
@@ -670,10 +657,8 @@ describe('MfaPasskeyService', () => {
         ])(
             'passes the response origin of %s to the library',
             async (_label, origin) => {
-                await service.registerInTx(
-                    tx,
+                await service.assertRegistrable(
                     'user-quartz',
-                    'iPhone',
                     {
                         ...response,
                         response: {
@@ -681,8 +666,7 @@ describe('MfaPasskeyService', () => {
                             clientDataJSON: buildClientDataJson(origin),
                         },
                     },
-                    'challenge-stored',
-                    10
+                    'challenge-stored'
                 );
 
                 expect(verifyRegistrationResponse).toHaveBeenCalledWith(
@@ -709,44 +693,34 @@ describe('MfaPasskeyService', () => {
             'throws MfaPasskeyInvalidException without calling the library for %s',
             async (_label, clientDataJSON) => {
                 await expect(
-                    service.registerInTx(
-                        tx,
+                    service.assertRegistrable(
                         'user-quartz',
-                        'iPhone',
                         {
                             ...response,
                             response: { ...response.response, clientDataJSON },
                         },
-                        'challenge-stored',
-                        10
+                        'challenge-stored'
                     )
                 ).rejects.toMatchObject({
                     module: 'mfa',
                     statusCode: EnumMfaStatusCodeError.passkeyInvalid,
-                    messagePath: 'mfa.error.passkeyInvalid',
                 });
 
                 expect(verifyRegistrationResponse).not.toHaveBeenCalled();
-                expect(mfaPasskeyRepository.createInTx).not.toHaveBeenCalled();
             }
         );
 
         describe('with the origin entry *', () => {
             beforeEach(async () => {
-                const configImplementation = configGet.getMockImplementation()!;
-                configGet.mockImplementation((key: string) =>
-                    key === 'mfa.passkey.origins'
-                        ? ['*']
-                        : configImplementation(key)
-                );
+                stubConfigValues(configService, {
+                    ...configValues,
+                    'mfa.passkey.origins': ['*'],
+                });
                 service = await createMfaPasskeyService({
                     mfaPasskeyRepository,
-                    helperDateService,
                     configService,
                     featureFlagService,
                 });
-                ({ verifyRegistrationResponse } =
-                    await import('@simplewebauthn/server'));
                 vi.mocked(verifyRegistrationResponse).mockResolvedValue({
                     verified: true,
                     registrationInfo: {
@@ -769,10 +743,8 @@ describe('MfaPasskeyService', () => {
             ])(
                 'passes the response origin of %s to the library',
                 async (_label, origin) => {
-                    await service.registerInTx(
-                        tx,
+                    await service.assertRegistrable(
                         'user-quartz',
-                        'iPhone',
                         {
                             ...response,
                             response: {
@@ -780,8 +752,7 @@ describe('MfaPasskeyService', () => {
                                 clientDataJSON: buildClientDataJson(origin),
                             },
                         },
-                        'challenge-stored',
-                        10
+                        'challenge-stored'
                     );
 
                     expect(verifyRegistrationResponse).toHaveBeenCalledWith(
@@ -800,10 +771,8 @@ describe('MfaPasskeyService', () => {
                 'throws MfaPasskeyInvalidException without calling the library for %s',
                 async (_label, clientDataJSON) => {
                     await expect(
-                        service.registerInTx(
-                            tx,
+                        service.assertRegistrable(
                             'user-quartz',
-                            'iPhone',
                             {
                                 ...response,
                                 response: {
@@ -811,8 +780,7 @@ describe('MfaPasskeyService', () => {
                                     clientDataJSON,
                                 },
                             },
-                            'challenge-stored',
-                            10
+                            'challenge-stored'
                         )
                     ).rejects.toMatchObject({
                         module: 'mfa',
@@ -824,38 +792,36 @@ describe('MfaPasskeyService', () => {
             );
         });
 
-        it('stores the credential id, the base64url public key, the counter, the transports, the device type, the backed-up flag, and the name, and answers the created passkey', async () => {
+        it('answers the credential id, the base64url public key, the counter, the transports, the device type, and the backed-up flag of the verified registration', async () => {
             await expect(
-                service.registerInTx(
-                    tx,
+                service.assertRegistrable(
                     'user-quartz',
-                    'iPhone',
                     response,
-                    'challenge-stored',
-                    10
+                    'challenge-stored'
                 )
-            ).resolves.toBe(created);
-
-            expect(mfaPasskeyRepository.countByUserIdInTx).toHaveBeenCalledWith(
-                tx,
-                'user-quartz'
-            );
-            expect(
-                mfaPasskeyRepository.existsByCredentialIdInTx
-            ).toHaveBeenCalledWith(tx, 'credential-new');
-            expect(mfaPasskeyRepository.createInTx).toHaveBeenCalledWith(tx, {
-                userId: 'user-quartz',
+            ).resolves.toEqual({
                 credentialId: 'credential-new',
                 publicKey: 'ZGVm-w',
                 counter: 7,
                 transports: ['internal', 'hybrid'],
                 deviceType: EnumMfaPasskeyDeviceType.multiDevice,
                 backedUp: true,
-                name: 'iPhone',
             });
+
+            expect(mfaPasskeyRepository.countByUserId).toHaveBeenCalledTimes(1);
+            expect(mfaPasskeyRepository.countByUserId).toHaveBeenCalledWith(
+                'user-quartz'
+            );
+            expect(
+                mfaPasskeyRepository.findOneByCredentialId
+            ).toHaveBeenCalledWith('credential-new');
+            expect(featureFlagService.getMetadataNumber).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.mfa,
+                EnumFeatureFlagMetadataKey.passkeyMaxPerUser
+            );
         });
 
-        it('stores no transports when the library reports none', async () => {
+        it('answers no transports when the library reports none', async () => {
             vi.mocked(verifyRegistrationResponse).mockResolvedValue({
                 verified: true,
                 registrationInfo: {
@@ -869,86 +835,100 @@ describe('MfaPasskeyService', () => {
                 },
             } as Awaited<ReturnType<typeof verifyRegistrationResponse>>);
 
-            await service.registerInTx(
-                tx,
-                'user-quartz',
-                'Key',
-                response,
-                'challenge-stored',
-                10
-            );
-
-            expect(mfaPasskeyRepository.createInTx).toHaveBeenCalledWith(
-                tx,
-                expect.objectContaining({
-                    transports: [],
-                    deviceType: EnumMfaPasskeyDeviceType.singleDevice,
-                    backedUp: false,
-                    counter: 0,
-                })
-            );
-        });
-
-        it('allows the passkey one below the maxPerUser argument and calls no feature flag read', async () => {
-            mfaPasskeyRepository.countByUserIdInTx.mockResolvedValue(9);
-
             await expect(
-                service.registerInTx(
-                    tx,
+                service.assertRegistrable(
                     'user-quartz',
-                    'iPhone',
                     response,
-                    'challenge-stored',
-                    10
+                    'challenge-stored'
                 )
-            ).resolves.toBe(created);
-            expect(featureFlagService.getMetadataNumber).not.toHaveBeenCalled();
+            ).resolves.toMatchObject({
+                transports: [],
+                deviceType: EnumMfaPasskeyDeviceType.singleDevice,
+                backedUp: false,
+                counter: 0,
+            });
         });
 
-        it('throws MfaPasskeyLimitException when the count equals the maxPerUser argument, verifying nothing', async () => {
-            mfaPasskeyRepository.countByUserIdInTx.mockResolvedValue(10);
+        it('allows the passkey one below the passkeyMaxPerUser metadata', async () => {
+            mfaPasskeyRepository.countByUserId.mockResolvedValue(9);
 
             await expect(
-                service.registerInTx(
-                    tx,
+                service.assertRegistrable(
                     'user-quartz',
-                    'iPhone',
                     response,
-                    'challenge-stored',
-                    10
+                    'challenge-stored'
+                )
+            ).resolves.toMatchObject({ credentialId: 'credential-new' });
+        });
+
+        it('reads the cap, the count, and the attestation together', async () => {
+            const cap = buildDeferred<number>();
+            featureFlagService.getMetadataNumber.mockReturnValue(cap.promise);
+            mfaPasskeyRepository.countByUserId.mockImplementation(async () => {
+                cap.resolve(10);
+                return 2;
+            });
+
+            await expect(
+                service.assertRegistrable(
+                    'user-quartz',
+                    response,
+                    'challenge-stored'
+                )
+            ).resolves.toMatchObject({ credentialId: 'credential-new' });
+        });
+
+        it('throws MfaPasskeyLimitException when the count equals the passkeyMaxPerUser metadata, reading no credential', async () => {
+            mfaPasskeyRepository.countByUserId.mockResolvedValue(10);
+
+            await expect(
+                service.assertRegistrable(
+                    'user-quartz',
+                    response,
+                    'challenge-stored'
                 )
             ).rejects.toMatchObject({
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.passkeyLimit,
-                statusCodeKey: 'passkeyLimit',
-                messagePath: 'mfa.error.passkeyLimit',
             });
 
-            expect(verifyRegistrationResponse).not.toHaveBeenCalled();
-            expect(mfaPasskeyRepository.createInTx).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyRepository.findOneByCredentialId
+            ).not.toHaveBeenCalled();
         });
 
-        it('throws MfaPasskeyInvalidException when the library does not verify the attestation', async () => {
+        it('passes on the failure of the passkeyMaxPerUser read', async () => {
+            const failure = new Error('flag unavailable');
+            featureFlagService.getMetadataNumber.mockRejectedValue(failure);
+
+            await expect(
+                service.assertRegistrable(
+                    'user-quartz',
+                    response,
+                    'challenge-stored'
+                )
+            ).rejects.toBe(failure);
+        });
+
+        it('throws MfaPasskeyInvalidException when the library does not verify the attestation, reading no credential', async () => {
             vi.mocked(verifyRegistrationResponse).mockResolvedValue({
                 verified: false,
             });
 
             await expect(
-                service.registerInTx(
-                    tx,
+                service.assertRegistrable(
                     'user-quartz',
-                    'iPhone',
                     response,
-                    'challenge-stored',
-                    10
+                    'challenge-stored'
                 )
             ).rejects.toMatchObject({
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.passkeyInvalid,
-                messagePath: 'mfa.error.passkeyInvalid',
             });
 
-            expect(mfaPasskeyRepository.createInTx).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyRepository.findOneByCredentialId
+            ).not.toHaveBeenCalled();
         });
 
         it('throws MfaPasskeyInvalidException when the library throws', async () => {
@@ -957,44 +937,70 @@ describe('MfaPasskeyService', () => {
             );
 
             await expect(
-                service.registerInTx(
-                    tx,
+                service.assertRegistrable(
                     'user-quartz',
-                    'iPhone',
                     response,
-                    'challenge-stored',
-                    10
+                    'challenge-stored'
                 )
             ).rejects.toMatchObject({
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.passkeyInvalid,
-                messagePath: 'mfa.error.passkeyInvalid',
             });
-
-            expect(mfaPasskeyRepository.createInTx).not.toHaveBeenCalled();
         });
 
         it('throws MfaPasskeyAlreadyRegisteredException for a known credential id', async () => {
-            mfaPasskeyRepository.existsByCredentialIdInTx.mockResolvedValue(
-                true
+            mfaPasskeyRepository.findOneByCredentialId.mockResolvedValue(
+                stored
             );
 
             await expect(
-                service.registerInTx(
-                    tx,
+                service.assertRegistrable(
                     'user-quartz',
-                    'iPhone',
                     response,
-                    'challenge-stored',
-                    10
+                    'challenge-stored'
                 )
             ).rejects.toMatchObject({
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.passkeyAlreadyRegistered,
-                messagePath: 'mfa.error.passkeyAlreadyRegistered',
             });
+        });
+    });
 
-            expect(mfaPasskeyRepository.createInTx).not.toHaveBeenCalled();
+    describe('registerInTx', () => {
+        const tx = {} as IDatabaseTransactionClient;
+        const created: IMfaPasskey = {
+            id: 'passkey-new',
+            name: 'iPhone',
+            deviceType: EnumMfaPasskeyDeviceType.multiDevice,
+            backedUp: true,
+            createdAt: new Date('2026-03-01T00:00:00.000Z'),
+            lastUsedAt: null,
+        };
+        const registration: IMfaPasskeyRegistration = {
+            credentialId: 'credential-new',
+            publicKey: 'ZGVm-w',
+            counter: 7,
+            transports: ['internal', 'hybrid'],
+            deviceType: EnumMfaPasskeyDeviceType.multiDevice,
+            backedUp: true,
+        };
+
+        it('stores the verified registration and the name for the user on the given tx, reading nothing, and answers the created passkey', async () => {
+            mfaPasskeyRepository.createInTx.mockResolvedValue(created);
+
+            await expect(
+                service.registerInTx(tx, 'user-quartz', 'iPhone', registration)
+            ).resolves.toBe(created);
+
+            expect(mfaPasskeyRepository.createInTx).toHaveBeenCalledWith(tx, {
+                userId: 'user-quartz',
+                name: 'iPhone',
+                ...registration,
+            });
+            expect(mfaPasskeyRepository.countByUserId).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyRepository.findOneByCredentialId
+            ).not.toHaveBeenCalled();
         });
     });
 
@@ -1037,29 +1043,28 @@ describe('MfaPasskeyService', () => {
     });
 
     describe('assertHasPasskey', () => {
-        it('returns when the user holds a passkey', async () => {
-            mfaPasskeyRepository.existsByUserId.mockResolvedValue(true);
+        it('returns when the credentials are not empty, with no repository call', () => {
+            expect(() =>
+                service.assertHasPasskey([
+                    {
+                        id: 'passkey-quartz',
+                        credentialId: 'credential-quartz',
+                        transports: [],
+                    },
+                ])
+            ).not.toThrow();
 
-            await expect(
-                service.assertHasPasskey('user-quartz')
-            ).resolves.toBeUndefined();
-
-            expect(mfaPasskeyRepository.existsByUserId).toHaveBeenCalledWith(
-                'user-quartz'
-            );
+            expect(mfaPasskeyRepository.existsByUserId).not.toHaveBeenCalled();
         });
 
-        it('throws MfaMethodUnavailableException for a user without a passkey', async () => {
-            mfaPasskeyRepository.existsByUserId.mockResolvedValue(false);
-
-            await expect(
-                service.assertHasPasskey('user-quartz')
-            ).rejects.toMatchObject({
-                statusCode: EnumMfaStatusCodeError.methodUnavailable,
-
-                module: 'mfa',
-                messagePath: 'mfa.error.methodUnavailable',
-            });
+        it('throws MfaMethodUnavailableException for an empty array, with no repository call', () => {
+            expect(() => service.assertHasPasskey([])).toThrowError(
+                expect.objectContaining({
+                    module: 'mfa',
+                    statusCode: EnumMfaStatusCodeError.methodUnavailable,
+                })
+            );
+            expect(mfaPasskeyRepository.existsByUserId).not.toHaveBeenCalled();
         });
     });
 
@@ -1112,7 +1117,6 @@ describe('MfaPasskeyService', () => {
             ).rejects.toMatchObject({
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.passkeyNotFound,
-                messagePath: 'mfa.error.passkeyNotFound',
             });
         });
     });
@@ -1140,7 +1144,6 @@ describe('MfaPasskeyService', () => {
             ).rejects.toMatchObject({
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.passkeyNotFound,
-                messagePath: 'mfa.error.passkeyNotFound',
             });
         });
     });

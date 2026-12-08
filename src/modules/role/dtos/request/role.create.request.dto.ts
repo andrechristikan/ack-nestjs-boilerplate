@@ -1,12 +1,13 @@
+import { RoleNameRegex } from '@modules/role/constants/role.constant';
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
 import { RoleUpdateRequestSchema } from '@modules/role/dtos/request/role.update.request.dto';
 
 /** @public */
 export const RoleCreateRequestSchema = RoleUpdateRequestSchema.extend({
-    description: z.string().max(500).optional().meta({
+    description: z.string().trim().toLowerCase().max(500).optional().meta({
         description: 'Description of role',
-        example: faker.lorem.sentence(),
+        example: faker.lorem.sentence().toLowerCase(),
     }),
     name: z
         .string()
@@ -14,7 +15,7 @@ export const RoleCreateRequestSchema = RoleUpdateRequestSchema.extend({
         .toLowerCase()
         .min(3)
         .max(30)
-        .regex(/^[a-zA-Z0-9]+$/)
+        .regex(RoleNameRegex)
         .meta({
             description: 'Name of role',
             example: faker.person.jobTitle(),

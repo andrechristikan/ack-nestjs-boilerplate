@@ -2,13 +2,13 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AnalyticDashboardService } from '@modules/analytic/services/analytic.dashboard.service';
+import { AnalyticAuthService } from '@modules/analytic/services/analytic.auth.service';
 import { AnalyticDateService } from '@modules/analytic/services/analytic.date.service';
 import { AnalyticAuthLockoutUseCase } from '@modules/analytic/use-cases/analytic.auth-lockout.use-case';
 
 describe('AnalyticAuthLockoutUseCase', () => {
-    const analyticDashboardService: MockProxy<AnalyticDashboardService> =
-        mock<AnalyticDashboardService>();
+    const analyticAuthService: MockProxy<AnalyticAuthService> =
+        mock<AnalyticAuthService>();
 
     const analyticDateService: MockProxy<AnalyticDateService> =
         mock<AnalyticDateService>();
@@ -20,14 +20,12 @@ describe('AnalyticAuthLockoutUseCase', () => {
     let useCase: AnalyticAuthLockoutUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 AnalyticAuthLockoutUseCase,
                 {
-                    provide: AnalyticDashboardService,
-                    useValue: analyticDashboardService,
+                    provide: AnalyticAuthService,
+                    useValue: analyticAuthService,
                 },
                 { provide: AnalyticDateService, useValue: analyticDateService },
             ],
@@ -42,7 +40,7 @@ describe('AnalyticAuthLockoutUseCase', () => {
                 startDate,
                 endDate,
             });
-            analyticDashboardService.authLockout.mockResolvedValue({
+            analyticAuthService.getAuthLockout.mockResolvedValue({
                 failed: 6,
                 maxAttempt: 3,
             });
@@ -50,7 +48,7 @@ describe('AnalyticAuthLockoutUseCase', () => {
             const result = await useCase.execute({ startDate, endDate });
 
             expect(result).toEqual({ data: { failed: 6, maxAttempt: 3 } });
-            expect(analyticDashboardService.authLockout).toHaveBeenCalledWith(
+            expect(analyticAuthService.getAuthLockout).toHaveBeenCalledWith(
                 startDate,
                 endDate
             );
@@ -60,7 +58,7 @@ describe('AnalyticAuthLockoutUseCase', () => {
                 startDate,
                 endDate,
             });
-            analyticDashboardService.authLockout.mockResolvedValue({
+            analyticAuthService.getAuthLockout.mockResolvedValue({
                 failed: 6,
                 maxAttempt: 3,
             });

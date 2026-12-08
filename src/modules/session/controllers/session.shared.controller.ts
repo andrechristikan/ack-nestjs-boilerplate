@@ -4,10 +4,10 @@ import { Doc } from '@common/doc/decorators/doc.decorator';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -61,11 +61,14 @@ export class SessionSharedController {
         private readonly sessionRevokeUseCase: SessionRevokeUseCase
     ) {}
 
-    @Doc({ summary: 'get all user Sessions' })
+    @Doc({
+        summary: 'get all user sessions',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
     @ResponsePagination('session.list', { schema: SessionResponseSchema })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
@@ -77,11 +80,14 @@ export class SessionSharedController {
         return this.sessionGetListCursorUseCase.execute(authContext, query);
     }
 
-    @Doc({ summary: 'revoke user Session' })
+    @Doc({ summary: 'revoke user session' })
     @Response('session.revoke')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -91,7 +97,7 @@ export class SessionSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('sessionId', { schema: RequestUuidSchema })
+        @Param('sessionId', { schema: DatabaseUuidSchema })
         sessionId: string,
         @Body({ schema: SessionRevokeRequestSchema })
         body: SessionRevokeRequestDto

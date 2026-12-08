@@ -2,7 +2,7 @@ import type { IDatabaseTransactionClient } from '@common/database/interfaces/dat
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogAction,
     EnumNotificationChannel,
@@ -13,62 +13,35 @@ import type {
     Notification,
     NotificationUserSetting,
 } from '@generated/prisma-client/client';
-import { DeviceService } from '@modules/device/services/device.service';
 import { NotificationSettingContract } from '@modules/notification/contracts/notification.setting.contract';
 import { NotificationAlreadyReadException } from '@modules/notification/exceptions/notification.already-read.exception';
 import { NotificationInvalidChannelException } from '@modules/notification/exceptions/notification.invalid-channel.exception';
 import { NotificationInvalidTypeException } from '@modules/notification/exceptions/notification.invalid-type.exception';
 import { NotificationNotFoundException } from '@modules/notification/exceptions/notification.not-found.exception';
-import {
-    EnumNotificationEmailProcess,
-    EnumNotificationKeyPattern,
-    EnumNotificationKind,
-    EnumNotificationProcess,
-    EnumNotificationPushProcess,
-    EnumNotificationQueue,
-    EnumNotificationSmsProcess,
-    EnumNotificationStep,
-} from '@modules/notification/enums/notification.enum';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { NotificationKindContract } from '@modules/notification/contracts/notification.kind.contract';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import type {
-    INotificationEmailPublishTermPolicyEffect,
-    INotificationEmailSendEffect,
-    INotificationEmailSendUnregisteredEffect,
-    INotificationNotifyEffect,
-    INotificationPushCleanupTokensEffect,
-    INotificationPushSendEffect,
-    INotificationSmsSendEffect,
-} from '@modules/notification/interfaces/notification.interface';
-import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
-import { HelperStringService } from '@common/helper/services/helper.string.service';
-import { NotificationPayloadEncryptionPurpose } from '@modules/notification/constants/notification.constant';
-import { ConfigService } from '@nestjs/config';
 import { NotificationSettingInvalidException } from '@modules/notification/exceptions/notification.setting-invalid.exception';
 import type {
-    INotificationContext,
-    INotificationContextMap,
+    INotificationCreate,
     INotificationCreateEntry,
     INotificationCreateRecipient,
-    INotificationKeyPatterns,
-    INotificationPushCleanupStaleTokensResult,
-    INotificationPushCleanupTokensResult,
     INotificationRecipientRecord,
     INotificationSealedData,
     INotificationSealedRecord,
     INotificationSnapshot,
-    INotificationTermPolicyBatchRecipient,
     INotificationUserSettingPreference,
     INotificationUserSettingUpdate,
-    INotificationWorkspaceInviteFields,
 } from '@modules/notification/interfaces/notification.interface';
-import type { ITermPolicyPublishPayload } from '@modules/term-policy/interfaces/term-policy.interface';
+import { NotificationEmailQueue } from '@modules/notification/queues/notification.email.queue';
+import { NotificationPushQueue } from '@modules/notification/queues/notification.push.queue';
+import { NotificationSmsQueue } from '@modules/notification/queues/notification.sms.queue';
 import { NotificationRepository } from '@modules/notification/repositories/notification.repository';
 import { NotificationUserSettingRepository } from '@modules/notification/repositories/notification.user-setting.repository';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
 import type { IUserRecipient } from '@modules/user/interfaces/user.interface';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { Injectable } from '@nestjs/common';
 import { MessageService } from '@common/message/services/message.service';
 import type { IMessageProperties } from '@common/message/interfaces/message.interface';
@@ -77,86 +50,18 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 
 @Injectable()
 export class NotificationService {
-    private readonly keyPatterns: INotificationKeyPatterns;
-    private readonly stepPattern: string;
-    private readonly termPolicyBatchPattern: string;
-    private readonly termPolicyBatchResendPattern: string;
-    private readonly encryptionSecret: string;
-
     constructor(
         private readonly notificationRepository: NotificationRepository,
         private readonly notificationUserSettingRepository: NotificationUserSettingRepository,
         private readonly notificationUtil: NotificationUtil,
-        private readonly deviceService: DeviceService,
-        private readonly messageService: MessageService,
-        private readonly configService: ConfigService,
         private readonly helperStringService: HelperStringService,
-        private readonly helperEncryptionService: HelperEncryptionService,
+        private readonly messageService: MessageService,
         private readonly outboxService: OutboxService,
-        private readonly activityLogService: ActivityLogService
-    ) {
-        this.encryptionSecret = this.configService.get<string>(
-            'app.encryptionSecret'
-        )!;
-        this.stepPattern = this.configService.get<string>(
-            'notification.idempotencyKey.stepPattern'
-        )!;
-        this.termPolicyBatchPattern = this.configService.get<string>(
-            'notification.idempotencyKey.termPolicyBatchPattern'
-        )!;
-        this.termPolicyBatchResendPattern = this.configService.get<string>(
-            'notification.idempotencyKey.termPolicyBatchResendPattern'
-        )!;
-        const userPattern = this.configService.get<string>(
-            'notification.idempotencyKey.userPattern'
-        )!;
-        const referencePattern = this.configService.get<string>(
-            'notification.idempotencyKey.referencePattern'
-        )!;
-        const joinRequestPattern = this.configService.get<string>(
-            'notification.idempotencyKey.joinRequestPattern'
-        )!;
-        const userTermPolicyPattern = this.configService.get<string>(
-            'notification.idempotencyKey.userTermPolicyPattern'
-        )!;
-        this.keyPatterns = {
-            [EnumNotificationKeyPattern.userPattern]: userPattern,
-            [EnumNotificationKeyPattern.referencePattern]: referencePattern,
-            [EnumNotificationKeyPattern.joinRequestPattern]: joinRequestPattern,
-            [EnumNotificationKeyPattern.userTermPolicyPattern]:
-                userTermPolicyPattern,
-        };
-    }
-
-    private encryptPayload(value: string, context: string): string {
-        return this.helperEncryptionService.aes256Encrypt(
-            value,
-            this.encryptionSecret,
-            NotificationPayloadEncryptionPurpose,
-            context
-        );
-    }
-
-    private sealContext(
-        context: INotificationContext | INotificationWorkspaceInviteFields,
-        secrets: string[],
-        encryptionContext: string
-    ): INotificationSealedRecord {
-        const sealed: INotificationSealedRecord = {};
-        for (const [field, value] of Object.entries(context)) {
-            const isSecret = secrets.includes(field);
-            if (!isSecret) {
-                sealed[field] = value;
-
-                continue;
-            }
-
-            const sealedField = this.notificationUtil.toSealedField(field);
-            sealed[sealedField] = this.encryptPayload(value, encryptionContext);
-        }
-
-        return sealed;
-    }
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly notificationEmailQueue: NotificationEmailQueue,
+        private readonly notificationPushQueue: NotificationPushQueue,
+        private readonly notificationSmsQueue: NotificationSmsQueue
+    ) {}
 
     private findKindByTitle(title: string): EnumNotificationKind | null {
         const kinds = Object.values(EnumNotificationKind);
@@ -168,129 +73,53 @@ export class NotificationService {
         );
     }
 
-    private toStepKey(
-        notificationId: string,
-        step: EnumNotificationStep
-    ): string {
-        return this.helperStringService.fillPattern(this.stepPattern, {
-            notificationId,
-            step,
-        });
+    private toPlainRecord(
+        metadata: Prisma.JsonValue
+    ): INotificationSealedRecord | null {
+        if (
+            metadata === null ||
+            typeof metadata !== 'object' ||
+            Array.isArray(metadata)
+        ) {
+            return null;
+        }
+
+        return metadata as INotificationSealedRecord;
     }
 
-    private sendEmailEffect(
+    private censorSecrets(
         kind: EnumNotificationKind,
-        notificationId: string,
-        context: INotificationSealedData,
-        { userId, username, encryptedEmail }: INotificationRecipientRecord
-    ): INotificationEmailSendEffect {
-        const { queuePriority } = NotificationKindContract[kind];
-        const idempotencyKey = this.toStepKey(
-            notificationId,
-            EnumNotificationStep.sendEmail
-        );
+        opened: INotificationSealedRecord
+    ): INotificationSealedRecord {
+        const censored: INotificationSealedRecord = { ...opened };
+        for (const field of NotificationKindContract[kind].secrets) {
+            const value = opened[field];
+            if (typeof value !== 'string') {
+                continue;
+            }
 
-        return {
-            queue: EnumNotificationQueue.notificationEmail,
-            name: EnumNotificationEmailProcess.send,
-            data: {
-                kind,
-                notificationId,
-                userId,
-                username,
-                encryptedEmail,
-                context,
-                completedSteps: [],
-            },
-            priority: queuePriority,
-            idempotencyKey,
-        };
-    }
-
-    private sendPushEffect(
-        kind: EnumNotificationKind,
-        notificationId: string,
-        context: INotificationSealedData,
-        { userId, username, encryptedTokens }: INotificationRecipientRecord
-    ): INotificationPushSendEffect {
-        const { queuePriority } = NotificationKindContract[kind];
-        const idempotencyKey = this.toStepKey(
-            notificationId,
-            EnumNotificationStep.sendPush
-        );
-
-        return {
-            queue: EnumNotificationQueue.notificationPush,
-            name: EnumNotificationPushProcess.send,
-            data: {
-                kind,
-                notificationId,
-                userId,
-                username,
-                encryptedTokens,
-                context,
-                completedSteps: [],
-                encryptedPendingTokens: null,
-                encryptedFailureTokens: null,
-            },
-            priority: queuePriority,
-            idempotencyKey,
-        };
-    }
-
-    private sendSmsEffect(
-        kind: EnumNotificationKind,
-        notificationId: string,
-        context: INotificationSealedData,
-        { userId, username }: INotificationRecipientRecord,
-        encryptedMobileNumber: string
-    ): INotificationSmsSendEffect {
-        const { queuePriority } = NotificationKindContract[kind];
-        const idempotencyKey = this.toStepKey(
-            notificationId,
-            EnumNotificationStep.sendSms
-        );
-
-        return {
-            queue: EnumNotificationQueue.notificationSms,
-            name: EnumNotificationSmsProcess.send,
-            data: {
-                kind,
-                notificationId,
-                userId,
-                username,
-                encryptedMobileNumber,
-                context,
-                completedSteps: [],
-            },
-            priority: queuePriority,
-            idempotencyKey,
-        };
-    }
-
-    private toKeyValues(
-        process: string,
-        sealed: INotificationSealedRecord
-    ): Record<string, string> {
-        const values: Record<string, string> = { process };
-        for (const [field, value] of Object.entries(sealed)) {
-            if (typeof value === 'string') {
-                values[field] = value;
+            if (field === 'mobileNumber') {
+                censored[field] =
+                    this.helperStringService.censorMobileNumber(value);
+            } else {
+                censored[field] = this.helperStringService.censor(value);
             }
         }
 
-        return values;
+        return censored;
     }
 
     private listConfigurableSettings(
         settings: NotificationUserSetting[]
     ): NotificationUserSetting[] {
-        return settings.filter(setting =>
-            NotificationSettingContract.some(
-                contract =>
-                    contract.type === setting.type &&
-                    contract.channels.includes(setting.channel)
+        const configurable = new Set(
+            NotificationSettingContract.flatMap(contract =>
+                contract.channels.map(channel => `${contract.type}:${channel}`)
             )
+        );
+
+        return settings.filter(setting =>
+            configurable.has(`${setting.type}:${setting.channel}`)
         );
     }
 
@@ -317,86 +146,6 @@ export class NotificationService {
         return this.listMutedInAppTypes(settings);
     }
 
-    private sealSnapshot(
-        { id, email, username }: IUserRecipient,
-        tokens: string[]
-    ): INotificationSnapshot {
-        const encryptedEmail = this.encryptPayload(email, id);
-        const encryptedTokens = [...new Set(tokens)].map(token =>
-            this.encryptPayload(token, id)
-        );
-
-        return { username, encryptedEmail, encryptedTokens };
-    }
-
-    /** The outbox effect that resolves the recipient, creates the notification, and fans it out; each secret of the kind is encrypted against the recipient's user id. */
-    notify<K extends EnumNotificationKind>(
-        kind: K,
-        context: INotificationContextMap[K]
-    ): INotificationNotifyEffect {
-        const { userId, proceedBy } = context;
-        const { secrets, keyPattern, queuePriority } =
-            NotificationKindContract[kind];
-        const sealed = this.sealContext(context, secrets, userId);
-        const snapshot = 'snapshot' in context ? context.snapshot : null;
-        const verificationId =
-            'verificationId' in context ? context.verificationId : null;
-        let idempotencyKey: string | null = null;
-        if (keyPattern !== null) {
-            const values = this.toKeyValues(kind, sealed);
-            idempotencyKey = this.helperStringService.fillPattern(
-                this.keyPatterns[keyPattern],
-                values
-            );
-        }
-
-        return {
-            queue: EnumNotificationQueue.notification,
-            name: EnumNotificationProcess.notify,
-            data: {
-                kind,
-                context: {
-                    ...sealed,
-                    userId,
-                    proceedBy,
-                    snapshot,
-                    verificationId,
-                },
-                recipient: null,
-                notificationId: null,
-            },
-            priority: queuePriority,
-            idempotencyKey,
-        };
-    }
-
-    /** The outbox effect that emails an invitee with no account; the address and the link are encrypted against the invite reference. */
-    notifyUnregisteredInvite(
-        email: string,
-        payload: INotificationWorkspaceInviteFields
-    ): INotificationEmailSendUnregisteredEffect {
-        const { reference } = payload;
-        const { secrets, queuePriority } =
-            NotificationKindContract[EnumNotificationKind.workspaceInvite];
-        const encryptedEmail = this.encryptPayload(email, reference);
-        const sealed = this.sealContext(payload, secrets, reference);
-        const idempotencyKey = this.helperStringService.fillPattern(
-            this.keyPatterns[EnumNotificationKeyPattern.referencePattern],
-            {
-                process: EnumNotificationEmailProcess.sendUnregistered,
-                reference,
-            }
-        );
-
-        return {
-            queue: EnumNotificationQueue.notificationEmail,
-            name: EnumNotificationEmailProcess.sendUnregistered,
-            data: { encryptedEmail, context: { ...sealed, reference } },
-            priority: queuePriority,
-            idempotencyKey,
-        };
-    }
-
     /** The recipient record with the address, each distinct token, and the mobile number, when one is given, encrypted against the user id. */
     toRecipientRecord(
         user: IUserRecipient,
@@ -404,10 +153,13 @@ export class NotificationService {
         mobileNumber: string | null,
         channels: EnumNotificationChannel[]
     ): INotificationRecipientRecord {
-        const snapshot = this.sealSnapshot(user, tokens);
+        const snapshot = this.notificationUtil.sealSnapshot(user, tokens);
         let encryptedMobileNumber: string | null = null;
         if (mobileNumber !== null) {
-            encryptedMobileNumber = this.encryptPayload(mobileNumber, user.id);
+            encryptedMobileNumber = this.notificationUtil.encryptPayload(
+                mobileNumber,
+                user.id
+            );
         }
 
         return {
@@ -416,13 +168,6 @@ export class NotificationService {
             encryptedMobileNumber,
             channels,
         };
-    }
-
-    /** The encrypted address and the encrypted tokens of the devices with a live session now, to be read before a revoke ends those sessions. */
-    async getSnapshot(user: IUserRecipient): Promise<INotificationSnapshot> {
-        const tokens = await this.deviceService.getNotificationTokens(user.id);
-
-        return this.sealSnapshot(user, tokens);
     }
 
     /** The recipient a snapshot yields, with every channel the kind lists and the user's settings ignored. */
@@ -436,13 +181,14 @@ export class NotificationService {
         return { userId, ...snapshot, encryptedMobileNumber: null, channels };
     }
 
-    /** Creates the notification on the caller's transaction and adds its channel rows: email when the channels hold it, push when they hold it and the recipient has tokens, sms when they hold it and the recipient has a number. */
+    /** Creates the notification on the caller's transaction, with no existence read when `isFresh` and skipping a row already created when not, and adds its channel rows: email when the channels hold it, push when they hold it and the recipient has tokens, sms when they hold it and the recipient has a number. */
     async createInTx(
         tx: IDatabaseTransactionClient,
         notificationId: string,
         kind: EnumNotificationKind,
         context: INotificationSealedData,
-        recipient: INotificationRecipientRecord
+        recipient: INotificationRecipientRecord,
+        isFresh: boolean
     ): Promise<void> {
         const {
             userId,
@@ -456,17 +202,26 @@ export class NotificationService {
             context,
             username
         );
-        await this.notificationRepository.createInTx(tx, kind, {
+        const payload: INotificationCreate = {
             id: notificationId,
             userId,
             metadata,
             createdBy: context.proceedBy,
             channels,
-        });
+        };
+        if (isFresh) {
+            await this.notificationRepository.createInTx(tx, kind, payload);
+        } else {
+            await this.notificationRepository.createIfAbsentInTx(
+                tx,
+                kind,
+                payload
+            );
+        }
 
         const effects: IOutboxEffect[] = [];
         if (channels.includes(EnumNotificationChannel.email)) {
-            const effect = this.sendEmailEffect(
+            const effect = this.notificationEmailQueue.sendEffect(
                 kind,
                 notificationId,
                 context,
@@ -479,7 +234,7 @@ export class NotificationService {
             channels.includes(EnumNotificationChannel.push) &&
             encryptedTokens.length > 0
         ) {
-            const effect = this.sendPushEffect(
+            const effect = this.notificationPushQueue.sendEffect(
                 kind,
                 notificationId,
                 context,
@@ -492,7 +247,7 @@ export class NotificationService {
             channels.includes(EnumNotificationChannel.sms) &&
             encryptedMobileNumber !== null
         ) {
-            const effect = this.sendSmsEffect(
+            const effect = this.notificationSmsQueue.sendEffect(
                 kind,
                 notificationId,
                 context,
@@ -548,58 +303,6 @@ export class NotificationService {
         );
     }
 
-    emailPublishTermPolicyEffect(
-        data: ITermPolicyPublishPayload,
-        batchId: string,
-        proceedBy: string,
-        recipients: INotificationTermPolicyBatchRecipient[]
-    ): INotificationEmailPublishTermPolicyEffect {
-        const { resendNonce } = data;
-        const pattern =
-            resendNonce === null
-                ? this.termPolicyBatchPattern
-                : this.termPolicyBatchResendPattern;
-        const idempotencyKey = this.helperStringService.fillPattern(pattern, {
-            process: EnumNotificationEmailProcess.publishTermPolicy,
-            termPolicyId: data.termPolicyId,
-            batchId,
-            ...(resendNonce !== null && { resendNonce }),
-        });
-        const encryptedRecipients = recipients.map(
-            ({ userId, notificationId, email, username }) => {
-                const encryptedEmail = this.encryptPayload(email, userId);
-
-                return { userId, notificationId, encryptedEmail, username };
-            }
-        );
-
-        return {
-            queue: EnumNotificationQueue.notificationEmail,
-            name: EnumNotificationEmailProcess.publishTermPolicy,
-            data: {
-                data,
-                batchId,
-                proceedBy,
-                recipients: encryptedRecipients,
-            },
-            priority: EnumQueuePriority.medium,
-            idempotencyKey,
-        };
-    }
-
-    cleanupTokensEffect(
-        userId: string,
-        encryptedFailureTokens: string[]
-    ): INotificationPushCleanupTokensEffect {
-        return {
-            queue: EnumNotificationQueue.notificationPush,
-            name: EnumNotificationPushProcess.cleanupTokens,
-            data: { userId, encryptedFailureTokens },
-            priority: EnumQueuePriority.low,
-            idempotencyKey: null,
-        };
-    }
-
     async getListCursor(
         userId: string,
         pagination: IPaginationQueryCursorParams
@@ -625,7 +328,7 @@ export class NotificationService {
     }
 
     async markAsRead(userId: string, notificationId: string): Promise<void> {
-        // Sequential by design: gate before the work it guards
+        // Sequential by design: a write after its checks
         const notification = await this.notificationRepository.findIsReadById(
             userId,
             notificationId
@@ -648,54 +351,48 @@ export class NotificationService {
 
     async markAllAsRead(userId: string): Promise<number> {
         const excludedTypes = await this.findMutedInAppTypes(userId);
-        const batchUpdated = await this.notificationRepository.markAllAsRead(
-            userId,
-            excludedTypes
-        );
 
-        return batchUpdated.count;
+        return this.notificationRepository.markAllAsRead(userId, excludedTypes);
     }
 
-    async updateUserSetting(
+    async updateUserSettingInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         data: INotificationUserSettingUpdate
     ): Promise<void> {
-        this.validateUserSetting(data.type, data.channel);
-
-        await this.outboxService.withTransaction(async tx => {
-            const updated =
-                await this.notificationUserSettingRepository.updateUserSettingInTx(
-                    tx,
-                    authContext.userId,
-                    data
-                );
-            if (!updated) {
-                throw new NotificationSettingInvalidException();
-            }
-
-            const entry = this.activityLogService.recordEffect(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                null,
-                {
-                    action: EnumActivityLogAction.userUpdateNotificationSetting,
-                    metadata: {
-                        channel: data.channel,
-                        type: data.type,
-                        isActive: data.isActive,
-                    },
-                }
+        const updated =
+            await this.notificationUserSettingRepository.updateUserSettingInTx(
+                tx,
+                authContext.userId,
+                data
             );
-            await this.outboxService.addInTx(tx, entry);
-        });
+        if (!updated) {
+            throw new NotificationSettingInvalidException();
+        }
+
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.userNotificationSettingUpdated,
+                metadata: {
+                    channel: data.channel,
+                    type: data.type,
+                    isActive: data.isActive,
+                },
+            }
+        );
+        await this.outboxService.addInTx(tx, entry);
     }
 
     async createDefaultsManyInTx(
         tx: IDatabaseTransactionClient,
-        userIds: string[]
+        userIds: string[],
+        createdBy: string
     ): Promise<void> {
         if (userIds.length === 0) {
             return;
@@ -703,7 +400,8 @@ export class NotificationService {
 
         await this.notificationUserSettingRepository.createDefaultsManyInTx(
             tx,
-            userIds
+            userIds,
+            createdBy
         );
     }
 
@@ -733,42 +431,35 @@ export class NotificationService {
         );
     }
 
-    toCleanupTokensResult(
-        countRequestedTokens: number,
-        countRemovedTokens: number
-    ): INotificationPushCleanupTokensResult {
-        const message = this.messageService.setMessage(
-            'notification.queue.push.cleanupTokens'
-        );
+    /** The stored metadata with each sealed secret of the kind opened for the recipient and censored; a metadata that is no plain object, or a title no kind owns, comes back as stored. */
+    toCensoredMetadata(
+        title: string,
+        metadata: Prisma.JsonValue,
+        userId: string
+    ): Prisma.JsonValue {
+        const stored = this.toPlainRecord(metadata);
+        const kind = this.findKindByTitle(title);
+        if (stored === null || kind === null) {
+            return metadata;
+        }
 
-        return { message, countRequestedTokens, countRemovedTokens };
+        const opened = this.notificationUtil.openContext(kind, stored, userId);
+
+        return this.censorSecrets(kind, opened);
     }
 
-    toCleanupStaleTokensResult(
-        countRemovedTokens: number
-    ): INotificationPushCleanupStaleTokensResult {
-        const message = this.messageService.setMessage(
-            'notification.queue.push.cleanupStaleTokens'
-        );
-
-        return { message, countRemovedTokens };
-    }
-
-    /** The message properties of a stored notification: the metadata's primitive values, the kind's date fields formatted for display. The kind is the one whose contract row owns the title. */
+    /** The message properties of a stored notification: the primitive metadata values, the kind's date fields formatted for display. The kind is the one whose contract row owns the title. */
     toMessageProperties(
         title: string,
         metadata: Prisma.JsonValue
     ): IMessageProperties {
         const properties: IMessageProperties = {};
-        if (
-            metadata === null ||
-            typeof metadata !== 'object' ||
-            Array.isArray(metadata)
-        ) {
+        const record = this.toPlainRecord(metadata);
+        if (record === null) {
             return properties;
         }
 
-        for (const [key, value] of Object.entries(metadata)) {
+        for (const [key, value] of Object.entries(record)) {
             if (
                 typeof value === 'string' ||
                 typeof value === 'number' ||

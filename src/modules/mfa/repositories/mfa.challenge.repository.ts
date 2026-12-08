@@ -1,6 +1,9 @@
-import { Prisma } from '@generated/prisma-client/client';
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
+import { Prisma } from '@generated/prisma-client/client';
 import type {
     EnumMfaChallengePurpose,
     MfaChallenge,
@@ -10,30 +13,35 @@ import type { IMfaChallengeCreateData } from '@modules/mfa/interfaces/mfa.interf
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
-export class MfaChallengeRepository implements IMfaChallengeRepository {
-    constructor(private readonly databaseService: DatabaseService) {}
+export class MfaChallengeRepository
+    extends DatabaseRepositoryBase
+    implements IMfaChallengeRepository
+{
+    protected override readonly errorContract = DatabaseEmptyErrorContract;
 
-    private toCreateInput(
+    constructor(
+        private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
+
+    private buildCreateData(
         data: IMfaChallengeCreateData
     ): Prisma.MfaChallengeUncheckedCreateInput {
-        const { device, ...rest } = data;
-
         return {
-            ...rest,
-            device:
-                device === null
-                    ? Prisma.DbNull
-                    : (device as unknown as Prisma.InputJsonObject),
+            ...data,
+            device: data.device ?? Prisma.DbNull,
             createdBy: data.userId,
             consumedAt: null,
         };
     }
 
     async create(data: IMfaChallengeCreateData): Promise<void> {
-        const input = this.toCreateInput(data);
+        const createData = this.buildCreateData(data);
 
         await this.databaseService.client.mfaChallenge.create({
-            data: input,
+            data: createData,
         });
     }
 
@@ -41,11 +49,9 @@ export class MfaChallengeRepository implements IMfaChallengeRepository {
         tx: IDatabaseTransactionClient,
         data: IMfaChallengeCreateData
     ): Promise<void> {
-        const input = this.toCreateInput(data);
+        const createData = this.buildCreateData(data);
 
-        await tx.mfaChallenge.create({
-            data: input,
-        });
+        await tx.mfaChallenge.create({ data: createData });
     }
 
     async findActiveByTokenHash(
@@ -70,17 +76,21 @@ export class MfaChallengeRepository implements IMfaChallengeRepository {
         now: Date,
         updatedBy: string
     ): Promise<boolean> {
-        const { count } = await tx.mfaChallenge.updateMany({
-            where: {
-                tokenHash,
-                purpose,
-                consumedAt: null,
-                expiredAt: { gt: now },
-            },
-            data: { consumedAt: now, updatedBy },
-        });
+        try {
+            const { count } = await tx.mfaChallenge.updateMany({
+                where: {
+                    tokenHash,
+                    purpose,
+                    consumedAt: null,
+                    expiredAt: { gt: now },
+                },
+                data: { consumedAt: now, updatedBy },
+            });
 
-        return count > 0;
+            return count > 0;
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async deleteExpiredBefore(threshold: Date): Promise<number> {

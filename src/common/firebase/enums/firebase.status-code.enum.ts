@@ -1,4 +1,4 @@
 /** @public */
 export enum EnumFirebaseStatusCodeError {
-    chunkSizeInvalid = 52300,
+    unavailable = 52900,
 }

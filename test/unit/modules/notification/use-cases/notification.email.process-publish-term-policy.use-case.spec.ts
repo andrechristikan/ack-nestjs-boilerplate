@@ -1,10 +1,14 @@
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AwsSESService } from '@common/aws/services/aws.ses.service';
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { MessageService } from '@common/message/services/message.service';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import type {
@@ -17,6 +21,7 @@ import { NotificationService } from '@modules/notification/services/notification
 import { NotificationEmailProcessPublishTermPolicyUseCase } from '@modules/notification/use-cases/notification.email.process-publish-term-policy.use-case';
 import type { ITermPolicyPublishPayload } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyRecipientService } from '@modules/term-policy/services/term-policy.recipient.service';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 
 describe('NotificationEmailProcessPublishTermPolicyUseCase', () => {
     const termPolicyRecipientService: MockProxy<TermPolicyRecipientService> =
@@ -25,10 +30,7 @@ describe('NotificationEmailProcessPublishTermPolicyUseCase', () => {
         mock<NotificationEmailDeliveryService>();
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
-    const awsSESService: MockProxy<AwsSESService> = mock<AwsSESService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
     let useCase: NotificationEmailProcessPublishTermPolicyUseCase;
 
@@ -65,11 +67,17 @@ describe('NotificationEmailProcessPublishTermPolicyUseCase', () => {
         unknownCount: 0,
     };
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
         messageService.setMessage.mockImplementation((path: string) => path);
-        helperDateService.create.mockReturnValue(now);
-        awsSESService.isInitialized.mockReturnValue(true);
         termPolicyRecipientService.claim.mockResolvedValue({
             claimNonce: 'claim-id',
             userIds: ['user-1', 'user-2'],
@@ -90,25 +98,19 @@ describe('NotificationEmailProcessPublishTermPolicyUseCase', () => {
                     useValue: notificationEmailDeliveryService,
                 },
                 { provide: NotificationService, useValue: notificationService },
-                { provide: AwsSESService, useValue: awsSESService },
                 { provide: DatabaseService, useValue: databaseService },
-                { provide: HelperDateService, useValue: helperDateService },
                 { provide: MessageService, useValue: messageService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(NotificationEmailProcessPublishTermPolicyUseCase);
     });
 
     describe('execute', () => {
-        it('returns the job message without claiming when SES is uninitialized', async () => {
-            awsSESService.isInitialized.mockReturnValue(false);
-
-            const result = await useCase.execute(payload);
-
-            expect(result).toEqual({ message });
-            expect(termPolicyRecipientService.claim).not.toHaveBeenCalled();
-        });
-
         it('returns the job message and sends nothing when no recipient is claimed', async () => {
             termPolicyRecipientService.claim.mockResolvedValue({
                 claimNonce: 'claim-id',
@@ -161,6 +163,26 @@ describe('NotificationEmailProcessPublishTermPolicyUseCase', () => {
                 now,
                 'admin-id'
             );
+        });
+
+        it('calls markEmailSentInTx on the tx while markSentInTx is still pending', async () => {
+            const markSent = buildDeferred<void>();
+            termPolicyRecipientService.markSentInTx.mockReturnValue(
+                markSent.promise
+            );
+
+            const running = useCase.execute(payload);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(notificationService.markEmailSentInTx).toHaveBeenCalledWith(
+                tx,
+                ['notification-1', 'notification-2'],
+                now,
+                'admin-id'
+            );
+
+            markSent.resolve();
+            await running;
         });
 
         it('opens no transaction and marks nothing when no recipient is sent', async () => {

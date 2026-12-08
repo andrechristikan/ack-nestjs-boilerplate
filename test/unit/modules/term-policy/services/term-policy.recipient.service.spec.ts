@@ -1,10 +1,14 @@
 import { Test } from '@nestjs/testing';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { buildTermPolicyMarker } from '@test/unit/helpers/test.unit.term-policy-recipient.helper';
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import {
     EnumNotificationEmailProcess,
@@ -14,7 +18,7 @@ import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { INotificationEmailPublishTermPolicyEffect } from '@modules/notification/interfaces/notification.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationEmailQueue } from '@modules/notification/queues/notification.email.queue';
 import type { ITermPolicyRecipientPage } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyRecipientRepository } from '@modules/term-policy/repositories/term-policy.recipient.repository';
 import { TermPolicyRecipientService } from '@modules/term-policy/services/term-policy.recipient.service';
@@ -22,15 +26,12 @@ import { TermPolicyRecipientService } from '@modules/term-policy/services/term-p
 describe('TermPolicyRecipientService', () => {
     const termPolicyRecipientRepository: MockProxy<TermPolicyRecipientRepository> =
         mock<TermPolicyRecipientRepository>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
+    const notificationEmailQueue: MockProxy<NotificationEmailQueue> =
+        mock<NotificationEmailQueue>();
     const tx = {} as IDatabaseTransactionClient;
     let service: TermPolicyRecipientService;
+    let databaseUtil: DatabaseUtil;
 
     const data = {
         termPolicyId: 'term-policy-id',
@@ -39,10 +40,30 @@ describe('TermPolicyRecipientService', () => {
         recipientCutoffAt: '2024-01-01T00:00:00.000Z',
         resendNonce: null,
     };
-    const u1 = { id: 'u1', email: 'u1@example.com', username: 'name-u1' };
-    const u2 = { id: 'u2', email: 'u2@example.com', username: 'name-u2' };
-    const u3 = { id: 'u3', email: 'u3@example.com', username: 'name-u3' };
-    const u4 = { id: 'u4', email: 'u4@example.com', username: 'name-u4' };
+    const u1 = {
+        id: 'u1',
+        email: 'u1@example.com',
+        username: 'name-u1',
+        name: null,
+    };
+    const u2 = {
+        id: 'u2',
+        email: 'u2@example.com',
+        username: 'name-u2',
+        name: null,
+    };
+    const u3 = {
+        id: 'u3',
+        email: 'u3@example.com',
+        username: 'name-u3',
+        name: null,
+    };
+    const u4 = {
+        id: 'u4',
+        email: 'u4@example.com',
+        username: 'name-u4',
+        name: null,
+    };
     const batchEffect: INotificationEmailPublishTermPolicyEffect = {
         queue: EnumNotificationQueue.notificationEmail,
         name: EnumNotificationEmailProcess.publishTermPolicy,
@@ -51,37 +72,47 @@ describe('TermPolicyRecipientService', () => {
         idempotencyKey: null,
     };
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(sentAt);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        notificationService.emailPublishTermPolicyEffect.mockImplementation(
+        notificationEmailQueue.emailPublishTermPolicyEffect.mockImplementation(
             (effectData, batchId, proceedBy, recipients) => ({
                 ...batchEffect,
                 data: { data: effectData, batchId, proceedBy, recipients: [] },
                 idempotencyKey: `key-${batchId}-${recipients.length}`,
             })
         );
-        vi.mocked(configService.get).mockImplementation((key: string) => {
-            const values: Record<string, number | string> = {
-                'email.batchSize': 3,
-            };
-
-            return values[key];
-        });
         const module = await Test.createTestingModule({
             providers: [
                 TermPolicyRecipientService,
-                { provide: NotificationService, useValue: notificationService },
+                {
+                    provide: NotificationEmailQueue,
+                    useValue: notificationEmailQueue,
+                },
                 {
                     provide: TermPolicyRecipientRepository,
                     useValue: termPolicyRecipientRepository,
                 },
-                { provide: ConfigService, useValue: configService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'email.batchSize': 3,
+                    }),
+                },
             ],
         }).compile();
         service = module.get(TermPolicyRecipientService);
+        databaseUtil = module.get(DatabaseUtil);
     });
 
     const sentAt = new Date('2024-01-02T00:00:00.000Z');
@@ -91,9 +122,9 @@ describe('TermPolicyRecipientService', () => {
         pendingBatchIds: [],
     };
 
-    describe('emailBatchSize', () => {
+    describe('batchSize', () => {
         it('carries the configured email batch size', () => {
-            expect(service.emailBatchSize).toBe(3);
+            expect(service.batchSize).toBe(3);
         });
     });
 
@@ -190,7 +221,8 @@ describe('TermPolicyRecipientService', () => {
 
     describe('buildBatch', () => {
         it('returns one batch id and one notification id per user beside the user id, email, and username', () => {
-            databaseUtil.createId
+            const createId = vi
+                .spyOn(databaseUtil, 'createId')
                 .mockReturnValueOnce('batch-1')
                 .mockReturnValueOnce('n-1')
                 .mockReturnValueOnce('n-2');
@@ -214,7 +246,7 @@ describe('TermPolicyRecipientService', () => {
                     },
                 ],
             });
-            expect(databaseUtil.createId).toHaveBeenCalledTimes(3);
+            expect(createId).toHaveBeenCalledTimes(3);
         });
     });
 
@@ -247,8 +279,7 @@ describe('TermPolicyRecipientService', () => {
 
     describe('claim', () => {
         it('claims under a drawn nonce and the current time, returning the nonce and the claimed user ids', async () => {
-            databaseUtil.createId.mockReturnValue('claim-id');
-            helperDateService.create.mockReturnValue(sentAt);
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue('claim-id');
             termPolicyRecipientRepository.claim.mockResolvedValue(['u2']);
 
             const claim = await service.claim(
@@ -306,9 +337,10 @@ describe('TermPolicyRecipientService', () => {
         });
     });
 
-    describe('sendPendingBatches', () => {
+    describe('sendPendingBatchesInTx', () => {
         it('re-adds each pending batch in one add with recipients from its markers, the page users, and the off-page users', async () => {
-            const batches = await service.sendPendingBatches(
+            const batches = await service.sendPendingBatchesInTx(
+                tx,
                 'admin-id',
                 data,
                 {
@@ -328,7 +360,7 @@ describe('TermPolicyRecipientService', () => {
             );
 
             expect(
-                notificationService.emailPublishTermPolicyEffect
+                notificationEmailQueue.emailPublishTermPolicyEffect
             ).toHaveBeenNthCalledWith(1, data, 'B1', 'admin-id', [
                 {
                     userId: 'u1',
@@ -338,7 +370,7 @@ describe('TermPolicyRecipientService', () => {
                 },
             ]);
             expect(
-                notificationService.emailPublishTermPolicyEffect
+                notificationEmailQueue.emailPublishTermPolicyEffect
             ).toHaveBeenNthCalledWith(2, data, 'B2', 'admin-id', [
                 {
                     userId: 'u2',
@@ -353,8 +385,8 @@ describe('TermPolicyRecipientService', () => {
                     username: 'name-u4',
                 },
             ]);
-            expect(outboxService.addMany).toHaveBeenCalledTimes(1);
-            expect(outboxService.addMany).toHaveBeenCalledWith([
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 expect.objectContaining({ idempotencyKey: 'key-B1-1' }),
                 expect.objectContaining({ idempotencyKey: 'key-B2-2' }),
             ]);
@@ -362,7 +394,8 @@ describe('TermPolicyRecipientService', () => {
         });
 
         it('omits a pending marker whose user no longer resolves, adding the batch with the rest', async () => {
-            await service.sendPendingBatches(
+            await service.sendPendingBatchesInTx(
+                tx,
                 'admin-id',
                 data,
                 { users: [u1], freshUsers: [], pendingBatchIds: ['B'] },
@@ -377,14 +410,15 @@ describe('TermPolicyRecipientService', () => {
             );
 
             expect(
-                notificationService.emailPublishTermPolicyEffect
+                notificationEmailQueue.emailPublishTermPolicyEffect
             ).toHaveBeenCalledWith(data, 'B', 'admin-id', [
                 expect.objectContaining({ userId: 'u1' }),
             ]);
         });
 
         it('adds a pending batch with no recipients when none of its markers resolves a user', async () => {
-            const batches = await service.sendPendingBatches(
+            const batches = await service.sendPendingBatchesInTx(
+                tx,
                 'admin-id',
                 data,
                 { users: [u1], freshUsers: [], pendingBatchIds: ['B'] },
@@ -398,14 +432,15 @@ describe('TermPolicyRecipientService', () => {
             );
 
             expect(
-                notificationService.emailPublishTermPolicyEffect
+                notificationEmailQueue.emailPublishTermPolicyEffect
             ).toHaveBeenCalledWith(data, 'B', 'admin-id', []);
-            expect(outboxService.addMany).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
             expect(batches).toBe(1);
         });
 
         it('returns 0 and adds nothing for a page with no pending batch', async () => {
-            const batches = await service.sendPendingBatches(
+            const batches = await service.sendPendingBatchesInTx(
+                tx,
                 'admin-id',
                 data,
                 { ...emptyPage, users: [u1, u2] },
@@ -413,16 +448,16 @@ describe('TermPolicyRecipientService', () => {
                 []
             );
 
-            expect(outboxService.addMany).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
             expect(batches).toBe(0);
         });
     });
 
     describe('listPendingBatchIds', () => {
         const users = [
-            { id: 'u1', email: 'u1@example.com', username: 'u1' },
-            { id: 'u2', email: 'u2@example.com', username: 'u2' },
-            { id: 'u3', email: 'u3@example.com', username: 'u3' },
+            { id: 'u1', email: 'u1@example.com', username: 'u1', name: null },
+            { id: 'u2', email: 'u2@example.com', username: 'u2', name: null },
+            { id: 'u3', email: 'u3@example.com', username: 'u3', name: null },
         ];
         it('returns the distinct batch ids of the page users whose marker is unsent and unclaimed', () => {
             expect(

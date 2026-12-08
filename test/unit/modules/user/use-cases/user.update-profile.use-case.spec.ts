@@ -8,9 +8,11 @@ import {
     EnumActivityLogAction,
 } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { CountryService } from '@modules/country/services/country.service';
 import { CountryNotFoundException } from '@modules/country/exceptions/country.not-found.exception';
+import { EnumCountryStatusCodeError } from '@modules/country/enums/country.status-code.enum';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
 import type { UserUpdateProfileRequestDto } from '@modules/user/dtos/request/user.update-profile.request.dto';
@@ -27,8 +29,9 @@ describe('UserUpdateProfileUseCase', () => {
     const userProfileService: MockProxy<UserProfileService> =
         mock<UserProfileService>();
     const countryService: MockProxy<CountryService> = mock<CountryService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const tx = mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
@@ -42,9 +45,8 @@ describe('UserUpdateProfileUseCase', () => {
     let useCase: UserUpdateProfileUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        activityLogService.recordEffect.mockReturnValue(entry);
-        outboxService.withTransaction.mockImplementation(
+        activityLogQueue.recordEffect.mockReturnValue(entry);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
 
@@ -53,7 +55,8 @@ describe('UserUpdateProfileUseCase', () => {
                 UserUpdateProfileUseCase,
                 { provide: UserProfileService, useValue: userProfileService },
                 { provide: CountryService, useValue: countryService },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
             ],
         }).compile();
@@ -85,15 +88,15 @@ describe('UserUpdateProfileUseCase', () => {
                     name: dto.name,
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
-                { action: EnumActivityLogAction.userUpdateProfile }
+                { action: EnumActivityLogAction.userProfileUpdated }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
         });
 
         it('opens no transaction when the country is missing', async () => {
@@ -103,9 +106,12 @@ describe('UserUpdateProfileUseCase', () => {
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, authContext, dto)
-            ).rejects.toBeInstanceOf(CountryNotFoundException);
+            ).rejects.toMatchObject({
+                module: 'country',
+                statusCode: EnumCountryStatusCodeError.notFound,
+            });
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 

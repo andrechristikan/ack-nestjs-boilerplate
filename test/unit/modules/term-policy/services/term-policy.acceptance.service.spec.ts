@@ -1,41 +1,41 @@
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
-import { HttpStatus } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import {
     EnumActivityLogAction,
     EnumTermPolicyType,
-    Prisma,
 } from '@generated/prisma-client/client';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
     EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { TermPolicyAcceptanceService } from '@modules/term-policy/services/term-policy.acceptance.service';
-import { TermPolicyAlreadyAcceptedException } from '@modules/term-policy/exceptions/term-policy.already-accepted.exception';
 import { EnumTermPolicyStatusCodeError } from '@modules/term-policy/enums/term-policy.status-code.enum';
 import { TermPolicyRepository } from '@modules/term-policy/repositories/term-policy.repository';
 import type {
     ITermPolicyRef,
+    ITermPolicyRefAcceptance,
     ITermPolicyUserAcceptance,
 } from '@modules/term-policy/interfaces/term-policy.interface';
 import {
@@ -47,13 +47,10 @@ describe('TermPolicyAcceptanceService', () => {
     const termPolicyRepository: MockProxy<TermPolicyRepository> =
         mock<TermPolicyRepository>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
     const requestContext: IRequestContext = {
         requestLog: {
             userAgent: {
@@ -105,11 +102,16 @@ describe('TermPolicyAcceptanceService', () => {
 
     let service: TermPolicyAcceptanceService;
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(timestamp);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-
-        helperDateService.create.mockReturnValue(timestamp);
-
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 TermPolicyAcceptanceService,
@@ -118,10 +120,13 @@ describe('TermPolicyAcceptanceService', () => {
                     useValue: termPolicyRepository,
                 },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: NotificationService, useValue: notificationService },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: ActivityLogService, useValue: activityLogService },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
             ],
         }).compile();
 
@@ -129,83 +134,102 @@ describe('TermPolicyAcceptanceService', () => {
     });
 
     describe('getPendingForUser', () => {
-        const privacyV2: ITermPolicyRef = {
+        const privacyV2: ITermPolicyRefAcceptance = {
             id: 'privacy-2',
             type: EnumTermPolicyType.privacy,
             version: 2,
+            userAcceptances: [],
         };
-        const termsV1: ITermPolicyRef = {
+        const termsV1: ITermPolicyRefAcceptance = {
             id: 'terms-1',
             type: EnumTermPolicyType.termsOfService,
             version: 1,
+            userAcceptances: [{ id: 'acceptance-1' }],
         };
 
-        it('defaults to terms-of-service and privacy when no required types are given', async () => {
-            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue(
-                []
+        it('returns only the refs with no acceptance, without the acceptances key, after one repository call with the default types', async () => {
+            termPolicyRepository.findLatestPublishedWithAcceptanceByUser.mockResolvedValue(
+                [termsV1, privacyV2]
             );
 
-            await service.getPendingForUser('user-1', []);
+            const result = await service.getPendingForUser('u1', []);
 
             expect(
-                termPolicyRepository.findLatestPublishedByTypes
-            ).toHaveBeenCalledWith([
-                EnumTermPolicyType.termsOfService,
-                EnumTermPolicyType.privacy,
+                termPolicyRepository.findLatestPublishedWithAcceptanceByUser
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                termPolicyRepository.findLatestPublishedWithAcceptanceByUser
+            ).toHaveBeenCalledWith(
+                [EnumTermPolicyType.termsOfService, EnumTermPolicyType.privacy],
+                'u1'
+            );
+            expect(result).toEqual([
+                {
+                    id: 'privacy-2',
+                    type: EnumTermPolicyType.privacy,
+                    version: 2,
+                },
             ]);
+            expect(result[0]).not.toHaveProperty('userAcceptances');
         });
 
-        it('returns an empty list and reads no acceptance when no required type is published', async () => {
-            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue(
+        it('passes the required types through when given', async () => {
+            termPolicyRepository.findLatestPublishedWithAcceptanceByUser.mockResolvedValue(
                 []
             );
 
-            const result = await service.getPendingForUser('user-1', [
+            await service.getPendingForUser('u1', [
                 EnumTermPolicyType.marketing,
             ]);
 
-            expect(result).toEqual([]);
             expect(
-                termPolicyRepository.findAcceptedTermPolicyIdsByUser
-            ).not.toHaveBeenCalled();
+                termPolicyRepository.findLatestPublishedWithAcceptanceByUser
+            ).toHaveBeenCalledWith([EnumTermPolicyType.marketing], 'u1');
         });
 
-        it('returns the latest published policy the user accepted only at an earlier version', async () => {
-            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue([
-                termsV1,
-                privacyV2,
-            ]);
-            termPolicyRepository.findAcceptedTermPolicyIdsByUser.mockResolvedValue(
-                ['terms-1', 'privacy-1']
+        it('returns an empty list when the repository returns none', async () => {
+            termPolicyRepository.findLatestPublishedWithAcceptanceByUser.mockResolvedValue(
+                []
             );
 
-            const result = await service.getPendingForUser('user-1', []);
-
-            expect(
-                termPolicyRepository.findAcceptedTermPolicyIdsByUser
-            ).toHaveBeenCalledWith('user-1', ['terms-1', 'privacy-2']);
-            expect(result).toEqual([privacyV2]);
+            await expect(service.getPendingForUser('u1', [])).resolves.toEqual(
+                []
+            );
         });
 
-        it('returns an empty list when the user accepted every latest published policy', async () => {
-            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue([
-                termsV1,
-                privacyV2,
-            ]);
-            termPolicyRepository.findAcceptedTermPolicyIdsByUser.mockResolvedValue(
-                ['terms-1', 'privacy-2']
+        it('returns every ref when none has an acceptance', async () => {
+            termPolicyRepository.findLatestPublishedWithAcceptanceByUser.mockResolvedValue(
+                [{ ...termsV1, userAcceptances: [] }, privacyV2]
             );
 
-            const result = await service.getPendingForUser('user-1', []);
+            const result = await service.getPendingForUser('u1', []);
 
-            expect(result).toEqual([]);
+            expect(result).toEqual([
+                {
+                    id: 'terms-1',
+                    type: EnumTermPolicyType.termsOfService,
+                    version: 1,
+                },
+                {
+                    id: 'privacy-2',
+                    type: EnumTermPolicyType.privacy,
+                    version: 2,
+                },
+            ]);
         });
     });
 
     describe('validateTermPolicyGuard', () => {
         it('resolves when nothing is pending', async () => {
-            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue(
-                []
+            termPolicyRepository.findLatestPublishedWithAcceptanceByUser.mockResolvedValue(
+                [
+                    {
+                        id: 'privacy-2',
+                        type: EnumTermPolicyType.privacy,
+                        version: 2,
+                        userAcceptances: [{ id: 'acceptance-1' }],
+                    },
+                ]
             );
 
             await expect(
@@ -213,16 +237,16 @@ describe('TermPolicyAcceptanceService', () => {
             ).resolves.toBeUndefined();
         });
 
-        it('throws TermPolicyRequiredInvalidException when the user accepted only version 1 and version 2 is published', async () => {
-            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue([
-                {
-                    id: 'privacy-2',
-                    type: EnumTermPolicyType.privacy,
-                    version: 2,
-                },
-            ]);
-            termPolicyRepository.findAcceptedTermPolicyIdsByUser.mockResolvedValue(
-                []
+        it('throws TermPolicyRequiredInvalidException when a ref is pending', async () => {
+            termPolicyRepository.findLatestPublishedWithAcceptanceByUser.mockResolvedValue(
+                [
+                    {
+                        id: 'privacy-2',
+                        type: EnumTermPolicyType.privacy,
+                        version: 2,
+                        userAcceptances: [],
+                    },
+                ]
             );
 
             const promise = service.validateTermPolicyGuard('user-1', [
@@ -232,73 +256,121 @@ describe('TermPolicyAcceptanceService', () => {
             await expect(promise).rejects.toMatchObject({
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.requiredInvalid,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.requiredInvalid
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'termPolicy.error.requiredInvalid',
             });
         });
     });
 
-    describe('assertRequiredPublishedInTx', () => {
-        it('returns the latest published policy of every required type', async () => {
-            const refs: ITermPolicyRef[] = [
-                {
-                    id: 'terms-1',
-                    type: EnumTermPolicyType.termsOfService,
-                    version: 1,
-                },
-                {
-                    id: 'privacy-1',
-                    type: EnumTermPolicyType.privacy,
-                    version: 1,
-                },
-            ];
-            termPolicyRepository.findLatestPublishedByTypesInTx.mockResolvedValue(
+    describe('getPublishedForAcceptance', () => {
+        const termsRef: ITermPolicyRef = {
+            id: 'terms-1',
+            type: EnumTermPolicyType.termsOfService,
+            version: 1,
+        };
+        const privacyRef: ITermPolicyRef = {
+            id: 'privacy-1',
+            type: EnumTermPolicyType.privacy,
+            version: 1,
+        };
+        const cookiesRef: ITermPolicyRef = {
+            id: 'cookies-1',
+            type: EnumTermPolicyType.cookies,
+            version: 1,
+        };
+        const required = [
+            EnumTermPolicyType.termsOfService,
+            EnumTermPolicyType.privacy,
+        ];
+
+        it('reads the required and accepted types once and returns the refs', async () => {
+            const refs = [termsRef, privacyRef, cookiesRef];
+            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue(
                 refs
             );
 
-            const result = await service.assertRequiredPublishedInTx(tx, [
-                EnumTermPolicyType.termsOfService,
-                EnumTermPolicyType.privacy,
+            const result = await service.getPublishedForAcceptance(required, [
+                ...required,
+                EnumTermPolicyType.cookies,
             ]);
 
             expect(result).toBe(refs);
             expect(
-                termPolicyRepository.findLatestPublishedByTypesInTx
-            ).toHaveBeenCalledWith(tx, [
+                termPolicyRepository.findLatestPublishedByTypes
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                termPolicyRepository.findLatestPublishedByTypes
+            ).toHaveBeenCalledWith([
                 EnumTermPolicyType.termsOfService,
                 EnumTermPolicyType.privacy,
+                EnumTermPolicyType.cookies,
             ]);
         });
 
-        it('throws TermPolicyRequiredNotPublishedException when privacy has no published row', async () => {
-            termPolicyRepository.findLatestPublishedByTypesInTx.mockResolvedValue(
-                [
-                    {
-                        id: 'terms-1',
-                        type: EnumTermPolicyType.termsOfService,
-                        version: 1,
-                    },
-                ]
+        it('drops an accepted optional type with nothing published', async () => {
+            const refs = [termsRef, privacyRef];
+            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue(
+                refs
             );
 
-            const promise = service.assertRequiredPublishedInTx(tx, [
-                EnumTermPolicyType.termsOfService,
-                EnumTermPolicyType.privacy,
+            const result = await service.getPublishedForAcceptance(required, [
+                ...required,
+                EnumTermPolicyType.marketing,
+            ]);
+
+            expect(result).toEqual([termsRef, privacyRef]);
+        });
+
+        it('throws TermPolicyRequiredNotPublishedException when privacy has no published row', async () => {
+            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue([
+                termsRef,
+                cookiesRef,
+            ]);
+
+            const promise = service.getPublishedForAcceptance(required, [
+                ...required,
+                EnumTermPolicyType.cookies,
             ]);
 
             await expect(promise).rejects.toMatchObject({
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.requiredNotPublished,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.requiredNotPublished
-                    ],
-                httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
-                messagePath: 'termPolicy.error.requiredNotPublished',
+            });
+        });
+    });
+
+    describe('getLatestPublishedByType', () => {
+        const latest: ITermPolicyRef = {
+            id: 'term-policy-1',
+            type: EnumTermPolicyType.privacy,
+            version: 1,
+        };
+
+        it('returns the latest published policy of the type read on the client', async () => {
+            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue([
+                latest,
+            ]);
+
+            const result = await service.getLatestPublishedByType(
+                EnumTermPolicyType.privacy
+            );
+
+            expect(result).toBe(latest);
+            expect(
+                termPolicyRepository.findLatestPublishedByTypes
+            ).toHaveBeenCalledWith([EnumTermPolicyType.privacy]);
+        });
+
+        it('throws TermPolicyNotFoundException when no policy of the type is published', async () => {
+            termPolicyRepository.findLatestPublishedByTypes.mockResolvedValue(
+                []
+            );
+
+            const promise = service.getLatestPublishedByType(
+                EnumTermPolicyType.privacy
+            );
+
+            await expect(promise).rejects.toMatchObject({
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.notFound,
             });
         });
     });
@@ -340,36 +412,27 @@ describe('TermPolicyAcceptanceService', () => {
             version: 1,
         };
 
-        it('writes the acceptance rows of every entry in one repository statement', async () => {
-            termPolicyRepository.findLatestPublishedByTypesInTx.mockResolvedValue(
-                [privacyRef, marketingRef]
+        it('writes the rows of every entry built from the refs passed, in one repository statement and with no read', async () => {
+            await service.acceptPublishedManyInTx(
+                tx,
+                [privacyRef, marketingRef],
+                [
+                    {
+                        userId: 'user-one',
+                        types: [
+                            EnumTermPolicyType.privacy,
+                            EnumTermPolicyType.marketing,
+                        ],
+                        createdBy: 'user-one',
+                    },
+                    {
+                        userId: 'user-two',
+                        types: [EnumTermPolicyType.privacy],
+                        createdBy: 'admin-id',
+                    },
+                ]
             );
 
-            await service.acceptPublishedManyInTx(tx, [
-                {
-                    userId: 'user-one',
-                    types: [
-                        EnumTermPolicyType.privacy,
-                        EnumTermPolicyType.marketing,
-                    ],
-                    createdBy: 'user-one',
-                },
-                {
-                    userId: 'user-two',
-                    types: [EnumTermPolicyType.privacy],
-                    createdBy: 'admin-id',
-                },
-            ]);
-
-            expect(
-                termPolicyRepository.findLatestPublishedByTypesInTx
-            ).toHaveBeenCalledTimes(1);
-            expect(
-                termPolicyRepository.findLatestPublishedByTypesInTx
-            ).toHaveBeenCalledWith(tx, [
-                EnumTermPolicyType.privacy,
-                EnumTermPolicyType.marketing,
-            ]);
             expect(termPolicyRepository.acceptManyInTx).toHaveBeenCalledTimes(
                 1
             );
@@ -396,23 +459,26 @@ describe('TermPolicyAcceptanceService', () => {
                     },
                 ]
             );
+            expect(
+                termPolicyRepository.findLatestPublishedByTypes
+            ).not.toHaveBeenCalled();
         });
 
-        it('skips a type with no published policy', async () => {
-            termPolicyRepository.findLatestPublishedByTypesInTx.mockResolvedValue(
-                [privacyRef]
+        it('skips a type with no ref passed', async () => {
+            await service.acceptPublishedManyInTx(
+                tx,
+                [privacyRef],
+                [
+                    {
+                        userId: 'user-one',
+                        types: [
+                            EnumTermPolicyType.privacy,
+                            EnumTermPolicyType.marketing,
+                        ],
+                        createdBy: 'user-one',
+                    },
+                ]
             );
-
-            await service.acceptPublishedManyInTx(tx, [
-                {
-                    userId: 'user-one',
-                    types: [
-                        EnumTermPolicyType.privacy,
-                        EnumTermPolicyType.marketing,
-                    ],
-                    createdBy: 'user-one',
-                },
-            ]);
 
             expect(termPolicyRepository.acceptManyInTx).toHaveBeenCalledWith(
                 tx,
@@ -428,130 +494,35 @@ describe('TermPolicyAcceptanceService', () => {
         });
 
         it('issues no statement for an empty list', async () => {
-            await service.acceptPublishedManyInTx(tx, []);
+            await service.acceptPublishedManyInTx(tx, [privacyRef], []);
 
-            expect(
-                termPolicyRepository.findLatestPublishedByTypesInTx
-            ).not.toHaveBeenCalled();
             expect(termPolicyRepository.acceptManyInTx).not.toHaveBeenCalled();
         });
     });
 
-    describe('userAccept', () => {
+    describe('userAcceptInTx', () => {
         const latest: ITermPolicyRef = {
             id: 'term-policy-1',
             type: EnumTermPolicyType.privacy,
             version: 1,
         };
 
-        it('throws TermPolicyNotFoundException when the transaction finds no published policy of the type', async () => {
-            termPolicyRepository.findLatestPublishedByTypesInTx.mockResolvedValue(
-                []
-            );
-            outboxService.withTransaction.mockImplementation(async fn =>
-                fn(tx)
-            );
-
-            const promise = service.userAccept(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                EnumTermPolicyType.privacy
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.notFound
-                    ],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'termPolicy.error.notFound',
-            });
-            expect(termPolicyRepository.acceptInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws TermPolicyAlreadyAcceptedException when the acceptance insert collides on the unique index', async () => {
-            const collision = new Prisma.PrismaClientKnownRequestError(
-                'unique',
-                { code: 'P2002', clientVersion: 'test' }
-            );
-            outboxService.withTransaction.mockRejectedValue(collision);
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
-
-            const promise = service.userAccept(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                EnumTermPolicyType.privacy
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                constructor: TermPolicyAlreadyAcceptedException,
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.alreadyAccepted,
-                statusCodeKey:
-                    EnumTermPolicyStatusCodeError[
-                        EnumTermPolicyStatusCodeError.alreadyAccepted
-                    ],
-                httpStatus: HttpStatus.BAD_REQUEST,
-                messagePath: 'termPolicy.error.alreadyAccepted',
-            });
-            expect(databaseUtil.isUniqueCollision).toHaveBeenCalledWith(
-                collision,
-                'termPolicyId'
-            );
-        });
-
-        it('throws TermPolicyAlreadyAcceptedException when the transaction hits a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            const promise = service.userAccept(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                EnumTermPolicyType.privacy
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'termPolicy',
-
-                constructor: TermPolicyAlreadyAcceptedException,
-                statusCode: EnumTermPolicyStatusCodeError.alreadyAccepted,
-                httpStatus: HttpStatus.BAD_REQUEST,
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('accepts the latest published policy re-read inside the transaction and adds the notification row on the same tx', async () => {
+        it('accepts the policy for the actor and adds the notification row on the same tx after the write', async () => {
             const effect: INotificationNotifyEffect = {
                 ...notifyEffect,
                 idempotencyKey: 'effect-key',
             };
-            termPolicyRepository.findLatestPublishedByTypesInTx.mockResolvedValue(
-                [latest]
-            );
-            notificationService.notify.mockReturnValue(effect);
-            outboxService.withTransaction.mockImplementation(async fn =>
-                fn(tx)
-            );
+            notificationQueue.notifyEffect.mockReturnValue(effect);
+            activityLogQueue.recordEffect.mockReturnValue(entryEffect);
 
-            await service.userAccept(
+            await service.userAcceptInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumTermPolicyType.privacy
+                latest
             );
 
-            expect(
-                termPolicyRepository.findLatestPublishedByTypesInTx
-            ).toHaveBeenCalledWith(tx, [EnumTermPolicyType.privacy]);
             expect(termPolicyRepository.acceptInTx).toHaveBeenCalledWith(
                 tx,
                 'user-1',
@@ -559,7 +530,7 @@ describe('TermPolicyAcceptanceService', () => {
                 'user-1',
                 timestamp
             );
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.userAcceptTermPolicy,
                 {
                     userId: 'user-1',
@@ -569,61 +540,56 @@ describe('TermPolicyAcceptanceService', () => {
                     version: 1,
                 }
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);
-            expect(outboxService.addInTx).toHaveBeenCalledAfter(
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                effect,
+                entryEffect,
+            ]);
+            expect(outboxService.addManyInTx).toHaveBeenCalledAfter(
                 termPolicyRepository.acceptInTx
             );
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('adds the userAcceptTermPolicy entry from the passed context on the same tx', async () => {
-            termPolicyRepository.findLatestPublishedByTypesInTx.mockResolvedValue(
-                [latest]
-            );
-            notificationService.notify.mockReturnValue(notifyEffect);
-            activityLogService.recordEffect.mockReturnValue(entryEffect);
-            outboxService.withTransaction.mockImplementation(async fn =>
-                fn(tx)
-            );
+        it('adds the userTermPolicyAccepted entry from the passed context on the same tx', async () => {
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
+            activityLogQueue.recordEffect.mockReturnValue(entryEffect);
 
-            await service.userAccept(
+            await service.userAcceptInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                EnumTermPolicyType.privacy
+                latest
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
-                { action: EnumActivityLogAction.userAcceptTermPolicy }
+                { action: EnumActivityLogAction.userTermPolicyAccepted }
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
+                entryEffect,
+            ]);
         });
 
-        it('wraps a non-AppBaseException failure in AppUnknownException', async () => {
-            const rawError = new Error('write failed');
-            outboxService.withTransaction.mockRejectedValue(rawError);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            databaseUtil.toException.mockReturnValue(null);
+        it('adds no row when the acceptance insert rejects', async () => {
+            const failure = new Error('write failed');
+            termPolicyRepository.acceptInTx.mockRejectedValue(failure);
 
-            const promise = service.userAccept(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                EnumTermPolicyType.privacy
-            );
-
-            await expect(promise).rejects.toMatchObject({
-                module: 'app',
-                statusCode: EnumAppStatusCodeError.unknown,
-                statusCodeKey:
-                    EnumAppStatusCodeError[EnumAppStatusCodeError.unknown],
-                httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
-                messagePath: 'http.serverError.internalServerError',
-                rawError,
-            });
+            await expect(
+                service.userAcceptInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    latest
+                )
+            ).rejects.toBe(failure);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
     });
 });

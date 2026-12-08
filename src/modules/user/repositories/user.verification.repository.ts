@@ -1,5 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import {
@@ -8,22 +11,37 @@ import {
     EnumVerificationType,
 } from '@generated/prisma-client/client';
 import type { Verification } from '@generated/prisma-client/client';
-import type { IUserVerificationEmailCreate } from '@modules/user/interfaces/user.interface';
-import type { IUserCreateVerification } from '@modules/user/interfaces/user.create.interface';
+import type {
+    IUserVerificationEmailCreate,
+    IUserVerificationWithUser,
+} from '@modules/user/interfaces/user.interface';
+import type {
+    IUserCreateVerification,
+    IUserCreateVerificationEntry,
+} from '@modules/user/interfaces/user.create.interface';
+import { UserVerificationWithUserStateInclude } from '@modules/user/constants/user.constant';
 import type { IUserVerificationRepository } from '@modules/user/interfaces/user.verification-repository.interface';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
-export class UserVerificationRepository implements IUserVerificationRepository {
+export class UserVerificationRepository
+    extends DatabaseRepositoryBase
+    implements IUserVerificationRepository
+{
+    protected override readonly errorContract = DatabaseEmptyErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService
-    ) {}
+    ) {
+        super();
+    }
 
     async findOneActiveByVerificationEmailToken(
         token: string
-    ): Promise<Verification | null> {
-        const today = this.helperDateService.create();
+    ): Promise<IUserVerificationWithUser | null> {
+        const today = this.helperDateService.now();
 
         return this.databaseService.client.verification.findFirst({
             where: {
@@ -38,6 +56,7 @@ export class UserVerificationRepository implements IUserVerificationRepository {
                     status: EnumUserStatus.active,
                 },
             },
+            include: UserVerificationWithUserStateInclude,
         });
     }
 
@@ -80,7 +99,7 @@ export class UserVerificationRepository implements IUserVerificationRepository {
         action: EnumUserReauthenticationAction,
         token: string
     ): Promise<Verification | null> {
-        const today = this.helperDateService.create();
+        const today = this.helperDateService.now();
 
         return this.databaseService.client.verification.findFirst({
             where: {
@@ -136,7 +155,7 @@ export class UserVerificationRepository implements IUserVerificationRepository {
         mobileNumberId: string,
         token: string
     ): Promise<Verification | null> {
-        const today = this.helperDateService.create();
+        const today = this.helperDateService.now();
 
         return this.databaseService.client.verification.findFirst({
             where: {
@@ -155,7 +174,7 @@ export class UserVerificationRepository implements IUserVerificationRepository {
     async findOneActiveMobileById(
         verificationId: string
     ): Promise<Verification | null> {
-        const today = this.helperDateService.create();
+        const today = this.helperDateService.now();
 
         return this.databaseService.client.verification.findFirst({
             where: {
@@ -190,17 +209,41 @@ export class UserVerificationRepository implements IUserVerificationRepository {
         id: string,
         verifiedAt: Date,
         updatedBy: string
-    ): Promise<boolean> {
-        const { count } = await tx.verification.updateMany({
-            where: { id, isUsed: false, expiredAt: { gt: verifiedAt } },
-            data: {
-                isUsed: true,
-                verifiedAt,
-                updatedBy,
-            },
-        });
+    ): Promise<Verification> {
+        try {
+            return await tx.verification.update({
+                where: { id, isUsed: false, expiredAt: { gt: verifiedAt } },
+                data: {
+                    isUsed: true,
+                    verifiedAt,
+                    updatedBy,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
 
-        return count > 0;
+    async markReauthenticationUsedInTx(
+        tx: IDatabaseTransactionClient,
+        id: string,
+        verifiedAt: Date,
+        updatedBy: string
+    ): Promise<boolean> {
+        try {
+            const { count } = await tx.verification.updateMany({
+                where: { id, isUsed: false, expiredAt: { gt: verifiedAt } },
+                data: {
+                    isUsed: true,
+                    verifiedAt,
+                    updatedBy,
+                },
+            });
+
+            return count > 0;
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async createInTx(
@@ -234,6 +277,13 @@ export class UserVerificationRepository implements IUserVerificationRepository {
                 createdBy,
             },
         });
+    }
+
+    async createManyInTx(
+        tx: IDatabaseTransactionClient,
+        entries: IUserCreateVerificationEntry[]
+    ): Promise<void> {
+        await tx.verification.createMany({ data: entries });
     }
 
     async createReplacingActiveInTx(

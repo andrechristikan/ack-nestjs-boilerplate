@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { WorkspaceMemberUpdateRoleRequestDto } from '@modules/workspace/dtos/request/workspace.member-update-role.request.dto';
@@ -21,7 +22,8 @@ export class WorkspaceUpdateMemberRoleUseCase implements IAppUseCase<
     IResponseReturn<void>
 > {
     constructor(
-        private readonly workspaceMemberService: WorkspaceMemberService
+        private readonly workspaceMemberService: WorkspaceMemberService,
+        private readonly databaseService: DatabaseService
     ) {}
 
     async execute(
@@ -32,14 +34,25 @@ export class WorkspaceUpdateMemberRoleUseCase implements IAppUseCase<
         targetMemberId: string,
         { role }: WorkspaceMemberUpdateRoleRequestDto
     ): Promise<IResponseReturn<void>> {
-        await this.workspaceMemberService.updateMemberRole(
-            requestContext,
-            apiKeyContext,
+        const workspaceId = workspaceContext.workspace.id;
+        const actorMember = workspaceContext.workspaceMember;
+        const targetMember = await this.workspaceMemberService.getPeerTarget(
             authContext,
-            workspaceContext.workspace.id,
-            workspaceContext.workspaceMember,
-            targetMemberId,
-            role
+            workspaceId,
+            actorMember,
+            targetMemberId
+        );
+
+        await this.databaseService.withTransaction(async tx =>
+            this.workspaceMemberService.updateMemberRoleInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                workspaceId,
+                targetMember,
+                role
+            )
         );
 
         return {};

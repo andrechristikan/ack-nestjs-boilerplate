@@ -1,25 +1,21 @@
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import { AwsS3NotConfiguredException } from '@common/aws/exceptions/aws.s3-not-configured.exception';
-import type { IAwsS3Presign } from '@common/aws/interfaces/aws.interface';
+import type {
+    IAwsS3,
+    IAwsS3Presign,
+} from '@common/aws/interfaces/aws.interface';
 import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { EnumFileExtensionTemplate } from '@common/file/enums/file.enum';
 import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
 import { FileService } from '@common/file/services/file.service';
-import { NoSuchKey } from '@aws-sdk/client-s3';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import {
-    EnumTermPolicyProcess,
-    EnumTermPolicyQueue,
-} from '@modules/term-policy/enums/term-policy.enum';
 import { TermPolicyContentExistException } from '@modules/term-policy/exceptions/term-policy.content-exist.exception';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
 import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
@@ -31,10 +27,13 @@ import { TermPolicyStatusInvalidException } from '@modules/term-policy/exception
 import type {
     ITermPolicy,
     ITermPolicyContent,
+    ITermPolicyContentCheck,
+    ITermPolicyContentConfirm,
+    ITermPolicyContentPrepared,
     ITermPolicyContentPresign,
-    ITermPolicyContentUpload,
-    ITermPolicyDeleteContentEffect,
+    ITermPolicyContentUploadPrepared,
 } from '@modules/term-policy/interfaces/term-policy.interface';
+import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
 import { TermPolicyRepository } from '@modules/term-policy/repositories/term-policy.repository';
 import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
 import { Injectable } from '@nestjs/common';
@@ -42,6 +41,7 @@ import {
     EnumActivityLogAction,
     EnumTermPolicyStatus,
 } from '@generated/prisma-client/client';
+import type { TermPolicy } from '@generated/prisma-client/client';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 
@@ -52,13 +52,31 @@ export class TermPolicyContentService {
         private readonly awsS3Service: AwsS3Service,
         private readonly termPolicyUtil: TermPolicyUtil,
         private readonly outboxService: OutboxService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly termPolicyQueue: TermPolicyQueue,
         private readonly helperDateService: HelperDateService,
-        private readonly databaseUtil: DatabaseUtil,
         private readonly fileService: FileService
     ) {}
 
-    private async findOneDraftById(termPolicyId: string): Promise<ITermPolicy> {
+    private getContentByLanguage(
+        contents: ITermPolicyContent[],
+        language: EnumMessageLanguage
+    ): ITermPolicyContent | null {
+        return contents.find(c => c.language === language) ?? null;
+    }
+
+    private assertKeyPath({ type, version }: TermPolicy, key: string): void {
+        const isInPath = this.termPolicyUtil.isContentKeyInPath(
+            type,
+            version,
+            key
+        );
+        if (!isInPath) {
+            throw new TermPolicyContentKeyInvalidException();
+        }
+    }
+
+    async getDraftById(termPolicyId: string): Promise<ITermPolicy> {
         const termPolicy =
             await this.termPolicyRepository.findOneById(termPolicyId);
         if (!termPolicy) {
@@ -70,63 +88,71 @@ export class TermPolicyContentService {
         return termPolicy;
     }
 
-    private getContentByLanguage(
-        contents: ITermPolicyContent[],
-        language: EnumMessageLanguage
-    ): ITermPolicyContent | null {
-        return contents.find(c => c.language === language) ?? null;
-    }
-
-    private assertKeyPath({ type, version }: ITermPolicy, key: string): void {
-        const isInPath = this.termPolicyUtil.isContentKeyInPath(
-            type,
-            version,
-            key
-        );
-        if (!isInPath) {
-            throw new TermPolicyContentKeyInvalidException();
-        }
-    }
-
-    deleteContentEffect(keys: string[]): ITermPolicyDeleteContentEffect {
-        return {
-            queue: EnumTermPolicyQueue.termPolicy,
-            name: EnumTermPolicyProcess.deleteContent,
-            data: { keys },
-            priority: EnumQueuePriority.low,
-            idempotencyKey: null,
-        };
-    }
-
-    async assertContentText(key: string): Promise<void> {
-        let head: Buffer | null;
+    /** Reads the uploaded object's size and first bytes and returns the verdicts with the content carrying the size S3 reports; throws `TermPolicyContentKeyInvalidException` for a missing object; writes nothing. */
+    async checkContent({
+        language,
+        key,
+    }: ITermPolicyContentConfirm): Promise<ITermPolicyContentCheck> {
         try {
-            head = await this.awsS3Service.getItemBytes(
-                key,
-                FileSniffSizeInBytes,
-                { access: EnumAwsS3Accessibility.private }
-            );
-        } catch (err: unknown) {
-            if (err instanceof NoSuchKey) {
+            const [aws, head]: [IAwsS3 | null, Buffer | null] =
+                await Promise.all([
+                    this.awsS3Service.checkItem(key, {
+                        access: EnumAwsS3Accessibility.private,
+                    }),
+                    this.awsS3Service.getItemBytes(key, FileSniffSizeInBytes, {
+                        access: EnumAwsS3Accessibility.private,
+                    }),
+                ]);
+            if (!aws || !head) {
                 throw new TermPolicyContentKeyInvalidException();
-            } else if (err instanceof AppBaseException) {
+            }
+
+            const isSizeAllowed = this.termPolicyUtil.isContentSizeAllowed(
+                aws.size
+            );
+            const isContentValid = await this.fileService.isContentOfExtension(
+                head,
+                EnumFileExtensionTemplate.hbs
+            );
+
+            return {
+                isSizeAllowed,
+                isContentValid,
+                content: { language, ...aws },
+            };
+        } catch (err: unknown) {
+            if (err instanceof AppBaseException) {
                 throw err;
             }
 
             throw new AppUnknownException(err);
         }
+    }
 
-        if (!head) {
-            throw new AwsS3NotConfiguredException();
+    assertContentSizeAllowed(checks: ITermPolicyContentCheck[]): void {
+        const isOversize = checks.some(({ isSizeAllowed }) => !isSizeAllowed);
+        if (isOversize) {
+            throw new TermPolicyContentSizeExceededException();
         }
+    }
 
-        const isText = await this.fileService.isContentOfExtension(
-            head,
-            EnumFileExtensionTemplate.hbs
-        );
-        if (!isText) {
+    assertContentTypeValid(checks: ITermPolicyContentCheck[]): void {
+        const isInvalid = checks.some(({ isContentValid }) => !isContentValid);
+        if (isInvalid) {
             throw new TermPolicyContentTypeInvalidException();
         }
+    }
+
+    /** Adds one delete row holding the keys of the refused objects only on the caller's transaction. */
+    async deleteRejectedContentInTx(
+        tx: IDatabaseTransactionClient,
+        checks: ITermPolicyContentCheck[]
+    ): Promise<void> {
+        const keys = checks
+            .filter(check => this.termPolicyUtil.isContentRejected([check]))
+            .map(({ content }) => content.key);
+        const effect = this.termPolicyQueue.deleteContentEffect(keys);
+        await this.outboxService.addInTx(tx, effect);
     }
 
     async generateContentPresignByAdmin({
@@ -140,7 +166,7 @@ export class TermPolicyContentService {
             throw new TermPolicyContentSizeExceededException();
         }
 
-        // Sequential by design: gate before the work it guards
+        // Sequential by design: a cheap check before the expensive or external work it guards
         const status =
             await this.termPolicyRepository.findStatusByVersionAndType(
                 version,
@@ -159,39 +185,25 @@ export class TermPolicyContentService {
             }
         );
 
-        const aws: IAwsS3Presign | null =
-            await this.awsS3Service.presignPutItem(
-                {
-                    key,
-                    size,
-                },
-                {
-                    forceUpdate: true,
-                    access: EnumAwsS3Accessibility.private,
-                }
-            );
-
-        if (!aws) {
-            throw new AwsS3NotConfiguredException();
-        }
-
-        return aws;
+        return this.awsS3Service.presignPutItem(
+            {
+                key,
+                size,
+            },
+            {
+                forceUpdate: true,
+                access: EnumAwsS3Accessibility.private,
+            }
+        );
     }
 
-    async updateContentByAdmin(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext,
+    /** Returns the verdicts on the uploaded object beside the content; throws no size or content refusal, the caller deletes the refused object first. */
+    async prepareUpdateContentByAdmin(
         termPolicyId: string,
-        { key, size, language }: ITermPolicyContentUpload
-    ): Promise<ITermPolicy> {
-        const isSizeAllowed = this.termPolicyUtil.isContentSizeAllowed(size);
-        if (!isSizeAllowed) {
-            throw new TermPolicyContentSizeExceededException();
-        }
-
-        // Sequential by design: gate before the work it guards
-        const termPolicy = await this.findOneDraftById(termPolicyId);
+        { key, language }: ITermPolicyContentConfirm
+    ): Promise<ITermPolicyContentUploadPrepared<ITermPolicyContent>> {
+        // Sequential by design: a cheap check before the expensive or external work it guards
+        const termPolicy = await this.getDraftById(termPolicyId);
         this.assertKeyPath(termPolicy, key);
         const contents = this.termPolicyUtil.toContents(termPolicy.contents);
         if (contents instanceof TermPolicyContentInvalidException) {
@@ -203,89 +215,68 @@ export class TermPolicyContentService {
             throw new TermPolicyContentNotFoundException();
         }
 
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            throw new AwsS3NotConfiguredException();
-        }
+        const check = await this.checkContent({ language, key });
 
-        await this.assertContentText(key);
-
-        try {
-            const presign = this.awsS3Service.mapPresign(
-                { key, size },
-                {
-                    access: EnumAwsS3Accessibility.private,
-                }
-            );
-            const mappedContent: ITermPolicyContent = {
-                language,
-                ...presign,
-            };
-            await this.outboxService.withTransaction(async tx => {
-                const updated =
-                    await this.termPolicyRepository.updateContentInTx(
-                        tx,
-                        termPolicyId,
-                        mappedContent
-                    );
-                if (!updated) {
-                    throw new TermPolicyStatusInvalidException();
-                }
-
-                if (existingContent.key !== key) {
-                    const deleteEffect = this.deleteContentEffect([
-                        existingContent.key,
-                    ]);
-                    await this.outboxService.addInTx(tx, deleteEffect);
-                }
-
-                const timestamp = this.helperDateService.create();
-                const metadata = this.termPolicyUtil.mapActivityLogMetadata(
-                    termPolicy,
-                    timestamp
-                );
-                const entry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.adminTermPolicyUpdateContent,
-                        metadata,
-                    }
-                );
-                await this.outboxService.addInTx(tx, entry);
-            });
-
-            return termPolicy;
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new TermPolicyStatusInvalidException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+        return {
+            termPolicy,
+            existingContent,
+            checks: [check],
+        };
     }
 
-    async addContentByAdmin(
+    async updateContentByAdminInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
-        termPolicyId: string,
-        { key, size, language }: ITermPolicyContentUpload
-    ): Promise<ITermPolicy> {
-        const isSizeAllowed = this.termPolicyUtil.isContentSizeAllowed(size);
-        if (!isSizeAllowed) {
-            throw new TermPolicyContentSizeExceededException();
+        {
+            termPolicy,
+            existingContent,
+            checks: [{ content }],
+        }: ITermPolicyContentUploadPrepared<ITermPolicyContent>
+    ): Promise<void> {
+        const updated = await this.termPolicyRepository.updateContentInTx(
+            tx,
+            termPolicy.id,
+            content,
+            termPolicy.updatedAt,
+            authContext.userId
+        );
+
+        const effects: IOutboxEffect[] = [];
+        if (existingContent.key !== content.key) {
+            const deleteEffect = this.termPolicyQueue.deleteContentEffect([
+                existingContent.key,
+            ]);
+            effects.push(deleteEffect);
         }
 
-        // Sequential by design: gate before the work it guards
-        const termPolicy = await this.findOneDraftById(termPolicyId);
+        const timestamp = this.helperDateService.now();
+        const metadata = this.termPolicyUtil.mapActivityLogMetadata(
+            updated,
+            timestamp
+        );
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.adminTermPolicyContentUpdated,
+                metadata,
+            }
+        );
+        effects.push(entry);
+        await this.outboxService.addManyInTx(tx, effects);
+    }
+
+    /** Returns the verdicts on the uploaded object beside the content; throws no size or content refusal, the caller deletes the refused object first. */
+    async prepareAddContentByAdmin(
+        termPolicyId: string,
+        { key, language }: ITermPolicyContentConfirm
+    ): Promise<ITermPolicyContentUploadPrepared<null>> {
+        // Sequential by design: a cheap check before the expensive or external work it guards
+        const termPolicy = await this.getDraftById(termPolicyId);
         this.assertKeyPath(termPolicy, key);
         const contents = this.termPolicyUtil.toContents(termPolicy.contents);
         if (contents instanceof TermPolicyContentInvalidException) {
@@ -297,75 +288,55 @@ export class TermPolicyContentService {
             throw new TermPolicyContentExistException();
         }
 
-        const isS3Initialized = this.awsS3Service.isInitialized();
-        if (!isS3Initialized) {
-            throw new AwsS3NotConfiguredException();
-        }
+        const check = await this.checkContent({ language, key });
 
-        await this.assertContentText(key);
-
-        try {
-            const presign = this.awsS3Service.mapPresign(
-                { key, size },
-                {
-                    access: EnumAwsS3Accessibility.private,
-                }
-            );
-            const mappedContent: ITermPolicyContent = {
-                language,
-                ...presign,
-            };
-            await this.outboxService.withTransaction(async tx => {
-                const added = await this.termPolicyRepository.addContentInTx(
-                    tx,
-                    termPolicyId,
-                    mappedContent
-                );
-                if (!added) {
-                    throw new TermPolicyStatusInvalidException();
-                }
-
-                const timestamp = this.helperDateService.create();
-                const metadata = this.termPolicyUtil.mapActivityLogMetadata(
-                    termPolicy,
-                    timestamp
-                );
-                const entry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.adminTermPolicyAddContent,
-                        metadata,
-                    }
-                );
-                await this.outboxService.addInTx(tx, entry);
-            });
-
-            return termPolicy;
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new TermPolicyStatusInvalidException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+        return {
+            termPolicy,
+            existingContent: null,
+            checks: [check],
+        };
     }
 
-    async removeContentByAdmin(
+    async addContentByAdminInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
+        {
+            termPolicy,
+            checks: [{ content }],
+        }: ITermPolicyContentUploadPrepared<null>
+    ): Promise<void> {
+        const added = await this.termPolicyRepository.addContentInTx(
+            tx,
+            termPolicy.id,
+            content,
+            authContext.userId
+        );
+
+        const timestamp = this.helperDateService.now();
+        const metadata = this.termPolicyUtil.mapActivityLogMetadata(
+            added,
+            timestamp
+        );
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.adminTermPolicyContentAdded,
+                metadata,
+            }
+        );
+        await this.outboxService.addInTx(tx, entry);
+    }
+
+    async prepareRemoveContentByAdmin(
         termPolicyId: string,
         language: EnumMessageLanguage
-    ): Promise<ITermPolicy> {
-        const termPolicy = await this.findOneDraftById(termPolicyId);
+    ): Promise<ITermPolicyContentPrepared<ITermPolicyContent>> {
+        const termPolicy = await this.getDraftById(termPolicyId);
         const contents = this.termPolicyUtil.toContents(termPolicy.contents);
         if (contents instanceof TermPolicyContentInvalidException) {
             throw contents;
@@ -376,54 +347,47 @@ export class TermPolicyContentService {
             throw new TermPolicyContentNotFoundException();
         }
 
-        try {
-            await this.outboxService.withTransaction(async tx => {
-                const removed =
-                    await this.termPolicyRepository.removeContentInTx(
-                        tx,
-                        termPolicyId,
-                        language
-                    );
-                if (!removed) {
-                    throw new TermPolicyStatusInvalidException();
-                }
+        return { termPolicy, existingContent };
+    }
 
-                const deleteEffect = this.deleteContentEffect([
-                    existingContent.key,
-                ]);
-                await this.outboxService.addInTx(tx, deleteEffect);
+    async removeContentByAdminInTx(
+        tx: IDatabaseTransactionClient,
+        requestContext: IRequestContext,
+        apiKeyContext: IApiKeyContext,
+        authContext: IAuthJwtAccessContext,
+        {
+            termPolicy,
+            existingContent,
+        }: ITermPolicyContentPrepared<ITermPolicyContent>
+    ): Promise<void> {
+        const removed = await this.termPolicyRepository.removeContentInTx(
+            tx,
+            termPolicy.id,
+            existingContent.language,
+            termPolicy.updatedAt,
+            authContext.userId
+        );
 
-                const timestamp = this.helperDateService.create();
-                const metadata = this.termPolicyUtil.mapActivityLogMetadata(
-                    termPolicy,
-                    timestamp
-                );
-                const entry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    null,
-                    {
-                        action: EnumActivityLogAction.adminTermPolicyRemoveContent,
-                        metadata,
-                    }
-                );
-                await this.outboxService.addInTx(tx, entry);
-            });
+        const deleteEffect = this.termPolicyQueue.deleteContentEffect([
+            existingContent.key,
+        ]);
 
-            return termPolicy;
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
+        const timestamp = this.helperDateService.now();
+        const metadata = this.termPolicyUtil.mapActivityLogMetadata(
+            removed,
+            timestamp
+        );
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            null,
+            {
+                action: EnumActivityLogAction.adminTermPolicyContentRemoved,
+                metadata,
             }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new TermPolicyStatusInvalidException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+        );
+        await this.outboxService.addManyInTx(tx, [deleteEffect, entry]);
     }
 
     async getContentByAdmin(
@@ -445,15 +409,8 @@ export class TermPolicyContentService {
             throw new TermPolicyContentNotFoundException();
         }
 
-        const awsPresign: IAwsS3Presign | null =
-            await this.awsS3Service.presignGetItem(existContent.key, {
-                access: existContent.access,
-            });
-
-        if (!awsPresign) {
-            throw new AwsS3NotConfiguredException();
-        }
-
-        return awsPresign;
+        return this.awsS3Service.presignGetItem(existContent.key, {
+            access: existContent.access,
+        });
     }
 }

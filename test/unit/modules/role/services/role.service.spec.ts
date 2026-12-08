@@ -1,22 +1,15 @@
-import { HttpStatus } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { CacheService } from '@common/cache/services/cache.service';
-import {
-    EnumCacheProcess,
-    EnumCacheQueue,
-} from '@common/cache/enums/cache.enum';
-import type {
-    ICacheInvalidateEffect,
-    ICacheLease,
-} from '@common/cache/interfaces/cache.interface';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
+import { ConfigService } from '@nestjs/config';
+import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type {
     IPaginationCursorReturn,
@@ -25,48 +18,30 @@ import type {
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import {
-    EnumRoleType,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
-} from '@generated/prisma-client/client';
+import { EnumRoleType, Prisma } from '@generated/prisma-client/client';
 import type { Role } from '@generated/prisma-client/client';
-import { RoleCache } from '@modules/role/caches/role.cache';
-import { RoleWithPoliciesCacheSchema } from '@modules/role/constants/role.constant';
 import { RoleService } from '@modules/role/services/role.service';
 import { EnumRoleStatusCodeError } from '@modules/role/enums/role.status-code.enum';
-import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
+import { RoleNotFoundException } from '@modules/role/exceptions/role.not-found.exception';
+import { RoleUsedException } from '@modules/role/exceptions/role.used.exception';
 import type {
     IRoleActor,
+    IRoleDeletable,
     IRoleCreate,
     IRoleUpdate,
     IRoleWithPolicies,
     IRoleWithPolicyCount,
 } from '@modules/role/interfaces/role.interface';
 import { RoleRepository } from '@modules/role/repositories/role.repository';
+import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IUser } from '@modules/user/interfaces/user.interface';
+import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('RoleService', () => {
     const roleRepository: MockProxy<RoleRepository> = mock<RoleRepository>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const roleCache: MockProxy<RoleCache> = mock<RoleCache>();
-    const cacheService: MockProxy<CacheService> = mock<CacheService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const tx: MockProxy<IDatabaseTransactionClient> =
         mock<IDatabaseTransactionClient>();
-    const roleKeys = ['Role:role-1', 'Role:Lease:role-1'];
-    const roleLease: ICacheLease = {
-        key: 'Role:Lease:role-1',
-        ttlInMs: 10000,
-    };
-    const cacheEffect: ICacheInvalidateEffect = {
-        queue: EnumCacheQueue.cache,
-        name: EnumCacheProcess.invalidate,
-        data: { keys: roleKeys },
-        priority: EnumQueuePriority.high,
-        idempotencyKey: null,
-    };
 
     const now = new Date('2026-01-15T00:00:00.000Z');
     const roleWithPolicies: IRoleWithPolicies = {
@@ -112,19 +87,16 @@ describe('RoleService', () => {
     let service: RoleService;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        roleCache.buildRoleKey.mockReturnValue('Role:role-1');
-        roleCache.buildRoleLease.mockReturnValue(roleLease);
-        roleCache.buildRoleKeys.mockReturnValue(roleKeys);
-        cacheService.invalidateEffect.mockReturnValue(cacheEffect);
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 RoleService,
                 { provide: RoleRepository, useValue: roleRepository },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: RoleCache, useValue: roleCache },
-                { provide: CacheService, useValue: cacheService },
                 { provide: OutboxService, useValue: outboxService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
 
@@ -259,33 +231,6 @@ describe('RoleService', () => {
             await expect(service.getById('missing')).rejects.toMatchObject({
                 module: 'role',
                 statusCode: EnumRoleStatusCodeError.notFound,
-                messagePath: 'role.error.notFound',
-            });
-        });
-    });
-
-    describe('getByIdInTx', () => {
-        it('returns the role read on the tx', async () => {
-            roleRepository.findOneByIdInTx.mockResolvedValue(role);
-
-            const result = await service.getByIdInTx(tx, role.id);
-
-            expect(result).toBe(role);
-            expect(roleRepository.findOneByIdInTx).toHaveBeenCalledWith(
-                tx,
-                role.id
-            );
-        });
-
-        it('throws RoleNotFoundException when the role does not exist', async () => {
-            roleRepository.findOneByIdInTx.mockResolvedValue(null);
-
-            await expect(
-                service.getByIdInTx(tx, 'missing')
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.notFound,
-                messagePath: 'role.error.notFound',
             });
         });
     });
@@ -308,100 +253,36 @@ describe('RoleService', () => {
             await expect(service.getByName('missing')).rejects.toMatchObject({
                 module: 'role',
                 statusCode: EnumRoleStatusCodeError.notFound,
-                messagePath: 'role.error.notFound',
             });
         });
     });
 
-    describe('getOneByUserId', () => {
-        it('throws UserNotFoundException when no role holds the user', async () => {
-            roleRepository.findOneByUserId.mockResolvedValue(null);
-
-            await expect(
-                service.getOneByUserId('missing')
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumUserStatusCodeError[EnumUserStatusCodeError.notFound],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'user.error.notFound',
-            });
-        });
-
-        it('returns the role the user holds', async () => {
-            roleRepository.findOneByUserId.mockResolvedValue(role);
-
-            const result = await service.getOneByUserId('user-1');
-
-            expect(result).toBe(role);
-            expect(roleRepository.findOneByUserId).toHaveBeenCalledWith(
-                'user-1'
-            );
-        });
-    });
-
-    describe('getOne', () => {
-        beforeEach(() => {
-            Object.assign(roleCache, { cacheTtlInMs: 900000 });
-        });
-
-        it('reads through with the role key, RoleWithPoliciesCacheSchema, the TTL, a loader, and the lease', async () => {
-            cacheService.readThrough.mockResolvedValue(roleWithPolicies);
-
-            const result = await service.getOne(role.id);
-
-            expect(result).toBe(roleWithPolicies);
-            expect(roleCache.buildRoleKey).toHaveBeenCalledWith(role.id);
-            expect(roleCache.buildRoleLease).toHaveBeenCalledWith(role.id);
-            expect(cacheService.readThrough).toHaveBeenCalledWith(
-                'Role:role-1',
-                RoleWithPoliciesCacheSchema,
-                900000,
-                expect.any(Function),
-                { lease: roleLease }
-            );
-        });
-
-        it('passes a loader that reads the role with its policies', async () => {
-            cacheService.readThrough.mockImplementation(
-                async (_key, _schema, _ttlInMs, loader) => loader()
-            );
+    describe('getOneWithPolicies', () => {
+        it('reads the role with its policies from the repository once and never through the cache', async () => {
             roleRepository.findOneWithPoliciesById.mockResolvedValue(
                 roleWithPolicies
             );
 
-            const result = await service.getOne(role.id);
+            const result = await service.getOneWithPolicies(role.id);
 
             expect(result).toBe(roleWithPolicies);
+            expect(
+                roleRepository.findOneWithPoliciesById
+            ).toHaveBeenCalledTimes(1);
             expect(roleRepository.findOneWithPoliciesById).toHaveBeenCalledWith(
                 role.id
             );
         });
 
-        it('throws RoleNotFoundException when the read-through answers null', async () => {
-            cacheService.readThrough.mockResolvedValue(null);
+        it('throws RoleNotFoundException when the repository answers null', async () => {
+            roleRepository.findOneWithPoliciesById.mockResolvedValue(null);
 
-            await expect(service.getOne('missing')).rejects.toMatchObject({
+            await expect(
+                service.getOneWithPolicies('missing')
+            ).rejects.toMatchObject({
                 module: 'role',
                 statusCode: EnumRoleStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.notFound],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'role.error.notFound',
             });
-        });
-    });
-
-    describe('invalidateEffect', () => {
-        it('builds the invalidate effect over the entry and lease keys', () => {
-            const result = service.invalidateEffect(role.id);
-
-            expect(result).toBe(cacheEffect);
-            expect(roleCache.buildRoleKeys).toHaveBeenCalledWith(role.id);
-            expect(cacheService.invalidateEffect).toHaveBeenCalledWith(
-                roleKeys
-            );
         });
     });
 
@@ -412,87 +293,10 @@ describe('RoleService', () => {
             type: EnumRoleType.admin,
         };
 
-        it('throws RoleExistException when the create collides on the name index, with no read before the write', async () => {
-            const collision = new Error('name collision');
-            roleRepository.createInTx.mockRejectedValue(collision);
-            databaseUtil.isUniqueCollision.mockReturnValue(true);
-
-            await expect(
-                service.createByAdminInTx(tx, role.id, create, superAdminActor)
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.exist,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.exist],
-                httpStatus: HttpStatus.CONFLICT,
-                messagePath: 'role.error.exist',
-            });
-            expect(databaseUtil.isUniqueCollision).toHaveBeenCalledWith(
-                collision,
-                'name'
-            );
-        });
-
-        it('wraps a non-collision create error in AppUnknownException', async () => {
-            const otherError = new Error('unexpected');
-            roleRepository.createInTx.mockRejectedValue(otherError);
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-
-            await expect(
-                service.createByAdminInTx(tx, role.id, create, superAdminActor)
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: otherError,
-            });
-        });
-
-        it('throws RoleRankForbiddenException when an admin creates an admin-type role', async () => {
-            await expect(
-                service.createByAdminInTx(tx, role.id, create, adminActor)
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.rankForbidden,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[
-                        EnumRoleStatusCodeError.rankForbidden
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'role.error.rankForbidden',
-            });
-            expect(roleRepository.createInTx).not.toHaveBeenCalled();
-        });
-
-        it('creates a user-type role for an admin actor', async () => {
-            const userCreate: IRoleCreate = {
-                ...create,
-                type: EnumRoleType.user,
-            };
-            roleRepository.createInTx.mockResolvedValue(roleWithPolicies);
-
-            const result = await service.createByAdminInTx(
-                tx,
-                role.id,
-                userCreate,
-                adminActor
-            );
-
-            expect(result).toBe(roleWithPolicies);
-            expect(roleRepository.createInTx).toHaveBeenCalledWith(
-                tx,
-                role.id,
-                userCreate
-            );
-        });
-
         it('creates the role under the given id', async () => {
             roleRepository.createInTx.mockResolvedValue(roleWithPolicies);
 
-            const result = await service.createByAdminInTx(
-                tx,
-                role.id,
-                create,
-                superAdminActor
-            );
+            const result = await service.createByAdminInTx(tx, role.id, create);
 
             expect(result).toBe(roleWithPolicies);
             expect(roleRepository.createInTx).toHaveBeenCalledWith(
@@ -501,6 +305,222 @@ describe('RoleService', () => {
                 create
             );
         });
+
+        it('lets the repository rejection through unmapped', async () => {
+            const collision = new Prisma.PrismaClientKnownRequestError(
+                'name collision',
+                {
+                    code: EnumDatabasePrismaErrorCode.uniqueConstraint,
+                    clientVersion: 'test',
+                    meta: { target: ['name'] },
+                }
+            );
+            roleRepository.createInTx.mockRejectedValue(collision);
+
+            await expect(
+                service.createByAdminInTx(tx, role.id, create)
+            ).rejects.toBe(collision);
+        });
+    });
+
+    describe('getUpdatableByActor', () => {
+        const update: IRoleUpdate = {
+            description: null,
+            type: EnumRoleType.user,
+        };
+
+        it('reads the role with its policy count on the client and returns it', async () => {
+            const found = { ...role, _count: { policies: 0 } };
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue(found);
+
+            const result = await service.getUpdatableByActor(
+                superAdminActor,
+                role.id,
+                update
+            );
+
+            expect(result).toBe(found);
+            expect(
+                roleRepository.findOneWithPolicyCountById
+            ).toHaveBeenCalledWith(role.id);
+        });
+
+        it('throws RoleHasPoliciesException when the type changes to user while the role holds a policy', async () => {
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue({
+                ...role,
+                _count: { policies: 2 },
+            });
+
+            await expect(
+                service.getUpdatableByActor(superAdminActor, role.id, update)
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.hasPolicies,
+            });
+        });
+
+        it('returns a user role that holds policies when the type stays user', async () => {
+            const found = {
+                ...role,
+                type: EnumRoleType.user,
+                _count: { policies: 1 },
+            };
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue(found);
+
+            const result = await service.getUpdatableByActor(
+                superAdminActor,
+                role.id,
+                update
+            );
+
+            expect(result).toBe(found);
+        });
+
+        it('answers the immutable refusal whatever the policy count', async () => {
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue({
+                ...immutableRole,
+                _count: { policies: 3 },
+            });
+
+            await expect(
+                service.getUpdatableByActor(
+                    superAdminActor,
+                    immutableRole.id,
+                    update
+                )
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.immutable,
+            });
+        });
+
+        it('throws RoleNotFoundException when the role does not exist', async () => {
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue(null);
+
+            await expect(
+                service.getUpdatableByActor(adminActor, 'missing', update)
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.notFound,
+            });
+        });
+
+        it('throws RoleSelfForbiddenException when the actor updates the role they hold', async () => {
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue({
+                ...role,
+                _count: { policies: 0 },
+            });
+
+            await expect(
+                service.getUpdatableByActor(
+                    { roleId: role.id, roleType: EnumRoleType.admin },
+                    role.id,
+                    update
+                )
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.selfForbidden,
+            });
+        });
+
+        it('throws RoleRankForbiddenException when an admin updates a superAdmin role', async () => {
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue({
+                ...superAdminRole,
+                _count: { policies: 0 },
+            });
+
+            await expect(
+                service.getUpdatableByActor(
+                    adminActor,
+                    superAdminRole.id,
+                    update
+                )
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.rankForbidden,
+            });
+        });
+
+        it('throws RoleRankForbiddenException when an admin updates an admin role', async () => {
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue({
+                ...role,
+                _count: { policies: 0 },
+            });
+
+            await expect(
+                service.getUpdatableByActor(adminActor, role.id, update)
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.rankForbidden,
+            });
+        });
+
+        it('throws RoleRankForbiddenException when an admin raises a user role to admin', async () => {
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue({
+                ...role,
+                type: EnumRoleType.user,
+                _count: { policies: 0 },
+            });
+
+            await expect(
+                service.getUpdatableByActor(adminActor, role.id, {
+                    description: null,
+                    type: EnumRoleType.admin,
+                })
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.rankForbidden,
+            });
+        });
+
+        it('throws RoleImmutableException when the type of an immutable role changes', async () => {
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue({
+                ...immutableRole,
+                _count: { policies: 0 },
+            });
+
+            await expect(
+                service.getUpdatableByActor(
+                    superAdminActor,
+                    immutableRole.id,
+                    update
+                )
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.immutable,
+            });
+        });
+
+        it('returns an immutable role when the type stays', async () => {
+            const found = { ...immutableRole, _count: { policies: 0 } };
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue(found);
+
+            const result = await service.getUpdatableByActor(
+                superAdminActor,
+                immutableRole.id,
+                { description: 'Team lead role', type: immutableRole.type }
+            );
+
+            expect(result).toBe(found);
+        });
+
+        it('answers the rank exception ahead of the immutable refusal', async () => {
+            roleRepository.findOneWithPolicyCountById.mockResolvedValue({
+                ...immutableRole,
+                _count: { policies: 0 },
+            });
+
+            await expect(
+                service.getUpdatableByActor(
+                    adminActor,
+                    immutableRole.id,
+                    update
+                )
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.rankForbidden,
+            });
+        });
     });
 
     describe('updateByAdminInTx', () => {
@@ -508,332 +528,12 @@ describe('RoleService', () => {
             description: null,
             type: EnumRoleType.user,
         };
+        const target = { ...role, _count: { policies: 0 } };
 
-        it('reads the role through the policy-count read on the tx', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                _count: { policies: 0 },
-            });
+        it('updates the role the read returned', async () => {
             roleRepository.updateInTx.mockResolvedValue(roleWithPolicies);
 
-            await service.updateByAdminInTx(
-                tx,
-                role.id,
-                update,
-                superAdminActor
-            );
-
-            expect(
-                roleRepository.findOneWithPolicyCountByIdInTx
-            ).toHaveBeenCalledWith(tx, role.id);
-        });
-
-        it('throws RoleHasPoliciesException when the type changes to user while the role holds a policy', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                _count: { policies: 2 },
-            });
-
-            await expect(
-                service.updateByAdminInTx(tx, role.id, update, superAdminActor)
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.hasPolicies,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[
-                        EnumRoleStatusCodeError.hasPolicies
-                    ],
-                httpStatus: HttpStatus.BAD_REQUEST,
-                messagePath: 'role.error.hasPolicies',
-            });
-            expect(roleRepository.updateInTx).not.toHaveBeenCalled();
-        });
-
-        it('updates to user when the role holds no policy', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                _count: { policies: 0 },
-            });
-            roleRepository.updateInTx.mockResolvedValue(roleWithPolicies);
-
-            const result = await service.updateByAdminInTx(
-                tx,
-                role.id,
-                update,
-                superAdminActor
-            );
-
-            expect(result).toBe(roleWithPolicies);
-        });
-
-        it('updates a user role that holds policies when the type stays user', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                type: EnumRoleType.user,
-                _count: { policies: 1 },
-            });
-            roleRepository.updateInTx.mockResolvedValue(roleWithPolicies);
-
-            await service.updateByAdminInTx(
-                tx,
-                role.id,
-                update,
-                superAdminActor
-            );
-
-            expect(roleRepository.updateInTx).toHaveBeenCalled();
-        });
-
-        it('answers the immutable refusal whatever the policy count', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...immutableRole,
-                _count: { policies: 3 },
-            });
-
-            await expect(
-                service.updateByAdminInTx(
-                    tx,
-                    immutableRole.id,
-                    update,
-                    superAdminActor
-                )
-            ).rejects.toMatchObject({
-                module: 'role',
-
-                statusCode: EnumRoleStatusCodeError.immutable,
-            });
-            expect(roleRepository.updateInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws RoleNotFoundException when the role does not exist', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue(
-                null
-            );
-
-            await expect(
-                service.updateByAdminInTx(tx, 'missing', update, adminActor)
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.notFound],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'role.error.notFound',
-            });
-        });
-
-        it('throws RoleSelfForbiddenException when the actor updates the role they hold', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                _count: { policies: 0 },
-            });
-
-            await expect(
-                service.updateByAdminInTx(tx, role.id, update, {
-                    roleId: role.id,
-                    roleType: EnumRoleType.admin,
-                })
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.selfForbidden,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[
-                        EnumRoleStatusCodeError.selfForbidden
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'role.error.selfForbidden',
-            });
-            expect(roleRepository.updateInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws RoleRankForbiddenException when an admin updates a superAdmin role', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...superAdminRole,
-                _count: { policies: 0 },
-            });
-
-            await expect(
-                service.updateByAdminInTx(
-                    tx,
-                    superAdminRole.id,
-                    update,
-                    adminActor
-                )
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.rankForbidden,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[
-                        EnumRoleStatusCodeError.rankForbidden
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'role.error.rankForbidden',
-            });
-            expect(roleRepository.updateInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws RoleRankForbiddenException when an admin updates an admin role', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                _count: { policies: 0 },
-            });
-
-            await expect(
-                service.updateByAdminInTx(tx, role.id, update, adminActor)
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.rankForbidden,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[
-                        EnumRoleStatusCodeError.rankForbidden
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'role.error.rankForbidden',
-            });
-            expect(roleRepository.updateInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws RoleRankForbiddenException when an admin raises a user role to admin', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                type: EnumRoleType.user,
-                _count: { policies: 0 },
-            });
-
-            await expect(
-                service.updateByAdminInTx(
-                    tx,
-                    role.id,
-                    { description: null, type: EnumRoleType.admin },
-                    adminActor
-                )
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.rankForbidden,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[
-                        EnumRoleStatusCodeError.rankForbidden
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'role.error.rankForbidden',
-            });
-            expect(roleRepository.updateInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws RoleImmutableException when the type of an immutable role changes', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...immutableRole,
-                _count: { policies: 0 },
-            });
-
-            await expect(
-                service.updateByAdminInTx(
-                    tx,
-                    immutableRole.id,
-                    update,
-                    superAdminActor
-                )
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.immutable,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.immutable],
-                httpStatus: HttpStatus.BAD_REQUEST,
-                messagePath: 'role.error.immutable',
-            });
-            expect(roleRepository.updateInTx).not.toHaveBeenCalled();
-        });
-
-        it('writes the description of an immutable role when the type stays', async () => {
-            const sameType: IRoleUpdate = {
-                description: 'Team lead role',
-                type: immutableRole.type,
-            };
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...immutableRole,
-                _count: { policies: 0 },
-            });
-            roleRepository.updateInTx.mockResolvedValue(roleWithPolicies);
-
-            const result = await service.updateByAdminInTx(
-                tx,
-                immutableRole.id,
-                sameType,
-                superAdminActor
-            );
-
-            expect(result).toBe(roleWithPolicies);
-            expect(roleRepository.updateInTx).toHaveBeenCalledWith(
-                tx,
-                immutableRole.id,
-                immutableRole.type,
-                sameType
-            );
-        });
-
-        it('answers the rank exception ahead of the immutable refusal', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...immutableRole,
-                _count: { policies: 0 },
-            });
-
-            await expect(
-                service.updateByAdminInTx(
-                    tx,
-                    immutableRole.id,
-                    update,
-                    adminActor
-                )
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.rankForbidden,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[
-                        EnumRoleStatusCodeError.rankForbidden
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'role.error.rankForbidden',
-            });
-            expect(roleRepository.updateInTx).not.toHaveBeenCalled();
-        });
-
-        it('updates a user role for an admin actor', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                type: EnumRoleType.user,
-                _count: { policies: 0 },
-            });
-            roleRepository.updateInTx.mockResolvedValue(roleWithPolicies);
-
-            const result = await service.updateByAdminInTx(
-                tx,
-                role.id,
-                update,
-                adminActor
-            );
-
-            expect(result).toBe(roleWithPolicies);
-            expect(roleRepository.updateInTx).toHaveBeenCalledWith(
-                tx,
-                role.id,
-                EnumRoleType.user,
-                update
-            );
-        });
-
-        it('updates the role and returns it', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                _count: { policies: 0 },
-            });
-            roleRepository.updateInTx.mockResolvedValue(roleWithPolicies);
-
-            const result = await service.updateByAdminInTx(
-                tx,
-                role.id,
-                update,
-                superAdminActor
-            );
+            const result = await service.updateByAdminInTx(tx, target, update);
 
             expect(result).toBe(roleWithPolicies);
             expect(roleRepository.updateInTx).toHaveBeenCalledWith(
@@ -842,27 +542,22 @@ describe('RoleService', () => {
                 role.type,
                 update
             );
-            expect(roleCache.buildRoleKeys).toHaveBeenCalledWith(role.id);
-            expect(cacheService.invalidateEffect).toHaveBeenCalledWith(
-                roleKeys
-            );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, cacheEffect);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
         it("passes the read's type to the guarded write", async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
+            const userTarget = {
                 ...role,
                 type: EnumRoleType.user,
                 _count: { policies: 0 },
-            });
+            };
             roleRepository.updateInTx.mockResolvedValue(roleWithPolicies);
 
-            await service.updateByAdminInTx(
-                tx,
-                role.id,
-                { description: null, type: EnumRoleType.admin },
-                superAdminActor
-            );
+            await service.updateByAdminInTx(tx, userTarget, {
+                description: null,
+                type: EnumRoleType.admin,
+            });
 
             expect(roleRepository.updateInTx).toHaveBeenCalledWith(
                 tx,
@@ -872,177 +567,160 @@ describe('RoleService', () => {
             );
         });
 
-        it('throws RoleNotFoundException when the guarded write misses', async () => {
-            roleRepository.findOneWithPolicyCountByIdInTx.mockResolvedValue({
-                ...role,
-                _count: { policies: 0 },
-            });
-            roleRepository.updateInTx.mockResolvedValue(null);
+        it('passes the exception the guarded write rejects with', async () => {
+            const failure = new RoleNotFoundException();
+            roleRepository.updateInTx.mockRejectedValue(failure);
 
             await expect(
-                service.updateByAdminInTx(tx, role.id, update, superAdminActor)
+                service.updateByAdminInTx(tx, target, update)
+            ).rejects.toBe(failure);
+        });
+    });
+
+    describe('getDeletableByActor', () => {
+        const deletableRole: IRoleDeletable = { ...role, users: [] };
+        const deletableSuperAdminRole: IRoleDeletable = {
+            ...superAdminRole,
+            users: [],
+        };
+        const deletableImmutableRole: IRoleDeletable = {
+            ...immutableRole,
+            users: [],
+        };
+        const usedRole: IRoleDeletable = { ...role, users: [{ id: 'user-1' }] };
+        const usedImmutableRole: IRoleDeletable = {
+            ...immutableRole,
+            users: [{ id: 'user-1' }],
+        };
+
+        it('returns the role read on the client', async () => {
+            roleRepository.findOneDeletableById.mockResolvedValue(
+                deletableRole
+            );
+
+            const result = await service.getDeletableByActor(
+                superAdminActor,
+                role.id
+            );
+
+            expect(result).toEqual(deletableRole);
+            expect(roleRepository.findOneDeletableById).toHaveBeenCalledWith(
+                role.id
+            );
+        });
+
+        it('throws RoleUsedException when the read holds a user', async () => {
+            roleRepository.findOneDeletableById.mockResolvedValue(usedRole);
+
+            await expect(
+                service.getDeletableByActor(superAdminActor, role.id)
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.used,
+            });
+        });
+
+        it('throws RoleImmutableException before the in-use check', async () => {
+            roleRepository.findOneDeletableById.mockResolvedValue(
+                usedImmutableRole
+            );
+
+            await expect(
+                service.getDeletableByActor(superAdminActor, immutableRole.id)
+            ).rejects.toMatchObject({
+                statusCode: EnumRoleStatusCodeError.immutable,
+            });
+        });
+
+        it('throws RoleNotFoundException when the role does not exist', async () => {
+            roleRepository.findOneDeletableById.mockResolvedValue(null);
+
+            await expect(
+                service.getDeletableByActor(adminActor, 'missing')
             ).rejects.toMatchObject({
                 module: 'role',
                 statusCode: EnumRoleStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.notFound],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'role.error.notFound',
+            });
+        });
+
+        it('throws RoleSelfForbiddenException when the actor deletes the role they hold', async () => {
+            roleRepository.findOneDeletableById.mockResolvedValue(
+                deletableRole
+            );
+
+            await expect(
+                service.getDeletableByActor(
+                    { roleId: role.id, roleType: EnumRoleType.superAdmin },
+                    role.id
+                )
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.selfForbidden,
+            });
+        });
+
+        it('throws RoleRankForbiddenException when an admin deletes a superAdmin role', async () => {
+            roleRepository.findOneDeletableById.mockResolvedValue(
+                deletableSuperAdminRole
+            );
+
+            await expect(
+                service.getDeletableByActor(adminActor, superAdminRole.id)
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.rankForbidden,
+            });
+        });
+
+        it('throws RoleImmutableException for an immutable role', async () => {
+            roleRepository.findOneDeletableById.mockResolvedValue(
+                deletableImmutableRole
+            );
+
+            await expect(
+                service.getDeletableByActor(superAdminActor, immutableRole.id)
+            ).rejects.toMatchObject({
+                module: 'role',
+                statusCode: EnumRoleStatusCodeError.immutable,
             });
         });
     });
 
     describe('deleteByAdminInTx', () => {
-        it('throws RoleNotFoundException when the role does not exist', async () => {
-            roleRepository.findOneByIdInTx.mockResolvedValue(null);
+        it('deletes the unused role in one guarded statement and returns the deleted row', async () => {
+            const deleted = { ...role, name: 'deleted' };
+            roleRepository.deleteUnusedInTx.mockResolvedValue(deleted);
 
-            await expect(
-                service.deleteByAdminInTx(tx, 'missing', adminActor)
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.notFound],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'role.error.notFound',
-            });
-            expect(roleRepository.deleteUnusedInTx).not.toHaveBeenCalled();
-        });
+            const result = await service.deleteByAdminInTx(tx, role);
 
-        it('throws RoleUsedException when the guarded delete matches no unused role', async () => {
-            roleRepository.findOneByIdInTx.mockResolvedValue(role);
-            roleRepository.deleteUnusedInTx.mockResolvedValue(false);
-
-            await expect(
-                service.deleteByAdminInTx(tx, role.id, superAdminActor)
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.used,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.used],
-                httpStatus: HttpStatus.CONFLICT,
-                messagePath: 'role.error.used',
-            });
+            expect(result).toBe(deleted);
             expect(roleRepository.deleteUnusedInTx).toHaveBeenCalledWith(
                 tx,
                 role.id
             );
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
-        it('throws RoleSelfForbiddenException when the actor deletes the role they hold', async () => {
-            roleRepository.findOneByIdInTx.mockResolvedValue(role);
+        it('passes the exception the guarded delete rejects with', async () => {
+            const failure = new RoleUsedException();
+            roleRepository.deleteUnusedInTx.mockRejectedValue(failure);
 
-            await expect(
-                service.deleteByAdminInTx(tx, role.id, {
-                    roleId: role.id,
-                    roleType: EnumRoleType.superAdmin,
-                })
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.selfForbidden,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[
-                        EnumRoleStatusCodeError.selfForbidden
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'role.error.selfForbidden',
-            });
-            expect(roleRepository.deleteUnusedInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws RoleRankForbiddenException when an admin deletes a superAdmin role', async () => {
-            roleRepository.findOneByIdInTx.mockResolvedValue(superAdminRole);
-
-            await expect(
-                service.deleteByAdminInTx(tx, superAdminRole.id, adminActor)
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.rankForbidden,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[
-                        EnumRoleStatusCodeError.rankForbidden
-                    ],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'role.error.rankForbidden',
-            });
-            expect(roleRepository.deleteUnusedInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws RoleImmutableException for an immutable role', async () => {
-            roleRepository.findOneByIdInTx.mockResolvedValue(immutableRole);
-
-            await expect(
-                service.deleteByAdminInTx(tx, immutableRole.id, superAdminActor)
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.immutable,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.immutable],
-                httpStatus: HttpStatus.BAD_REQUEST,
-                messagePath: 'role.error.immutable',
-            });
-            expect(roleRepository.deleteUnusedInTx).not.toHaveBeenCalled();
-        });
-
-        it('deletes the unused role in one guarded statement and returns the role it read', async () => {
-            roleRepository.findOneByIdInTx.mockResolvedValue(role);
-            roleRepository.deleteUnusedInTx.mockResolvedValue(true);
-
-            const result = await service.deleteByAdminInTx(
-                tx,
-                role.id,
-                superAdminActor
+            await expect(service.deleteByAdminInTx(tx, role)).rejects.toBe(
+                failure
             );
-
-            expect(result).toBe(role);
-            expect(roleRepository.deleteUnusedInTx).toHaveBeenCalledWith(
-                tx,
-                role.id
-            );
-            expect(roleCache.buildRoleKeys).toHaveBeenCalledWith(role.id);
-            expect(cacheService.invalidateEffect).toHaveBeenCalledWith(
-                roleKeys
-            );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, cacheEffect);
         });
     });
 
-    describe('assertExistsById', () => {
-        it('throws RoleNotFoundException when the role does not exist', async () => {
-            roleRepository.existsById.mockResolvedValue(false);
-
-            await expect(
-                service.assertExistsById('missing')
-            ).rejects.toMatchObject({
-                module: 'role',
-                statusCode: EnumRoleStatusCodeError.notFound,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.notFound],
-                httpStatus: HttpStatus.NOT_FOUND,
-                messagePath: 'role.error.notFound',
-            });
-        });
-
-        it('resolves when the role exists', async () => {
-            roleRepository.existsById.mockResolvedValue(true);
-
-            await expect(
-                service.assertExistsById(role.id)
-            ).resolves.toBeUndefined();
-            expect(roleRepository.existsById).toHaveBeenCalledWith(role.id);
-        });
-    });
-
-    describe('assertWritableByActor', () => {
+    describe('getWritableByActor', () => {
         it('throws RoleNotFoundException when the role does not exist', async () => {
             roleRepository.findOneById.mockResolvedValue(null);
 
             await expect(
-                service.assertWritableByActor('missing', adminActor)
+                service.getWritableByActor('missing', adminActor)
             ).rejects.toMatchObject({
                 module: 'role',
                 statusCode: EnumRoleStatusCodeError.notFound,
-                messagePath: 'role.error.notFound',
             });
         });
 
@@ -1050,14 +728,13 @@ describe('RoleService', () => {
             roleRepository.findOneById.mockResolvedValue(role);
 
             await expect(
-                service.assertWritableByActor(role.id, {
+                service.getWritableByActor(role.id, {
                     roleId: role.id,
                     roleType: EnumRoleType.admin,
                 })
             ).rejects.toMatchObject({
                 module: 'role',
                 statusCode: EnumRoleStatusCodeError.selfForbidden,
-                messagePath: 'role.error.selfForbidden',
             });
         });
 
@@ -1065,20 +742,22 @@ describe('RoleService', () => {
             roleRepository.findOneById.mockResolvedValue(superAdminRole);
 
             await expect(
-                service.assertWritableByActor(superAdminRole.id, adminActor)
+                service.getWritableByActor(superAdminRole.id, adminActor)
             ).rejects.toMatchObject({
                 module: 'role',
                 statusCode: EnumRoleStatusCodeError.rankForbidden,
-                messagePath: 'role.error.rankForbidden',
             });
         });
 
-        it('resolves when the actor outranks a role it does not hold', async () => {
+        it('returns the role when the actor outranks a role it does not hold', async () => {
             roleRepository.findOneById.mockResolvedValue(role);
 
-            await expect(
-                service.assertWritableByActor(role.id, superAdminActor)
-            ).resolves.toBeUndefined();
+            const result = await service.getWritableByActor(
+                role.id,
+                superAdminActor
+            );
+
+            expect(result).toBe(role);
         });
     });
 
@@ -1102,12 +781,6 @@ describe('RoleService', () => {
                 expect.objectContaining({
                     module: 'role',
                     statusCode: EnumRoleStatusCodeError.rankForbidden,
-                    statusCodeKey:
-                        EnumRoleStatusCodeError[
-                            EnumRoleStatusCodeError.rankForbidden
-                        ],
-                    httpStatus: HttpStatus.FORBIDDEN,
-                    messagePath: 'role.error.rankForbidden',
                 })
             );
         });
@@ -1125,52 +798,13 @@ describe('RoleService', () => {
                 expect.objectContaining({
                     module: 'role',
                     statusCode: EnumRoleStatusCodeError.selfForbidden,
-                    statusCodeKey:
-                        EnumRoleStatusCodeError[
-                            EnumRoleStatusCodeError.selfForbidden
-                        ],
-                    httpStatus: HttpStatus.FORBIDDEN,
-                    messagePath: 'role.error.selfForbidden',
                 })
             );
         });
     });
 
     describe('validateRoleGuard', () => {
-        const baseUser: IUser = {
-            id: 'user-1',
-            name: null,
-            username: 'johnson',
-            isVerified: false,
-            verifiedAt: null,
-            email: 'john@example.com',
-            roleId: role.id,
-            password: null,
-            passwordExpired: null,
-            passwordCreated: null,
-            passwordAttempt: 0,
-            passwordLockedUntil: null,
-            signUpAt: now,
-            signUpFrom: EnumUserSignUpFrom.website,
-            signUpWith: EnumUserSignUpWith.credential,
-            status: EnumUserStatus.active,
-            gender: null,
-            countryId: 'country-1',
-            lastLoginAt: null,
-            lastIPAddress: null,
-            lastLoginFrom: null,
-            lastLoginWith: null,
-            lastWorkspaceId: null,
-            lastWorkspaceChangedAt: null,
-            photo: null,
-            createdAt: now,
-            createdBy: null,
-            updatedAt: now,
-            updatedBy: null,
-            deletedAt: null,
-            deletedBy: null,
-            role: roleWithPolicies,
-        };
+        const baseUser: IUser = buildUser('user-1', 'john@example.com');
 
         it('returns an empty policy list for a superAdmin, bypassing the required roles', async () => {
             const user = {
@@ -1207,10 +841,6 @@ describe('RoleService', () => {
             ).rejects.toMatchObject({
                 module: 'role',
                 statusCode: EnumRoleStatusCodeError.forbidden,
-                statusCodeKey:
-                    EnumRoleStatusCodeError[EnumRoleStatusCodeError.forbidden],
-                httpStatus: HttpStatus.FORBIDDEN,
-                messagePath: 'role.error.forbidden',
             });
         });
 

@@ -54,6 +54,7 @@ export const LoggerSensitiveFields: string[] = [
     'otpauthUrl',
     'passkeyChallengeToken',
     'code',
+    'codeVerifier',
     'pendingSecret',
     'encryptedPassword',
     'encryptedLink',
@@ -66,8 +67,13 @@ export const LoggerSensitiveFields: string[] = [
 export const LoggerRedactedValue = '[REDACTED]';
 
 /** @public */
-export const LoggerUrlStaticSegmentRegex =
-    /^(?::[A-Za-z]+|v\d+|\d*[a-z][a-z-]*)$/;
+export const LoggerUrlParamRegex = /^:(\w+)/;
+
+/** @public */
+export const LoggerUrlOriginRegex = /^[a-z][a-z\d+.-]*:\/\/[^/]*/i;
+
+/** @public */
+export const LoggerFormKeySeparatorRegex = /[[\].]/;
 
 /** @public */
 export const LoggerSentryUrlKeys: string[] = [
@@ -78,7 +84,6 @@ export const LoggerSentryUrlKeys: string[] = [
     'url.path',
     'http.url',
     'http.target',
-    'http.route',
     'http.request.header.referer',
 ];
 
@@ -92,13 +97,23 @@ export const LoggerSentryHeaderKeyPrefixes: string[] = [
 ];
 
 /** @public */
+export const LoggerSentryClientIpHeaders: ReadonlySet<string> = new Set([
+    'x-client-ip',
+    'x-forwarded-for',
+    'fly-client-ip',
+    'cf-connecting-ip',
+    'fastly-client-ip',
+    'true-client-ip',
+    'x-real-ip',
+    'x-cluster-client-ip',
+    'x-forwarded',
+    'forwarded-for',
+    'forwarded',
+    'x-vercel-forwarded-for',
+]);
+
+/** @public */
 export const LoggerSentryRedactMaxDepth = 10;
-
-/** @public */
-export const LoggerRedactMaxDepth = 5;
-
-/** @public */
-export const LoggerRedactMaxArrayLength = 10;
 
 /** @public */
 export const LoggerUrlEncodedPairRegex = /^[^&=\s"{}]+=[^&\s"{}]*$/;
@@ -107,9 +122,19 @@ export const LoggerUrlEncodedPairRegex = /^[^&=\s"{}]+=[^&\s"{}]*$/;
 export const LoggerHttpMethodPrefixRegex = /^[A-Z]+ (?=\/|https?:\/\/)/;
 
 /** @public */
-export const LoggerSentryQueryKeys: string[] = [
-    'url.query',
+export const LoggerSentryQueryKeys: string[] = ['url.query', 'http.query'];
+
+/** @public */
+export const LoggerSentryFragmentKeys: string[] = [
     'url.fragment',
-    'http.query',
     'http.fragment',
 ];
+
+/** @public */
+export const LoggerMessageDecorationRegex = /[~→]/g;
+
+/** @public */
+export const LoggerMessageLineNumberPrefixRegex = /^\s*\d+\s+/gm;
+
+/** @public */
+export const LoggerMessageWhitespaceRegex = /\s+/g;

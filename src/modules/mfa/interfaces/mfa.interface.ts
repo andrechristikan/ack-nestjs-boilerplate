@@ -5,15 +5,21 @@ import type {
     EnumMfaPasskeyDeviceType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
-    Mfa,
-    MfaBackupCode,
+    MfaPasskey,
+    MfaTotp,
+    Prisma,
 } from '@generated/prisma-client/client';
+import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
+import type {
+    MfaPasskeyRefSelect,
+    MfaWithBackupCodesInclude,
+} from '@modules/mfa/constants/mfa.constant';
 import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
 import type { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 
-export interface IMfa extends Mfa {
-    backupCodes: MfaBackupCode[];
-}
+export type IMfa = Prisma.MfaGetPayload<{
+    include: typeof MfaWithBackupCodesInclude;
+}>;
 
 export type IMfaChallengeDevice = {
     fingerprint: string;
@@ -22,10 +28,29 @@ export type IMfaChallengeDevice = {
     encryptedNotificationToken: string | null;
 };
 
+export interface IMfaCreate {
+    userId: string;
+    createdBy: string;
+}
+
+export interface IMfaFactorState {
+    mfa: IMfa | null;
+    totp: MfaTotp | null;
+    passkeys: MfaPasskey[];
+}
+
 export interface IMfaVerifyInput {
     method: EnumMfaMethod | null;
     code: string | null;
     backupCode: string | null;
+    passkeyResponse: AuthenticationResponseJSON | null;
+}
+
+export interface IMfaReauthenticationInput {
+    method: EnumMfaMethod | null;
+    code: string | null;
+    backupCode: string | null;
+    passkeyChallengeToken: string | null;
     passkeyResponse: AuthenticationResponseJSON | null;
 }
 
@@ -40,6 +65,51 @@ export interface IMfaCheck {
     backupCodeHash: string | null;
     passkey: IMfaPasskeyCheck | null;
 }
+
+export interface IMfaAttemptFailure {
+    method: EnumMfaMethod;
+    maxAttempts: number;
+    lockedUntil: Date;
+}
+
+interface IMfaCheckMatched {
+    check: IMfaCheck;
+    failure: null;
+}
+
+interface IMfaCheckMismatched {
+    check: null;
+    failure: IMfaAttemptFailure;
+}
+
+export type IMfaCheckResult = IMfaCheckMatched | IMfaCheckMismatched;
+
+export interface IMfaReauthenticationResult {
+    isEnabled: boolean;
+    check: IMfaCheck | null;
+    failure: IMfaAttemptFailure | null;
+    passkeyChallengeToken: string | null;
+}
+
+export interface IMfaTotpSetupCheck {
+    totpStep: number | null;
+    pendingSecret: string;
+}
+
+interface IMfaTotpSetupMatched {
+    totpStep: number;
+    pendingSecret: string;
+    failure: null;
+}
+
+interface IMfaTotpSetupMismatched {
+    totpStep: null;
+    pendingSecret: null;
+    failure: IMfaAttemptFailure;
+}
+
+export type IMfaTotpSetupCheckResult =
+    IMfaTotpSetupMatched | IMfaTotpSetupMismatched;
 
 export interface IMfaTotpStatus {
     isEnabled: boolean;
@@ -57,9 +127,17 @@ export interface IMfaPasskey {
     lastUsedAt: Date | null;
 }
 
-export interface IMfaPasskeyCredential {
+export type IMfaPasskeyCredential = Prisma.MfaPasskeyGetPayload<{
+    select: typeof MfaPasskeyRefSelect;
+}>;
+
+export interface IMfaPasskeyRegistration {
     credentialId: string;
+    publicKey: string;
+    counter: number;
     transports: string[];
+    deviceType: EnumMfaPasskeyDeviceType;
+    backedUp: boolean;
 }
 
 export interface IMfaPasskeyCreate {
@@ -126,6 +204,10 @@ export interface IMfaChallengeLogin {
     loginFrom: EnumUserLoginFrom;
     loginWith: EnumUserLoginWith;
     webAuthnChallenge: string | null;
+}
+
+export interface IMfaPurgeExpiredQueueResponse extends IQueueResponse {
+    mfaChallenges: number;
 }
 
 export interface IMfaChallenge {

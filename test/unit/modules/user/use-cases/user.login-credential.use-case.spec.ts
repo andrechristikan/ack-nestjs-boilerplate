@@ -1,29 +1,34 @@
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import {
     EnumActivityLogAction,
     EnumDevicePlatform,
+    EnumMfaChallengePurpose,
     EnumRoleType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
 } from '@modules/activity-log/enums/activity-log.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
-import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
+import type {
+    IDeviceIdentity,
+    IDeviceLoginUpsert,
+} from '@modules/device/interfaces/device.interface';
+import { DeviceService } from '@modules/device/services/device.service';
 import { DeviceUtil } from '@modules/device/utils/device.util';
 import type { DeviceRequestDto } from '@modules/device/dtos/request/device.request.dto';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
@@ -37,35 +42,46 @@ import { UserPasswordAttemptMaxException } from '@modules/user/exceptions/user.p
 import { UserPasswordExpiredException } from '@modules/user/exceptions/user.password-expired.exception';
 import type {
     IUser,
-    IUserLoginOutcome,
-    IUserLoginMfaChallenge,
+    IUserAuthOutcome,
+    IUserAuthMfaChallenge,
+    IUserPasswordAttemptLimit,
 } from '@modules/user/interfaces/user.interface';
-import type { IUserLoginSession } from '@modules/user/interfaces/user.login.interface';
+import type { IUserAuthSession } from '@modules/user/interfaces/user.auth.interface';
+import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
+import { MfaChallengeService } from '@modules/mfa/services/mfa.challenge.service';
+import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserUtil } from '@modules/user/utils/user.util';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import { UserLoginCredentialUseCase } from '@modules/user/use-cases/user.login-credential.use-case';
 import {
-    buildRequestContext,
     buildApiKeyContext,
+    buildRequestContext,
+    buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserLoginCredentialUseCase', () => {
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
     const userPasswordService: MockProxy<UserPasswordService> =
         mock<UserPasswordService>();
-    const userUtil: MockProxy<UserUtil> = mock<UserUtil>();
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
+    const mfaPasskeyService: MockProxy<MfaPasskeyService> =
+        mock<MfaPasskeyService>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
     const workspaceMemberService: MockProxy<WorkspaceMemberService> =
         mock<WorkspaceMemberService>();
-    const deviceUtil: MockProxy<DeviceUtil> = mock<DeviceUtil>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
+    const mfaChallengeService: MockProxy<MfaChallengeService> =
+        mock<MfaChallengeService>();
+    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const tx = {} as IDatabaseTransactionClient;
     const requestContext = buildRequestContext();
@@ -80,7 +96,7 @@ describe('UserLoginCredentialUseCase', () => {
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
     };
-    const tokenOutcome: IUserLoginOutcome = {
+    const tokenOutcome: IUserAuthOutcome = {
         isMfaRequired: false,
         lastWorkspaceId: null,
         lastWorkspaceChangedAt: null,
@@ -104,71 +120,51 @@ describe('UserLoginCredentialUseCase', () => {
         idempotencyKey: null,
     };
     const baseUser: IUser = {
-        id: 'user-bramble',
-        name: 'Bramble Fox',
-        username: 'bramble2fox',
+        ...buildUser('user-bramble', 'bramble@example.com'),
         isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'bramble@example.com',
-        roleId: 'role-bramble',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-bramble',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-bramble',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
     };
-    const mfaChallenge: IUserLoginMfaChallenge = {
+    const passkeyOptions: PublicKeyCredentialRequestOptionsJSON = {
+        challenge: 'challenge-webauthn',
+    };
+    const factorState = buildMfaFactorState('user-bramble');
+    const mfaChallenge: IUserAuthMfaChallenge = {
         challengeToken: 'challenge-token',
         expiresInMs: 60000,
         methods: [EnumMfaMethod.passkey, EnumMfaMethod.backupCode],
-        passkeyOptions: { challenge: 'challenge-webauthn' },
+        passkeyOptions,
     };
-    const session: IUserLoginSession = {
+    const upserted = {
+        device: { id: 'device-one' },
+        deviceOwnership: { id: 'ownership-one' },
+        isNewDevice: true,
+        otherOwnershipIds: [],
+    } as unknown as IDeviceLoginUpsert;
+    const session: IUserAuthSession = {
         tokens,
         sessionId: 'session-bramble',
     };
-    beforeEach(async () => {
-        vi.resetAllMocks();
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
 
-        helperDateService.create.mockReturnValue(now);
-        activityLogService.recordEffect.mockReturnValue(entryEffect);
-        outboxService.withTransaction.mockImplementation(
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
+        vi.setSystemTime(now);
+        activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        userUtil.isUnverified.mockReturnValue(false);
         mfaService.isEnabled.mockResolvedValue(false);
-        deviceUtil.toIdentity.mockReturnValue(deviceIdentity);
+        mfaService.getFactorState.mockResolvedValue(factorState);
+        mfaService.getLoginMethods.mockResolvedValue([EnumMfaMethod.totp]);
+        deviceService.upsertForLoginInTx.mockResolvedValue(upserted);
+        mfaChallengeService.createInTx.mockResolvedValue({
+            challengeToken: mfaChallenge.challengeToken,
+            expiresInMs: mfaChallenge.expiresInMs,
+        });
         userAuthService.createTokenAndSessionInTx.mockResolvedValue(session);
         workspaceMemberService.resolveLastWorkspaceId.mockResolvedValue(null);
 
@@ -185,12 +181,21 @@ describe('UserLoginCredentialUseCase', () => {
                     provide: WorkspaceMemberService,
                     useValue: workspaceMemberService,
                 },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: UserUtil, useValue: userUtil },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                UserUtil,
                 { provide: MfaService, useValue: mfaService },
-                { provide: DeviceUtil, useValue: deviceUtil },
+                { provide: MfaPasskeyService, useValue: mfaPasskeyService },
+                { provide: MfaChallengeService, useValue: mfaChallengeService },
+                { provide: DeviceService, useValue: deviceService },
+                DeviceUtil,
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
+                HelperDateService,
+                HelperStringService,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitUserConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(UserLoginCredentialUseCase);
@@ -212,27 +217,34 @@ describe('UserLoginCredentialUseCase', () => {
             lastWorkspaceChangedAt: new Date('2026-02-01T00:00:00.000Z'),
         };
         const unverifiedUser: IUser = { ...baseUser, isVerified: false };
+        const attemptLimit: IUserPasswordAttemptLimit = {
+            maxAttempts: 5,
+            lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
+        };
         const emailNotVerifiedFields = {
             module: 'user',
             statusCode: EnumUserStatusCodeError.emailNotVerified,
-            statusCodeKey:
-                EnumUserStatusCodeError[
-                    EnumUserStatusCodeError.emailNotVerified
-                ],
-            messagePath: 'user.error.emailNotVerified',
         };
 
         beforeEach(() => {
             userAuthService.getOneForCredentialLogin.mockResolvedValue(counted);
             userAuthService.isCredentialMatch.mockResolvedValue(true);
+            userPasswordService.getPasswordAttemptLimit.mockResolvedValue(
+                attemptLimit
+            );
         });
 
-        it('logs the user in through the service inside one transaction on a repeat device, resetting the counter on that transaction first', async () => {
+        it('logs the user in through the service inside one transaction on a repeat device, the login stamp carrying the counter reset', async () => {
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).resolves.toEqual({
                 data: tokenOutcome,
             });
+
+            expect(mfaService.getLoginMethods).not.toHaveBeenCalled();
+            expect(
+                mfaPasskeyService.getAssertionOptions
+            ).not.toHaveBeenCalled();
 
             expect(
                 userAuthService.getOneForCredentialLogin
@@ -248,14 +260,11 @@ describe('UserLoginCredentialUseCase', () => {
                 userAuthService.assertCredentialMatched
             ).toHaveBeenCalledWith(true);
             expect(
-                userPasswordService.countFailedPasswordAttempt
+                userPasswordService.countFailedPasswordAttemptInTx
             ).not.toHaveBeenCalled();
             expect(
                 userPasswordService.resetPasswordAttemptInTx
-            ).toHaveBeenCalledWith(tx, 'user-bramble');
-            expect(
-                userPasswordService.resetPasswordAttemptInTx
-            ).toHaveBeenCalledBefore(userAuthService.createTokenAndSessionInTx);
+            ).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).toHaveBeenCalledWith(
@@ -263,13 +272,24 @@ describe('UserLoginCredentialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upserted,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
+                now,
+                false,
+                true
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                deviceIdentity,
                 now
             );
-            expect(outboxService.add).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledBefore(
+                userAuthService.createTokenAndSessionInTx
+            );
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
         });
 
         it('rejects with the session failure of the one transaction', async () => {
@@ -296,14 +316,12 @@ describe('UserLoginCredentialUseCase', () => {
                 platform: EnumDevicePlatform.ios,
                 notificationToken: 'token-bramble',
             };
-            deviceUtil.toIdentity.mockReturnValue(fullDevice);
 
             await useCase.execute(requestContext, apiKeyContext, {
                 ...dto,
                 device: requestDevice,
             });
 
-            expect(deviceUtil.toIdentity).toHaveBeenCalledWith(requestDevice);
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).toHaveBeenCalledWith(
@@ -311,17 +329,25 @@ describe('UserLoginCredentialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                fullDevice,
+                upserted,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.credential,
+                now,
+                false,
+                true
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                fullDevice,
                 now
             );
         });
 
-        it('counts the mismatch, adds the failed-login entry through OutboxService.add, and answers the credential error below the budget', async () => {
+        it('counts the mismatch, adds the failed-login entry through OutboxService.addInTx, and answers the credential error below the budget', async () => {
             const failure = new UserCredentialInvalidException();
             userAuthService.isCredentialMatch.mockResolvedValue(false);
-            userPasswordService.countFailedPasswordAttempt.mockResolvedValue(
+            userPasswordService.countFailedPasswordAttemptInTx.mockResolvedValue(
                 false
             );
             userAuthService.assertCredentialMatched.mockImplementation(() => {
@@ -333,12 +359,21 @@ describe('UserLoginCredentialUseCase', () => {
             ).rejects.toBe(failure);
 
             expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).toHaveBeenCalledWith(requestContext, apiKeyContext, baseUser);
+                userPasswordService.getPasswordAttemptLimit
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                userPasswordService.countFailedPasswordAttemptInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                'user-bramble',
+                attemptLimit
+            );
             expect(
                 userPasswordService.assertPasswordNotLocked
             ).toHaveBeenCalledWith(false);
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
@@ -349,11 +384,12 @@ describe('UserLoginCredentialUseCase', () => {
                     createdBy: 'user-bramble',
                 }
             );
-            expect(outboxService.add).toHaveBeenCalledWith(entryEffect);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
             expect(
-                userPasswordService.countFailedPasswordAttempt
-            ).toHaveBeenCalledBefore(outboxService.add);
-            expect(outboxService.add).toHaveBeenCalledBefore(
+                userPasswordService.countFailedPasswordAttemptInTx
+            ).toHaveBeenCalledBefore(outboxService.addInTx);
+            expect(outboxService.addInTx).toHaveBeenCalledBefore(
                 userAuthService.assertCredentialMatched
             );
             expect(
@@ -367,7 +403,7 @@ describe('UserLoginCredentialUseCase', () => {
         it('adds the failed-login entry and answers the attempt limit when the counted mismatch locked the account', async () => {
             const failure = new UserPasswordAttemptMaxException();
             userAuthService.isCredentialMatch.mockResolvedValue(false);
-            userPasswordService.countFailedPasswordAttempt.mockResolvedValue(
+            userPasswordService.countFailedPasswordAttemptInTx.mockResolvedValue(
                 true
             );
             userPasswordService.assertPasswordNotLocked.mockImplementation(
@@ -383,8 +419,9 @@ describe('UserLoginCredentialUseCase', () => {
             expect(
                 userPasswordService.assertPasswordNotLocked
             ).toHaveBeenCalledWith(true);
-            expect(outboxService.add).toHaveBeenCalledWith(entryEffect);
-            expect(outboxService.add).toHaveBeenCalledBefore(
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(outboxService.addInTx).toHaveBeenCalledBefore(
                 userPasswordService.assertPasswordNotLocked
             );
             expect(
@@ -409,9 +446,9 @@ describe('UserLoginCredentialUseCase', () => {
 
             expect(userAuthService.isCredentialMatch).not.toHaveBeenCalled();
             expect(
-                userPasswordService.countFailedPasswordAttempt
+                userPasswordService.countFailedPasswordAttemptInTx
             ).not.toHaveBeenCalled();
-            expect(outboxService.add).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
@@ -419,7 +456,6 @@ describe('UserLoginCredentialUseCase', () => {
 
         it('sends a verification email with its entry on one tx and rejects with the unverified error when resendable', async () => {
             const callOrder: string[] = [];
-            userUtil.isUnverified.mockReturnValue(true);
             userAuthService.getOneForCredentialLogin.mockResolvedValue({
                 ...counted,
                 user: unverifiedUser,
@@ -461,23 +497,22 @@ describe('UserLoginCredentialUseCase', () => {
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toMatchObject(emailNotVerifiedFields);
 
-            expect(userUtil.isUnverified).toHaveBeenCalledWith(unverifiedUser);
             expect(
                 userVerificationService.isEmailResendable
             ).toHaveBeenCalledWith(unverifiedUser);
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(userVerificationService.sendEmailInTx).toHaveBeenCalledWith(
                 tx,
                 'user-bramble',
                 'bramble@example.com'
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 null,
                 null,
                 {
-                    action: EnumActivityLogAction.userSendVerificationEmail,
+                    action: EnumActivityLogAction.userVerificationEmailSent,
                     userId: 'user-bramble',
                     createdBy: 'user-bramble',
                 }
@@ -489,21 +524,18 @@ describe('UserLoginCredentialUseCase', () => {
             expect(callOrder).toEqual([
                 'isCredentialMatch',
                 'isEmailResendable',
-                'resetPasswordAttemptInTx',
                 'sendEmailInTx',
+                'resetPasswordAttemptInTx',
                 'addInTx',
                 'assertVerified',
             ]);
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
-            expect(
-                userAuthService.createMfaChallengeInTx
-            ).not.toHaveBeenCalled();
+            expect(mfaChallengeService.createInTx).not.toHaveBeenCalled();
         });
 
         it('rejects with the unverified error and sends nothing inside the resend window', async () => {
-            userUtil.isUnverified.mockReturnValue(true);
             userAuthService.getOneForCredentialLogin.mockResolvedValue({
                 ...counted,
                 user: unverifiedUser,
@@ -520,7 +552,7 @@ describe('UserLoginCredentialUseCase', () => {
             expect(
                 userVerificationService.isEmailResendable
             ).toHaveBeenCalledWith(unverifiedUser);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 userPasswordService.resetPasswordAttemptInTx
             ).not.toHaveBeenCalled();
@@ -536,7 +568,6 @@ describe('UserLoginCredentialUseCase', () => {
         });
 
         it('sends the verification email before the expiry check for an unverified user with an expired password', async () => {
-            userUtil.isUnverified.mockReturnValue(true);
             userAuthService.getOneForCredentialLogin.mockResolvedValue({
                 ...counted,
                 user: unverifiedUser,
@@ -573,7 +604,6 @@ describe('UserLoginCredentialUseCase', () => {
                 data: tokenOutcome,
             });
 
-            expect(userUtil.isUnverified).toHaveBeenCalledWith(baseUser);
             expect(
                 userVerificationService.isEmailResendable
             ).not.toHaveBeenCalled();
@@ -598,22 +628,24 @@ describe('UserLoginCredentialUseCase', () => {
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toBeInstanceOf(UserPasswordExpiredException);
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.passwordExpired,
+            });
 
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 userPasswordService.resetPasswordAttemptInTx
             ).not.toHaveBeenCalled();
         });
 
         it('rejects a wrong password of an unverified user with the credential error and sends nothing', async () => {
-            userUtil.isUnverified.mockReturnValue(true);
             userAuthService.getOneForCredentialLogin.mockResolvedValue({
                 ...counted,
                 user: unverifiedUser,
             });
             userAuthService.isCredentialMatch.mockResolvedValue(false);
-            userPasswordService.countFailedPasswordAttempt.mockResolvedValue(
+            userPasswordService.countFailedPasswordAttemptInTx.mockResolvedValue(
                 false
             );
             userAuthService.assertCredentialMatched.mockImplementation(() => {
@@ -625,14 +657,10 @@ describe('UserLoginCredentialUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.credentialInvalid,
-                statusCodeKey:
-                    EnumUserStatusCodeError[
-                        EnumUserStatusCodeError.credentialInvalid
-                    ],
-                messagePath: 'user.error.credentialInvalid',
             });
 
-            expect(outboxService.add).toHaveBeenCalledWith(entryEffect);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
             expect(
                 userVerificationService.isEmailResendable
             ).not.toHaveBeenCalled();
@@ -642,7 +670,6 @@ describe('UserLoginCredentialUseCase', () => {
         });
 
         it('rejects an unverified MFA user with the unverified error before any challenge or session', async () => {
-            userUtil.isUnverified.mockReturnValue(true);
             mfaService.isEnabled.mockResolvedValue(true);
             userAuthService.getOneForCredentialLogin.mockResolvedValue({
                 ...counted,
@@ -657,45 +684,126 @@ describe('UserLoginCredentialUseCase', () => {
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toMatchObject(emailNotVerifiedFields);
 
-            expect(
-                userAuthService.createMfaChallengeInTx
-            ).not.toHaveBeenCalled();
+            expect(mfaChallengeService.createInTx).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
         });
 
+        it('creates the challenge while the attempt counter reset is pending, then answers the challenge', async () => {
+            const reset = buildDeferred<void>();
+            mfaService.isEnabled.mockResolvedValue(true);
+            mfaService.getLoginMethods.mockResolvedValue(mfaChallenge.methods);
+            mfaPasskeyService.getAssertionOptions.mockResolvedValue(
+                passkeyOptions
+            );
+            userAuthService.getOneForCredentialLogin.mockResolvedValue({
+                ...counted,
+                user: baseUser,
+            });
+            userPasswordService.resetPasswordAttemptInTx.mockReturnValue(
+                reset.promise
+            );
+
+            const running = useCase.execute(requestContext, apiKeyContext, dto);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(mfaChallengeService.createInTx).toHaveBeenCalledWith(tx, {
+                purpose: EnumMfaChallengePurpose.login,
+                userId: 'user-bramble',
+                device: deviceIdentity,
+                loginFrom: EnumUserLoginFrom.website,
+                loginWith: EnumUserLoginWith.credential,
+                webAuthnChallenge: 'challenge-webauthn',
+            });
+
+            reset.resolve();
+
+            await expect(running).resolves.toMatchObject({
+                data: { isMfaRequired: true, mfa: mfaChallenge },
+            });
+        });
+
+        it('resets the attempt counter while the verification email is still being sent, then adds its entry', async () => {
+            const sent = buildDeferred<void>();
+            userAuthService.getOneForCredentialLogin.mockResolvedValue({
+                ...counted,
+                user: unverifiedUser,
+            });
+            userVerificationService.isEmailResendable.mockResolvedValue(true);
+            userVerificationService.sendEmailInTx.mockReturnValue(sent.promise);
+            userAuthService.assertVerified.mockImplementation(() => {
+                throw new UserEmailNotVerifiedException();
+            });
+
+            const running = useCase.execute(requestContext, apiKeyContext, dto);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(userVerificationService.sendEmailInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                'bramble@example.com'
+            );
+            expect(
+                userPasswordService.resetPasswordAttemptInTx
+            ).toHaveBeenCalledWith(tx, 'user-bramble');
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+
+            sent.resolve();
+
+            await expect(running).rejects.toMatchObject(emailNotVerifiedFields);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+        });
+
         it('answers methods without passkey and null passkeyOptions for a TOTP-only user', async () => {
-            const totpChallenge: IUserLoginMfaChallenge = {
+            const totpChallenge: IUserAuthMfaChallenge = {
                 ...mfaChallenge,
                 methods: [EnumMfaMethod.totp, EnumMfaMethod.backupCode],
                 passkeyOptions: null,
             };
             mfaService.isEnabled.mockResolvedValue(true);
+            mfaService.getFactorState.mockResolvedValue({
+                ...factorState,
+                passkeys: [],
+            });
+            mfaService.getLoginMethods.mockResolvedValue(totpChallenge.methods);
             userAuthService.getOneForCredentialLogin.mockResolvedValue({
                 ...counted,
                 user: baseUser,
             });
-            userAuthService.createMfaChallengeInTx.mockResolvedValue(
-                totpChallenge
-            );
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).resolves.toMatchObject({
                 data: { isMfaRequired: true, mfa: totpChallenge },
             });
+            expect(mfaService.getLoginMethods).toHaveBeenCalledWith({
+                ...factorState,
+                passkeys: [],
+            });
+            expect(
+                mfaPasskeyService.getAssertionOptions
+            ).not.toHaveBeenCalled();
+            expect(mfaChallengeService.createInTx).toHaveBeenCalledWith(tx, {
+                purpose: EnumMfaChallengePurpose.login,
+                userId: 'user-bramble',
+                device: deviceIdentity,
+                loginFrom: EnumUserLoginFrom.website,
+                loginWith: EnumUserLoginWith.credential,
+                webAuthnChallenge: null,
+            });
         });
 
         it('creates a challenge with the passed context and issues nothing for an MFA user', async () => {
             mfaService.isEnabled.mockResolvedValue(true);
+            mfaService.getLoginMethods.mockResolvedValue(mfaChallenge.methods);
+            mfaPasskeyService.getAssertionOptions.mockResolvedValue(
+                passkeyOptions
+            );
             userAuthService.getOneForCredentialLogin.mockResolvedValue({
                 ...counted,
                 user: baseUser,
             });
-            userAuthService.createMfaChallengeInTx.mockResolvedValue(
-                mfaChallenge
-            );
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
@@ -707,21 +815,38 @@ describe('UserLoginCredentialUseCase', () => {
                     mfa: mfaChallenge,
                 },
             });
-            expect(mfaService.isEnabled).toHaveBeenCalledWith('user-bramble');
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(mfaService.getFactorState).toHaveBeenCalledTimes(1);
+            expect(mfaService.getFactorState).toHaveBeenCalledWith(
+                'user-bramble'
+            );
+            expect(mfaService.isEnabled).toHaveBeenCalledWith(factorState);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
                 userPasswordService.resetPasswordAttemptInTx
             ).toHaveBeenCalledWith(tx, 'user-bramble');
-            expect(
-                userPasswordService.resetPasswordAttemptInTx
-            ).toHaveBeenCalledBefore(userAuthService.createMfaChallengeInTx);
-            expect(userAuthService.createMfaChallengeInTx).toHaveBeenCalledWith(
-                tx,
-                'user-bramble',
-                deviceIdentity,
-                EnumUserLoginFrom.website,
-                EnumUserLoginWith.credential
+            expect(mfaService.getLoginMethods).toHaveBeenCalledWith(
+                factorState
             );
+            expect(mfaPasskeyService.getAssertionOptions).toHaveBeenCalledWith(
+                factorState.passkeys
+            );
+            expect(mfaChallengeService.createInTx).toHaveBeenCalledWith(tx, {
+                purpose: EnumMfaChallengePurpose.login,
+                userId: 'user-bramble',
+                device: deviceIdentity,
+                loginFrom: EnumUserLoginFrom.website,
+                loginWith: EnumUserLoginWith.credential,
+                webAuthnChallenge: 'challenge-webauthn',
+            });
+            expect(mfaService.getFactorState).toHaveBeenCalledBefore(
+                databaseService.withTransaction
+            );
+            expect(mfaService.getLoginMethods).toHaveBeenCalledBefore(
+                databaseService.withTransaction
+            );
+            expect(
+                mfaPasskeyService.getAssertionOptions
+            ).toHaveBeenCalledBefore(databaseService.withTransaction);
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
@@ -757,13 +882,14 @@ describe('UserLoginCredentialUseCase', () => {
 
         it('returns the resolved lastWorkspaceId on the MFA outcome', async () => {
             mfaService.isEnabled.mockResolvedValue(true);
+            mfaService.getLoginMethods.mockResolvedValue(mfaChallenge.methods);
+            mfaPasskeyService.getAssertionOptions.mockResolvedValue(
+                passkeyOptions
+            );
             userAuthService.getOneForCredentialLogin.mockResolvedValue({
                 ...counted,
                 user: { ...baseUser, ...lastWorkspace },
             });
-            userAuthService.createMfaChallengeInTx.mockResolvedValue(
-                mfaChallenge
-            );
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
@@ -782,7 +908,7 @@ describe('UserLoginCredentialUseCase', () => {
             ).toHaveBeenCalledWith('user-bramble', 'workspace-stale');
             expect(
                 workspaceMemberService.resolveLastWorkspaceId
-            ).toHaveBeenCalledBefore(userAuthService.createMfaChallengeInTx);
+            ).toHaveBeenCalledBefore(mfaChallengeService.createInTx);
         });
     });
 });

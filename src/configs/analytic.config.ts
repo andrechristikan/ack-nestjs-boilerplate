@@ -5,78 +5,47 @@ export interface IConfigAnalytic {
     cache: {
         dashboardTtlInMs: number;
         anomalySummaryTtlInMs: number;
-        fraudSummaryTtlInMs: number;
-        riskScoreTtlInMs: number;
+        liveSummaryTtlInMs: number;
         dashboardKeyPattern: string;
         dashboardPageKeyPattern: string;
         workspaceSummaryKeyPattern: string;
+        workspaceInviteFunnelKeyPattern: string;
+        workspaceJoinOutcomesKeyPattern: string;
+        workspaceMemberRolesKeyPattern: string;
         anomalySummaryKeyPattern: string;
         fraudSummaryKeyPattern: string;
-        riskScoreKeyPattern: string;
-        windowTokenPattern: string;
     };
     maxWindowInMs: number;
     anomaly: {
-        minSample: number;
         lookbackInMs: number;
-        concurrency: number;
-        impossibleTravel: {
-            minDistanceKm: number;
-            maxDeltaInMs: number;
-        };
-        loginSpikeIp: {
-            windowInMs: number;
-            minUniqueAccounts: number;
-        };
-        deviceProliferation: {
-            zScoreThreshold: number;
-        };
-        loginTimeAnomaly: {
-            historicalFrequencyPercent: number;
-            historyLimit: number;
-        };
+        impossibleTravelMinDistanceKm: number;
+        impossibleTravelMaxDeltaInMs: number;
+        loginSpikeIpWindowInMs: number;
+        loginSpikeIpMinUniqueAccounts: number;
+        deviceProliferationZScoreThreshold: number;
     };
     device: {
         inactivityInMs: number;
     };
+    user: {
+        active: {
+            dailyInMs: number;
+            weeklyInMs: number;
+            monthlyInMs: number;
+        };
+    };
     fraud: {
-        credentialStuffing: {
-            windowInMs: number;
-            minUniqueAccounts: number;
-        };
-        accountTakeover: {
-            newDeviceAfterPasswordChangeInMs: number;
-        };
-        massRegistration: {
-            windowInMs: number;
-            minAccountsPerIp: number;
-        };
-        passwordResetEnumeration: {
-            windowInMs: number;
-            minRequestsPerIp: number;
-        };
-        sharedFingerprint: {
-            minUsersPerFingerprint: number;
-        };
-        sessionAfterAdmin: {
-            sessionAfterAdminRevokeInMs: number;
-        };
-        forgotPasswordTokenAbuse: {
-            windowInMs: number;
-            minUnusedTokens: number;
-        };
-        refreshSpike: {
-            windowInMs: number;
-            minCount: number;
-        };
-        backupCodeNewDevice: {
-            windowInMs: number;
-            newDeviceAfterInMs: number;
-        };
-        apiKeyBurst: {
-            windowInMs: number;
-            minCount: number;
-        };
+        credentialStuffingWindowInMs: number;
+        credentialStuffingMinUniqueAccounts: number;
+        accountTakeoverNewDeviceAfterPasswordChangeInMs: number;
+        massRegistrationWindowInMs: number;
+        massRegistrationMinAccountsPerIp: number;
+        passwordResetEnumerationWindowInMs: number;
+        passwordResetEnumerationMinRequestsPerIp: number;
+        sharedFingerprintMinUsersPerFingerprint: number;
+        sessionAfterAdminRevokeInMs: number;
+        forgotPasswordTokenAbuseWindowInMs: number;
+        forgotPasswordTokenAbuseMinUnusedTokens: number;
         weights: {
             sessionAfterAdmin: number;
             impossibleTravel: number;
@@ -92,15 +61,22 @@ export interface IConfigAnalytic {
             reviewMax: number;
             elevateMax: number;
         };
-        riskScore: {
-            candidateLimit: number;
-            lookbackInMs: number;
-        };
+        riskScoreLookbackInMs: number;
         nearLockoutOffset: number;
-        concurrency: number;
     };
     project: {
         perWorkspaceLimit: number;
+    };
+    snapshot: {
+        writeBatchSize: number;
+        refreshIntervalInMs: number;
+    };
+    queue: {
+        maxAttempts: number;
+        keepLogs: number;
+        removeOnCompleteAgeInSeconds: number;
+        removeOnFailAgeInSeconds: number;
+        backoffDelayInMs: number;
     };
 }
 
@@ -108,80 +84,52 @@ export default registerAs('analytic', (): IConfigAnalytic => ({
     cache: {
         dashboardTtlInMs: ms('30m'),
         anomalySummaryTtlInMs: ms('15m'),
-        fraudSummaryTtlInMs: ms('15m'),
-        riskScoreTtlInMs: ms('15m'),
+        liveSummaryTtlInMs: ms('1m'),
         dashboardKeyPattern: 'Analytic:Dashboard:{metric}:{start}:{end}',
         dashboardPageKeyPattern:
             'Analytic:Dashboard:{metric}:{start}:{end}:{page}:{perPage}',
         workspaceSummaryKeyPattern:
             'Analytic:Workspace:{workspaceId}:Summary:{start}:{end}',
+        workspaceInviteFunnelKeyPattern:
+            'Analytic:Workspace:{workspaceId}:InviteFunnel:{start}:{end}',
+        workspaceJoinOutcomesKeyPattern:
+            'Analytic:Workspace:{workspaceId}:JoinOutcomes:{start}:{end}',
+        workspaceMemberRolesKeyPattern:
+            'Analytic:Workspace:{workspaceId}:MemberRoles',
         anomalySummaryKeyPattern: 'Analytic:Anomaly:{signal}:{window}',
         fraudSummaryKeyPattern: 'Analytic:Fraud:{signal}:{window}',
-        riskScoreKeyPattern: 'Analytic:Fraud:Risk:{userId}',
-        windowTokenPattern: '{start}:{end}',
     },
     maxWindowInMs: ms('90d'),
     anomaly: {
-        minSample: 5,
         lookbackInMs: ms('30d'),
-        concurrency: 10,
-        impossibleTravel: {
-            minDistanceKm: 500,
-            maxDeltaInMs: ms('1h'),
-        },
-        loginSpikeIp: {
-            windowInMs: ms('10m'),
-            minUniqueAccounts: 5,
-        },
-        deviceProliferation: {
-            zScoreThreshold: 3,
-        },
-        loginTimeAnomaly: {
-            historicalFrequencyPercent: 5,
-            historyLimit: 1000,
-        },
+        impossibleTravelMinDistanceKm: 500,
+        impossibleTravelMaxDeltaInMs: ms('1h'),
+        loginSpikeIpWindowInMs: ms('10m'),
+        loginSpikeIpMinUniqueAccounts: 5,
+        deviceProliferationZScoreThreshold: 3,
     },
     device: {
         inactivityInMs: ms('30d'),
     },
+    user: {
+        active: {
+            dailyInMs: ms('1d'),
+            weeklyInMs: ms('7d'),
+            monthlyInMs: ms('30d'),
+        },
+    },
     fraud: {
-        credentialStuffing: {
-            windowInMs: ms('5m'),
-            minUniqueAccounts: 10,
-        },
-        accountTakeover: {
-            newDeviceAfterPasswordChangeInMs: ms('1h'),
-        },
-        massRegistration: {
-            windowInMs: ms('1h'),
-            minAccountsPerIp: 5,
-        },
-        passwordResetEnumeration: {
-            windowInMs: ms('10m'),
-            minRequestsPerIp: 10,
-        },
-        sharedFingerprint: {
-            minUsersPerFingerprint: 2,
-        },
-        sessionAfterAdmin: {
-            sessionAfterAdminRevokeInMs: ms('5m'),
-        },
-        forgotPasswordTokenAbuse: {
-            windowInMs: ms('24h'),
-            minUnusedTokens: 5,
-        },
-        refreshSpike: {
-            windowInMs: ms('10m'),
-            minCount: 20,
-        },
-        backupCodeNewDevice: {
-            windowInMs: ms('1h'),
-            newDeviceAfterInMs: ms('1h'),
-        },
-        apiKeyBurst: {
-            windowInMs: ms('10m'),
-            minCount: 5,
-        },
+        credentialStuffingWindowInMs: ms('5m'),
+        credentialStuffingMinUniqueAccounts: 10,
+        accountTakeoverNewDeviceAfterPasswordChangeInMs: ms('1h'),
+        massRegistrationWindowInMs: ms('1h'),
+        massRegistrationMinAccountsPerIp: 5,
+        passwordResetEnumerationWindowInMs: ms('10m'),
+        passwordResetEnumerationMinRequestsPerIp: 10,
+        sharedFingerprintMinUsersPerFingerprint: 2,
+        sessionAfterAdminRevokeInMs: ms('5m'),
+        forgotPasswordTokenAbuseWindowInMs: ms('24h'),
+        forgotPasswordTokenAbuseMinUnusedTokens: 5,
         weights: {
             sessionAfterAdmin: 50,
             impossibleTravel: 40,
@@ -197,14 +145,21 @@ export default registerAs('analytic', (): IConfigAnalytic => ({
             reviewMax: 60,
             elevateMax: 90,
         },
-        riskScore: {
-            candidateLimit: 100,
-            lookbackInMs: ms('24h'),
-        },
-        concurrency: 10,
+        riskScoreLookbackInMs: ms('24h'),
         nearLockoutOffset: 1,
     },
     project: {
         perWorkspaceLimit: 100,
+    },
+    snapshot: {
+        writeBatchSize: 1000,
+        refreshIntervalInMs: ms('15m'),
+    },
+    queue: {
+        maxAttempts: 3,
+        keepLogs: 20,
+        removeOnCompleteAgeInSeconds: ms('7d') / 1000,
+        removeOnFailAgeInSeconds: ms('14d') / 1000,
+        backoffDelayInMs: ms('10s'),
     },
 }));

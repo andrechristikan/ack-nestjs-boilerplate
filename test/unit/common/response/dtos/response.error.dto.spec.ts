@@ -7,7 +7,7 @@ describe('ResponseErrorSchema', () => {
         message: 'error message',
         metadata: {
             language: EnumMessageLanguage.en,
-            timestamp: 1660190937231,
+            timestamp: '2026-01-01T00:00:00.000Z',
             timezone: 'Asia/Jakarta',
             version: '1',
             repoVersion: '1.0.0',
@@ -87,8 +87,16 @@ describe('ResponseErrorSchema', () => {
     });
 
     it('rejects an errors value matching neither union member', () => {
-        expect(() =>
-            ResponseErrorSchema.parse({ ...base, errors: ['not-an-object'] })
-        ).toThrow();
+        const result = ResponseErrorSchema.safeParse({
+            ...base,
+            errors: ['not-an-object'],
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['errors'],
+                code: 'invalid_union',
+            }),
+        ]);
     });
 });

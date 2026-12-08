@@ -1,5 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { TermPolicyDatabaseErrorContract } from '@modules/term-policy/contracts/term-policy.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type {
     IPaginationIn,
@@ -11,14 +14,16 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import type { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     TermPolicyAcceptanceInclude,
-    TermPolicyInclude,
     TermPolicyRefSelect,
+    TermPolicyUserAcceptanceRefSelect,
+    TermPolicyWithContentsInclude,
 } from '@modules/term-policy/constants/term-policy.constant';
 import type {
     ITermPolicy,
     ITermPolicyAcceptanceRow,
     ITermPolicyContent,
     ITermPolicyRef,
+    ITermPolicyRefAcceptance,
     ITermPolicyUserAcceptance,
 } from '@modules/term-policy/interfaces/term-policy.interface';
 import type { ITermPolicyRepository } from '@modules/term-policy/interfaces/term-policy.repository.interface';
@@ -28,17 +33,26 @@ import {
     EnumTermPolicyType,
     Prisma,
 } from '@generated/prisma-client/client';
+import type { TermPolicy } from '@generated/prisma-client/client';
 
 @Injectable()
-export class TermPolicyRepository implements ITermPolicyRepository {
+export class TermPolicyRepository
+    extends DatabaseRepositoryBase
+    implements ITermPolicyRepository
+{
+    protected override readonly errorContract = TermPolicyDatabaseErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
         private readonly paginationService: PaginationService,
-        private readonly helperDateService: HelperDateService
-    ) {}
+        private readonly helperDateService: HelperDateService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
 
-    private pickLatestPerType(rows: ITermPolicyRef[]): ITermPolicyRef[] {
-        const latest = new Map<EnumTermPolicyType, ITermPolicyRef>();
+    private pickLatestPerType<T extends ITermPolicyRef>(rows: T[]): T[] {
+        const latest = new Map<EnumTermPolicyType, T>();
         for (const row of rows) {
             if (!latest.has(row.type)) {
                 latest.set(row.type, row);
@@ -48,17 +62,23 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         return [...latest.values()];
     }
 
-    private async touchDraftInTx(
-        tx: IDatabaseTransactionClient,
-        termPolicyId: string
-    ): Promise<boolean> {
-        const updatedAt = this.helperDateService.create();
-        const { count } = await tx.termPolicy.updateMany({
-            where: { id: termPolicyId, status: EnumTermPolicyStatus.draft },
-            data: { updatedAt },
-        });
-
-        return count > 0;
+    private refWithAcceptanceSelect(
+        userId: string
+    ): typeof TermPolicyRefSelect & {
+        userAcceptances: {
+            where: Prisma.TermPolicyUserAcceptanceWhereInput;
+            select: typeof TermPolicyUserAcceptanceRefSelect;
+            take: 1;
+        };
+    } {
+        return {
+            ...TermPolicyRefSelect,
+            userAcceptances: {
+                where: { userId },
+                select: TermPolicyUserAcceptanceRefSelect,
+                take: 1,
+            },
+        };
     }
 
     async find(
@@ -75,7 +95,7 @@ export class TermPolicyRepository implements ITermPolicyRepository {
                     ...type,
                     ...status,
                 },
-                include: TermPolicyInclude,
+                include: TermPolicyWithContentsInclude,
             }
         );
     }
@@ -93,7 +113,7 @@ export class TermPolicyRepository implements ITermPolicyRepository {
                     ...type,
                     status: EnumTermPolicyStatus.published,
                 },
-                include: TermPolicyInclude,
+                include: TermPolicyWithContentsInclude,
             }
         );
     }
@@ -120,20 +140,25 @@ export class TermPolicyRepository implements ITermPolicyRepository {
             where: {
                 id: termPolicyId,
             },
-            include: TermPolicyInclude,
+            include: TermPolicyWithContentsInclude,
         });
     }
 
-    async findOneByIdInTx(
-        tx: IDatabaseTransactionClient,
-        termPolicyId: string
-    ): Promise<ITermPolicy | null> {
-        return tx.termPolicy.findUnique({
+    async findLatestPublishedWithAcceptanceByUser(
+        types: EnumTermPolicyType[],
+        userId: string
+    ): Promise<ITermPolicyRefAcceptance[]> {
+        const select = this.refWithAcceptanceSelect(userId);
+        const rows = await this.databaseService.client.termPolicy.findMany({
             where: {
-                id: termPolicyId,
+                type: { in: types },
+                status: EnumTermPolicyStatus.published,
             },
-            include: TermPolicyInclude,
+            orderBy: { version: Prisma.SortOrder.desc },
+            select,
         });
+
+        return this.pickLatestPerType(rows);
     }
 
     async findLatestPublishedByTypes(
@@ -149,40 +174,6 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         });
 
         return this.pickLatestPerType(rows);
-    }
-
-    async findLatestPublishedByTypesInTx(
-        tx: IDatabaseTransactionClient,
-        types: EnumTermPolicyType[]
-    ): Promise<ITermPolicyRef[]> {
-        const rows = await tx.termPolicy.findMany({
-            where: {
-                type: { in: types },
-                status: EnumTermPolicyStatus.published,
-            },
-            orderBy: { version: Prisma.SortOrder.desc },
-            select: TermPolicyRefSelect,
-        });
-
-        return this.pickLatestPerType(rows);
-    }
-
-    async findAcceptedTermPolicyIdsByUser(
-        userId: string,
-        termPolicyIds: string[]
-    ): Promise<string[]> {
-        const rows =
-            await this.databaseService.client.termPolicyUserAcceptance.findMany(
-                {
-                    where: {
-                        userId,
-                        termPolicyId: { in: termPolicyIds },
-                    },
-                    select: { termPolicyId: true },
-                }
-            );
-
-        return rows.map(row => row.termPolicyId);
     }
 
     async existsByVersionAndType(
@@ -209,9 +200,7 @@ export class TermPolicyRepository implements ITermPolicyRepository {
                     version,
                     type,
                 },
-                select: {
-                    status: true,
-                },
+                select: TermPolicyRefSelect,
             });
 
         return termPolicy?.status ?? null;
@@ -223,16 +212,19 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         termPolicyId: string,
         createdBy: string,
         acceptedAt: Date
-    ): Promise<ITermPolicyUserAcceptance> {
-        return tx.termPolicyUserAcceptance.create({
-            data: {
-                acceptedAt,
-                userId,
-                termPolicyId,
-                createdBy,
-            },
-            include: TermPolicyAcceptanceInclude,
-        });
+    ): Promise<void> {
+        try {
+            await tx.termPolicyUserAcceptance.create({
+                data: {
+                    acceptedAt,
+                    userId,
+                    termPolicyId,
+                    createdBy,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async acceptManyInTx(
@@ -247,7 +239,8 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         termPolicyId: string,
         type: EnumTermPolicyType,
         version: number,
-        contents: ITermPolicyContent[]
+        contents: ITermPolicyContent[],
+        createdBy: string
     ): Promise<ITermPolicy> {
         return tx.termPolicy.create({
             data: {
@@ -255,108 +248,167 @@ export class TermPolicyRepository implements ITermPolicyRepository {
                 type,
                 version,
                 status: EnumTermPolicyStatus.draft,
-                contents: { create: contents },
+                contents: {
+                    create: contents.map(content => ({
+                        ...content,
+                        createdBy,
+                        updatedBy: createdBy,
+                    })),
+                },
             },
-            include: TermPolicyInclude,
+            include: TermPolicyWithContentsInclude,
         });
     }
 
     async deleteDraftInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string
-    ): Promise<boolean> {
-        const { count } = await tx.termPolicy.deleteMany({
-            where: {
-                id: termPolicyId,
-                status: EnumTermPolicyStatus.draft,
-            },
-        });
-
-        return count > 0;
+    ): Promise<ITermPolicy> {
+        try {
+            return await tx.termPolicy.delete({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
+                },
+                include: TermPolicyWithContentsInclude,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async updateContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        content: ITermPolicyContent
-    ): Promise<boolean> {
-        const isDraft = await this.touchDraftInTx(tx, termPolicyId);
-        if (!isDraft) {
-            return false;
+        content: ITermPolicyContent,
+        expectedUpdatedAt: Date,
+        updatedBy: string
+    ): Promise<TermPolicy> {
+        const updatedAt = this.helperDateService.now();
+
+        try {
+            return await tx.termPolicy.update({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
+                    updatedAt: expectedUpdatedAt,
+                },
+                data: {
+                    updatedAt,
+                    updatedBy,
+                    contents: {
+                        update: {
+                            where: {
+                                termPolicyId_language: {
+                                    termPolicyId,
+                                    language: content.language,
+                                },
+                            },
+                            data: { ...content, updatedBy },
+                        },
+                    },
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        const { count } = await tx.termPolicyContent.updateMany({
-            where: { termPolicyId, language: content.language },
-            data: content,
-        });
-
-        return count > 0;
     }
 
     async addContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        newContent: ITermPolicyContent
-    ): Promise<boolean> {
-        const isDraft = await this.touchDraftInTx(tx, termPolicyId);
-        if (!isDraft) {
-            return false;
+        content: ITermPolicyContent,
+        createdBy: string
+    ): Promise<TermPolicy> {
+        const updatedAt = this.helperDateService.now();
+
+        try {
+            return await tx.termPolicy.update({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
+                },
+                data: {
+                    updatedAt,
+                    updatedBy: createdBy,
+                    contents: {
+                        create: {
+                            ...content,
+                            createdBy,
+                            updatedBy: createdBy,
+                        },
+                    },
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        await tx.termPolicyContent.create({
-            data: { termPolicyId, ...newContent },
-        });
-
-        return true;
     }
 
     async removeContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        language: EnumMessageLanguage
-    ): Promise<boolean> {
-        const isDraft = await this.touchDraftInTx(tx, termPolicyId);
-        if (!isDraft) {
-            return false;
+        language: EnumMessageLanguage,
+        expectedUpdatedAt: Date,
+        updatedBy: string
+    ): Promise<TermPolicy> {
+        const updatedAt = this.helperDateService.now();
+
+        try {
+            return await tx.termPolicy.update({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
+                    updatedAt: expectedUpdatedAt,
+                },
+                data: {
+                    updatedAt,
+                    updatedBy,
+                    contents: {
+                        delete: {
+                            termPolicyId_language: { termPolicyId, language },
+                        },
+                    },
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        const { count } = await tx.termPolicyContent.deleteMany({
-            where: { termPolicyId, language },
-        });
-
-        return count > 0;
     }
 
     async publishInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        contents: ITermPolicyContent[]
-    ): Promise<boolean> {
-        const publishedAt = this.helperDateService.create();
-
-        const { count } = await tx.termPolicy.updateMany({
-            where: {
-                id: termPolicyId,
-                status: EnumTermPolicyStatus.draft,
-            },
-            data: {
-                status: EnumTermPolicyStatus.published,
-                publishedAt,
-            },
-        });
-        if (count === 0) {
-            return false;
-        }
-
-        // Sequential by design: statements on one tx run in turn
-        for (const content of contents) {
-            await tx.termPolicyContent.updateMany({
-                where: { termPolicyId, language: content.language },
-                data: content,
+        contents: ITermPolicyContent[],
+        publishedAt: Date,
+        updatedBy: string
+    ): Promise<ITermPolicy> {
+        try {
+            return await tx.termPolicy.update({
+                where: {
+                    id: termPolicyId,
+                    status: EnumTermPolicyStatus.draft,
+                },
+                data: {
+                    status: EnumTermPolicyStatus.published,
+                    publishedAt,
+                    contents: {
+                        update: contents.map(content => ({
+                            where: {
+                                termPolicyId_language: {
+                                    termPolicyId,
+                                    language: content.language,
+                                },
+                            },
+                            data: { ...content, updatedBy },
+                        })),
+                    },
+                },
+                include: TermPolicyWithContentsInclude,
             });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        return true;
     }
 
     async archivePublishedByTypeInTx(
@@ -378,12 +430,11 @@ export class TermPolicyRepository implements ITermPolicyRepository {
         return count;
     }
 
-    async existsNewerPublishedInTx(
-        tx: IDatabaseTransactionClient,
+    async existsNewerPublished(
         type: EnumTermPolicyType,
         version: number
     ): Promise<boolean> {
-        const count = await tx.termPolicy.count({
+        const count = await this.databaseService.client.termPolicy.count({
             where: {
                 type,
                 status: EnumTermPolicyStatus.published,

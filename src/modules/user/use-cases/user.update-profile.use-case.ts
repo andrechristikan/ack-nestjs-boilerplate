@@ -1,8 +1,9 @@
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { CountryService } from '@modules/country/services/country.service';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { UserUpdateProfileRequestDto } from '@modules/user/dtos/request/user.update-profile.request.dto';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
@@ -24,7 +25,8 @@ export class UserUpdateProfileUseCase implements IAppUseCase<
     constructor(
         private readonly userProfileService: UserProfileService,
         private readonly countryService: CountryService,
-        private readonly activityLogService: ActivityLogService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService
     ) {}
 
@@ -34,10 +36,10 @@ export class UserUpdateProfileUseCase implements IAppUseCase<
         authContext: IAuthJwtAccessContext,
         { countryId, gender, name }: UserUpdateProfileRequestDto
     ): Promise<IResponseReturn<void>> {
-        // Sequential by design: gate before the work it guards
+        // Sequential by design: a write after its checks
         await this.countryService.getOne(countryId);
 
-        await this.outboxService.withTransaction(async tx => {
+        await this.databaseService.withTransaction(async tx => {
             await this.userProfileService.updateProfileInTx(
                 tx,
                 authContext.userId,
@@ -47,13 +49,13 @@ export class UserUpdateProfileUseCase implements IAppUseCase<
                     name,
                 }
             );
-            const entry = this.activityLogService.recordEffect(
+            const entry = this.activityLogQueue.recordEffect(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userUpdateProfile,
+                    action: EnumActivityLogAction.userProfileUpdated,
                 }
             );
             await this.outboxService.addInTx(tx, entry);

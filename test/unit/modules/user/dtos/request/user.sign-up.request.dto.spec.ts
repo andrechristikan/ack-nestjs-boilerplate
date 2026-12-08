@@ -5,8 +5,8 @@ describe('UserSignUpRequestSchema', () => {
     const payload = {
         username: 'developer123',
         email: 'john.doe@example.com',
-        name: 'John Doe',
-        countryId: '01920000-0000-7000-8000-6cd799439012',
+        name: 'john doe',
+        countryId: '019b0000-0000-7000-8000-000000000012',
         password: 'abcDE12345@@!',
         marketing: true,
         cookies: true,
@@ -28,6 +28,15 @@ describe('UserSignUpRequestSchema', () => {
         expect(result).toEqual(rest);
     });
 
+    it('trims and lower-cases the name inherited from the create schema', () => {
+        const result = UserSignUpRequestSchema.parse({
+            ...payload,
+            name: '  John DOE  ',
+        });
+
+        expect(result.name).toBe('john doe');
+    });
+
     it('accepts an all-lowercase 8-character password', () => {
         const result = UserSignUpRequestSchema.parse({
             ...payload,
@@ -46,36 +55,47 @@ describe('UserSignUpRequestSchema', () => {
     });
 
     it('rejects a 7-character password', () => {
-        expect(() =>
-            UserSignUpRequestSchema.parse({ ...payload, password: 'abcdefg' })
-        ).toThrow();
+        const result = UserSignUpRequestSchema.safeParse({
+            ...payload,
+            password: 'abcdefg',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['password'], code: 'too_small' }),
+        ]);
     });
 
     it('rejects a 65-character password', () => {
-        expect(() =>
-            UserSignUpRequestSchema.parse({
-                ...payload,
-                password: 'a'.repeat(65),
-            })
-        ).toThrow();
+        const result = UserSignUpRequestSchema.safeParse({
+            ...payload,
+            password: 'a'.repeat(65),
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['password'], code: 'too_big' }),
+        ]);
     });
 
     it('rejects a sign-up origin outside mobile and website', () => {
-        expect(() =>
-            UserSignUpRequestSchema.parse({
-                ...payload,
-                from: EnumUserSignUpFrom.admin,
-            })
-        ).toThrow();
+        const result = UserSignUpRequestSchema.safeParse({
+            ...payload,
+            from: EnumUserSignUpFrom.admin,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['from'], code: 'invalid_value' }),
+        ]);
     });
 
     it('rejects an undeclared roleId key', () => {
-        expect(() =>
-            UserSignUpRequestSchema.parse({
-                ...payload,
-                roleId: '01920000-0000-7000-8000-6cd799439011',
-            })
-        ).toThrow();
+        const result = UserSignUpRequestSchema.safeParse({
+            ...payload,
+            roleId: '019b0000-0000-7000-8000-000000000011',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 
     it('accepts a inviteToken of 200 characters and rejects one of 201', () => {
@@ -85,11 +105,13 @@ describe('UserSignUpRequestSchema', () => {
                 inviteToken: 'a'.repeat(200),
             })
         ).not.toThrow();
-        expect(() =>
-            UserSignUpRequestSchema.parse({
-                ...payload,
-                inviteToken: 'a'.repeat(201),
-            })
-        ).toThrow();
+        const result = UserSignUpRequestSchema.safeParse({
+            ...payload,
+            inviteToken: 'a'.repeat(201),
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['inviteToken'], code: 'too_big' }),
+        ]);
     });
 });

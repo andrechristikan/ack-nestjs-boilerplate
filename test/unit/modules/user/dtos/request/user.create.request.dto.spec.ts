@@ -4,9 +4,9 @@ describe('UserCreateRequestSchema', () => {
     const payload = {
         username: 'developer123',
         email: 'john.doe@example.com',
-        roleId: '01920000-0000-7000-8000-6cd799439011',
-        name: 'John Doe',
-        countryId: '01920000-0000-7000-8000-6cd799439012',
+        roleId: '019b0000-0000-7000-8000-000000000011',
+        name: 'john doe',
+        countryId: '019b0000-0000-7000-8000-000000000012',
     };
 
     it('parses a payload into exactly the declared fields', () => {
@@ -38,15 +38,41 @@ describe('UserCreateRequestSchema', () => {
         ]);
     });
 
-    it('rejects a roleId that is not a Mongo id', () => {
-        expect(() =>
-            UserCreateRequestSchema.parse({ ...payload, roleId: 'not-an-id' })
-        ).toThrow();
+    it('rejects a roleId that is not a UUID', () => {
+        const result = UserCreateRequestSchema.safeParse({
+            ...payload,
+            roleId: 'not-an-id',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['roleId'],
+                code: 'invalid_format',
+            }),
+        ]);
     });
 
     it('rejects an undeclared key', () => {
-        expect(() =>
-            UserCreateRequestSchema.parse({ ...payload, isAdmin: true })
-        ).toThrow();
+        const result = UserCreateRequestSchema.safeParse({
+            ...payload,
+            isAdmin: true,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
+    });
+
+    it('trims and lower-cases the name and rejects a whitespace-only name', () => {
+        expect(
+            UserCreateRequestSchema.parse({ ...payload, name: '  John DOE  ' })
+                .name
+        ).toBe('john doe');
+        expect(
+            UserCreateRequestSchema.safeParse({ ...payload, name: '   ' }).error
+                ?.issues
+        ).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_small' }),
+        ]);
     });
 });

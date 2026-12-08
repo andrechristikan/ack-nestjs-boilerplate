@@ -7,14 +7,14 @@ describe('ApiKeyCreateBaseRequestSchema', () => {
 
     it('parses name, type, startAt, and endAt into exactly the declared fields', () => {
         const result = ApiKeyCreateBaseRequestSchema.parse({
-            name: 'Acme Api Key',
+            name: 'acme api key',
             type: EnumApiKeyType.default,
             startAt,
             endAt,
         });
 
         expect(result).toEqual({
-            name: 'Acme Api Key',
+            name: 'acme api key',
             type: EnumApiKeyType.default,
             startAt,
             endAt,
@@ -23,50 +23,75 @@ describe('ApiKeyCreateBaseRequestSchema', () => {
 
     it('parses with only the required name and type', () => {
         const result = ApiKeyCreateBaseRequestSchema.parse({
-            name: 'Acme Api Key',
+            name: 'acme api key',
             type: EnumApiKeyType.system,
         });
 
         expect(result).toEqual({
-            name: 'Acme Api Key',
+            name: 'acme api key',
             type: EnumApiKeyType.system,
         });
     });
 
     it('rejects an empty name', () => {
-        expect(() =>
-            ApiKeyCreateBaseRequestSchema.parse({
-                name: '',
-                type: EnumApiKeyType.default,
-            })
-        ).toThrow();
+        const result = ApiKeyCreateBaseRequestSchema.safeParse({
+            name: '',
+            type: EnumApiKeyType.default,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_small' }),
+        ]);
     });
 
     it('rejects a name over 100 characters', () => {
-        expect(() =>
-            ApiKeyCreateBaseRequestSchema.parse({
-                name: 'a'.repeat(101),
-                type: EnumApiKeyType.default,
-            })
-        ).toThrow();
+        const result = ApiKeyCreateBaseRequestSchema.safeParse({
+            name: 'a'.repeat(101),
+            type: EnumApiKeyType.default,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_big' }),
+        ]);
     });
 
     it('rejects an invalid type', () => {
-        expect(() =>
-            ApiKeyCreateBaseRequestSchema.parse({
-                name: 'Acme Api Key',
-                type: 'invalid',
-            })
-        ).toThrow();
+        const result = ApiKeyCreateBaseRequestSchema.safeParse({
+            name: 'Acme Api Key',
+            type: 'invalid',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['type'], code: 'invalid_value' }),
+        ]);
     });
 
     it('rejects an undeclared key', () => {
-        expect(() =>
+        const result = ApiKeyCreateBaseRequestSchema.safeParse({
+            name: 'Acme Api Key',
+            type: EnumApiKeyType.default,
+            extra: true,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
+    });
+
+    it('trims and lower-cases the name and rejects a whitespace-only name', () => {
+        expect(
             ApiKeyCreateBaseRequestSchema.parse({
-                name: 'Acme Api Key',
+                name: '  Acme Key  ',
                 type: EnumApiKeyType.default,
-                extra: true,
-            })
-        ).toThrow();
+            }).name
+        ).toBe('acme key');
+        expect(
+            ApiKeyCreateBaseRequestSchema.safeParse({
+                name: '   ',
+                type: EnumApiKeyType.default,
+            }).error?.issues
+        ).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_small' }),
+        ]);
     });
 });

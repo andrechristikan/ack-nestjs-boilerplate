@@ -7,7 +7,7 @@
 Rule: `workflows.md`.
 
 - An SSH workflow: a stored private key and registry password, and an open SSH port.
-- An ECS workflow or task-definition example: every container runs on one instance, and an orchestrator is the deployment's.
+- An ECS workflow or task-definition example: an orchestrator is the deployment's.
 
 ### A release applies the committed migrations with `prisma migrate deploy` before it replaces the application
 
@@ -49,6 +49,13 @@ Rule: `docker-production.md`.
 
 - A shell-form `CMD` or a package script as the start: with the exec form `node` is PID 1, receives `SIGTERM` directly, and runs no typecheck.
 
+### CI and the local stack run the Node LTS line, the `ci/` image pins an exact version
+
+Rule: `docker-image.md`, Every image; `workflows.md`.
+
+- CI pinned to the `ci/` image's version: a break on the next LTS surfaces only when the image moves to it.
+- The `ci/` image on `node:lts-alpine`: a rebuild changes the runtime with no reviewed change.
+
 ### Compose variables live in `.env.docker`
 
 Rule: `docker.md`, Credentials and variables.
@@ -68,7 +75,7 @@ Rule: `docker.md`, Local; `docker-production.md`.
 - Seeding a path from `.env.example`: a deployed Vault would serve placeholder values as secrets.
 - A default environment on the pull: a run with no argument would render another environment's secrets on the instance.
 - A `.production` segment in a `ci/` file name: the folder already says it.
-- Vault on an instance of its own: pull and push would need a network address, TLS in front of Vault, and AppRole credentials stored on the application instance.
+- Vault as a network service every application host reaches: pull and push would need its network address, a TLS listener or a TLS proxy in front, and AppRole credentials stored on each application host, and the boilerplate would own the certificates, the unsealing (auto-unseal, the `aws` auth method), and the storage backups (integrated storage with snapshots) each deployment runs its own way; pull and push stay helpers on the Vault host.
 
 ### The production application binds to loopback and TLS ends in front of it
 
@@ -83,11 +90,17 @@ Rule: `docker.md`, Credentials and variables.
 
 - The image's default `postgres` user and database: a leaked default hands out the whole server.
 
+### Each Redis instance takes its own password
+
+Rule: `docker.md`, Credentials and variables.
+
+- One password shared by both instances: a leaked `REDIS_CACHE_URL` would also open the queue instance and every job on it.
+
 ### Connections inside the compose network stay unencrypted
 
 Rule: `docker-production.md`.
 
-- An internal certificate authority for PostgreSQL, Redis, and the JWKS server: the traffic never leaves the bridge network of one host.
+- An internal certificate authority for PostgreSQL, Redis, and the JWKS server: the compose network stays on one host, and a connection between hosts takes TLS through its URL, its certificates the deployment's.
 
 ### The encryption roots have no rotation path
 
@@ -95,12 +108,13 @@ Rule: `security.md`, Cryptography.
 
 - A previous-key fallback on decrypt: keeping an earlier root alive is each deployment's choice, and the boilerplate ships no mechanism for it.
 
-### Short-lived service credentials, a secret manager, and log shipping belong to the deployment
+### Short-lived service credentials, a secret manager, log shipping, and log rotation belong to the deployment
 
 Rule: `docker-production.md`.
 
 - Forcing Vault: every user of the boilerplate would have to run it.
 - A log shipper in the compose file: the platform that runs the containers collects stdout.
+- A `json-file` log cap in the compose files and the release's `docker run`: the host's Docker daemon sets the log driver and its rotation for every container it runs, so one host setting covers the compose services and the release's container alike.
 
 ### The deployed environments seed their users with a random password printed once
 
@@ -116,8 +130,14 @@ Rule: `docker.md`, Local.
 
 - The production hardening on the local compose file too: the local stack stays minimal so that it runs smoothly for any task.
 
+### The application runs as several interchangeable instances
+
+Rule: `discipline.md`, Hard rules; `AGENTS.md`, Stack.
+
+- One instance assumed: process memory or local disk would hold state a second instance misses, and scaling out would need a code change.
+
 ### Vault keeps its unseal key, root token, and AppRole credentials on the host disk
 
 Rule: `docker-production.md`.
 
-- KMS auto-unseal: every container runs on one instance only the operator reaches, and securing that host belongs to the deployment.
+- KMS auto-unseal: securing the hosts that run Vault belongs to the deployment.

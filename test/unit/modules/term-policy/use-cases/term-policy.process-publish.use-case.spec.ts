@@ -1,3 +1,9 @@
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import {
     buildTermPolicyCursorPage as cursorPage,
@@ -6,8 +12,8 @@ import {
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { UserService } from '@modules/user/services/user.service';
@@ -18,9 +24,9 @@ import {
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationEmailPublishTermPolicyEffect } from '@modules/notification/interfaces/notification.interface';
 import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationEmailQueue } from '@modules/notification/queues/notification.email.queue';
 import type { ITermPolicyBulkQueuePayload } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyRecipientService } from '@modules/term-policy/services/term-policy.recipient.service';
-import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { MessageService } from '@common/message/services/message.service';
 import { TermPolicyProcessPublishUseCase } from '@modules/term-policy/use-cases/term-policy.process-publish.use-case';
 
@@ -30,17 +36,17 @@ describe('TermPolicyProcessPublishUseCase', () => {
         mock<TermPolicyRecipientService>();
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
+    const notificationEmailQueue: MockProxy<NotificationEmailQueue> =
+        mock<NotificationEmailQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const userService: MockProxy<UserService> = mock<UserService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const tx = {} as IDatabaseTransactionClient;
     let useCase: TermPolicyProcessPublishUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         messageService.setMessage.mockImplementation((path: string) => path);
-        outboxService.withTransaction.mockImplementation(async fn => fn(tx));
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
         const module = await Test.createTestingModule({
             providers: [
                 { provide: MessageService, useValue: messageService },
@@ -50,9 +56,18 @@ describe('TermPolicyProcessPublishUseCase', () => {
                     useValue: termPolicyRecipientService,
                 },
                 { provide: NotificationService, useValue: notificationService },
+                {
+                    provide: NotificationEmailQueue,
+                    useValue: notificationEmailQueue,
+                },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: UserService, useValue: userService },
-                { provide: HelperDateService, useValue: helperDateService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(TermPolicyProcessPublishUseCase);
@@ -67,10 +82,30 @@ describe('TermPolicyProcessPublishUseCase', () => {
             resendNonce: null,
         };
         const cutoff = new Date('2024-01-01T00:00:00.000Z');
-        const u1 = { id: 'u1', email: 'u1@example.com', username: 'u1' };
-        const u2 = { id: 'u2', email: 'u2@example.com', username: 'u2' };
-        const u3 = { id: 'u3', email: 'u3@example.com', username: 'u3' };
-        const u4 = { id: 'u4', email: 'u4@example.com', username: 'u4' };
+        const u1 = {
+            id: 'u1',
+            email: 'u1@example.com',
+            username: 'u1',
+            name: null,
+        };
+        const u2 = {
+            id: 'u2',
+            email: 'u2@example.com',
+            username: 'u2',
+            name: null,
+        };
+        const u3 = {
+            id: 'u3',
+            email: 'u3@example.com',
+            username: 'u3',
+            name: null,
+        };
+        const u4 = {
+            id: 'u4',
+            email: 'u4@example.com',
+            username: 'u4',
+            name: null,
+        };
         const payload: ITermPolicyBulkQueuePayload<typeof data> = {
             proceedBy: 'admin-id',
             data,
@@ -84,14 +119,9 @@ describe('TermPolicyProcessPublishUseCase', () => {
         };
 
         beforeEach(() => {
-            helperDateService.createFromIso.mockReturnValue(cutoff);
-            Object.defineProperty(
-                termPolicyRecipientService,
-                'emailBatchSize',
-                {
-                    value: 3,
-                }
-            );
+            Object.defineProperty(termPolicyRecipientService, 'batchSize', {
+                value: 3,
+            });
             termPolicyRecipientService.buildBatch.mockImplementation(users => {
                 const recipients = [];
                 for (const { id, email, username } of users) {
@@ -105,7 +135,7 @@ describe('TermPolicyProcessPublishUseCase', () => {
 
                 return { batchId: `batch-${users[0]?.id}`, recipients };
             });
-            notificationService.emailPublishTermPolicyEffect.mockImplementation(
+            notificationEmailQueue.emailPublishTermPolicyEffect.mockImplementation(
                 (effectData, batchId, proceedBy) => ({
                     ...batchEffect,
                     data: {
@@ -129,9 +159,6 @@ describe('TermPolicyProcessPublishUseCase', () => {
 
             const result = await useCase.execute(payload);
 
-            expect(helperDateService.createFromIso).toHaveBeenCalledWith(
-                data.recipientCutoffAt
-            );
             expect(
                 userService.getListActiveRecipientCursor
             ).toHaveBeenNthCalledWith(1, null, 3, cutoff);
@@ -150,9 +177,9 @@ describe('TermPolicyProcessPublishUseCase', () => {
                 termPolicyRecipientService.getPending
             ).not.toHaveBeenCalled();
             expect(
-                termPolicyRecipientService.sendPendingBatches
+                termPolicyRecipientService.sendPendingBatchesInTx
             ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).toHaveBeenCalledTimes(2);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
             expect(result).toEqual({
                 message: 'termPolicy.queue.publish',
                 candidateCounts: 4,
@@ -190,7 +217,7 @@ describe('TermPolicyProcessPublishUseCase', () => {
                 u2,
             ]);
             expect(
-                notificationService.emailPublishTermPolicyEffect
+                notificationEmailQueue.emailPublishTermPolicyEffect
             ).toHaveBeenCalledWith(data, 'batch-u1', 'admin-id', recipients);
             expect(notificationService.createManyInTx).toHaveBeenCalledWith(
                 tx,
@@ -220,6 +247,41 @@ describe('TermPolicyProcessPublishUseCase', () => {
             );
         });
 
+        it('starts the recipient write while the notification write is still pending, and adds the batch row after both', async () => {
+            userService.getListActiveRecipientCursor.mockResolvedValueOnce(
+                cursorPage([u1], false)
+            );
+            termPolicyRecipientService.getPage.mockResolvedValue(
+                buildTermPolicyPage([u1])
+            );
+            const events: string[] = [];
+            notificationService.createManyInTx.mockImplementation(async () => {
+                events.push('notifications start');
+                await Promise.resolve();
+                await Promise.resolve();
+                events.push('notifications end');
+            });
+            termPolicyRecipientService.createManyInTx.mockImplementation(
+                async () => {
+                    events.push('recipients start');
+                }
+            );
+            outboxService.addInTx.mockImplementation(async () => {
+                events.push('batch row');
+
+                return 'outbox-1';
+            });
+
+            await useCase.execute(payload);
+
+            expect(events).toEqual([
+                'notifications start',
+                'recipients start',
+                'notifications end',
+                'batch row',
+            ]);
+        });
+
         it('fetches the active users off the page that a pending batch names before sending them', async () => {
             userService.getListActiveRecipientCursor.mockResolvedValueOnce(
                 cursorPage([u1], false)
@@ -229,7 +291,9 @@ describe('TermPolicyProcessPublishUseCase', () => {
             termPolicyRecipientService.getPage.mockResolvedValue(page);
             termPolicyRecipientService.getPending.mockResolvedValue(pending);
             userService.getManyActiveRecipientsByIds.mockResolvedValue([u4]);
-            termPolicyRecipientService.sendPendingBatches.mockResolvedValue(1);
+            termPolicyRecipientService.sendPendingBatchesInTx.mockResolvedValue(
+                1
+            );
 
             const result = await useCase.execute(payload);
 
@@ -240,10 +304,13 @@ describe('TermPolicyProcessPublishUseCase', () => {
             expect(
                 userService.getManyActiveRecipientsByIds
             ).toHaveBeenCalledWith(['u4'], cutoff);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
-                termPolicyRecipientService.sendPendingBatches
-            ).toHaveBeenCalledWith('admin-id', data, page, pending, [u4]);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+                termPolicyRecipientService.sendPendingBatchesInTx
+            ).toHaveBeenCalledWith(tx, 'admin-id', data, page, pending, [u4]);
+            expect(
+                termPolicyRecipientService.buildBatch
+            ).not.toHaveBeenCalled();
             expect(result).toMatchObject({
                 candidateCounts: 1,
                 createdCounts: 0,
@@ -261,7 +328,9 @@ describe('TermPolicyProcessPublishUseCase', () => {
                 sendableMarkers: [],
                 offPageUserIds: [],
             });
-            termPolicyRecipientService.sendPendingBatches.mockResolvedValue(1);
+            termPolicyRecipientService.sendPendingBatchesInTx.mockResolvedValue(
+                1
+            );
 
             await useCase.execute(payload);
 
@@ -269,8 +338,9 @@ describe('TermPolicyProcessPublishUseCase', () => {
                 userService.getManyActiveRecipientsByIds
             ).not.toHaveBeenCalled();
             expect(
-                termPolicyRecipientService.sendPendingBatches
+                termPolicyRecipientService.sendPendingBatchesInTx
             ).toHaveBeenCalledWith(
+                tx,
                 'admin-id',
                 data,
                 page,
@@ -279,35 +349,62 @@ describe('TermPolicyProcessPublishUseCase', () => {
             );
         });
 
-        it('creates the fresh batch while the pending batches read their markers and users, counting both', async () => {
+        it('sends the pending batches and creates the fresh batch of one page in one transaction, counting both', async () => {
             userService.getListActiveRecipientCursor.mockResolvedValueOnce(
                 cursorPage([u1, u2], false)
             );
             const page = buildTermPolicyPage([u1, u2], [u2], ['B1', 'B2']);
+            const pending = { sendableMarkers: [], offPageUserIds: [] };
             termPolicyRecipientService.getPage.mockResolvedValue(page);
-            const deferredPending = buildDeferred<{
-                sendableMarkers: [];
-                offPageUserIds: [];
-            }>();
-            termPolicyRecipientService.getPending.mockReturnValue(
-                deferredPending.promise
+            termPolicyRecipientService.getPending.mockResolvedValue(pending);
+            termPolicyRecipientService.sendPendingBatchesInTx.mockResolvedValue(
+                2
             );
-            outboxService.addInTx.mockImplementation(async () => {
-                deferredPending.resolve({
-                    sendableMarkers: [],
-                    offPageUserIds: [],
-                });
-
-                return '';
-            });
-            termPolicyRecipientService.sendPendingBatches.mockResolvedValue(2);
 
             const result = await useCase.execute(payload);
 
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(
+                termPolicyRecipientService.sendPendingBatchesInTx
+            ).toHaveBeenCalledWith(tx, 'admin-id', data, page, pending, []);
             expect(termPolicyRecipientService.buildBatch).toHaveBeenCalledWith([
                 u2,
             ]);
+            expect(notificationService.createManyInTx).toHaveBeenCalledAfter(
+                termPolicyRecipientService.sendPendingBatchesInTx
+            );
+            expect(
+                termPolicyRecipientService.createManyInTx
+            ).toHaveBeenCalledAfter(notificationService.createManyInTx);
+            expect(outboxService.addInTx).toHaveBeenCalledAfter(
+                termPolicyRecipientService.createManyInTx
+            );
             expect(result).toMatchObject({ createdCounts: 1, batches: 3 });
+        });
+
+        it('reads the pending markers and the off-page users before it opens the transaction', async () => {
+            userService.getListActiveRecipientCursor.mockResolvedValueOnce(
+                cursorPage([u1], false)
+            );
+            const page = buildTermPolicyPage([u1], [], ['B']);
+            termPolicyRecipientService.getPage.mockResolvedValue(page);
+            termPolicyRecipientService.getPending.mockResolvedValue({
+                sendableMarkers: [],
+                offPageUserIds: ['u4'],
+            });
+            userService.getManyActiveRecipientsByIds.mockResolvedValue([u4]);
+
+            await useCase.execute(payload);
+
+            expect(termPolicyRecipientService.getPage).toHaveBeenCalledBefore(
+                databaseService.withTransaction
+            );
+            expect(
+                termPolicyRecipientService.getPending
+            ).toHaveBeenCalledBefore(databaseService.withTransaction);
+            expect(
+                userService.getManyActiveRecipientsByIds
+            ).toHaveBeenCalledBefore(databaseService.withTransaction);
         });
 
         it('advances the cursor past a full page that sends nothing and opens no transaction', async () => {
@@ -323,7 +420,7 @@ describe('TermPolicyProcessPublishUseCase', () => {
             expect(
                 userService.getListActiveRecipientCursor
             ).toHaveBeenNthCalledWith(2, 'cursor-after-u3', 3, cutoff);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(result).toEqual({
                 message: 'termPolicy.queue.publish',
                 candidateCounts: 4,
@@ -356,7 +453,7 @@ describe('TermPolicyProcessPublishUseCase', () => {
             const result = await useCase.execute(payload);
 
             expect(termPolicyRecipientService.getPage).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(result).toEqual({
                 message: 'termPolicy.queue.publish',
                 candidateCounts: 0,

@@ -7,8 +7,8 @@ import { UserCreateSocialRequestSchema } from '@modules/user/dtos/request/user.c
 describe('UserCreateSocialRequestSchema', () => {
     const payload = {
         username: 'developer123',
-        name: 'John Doe',
-        countryId: '01920000-0000-7000-8000-6cd799439012',
+        name: 'john doe',
+        countryId: '019b0000-0000-7000-8000-000000000012',
         marketing: true,
         cookies: true,
         inviteToken: 'a1b2c3d4e5',
@@ -27,21 +27,34 @@ describe('UserCreateSocialRequestSchema', () => {
         expect(result).toEqual(payload);
     });
 
+    it('trims and lower-cases the name inherited from the create schema', () => {
+        const result = UserCreateSocialRequestSchema.parse({
+            ...payload,
+            name: '  John DOE  ',
+        });
+
+        expect(result.name).toBe('john doe');
+    });
+
     it('rejects an undeclared email key', () => {
-        expect(() =>
-            UserCreateSocialRequestSchema.parse({
-                ...payload,
-                email: 'john.doe@example.com',
-            })
-        ).toThrow();
+        const result = UserCreateSocialRequestSchema.safeParse({
+            ...payload,
+            email: 'john.doe@example.com',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 
     it('rejects an undeclared password key', () => {
-        expect(() =>
-            UserCreateSocialRequestSchema.parse({
-                ...payload,
-                password: 'abcDE12345@@!',
-            })
-        ).toThrow();
+        const result = UserCreateSocialRequestSchema.safeParse({
+            ...payload,
+            password: 'abcDE12345@@!',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 });

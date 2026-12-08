@@ -4,10 +4,10 @@ import { Doc } from '@common/doc/decorators/doc.decorator';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -65,13 +65,16 @@ export class DeviceSharedController {
         private readonly deviceRemoveUseCase: DeviceRemoveUseCase
     ) {}
 
-    @Doc({ summary: 'get all user devices' })
+    @Doc({
+        summary: 'get all user devices',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
     @ResponsePagination('device.list', {
         schema: DeviceOwnershipResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
@@ -87,7 +90,7 @@ export class DeviceSharedController {
     @Response('device.refresh')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -111,7 +114,10 @@ export class DeviceSharedController {
     @Response('device.remove')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
-    @RequestThrottle({ user: true, route: EnumRequestThrottleRoute.strict })
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @HttpCode(HttpStatus.OK)
@@ -121,7 +127,7 @@ export class DeviceSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('deviceOwnershipId', { schema: RequestUuidSchema })
+        @Param('deviceOwnershipId', { schema: DatabaseUuidSchema })
         deviceOwnershipId: string,
         @Body({ schema: DeviceRemoveRequestSchema })
         body: DeviceRemoveRequestDto

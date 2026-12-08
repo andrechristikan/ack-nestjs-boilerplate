@@ -14,10 +14,10 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import {
     RequestContext,
-    RequestThrottle,
+    RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { RequestUuidSchema } from '@common/request/validations/request.uuid.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -77,7 +77,11 @@ export class RoleAdminController {
         private readonly roleDeleteByAdminUseCase: RoleDeleteByAdminUseCase
     ) {}
 
-    @Doc({ summary: 'get list of roles' })
+    @Doc({
+        summary: 'get list of roles',
+        description:
+            'orderBy presets: latest (createdAt descending, default), name (name ascending).',
+    })
     @ResponsePagination('role.list', { schema: RoleListResponseSchema })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
@@ -86,7 +90,7 @@ export class RoleAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/list')
@@ -106,12 +110,12 @@ export class RoleAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Get('/get/:roleId')
     async get(
-        @Param('roleId', { schema: RequestUuidSchema })
+        @Param('roleId', { schema: DatabaseUuidSchema })
         roleId: string
     ): Promise<IResponseReturn<RoleDto>> {
         return this.roleGetOneUseCase.execute(roleId);
@@ -126,7 +130,7 @@ export class RoleAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Post('/create')
@@ -156,7 +160,7 @@ export class RoleAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Put('/update/:roleId')
@@ -165,7 +169,7 @@ export class RoleAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('roleId', { schema: RequestUuidSchema })
+        @Param('roleId', { schema: DatabaseUuidSchema })
         roleId: string,
         @Body({ schema: RoleUpdateRequestSchema })
         body: RoleUpdateRequestDto
@@ -189,7 +193,7 @@ export class RoleAdminController {
     })
     @RoleProtected(EnumRoleType.admin)
     @UserProtected()
-    @RequestThrottle({ user: true })
+    @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
     @Delete('/delete/:roleId')
@@ -198,7 +202,7 @@ export class RoleAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('roleId', { schema: RequestUuidSchema })
+        @Param('roleId', { schema: DatabaseUuidSchema })
         roleId: string
     ): Promise<IResponseReturn<void>> {
         return this.roleDeleteByAdminUseCase.execute(

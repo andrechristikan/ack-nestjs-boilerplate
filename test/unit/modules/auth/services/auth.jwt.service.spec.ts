@@ -6,20 +6,15 @@ import { JwtService } from '@nestjs/jwt';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { generateKeyPairSync } from 'node:crypto';
-import { Duration } from 'luxon';
 import {
     EnumRoleType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
 } from '@generated/prisma-client/client';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
-import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { AuthJwtService } from '@modules/auth/services/auth.jwt.service';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
-import { AuthUtil } from '@modules/auth/utils/auth.util';
+import { DatabaseUtil } from '@common/database/utils/database.util';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type {
     IAuthJwtAccessTokenPayload,
     IAuthJwtRefreshTokenPayload,
@@ -28,81 +23,34 @@ import type {
 import type { IUser } from '@modules/user/interfaces/user.interface';
 import { AuthJwtConfigInvalidException } from '@modules/auth/exceptions/auth.jwt-config-invalid.exception';
 import { AuthJwtConfigMissingException } from '@modules/auth/exceptions/auth.jwt-config-missing.exception';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import {
+    buildConfigService,
+    stubConfigValues,
+} from '@test/unit/helpers/test.unit.config.helper';
+import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
 
 const accessKeyPair = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const accessPrivateKeyBase64 = accessKeyPair.privateKey
     .export({ type: 'pkcs8', format: 'der' })
     .toString('base64');
-const accessPublicKeyBase64 = accessKeyPair.publicKey
-    .export({ type: 'spki', format: 'der' })
-    .toString('base64');
 const refreshKeyPair = generateKeyPairSync('ec', { namedCurve: 'P-521' });
 const refreshPrivateKeyBase64 = refreshKeyPair.privateKey
     .export({ type: 'pkcs8', format: 'der' })
     .toString('base64');
-const refreshPublicKeyBase64 = refreshKeyPair.publicKey
-    .export({ type: 'spki', format: 'der' })
-    .toString('base64');
 
 describe('AuthJwtService', () => {
-    const helperEncryptionService: MockProxy<HelperEncryptionService> =
-        mock<HelperEncryptionService>();
     const jwtService: MockProxy<JwtService> = mock<JwtService>();
-    const authUtil: MockProxy<AuthUtil> = mock<AuthUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const configGet = vi.fn<(key: string) => string | number | undefined>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    let configService: MockProxy<ConfigService>;
+    let helperStringService: HelperStringService;
+    let databaseUtil: DatabaseUtil;
 
     let service: AuthJwtService;
 
-    const user: IUser = {
-        id: 'user-1',
-        name: 'Jane Doe',
-        username: 'jane',
-        isVerified: true,
-        verifiedAt: null,
-        email: 'jane@example.com',
-        roleId: 'role-1',
-        password: 'hashed',
-        passwordExpired: null,
-        passwordCreated: null,
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-1',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-1',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
-    };
+    const user: IUser = buildUser('user-1', 'jane@example.com');
 
     const tokens: IAuthToken = {
         tokenType: 'Bearer',
@@ -112,43 +60,44 @@ describe('AuthJwtService', () => {
         refreshToken: 'signed-refresh-token',
     };
 
-    const configValues: Record<string, string | number> = {
+    const configValues: Record<string, unknown> = {
+        ...TestUnitKitConfigValues,
+        'auth.jwt.jtiLength': 32,
         'auth.jwt.accessToken.kid': 'access-kid',
         'auth.jwt.accessToken.expiresInSeconds': 900,
         'auth.jwt.refreshToken.kid': 'refresh-kid',
         'auth.jwt.refreshToken.expiresInSeconds': 604800,
         'auth.jwt.accessToken.privateKey': accessPrivateKeyBase64,
-        'auth.jwt.accessToken.publicKey': accessPublicKeyBase64,
         'auth.jwt.accessToken.algorithm': 'ES256',
         'auth.jwt.refreshToken.privateKey': refreshPrivateKeyBase64,
-        'auth.jwt.refreshToken.publicKey': refreshPublicKeyBase64,
         'auth.jwt.refreshToken.algorithm': 'ES512',
         'auth.jwt.audience': 'aud',
         'auth.jwt.issuer': 'iss',
     };
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockImplementation((key: string) => configValues[key]);
-        helperEncryptionService.derBase64ToPem.mockImplementation(
-            (der, label) => `pem(${label}:${der})`
-        );
+        configService = buildConfigService(configValues);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                ...TestUnitKitProviders,
                 AuthJwtService,
-                {
-                    provide: HelperEncryptionService,
-                    useValue: helperEncryptionService,
-                },
                 { provide: JwtService, useValue: jwtService },
                 { provide: ConfigService, useValue: configService },
-                { provide: AuthUtil, useValue: authUtil },
-                { provide: HelperDateService, useValue: helperDateService },
             ],
         }).compile();
 
         service = module.get(AuthJwtService);
+        helperStringService = module.get(HelperStringService);
+        databaseUtil = module.get(DatabaseUtil);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
     });
 
     describe('createAccessToken', () => {
@@ -158,7 +107,6 @@ describe('AuthJwtService', () => {
                 loginAt: new Date('2026-01-01T00:00:00.000Z'),
                 loginFrom: EnumUserLoginFrom.website,
                 loginWith: EnumUserLoginWith.credential,
-                email: 'jane@example.com',
                 username: 'jane',
                 userId: 'user-1',
                 sessionId: 'session-1',
@@ -204,7 +152,8 @@ describe('AuthJwtService', () => {
             const result = service.createRefreshToken(
                 'user-1',
                 'jti-value',
-                payload
+                payload,
+                null
             );
 
             expect(result).toBe('signed-refresh-token');
@@ -228,70 +177,6 @@ describe('AuthJwtService', () => {
                 payload,
                 expect.objectContaining({ expiresIn: 1234 })
             );
-        });
-    });
-
-    describe('validateAccessToken', () => {
-        it('returns true when verification succeeds', () => {
-            jwtService.verify.mockReturnValue({});
-
-            const result = service.validateAccessToken(
-                'user-1',
-                'jti-value',
-                'token'
-            );
-
-            expect(result).toBe(true);
-            expect(jwtService.verify).toHaveBeenCalledWith('token', {
-                publicKey: expect.any(String) as string,
-                algorithms: ['ES256'],
-                audience: 'aud',
-                issuer: 'iss',
-                subject: 'user-1',
-                jwtid: 'jti-value',
-            });
-        });
-
-        it('returns false when verification throws', () => {
-            jwtService.verify.mockImplementation(() => {
-                throw new Error('invalid signature');
-            });
-
-            const result = service.validateAccessToken(
-                'user-1',
-                'jti-value',
-                'token'
-            );
-
-            expect(result).toBe(false);
-        });
-    });
-
-    describe('validateRefreshToken', () => {
-        it('returns true when verification succeeds', () => {
-            jwtService.verify.mockReturnValue({});
-
-            const result = service.validateRefreshToken(
-                'user-1',
-                'jti-value',
-                'token'
-            );
-
-            expect(result).toBe(true);
-        });
-
-        it('returns false when verification throws', () => {
-            jwtService.verify.mockImplementation(() => {
-                throw new Error('invalid signature');
-            });
-
-            const result = service.validateRefreshToken(
-                'user-1',
-                'jti-value',
-                'token'
-            );
-
-            expect(result).toBe(false);
         });
     });
 
@@ -328,7 +213,6 @@ describe('AuthJwtService', () => {
                 expect.objectContaining({
                     module: 'auth',
                     statusCode: EnumAuthStatusCodeError.jwtRefreshTokenInvalid,
-                    messagePath: 'auth.error.refreshTokenUnauthorized',
                 })
             );
         });
@@ -341,7 +225,6 @@ describe('AuthJwtService', () => {
                 loginAt,
                 loginFrom: EnumUserLoginFrom.website,
                 loginWith: EnumUserLoginWith.credential,
-                email: user.email,
                 username: user.username,
                 userId: user.id,
                 sessionId: 'session-1',
@@ -389,16 +272,34 @@ describe('AuthJwtService', () => {
                     subject: user.id,
                 })
             );
-            expect(helperDateService.create).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('createLoginIdentifiers', () => {
+        it('mints a session id and a jti of the configured length', () => {
+            const createId = vi
+                .spyOn(databaseUtil, 'createId')
+                .mockReturnValue('session-1');
+            const random = vi
+                .spyOn(helperStringService, 'random')
+                .mockReturnValue('jti-value');
+
+            const result = service.createLoginIdentifiers();
+
+            expect(result).toEqual({
+                sessionId: 'session-1',
+                jti: 'jti-value',
+            });
+            expect(createId).toHaveBeenCalledTimes(1);
+            expect(random).toHaveBeenCalledWith(32);
         });
     });
 
     describe('refreshToken', () => {
         it('rotates the token pair reusing the session and jti', () => {
             const loginAt = new Date('2026-01-01T00:00:00.000Z');
-            const oldExpSeconds = Math.floor(
-                new Date('2026-01-08T00:00:00.000Z').getTime() / 1000
-            );
+            vi.setSystemTime(new Date('2026-01-02T00:00:00.000Z'));
+            const oldExpSeconds = 1767830400;
             const decodedRefresh: IAuthJwtRefreshTokenPayload = {
                 loginAt,
                 loginFrom: EnumUserLoginFrom.website,
@@ -409,12 +310,11 @@ describe('AuthJwtService', () => {
                 exp: oldExpSeconds,
             };
             jwtService.decode.mockReturnValue(decodedRefresh);
-            authUtil.generateJti.mockReturnValue('new-jti');
+            vi.spyOn(helperStringService, 'random').mockReturnValue('new-jti');
             const newAccessPayload: IAuthJwtAccessTokenPayload = {
                 loginAt,
                 loginFrom: EnumUserLoginFrom.website,
                 loginWith: EnumUserLoginWith.credential,
-                email: user.email,
                 username: user.username,
                 userId: user.id,
                 sessionId: 'session-1',
@@ -429,13 +329,6 @@ describe('AuthJwtService', () => {
                 sessionId: 'session-1',
                 deviceOwnershipId: 'device-ownership-1',
             };
-            const today = new Date('2026-01-02T00:00:00.000Z');
-            const expiredAt = new Date('2026-01-08T00:00:00.000Z');
-            helperDateService.create.mockReturnValue(today);
-            helperDateService.createFromTimestamp.mockReturnValue(expiredAt);
-            helperDateService.diff.mockReturnValue(
-                Duration.fromObject({ seconds: 518400 })
-            );
             jwtService.sign
                 .mockReturnValueOnce('signed-access-token')
                 .mockReturnValueOnce('signed-refresh-token');
@@ -447,13 +340,6 @@ describe('AuthJwtService', () => {
                 jti: 'new-jti',
                 sessionId: 'session-1',
             });
-            expect(helperDateService.createFromTimestamp).toHaveBeenCalledWith(
-                oldExpSeconds * 1000
-            );
-            expect(helperDateService.diff).toHaveBeenCalledWith(
-                expiredAt,
-                today
-            );
             expect(jwtService.sign).toHaveBeenNthCalledWith(
                 1,
                 newAccessPayload,
@@ -469,7 +355,7 @@ describe('AuthJwtService', () => {
             );
         });
 
-        it('passes a missing expiry to the remaining-seconds calculation as null', () => {
+        it('rejects a refresh token carrying no expiry and signs nothing', () => {
             const loginAt = new Date('2026-01-01T00:00:00.000Z');
             const decodedRefresh: IAuthJwtRefreshTokenPayload = {
                 loginAt,
@@ -480,40 +366,25 @@ describe('AuthJwtService', () => {
                 deviceOwnershipId: 'device-ownership-1',
             };
             jwtService.decode.mockReturnValue(decodedRefresh);
-            authUtil.generateJti.mockReturnValue('new-jti');
-            helperDateService.create.mockReturnValue(
-                new Date('2026-01-02T00:00:00.000Z')
-            );
-            helperDateService.createFromTimestamp.mockReturnValue(
-                new Date('1970-01-01T00:00:00.000Z')
-            );
-            helperDateService.diff.mockReturnValue(
-                Duration.fromObject({ milliseconds: 2500 })
-            );
-            jwtService.sign
-                .mockReturnValueOnce('signed-access-token')
-                .mockReturnValueOnce('signed-refresh-token');
 
-            service.refreshToken(user, 'old-refresh-token');
-
-            expect(helperDateService.createFromTimestamp).toHaveBeenCalledWith(
-                0
+            expect(() =>
+                service.refreshToken(user, 'old-refresh-token')
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'auth',
+                    statusCode: EnumAuthStatusCodeError.jwtRefreshTokenInvalid,
+                })
             );
-            expect(jwtService.sign).toHaveBeenNthCalledWith(
-                2,
-                expect.anything(),
-                expect.objectContaining({ expiresIn: 2 })
-            );
+            expect(jwtService.sign).not.toHaveBeenCalled();
         });
     });
 
     describe('parseRequiredBase64Der', () => {
         it('throws when the configured key is missing', () => {
-            configGet.mockImplementation((key: string) =>
-                key === 'auth.jwt.accessToken.privateKey'
-                    ? undefined
-                    : configValues[key]
-            );
+            stubConfigValues(configService, {
+                ...configValues,
+                'auth.jwt.accessToken.privateKey': undefined,
+            });
 
             expect(() =>
                 service['parseRequiredBase64Der'](
@@ -534,8 +405,9 @@ describe('AuthJwtService', () => {
         });
 
         it('throws when the kit helper rejects the private key bytes', () => {
-            helperEncryptionService.derBase64ToPem.mockImplementation(() => {
-                throw new Error('bad der');
+            stubConfigValues(configService, {
+                ...configValues,
+                'auth.jwt.accessToken.privateKey': 'AAAA',
             });
 
             expect(() =>
@@ -556,33 +428,18 @@ describe('AuthJwtService', () => {
             );
         });
 
-        it('throws when the kit helper rejects the public key bytes', () => {
-            helperEncryptionService.derBase64ToPem.mockImplementation(() => {
-                throw new Error('bad der');
-            });
-
-            expect(() =>
-                service['parseRequiredBase64Der'](
-                    'auth.jwt.accessToken.publicKey',
-                    EnumHelperPemLabel.publicKey,
-                    'SPKI DER public key'
-                )
-            ).toThrow(
-                'Invalid JWT configuration: auth.jwt.accessToken.publicKey must be a valid base64-encoded SPKI DER public key.'
-            );
-        });
-
         it('frames the configured key through the kit helper under the label', () => {
             const result = service['parseRequiredBase64Der'](
-                'auth.jwt.accessToken.publicKey',
-                EnumHelperPemLabel.publicKey,
-                'SPKI DER public key'
+                'auth.jwt.accessToken.privateKey',
+                EnumHelperPemLabel.privateKey,
+                'PKCS#8 DER private key'
             );
 
-            expect(result).toBe(`pem(PUBLIC KEY:${accessPublicKeyBase64})`);
-            expect(helperEncryptionService.derBase64ToPem).toHaveBeenCalledWith(
-                accessPublicKeyBase64,
-                EnumHelperPemLabel.publicKey
+            expect(result).toBe(
+                accessKeyPair.privateKey.export({
+                    type: 'pkcs8',
+                    format: 'pem',
+                })
             );
         });
     });
@@ -604,7 +461,6 @@ describe('AuthJwtService', () => {
                 userId: user.id,
                 roleId: user.roleId,
                 username: user.username,
-                email: user.email,
                 sessionId: 'session-1',
                 deviceOwnershipId: 'device-ownership-1',
                 loginAt,
@@ -621,7 +477,6 @@ describe('AuthJwtService', () => {
                 loginAt,
                 loginFrom: EnumUserLoginFrom.website,
                 loginWith: EnumUserLoginWith.credential,
-                email: 'jane@example.com',
                 username: 'jane',
                 userId: 'user-1',
                 sessionId: 'session-1',
@@ -663,58 +518,17 @@ describe('AuthJwtService', () => {
 
     describe('remainingSeconds', () => {
         it('returns the whole seconds between now and the expiry', () => {
-            const today = new Date('2026-01-02T00:00:00.000Z');
-            const expiredAt = new Date('2026-01-08T00:00:00.000Z');
-            helperDateService.create.mockReturnValue(today);
-            helperDateService.createFromTimestamp.mockReturnValue(expiredAt);
-            helperDateService.diff.mockReturnValue(
-                Duration.fromObject({ seconds: 518400 })
-            );
+            vi.setSystemTime(new Date('2026-01-02T00:00:00.000Z'));
 
-            const result = service['remainingSeconds'](
-                Math.floor(expiredAt.getTime() / 1000)
-            );
+            const result = service['remainingSeconds'](1767830400);
 
             expect(result).toBe(518400);
-            expect(helperDateService.createFromTimestamp).toHaveBeenCalledWith(
-                expiredAt.getTime()
-            );
-            expect(helperDateService.diff).toHaveBeenCalledWith(
-                expiredAt,
-                today
-            );
         });
 
-        it('falls back to milliseconds when the duration carries no whole seconds', () => {
-            helperDateService.create.mockReturnValue(
-                new Date('2026-01-01T00:00:00.000Z')
-            );
-            helperDateService.createFromTimestamp.mockReturnValue(
-                new Date('2026-01-01T00:00:00.000Z')
-            );
-            helperDateService.diff.mockReturnValue(
-                Duration.fromObject({ milliseconds: 2500 })
-            );
+        it('floors a sub-second remainder to whole seconds', () => {
+            vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
 
-            expect(service['remainingSeconds'](1)).toBe(2);
-        });
-
-        it('treats a missing expiry as the epoch', () => {
-            helperDateService.create.mockReturnValue(
-                new Date('2026-01-01T00:00:00.000Z')
-            );
-            helperDateService.createFromTimestamp.mockReturnValue(
-                new Date('2026-01-01T00:00:00.000Z')
-            );
-            helperDateService.diff.mockReturnValue(
-                Duration.fromObject({ milliseconds: 0 })
-            );
-
-            service['remainingSeconds'](null);
-
-            expect(helperDateService.createFromTimestamp).toHaveBeenCalledWith(
-                0
-            );
+            expect(service['remainingSeconds'](1767225602.5)).toBe(2);
         });
     });
 });

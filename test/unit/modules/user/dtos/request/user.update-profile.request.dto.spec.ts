@@ -3,8 +3,8 @@ import { UserUpdateProfileRequestSchema } from '@modules/user/dtos/request/user.
 
 describe('UserUpdateProfileRequestSchema', () => {
     const payload = {
-        name: 'John Doe',
-        countryId: '01920000-0000-7000-8000-6cd799439012',
+        name: 'john doe',
+        countryId: '019b0000-0000-7000-8000-000000000012',
         gender: EnumUserGender.male,
     };
 
@@ -24,47 +24,83 @@ describe('UserUpdateProfileRequestSchema', () => {
     });
 
     it('rejects a body missing the name', () => {
-        expect(() =>
-            UserUpdateProfileRequestSchema.parse({
-                countryId: payload.countryId,
-                gender: payload.gender,
-            })
-        ).toThrow();
+        const result = UserUpdateProfileRequestSchema.safeParse({
+            countryId: payload.countryId,
+            gender: payload.gender,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'invalid_type' }),
+        ]);
     });
 
     it('rejects a body missing the country', () => {
-        expect(() =>
-            UserUpdateProfileRequestSchema.parse({
-                name: payload.name,
-                gender: payload.gender,
-            })
-        ).toThrow();
+        const result = UserUpdateProfileRequestSchema.safeParse({
+            name: payload.name,
+            gender: payload.gender,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['countryId'],
+                code: 'invalid_type',
+            }),
+        ]);
     });
 
     it('rejects a body missing the gender', () => {
-        expect(() =>
-            UserUpdateProfileRequestSchema.parse({
-                name: payload.name,
-                countryId: payload.countryId,
-            })
-        ).toThrow();
+        const result = UserUpdateProfileRequestSchema.safeParse({
+            name: payload.name,
+            countryId: payload.countryId,
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['gender'],
+                code: 'invalid_value',
+            }),
+        ]);
     });
 
     it('rejects a gender outside EnumUserGender', () => {
-        expect(() =>
-            UserUpdateProfileRequestSchema.parse({
-                ...payload,
-                gender: 'unknownGender',
-            })
-        ).toThrow();
+        const result = UserUpdateProfileRequestSchema.safeParse({
+            ...payload,
+            gender: 'unknownGender',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['gender'],
+                code: 'invalid_value',
+            }),
+        ]);
     });
 
     it('rejects an undeclared key', () => {
-        expect(() =>
+        const result = UserUpdateProfileRequestSchema.safeParse({
+            ...payload,
+            email: 'john.doe@example.com',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
+    });
+
+    it('trims and lower-cases the name and rejects a whitespace-only name', () => {
+        expect(
             UserUpdateProfileRequestSchema.parse({
                 ...payload,
-                email: 'john.doe@example.com',
-            })
-        ).toThrow();
+                name: '  John DOE  ',
+            }).name
+        ).toBe('john doe');
+        expect(
+            UserUpdateProfileRequestSchema.safeParse({
+                ...payload,
+                name: '   ',
+            }).error?.issues
+        ).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_small' }),
+        ]);
     });
 });

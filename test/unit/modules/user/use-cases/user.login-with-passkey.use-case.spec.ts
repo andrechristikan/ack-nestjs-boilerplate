@@ -1,4 +1,6 @@
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { Test } from '@nestjs/testing';
+import type { IMfaAttemptFailure } from '@modules/mfa/interfaces/mfa.interface';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -11,13 +13,12 @@ import {
     EnumUserLoginWith,
 } from '@generated/prisma-client/client';
 import type { MfaPasskey } from '@generated/prisma-client/client';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
-import { OutboxService } from '@common/outbox/services/outbox.service';
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
+import type { IDeviceLoginUpsert } from '@modules/device/interfaces/device.interface';
+import { DeviceService } from '@modules/device/services/device.service';
 import { DeviceUtil } from '@modules/device/utils/device.util';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
@@ -33,7 +34,7 @@ import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserCredentialInvalidException } from '@modules/user/exceptions/user.credential-invalid.exception';
-import type { IUserLoginSession } from '@modules/user/interfaces/user.login.interface';
+import type { IUserAuthSession } from '@modules/user/interfaces/user.auth.interface';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { UserLoginWithPasskeyUseCase } from '@modules/user/use-cases/user.login-with-passkey.use-case';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
@@ -42,6 +43,9 @@ import {
     buildRequestContext,
     buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('UserLoginWithPasskeyUseCase', () => {
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
@@ -52,11 +56,8 @@ describe('UserLoginWithPasskeyUseCase', () => {
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
     const workspaceMemberService: MockProxy<WorkspaceMemberService> =
         mock<WorkspaceMemberService>();
-    const deviceUtil: MockProxy<DeviceUtil> = mock<DeviceUtil>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
 
     let useCase: UserLoginWithPasskeyUseCase;
 
@@ -78,13 +79,19 @@ describe('UserLoginWithPasskeyUseCase', () => {
         platform: EnumDevicePlatform.web,
         notificationToken: null,
     };
+    const upserted = {
+        device: { id: 'device-one' },
+        deviceOwnership: { id: 'ownership-one' },
+        isNewDevice: true,
+        otherOwnershipIds: [],
+    } as unknown as IDeviceLoginUpsert;
     const baseUser = {
         ...buildUser('user-bramble', 'bramble@example.com'),
         isVerified: true,
         lastWorkspaceId: 'workspace-bramble',
         lastWorkspaceChangedAt,
     };
-    const session: IUserLoginSession = {
+    const session: IUserAuthSession = {
         tokens,
         sessionId: 'session-bramble',
     };
@@ -128,21 +135,30 @@ describe('UserLoginWithPasskeyUseCase', () => {
         },
     };
 
-    beforeEach(async () => {
-        vi.resetAllMocks();
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
 
-        helperDateService.create.mockReturnValue(now);
-        deviceUtil.toIdentity.mockReturnValue(deviceIdentity);
-        outboxService.withTransaction.mockImplementation(
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
+        vi.setSystemTime(now);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
         mfaChallengeService.get.mockResolvedValue(challenge);
         mfaPasskeyService.getOneForLogin.mockResolvedValue(storedPasskey);
         userAuthService.getOneForPasskeyLogin.mockResolvedValue(baseUser);
-        mfaService.checkPasskeyLogin.mockResolvedValue(checked);
+        mfaService.checkPasskeyLogin.mockResolvedValue({
+            check: checked,
+            failure: null,
+        });
         workspaceMemberService.resolveLastWorkspaceId.mockResolvedValue(
             'workspace-bramble'
         );
+        deviceService.upsertForLoginInTx.mockResolvedValue(upserted);
         userAuthService.createTokenAndSessionInTx.mockResolvedValue(session);
 
         const module: TestingModule = await Test.createTestingModule({
@@ -156,16 +172,61 @@ describe('UserLoginWithPasskeyUseCase', () => {
                     provide: WorkspaceMemberService,
                     useValue: workspaceMemberService,
                 },
-                { provide: DeviceUtil, useValue: deviceUtil },
-                { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                DeviceUtil,
+                { provide: DeviceService, useValue: deviceService },
+                { provide: DatabaseService, useValue: databaseService },
+                HelperDateService,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(UserLoginWithPasskeyUseCase);
     });
 
     describe('execute', () => {
+        it('commits the failed count in a transaction of its own, then throws, and claims and writes nothing on a mismatch', async () => {
+            const refusal = new Error('refused');
+            const failure: IMfaAttemptFailure = {
+                method: EnumMfaMethod.passkey,
+                maxAttempts: 5,
+                lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
+            };
+            mfaService.checkPasskeyLogin.mockResolvedValue({
+                check: null,
+                failure,
+            });
+            mfaService.countFailedAttemptInTx.mockResolvedValue(true);
+            mfaService.throwFailedAttempt.mockImplementation(() => {
+                throw refusal;
+            });
+
+            await expect(
+                useCase.execute(requestContext, apiKeyContext, dto)
+            ).rejects.toBe(refusal);
+
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                'user-bramble',
+                failure
+            );
+            expect(mfaService.countFailedAttemptInTx).toHaveBeenCalledBefore(
+                mfaService.throwFailedAttempt
+            );
+            expect(mfaService.throwFailedAttempt).toHaveBeenCalledWith(
+                failure,
+                true
+            );
+            expect(mfaService.completeChallengeInTx).not.toHaveBeenCalled();
+            expect(
+                userAuthService.createTokenAndSessionInTx
+            ).not.toHaveBeenCalled();
+        });
+
         it('creates the session with loginWith passkey and calls no password check and no MFA challenge', async () => {
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
@@ -185,24 +246,30 @@ describe('UserLoginWithPasskeyUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 baseUser,
-                deviceIdentity,
+                upserted,
                 EnumUserLoginFrom.website,
                 EnumUserLoginWith.passkey,
+                now,
+                false,
+                false
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledWith(
+                tx,
+                'user-bramble',
+                deviceIdentity,
                 now
+            );
+            expect(deviceService.upsertForLoginInTx).toHaveBeenCalledBefore(
+                userAuthService.createTokenAndSessionInTx
             );
             expect(userAuthService.isCredentialMatch).not.toHaveBeenCalled();
             expect(
-                userAuthService.assertPasswordAttempt
-            ).not.toHaveBeenCalled();
-            expect(
                 userAuthService.assertPasswordNotExpired
             ).not.toHaveBeenCalled();
-            expect(
-                userAuthService.createMfaChallengeInTx
-            ).not.toHaveBeenCalled();
+            expect(mfaChallengeService.createInTx).not.toHaveBeenCalled();
         });
 
-        it('reads the passwordless challenge, the passkey, the user, and the lock, checks the assertion with the challenge WebAuthn value, then claims, completes, and issues the session on one tx', async () => {
+        it('reads the passwordless challenge, the passkey, and the user, checks the assertion with the challenge WebAuthn value, then claims, completes, and issues the session on one tx', async () => {
             const callOrder: string[] = [];
             mfaChallengeService.get.mockImplementation(async () => {
                 callOrder.push('get');
@@ -221,13 +288,10 @@ describe('UserLoginWithPasskeyUseCase', () => {
                     return baseUser;
                 }
             );
-            mfaService.assertAttemptAvailable.mockImplementation(async () => {
-                callOrder.push('assertAttemptAvailable');
-            });
             mfaService.checkPasskeyLogin.mockImplementation(async () => {
                 callOrder.push('check');
 
-                return checked;
+                return { check: checked, failure: null };
             });
             workspaceMemberService.resolveLastWorkspaceId.mockImplementation(
                 async () => {
@@ -236,11 +300,13 @@ describe('UserLoginWithPasskeyUseCase', () => {
                     return 'workspace-bramble';
                 }
             );
-            mfaChallengeService.consumeInTx.mockImplementation(async () => {
-                callOrder.push('consumeInTx');
+            mfaService.completeChallengeInTx.mockImplementation(async () => {
+                callOrder.push('completeChallengeInTx');
             });
-            mfaService.completeInTx.mockImplementation(async () => {
-                callOrder.push('completeInTx');
+            deviceService.upsertForLoginInTx.mockImplementation(async () => {
+                callOrder.push('upsertForLoginInTx');
+
+                return upserted;
             });
             userAuthService.createTokenAndSessionInTx.mockImplementation(
                 async () => {
@@ -262,13 +328,10 @@ describe('UserLoginWithPasskeyUseCase', () => {
             expect(userAuthService.getOneForPasskeyLogin).toHaveBeenCalledWith(
                 'user-bramble'
             );
-            expect(mfaService.assertAttemptAvailable).toHaveBeenCalledWith(
-                'user-bramble'
-            );
+            expect(mfaService.assertAttemptAvailable).not.toHaveBeenCalled();
             expect(mfaService.checkPasskeyLogin).toHaveBeenCalledWith(
-                requestContext,
-                apiKeyContext,
                 'user-bramble',
+                storedPasskey,
                 passkeyResponse,
                 'challenge-webauthn'
             );
@@ -276,26 +339,21 @@ describe('UserLoginWithPasskeyUseCase', () => {
             expect(
                 workspaceMemberService.resolveLastWorkspaceId
             ).toHaveBeenCalledWith('user-bramble', 'workspace-bramble');
-            expect(mfaChallengeService.consumeInTx).toHaveBeenCalledWith(
-                tx,
-                'challenge-token',
-                EnumMfaChallengePurpose.passwordless,
-                'user-bramble'
-            );
-            expect(mfaService.completeInTx).toHaveBeenCalledWith(
+            expect(mfaService.completeChallengeInTx).toHaveBeenCalledWith(
                 tx,
                 'user-bramble',
+                'challenge-token',
+                EnumMfaChallengePurpose.passwordless,
                 checked
             );
             expect(callOrder).toEqual([
                 'get',
                 'getOneForLogin',
                 'getOneForPasskeyLogin',
-                'assertAttemptAvailable',
                 'check',
                 'resolveLastWorkspaceId',
-                'consumeInTx',
-                'completeInTx',
+                'completeChallengeInTx',
+                'upsertForLoginInTx',
                 'createTokenAndSessionInTx',
             ]);
         });
@@ -317,7 +375,7 @@ describe('UserLoginWithPasskeyUseCase', () => {
             });
         });
 
-        it('refuses a token of another purpose before reading the passkey', async () => {
+        it('refuses a token of another purpose and opens no transaction', async () => {
             mfaChallengeService.get.mockImplementation(
                 async (_token, purpose) => {
                     if (purpose !== EnumMfaChallengePurpose.passwordless) {
@@ -334,8 +392,22 @@ describe('UserLoginWithPasskeyUseCase', () => {
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.challengeInvalid,
             });
-            expect(mfaPasskeyService.getOneForLogin).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('reads the passkey while the challenge read is still pending', async () => {
+            const challengeRead = buildDeferred<typeof challenge>();
+            mfaChallengeService.get.mockReturnValue(challengeRead.promise);
+
+            const running = useCase.execute(requestContext, apiKeyContext, dto);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(mfaPasskeyService.getOneForLogin).toHaveBeenCalledWith(
+                passkeyResponse.id
+            );
+
+            challengeRead.resolve(challenge);
+            await running;
         });
 
         it('passes on the MfaPasskeyInvalidException of an unknown credential and counts nothing', async () => {
@@ -353,11 +425,11 @@ describe('UserLoginWithPasskeyUseCase', () => {
                 userAuthService.getOneForPasskeyLogin
             ).not.toHaveBeenCalled();
             expect(mfaService.checkPasskeyLogin).not.toHaveBeenCalled();
-            expect(mfaService.countFailedAttempt).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(mfaService.countFailedAttemptInTx).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('answers UserCredentialInvalidException for an inactive user and checks nothing', async () => {
+        it('answers UserCredentialInvalidException for an inactive user and checks no assertion', async () => {
             userAuthService.getOneForPasskeyLogin.mockRejectedValue(
                 new UserCredentialInvalidException()
             );
@@ -368,13 +440,12 @@ describe('UserLoginWithPasskeyUseCase', () => {
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.credentialInvalid,
             });
-            expect(mfaService.assertAttemptAvailable).not.toHaveBeenCalled();
             expect(mfaService.checkPasskeyLogin).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('throws MfaAttemptMaxException for a locked user and checks nothing', async () => {
-            mfaService.assertAttemptAvailable.mockRejectedValue(
+        it('throws the MfaAttemptMaxException the check answers for a locked user and counts nothing', async () => {
+            mfaService.checkPasskeyLogin.mockRejectedValue(
                 new MfaAttemptMaxException()
             );
 
@@ -384,8 +455,8 @@ describe('UserLoginWithPasskeyUseCase', () => {
                 module: 'mfa',
                 statusCode: EnumMfaStatusCodeError.attemptMax,
             });
-            expect(mfaService.checkPasskeyLogin).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(mfaService.countFailedAttemptInTx).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('issues nothing and opens no transaction when the check fails', async () => {
@@ -400,7 +471,7 @@ describe('UserLoginWithPasskeyUseCase', () => {
 
                 statusCode: EnumMfaStatusCodeError.passkeyInvalid,
             });
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
@@ -408,45 +479,23 @@ describe('UserLoginWithPasskeyUseCase', () => {
 
         it('creates no session when the challenge claim is lost', async () => {
             const failure = new MfaChallengeInvalidException();
-            mfaChallengeService.consumeInTx.mockRejectedValue(failure);
+            mfaService.completeChallengeInTx.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toBe(failure);
-            expect(mfaService.completeInTx).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
         });
 
-        it('throws MfaChallengeInvalidException on a write conflict', async () => {
-            const conflict = new Error('write conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.challengeInvalid,
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('wraps an unknown error of the transaction in AppUnknownException', async () => {
+        it('rethrows any other failure of the transaction untouched', async () => {
             const cause = new Error('boom');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
+            databaseService.withTransaction.mockRejectedValue(cause);
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
+            ).rejects.toBe(cause);
         });
     });
 });

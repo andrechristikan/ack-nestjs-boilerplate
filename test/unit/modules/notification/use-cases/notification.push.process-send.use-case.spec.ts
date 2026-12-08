@@ -1,28 +1,33 @@
-import type { INotificationPushCleanupTokensEffect } from '@modules/notification/interfaces/notification.interface';
+import { setImmediate } from 'node:timers/promises';
 import { Test } from '@nestjs/testing';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { FirebaseService } from '@common/firebase/services/firebase.service';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
-import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { MessageService } from '@common/message/services/message.service';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
-import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import {
     EnumNotificationKind,
     EnumNotificationPushProcess,
-    EnumNotificationQueue,
     EnumNotificationStep,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationPushSendPayload } from '@modules/notification/interfaces/notification.interface';
 import { NotificationPushDeliveryService } from '@modules/notification/services/notification.push.delivery.service';
 import { NotificationService } from '@modules/notification/services/notification.service';
+import { DeviceService } from '@modules/device/services/device.service';
 import { NotificationPushProcessSendUseCase } from '@modules/notification/use-cases/notification.push.process-send.use-case';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
+import { buildSealedNotificationPayload } from '@test/unit/helpers/test.unit.notification-push.helper';
 
 describe('NotificationPushProcessSendUseCase', () => {
     const firebaseService: MockProxy<FirebaseService> = mock<FirebaseService>();
@@ -30,15 +35,13 @@ describe('NotificationPushProcessSendUseCase', () => {
         mock<NotificationPushDeliveryService>();
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
+    const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const helperEncryptionService: MockProxy<HelperEncryptionService> =
-        mock<HelperEncryptionService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
     const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
     let useCase: NotificationPushProcessSendUseCase;
+    let replacedPayloads: object[];
 
     const data: INotificationPushSendPayload = {
         kind: EnumNotificationKind.workspaceInvite,
@@ -64,23 +67,14 @@ describe('NotificationPushProcessSendUseCase', () => {
         encryptedFailureTokens: null,
     };
 
-    const cleanupEffect: INotificationPushCleanupTokensEffect = {
-        queue: EnumNotificationQueue.notificationPush,
-        name: EnumNotificationPushProcess.cleanupTokens,
-        data: {
-            userId: 'user-id',
-            encryptedFailureTokens: ['cipher(token-2)'],
-        },
-        priority: EnumQueuePriority.low,
-        idempotencyKey: null,
-    };
-
     beforeEach(async () => {
-        vi.resetAllMocks();
         messageService.setMessage.mockImplementation((path: string) => path);
-        vi.mocked(configService.get).mockReturnValue('secret-key');
+        replacedPayloads = [];
+        outboxService.replaceData.mockImplementation(async (_id, replaced) => {
+            replacedPayloads.push(structuredClone(replaced));
+        });
         firebaseService.isInitialized.mockReturnValue(true);
-        outboxService.withTransaction.mockImplementation(async fn => fn(tx));
+        databaseService.withTransaction.mockImplementation(async fn => fn(tx));
         const module = await Test.createTestingModule({
             providers: [
                 NotificationPushProcessSendUseCase,
@@ -91,13 +85,14 @@ describe('NotificationPushProcessSendUseCase', () => {
                     useValue: notificationPushDeliveryService,
                 },
                 { provide: NotificationService, useValue: notificationService },
+                { provide: DeviceService, useValue: deviceService },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
+                ...TestUnitKitProviders,
                 {
-                    provide: HelperEncryptionService,
-                    useValue: helperEncryptionService,
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
                 },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: ConfigService, useValue: configService },
                 { provide: MessageService, useValue: messageService },
             ],
         }).compile();
@@ -106,11 +101,6 @@ describe('NotificationPushProcessSendUseCase', () => {
 
     describe('execute', () => {
         it('sends the body with each date field formatted to RFC 2822', async () => {
-            const expiredAt = new Date('2026-06-01T00:00:00.000Z');
-            helperDateService.createFromIso.mockReturnValue(expiredAt);
-            helperDateService.formatToRFC2822.mockReturnValue(
-                'Mon, 01 Jun 2026 00:00:00 +0000'
-            );
             notificationPushDeliveryService.sendMulticast.mockResolvedValue({
                 encryptedFailureTokens: [],
                 encryptedPendingTokens: [],
@@ -130,9 +120,6 @@ describe('NotificationPushProcessSendUseCase', () => {
                 },
             });
 
-            expect(helperDateService.createFromIso).toHaveBeenCalledWith(
-                '2026-06-01T00:00:00.000Z'
-            );
             expect(messageService.setMessage).toHaveBeenCalledWith(
                 'notification.notify.temporaryPasswordByAdmin.body',
                 {
@@ -144,7 +131,42 @@ describe('NotificationPushProcessSendUseCase', () => {
             );
         });
 
-        it('sends the contract title and body with the metadata, then stamps sent and adds the cleanup row on one tx', async () => {
+        it('sends the body with each sealed secret field opened to its plain property and no sealed key', async () => {
+            notificationPushDeliveryService.sendMulticast.mockResolvedValue({
+                encryptedFailureTokens: [],
+                encryptedPendingTokens: [],
+                failure: null,
+            });
+            notificationService.decryptFailureTokens.mockReturnValue([]);
+
+            await useCase.execute('outbox-id', {
+                ...data,
+                kind: EnumNotificationKind.verifiedMobileNumber,
+                context: {
+                    userId: 'user-id',
+                    proceedBy: 'actor-id',
+                    reference: 'VRF-abc',
+                    encryptedMobileNumber: buildSealedNotificationPayload(
+                        '+6281234567890',
+                        'user-id'
+                    ),
+                    snapshot: null,
+                    verificationId: null,
+                },
+            });
+
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'notification.notify.verifiedMobileNumber.body',
+                {
+                    properties: {
+                        username: 'invitee',
+                        mobileNumber: '+6281234567890',
+                    },
+                }
+            );
+        });
+
+        it('sends the contract title and body with the metadata, then stamps sent and clears the dead tokens on one tx', async () => {
             notificationPushDeliveryService.sendMulticast.mockResolvedValue({
                 encryptedFailureTokens: ['cipher(token-2)'],
                 encryptedPendingTokens: [],
@@ -153,9 +175,20 @@ describe('NotificationPushProcessSendUseCase', () => {
             notificationService.decryptFailureTokens.mockReturnValue([
                 'token-2',
             ]);
-            notificationService.cleanupTokensEffect.mockReturnValue(
-                cleanupEffect
+            const txCalls: string[] = [];
+            notificationPushDeliveryService.stampSentInTx.mockImplementation(
+                async () => {
+                    txCalls.push('stampSent');
+                }
             );
+            deviceService.cleanupNotificationTokensInTx.mockImplementation(
+                async () => {
+                    txCalls.push('cleanup');
+                }
+            );
+            outboxService.replaceDataInTx.mockImplementation(async () => {
+                txCalls.push('replaceData');
+            });
 
             const result = await useCase.execute('outbox-id', data);
 
@@ -194,27 +227,89 @@ describe('NotificationPushProcessSendUseCase', () => {
             ).toHaveBeenCalledWith(
                 tx,
                 'notification-id',
-                ['token-2'],
+                1,
                 EnumNotificationPushProcess.send,
                 'actor-id'
             );
             expect(
-                notificationService.cleanupTokensEffect
-            ).toHaveBeenCalledWith('user-id', ['cipher(token-2)']);
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
+                deviceService.cleanupNotificationTokensInTx
+            ).toHaveBeenCalledWith(tx, 'user-id', ['token-2']);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.replaceDataInTx).toHaveBeenCalledWith(
                 tx,
-                cleanupEffect
+                'outbox-id',
+                {
+                    ...data,
+                    completedSteps: [
+                        EnumNotificationStep.updateProcessAt,
+                        EnumNotificationStep.sendMulticast,
+                        EnumNotificationStep.updateSentAt,
+                    ],
+                    encryptedPendingTokens: [],
+                    encryptedFailureTokens: ['cipher(token-2)'],
+                }
             );
-            expect(outboxService.updateData).toHaveBeenCalledWith('outbox-id', {
-                completedSteps: [
-                    EnumNotificationStep.updateProcessAt,
-                    EnumNotificationStep.sendMulticast,
-                    EnumNotificationStep.updateSentAt,
-                ],
-                encryptedPendingTokens: [],
-                encryptedFailureTokens: ['cipher(token-2)'],
-            });
+            expect(txCalls).toEqual(['stampSent', 'replaceData', 'cleanup']);
+            expect(replacedPayloads).toEqual([
+                {
+                    ...data,
+                    completedSteps: [
+                        EnumNotificationStep.updateProcessAt,
+                        EnumNotificationStep.sendMulticast,
+                    ],
+                    encryptedPendingTokens: [],
+                    encryptedFailureTokens: ['cipher(token-2)'],
+                },
+            ]);
             expect(result).toEqual({ message: 'notification.queue.push.send' });
+        });
+
+        it('stamps sent alone, then replaces the step state and clears the dead tokens together', async () => {
+            notificationPushDeliveryService.sendMulticast.mockResolvedValue({
+                encryptedFailureTokens: ['cipher(token-2)'],
+                encryptedPendingTokens: [],
+                failure: null,
+            });
+            notificationService.decryptFailureTokens.mockReturnValue([
+                'token-2',
+            ]);
+            const started: string[] = [];
+            const stamp = buildDeferred<void>();
+            const patch = buildDeferred<void>();
+            const cleanup = buildDeferred<void>();
+            notificationPushDeliveryService.stampSentInTx.mockImplementation(
+                () => {
+                    started.push('stampSent');
+
+                    return stamp.promise;
+                }
+            );
+            outboxService.replaceDataInTx.mockImplementation(() => {
+                started.push('replaceData');
+
+                return patch.promise;
+            });
+            deviceService.cleanupNotificationTokensInTx.mockImplementation(
+                () => {
+                    started.push('cleanup');
+
+                    return cleanup.promise;
+                }
+            );
+
+            const running = useCase.execute('outbox-id', data);
+            await setImmediate();
+
+            expect(started).toEqual(['stampSent']);
+
+            stamp.resolve();
+            await setImmediate();
+
+            expect(started).toEqual(['stampSent', 'replaceData', 'cleanup']);
+
+            patch.resolve();
+            cleanup.resolve();
+            await running;
         });
 
         it('records the send step before the sent stamp, so a failed stamp does not re-send', async () => {
@@ -227,23 +322,26 @@ describe('NotificationPushProcessSendUseCase', () => {
             notificationService.decryptFailureTokens.mockReturnValue([
                 'token-2',
             ]);
-            outboxService.withTransaction.mockRejectedValue(rawError);
+            databaseService.withTransaction.mockRejectedValue(rawError);
 
             await expect(useCase.execute('outbox-id', data)).rejects.toBe(
                 rawError
             );
 
-            expect(outboxService.updateData).toHaveBeenCalledWith('outbox-id', {
-                completedSteps: [
-                    EnumNotificationStep.updateProcessAt,
-                    EnumNotificationStep.sendMulticast,
-                ],
-                encryptedPendingTokens: [],
-                encryptedFailureTokens: ['cipher(token-2)'],
-            });
+            expect(replacedPayloads).toEqual([
+                {
+                    ...data,
+                    completedSteps: [
+                        EnumNotificationStep.updateProcessAt,
+                        EnumNotificationStep.sendMulticast,
+                    ],
+                    encryptedPendingTokens: [],
+                    encryptedFailureTokens: ['cipher(token-2)'],
+                },
+            ]);
         });
 
-        it('adds no cleanup row when no token failed', async () => {
+        it('clears no token when none failed', async () => {
             notificationPushDeliveryService.sendMulticast.mockResolvedValue({
                 encryptedFailureTokens: [],
                 encryptedPendingTokens: [],
@@ -258,10 +356,13 @@ describe('NotificationPushProcessSendUseCase', () => {
             ).toHaveBeenCalledWith(
                 tx,
                 'notification-id',
-                [],
+                0,
                 EnumNotificationPushProcess.send,
                 'actor-id'
             );
+            expect(
+                deviceService.cleanupNotificationTokensInTx
+            ).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
@@ -292,12 +393,16 @@ describe('NotificationPushProcessSendUseCase', () => {
                 notificationPushDeliveryService.toStepSummary
             ).toHaveBeenCalledWith([failure]);
 
-            expect(outboxService.updateData).toHaveBeenCalledWith('outbox-id', {
-                completedSteps: [EnumNotificationStep.updateProcessAt],
-                encryptedPendingTokens: ['cipher(token-1)'],
-                encryptedFailureTokens: [],
-            });
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.replaceData).toHaveBeenCalledWith(
+                'outbox-id',
+                {
+                    ...data,
+                    completedSteps: [EnumNotificationStep.updateProcessAt],
+                    encryptedPendingTokens: ['cipher(token-1)'],
+                    encryptedFailureTokens: [],
+                }
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('retries only the pending tokens and skips a completed step', async () => {
@@ -329,7 +434,7 @@ describe('NotificationPushProcessSendUseCase', () => {
             );
         });
 
-        it('skips the send and the sent stamp when both are already recorded, reading no failure tokens', async () => {
+        it('opens no transaction and writes nothing to the outbox row when every step is already recorded', async () => {
             notificationService.decryptFailureTokens.mockReturnValue([]);
 
             await useCase.execute('outbox-id', {
@@ -344,16 +449,9 @@ describe('NotificationPushProcessSendUseCase', () => {
             expect(
                 notificationPushDeliveryService.sendMulticast
             ).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.updateData).toHaveBeenCalledWith('outbox-id', {
-                completedSteps: [
-                    EnumNotificationStep.updateProcessAt,
-                    EnumNotificationStep.sendMulticast,
-                    EnumNotificationStep.updateSentAt,
-                ],
-                encryptedPendingTokens: null,
-                encryptedFailureTokens: null,
-            });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(outboxService.replaceData).not.toHaveBeenCalled();
+            expect(outboxService.replaceDataInTx).not.toHaveBeenCalled();
         });
 
         it('stamps the sent time with no failed tokens when the send is recorded and none were kept', async () => {
@@ -378,10 +476,13 @@ describe('NotificationPushProcessSendUseCase', () => {
             ).toHaveBeenCalledWith(
                 tx,
                 'notification-id',
-                [],
+                0,
                 EnumNotificationPushProcess.send,
                 'actor-id'
             );
+            expect(
+                deviceService.cleanupNotificationTokensInTx
+            ).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
@@ -393,7 +494,7 @@ describe('NotificationPushProcessSendUseCase', () => {
             expect(
                 notificationPushDeliveryService.stampProcessed
             ).not.toHaveBeenCalled();
-            expect(outboxService.updateData).not.toHaveBeenCalled();
+            expect(outboxService.replaceData).not.toHaveBeenCalled();
             expect(result).toEqual({
                 message: 'notification.queue.push.error.firebaseNotInitialized',
             });

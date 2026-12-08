@@ -1,12 +1,12 @@
-import { QueueException } from '@common/queue/exceptions/queue.exception';
+import { QueueUnrecoverableException } from '@common/queue/exceptions/queue.unrecoverable.exception';
 
 /** @public */
-export class NotificationEmailDeliveryUnknownException extends QueueException {
+export class NotificationEmailDeliveryUnknownException extends QueueUnrecoverableException {
     constructor(
-        readonly message: string,
+        override readonly message: string,
+        override readonly rawError: unknown,
         readonly batchId: string,
-        readonly unknownCount: number,
-        readonly rawError: unknown = null
+        readonly unknownCount: number
     ) {
         super(message, true, rawError);
     }

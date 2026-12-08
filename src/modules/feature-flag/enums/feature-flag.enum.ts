@@ -1,7 +1,7 @@
 /** @public */
 export enum EnumFeatureFlagKey {
     loginWithGoogle = 'loginWithGoogle',
-    loginWithApple = 'loginWithApple',
+    loginWithGithub = 'loginWithGithub',
     loginWithCredential = 'loginWithCredential',
     loginWithPasskey = 'loginWithPasskey',
     signUp = 'signUp',
@@ -26,4 +26,10 @@ export enum EnumFeatureFlagMetadataKey {
     mfaLockDurationInMinutes = 'mfaLockDurationInMinutes',
     passwordMaxAttempts = 'passwordMaxAttempts',
     passwordLockDurationInMinutes = 'passwordLockDurationInMinutes',
+}
+
+/** @public */
+export enum EnumFeatureFlagOrderBy {
+    latest = 'latest',
+    key = 'key',
 }

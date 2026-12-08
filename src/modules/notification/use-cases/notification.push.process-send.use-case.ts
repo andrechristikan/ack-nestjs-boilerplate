@@ -11,7 +11,9 @@ import {
 import type { INotificationPushSendPayload } from '@modules/notification/interfaces/notification.interface';
 import { NotificationPushDeliveryService } from '@modules/notification/services/notification.push.delivery.service';
 import { NotificationService } from '@modules/notification/services/notification.service';
+import { DeviceService } from '@modules/device/services/device.service';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { Injectable } from '@nestjs/common';
 
@@ -24,14 +26,18 @@ export class NotificationPushProcessSendUseCase implements IAppUseCase<
         private readonly firebaseService: FirebaseService,
         private readonly notificationPushDeliveryService: NotificationPushDeliveryService,
         private readonly notificationService: NotificationService,
+        private readonly deviceService: DeviceService,
         private readonly notificationUtil: NotificationUtil,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
         private readonly messageService: MessageService
     ) {}
 
     async execute(
         outboxId: string,
-        {
+        payload: INotificationPushSendPayload
+    ): Promise<IQueueResponse> {
+        const {
             kind,
             notificationId,
             userId,
@@ -41,8 +47,7 @@ export class NotificationPushProcessSendUseCase implements IAppUseCase<
             completedSteps,
             encryptedPendingTokens,
             encryptedFailureTokens,
-        }: INotificationPushSendPayload
-    ): Promise<IQueueResponse> {
+        } = payload;
         const process = EnumNotificationPushProcess.send;
         const isInitialized = this.firebaseService.isInitialized();
         if (!isInitialized) {
@@ -57,8 +62,9 @@ export class NotificationPushProcessSendUseCase implements IAppUseCase<
         const done = [...completedSteps];
         let failureTokens = encryptedFailureTokens;
         let pendingTokens = encryptedPendingTokens;
+        let data = payload;
         if (!done.includes(EnumNotificationStep.updateProcessAt)) {
-            // Sequential by design: write must not run if an earlier step throws
+            // Sequential by design: side effects whose order is part of the contract
             await this.notificationPushDeliveryService.stampProcessed(
                 notificationId,
                 process,
@@ -69,9 +75,14 @@ export class NotificationPushProcessSendUseCase implements IAppUseCase<
 
         if (!done.includes(EnumNotificationStep.sendMulticast)) {
             const { title, body } = NotificationKindContract[kind];
-            const metadata = this.notificationUtil.toMetadata(
+            const opened = this.notificationUtil.openContext(
                 kind,
                 context,
+                userId
+            );
+            const metadata = this.notificationUtil.toMetadata(
+                kind,
+                opened,
                 username
             );
             const properties = this.notificationUtil.toDisplayProperties(
@@ -92,12 +103,14 @@ export class NotificationPushProcessSendUseCase implements IAppUseCase<
                 );
             failureTokens = sent.encryptedFailureTokens;
             pendingTokens = sent.encryptedPendingTokens;
+            data = {
+                ...data,
+                completedSteps: done,
+                encryptedPendingTokens: pendingTokens,
+                encryptedFailureTokens: failureTokens,
+            };
             if (sent.failure !== null) {
-                await this.outboxService.updateData(outboxId, {
-                    completedSteps: done,
-                    encryptedPendingTokens: pendingTokens,
-                    encryptedFailureTokens: failureTokens,
-                });
+                await this.outboxService.replaceData(outboxId, data);
                 const summary =
                     this.notificationPushDeliveryService.toStepSummary([
                         sent.failure,
@@ -107,11 +120,7 @@ export class NotificationPushProcessSendUseCase implements IAppUseCase<
             }
 
             done.push(EnumNotificationStep.sendMulticast);
-            await this.outboxService.updateData(outboxId, {
-                completedSteps: done,
-                encryptedPendingTokens: pendingTokens,
-                encryptedFailureTokens: failureTokens,
-            });
+            await this.outboxService.replaceData(outboxId, data);
         }
 
         if (!done.includes(EnumNotificationStep.updateSentAt)) {
@@ -120,30 +129,31 @@ export class NotificationPushProcessSendUseCase implements IAppUseCase<
                 userId,
                 tokens
             );
-            await this.outboxService.withTransaction(async tx => {
+            done.push(EnumNotificationStep.updateSentAt);
+            data = { ...data, completedSteps: done };
+            await this.databaseService.withTransaction(async tx => {
                 await this.notificationPushDeliveryService.stampSentInTx(
                     tx,
                     notificationId,
-                    plainTokens,
+                    tokens.length,
                     process,
                     context.proceedBy
                 );
+                const writes = [
+                    this.outboxService.replaceDataInTx(tx, outboxId, data),
+                ];
                 if (tokens.length > 0) {
-                    const effect = this.notificationService.cleanupTokensEffect(
-                        userId,
-                        tokens
-                    );
-                    await this.outboxService.addInTx(tx, effect);
+                    const cleanup =
+                        this.deviceService.cleanupNotificationTokensInTx(
+                            tx,
+                            userId,
+                            plainTokens
+                        );
+                    writes.push(cleanup);
                 }
+                await Promise.all(writes);
             });
-            done.push(EnumNotificationStep.updateSentAt);
         }
-
-        await this.outboxService.updateData(outboxId, {
-            completedSteps: done,
-            encryptedPendingTokens: pendingTokens,
-            encryptedFailureTokens: failureTokens,
-        });
 
         const message = this.messageService.setMessage(
             'notification.queue.push.send',

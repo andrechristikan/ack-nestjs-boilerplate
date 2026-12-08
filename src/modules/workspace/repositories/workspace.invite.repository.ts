@@ -1,5 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { WorkspaceInviteDatabaseErrorContract } from '@modules/workspace/contracts/workspace.invite.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import type {
@@ -9,30 +12,41 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import { EnumWorkspaceInviteStatus } from '@generated/prisma-client/client';
-import type { WorkspaceInvite } from '@generated/prisma-client/client';
+import type { Prisma, WorkspaceInvite } from '@generated/prisma-client/client';
 import {
-    WorkspaceActiveFilter,
+    WorkspaceInvitePreviewInclude,
+    WorkspaceInviteRefSelect,
     WorkspaceInviteUserListSelect,
 } from '@modules/workspace/constants/workspace.constant';
 import type { IWorkspaceInviteRepository } from '@modules/workspace/interfaces/workspace.invite-repository.interface';
 import type {
     IWorkspaceInviteCreateData,
     IWorkspaceInviteList,
+    IWorkspaceInvitePreview,
 } from '@modules/workspace/interfaces/workspace.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
-export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
+export class WorkspaceInviteRepository
+    extends DatabaseRepositoryBase
+    implements IWorkspaceInviteRepository
+{
     private readonly expireChunkSize: number;
+
+    protected override readonly errorContract =
+        WorkspaceInviteDatabaseErrorContract;
 
     constructor(
         private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService,
         private readonly helperHashService: HelperHashService,
         private readonly paginationService: PaginationService,
         private readonly configService: ConfigService
     ) {
+        super();
+
         this.expireChunkSize = this.configService.get<number>(
             'workspace.invite.expireChunkSize'
         )!;
@@ -58,13 +72,48 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
         return count;
     }
 
+    private async revokePendingInTx(
+        tx: IDatabaseTransactionClient,
+        filter: Prisma.WorkspaceInviteWhereInput,
+        updatedBy: string
+    ): Promise<void> {
+        const now = this.helperDateService.now();
+        const pending = await tx.workspaceInvite.findMany({
+            where: {
+                ...filter,
+                status: EnumWorkspaceInviteStatus.pending,
+            },
+            select: WorkspaceInviteRefSelect,
+        });
+
+        await Promise.all(
+            pending.map(({ id, expiredAt }) => {
+                const nonce = this.helperHashService.sha256Hash(id);
+                return tx.workspaceInvite.updateMany({
+                    where: {
+                        id,
+                        status: EnumWorkspaceInviteStatus.pending,
+                    },
+                    data: {
+                        status:
+                            expiredAt <= now
+                                ? EnumWorkspaceInviteStatus.expired
+                                : EnumWorkspaceInviteStatus.revoked,
+                        nonce,
+                        updatedBy,
+                    },
+                });
+            })
+        );
+    }
+
     async expireStalePending(): Promise<number> {
-        const today = this.helperDateService.create();
+        const today = this.helperDateService.now();
 
         let total = 0;
         let fetched: number;
         do {
-            // Sequential by design: fan-out over an unbounded collection runs in bounded chunks
+            // Sequential by design: a fan-out over an unbounded collection: bounded chunks in turn, each concurrent
             const stale =
                 await this.databaseService.client.workspaceInvite.findMany({
                     where: {
@@ -73,7 +122,7 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
                             lte: today,
                         },
                     },
-                    select: { id: true },
+                    select: WorkspaceInviteRefSelect,
                     take: this.expireChunkSize,
                 });
             const counts = await Promise.all(
@@ -86,35 +135,16 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
         return total;
     }
 
-    async revokePendingByWorkspaceInTx(
+    async revokePendingByWorkspacesInTx(
         tx: IDatabaseTransactionClient,
-        workspaceId: string
+        workspaceIds: string[],
+        updatedBy: string
     ): Promise<void> {
-        const now = this.helperDateService.create();
-        const pending = await tx.workspaceInvite.findMany({
-            where: {
-                workspaceId,
-                status: EnumWorkspaceInviteStatus.pending,
-            },
-            select: { id: true, expiredAt: true },
-        });
-
-        for (const { id, expiredAt } of pending) {
-            const nonce = this.helperHashService.sha256Hash(id);
-            await tx.workspaceInvite.updateMany({
-                where: {
-                    id,
-                    status: EnumWorkspaceInviteStatus.pending,
-                },
-                data: {
-                    status:
-                        expiredAt <= now
-                            ? EnumWorkspaceInviteStatus.expired
-                            : EnumWorkspaceInviteStatus.revoked,
-                    nonce,
-                },
-            });
-        }
+        await this.revokePendingInTx(
+            tx,
+            { workspaceId: { in: workspaceIds } },
+            updatedBy
+        );
     }
 
     async revokePendingByEmailInTx(
@@ -122,14 +152,14 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
         workspaceId: string,
         email: string
     ): Promise<void> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const pending = await tx.workspaceInvite.findFirst({
             where: {
                 workspaceId,
                 email,
                 status: EnumWorkspaceInviteStatus.pending,
             },
-            select: { id: true, expiredAt: true },
+            select: WorkspaceInviteRefSelect,
         });
         if (!pending) {
             return;
@@ -153,33 +183,10 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
 
     async revokeAllPendingByEmailInTx(
         tx: IDatabaseTransactionClient,
-        email: string
+        email: string,
+        updatedBy: string
     ): Promise<void> {
-        const now = this.helperDateService.create();
-        const pending = await tx.workspaceInvite.findMany({
-            where: {
-                email,
-                status: EnumWorkspaceInviteStatus.pending,
-            },
-            select: { id: true, expiredAt: true },
-        });
-
-        for (const { id, expiredAt } of pending) {
-            const nonce = this.helperHashService.sha256Hash(id);
-            await tx.workspaceInvite.updateMany({
-                where: {
-                    id,
-                    status: EnumWorkspaceInviteStatus.pending,
-                },
-                data: {
-                    status:
-                        expiredAt <= now
-                            ? EnumWorkspaceInviteStatus.expired
-                            : EnumWorkspaceInviteStatus.revoked,
-                    nonce,
-                },
-            });
-        }
+        await this.revokePendingInTx(tx, { email }, updatedBy);
     }
 
     async clearProjectInTx(
@@ -200,8 +207,8 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
 
     async findPendingByHashedToken(
         hashedToken: string
-    ): Promise<WorkspaceInvite | null> {
-        const today = this.helperDateService.create();
+    ): Promise<IWorkspaceInvitePreview | null> {
+        const today = this.helperDateService.now();
 
         return this.databaseService.client.workspaceInvite.findFirst({
             where: {
@@ -210,8 +217,8 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
                 expiredAt: {
                     gt: today,
                 },
-                workspace: WorkspaceActiveFilter,
             },
+            include: WorkspaceInvitePreviewInclude,
         });
     }
 
@@ -261,15 +268,15 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
             invitedByUserId,
             nonce,
         }: IWorkspaceInviteCreateData
-    ): Promise<WorkspaceInvite> {
-        const now = this.helperDateService.create();
+    ): Promise<IWorkspaceInviteList> {
+        const now = this.helperDateService.now();
         const stale = await tx.workspaceInvite.findFirst({
             where: {
                 nonce,
                 status: EnumWorkspaceInviteStatus.pending,
                 expiredAt: { lte: now },
             },
-            select: { id: true },
+            select: WorkspaceInviteRefSelect,
         });
         if (stale) {
             const staleNonce = this.helperHashService.sha256Hash(stale.id);
@@ -285,21 +292,26 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
             });
         }
 
-        return tx.workspaceInvite.create({
-            data: {
-                id: workspaceInviteId,
-                workspaceId,
-                email,
-                workspaceRole,
-                projectId,
-                projectRole,
-                token: hashedToken,
-                reference,
-                expiredAt,
-                invitedByUserId,
-                nonce,
-            },
-        });
+        try {
+            return await tx.workspaceInvite.create({
+                data: {
+                    id: workspaceInviteId,
+                    workspaceId,
+                    email,
+                    workspaceRole,
+                    projectId,
+                    projectRole,
+                    token: hashedToken,
+                    reference,
+                    expiredAt,
+                    invitedByUserId,
+                    nonce,
+                },
+                select: WorkspaceInviteUserListSelect,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async rotateForResendInTx(
@@ -309,28 +321,26 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
         reference: string,
         expiredAt: Date,
         resentAt: Date
-    ): Promise<WorkspaceInvite | null> {
-        const { count } = await tx.workspaceInvite.updateMany({
-            where: {
-                id: workspaceInviteId,
-                status: EnumWorkspaceInviteStatus.pending,
-                expiredAt: {
-                    gt: resentAt,
+    ): Promise<IWorkspaceInviteList> {
+        try {
+            return await tx.workspaceInvite.update({
+                where: {
+                    id: workspaceInviteId,
+                    status: EnumWorkspaceInviteStatus.pending,
+                    expiredAt: {
+                        gt: resentAt,
+                    },
                 },
-            },
-            data: {
-                token: hashedToken,
-                reference,
-                expiredAt,
-            },
-        });
-        if (count === 0) {
-            return null;
+                data: {
+                    token: hashedToken,
+                    reference,
+                    expiredAt,
+                },
+                select: WorkspaceInviteUserListSelect,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        return tx.workspaceInvite.findUnique({
-            where: { id: workspaceInviteId },
-        });
     }
 
     async revokeInTx(
@@ -338,18 +348,22 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
         workspaceInviteId: string
     ): Promise<boolean> {
         const nonce = this.helperHashService.sha256Hash(workspaceInviteId);
-        const { count } = await tx.workspaceInvite.updateMany({
-            where: {
-                id: workspaceInviteId,
-                status: EnumWorkspaceInviteStatus.pending,
-            },
-            data: {
-                status: EnumWorkspaceInviteStatus.revoked,
-                nonce,
-            },
-        });
+        try {
+            const { count } = await tx.workspaceInvite.updateMany({
+                where: {
+                    id: workspaceInviteId,
+                    status: EnumWorkspaceInviteStatus.pending,
+                },
+                data: {
+                    status: EnumWorkspaceInviteStatus.revoked,
+                    nonce,
+                },
+            });
 
-        return count > 0;
+            return count > 0;
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async acceptInTx(
@@ -357,25 +371,27 @@ export class WorkspaceInviteRepository implements IWorkspaceInviteRepository {
         workspaceInviteId: string,
         userId: string,
         acceptedAt: Date
-    ): Promise<boolean> {
+    ): Promise<WorkspaceInvite> {
         const nonce = this.helperHashService.sha256Hash(workspaceInviteId);
-        const { count } = await tx.workspaceInvite.updateMany({
-            where: {
-                id: workspaceInviteId,
-                status: EnumWorkspaceInviteStatus.pending,
-                expiredAt: {
-                    gt: acceptedAt,
+        try {
+            return await tx.workspaceInvite.update({
+                where: {
+                    id: workspaceInviteId,
+                    status: EnumWorkspaceInviteStatus.pending,
+                    expiredAt: {
+                        gt: acceptedAt,
+                    },
                 },
-            },
-            data: {
-                status: EnumWorkspaceInviteStatus.accepted,
-                nonce,
-                acceptedAt,
-                acceptedByUserId: userId,
-                updatedBy: userId,
-            },
-        });
-
-        return count > 0;
+                data: {
+                    status: EnumWorkspaceInviteStatus.accepted,
+                    nonce,
+                    acceptedAt,
+                    acceptedByUserId: userId,
+                    updatedBy: userId,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 }

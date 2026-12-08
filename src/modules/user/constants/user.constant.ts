@@ -12,6 +12,21 @@ export const UserContextStoreKey = 'UserContextStoreKey';
 export const UserGuardIsVerifiedMetaKey = 'UserGuardIsVerifiedMetaKey';
 
 /** @public */
+export const UserSocialTokenSelect = {
+    provider: true,
+    encryptedToken: true,
+    tokenClientId: true,
+} satisfies Prisma.UserSocialSelect;
+
+/** @public */
+export const UserSocialListSelect = {
+    id: true,
+    provider: true,
+    createdAt: true,
+    updatedAt: true,
+} satisfies Prisma.UserSocialSelect;
+
+/** @public */
 export const UserUsernameRegex = /^[a-zA-Z0-9-_]+$/;
 
 /** @public */
@@ -29,17 +44,9 @@ export const UserRefSelect = {
 } satisfies Prisma.UserSelect;
 
 /** @public */
-export const UserNameSelect = {
-    name: true,
-    username: true,
-} satisfies Prisma.UserSelect;
-
-/** @public */
-export const UserAnalyticRefSelect = {
-    id: true,
+export const UserMemberSelect = {
+    ...UserRefSelect,
     email: true,
-    passwordAttempt: true,
-    passwordLockedUntil: true,
 } satisfies Prisma.UserSelect;
 
 /** @public */
@@ -52,6 +59,16 @@ export const UserRecipientSelect = {
     id: true,
     email: true,
     username: true,
+    name: true,
+} satisfies Prisma.UserSelect;
+
+/** @public */
+export const UserStateSelect = {
+    id: true,
+    status: true,
+    isVerified: true,
+    deletedAt: true,
+    passwordAttempt: true,
 } satisfies Prisma.UserSelect;
 
 /** @public */
@@ -66,10 +83,45 @@ export const UserMobileNumberSummarySelect = {
 } satisfies Prisma.UserMobileNumberSelect;
 
 /** @public */
-export const UserWithRoleInclude = {
-    role: { include: RoleWithPoliciesInclude },
+export const UserMobileNumberRefSelect = {
+    id: true,
+} satisfies Prisma.UserMobileNumberSelect;
+
+/** @public */
+export const UserWithPhotoInclude = {
     photo: true,
 } satisfies Prisma.UserInclude;
+
+/** @public */
+export const UserWithRoleInclude = {
+    ...UserWithPhotoInclude,
+    role: { include: RoleWithPoliciesInclude },
+} satisfies Prisma.UserInclude;
+
+/** @public */
+export const UserMobileNumberWithCountryInclude = {
+    country: true,
+} satisfies Prisma.UserMobileNumberInclude;
+
+/** @public */
+export const UserProfileInclude = {
+    ...UserWithRoleInclude,
+    country: true,
+    mobileNumbers: {
+        where: { deletedAt: null },
+        include: UserMobileNumberWithCountryInclude,
+    },
+} satisfies Prisma.UserInclude;
+
+/** @public */
+export const UserForgotPasswordWithUserRecipientInclude = {
+    user: { select: UserRecipientSelect },
+} satisfies Prisma.ForgotPasswordInclude;
+
+/** @public */
+export const UserVerificationWithUserStateInclude = {
+    user: { select: UserStateSelect },
+} satisfies Prisma.VerificationInclude;
 
 /** @public */
 export const UserAdminListSelect = {
@@ -90,7 +142,7 @@ export const UserAdminListSelect = {
     gender: true,
     countryId: true,
     lastLoginAt: true,
-    lastIPAddress: true,
+    lastIpAddress: true,
     lastLoginFrom: true,
     lastLoginWith: true,
     lastWorkspaceId: true,
@@ -118,10 +170,10 @@ export const UserAdminNearLockoutSelect = {
 
 /** @public */
 export const UserLoginAnalyticActions: EnumActivityLogAction[] = [
-    EnumActivityLogAction.userLoginCredential,
-    EnumActivityLogAction.userLoginGoogle,
-    EnumActivityLogAction.userLoginApple,
-    EnumActivityLogAction.userLoginPasskey,
+    EnumActivityLogAction.userLoggedInWithCredential,
+    EnumActivityLogAction.userLoggedInWithGoogle,
+    EnumActivityLogAction.userLoggedInWithGithub,
+    EnumActivityLogAction.userLoggedInWithPasskey,
 ];
 
 /** @public */
@@ -163,3 +215,9 @@ export const UserPasswordMinLength = 8;
 
 /** @public */
 export const UserPasswordMaxLength = 64;
+
+/** @public */
+export const UserBackupCodeRegex = /^[A-Z0-9]+$/;
+
+/** @public */
+export const UserBadWordSeparatorRegex = /[^a-zA-Z]+/g;

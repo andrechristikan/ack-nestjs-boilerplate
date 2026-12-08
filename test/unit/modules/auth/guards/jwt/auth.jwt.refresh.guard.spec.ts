@@ -5,6 +5,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { AuthJwtRefreshGuard } from '@modules/auth/guards/jwt/auth.jwt.refresh.guard';
 import { AuthService } from '@modules/auth/services/auth.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
+import { SentryService } from '@common/sentry/services/sentry.service';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
 import { AuthJwtRefreshContextStoreKey } from '@modules/auth/constants/auth.constant';
 import { buildHttpExecutionContext } from '@test/unit/helpers/test.unit.execution-context.helper';
@@ -23,6 +24,7 @@ describe('AuthJwtRefreshGuard', () => {
     const authService: MockProxy<AuthService> = mock<AuthService>();
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
+    const sentryService: MockProxy<SentryService> = mock<SentryService>();
     let guard: AuthJwtRefreshGuard;
 
     const payload: IAuthJwtRefreshTokenPayload = {
@@ -44,7 +46,6 @@ describe('AuthJwtRefreshGuard', () => {
     let executionContext: ReturnType<typeof buildHttpExecutionContext>;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
         executionContext = buildHttpExecutionContext({
             headers: { authorization: 'Bearer refresh-token' },
         });
@@ -56,13 +57,14 @@ describe('AuthJwtRefreshGuard', () => {
                     provide: RequestStoreService,
                     useValue: requestStoreService,
                 },
+                { provide: SentryService, useValue: sentryService },
             ],
         }).compile();
         guard = module.get(AuthJwtRefreshGuard);
     });
 
     describe('handleRequest', () => {
-        it('returns the context translated from the validated payload and the bearer token', () => {
+        it('returns the access fields translated from the validated payload with no token property', () => {
             authService.validateJwtRefreshGuard.mockReturnValue(payload);
 
             const result = guard.handleRequest(
@@ -72,7 +74,13 @@ describe('AuthJwtRefreshGuard', () => {
                 executionContext
             );
 
-            expect(result).toEqual(authContext);
+            expect(result).toStrictEqual({
+                userId: 'user-1',
+                sessionId: 'session-1',
+                deviceOwnershipId: 'device-1',
+                loginWith: EnumUserLoginWith.credential,
+            });
+            expect(result).not.toHaveProperty('token');
         });
 
         it('stores the refresh context and the actor id', () => {
@@ -90,6 +98,14 @@ describe('AuthJwtRefreshGuard', () => {
             );
         });
 
+        it('sets the Sentry user to the actor id', () => {
+            authService.validateJwtRefreshGuard.mockReturnValue(payload);
+
+            guard.handleRequest(null, payload, undefined, executionContext);
+
+            expect(sentryService.setUser).toHaveBeenCalledWith('user-1');
+        });
+
         it('throws AuthJwtRefreshTokenInvalidException without storing anything when the request carries no bearer token', () => {
             authService.validateJwtRefreshGuard.mockReturnValue(payload);
             const bare = buildHttpExecutionContext({ headers: {} });
@@ -103,6 +119,7 @@ describe('AuthJwtRefreshGuard', () => {
 
             expect(thrown).toBeInstanceOf(AuthJwtRefreshTokenInvalidException);
             expect(requestStoreService.set).not.toHaveBeenCalled();
+            expect(sentryService.setUser).not.toHaveBeenCalled();
         });
 
         it('hands the service null for the false user Passport reports on a failed authentication', () => {
@@ -151,13 +168,9 @@ describe('AuthJwtRefreshGuard', () => {
             expect(thrown).toMatchObject({
                 module: 'auth',
                 statusCode: EnumAuthStatusCodeError.jwtRefreshTokenInvalid,
-                statusCodeKey:
-                    EnumAuthStatusCodeError[
-                        EnumAuthStatusCodeError.jwtRefreshTokenInvalid
-                    ],
-                messagePath: 'auth.error.refreshTokenUnauthorized',
             });
             expect(requestStoreService.set).not.toHaveBeenCalled();
+            expect(sentryService.setUser).not.toHaveBeenCalled();
         });
     });
 });

@@ -9,7 +9,6 @@ import type {
     IFirebasePushResult,
 } from '@common/firebase/interfaces/firebase.interface';
 import { FirebaseUtil } from '@common/firebase/utils/firebase.util';
-import { FirebaseChunkSizeInvalidException } from '@common/firebase/exceptions/firebase.chunk-size-invalid.exception';
 import { HelperArrayService } from '@common/helper/services/helper.array.service';
 import { Injectable, Logger } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
@@ -21,13 +20,14 @@ import type { Notification } from 'firebase-admin/messaging';
 import { FirebaseCredentialMismatchException } from '@common/firebase/exceptions/firebase.credential-mismatch.exception';
 import { FirebaseInitializationFailedException } from '@common/firebase/exceptions/firebase.initialization-failed.exception';
 import { FirebasePrivateKeyInvalidException } from '@common/firebase/exceptions/firebase.private-key-invalid.exception';
+import { FirebaseUnavailableException } from '@common/firebase/exceptions/firebase.unavailable.exception';
 
 @Injectable()
 export class FirebaseService implements OnModuleInit {
     private readonly logger = new Logger(FirebaseService.name);
 
     private readonly projectId: string | null;
-    private readonly clientEmail: string | null;
+    private readonly clientEmailAddress: string | null;
     private readonly hasPrivateKey: boolean;
     private readonly privateKey: string | null;
 
@@ -42,8 +42,8 @@ export class FirebaseService implements OnModuleInit {
         const projectId = this.configService.get<string | null>(
             'firebase.projectId'
         );
-        const clientEmail = this.configService.get<string | null>(
-            'firebase.clientEmail'
+        const clientEmailAddress = this.configService.get<string | null>(
+            'firebase.clientEmailAddress'
         );
         const privateKey = this.configService.get<string | null>(
             'firebase.privateKey'
@@ -53,23 +53,23 @@ export class FirebaseService implements OnModuleInit {
         );
 
         this.projectId = projectId ?? null;
-        this.clientEmail = clientEmail ?? null;
+        this.clientEmailAddress = clientEmailAddress ?? null;
         this.hasPrivateKey = !!privateKey;
         this.privateKey = normalizedPrivateKey;
     }
 
     private isInvalidTokenError(error: { code?: string } | null): boolean {
-        return FirebaseInvalidTokenCodes.includes(error?.code ?? '');
+        return FirebaseInvalidTokenCodes.has(error?.code ?? '');
     }
 
     private isCredentialError(error: { code?: string } | null): boolean {
-        return FirebaseCredentialErrorCodes.includes(error?.code ?? '');
+        return FirebaseCredentialErrorCodes.has(error?.code ?? '');
     }
 
     private isRetryableTokenError(error: { code?: string } | null): boolean {
         const code = error?.code ?? null;
 
-        return code === null || FirebaseRetryableTokenCodes.includes(code);
+        return code === null || FirebaseRetryableTokenCodes.has(code);
     }
 
     private buildMessageContent(payload: IFirebasePushPayload): {
@@ -90,7 +90,11 @@ export class FirebaseService implements OnModuleInit {
     }
 
     async onModuleInit(): Promise<void> {
-        if (!this.projectId || !this.clientEmail || !this.hasPrivateKey) {
+        if (
+            !this.projectId ||
+            !this.clientEmailAddress ||
+            !this.hasPrivateKey
+        ) {
             this.logger.warn(
                 'Firebase credentials not configured. Push notifications will be disabled.'
             );
@@ -106,7 +110,7 @@ export class FirebaseService implements OnModuleInit {
             this.app = firebaseAdmin.initializeApp({
                 credential: firebaseAdmin.cert({
                     projectId: this.projectId,
-                    clientEmail: this.clientEmail,
+                    clientEmail: this.clientEmailAddress,
                     privateKey: this.privateKey,
                 }),
             });
@@ -160,10 +164,10 @@ export class FirebaseService implements OnModuleInit {
         }
     }
 
+    /** Throws FirebaseUnavailableException when every chunk's send rejects; a partial rejection returns that chunk's tokens as retryTokens. */
     async sendMulticast(
         tokens: string[],
-        payload: IFirebasePushPayload,
-        chunkSize: number = FirebaseMaxSendPushBatchSize
+        payload: IFirebasePushPayload
     ): Promise<IFirebasePushResult> {
         const isInitialized = this.isInitialized();
         if (!isInitialized) {
@@ -186,11 +190,10 @@ export class FirebaseService implements OnModuleInit {
             };
         }
 
-        if (chunkSize < 1 || chunkSize > FirebaseMaxSendPushBatchSize) {
-            throw new FirebaseChunkSizeInvalidException();
-        }
-
-        const chunkedTokens = this.helperArrayService.chunk(tokens, chunkSize);
+        const chunkedTokens = this.helperArrayService.chunk(
+            tokens,
+            FirebaseMaxSendPushBatchSize
+        );
 
         const content = this.buildMessageContent(payload);
         const responses = await Promise.allSettled(
@@ -201,6 +204,15 @@ export class FirebaseService implements OnModuleInit {
                 })
             )
         );
+
+        const rejections = responses.filter(
+            (response): response is PromiseRejectedResult =>
+                response.status === 'rejected'
+        );
+        const [firstRejection] = rejections;
+        if (firstRejection && rejections.length === responses.length) {
+            throw new FirebaseUnavailableException(firstRejection.reason);
+        }
 
         let successCount = 0;
         let failureCount = 0;

@@ -1,9 +1,4 @@
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { CacheService } from '@common/cache/services/cache.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import { OutboxService } from '@common/outbox/services/outbox.service';
 import type {
     IPaginationIn,
     IPaginationQueryCursorParams,
@@ -12,41 +7,30 @@ import type {
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { EnumRoleType } from '@generated/prisma-client/client';
 import type { Policy } from '@generated/prisma-client/client';
-import { RoleCache } from '@modules/role/caches/role.cache';
-import {
-    RoleRank,
-    RoleWithPoliciesCacheSchema,
-} from '@modules/role/constants/role.constant';
-import { RoleExistException } from '@modules/role/exceptions/role.exist.exception';
+import { RoleRank } from '@modules/role/constants/role.constant';
 import { RoleForbiddenException } from '@modules/role/exceptions/role.forbidden.exception';
 import { RoleHasPoliciesException } from '@modules/role/exceptions/role.has-policies.exception';
 import { RoleImmutableException } from '@modules/role/exceptions/role.immutable.exception';
 import { RoleNotFoundException } from '@modules/role/exceptions/role.not-found.exception';
 import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-forbidden.exception';
-import { RoleSelfForbiddenException } from '@modules/role/exceptions/role.self-forbidden.exception';
 import { RoleUsedException } from '@modules/role/exceptions/role.used.exception';
+import { RoleSelfForbiddenException } from '@modules/role/exceptions/role.self-forbidden.exception';
 import type {
     IRole,
     IRoleActor,
     IRoleCreate,
+    IRoleDeletable,
     IRoleUpdate,
     IRoleWithPolicies,
     IRoleWithPolicyCount,
 } from '@modules/role/interfaces/role.interface';
 import { RoleRepository } from '@modules/role/repositories/role.repository';
-import { UserNotFoundException } from '@modules/user/exceptions/user.not-found.exception';
 import type { IUser } from '@modules/user/interfaces/user.interface';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
 export class RoleService {
-    constructor(
-        private readonly roleRepository: RoleRepository,
-        private readonly roleCache: RoleCache,
-        private readonly cacheService: CacheService,
-        private readonly outboxService: OutboxService,
-        private readonly databaseUtil: DatabaseUtil
-    ) {}
+    constructor(private readonly roleRepository: RoleRepository) {}
 
     private outranks(
         actorRoleType: EnumRoleType,
@@ -82,18 +66,11 @@ export class RoleService {
         );
     }
 
-    async assertExistsById(roleId: string): Promise<void> {
-        const roleExists = await this.roleRepository.existsById(roleId);
-        if (!roleExists) {
-            throw new RoleNotFoundException();
-        }
-    }
-
-    /** Gates a write on a role: it exists, the actor does not hold it, and the actor outranks it. */
-    async assertWritableByActor(
+    /** Reads the role a write targets and returns it: it exists, the actor does not hold it, and the actor outranks it. */
+    async getWritableByActor(
         roleId: string,
         actor: IRoleActor
-    ): Promise<void> {
+    ): Promise<IRole> {
         const role = await this.roleRepository.findOneById(roleId);
         if (!role) {
             throw new RoleNotFoundException();
@@ -101,22 +78,70 @@ export class RoleService {
 
         this.assertNotSelf(actor.roleId, role.id);
         this.assertActorOutranks(actor.roleType, role.type);
+
+        return role;
     }
 
-    async getById(roleId: string): Promise<IRole> {
-        const role = await this.roleRepository.findOneById(roleId);
+    /** Reads the role with its policy count and returns it when the actor may apply the update to it. */
+    async getUpdatableByActor(
+        actor: IRoleActor,
+        roleId: string,
+        update: IRoleUpdate
+    ): Promise<IRoleWithPolicyCount> {
+        const role =
+            await this.roleRepository.findOneWithPolicyCountById(roleId);
         if (!role) {
             throw new RoleNotFoundException();
+        }
+
+        this.assertNotSelf(actor.roleId, role.id);
+        this.assertActorOutranks(actor.roleType, role.type);
+        this.assertActorOutranks(actor.roleType, update.type);
+
+        const changesImmutableType = this.changesImmutableType(
+            role,
+            update.type
+        );
+        if (changesImmutableType) {
+            throw new RoleImmutableException();
+        }
+
+        const dropsToUser =
+            update.type === EnumRoleType.user &&
+            role.type !== EnumRoleType.user;
+        if (dropsToUser && role._count.policies > 0) {
+            throw new RoleHasPoliciesException();
         }
 
         return role;
     }
 
-    async getByIdInTx(
-        tx: IDatabaseTransactionClient,
+    /** Reads the role and returns it when the actor may delete it. */
+    async getDeletableByActor(
+        actor: IRoleActor,
         roleId: string
-    ): Promise<IRole> {
-        const role = await this.roleRepository.findOneByIdInTx(tx, roleId);
+    ): Promise<IRoleDeletable> {
+        const role = await this.roleRepository.findOneDeletableById(roleId);
+        if (!role) {
+            throw new RoleNotFoundException();
+        }
+
+        this.assertNotSelf(actor.roleId, role.id);
+        this.assertActorOutranks(actor.roleType, role.type);
+
+        if (role.isImmutable) {
+            throw new RoleImmutableException();
+        }
+
+        if (role.users.length > 0) {
+            throw new RoleUsedException();
+        }
+
+        return role;
+    }
+
+    async getById(roleId: string): Promise<IRole> {
+        const role = await this.roleRepository.findOneById(roleId);
         if (!role) {
             throw new RoleNotFoundException();
         }
@@ -133,39 +158,13 @@ export class RoleService {
         return role;
     }
 
-    async getOneByUserId(userId: string): Promise<IRole> {
-        const role = await this.roleRepository.findOneByUserId(userId);
-        if (!role) {
-            throw new UserNotFoundException();
-        }
-
-        return role;
-    }
-
-    /** Read-through over the role row with its policies. */
-    async getOne(id: string): Promise<IRoleWithPolicies> {
-        const cacheKey = this.roleCache.buildRoleKey(id);
-        const lease = this.roleCache.buildRoleLease(id);
-
-        const role = await this.cacheService.readThrough(
-            cacheKey,
-            RoleWithPoliciesCacheSchema,
-            this.roleCache.cacheTtlInMs,
-            () => this.roleRepository.findOneWithPoliciesById(id),
-            { lease }
-        );
+    async getOneWithPolicies(roleId: string): Promise<IRoleWithPolicies> {
+        const role = await this.roleRepository.findOneWithPoliciesById(roleId);
         if (!role) {
             throw new RoleNotFoundException();
         }
 
         return role;
-    }
-
-    /** The outbox effect that drops the role's cache keys; a policy flow adds it on its own `tx`. */
-    invalidateEffect(roleId: string): IOutboxEffect {
-        const keys = this.roleCache.buildRoleKeys(roleId);
-
-        return this.cacheService.invalidateEffect(keys);
     }
 
     assertActorOutranks(
@@ -187,98 +186,24 @@ export class RoleService {
     async createByAdminInTx(
         tx: IDatabaseTransactionClient,
         roleId: string,
-        data: IRoleCreate,
-        actor: IRoleActor
+        data: IRoleCreate
     ): Promise<IRoleWithPolicies> {
-        this.assertActorOutranks(actor.roleType, data.type);
-
-        try {
-            return await this.roleRepository.createInTx(tx, roleId, data);
-        } catch (err: unknown) {
-            const isNameCollision = this.databaseUtil.isUniqueCollision(
-                err,
-                'name'
-            );
-            if (isNameCollision) {
-                throw new RoleExistException();
-            }
-
-            throw new AppUnknownException(err);
-        }
+        return this.roleRepository.createInTx(tx, roleId, data);
     }
 
     async updateByAdminInTx(
         tx: IDatabaseTransactionClient,
-        id: string,
-        data: IRoleUpdate,
-        actor: IRoleActor
+        role: IRoleWithPolicyCount,
+        data: IRoleUpdate
     ): Promise<IRoleWithPolicies> {
-        const role = await this.roleRepository.findOneWithPolicyCountByIdInTx(
-            tx,
-            id
-        );
-        if (!role) {
-            throw new RoleNotFoundException();
-        }
-
-        this.assertNotSelf(actor.roleId, role.id);
-        this.assertActorOutranks(actor.roleType, role.type);
-        this.assertActorOutranks(actor.roleType, data.type);
-
-        const changesImmutableType = this.changesImmutableType(role, data.type);
-        if (changesImmutableType) {
-            throw new RoleImmutableException();
-        }
-
-        const dropsToUser =
-            data.type === EnumRoleType.user && role.type !== EnumRoleType.user;
-        if (dropsToUser && role._count.policies > 0) {
-            throw new RoleHasPoliciesException();
-        }
-
-        const updated = await this.roleRepository.updateInTx(
-            tx,
-            id,
-            role.type,
-            data
-        );
-        if (!updated) {
-            throw new RoleNotFoundException();
-        }
-
-        const effect = this.invalidateEffect(id);
-        await this.outboxService.addInTx(tx, effect);
-
-        return updated;
+        return this.roleRepository.updateInTx(tx, role.id, role.type, data);
     }
 
     async deleteByAdminInTx(
         tx: IDatabaseTransactionClient,
-        id: string,
-        actor: IRoleActor
+        role: IRole
     ): Promise<IRole> {
-        // Sequential by design: gate before the work it guards
-        const role = await this.roleRepository.findOneByIdInTx(tx, id);
-        if (!role) {
-            throw new RoleNotFoundException();
-        }
-
-        this.assertNotSelf(actor.roleId, role.id);
-        this.assertActorOutranks(actor.roleType, role.type);
-
-        if (role.isImmutable) {
-            throw new RoleImmutableException();
-        }
-
-        const deleted = await this.roleRepository.deleteUnusedInTx(tx, id);
-        if (!deleted) {
-            throw new RoleUsedException();
-        }
-
-        const effect = this.invalidateEffect(id);
-        await this.outboxService.addInTx(tx, effect);
-
-        return role;
+        return this.roleRepository.deleteUnusedInTx(tx, role.id);
     }
 
     async validateRoleGuard(

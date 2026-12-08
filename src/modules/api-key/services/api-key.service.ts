@@ -1,3 +1,4 @@
+import { CacheQueue } from '@common/cache/queues/cache.queue';
 import { CacheService } from '@common/cache/services/cache.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumHelperDateDayOf } from '@common/helper/enums/helper.enum';
@@ -12,7 +13,6 @@ import type {
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { EnumApiKeyType } from '@generated/prisma-client/client';
 import type { ApiKey } from '@generated/prisma-client/client';
-import { ApiKeyCacheSchema } from '@modules/api-key/constants/api-key.constant';
 import { ApiKeyEndAtNotFutureException } from '@modules/api-key/exceptions/api-key.end-at-not-future.exception';
 import { ApiKeyExpiredException } from '@modules/api-key/exceptions/api-key.expired.exception';
 import { ApiKeyInactiveException } from '@modules/api-key/exceptions/api-key.inactive.exception';
@@ -28,12 +28,14 @@ import type {
     IApiKeyHeader,
     IApiKeyWithSecret,
 } from '@modules/api-key/interfaces/api-key.interface';
+import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 import { ApiKeyRepository } from '@modules/api-key/repositories/api-key.repository';
 import { ApiKeyCache } from '@modules/api-key/caches/api-key.cache';
 import { ApiKeyCredentialUtil } from '@modules/api-key/utils/api-key.credential.util';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ApiKeyCacheSchema } from '@modules/api-key/dtos/api-key.cache.dto';
 
 @Injectable()
 export class ApiKeyService {
@@ -47,6 +49,7 @@ export class ApiKeyService {
         private readonly helperStringService: HelperStringService,
         private readonly helperHashService: HelperHashService,
         private readonly cacheService: CacheService,
+        private readonly cacheQueue: CacheQueue,
         private readonly outboxService: OutboxService,
         private readonly configService: ConfigService
     ) {
@@ -110,39 +113,12 @@ export class ApiKeyService {
         return this.helperHashService.sha256Compare(expectedHash, apiKey.hash);
     }
 
-    private getValidApiKey(
-        apiKey: IApiKey | null,
-        includeActive: boolean = false
-    ): IApiKey {
-        if (!apiKey) {
-            throw new ApiKeyNotFoundException();
-        }
-
-        if (includeActive) {
-            const isActive = this.isActive(apiKey);
-            if (!isActive) {
-                throw new ApiKeyInactiveException();
-            }
-        }
-
-        return apiKey;
-    }
-
-    private validateStartAtIsFuture(startAt: Date): void {
-        const now = this.helperDateService.create();
-        if (startAt <= now) {
-            throw new ApiKeyStartAtNotFutureException();
-        }
-
-        return;
-    }
-
     private async addInvalidateEffectInTx(
         tx: IDatabaseTransactionClient,
         key: string
     ): Promise<void> {
         const keys = this.apiKeyCache.buildApiKeyKeys(key);
-        const effect = this.cacheService.invalidateEffect(keys);
+        const effect = this.cacheQueue.invalidateEffect(keys);
         await this.outboxService.addInTx(tx, effect);
     }
 
@@ -158,15 +134,60 @@ export class ApiKeyService {
         );
     }
 
+    async getOneById(id: string): Promise<IApiKey> {
+        const apiKey = await this.apiKeyRepository.findOneById(id);
+        if (!apiKey) {
+            throw new ApiKeyNotFoundException();
+        }
+
+        return apiKey;
+    }
+
+    assertActive(apiKey: IApiKey): void {
+        const isActive = this.isActive(apiKey);
+        if (!isActive) {
+            throw new ApiKeyInactiveException();
+        }
+    }
+
+    assertNotExpired(apiKey: IApiKey): void {
+        const now = this.helperDateService.now();
+        const isExpired = this.isExpired(apiKey.endAt, now);
+        if (isExpired) {
+            throw new ApiKeyExpiredException();
+        }
+    }
+
+    assertStartAtFuture(startAt: Date | null): void {
+        if (startAt === null) {
+            return;
+        }
+
+        const now = this.helperDateService.now();
+        if (startAt <= now) {
+            throw new ApiKeyStartAtNotFutureException();
+        }
+    }
+
+    assertEndAtFuture(startAt: Date | null, endAt: Date | null): void {
+        if (startAt === null || endAt === null) {
+            return;
+        }
+
+        const endAtDay = this.helperDateService.create(endAt, {
+            dayOf: EnumHelperDateDayOf.end,
+        });
+        const now = this.helperDateService.now();
+        if (endAtDay <= now) {
+            throw new ApiKeyEndAtNotFutureException();
+        }
+    }
+
     async createByAdminInTx(
         tx: IDatabaseTransactionClient,
         apiKeyId: string,
         { startAt, endAt, ...others }: IApiKeyCreate
     ): Promise<IApiKeyWithSecret> {
-        if (startAt) {
-            this.validateStartAtIsFuture(startAt);
-        }
-
         const { key, secret, hash } = this.generateCredential();
         let dateWindow: { startAt: Date | null; endAt: Date | null } = {
             startAt: null,
@@ -197,29 +218,15 @@ export class ApiKeyService {
 
     async updateStatusByAdminInTx(
         tx: IDatabaseTransactionClient,
-        id: string,
+        apiKey: IApiKey,
         isActive: boolean
     ): Promise<IApiKey> {
-        const today = this.helperDateService.create();
-        const apiKey = await this.apiKeyRepository.findOneByIdInTx(tx, id);
-        if (!apiKey) {
-            throw new ApiKeyNotFoundException();
-        }
-
-        const isExpired = this.isExpired(apiKey.endAt, today);
-        if (isExpired) {
-            throw new ApiKeyExpiredException();
-        }
-
         const updated = await this.apiKeyRepository.updateStatusInTx(
             tx,
-            id,
+            apiKey.id,
             apiKey.isActive,
             isActive
         );
-        if (!updated) {
-            throw new ApiKeyNotFoundException();
-        }
 
         await this.addInvalidateEffectInTx(tx, apiKey.key);
 
@@ -228,16 +235,12 @@ export class ApiKeyService {
 
     async updateByAdminInTx(
         tx: IDatabaseTransactionClient,
-        id: string,
+        apiKey: IApiKey,
         name: string
     ): Promise<IApiKey> {
-        // Sequential by design: gate before the work it guards
-        const found = await this.apiKeyRepository.findOneByIdInTx(tx, id);
-        const apiKey = this.getValidApiKey(found, true);
-
         const updated = await this.apiKeyRepository.updateNameInTx(
             tx,
-            id,
+            apiKey.id,
             name
         );
         await this.addInvalidateEffectInTx(tx, apiKey.key);
@@ -247,7 +250,7 @@ export class ApiKeyService {
 
     async updateDatesByAdminInTx(
         tx: IDatabaseTransactionClient,
-        id: string,
+        apiKey: IApiKey,
         startAt: Date | null,
         endAt: Date | null
     ): Promise<IApiKey> {
@@ -260,25 +263,14 @@ export class ApiKeyService {
             newEndAt = this.helperDateService.create(endAt, {
                 dayOf: EnumHelperDateDayOf.end,
             });
-            const now = this.helperDateService.create();
-            if (newEndAt <= now) {
-                throw new ApiKeyEndAtNotFutureException();
-            }
         }
-
-        // Sequential by design: gate before the work it guards
-        const found = await this.apiKeyRepository.findOneByIdInTx(tx, id);
-        const apiKey = this.getValidApiKey(found, true);
 
         const updated = await this.apiKeyRepository.updateDatesInTx(
             tx,
-            id,
+            apiKey.id,
             newStartAt,
             newEndAt
         );
-        if (!updated) {
-            throw new ApiKeyInactiveException();
-        }
 
         await this.addInvalidateEffectInTx(tx, apiKey.key);
 
@@ -287,11 +279,8 @@ export class ApiKeyService {
 
     async resetByAdminInTx(
         tx: IDatabaseTransactionClient,
-        id: string
+        apiKey: IApiKey
     ): Promise<IApiKeyWithSecret> {
-        const found = await this.apiKeyRepository.findOneByIdInTx(tx, id);
-        const apiKey = this.getValidApiKey(found, true);
-
         const secret: string = this.createSecret();
         const hash: string = this.apiKeyCredentialUtil.createHash(
             apiKey.key,
@@ -299,12 +288,9 @@ export class ApiKeyService {
         );
         const updated = await this.apiKeyRepository.updateHashInTx(
             tx,
-            id,
+            apiKey.id,
             hash
         );
-        if (!updated) {
-            throw new ApiKeyInactiveException();
-        }
 
         await this.addInvalidateEffectInTx(tx, apiKey.key);
 
@@ -313,22 +299,19 @@ export class ApiKeyService {
 
     async deleteByAdminInTx(
         tx: IDatabaseTransactionClient,
+        authContext: IAuthJwtAccessContext,
         id: string
     ): Promise<IApiKey> {
-        // Sequential by design: gate before the work it guards
-        const apiKey = await this.apiKeyRepository.findOneByIdInTx(tx, id);
-        if (!apiKey) {
-            throw new ApiKeyNotFoundException();
-        }
+        const today = this.helperDateService.now();
+        const deleted = await this.apiKeyRepository.softDeleteInTx(
+            tx,
+            id,
+            today,
+            authContext.userId
+        );
+        await this.addInvalidateEffectInTx(tx, deleted.key);
 
-        const deleted = await this.apiKeyRepository.deleteInTx(tx, id);
-        if (!deleted) {
-            throw new ApiKeyNotFoundException();
-        }
-
-        await this.addInvalidateEffectInTx(tx, apiKey.key);
-
-        return apiKey;
+        return deleted;
     }
 
     async validateXApiKey(xApiKeyHeader: string | null): Promise<ApiKey> {
@@ -343,7 +326,7 @@ export class ApiKeyService {
         }
 
         const { key, secret } = header;
-        const today = this.helperDateService.create();
+        const today = this.helperDateService.now();
         const cacheKey = this.apiKeyCache.buildApiKeyKey(key);
         const lease = this.apiKeyCache.buildApiKeyLease(key);
         const apiKey = await this.cacheService.readThrough(

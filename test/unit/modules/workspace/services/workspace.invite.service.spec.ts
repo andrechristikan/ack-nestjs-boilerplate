@@ -8,15 +8,9 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { Duration } from 'luxon';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseUniqueValueGenerationFailedException } from '@common/database/exceptions/database.unique-value-generation-failed.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
-import { HelperHashService } from '@common/helper/services/helper.hash.service';
-import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
@@ -32,7 +26,7 @@ import type {
     WorkspaceInvite,
     WorkspaceMember,
 } from '@generated/prisma-client/client';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import { FeatureFlagNotConfiguredException } from '@modules/feature-flag/exceptions/feature-flag.not-configured.exception';
 import {
@@ -40,7 +34,8 @@ import {
     EnumFeatureFlagMetadataKey,
 } from '@modules/feature-flag/enums/feature-flag.enum';
 import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
+import { NotificationEmailQueue } from '@modules/notification/queues/notification.email.queue';
 import {
     EnumNotificationEmailProcess,
     EnumNotificationKind,
@@ -49,18 +44,13 @@ import {
 } from '@modules/notification/enums/notification.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { UserService } from '@modules/user/services/user.service';
-import { EnumUserSignUpWorkspaceContextType } from '@modules/user/enums/user.enum';
-import type {
-    IUserName,
-    IUserSignUpWorkspaceInvite,
-} from '@modules/user/interfaces/user.interface';
+import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
+import type { IUserCreateWorkspaceInvite } from '@modules/user/interfaces/user.interface';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
-import { WorkspaceInviteNoncePattern } from '@modules/workspace/constants/workspace.constant';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import { WorkspaceInviteAlreadyProcessedException } from '@modules/workspace/exceptions/workspace.invite-already-processed.exception';
-import { WorkspaceInviteDuplicateException } from '@modules/workspace/exceptions/workspace.invite-duplicate.exception';
+import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
 import { WorkspaceInviteInvalidException } from '@modules/workspace/exceptions/workspace.invite-invalid.exception';
 import { WorkspaceInviteNotFoundException } from '@modules/workspace/exceptions/workspace.invite-not-found.exception';
 import { WorkspaceInviteProjectMismatchException } from '@modules/workspace/exceptions/workspace.invite-project-mismatch.exception';
@@ -69,49 +59,49 @@ import { WorkspaceMemberAlreadyExistsException } from '@modules/workspace/except
 import type {
     IWorkspaceInviteCreate,
     IWorkspaceInviteNotice,
+    IWorkspaceInvitePrepared,
+    IWorkspaceInviteList,
+    IWorkspaceInvitePreview,
     IWorkspaceInviteTokenData,
 } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceInviteRepository } from '@modules/workspace/repositories/workspace.invite.repository';
-import { WorkspaceRepository } from '@modules/workspace/repositories/workspace.repository';
 import {
-    buildUser,
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
+    buildWorkspace,
+    buildWorkspaceMember,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import { buildPrismaKnownRequestError } from '@test/unit/helpers/test.unit.database.helper';
+import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
 
 describe('WorkspaceInviteService', () => {
     const workspaceInviteRepository: MockProxy<WorkspaceInviteRepository> =
         mock<WorkspaceInviteRepository>();
-    const workspaceRepository: MockProxy<WorkspaceRepository> =
-        mock<WorkspaceRepository>();
     const workspaceMemberService: MockProxy<WorkspaceMemberService> =
         mock<WorkspaceMemberService>();
     const featureFlagService: MockProxy<FeatureFlagService> =
         mock<FeatureFlagService>();
-    const userService: MockProxy<UserService> = mock<UserService>();
-    const notificationService: MockProxy<NotificationService> =
-        mock<NotificationService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
+    const notificationQueue: MockProxy<NotificationQueue> =
+        mock<NotificationQueue>();
+    const notificationEmailQueue: MockProxy<NotificationEmailQueue> =
+        mock<NotificationEmailQueue>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    let databaseUtil: DatabaseUtil;
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
-    const helperHashService: MockProxy<HelperHashService> =
-        mock<HelperHashService>();
-    const helperStringService: MockProxy<HelperStringService> =
-        mock<HelperStringService>();
-    const configGet = vi.fn<(key: string) => unknown>();
-    const configService: MockProxy<ConfigService> = mock<ConfigService>({
-        get: configGet as ConfigService['get'],
-    });
+    let helperStringService: HelperStringService;
 
     const configValues: Record<string, unknown> = {
-        'workspace.invite.referenceMaxAttempts': 5,
         'frontend.baseUrl': 'https://app.example.com',
         'workspace.invite.tokenLength': 40,
         'workspace.invite.referencePrefix': 'WIN',
@@ -120,23 +110,18 @@ describe('WorkspaceInviteService', () => {
             '{frontendBaseUrl}/workspace/invites?inviteToken={token}',
         'workspace.invite.signUpLinkPattern':
             '{frontendBaseUrl}/sign-up/{token}',
+        'workspace.invite.noncePattern': '{workspaceId}:{email}',
+        'message.availableLanguages': ['en'],
     };
 
-    const workspace: Workspace = {
-        id: 'workspace-1',
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: 'user-1',
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: 'user-1',
-        deletedAt: null,
-        deletedBy: null,
-        name: 'Acme',
-        slug: 'acme-team',
-        description: null,
-        isPublic: false,
-    };
+    const workspace: Workspace = buildWorkspace();
 
-    const pendingNonce = 'a'.repeat(64);
+    const pendingNonce =
+        '28dbd2a5ea6f78b33ac88d3e3f462b41490294c060bcc2552d4a4afe45e7949f';
+    const rawTokenHash =
+        '34d328009b123fbbb0dc93f18b3e6de1ecf7b1a5783c33dff7ffe1926f09e943';
+    const tokenValueHash =
+        'e6c02a5742ea9d4de588eb9b9de7bed43dc17011552186bed3e98b2c5958ff4a';
 
     const baseInvite: WorkspaceInvite = {
         id: 'invite-1',
@@ -159,6 +144,42 @@ describe('WorkspaceInviteService', () => {
         nonce: pendingNonce,
     };
 
+    const listInvite: IWorkspaceInviteList = {
+        id: baseInvite.id,
+        createdAt: baseInvite.createdAt,
+        createdBy: baseInvite.createdBy,
+        updatedAt: baseInvite.updatedAt,
+        updatedBy: baseInvite.updatedBy,
+        workspaceId: baseInvite.workspaceId,
+        email: baseInvite.email,
+        workspaceRole: baseInvite.workspaceRole,
+        projectId: baseInvite.projectId,
+        projectRole: baseInvite.projectRole,
+        reference: baseInvite.reference,
+        expiredAt: baseInvite.expiredAt,
+        status: baseInvite.status,
+        invitedByUserId: baseInvite.invitedByUserId,
+        acceptedAt: baseInvite.acceptedAt,
+        acceptedByUserId: baseInvite.acceptedByUserId,
+    };
+
+    const previewInvite: IWorkspaceInvitePreview = {
+        ...baseInvite,
+        workspace,
+        invitedBy: {
+            id: 'user-1',
+            name: 'Bramble',
+            username: 'bramble',
+            photo: null,
+            createdAt: new Date('2026-01-01T00:00:00.000Z'),
+            createdBy: null,
+            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+            updatedBy: null,
+            deletedAt: null,
+            deletedBy: null,
+        },
+    };
+
     const baseProject: Project = {
         id: 'project-1',
         workspaceId: 'workspace-1',
@@ -175,19 +196,12 @@ describe('WorkspaceInviteService', () => {
 
     const tokenData: IWorkspaceInviteTokenData = {
         token: 'token-value',
-        hashedToken: 'hashed-token',
+        hashedToken: tokenValueHash,
         reference: 'WIN-abc123',
         expiredAt: new Date('2026-02-01T00:00:00.000Z'),
         claimLink:
             'https://app.example.com/workspace/invites?inviteToken=token-value',
         signUpLink: 'https://app.example.com/sign-up/token-value',
-    };
-
-    const filledPatterns: Record<string, string> = {
-        [WorkspaceInviteNoncePattern]: 'workspace-1:invitee@example.com',
-        '{frontendBaseUrl}/workspace/invites?inviteToken={token}':
-            tokenData.claimLink,
-        '{frontendBaseUrl}/sign-up/{token}': tokenData.signUpLink,
     };
 
     const baseCreate: IWorkspaceInviteCreate = {
@@ -251,22 +265,15 @@ describe('WorkspaceInviteService', () => {
 
     let service: WorkspaceInviteService;
 
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
     beforeEach(async () => {
-        vi.resetAllMocks();
-        configGet.mockImplementation((key: string) => configValues[key]);
         featureFlagService.getMetadataNumber.mockResolvedValue(7);
-        outboxService.withTransaction.mockImplementation(async fn => fn(tx));
-        activityLogService.recordEffect
+        activityLogQueue.recordEffect
             .mockReturnValueOnce(actorEntry)
             .mockReturnValueOnce(inviteeEntry);
-        helperStringService.fillPattern.mockImplementation(
-            pattern => filledPatterns[pattern] ?? ''
-        );
-        helperHashService.sha256Hash.mockImplementation(value =>
-            value === 'workspace-1:invitee@example.com'
-                ? pendingNonce
-                : 'hashed-token'
-        );
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -275,44 +282,65 @@ describe('WorkspaceInviteService', () => {
                     provide: WorkspaceInviteRepository,
                     useValue: workspaceInviteRepository,
                 },
-                { provide: WorkspaceRepository, useValue: workspaceRepository },
                 {
                     provide: WorkspaceMemberService,
                     useValue: workspaceMemberService,
                 },
                 { provide: FeatureFlagService, useValue: featureFlagService },
-                { provide: UserService, useValue: userService },
-                { provide: NotificationService, useValue: notificationService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                { provide: NotificationQueue, useValue: notificationQueue },
+                {
+                    provide: NotificationEmailQueue,
+                    useValue: notificationEmailQueue,
+                },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                ...TestUnitKitProviders,
                 { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
-                { provide: HelperHashService, useValue: helperHashService },
-                { provide: HelperStringService, useValue: helperStringService },
-                { provide: ConfigService, useValue: configService },
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        ...configValues,
+                    }),
+                },
             ],
         }).compile();
 
         service = module.get(WorkspaceInviteService);
+        databaseUtil = module.get(DatabaseUtil);
+        helperStringService = module.get(HelperStringService);
     });
 
-    describe('getInviterName', () => {
-        it("resolves the inviter's name against the workspace", async () => {
-            const inviter: IUserName = {
-                name: 'Bramble',
-                username: 'bramble',
-            };
-            userService.getNameById.mockResolvedValue(inviter);
-
-            await expect(
-                service.getInviterName(workspace, 'user-1')
-            ).resolves.toBe('Bramble');
-            expect(userService.getNameById).toHaveBeenCalledWith('user-1');
-        });
+    afterAll(() => {
+        vi.useRealTimers();
     });
 
     describe('validateInviteToken', () => {
-        it('throws FeatureFlagDisabledException and reads no invite when workspace invitations are off', async () => {
+        it('starts the invite read while the invitation gate is still pending', async () => {
+            const gate = buildDeferred<void>();
+            featureFlagService.validateFeatureFlagMetadata.mockReturnValue(
+                gate.promise
+            );
+            workspaceInviteRepository.findPendingByHashedToken.mockResolvedValue(
+                previewInvite
+            );
+
+            const pending = service.validateInviteToken('raw-token');
+            expect(
+                workspaceInviteRepository.findPendingByHashedToken
+            ).toHaveBeenCalledWith(rawTokenHash);
+            expect(
+                featureFlagService.validateFeatureFlagMetadata
+            ).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.invitationAllowed
+            );
+
+            gate.resolve();
+
+            await expect(pending).resolves.toBe(previewInvite);
+        });
+
+        it('throws FeatureFlagDisabledException when workspace invitations are off', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -324,7 +352,6 @@ describe('WorkspaceInviteService', () => {
 
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
-                messagePath: 'featureFlag.error.disabled',
             });
             expect(
                 featureFlagService.validateFeatureFlagMetadata
@@ -332,16 +359,12 @@ describe('WorkspaceInviteService', () => {
                 EnumFeatureFlagKey.workspace,
                 EnumFeatureFlagMetadataKey.invitationAllowed
             );
-            expect(
-                workspaceInviteRepository.findPendingByHashedToken
-            ).not.toHaveBeenCalled();
         });
 
         it('throws WorkspaceInviteInvalidException when no pending invite matches the token', async () => {
             workspaceInviteRepository.findPendingByHashedToken.mockResolvedValue(
                 null
             );
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
 
             await expect(
                 service.validateInviteToken('raw-token')
@@ -349,26 +372,40 @@ describe('WorkspaceInviteService', () => {
                 constructor: WorkspaceInviteInvalidException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteInvalid,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.inviteInvalid
-                    ],
-                messagePath: 'workspace.error.inviteInvalid',
             });
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith(
-                'raw-token'
+            expect(
+                workspaceInviteRepository.findPendingByHashedToken
+            ).toHaveBeenCalledWith(rawTokenHash);
+        });
+
+        it('throws WorkspaceNotFoundException when the invite workspace is soft-deleted', async () => {
+            workspaceInviteRepository.findPendingByHashedToken.mockResolvedValue(
+                {
+                    ...previewInvite,
+                    workspace: {
+                        ...workspace,
+                        deletedAt: new Date('2026-01-02T00:00:00.000Z'),
+                    },
+                }
             );
+
+            await expect(
+                service.validateInviteToken('raw-token')
+            ).rejects.toMatchObject({
+                constructor: WorkspaceNotFoundException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.notFound,
+            });
         });
 
         it('returns the pending invite matching the token', async () => {
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
             workspaceInviteRepository.findPendingByHashedToken.mockResolvedValue(
-                baseInvite
+                previewInvite
             );
 
             const result = await service.validateInviteToken('raw-token');
 
-            expect(result).toBe(baseInvite);
+            expect(result).toBe(previewInvite);
             expect(
                 featureFlagService.validateFeatureFlagMetadata
             ).toHaveBeenCalledWith(
@@ -377,12 +414,12 @@ describe('WorkspaceInviteService', () => {
             );
             expect(
                 workspaceInviteRepository.findPendingByHashedToken
-            ).toHaveBeenCalledWith('hashed-token');
+            ).toHaveBeenCalledWith(rawTokenHash);
         });
     });
 
     describe('validateInviteForEmail', () => {
-        it('throws FeatureFlagDisabledException and reads no invite when workspace invitations are off', async () => {
+        it('throws FeatureFlagDisabledException when workspace invitations are off', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -394,7 +431,6 @@ describe('WorkspaceInviteService', () => {
 
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
-                messagePath: 'featureFlag.error.disabled',
             });
             expect(
                 featureFlagService.validateFeatureFlagMetadata
@@ -402,13 +438,9 @@ describe('WorkspaceInviteService', () => {
                 EnumFeatureFlagKey.workspace,
                 EnumFeatureFlagMetadataKey.invitationAllowed
             );
-            expect(
-                workspaceInviteRepository.findPendingByHashedToken
-            ).not.toHaveBeenCalled();
         });
 
         it('throws WorkspaceInviteInvalidException when no pending invite matches the token', async () => {
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
             workspaceInviteRepository.findPendingByHashedToken.mockResolvedValue(
                 null
             );
@@ -419,14 +451,12 @@ describe('WorkspaceInviteService', () => {
                 constructor: WorkspaceInviteInvalidException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteInvalid,
-                messagePath: 'workspace.error.inviteInvalid',
             });
         });
 
         it('throws WorkspaceInviteInvalidException when the invite email does not match', async () => {
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
             workspaceInviteRepository.findPendingByHashedToken.mockResolvedValue(
-                { ...baseInvite, email: 'other@example.com' }
+                { ...previewInvite, email: 'other@example.com' }
             );
 
             await expect(
@@ -435,14 +465,12 @@ describe('WorkspaceInviteService', () => {
                 constructor: WorkspaceInviteInvalidException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteInvalid,
-                messagePath: 'workspace.error.inviteInvalid',
             });
         });
 
         it('returns the pending invite when its email matches', async () => {
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
             workspaceInviteRepository.findPendingByHashedToken.mockResolvedValue(
-                baseInvite
+                previewInvite
             );
 
             const result = await service.validateInviteForEmail(
@@ -450,7 +478,7 @@ describe('WorkspaceInviteService', () => {
                 'invitee@example.com'
             );
 
-            expect(result).toBe(baseInvite);
+            expect(result).toBe(previewInvite);
             expect(
                 featureFlagService.validateFeatureFlagMetadata
             ).toHaveBeenCalledTimes(1);
@@ -474,9 +502,8 @@ describe('WorkspaceInviteService', () => {
         });
 
         it('gates on the invitation flag and returns the pending invite of the sign-up email', async () => {
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
             workspaceInviteRepository.findPendingByHashedToken.mockResolvedValue(
-                baseInvite
+                previewInvite
             );
 
             const result = await service.getSignUpInvite(
@@ -484,7 +511,7 @@ describe('WorkspaceInviteService', () => {
                 'invitee@example.com'
             );
 
-            expect(result).toBe(baseInvite);
+            expect(result).toBe(previewInvite);
             expect(
                 featureFlagService.validateFeatureFlagMetadata
             ).toHaveBeenCalledWith(
@@ -495,17 +522,7 @@ describe('WorkspaceInviteService', () => {
     });
 
     describe('assertInviteeNotMember', () => {
-        const member: WorkspaceMember = {
-            id: 'member-1',
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            workspaceId: 'workspace-1',
-            userId: 'user-2',
-            role: EnumWorkspaceMemberRole.member,
-            joinedAt: new Date('2026-01-01T00:00:00.000Z'),
-        };
+        const member: WorkspaceMember = buildWorkspaceMember('user-2');
 
         it('resolves when the user is not a member of the workspace', async () => {
             workspaceMemberService.getOneByWorkspaceAndUser.mockResolvedValue(
@@ -531,11 +548,6 @@ describe('WorkspaceInviteService', () => {
                 constructor: WorkspaceMemberAlreadyExistsException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.memberAlreadyExists,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.memberAlreadyExists
-                    ],
-                messagePath: 'workspace.error.memberAlreadyExists',
             });
         });
     });
@@ -550,15 +562,26 @@ describe('WorkspaceInviteService', () => {
         });
     });
 
-    describe('revokePendingByWorkspaceInTx', () => {
-        it('revokes the pending invites of the workspace on the given transaction', async () => {
+    describe('revokePendingByWorkspacesInTx', () => {
+        it('revokes the pending invites of the workspaces on the given transaction with one repository call', async () => {
             const tx = {} as IDatabaseTransactionClient;
 
-            await service.revokePendingByWorkspaceInTx(tx, 'workspace-1');
+            await service.revokePendingByWorkspacesInTx(
+                tx,
+                ['workspace-1', 'workspace-2'],
+                'user-1'
+            );
 
             expect(
-                workspaceInviteRepository.revokePendingByWorkspaceInTx
-            ).toHaveBeenCalledWith(tx, 'workspace-1');
+                workspaceInviteRepository.revokePendingByWorkspacesInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceInviteRepository.revokePendingByWorkspacesInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                ['workspace-1', 'workspace-2'],
+                'user-1'
+            );
         });
     });
 
@@ -584,12 +607,13 @@ describe('WorkspaceInviteService', () => {
 
             await service.revokeAllPendingByEmailInTx(
                 tx,
-                'invitee@example.com'
+                'invitee@example.com',
+                'user-1'
             );
 
             expect(
                 workspaceInviteRepository.revokeAllPendingByEmailInTx
-            ).toHaveBeenCalledWith(tx, 'invitee@example.com');
+            ).toHaveBeenCalledWith(tx, 'invitee@example.com', 'user-1');
         });
     });
 
@@ -618,7 +642,32 @@ describe('WorkspaceInviteService', () => {
             data: [],
         };
 
-        it('throws FeatureFlagDisabledException and reads no page when workspace invitations are off', async () => {
+        it('starts the page read while the invitation gate is still pending', async () => {
+            const gate = buildDeferred<void>();
+            featureFlagService.validateFeatureFlagMetadata.mockReturnValue(
+                gate.promise
+            );
+            workspaceInviteRepository.findWithPaginationCursor.mockResolvedValue(
+                page
+            );
+
+            const pending = service.getInvitesList('workspace-1', pagination);
+            expect(
+                workspaceInviteRepository.findWithPaginationCursor
+            ).toHaveBeenCalledWith('workspace-1', pagination, null);
+            expect(
+                featureFlagService.validateFeatureFlagMetadata
+            ).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.invitationAllowed
+            );
+
+            gate.resolve();
+
+            await expect(pending).resolves.toBe(page);
+        });
+
+        it('throws FeatureFlagDisabledException when workspace invitations are off', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -630,7 +679,6 @@ describe('WorkspaceInviteService', () => {
 
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
-                messagePath: 'featureFlag.error.disabled',
             });
             expect(
                 featureFlagService.validateFeatureFlagMetadata
@@ -638,9 +686,6 @@ describe('WorkspaceInviteService', () => {
                 EnumFeatureFlagKey.workspace,
                 EnumFeatureFlagMetadataKey.invitationAllowed
             );
-            expect(
-                workspaceInviteRepository.findWithPaginationCursor
-            ).not.toHaveBeenCalled();
         });
 
         it('gates on the invitation flag and delegates to the repository with a null status filter', async () => {
@@ -700,7 +745,6 @@ describe('WorkspaceInviteService', () => {
 
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
-                messagePath: 'featureFlag.error.disabled',
             });
             expect(
                 featureFlagService.validateFeatureFlagMetadata
@@ -720,11 +764,6 @@ describe('WorkspaceInviteService', () => {
                 constructor: WorkspaceInviteRoleRequiredException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteRoleRequired,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.inviteRoleRequired
-                    ],
-                messagePath: 'workspace.error.inviteRoleRequired',
             });
         });
 
@@ -776,11 +815,6 @@ describe('WorkspaceInviteService', () => {
                     module: 'workspace',
                     statusCode:
                         EnumWorkspaceStatusCodeError.inviteProjectMismatch,
-                    statusCodeKey:
-                        EnumWorkspaceStatusCodeError[
-                            EnumWorkspaceStatusCodeError.inviteProjectMismatch
-                        ],
-                    messagePath: 'workspace.error.inviteProjectMismatch',
                 })
             );
         });
@@ -798,117 +832,72 @@ describe('WorkspaceInviteService', () => {
         });
     });
 
-    describe('createInvite', () => {
-        const nonceCollision = new Error('nonce');
-        const tokenCollision = new Error('token');
-        const referenceCollision = new Error('reference');
-        const retriedTokenData: IWorkspaceInviteTokenData = {
-            ...tokenData,
-            hashedToken: 'hashed-token-2',
-            reference: 'WIN-def456',
-        };
-        const createdAt = new Date('2026-01-01T00:00:00.000Z');
-
-        beforeEach(() => {
-            databaseUtil.createId.mockReturnValue('invite-new');
-            helperStringService.random.mockImplementation(length =>
-                length === 40 ? 'token-value' : 'abc123'
-            );
-            helperDateService.create.mockReturnValue(createdAt);
-            helperDateService.forward.mockReturnValue(tokenData.expiredAt);
+    describe('resolveExpiresInDays', () => {
+        it('returns the requested lifetime and reads no flag', async () => {
+            await expect(service.resolveExpiresInDays(14)).resolves.toBe(14);
+            expect(featureFlagService.getMetadataNumber).not.toHaveBeenCalled();
         });
 
-        it('draws the token data and creates the pending invite with the hashed nonce of workspace and email', async () => {
-            workspaceInviteRepository.createPendingInTx.mockResolvedValue(
-                baseInvite
-            );
-
-            const result = await service.createInvite(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'workspace-1',
-                {
-                    ...baseCreate,
-                    projectId: 'project-1',
-                    projectRole: EnumProjectMemberRole.member,
-                    expiryDuration: 14,
-                },
-                unregisteredNotice
-            );
-
-            expect(result).toEqual({ invite: baseInvite, tokenData });
-            expect(helperDateService.forward).toHaveBeenCalledWith(
-                createdAt,
-                Duration.fromObject({ days: 14 })
-            );
-            expect(helperStringService.fillPattern).toHaveBeenCalledWith(
-                WorkspaceInviteNoncePattern,
-                { workspaceId: 'workspace-1', email: 'invitee@example.com' }
-            );
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith(
-                'workspace-1:invitee@example.com'
-            );
-            expect(
-                workspaceInviteRepository.createPendingInTx
-            ).toHaveBeenCalledWith(tx, {
-                workspaceInviteId: 'invite-new',
-                workspaceId: 'workspace-1',
-                email: 'invitee@example.com',
-                workspaceRole: EnumWorkspaceMemberRole.member,
-                projectId: 'project-1',
-                projectRole: EnumProjectMemberRole.member,
-                hashedToken: 'hashed-token',
-                reference: 'WIN-abc123',
-                expiredAt: tokenData.expiredAt,
-                invitedByUserId: 'user-1',
-                nonce: pendingNonce,
-            });
-        });
-
-        it('expires the invite after inviteExpiresInDays when the request sends no lifetime', async () => {
-            workspaceInviteRepository.createPendingInTx.mockResolvedValue(
-                baseInvite
-            );
+        it('reads inviteExpiresInDays when the request sends no lifetime', async () => {
             featureFlagService.getMetadataNumber.mockResolvedValue(9);
 
-            await service.createInvite(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'workspace-1',
-                baseCreate,
-                unregisteredNotice
-            );
-
+            await expect(service.resolveExpiresInDays(null)).resolves.toBe(9);
             expect(featureFlagService.getMetadataNumber).toHaveBeenCalledWith(
                 EnumFeatureFlagKey.workspace,
                 EnumFeatureFlagMetadataKey.inviteExpiresInDays
             );
-            expect(helperDateService.forward).toHaveBeenCalledWith(
-                createdAt,
-                Duration.fromObject({ days: 9 })
-            );
         });
 
-        it('does not read the flag when the request sends a lifetime', async () => {
-            workspaceInviteRepository.createPendingInTx.mockResolvedValue(
-                baseInvite
+        it('propagates FeatureFlagNotConfiguredException from the read', async () => {
+            const notConfigured = new FeatureFlagNotConfiguredException(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.inviteExpiresInDays
+            );
+            featureFlagService.getMetadataNumber.mockRejectedValue(
+                notConfigured
             );
 
-            await service.createInvite(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'workspace-1',
-                { ...baseCreate, expiryDuration: 14 },
-                unregisteredNotice
+            await expect(service.resolveExpiresInDays(null)).rejects.toBe(
+                notConfigured
             );
+        });
+    });
 
+    describe('prepareInvite', () => {
+        beforeEach(() => {
+            vi.spyOn(databaseUtil, 'createId').mockReturnValue('invite-new');
+        });
+
+        it('returns the new invite id, the hashed nonce of workspace and email, and the requested lifetime', async () => {
+            await expect(
+                service.prepareInvite('workspace-1', {
+                    ...baseCreate,
+                    expiryDuration: 14,
+                })
+            ).resolves.toEqual({
+                workspaceInviteId: 'invite-new',
+                nonce: pendingNonce,
+                expiresInDays: 14,
+            });
             expect(featureFlagService.getMetadataNumber).not.toHaveBeenCalled();
         });
 
-        it('propagates FeatureFlagNotConfiguredException from the read and opens no transaction', async () => {
+        it('returns inviteExpiresInDays when the request sends no lifetime', async () => {
+            featureFlagService.getMetadataNumber.mockResolvedValue(9);
+
+            const result = await service.prepareInvite(
+                'workspace-1',
+                baseCreate
+            );
+
+            expect(result.expiresInDays).toBe(9);
+            expect(featureFlagService.getMetadataNumber).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.inviteExpiresInDays
+            );
+        });
+
+        it('propagates FeatureFlagNotConfiguredException from the read', async () => {
             const notConfigured = new FeatureFlagNotConfiguredException(
                 EnumFeatureFlagKey.workspace,
                 EnumFeatureFlagMetadataKey.inviteExpiresInDays
@@ -918,41 +907,80 @@ describe('WorkspaceInviteService', () => {
             );
 
             await expect(
-                service.createInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    baseCreate,
-                    unregisteredNotice
-                )
+                service.prepareInvite('workspace-1', baseCreate)
             ).rejects.toBe(notConfigured);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('createInviteInTx', () => {
+        const prepared: IWorkspaceInvitePrepared = {
+            workspaceInviteId: 'invite-new',
+            nonce: pendingNonce,
+            expiresInDays: 14,
+        };
+        const issuedTokenData: IWorkspaceInviteTokenData = {
+            ...tokenData,
+            expiredAt: new Date('2026-01-15T00:00:00.000Z'),
+        };
+
+        it('creates the pending invite on the tx given with the prepared id and nonce and the drawn token data', async () => {
+            workspaceInviteRepository.createPendingInTx.mockResolvedValue(
+                listInvite
+            );
+
+            const result = await service.createInviteInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'workspace-1',
+                {
+                    ...baseCreate,
+                    projectId: 'project-1',
+                    projectRole: EnumProjectMemberRole.member,
+                },
+                prepared,
+                issuedTokenData,
+                unregisteredNotice
+            );
+
+            expect(result).toBe(listInvite);
             expect(
                 workspaceInviteRepository.createPendingInTx
-            ).not.toHaveBeenCalled();
+            ).toHaveBeenCalledWith(tx, {
+                workspaceInviteId: 'invite-new',
+                workspaceId: 'workspace-1',
+                email: 'invitee@example.com',
+                workspaceRole: EnumWorkspaceMemberRole.member,
+                projectId: 'project-1',
+                projectRole: EnumProjectMemberRole.member,
+                hashedToken: tokenValueHash,
+                reference: 'WIN-abc123',
+                expiredAt: new Date('2026-01-15T00:00:00.000Z'),
+                invitedByUserId: 'user-1',
+                nonce: pendingNonce,
+            });
         });
 
         it('adds the notify effect for an invitee with an account on the invite tx', async () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
-                baseInvite
+                listInvite
             );
-            helperDateService.formatToIso.mockReturnValue(expiredAtIso);
-            notificationService.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
-            await service.createInvite(
+            await service.createInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'workspace-1',
                 baseCreate,
+                prepared,
+                issuedTokenData,
                 registeredNotice
             );
 
-            expect(helperDateService.formatToIso).toHaveBeenCalledWith(
-                baseInvite.expiredAt
-            );
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.workspaceInvite,
                 {
                     userId: 'user-2',
@@ -966,35 +994,39 @@ describe('WorkspaceInviteService', () => {
                     inviteAcceptLink: tokenData.claimLink,
                 }
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
-                tx,
-                notifyEffect
-            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
+                actorEntry,
+                inviteeEntry,
+            ]);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(
-                notificationService.notifyUnregisteredInvite
+                notificationEmailQueue.notifyUnregisteredInviteEffect
             ).not.toHaveBeenCalled();
         });
 
         it('adds the unregistered invite effect with the sign-up link for an invitee with no account', async () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
-                baseInvite
+                listInvite
             );
-            helperDateService.formatToIso.mockReturnValue(expiredAtIso);
-            notificationService.notifyUnregisteredInvite.mockReturnValue(
+            notificationEmailQueue.notifyUnregisteredInviteEffect.mockReturnValue(
                 unregisteredEffect
             );
 
-            await service.createInvite(
+            await service.createInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'workspace-1',
                 baseCreate,
+                prepared,
+                issuedTokenData,
                 unregisteredNotice
             );
 
             expect(
-                notificationService.notifyUnregisteredInvite
+                notificationEmailQueue.notifyUnregisteredInviteEffect
             ).toHaveBeenCalledWith('invitee@example.com', {
                 workspaceId: 'workspace-1',
                 workspaceName: 'Acme',
@@ -1004,29 +1036,33 @@ describe('WorkspaceInviteService', () => {
                 expiredAt: expiredAtIso,
                 inviteAcceptLink: tokenData.signUpLink,
             });
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
-                tx,
-                unregisteredEffect
-            );
-            expect(notificationService.notify).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                unregisteredEffect,
+                actorEntry,
+            ]);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(notificationQueue.notifyEffect).not.toHaveBeenCalled();
         });
 
-        it('adds the creator entry and the invitee entry beside the notify effect on the invite tx for an invitee with an account', async () => {
+        it('adds the creator entry and the invitee entry after the write on the invite tx for an invitee with an account', async () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
-                baseInvite
+                listInvite
             );
-            notificationService.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
-            await service.createInvite(
+            await service.createInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'workspace-1',
                 baseCreate,
+                prepared,
+                issuedTokenData,
                 registeredNotice
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
@@ -1043,7 +1079,7 @@ describe('WorkspaceInviteService', () => {
                     },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 2,
                 requestContext,
                 apiKeyContext,
@@ -1057,35 +1093,38 @@ describe('WorkspaceInviteService', () => {
                     metadata: { actorUserId: 'user-1' },
                 }
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
-                tx,
-                notifyEffect
-            );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
                 actorEntry,
                 inviteeEntry,
             ]);
+            expect(
+                workspaceInviteRepository.createPendingInTx
+            ).toHaveBeenCalledBefore(activityLogQueue.recordEffect);
         });
 
         it('adds only the creator entry on the invite tx for an invitee with no account', async () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
-                baseInvite
+                listInvite
             );
-            notificationService.notifyUnregisteredInvite.mockReturnValue(
+            notificationEmailQueue.notifyUnregisteredInviteEffect.mockReturnValue(
                 unregisteredEffect
             );
 
-            await service.createInvite(
+            await service.createInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'workspace-1',
                 baseCreate,
+                prepared,
+                issuedTokenData,
                 unregisteredNotice
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1099,241 +1138,87 @@ describe('WorkspaceInviteService', () => {
                 }
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                unregisteredEffect,
                 actorEntry,
             ]);
         });
 
         it('adds only the creator entry when the invitee is the creator', async () => {
             workspaceInviteRepository.createPendingInTx.mockResolvedValue(
-                baseInvite
+                listInvite
             );
-            notificationService.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
-            await service.createInvite(
+            await service.createInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContextOfUser2,
                 'workspace-1',
                 baseCreate,
+                prepared,
+                issuedTokenData,
                 registeredNotice
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
                 actorEntry,
             ]);
         });
 
-        it('throws WorkspaceInviteDuplicateException when the nonce collides', async () => {
+        it('lets a write failure reach the caller and adds no effect', async () => {
+            const collision = buildPrismaKnownRequestError('P2002', 'nonce');
             workspaceInviteRepository.createPendingInTx.mockRejectedValue(
-                nonceCollision
-            );
-            databaseUtil.isUniqueCollision.mockImplementation(
-                (_error, target) => target === 'nonce'
+                collision
             );
 
             await expect(
-                service.createInvite(
+                service.createInviteInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
                     authContext,
                     'workspace-1',
                     baseCreate,
+                    prepared,
+                    issuedTokenData,
                     unregisteredNotice
                 )
-            ).rejects.toMatchObject({
-                constructor: WorkspaceInviteDuplicateException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.inviteDuplicate,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.inviteDuplicate
-                    ],
-                messagePath: 'workspace.error.inviteDuplicate',
-            });
-            expect(
-                workspaceInviteRepository.createPendingInTx
-            ).toHaveBeenCalledTimes(1);
-        });
-
-        it('draws a fresh token and retries when the token collides, returning the stored token data', async () => {
-            helperStringService.random
-                .mockReturnValueOnce('token-value')
-                .mockReturnValueOnce('abc123')
-                .mockReturnValueOnce('token-value')
-                .mockReturnValueOnce('def456');
-            helperHashService.sha256Hash
-                .mockReturnValueOnce(pendingNonce)
-                .mockReturnValueOnce('hashed-token')
-                .mockReturnValueOnce('hashed-token-2');
-            workspaceInviteRepository.createPendingInTx
-                .mockRejectedValueOnce(tokenCollision)
-                .mockResolvedValueOnce(baseInvite);
-            databaseUtil.isUniqueCollision.mockImplementation(
-                (_error, target) => target === 'token'
-            );
-
-            const result = await service.createInvite(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'workspace-1',
-                baseCreate,
-                unregisteredNotice
-            );
-
-            expect(result).toEqual({
-                invite: baseInvite,
-                tokenData: retriedTokenData,
-            });
-            expect(
-                workspaceInviteRepository.createPendingInTx
-            ).toHaveBeenNthCalledWith(
-                2,
-                tx,
-                expect.objectContaining({
-                    hashedToken: 'hashed-token-2',
-                    reference: 'WIN-def456',
-                })
-            );
-        });
-
-        it('draws a fresh reference and retries when the reference collides', async () => {
-            helperStringService.random
-                .mockReturnValueOnce('token-value')
-                .mockReturnValueOnce('abc123')
-                .mockReturnValueOnce('token-value')
-                .mockReturnValueOnce('def456');
-            helperHashService.sha256Hash
-                .mockReturnValueOnce(pendingNonce)
-                .mockReturnValueOnce('hashed-token')
-                .mockReturnValueOnce('hashed-token-2');
-            workspaceInviteRepository.createPendingInTx
-                .mockRejectedValueOnce(referenceCollision)
-                .mockResolvedValueOnce(baseInvite);
-            databaseUtil.isUniqueCollision.mockImplementation(
-                (_error, target) => target === 'reference'
-            );
-
-            const result = await service.createInvite(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'workspace-1',
-                baseCreate,
-                unregisteredNotice
-            );
-
-            expect(result.tokenData).toEqual(retriedTokenData);
-            expect(
-                workspaceInviteRepository.createPendingInTx
-            ).toHaveBeenCalledTimes(2);
-        });
-
-        it('throws DatabaseUniqueValueGenerationFailedException once the attempt budget is spent', async () => {
-            workspaceInviteRepository.createPendingInTx.mockRejectedValue(
-                tokenCollision
-            );
-            databaseUtil.isUniqueCollision.mockImplementation(
-                (_error, target) => target === 'token'
-            );
-
-            await expect(
-                service.createInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    baseCreate,
-                    unregisteredNotice
-                )
-            ).rejects.toBeInstanceOf(
-                DatabaseUniqueValueGenerationFailedException
-            );
-            expect(
-                workspaceInviteRepository.createPendingInTx
-            ).toHaveBeenCalledTimes(5);
-        });
-
-        it('rethrows an application exception unchanged', async () => {
-            const failure = new WorkspaceInviteInvalidException();
-            workspaceInviteRepository.createPendingInTx.mockRejectedValue(
-                failure
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-
-            await expect(
-                service.createInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    baseCreate,
-                    unregisteredNotice
-                )
-            ).rejects.toBe(failure);
-        });
-
-        it('throws WorkspaceInviteDuplicateException on a write conflict without retrying', async () => {
-            const conflict = new Error('write-conflict');
-            workspaceInviteRepository.createPendingInTx.mockRejectedValue(
-                conflict
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.createInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    baseCreate,
-                    unregisteredNotice
-                )
-            ).rejects.toMatchObject({
-                module: 'workspace',
-
-                constructor: WorkspaceInviteDuplicateException,
-                statusCode: EnumWorkspaceStatusCodeError.inviteDuplicate,
-                messagePath: 'workspace.error.inviteDuplicate',
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-            expect(
-                workspaceInviteRepository.createPendingInTx
-            ).toHaveBeenCalledTimes(1);
-        });
-
-        it('wraps another failure in AppUnknownException without retrying', async () => {
-            const cause = new Error('db-down');
-            workspaceInviteRepository.createPendingInTx.mockRejectedValue(
-                cause
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-
-            await expect(
-                service.createInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'workspace-1',
-                    baseCreate,
-                    unregisteredNotice
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
-            expect(
-                workspaceInviteRepository.createPendingInTx
-            ).toHaveBeenCalledTimes(1);
+            ).rejects.toBe(collision);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
     });
 
     describe('getPendingById', () => {
-        it('throws FeatureFlagDisabledException and reads no invite when workspace invitations are off', async () => {
+        it('starts the invite read while the invitation gate is still pending', async () => {
+            const gate = buildDeferred<void>();
+            featureFlagService.validateFeatureFlagMetadata.mockReturnValue(
+                gate.promise
+            );
+            workspaceInviteRepository.findByIdAndWorkspace.mockResolvedValue(
+                baseInvite
+            );
+
+            const pending = service.getPendingById('invite-1', 'workspace-1');
+            expect(
+                workspaceInviteRepository.findByIdAndWorkspace
+            ).toHaveBeenCalledWith('invite-1', 'workspace-1');
+            expect(
+                featureFlagService.validateFeatureFlagMetadata
+            ).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.workspace,
+                EnumFeatureFlagMetadataKey.invitationAllowed
+            );
+
+            gate.resolve();
+
+            await expect(pending).resolves.toBe(baseInvite);
+        });
+
+        it('throws FeatureFlagDisabledException when workspace invitations are off', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -1345,7 +1230,6 @@ describe('WorkspaceInviteService', () => {
 
                 constructor: FeatureFlagDisabledException,
                 module: 'featureFlag',
-                messagePath: 'featureFlag.error.disabled',
             });
             expect(
                 featureFlagService.validateFeatureFlagMetadata
@@ -1353,9 +1237,6 @@ describe('WorkspaceInviteService', () => {
                 EnumFeatureFlagKey.workspace,
                 EnumFeatureFlagMetadataKey.invitationAllowed
             );
-            expect(
-                workspaceInviteRepository.findByIdAndWorkspace
-            ).not.toHaveBeenCalled();
         });
 
         it('throws WorkspaceInviteNotFoundException when the invite does not exist', async () => {
@@ -1369,11 +1250,6 @@ describe('WorkspaceInviteService', () => {
                 constructor: WorkspaceInviteNotFoundException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteNotFound,
-                statusCodeKey:
-                    EnumWorkspaceStatusCodeError[
-                        EnumWorkspaceStatusCodeError.inviteNotFound
-                    ],
-                messagePath: 'workspace.error.inviteNotFound',
             });
         });
 
@@ -1389,7 +1265,6 @@ describe('WorkspaceInviteService', () => {
                 constructor: WorkspaceInviteAlreadyProcessedException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
-                messagePath: 'workspace.error.inviteAlreadyProcessed',
             });
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
@@ -1416,7 +1291,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.findByIdAndWorkspace.mockResolvedValue(
                 baseInvite
             );
-            helperDateService.create.mockReturnValue(baseInvite.expiredAt);
+            vi.setSystemTime(baseInvite.expiredAt);
 
             await expect(
                 service.getResendableById('invite-1', 'workspace-1')
@@ -1424,7 +1299,6 @@ describe('WorkspaceInviteService', () => {
                 constructor: WorkspaceInviteInvalidException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteInvalid,
-                messagePath: 'workspace.error.inviteInvalid',
             });
         });
 
@@ -1448,9 +1322,7 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.findByIdAndWorkspace.mockResolvedValue(
                 baseInvite
             );
-            helperDateService.create.mockReturnValue(
-                new Date('2026-01-31T23:59:59.000Z')
-            );
+            vi.setSystemTime(new Date('2026-01-31T23:59:59.000Z'));
 
             const result = await service.getResendableById(
                 'invite-1',
@@ -1464,137 +1336,62 @@ describe('WorkspaceInviteService', () => {
         });
     });
 
-    describe('resendInvite', () => {
-        const retriedTokenData: IWorkspaceInviteTokenData = {
-            ...tokenData,
-            hashedToken: 'hashed-token-2',
-            reference: 'WIN-def456',
-        };
+    describe('resendInviteInTx', () => {
         const resentAt = new Date('2026-01-15T00:00:00.000Z');
+        const rotatedTokenData: IWorkspaceInviteTokenData = {
+            ...tokenData,
+            expiredAt: new Date('2026-01-29T00:00:00.000Z'),
+        };
 
         beforeEach(() => {
-            helperStringService.random.mockImplementation(length =>
-                length === 40 ? 'token-value' : 'abc123'
-            );
-            helperDateService.create.mockReturnValue(resentAt);
-            helperDateService.forward.mockReturnValue(tokenData.expiredAt);
+            vi.setSystemTime(resentAt);
         });
 
-        it('draws the token data, rotates the token, and returns the rotated invite with the stored token data', async () => {
+        it('rotates the token on the tx given with the drawn token data and the resend time and returns the rotated invite', async () => {
             workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
                 baseInvite
             );
 
-            const result = await service.resendInvite(
+            const result = await service.resendInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'invite-1',
-                14,
+                rotatedTokenData,
                 unregisteredNotice
             );
 
-            expect(result).toEqual({ invite: baseInvite, tokenData });
-            expect(helperDateService.forward).toHaveBeenCalledWith(
-                resentAt,
-                Duration.fromObject({ days: 14 })
-            );
+            expect(result).toBe(baseInvite);
             expect(
                 workspaceInviteRepository.rotateForResendInTx
             ).toHaveBeenCalledWith(
                 tx,
                 'invite-1',
-                'hashed-token',
+                tokenValueHash,
                 'WIN-abc123',
-                tokenData.expiredAt,
+                new Date('2026-01-29T00:00:00.000Z'),
                 resentAt
             );
-        });
-
-        it('expires the invite after inviteExpiresInDays when the request sends no lifetime', async () => {
-            workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
-                baseInvite
-            );
-            featureFlagService.getMetadataNumber.mockResolvedValue(9);
-
-            await service.resendInvite(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'invite-1',
-                null,
-                unregisteredNotice
-            );
-
-            expect(featureFlagService.getMetadataNumber).toHaveBeenCalledWith(
-                EnumFeatureFlagKey.workspace,
-                EnumFeatureFlagMetadataKey.inviteExpiresInDays
-            );
-            expect(helperDateService.forward).toHaveBeenCalledWith(
-                resentAt,
-                Duration.fromObject({ days: 9 })
-            );
-        });
-
-        it('does not read the flag when the request sends a lifetime', async () => {
-            workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
-                baseInvite
-            );
-
-            await service.resendInvite(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'invite-1',
-                14,
-                unregisteredNotice
-            );
-
-            expect(featureFlagService.getMetadataNumber).not.toHaveBeenCalled();
-        });
-
-        it('propagates FeatureFlagNotConfiguredException from the read and opens no transaction', async () => {
-            const notConfigured = new FeatureFlagNotConfiguredException(
-                EnumFeatureFlagKey.workspace,
-                EnumFeatureFlagMetadataKey.inviteExpiresInDays
-            );
-            featureFlagService.getMetadataNumber.mockRejectedValue(
-                notConfigured
-            );
-
-            await expect(
-                service.resendInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'invite-1',
-                    null,
-                    unregisteredNotice
-                )
-            ).rejects.toBe(notConfigured);
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
-            expect(
-                workspaceInviteRepository.rotateForResendInTx
-            ).not.toHaveBeenCalled();
         });
 
         it('adds the invite effect on the rotation tx', async () => {
             workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
                 baseInvite
             );
-            helperDateService.formatToIso.mockReturnValue(expiredAtIso);
-            notificationService.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
-            await service.resendInvite(
+            await service.resendInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'invite-1',
-                null,
+                rotatedTokenData,
                 registeredNotice
             );
 
-            expect(notificationService.notify).toHaveBeenCalledWith(
+            expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.workspaceInvite,
                 expect.objectContaining({
                     userId: 'user-2',
@@ -1603,28 +1400,31 @@ describe('WorkspaceInviteService', () => {
                     inviteAcceptLink: tokenData.claimLink,
                 })
             );
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
-                tx,
-                notifyEffect
-            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
+                actorEntry,
+                inviteeEntry,
+            ]);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('adds the sender entry and the invitee entry on the rotation tx for an invitee with an account', async () => {
+        it('adds the sender entry and the invitee entry after the rotation on the tx for an invitee with an account', async () => {
             workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
                 baseInvite
             );
-            notificationService.notify.mockReturnValue(notifyEffect);
+            notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
-            await service.resendInvite(
+            await service.resendInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'invite-1',
-                null,
+                rotatedTokenData,
                 registeredNotice
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
@@ -1641,7 +1441,7 @@ describe('WorkspaceInviteService', () => {
                     },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 2,
                 requestContext,
                 apiKeyContext,
@@ -1656,181 +1456,109 @@ describe('WorkspaceInviteService', () => {
                 }
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                notifyEffect,
                 actorEntry,
                 inviteeEntry,
             ]);
+            expect(
+                workspaceInviteRepository.rotateForResendInTx
+            ).toHaveBeenCalledBefore(activityLogQueue.recordEffect);
         });
 
         it('adds only the sender entry for an invitee with no account', async () => {
             workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
                 baseInvite
             );
-            notificationService.notifyUnregisteredInvite.mockReturnValue(
+            notificationEmailQueue.notifyUnregisteredInviteEffect.mockReturnValue(
                 unregisteredEffect
             );
 
-            await service.resendInvite(
+            await service.resendInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'invite-1',
-                null,
+                rotatedTokenData,
                 unregisteredNotice
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                unregisteredEffect,
                 actorEntry,
             ]);
         });
 
-        it('throws WorkspaceInviteAlreadyProcessedException when the guarded rotation misses', async () => {
-            workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
-                null
+        it('lets the exception the guarded rotation throws reach the caller untouched and adds no effect', async () => {
+            const processed = new WorkspaceInviteAlreadyProcessedException();
+            workspaceInviteRepository.rotateForResendInTx.mockRejectedValue(
+                processed
             );
 
             await expect(
-                service.resendInvite(
+                service.resendInviteInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
                     authContext,
                     'invite-1',
-                    null,
+                    rotatedTokenData,
                     unregisteredNotice
                 )
-            ).rejects.toMatchObject({
-                constructor: WorkspaceInviteAlreadyProcessedException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
-                messagePath: 'workspace.error.inviteAlreadyProcessed',
-            });
+            ).rejects.toBe(processed);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
-        it('draws a fresh token and retries when the token or reference collides, returning the stored token data', async () => {
-            const collision = new Error('token');
-            helperStringService.random
-                .mockReturnValueOnce('token-value')
-                .mockReturnValueOnce('abc123')
-                .mockReturnValueOnce('token-value')
-                .mockReturnValueOnce('def456');
-            helperHashService.sha256Hash
-                .mockReturnValueOnce('hashed-token')
-                .mockReturnValueOnce('hashed-token-2');
-            workspaceInviteRepository.rotateForResendInTx
-                .mockRejectedValueOnce(collision)
-                .mockResolvedValueOnce(baseInvite);
-            databaseUtil.isUniqueCollision.mockImplementation(
-                (_error, target) => target === 'token'
+        it('builds the effect and the entries from the row the rotation returned', async () => {
+            const rotated = {
+                ...baseInvite,
+                workspaceId: 'workspace-9',
+                reference: 'WIN-zzz999',
+            };
+            workspaceInviteRepository.rotateForResendInTx.mockResolvedValue(
+                rotated
+            );
+            notificationEmailQueue.notifyUnregisteredInviteEffect.mockReturnValue(
+                unregisteredEffect
             );
 
-            const result = await service.resendInvite(
+            await service.resendInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
                 'invite-1',
-                null,
+                rotatedTokenData,
                 unregisteredNotice
             );
 
-            expect(result).toEqual({
-                invite: baseInvite,
-                tokenData: retriedTokenData,
-            });
             expect(
-                workspaceInviteRepository.rotateForResendInTx
-            ).toHaveBeenNthCalledWith(
-                2,
-                tx,
-                'invite-1',
-                'hashed-token-2',
-                'WIN-def456',
-                tokenData.expiredAt,
-                resentAt
+                notificationEmailQueue.notifyUnregisteredInviteEffect
+            ).toHaveBeenCalledWith(
+                rotated.email,
+                expect.objectContaining({
+                    workspaceId: 'workspace-9',
+                    reference: 'WIN-zzz999',
+                })
             );
-        });
-
-        it('throws DatabaseUniqueValueGenerationFailedException once the attempt budget is spent', async () => {
-            workspaceInviteRepository.rotateForResendInTx.mockRejectedValue(
-                new Error('reference')
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                null,
+                expect.objectContaining({ workspaceId: 'workspace-9' })
             );
-            databaseUtil.isUniqueCollision.mockImplementation(
-                (_error, target) => target === 'reference'
-            );
-
-            await expect(
-                service.resendInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'invite-1',
-                    null,
-                    unregisteredNotice
-                )
-            ).rejects.toBeInstanceOf(
-                DatabaseUniqueValueGenerationFailedException
-            );
-            expect(
-                workspaceInviteRepository.rotateForResendInTx
-            ).toHaveBeenCalledTimes(5);
-        });
-
-        it('maps a write conflict on the rotation to WorkspaceInviteAlreadyProcessedException', async () => {
-            const conflict = new Error('conflict');
-            workspaceInviteRepository.rotateForResendInTx.mockRejectedValue(
-                conflict
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.resendInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'invite-1',
-                    null,
-                    unregisteredNotice
-                )
-            ).rejects.toMatchObject({
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
-
-                constructor: WorkspaceInviteAlreadyProcessedException,
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('wraps another rotation failure in AppUnknownException', async () => {
-            const cause = new Error('db-down');
-            workspaceInviteRepository.rotateForResendInTx.mockRejectedValue(
-                cause
-            );
-            databaseUtil.isUniqueCollision.mockReturnValue(false);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                service.resendInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'invite-1',
-                    null,
-                    unregisteredNotice
-                )
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
         });
     });
 
-    describe('revokeInvite', () => {
-        it('revokes the invite and adds the revoker entry and the invitee entry on one tx', async () => {
+    describe('revokeInviteInTx', () => {
+        it('revokes the invite and adds the revoker entry and the invitee entry after the write on one tx', async () => {
             workspaceInviteRepository.revokeInTx.mockResolvedValue(true);
 
-            await service.revokeInvite(
+            await service.revokeInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1843,7 +1571,7 @@ describe('WorkspaceInviteService', () => {
                 tx,
                 'invite-1'
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
@@ -1860,7 +1588,7 @@ describe('WorkspaceInviteService', () => {
                     },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenNthCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 2,
                 requestContext,
                 apiKeyContext,
@@ -1878,12 +1606,16 @@ describe('WorkspaceInviteService', () => {
                 actorEntry,
                 inviteeEntry,
             ]);
+            expect(workspaceInviteRepository.revokeInTx).toHaveBeenCalledBefore(
+                activityLogQueue.recordEffect
+            );
         });
 
         it('adds only the revoker entry for an invitee with no account', async () => {
             workspaceInviteRepository.revokeInTx.mockResolvedValue(true);
 
-            await service.revokeInvite(
+            await service.revokeInviteInTx(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1892,8 +1624,8 @@ describe('WorkspaceInviteService', () => {
                 null
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledTimes(1);
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -1915,7 +1647,8 @@ describe('WorkspaceInviteService', () => {
             workspaceInviteRepository.revokeInTx.mockResolvedValue(false);
 
             await expect(
-                service.revokeInvite(
+                service.revokeInviteInTx(
+                    tx,
                     requestContext,
                     apiKeyContext,
                     authContext,
@@ -1927,45 +1660,8 @@ describe('WorkspaceInviteService', () => {
                 constructor: WorkspaceInviteAlreadyProcessedException,
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
-                messagePath: 'workspace.error.inviteAlreadyProcessed',
             });
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
-        });
-
-        it('maps a write conflict to WorkspaceInviteAlreadyProcessedException', async () => {
-            const conflict = new Error('conflict');
-            workspaceInviteRepository.revokeInTx.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.revokeInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'invite-1',
-                    'workspace-1',
-                    null
-                )
-            ).rejects.toBeInstanceOf(WorkspaceInviteAlreadyProcessedException);
-        });
-
-        it('wraps an unknown failure in AppUnknownException', async () => {
-            const failure = new Error('boom');
-            workspaceInviteRepository.revokeInTx.mockRejectedValue(failure);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                service.revokeInvite(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    'invite-1',
-                    'workspace-1',
-                    null
-                )
-            ).rejects.toBeInstanceOf(AppUnknownException);
         });
     });
 
@@ -1973,77 +1669,43 @@ describe('WorkspaceInviteService', () => {
         const tx = {} as IDatabaseTransactionClient;
         const acceptedAt = new Date('2026-01-01T00:00:00.000Z');
 
-        it('accepts the invite on the given transaction', async () => {
-            workspaceInviteRepository.acceptInTx.mockResolvedValue(true);
+        it('accepts the invite on the given transaction and returns the accepted row', async () => {
+            const accepted: WorkspaceInvite = {
+                ...baseInvite,
+                status: EnumWorkspaceInviteStatus.accepted,
+            };
+            workspaceInviteRepository.acceptInTx.mockResolvedValue(accepted);
 
-            await service.acceptPendingInTx(
+            const result = await service.acceptPendingInTx(
                 tx,
                 'invite-1',
                 'user-2',
                 acceptedAt
             );
 
+            expect(result).toBe(accepted);
             expect(workspaceInviteRepository.acceptInTx).toHaveBeenCalledWith(
                 tx,
                 'invite-1',
                 'user-2',
                 acceptedAt
             );
-            expect(helperHashService.sha256Hash).not.toHaveBeenCalledWith(
-                'invite-1'
-            );
         });
 
-        it('throws WorkspaceInviteAlreadyProcessedException when the guarded accept matches no pending invite', async () => {
-            workspaceInviteRepository.acceptInTx.mockResolvedValue(false);
+        it('lets the exception the guarded accept throws reach the caller untouched', async () => {
+            const processed = new WorkspaceInviteAlreadyProcessedException();
+            workspaceInviteRepository.acceptInTx.mockRejectedValue(processed);
 
             await expect(
                 service.acceptPendingInTx(tx, 'invite-1', 'user-2', acceptedAt)
-            ).rejects.toMatchObject({
-                module: 'workspace',
-
-                constructor: WorkspaceInviteAlreadyProcessedException,
-                statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
-                messagePath: 'workspace.error.inviteAlreadyProcessed',
-            });
-        });
-
-        it('maps a write conflict on the accept to WorkspaceInviteAlreadyProcessedException', async () => {
-            const conflict = new Error('conflict');
-            workspaceInviteRepository.acceptInTx.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
-            );
-
-            await expect(
-                service.acceptPendingInTx(tx, 'invite-1', 'user-2', acceptedAt)
-            ).rejects.toMatchObject({
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
-
-                constructor: WorkspaceInviteAlreadyProcessedException,
-            });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-        });
-
-        it('wraps another accept failure in AppUnknownException', async () => {
-            const cause = new Error('db-down');
-            workspaceInviteRepository.acceptInTx.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
-
-            await expect(
-                service.acceptPendingInTx(tx, 'invite-1', 'user-2', acceptedAt)
-            ).rejects.toMatchObject({
-                constructor: AppUnknownException,
-                rawError: cause,
-            });
+            ).rejects.toBe(processed);
         });
     });
 
     describe('acceptOnSignUpInTx', () => {
         const tx = {} as IDatabaseTransactionClient;
-        const inviteContext: IUserSignUpWorkspaceInvite = {
-            type: EnumUserSignUpWorkspaceContextType.invite,
+        const inviteContext: IUserCreateWorkspaceInvite = {
+            type: EnumUserCreateWorkspaceContextType.invite,
             workspaceId: 'workspace-1',
             workspaceInviteId: 'invite-1',
             invitedByUserId: 'user-1',
@@ -2053,34 +1715,38 @@ describe('WorkspaceInviteService', () => {
         };
 
         beforeEach(() => {
-            workspaceInviteRepository.acceptInTx.mockResolvedValue(true);
-            helperDateService.create.mockReturnValue(
-                new Date('2026-01-01T00:00:00.000Z')
-            );
+            workspaceInviteRepository.acceptInTx.mockResolvedValue({
+                ...baseInvite,
+                status: EnumWorkspaceInviteStatus.accepted,
+            });
+            vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
         });
 
-        it('throws WorkspaceInviteAlreadyProcessedException when the guarded accept matches no pending invite', async () => {
-            workspaceInviteRepository.acceptInTx.mockResolvedValue(false);
+        it('lets the exception the guarded accept throws reach the caller and creates no membership', async () => {
+            const processed = new WorkspaceInviteAlreadyProcessedException();
+            workspaceInviteRepository.acceptInTx.mockRejectedValue(processed);
 
             await expect(
                 service.acceptOnSignUpInTx(tx, 'user-2', inviteContext)
-            ).rejects.toMatchObject({
-                module: 'workspace',
-
-                constructor: WorkspaceInviteAlreadyProcessedException,
-                statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
-                messagePath: 'workspace.error.inviteAlreadyProcessed',
-            });
+            ).rejects.toBe(processed);
+            expect(workspaceMemberService.createInTx).not.toHaveBeenCalled();
         });
 
-        it('accepts the invite, then creates the workspace membership on the same transaction', async () => {
+        it('accepts the invite, then creates the workspace membership from the accepted row on the same transaction', async () => {
+            workspaceInviteRepository.acceptInTx.mockResolvedValue({
+                ...baseInvite,
+                workspaceId: 'workspace-9',
+                workspaceRole: EnumWorkspaceMemberRole.admin,
+                status: EnumWorkspaceInviteStatus.accepted,
+            });
+
             await service.acceptOnSignUpInTx(tx, 'user-2', inviteContext);
 
             expect(workspaceMemberService.createInTx).toHaveBeenCalledWith(
                 tx,
-                'workspace-1',
+                'workspace-9',
                 'user-2',
-                EnumWorkspaceMemberRole.member,
+                EnumWorkspaceMemberRole.admin,
                 'user-2'
             );
             expect(workspaceInviteRepository.acceptInTx).toHaveBeenCalledWith(
@@ -2095,130 +1761,51 @@ describe('WorkspaceInviteService', () => {
         });
     });
 
-    describe('getWorkspaceOfInvite', () => {
-        it('throws WorkspaceInviteInvalidException when the workspace is not active', async () => {
-            workspaceRepository.findActiveById.mockResolvedValue(null);
-
-            await expect(
-                service.getWorkspaceOfInvite(baseInvite)
-            ).rejects.toMatchObject({
-                constructor: WorkspaceInviteInvalidException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.inviteInvalid,
-                messagePath: 'workspace.error.inviteInvalid',
-            });
-        });
-
-        it('returns the active workspace of the invite', async () => {
-            workspaceRepository.findActiveById.mockResolvedValue(workspace);
-
-            const result = await service.getWorkspaceOfInvite(baseInvite);
-
-            expect(result).toBe(workspace);
-            expect(workspaceRepository.findActiveById).toHaveBeenCalledWith(
-                'workspace-1'
-            );
-        });
-    });
-
     describe('mapInvitePreview', () => {
-        it('uses the inviter name when present', () => {
-            const inviter: IUserName = {
-                name: 'Jane Doe',
-                username: 'jane',
-            };
-
+        it('answers the given inviter name for a live inviter', () => {
             const result = service.mapInvitePreview(
-                workspace,
-                baseInvite,
-                inviter
+                previewInvite,
+                'Ada Lovelace'
             );
 
             expect(result).toEqual({
                 workspaceName: 'Acme',
-                inviterName: 'Jane Doe',
+                inviterName: 'Ada Lovelace',
                 workspaceRole: EnumWorkspaceMemberRole.member,
                 expiredAt: baseInvite.expiredAt,
             });
         });
 
-        it('falls back to the inviter username when the name is null', () => {
-            const inviter: IUserName = {
-                name: null,
-                username: 'jane',
-            };
-
+        it('answers the workspace name as the inviter name when the inviter is self-deleted', () => {
             const result = service.mapInvitePreview(
-                workspace,
-                baseInvite,
-                inviter
-            );
-
-            expect(result.inviterName).toBe('jane');
-        });
-
-        it('falls back to the workspace name when the inviter is null', () => {
-            const result = service.mapInvitePreview(
-                workspace,
-                baseInvite,
-                null
+                {
+                    ...previewInvite,
+                    invitedBy: {
+                        ...previewInvite.invitedBy,
+                        deletedAt: new Date('2026-01-02T00:00:00.000Z'),
+                    },
+                },
+                'Ada Lovelace'
             );
 
             expect(result.inviterName).toBe('Acme');
         });
     });
 
-    describe('resolveInviterName', () => {
-        it('returns the inviter name', () => {
-            expect(
-                service['resolveInviterName'](
-                    { name: 'Jane Doe', username: 'jane' },
-                    workspace
-                )
-            ).toBe('Jane Doe');
-        });
-
-        it('falls back to the inviter username when the name is null', () => {
-            expect(
-                service['resolveInviterName'](
-                    { name: null, username: 'jane' },
-                    workspace
-                )
-            ).toBe('jane');
-        });
-
-        it('falls back to the workspace name when the inviter is missing', () => {
-            expect(service['resolveInviterName'](null, workspace)).toBe('Acme');
-        });
-    });
-
     describe('createInviteTokenData', () => {
         beforeEach(() => {
-            helperStringService.random
+            vi.spyOn(helperStringService, 'random')
                 .mockReturnValueOnce('token-value')
                 .mockReturnValueOnce('reference-suffix');
-            helperHashService.sha256Hash.mockReturnValue('hashed-token');
-            helperDateService.create.mockReturnValue(
-                new Date('2026-01-01T00:00:00.000Z')
-            );
-            helperDateService.forward.mockReturnValue(
-                new Date('2026-01-08T00:00:00.000Z')
-            );
-            helperStringService.fillPattern
-                .mockReturnValueOnce(
-                    'https://app.example.com/workspace/invites?inviteToken=token-value'
-                )
-                .mockReturnValueOnce(
-                    'https://app.example.com/sign-up/token-value'
-                );
+            vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
         });
 
         it('builds token data expiring after the given days', () => {
-            const result = service['createInviteTokenData'](7);
+            const result = service.createInviteTokenData(7);
 
             expect(result).toEqual({
                 token: 'token-value',
-                hashedToken: 'hashed-token',
+                hashedToken: tokenValueHash,
                 reference: 'WIN-reference-suffix',
                 expiredAt: new Date('2026-01-08T00:00:00.000Z'),
                 claimLink:
@@ -2227,29 +1814,6 @@ describe('WorkspaceInviteService', () => {
             });
             expect(helperStringService.random).toHaveBeenNthCalledWith(1, 40);
             expect(helperStringService.random).toHaveBeenNthCalledWith(2, 6);
-            expect(helperHashService.sha256Hash).toHaveBeenCalledWith(
-                'token-value'
-            );
-            expect(helperDateService.forward).toHaveBeenCalledWith(
-                new Date('2026-01-01T00:00:00.000Z'),
-                Duration.fromObject({ days: 7 })
-            );
-            expect(helperStringService.fillPattern).toHaveBeenNthCalledWith(
-                1,
-                '{frontendBaseUrl}/workspace/invites?inviteToken={token}',
-                {
-                    frontendBaseUrl: 'https://app.example.com',
-                    token: 'token-value',
-                }
-            );
-            expect(helperStringService.fillPattern).toHaveBeenNthCalledWith(
-                2,
-                '{frontendBaseUrl}/sign-up/{token}',
-                {
-                    frontendBaseUrl: 'https://app.example.com',
-                    token: 'token-value',
-                }
-            );
         });
     });
 

@@ -1,28 +1,29 @@
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { DatabaseIdResponseDto } from '@common/database/dtos/response/database.id.response.dto';
-import { DatabaseUniqueValueGenerationFailedException } from '@common/database/exceptions/database.unique-value-generation-failed.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { CountryService } from '@modules/country/services/country.service';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { NotificationService } from '@modules/notification/services/notification.service';
+import { MfaService } from '@modules/mfa/services/mfa.service';
+import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { RoleService } from '@modules/role/services/role.service';
-import { TermPolicyAcceptanceService } from '@modules/term-policy/services/term-policy.acceptance.service';
 import { UserService } from '@modules/user/services/user.service';
 import type { UserCreateRequestDto } from '@modules/user/dtos/request/user.create.request.dto';
 import type {
-    IUser,
     IUserContext,
     IUserCreateWithWorkspaceInput,
 } from '@modules/user/interfaces/user.interface';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserRegistrationService } from '@modules/user/services/user.registration.service';
+import { WorkspaceSlugAlreadyExistsException } from '@modules/workspace/exceptions/workspace.slug-already-exists.exception';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import { Injectable } from '@nestjs/common';
@@ -42,49 +43,64 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
     ],
     IResponseReturn<DatabaseIdResponseDto>
 > {
-    private readonly timeoutInMs: number;
+    private readonly createTimeoutInMs: number;
 
     constructor(
         private readonly userService: UserService,
         private readonly workspaceService: WorkspaceService,
         private readonly roleService: RoleService,
         private readonly countryService: CountryService,
-        private readonly activityLogService: ActivityLogService,
-        private readonly notificationService: NotificationService,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly notificationQueue: NotificationQueue,
         private readonly userCreateUtil: UserCreateUtil,
         private readonly userRegistrationService: UserRegistrationService,
-        private readonly termPolicyAcceptanceService: TermPolicyAcceptanceService,
+        private readonly mfaService: MfaService,
+        private readonly passwordHistoryService: PasswordHistoryService,
+        private readonly notificationService: NotificationService,
         private readonly workspaceUtil: WorkspaceUtil,
+        private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
-        private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService,
         private readonly configService: ConfigService
     ) {
-        this.timeoutInMs = this.configService.get<number>(
-            'user.create.timeoutInMs'
+        this.createTimeoutInMs = this.configService.get<number>(
+            'user.createTimeoutInMs'
         )!;
     }
 
     private async createAdminUsers(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
+        authContext: IAuthJwtAccessContext,
         inputs: IUserCreateWithWorkspaceInput[],
         effects: IOutboxEffect[],
-        timeoutInMs: number
-    ): Promise<IUser[]> {
+        createTimeoutInMs: number
+    ): Promise<void> {
         const attempts = this.workspaceUtil.countSlugAttempts(inputs);
-        const termPolicyAcceptances =
-            this.userCreateUtil.buildTermPolicyAcceptanceEntries(inputs);
+        const passwordHistories =
+            this.userCreateUtil.buildPasswordHistoryEntries(inputs);
+        const userIds = inputs.map(({ userId }) => userId);
+
+        let collision: WorkspaceSlugAlreadyExistsException | null = null;
 
         for (let attempt = 0; attempt < attempts; attempt++) {
             try {
-                return await this.outboxService.withTransaction(
+                await this.databaseService.withTransaction(
                     async tx => {
-                        const users =
-                            await this.userRegistrationService.createInTx(
+                        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+                        await this.userService.createManyInTx(tx, inputs);
+                        await Promise.all([
+                            this.mfaService.createManyInTx(tx, inputs),
+                            this.passwordHistoryService.createManyInTx(
                                 tx,
-                                inputs
-                            );
+                                passwordHistories
+                            ),
+                            this.notificationService.createDefaultsManyInTx(
+                                tx,
+                                userIds,
+                                authContext.userId
+                            ),
+                        ]);
 
                         const ownedUsers = this.workspaceUtil.buildOwnedUsers(
                             inputs,
@@ -94,22 +110,17 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
                             tx,
                             ownedUsers
                         );
-                        await this.termPolicyAcceptanceService.acceptPublishedManyInTx(
-                            tx,
-                            termPolicyAcceptances
-                        );
-                        const entries = inputs.flatMap((input, index) => {
+                        const entries = inputs.flatMap(input => {
                             const stages =
                                 this.userRegistrationService.buildCreateByAdminStages(
-                                    input,
-                                    users[index]!
+                                    input
                                 );
 
                             return stages.map(stage =>
-                                this.activityLogService.recordEffect(
+                                this.activityLogQueue.recordEffect(
                                     requestContext,
                                     apiKeyContext,
-                                    null,
+                                    authContext,
                                     null,
                                     stage
                                 )
@@ -119,30 +130,26 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
                             ...entries,
                             ...effects,
                         ]);
-
-                        return users;
                     },
-                    { timeout: timeoutInMs }
+                    { timeout: createTimeoutInMs }
                 );
+
+                return;
             } catch (error: unknown) {
-                const isSlugCollision = this.databaseUtil.isUniqueCollision(
-                    error,
-                    'slug'
-                );
-                if (isSlugCollision) {
+                if (error instanceof WorkspaceSlugAlreadyExistsException) {
+                    collision = error;
                     continue;
                 }
 
-                const mapped = this.userCreateUtil.mapCreateCollision(error);
-                if (mapped instanceof AppBaseException) {
-                    throw mapped;
+                if (error instanceof AppBaseException) {
+                    throw error;
                 }
 
-                throw new AppUnknownException(mapped);
+                throw new AppUnknownException(error);
             }
         }
 
-        throw new DatabaseUniqueValueGenerationFailedException();
+        throw new AppUnknownException(collision);
     }
 
     async execute(
@@ -152,18 +159,16 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
         userContext: IUserContext,
         { countryId, email, name, roleId, username }: UserCreateRequestDto
     ): Promise<IResponseReturn<DatabaseIdResponseDto>> {
-        // Sequential by design: gate before the work it guards
-        const role = await this.roleService.getById(roleId);
-        this.roleService.assertActorOutranks(
-            userContext.user.role.type,
-            role.type
-        );
-
-        const [emailExist, usernameCheck] = await Promise.all([
+        const [role, emailExist, usernameCheck] = await Promise.all([
+            this.roleService.getById(roleId),
             this.userService.existsByEmail(email),
             this.userService.checkUsername(username),
             this.countryService.getOne(countryId),
         ]);
+        this.roleService.assertActorOutranks(
+            userContext.user.role.type,
+            role.type
+        );
         this.userService.assertEmailAvailable(emailExist);
         this.userService.assertUsernameAvailable(usernameCheck);
 
@@ -179,7 +184,7 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
         const passwordExpiredAt = this.helperDateService.formatToIso(
             password.passwordExpired
         );
-        const welcome = this.notificationService.notify(
+        const welcome = this.notificationQueue.notifyEffect(
             EnumNotificationKind.welcomeByAdmin,
             {
                 userId: input.userId,
@@ -191,15 +196,15 @@ export class UserCreateByAdminUseCase implements IAppUseCase<
         );
         const effects: IOutboxEffect[] = [welcome];
 
-        const users = await this.createAdminUsers(
+        await this.createAdminUsers(
             requestContext,
             apiKeyContext,
+            authContext,
             [input],
             effects,
-            this.timeoutInMs
+            this.createTimeoutInMs
         );
-        const created = users[0]!;
 
-        return { data: { id: created.id } };
+        return { data: { id: input.userId } };
     }
 }

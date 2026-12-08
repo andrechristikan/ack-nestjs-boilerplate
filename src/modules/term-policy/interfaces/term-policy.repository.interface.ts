@@ -11,12 +11,14 @@ import type {
     ITermPolicyAcceptanceRow,
     ITermPolicyContent,
     ITermPolicyRef,
+    ITermPolicyRefAcceptance,
     ITermPolicyUserAcceptance,
 } from '@modules/term-policy/interfaces/term-policy.interface';
 import {
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
+import type { TermPolicy } from '@generated/prisma-client/client';
 
 export interface ITermPolicyRepository {
     find(
@@ -33,21 +35,13 @@ export interface ITermPolicyRepository {
         { where, ...others }: IPaginationQueryCursorParams
     ): Promise<IResponsePaginationReturn<ITermPolicyUserAcceptance>>;
     findOneById(termPolicyId: string): Promise<ITermPolicy | null>;
-    findOneByIdInTx(
-        tx: IDatabaseTransactionClient,
-        termPolicyId: string
-    ): Promise<ITermPolicy | null>;
+    findLatestPublishedWithAcceptanceByUser(
+        types: EnumTermPolicyType[],
+        userId: string
+    ): Promise<ITermPolicyRefAcceptance[]>;
     findLatestPublishedByTypes(
         types: EnumTermPolicyType[]
     ): Promise<ITermPolicyRef[]>;
-    findLatestPublishedByTypesInTx(
-        tx: IDatabaseTransactionClient,
-        types: EnumTermPolicyType[]
-    ): Promise<ITermPolicyRef[]>;
-    findAcceptedTermPolicyIdsByUser(
-        userId: string,
-        termPolicyIds: string[]
-    ): Promise<string[]>;
     existsByVersionAndType(
         version: number,
         type: EnumTermPolicyType
@@ -62,7 +56,7 @@ export interface ITermPolicyRepository {
         termPolicyId: string,
         createdBy: string,
         acceptedAt: Date
-    ): Promise<ITermPolicyUserAcceptance>;
+    ): Promise<void>;
     acceptManyInTx(
         tx: IDatabaseTransactionClient,
         rows: ITermPolicyAcceptanceRow[]
@@ -72,39 +66,46 @@ export interface ITermPolicyRepository {
         termPolicyId: string,
         type: EnumTermPolicyType,
         version: number,
-        contents: ITermPolicyContent[]
+        contents: ITermPolicyContent[],
+        createdBy: string
     ): Promise<ITermPolicy>;
     deleteDraftInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string
-    ): Promise<boolean>;
+    ): Promise<ITermPolicy>;
     updateContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        content: ITermPolicyContent
-    ): Promise<boolean>;
+        content: ITermPolicyContent,
+        expectedUpdatedAt: Date,
+        updatedBy: string
+    ): Promise<TermPolicy>;
     addContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        newContent: ITermPolicyContent
-    ): Promise<boolean>;
+        content: ITermPolicyContent,
+        createdBy: string
+    ): Promise<TermPolicy>;
     removeContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        language: EnumMessageLanguage
-    ): Promise<boolean>;
+        language: EnumMessageLanguage,
+        expectedUpdatedAt: Date,
+        updatedBy: string
+    ): Promise<TermPolicy>;
     publishInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        contents: ITermPolicyContent[]
-    ): Promise<boolean>;
+        contents: ITermPolicyContent[],
+        publishedAt: Date,
+        updatedBy: string
+    ): Promise<ITermPolicy>;
     archivePublishedByTypeInTx(
         tx: IDatabaseTransactionClient,
         type: EnumTermPolicyType,
         belowVersion: number
     ): Promise<number>;
-    existsNewerPublishedInTx(
-        tx: IDatabaseTransactionClient,
+    existsNewerPublished(
         type: EnumTermPolicyType,
         version: number
     ): Promise<boolean>;

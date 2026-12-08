@@ -8,12 +8,9 @@ import {
     EnumPolicyAction,
     EnumPolicySubject,
     EnumRoleType,
-    EnumUserGender,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
-    EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { Policy } from '@generated/prisma-client/client';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import {
     EnumActivityLogProcess,
@@ -21,21 +18,23 @@ import {
 } from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import {
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { PolicyService } from '@modules/policy/services/policy.service';
 import { PolicyUtil } from '@modules/policy/utils/policy.util';
 import type { PolicyRequestDto } from '@modules/policy/dtos/request/policy.request.dto';
-import {
-    EnumCacheProcess,
-    EnumCacheQueue,
-} from '@common/cache/enums/cache.enum';
-import type { ICacheInvalidateEffect } from '@common/cache/interfaces/cache.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { RoleService } from '@modules/role/services/role.service';
 import { PolicyRoleTypeInvalidException } from '@modules/policy/exceptions/policy.role-type-invalid.exception';
@@ -47,9 +46,9 @@ import { PolicyCreateByAdminUseCase } from '@modules/policy/use-cases/policy.cre
 describe('PolicyCreateByAdminUseCase', () => {
     const policyService: MockProxy<PolicyService> = mock<PolicyService>();
     const roleService: MockProxy<RoleService> = mock<RoleService>();
-    const policyUtil: MockProxy<PolicyUtil> = mock<PolicyUtil>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const tx: MockProxy<IDatabaseTransactionClient> =
         mock<IDatabaseTransactionClient>();
@@ -65,51 +64,7 @@ describe('PolicyCreateByAdminUseCase', () => {
         action: [EnumPolicyAction.manage],
     };
 
-    const baseUser: IUser = {
-        id: 'user-1',
-        name: 'Andre Christi',
-        username: 'johnSmith123',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'andre@example.com',
-        roleId: 'role-1',
-        password: 'hashed-password',
-        passwordExpired: null,
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: EnumUserGender.male,
-        countryId: 'country-1',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-1',
-            name: 'Admin',
-            description: null,
-            type: EnumRoleType.admin,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [policy],
-        },
-    };
+    const baseUser: IUser = buildUser('user-1', 'andre@example.com');
 
     const policyMetadata: IActivityLogMetadata = {
         roleId: 'role-1',
@@ -134,14 +89,6 @@ describe('PolicyCreateByAdminUseCase', () => {
         idempotencyKey: null,
     };
 
-    const roleInvalidateEffect: ICacheInvalidateEffect = {
-        queue: EnumCacheQueue.cache,
-        name: EnumCacheProcess.invalidate,
-        data: { keys: ['Role:role-1', 'Role:Lease:role-1'] },
-        priority: EnumQueuePriority.high,
-        idempotencyKey: null,
-    };
-
     const targetRole: IRole = {
         id: 'role-1',
         type: EnumRoleType.admin,
@@ -152,22 +99,24 @@ describe('PolicyCreateByAdminUseCase', () => {
     let useCase: PolicyCreateByAdminUseCase;
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        activityLogService.recordEffect.mockReturnValue(effect);
-        roleService.invalidateEffect.mockReturnValue(roleInvalidateEffect);
-        outboxService.withTransaction.mockImplementation(
+        activityLogQueue.recordEffect.mockReturnValue(effect);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
-        policyUtil.mapActivityLogMetadata.mockReturnValue(policyMetadata);
-        roleService.getByIdInTx.mockResolvedValue(targetRole);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 PolicyCreateByAdminUseCase,
                 { provide: PolicyService, useValue: policyService },
                 { provide: RoleService, useValue: roleService },
-                { provide: PolicyUtil, useValue: policyUtil },
-                { provide: ActivityLogService, useValue: activityLogService },
+                PolicyUtil,
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
+                },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
             ],
         }).compile();
@@ -183,7 +132,7 @@ describe('PolicyCreateByAdminUseCase', () => {
 
         it('writes nothing when the role gate rejects, passing the actor role', async () => {
             const failure = new RoleRankForbiddenException();
-            roleService.assertWritableByActor.mockRejectedValue(failure);
+            roleService.getWritableByActor.mockRejectedValue(failure);
 
             const promise = useCase.execute(
                 requestContext,
@@ -195,18 +144,17 @@ describe('PolicyCreateByAdminUseCase', () => {
             );
 
             await expect(promise).rejects.toBe(failure);
-            expect(roleService.assertWritableByActor).toHaveBeenCalledWith(
+            expect(roleService.getWritableByActor).toHaveBeenCalledWith(
                 'role-1',
                 { roleId: actor.roleId, roleType: actor.role.type }
             );
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('writes nothing when the role is user-type', async () => {
             const userRole: IRole = { ...targetRole, type: EnumRoleType.user };
             const failure = new PolicyRoleTypeInvalidException();
-            roleService.assertWritableByActor.mockResolvedValue();
-            roleService.getByIdInTx.mockResolvedValue(userRole);
+            roleService.getWritableByActor.mockResolvedValue(userRole);
             policyService.assertRoleTypeAllowed.mockImplementation(() => {
                 throw failure;
             });
@@ -221,16 +169,16 @@ describe('PolicyCreateByAdminUseCase', () => {
             );
 
             await expect(promise).rejects.toBe(failure);
-            expect(roleService.getByIdInTx).toHaveBeenCalledWith(tx, 'role-1');
             expect(policyService.assertRoleTypeAllowed).toHaveBeenCalledWith(
                 EnumRoleType.user
             );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(policyService.createByAdminInTx).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
         it('checks the role type of an admin role before the write', async () => {
-            roleService.assertWritableByActor.mockResolvedValue();
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
             policyService.createByAdminInTx.mockResolvedValue(policy);
 
             await useCase.execute(
@@ -242,14 +190,13 @@ describe('PolicyCreateByAdminUseCase', () => {
                 body
             );
 
-            expect(roleService.getByIdInTx).toHaveBeenCalledWith(tx, 'role-1');
             expect(policyService.assertRoleTypeAllowed).toHaveBeenCalledWith(
                 EnumRoleType.admin
             );
         });
 
         it('creates the policy on the outbox transaction after the role gate and wraps it in the response envelope', async () => {
-            roleService.assertWritableByActor.mockResolvedValue();
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
             policyService.createByAdminInTx.mockResolvedValue(policy);
 
             const result = await useCase.execute(
@@ -269,8 +216,8 @@ describe('PolicyCreateByAdminUseCase', () => {
             );
         });
 
-        it('adds the create activity entry from the created policy and the passed context on the same tx', async () => {
-            roleService.assertWritableByActor.mockResolvedValue();
+        it('adds the create activity entry alone in one addInTx call on the same tx', async () => {
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
             policyService.createByAdminInTx.mockResolvedValue(policy);
 
             await useCase.execute(
@@ -282,47 +229,25 @@ describe('PolicyCreateByAdminUseCase', () => {
                 body
             );
 
-            expect(policyUtil.mapActivityLogMetadata).toHaveBeenCalledWith(
-                policy
-            );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminPolicyCreate,
+                    action: EnumActivityLogAction.adminPolicyCreated,
                     metadata: policyMetadata,
                 }
             );
+            expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
-        it('adds the role cache invalidate effect for the role id on the same tx', async () => {
-            roleService.assertWritableByActor.mockResolvedValue();
-            policyService.createByAdminInTx.mockResolvedValue(policy);
-
-            await useCase.execute(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                userContext,
-                'role-1',
-                body
-            );
-
-            expect(roleService.invalidateEffect).toHaveBeenCalledWith('role-1');
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
-                tx,
-                roleInvalidateEffect
-            );
-        });
-
-        it('adds no entry when the write throws', async () => {
-            roleService.assertWritableByActor.mockResolvedValue();
-            policyService.createByAdminInTx.mockRejectedValue(
-                new Error('boom')
-            );
+        it('passes a rejected exception of the write through untouched and adds no entry', async () => {
+            const failure = new PolicyRoleTypeInvalidException();
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
+            policyService.createByAdminInTx.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(
@@ -333,8 +258,25 @@ describe('PolicyCreateByAdminUseCase', () => {
                     'role-1',
                     body
                 )
-            ).rejects.toThrow('boom');
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            ).rejects.toBe(failure);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+        });
+
+        it('passes any other rejection through untouched', async () => {
+            const cause = new Error('boom');
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
+            policyService.createByAdminInTx.mockRejectedValue(cause);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    'role-1',
+                    body
+                )
+            ).rejects.toBe(cause);
         });
     });
 });

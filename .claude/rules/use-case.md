@@ -6,30 +6,36 @@ paths:
 
 # Use cases
 
-A use case holds the business logic of one user- or job-facing action: it assembles application logic from services across modules and writes none of it; its own feature's entry points call it. Its place in the layer chain and what it injects: `layering.md`, Roles.
+Its place in the layer chain and what it injects: `layering.md`, Roles.
 
 ## Shape
 
 - The class `implements IAppUseCase<[<execute params>], <result>>` (`src/app/interfaces/app.use-case.interface.ts`); `execute` is `async`, its parameter types and result match the type arguments.
 - A private method holds only this action's sequencing; a piece holding one module's statements is a service method.
 - On HTTP, it translates the request DTO into service calls and the result into the envelope (`dto.md`); a method with no data returns `{}` or `{ metadata }`.
-- On a job, it translates the payload into service calls and returns `IQueueResponse`.
+- On a job, it translates the payload into service calls and returns `IQueueResponse`; it is idempotent, since a failed job is retried: a retry repeats no committed chunk.
 - Composes in sequence:
-    1. a cross-module gate (`RoleService.assertActorOutranks`);
-    2. the subject service, or the cross-module write transaction it owns, its side effects and activity entries added inside it (`effects.md`).
-- A use case taking the request takes its controller's contexts first, in the `http.md` order; it reads the actor as `authContext.userId` in every layer and the actor's row as `userContext.user`, passes each service, `recordEffect`, and effect builder the contexts it reads, and takes no actor id beside them (`security.md`). A job use case passes on what its payload carries.
-- Originates only these (a rethrow or wrap originates nothing: `exceptions.md`, The hierarchy); `UserSignUpUseCase` (`src/modules/user/use-cases/user.sign-up.use-case.ts`) shows the second and third:
-    - a mapped write conflict: `DatabaseWriteConflictCode` through `DatabaseUtil.toException` to the guard's own exception (`transaction.md`, Transactions);
-    - a mapped unique collision: a statement's `DatabaseUniqueConstraintCode` on a named column through `DatabaseUtil.isUniqueCollision`, inline or in the feature's util (`UserCreateUtil.mapCreateCollision`), to the feature's own exception;
-    - the slug retry exhaustion `DatabaseUniqueValueGenerationFailedException` after the retry loop's last attempt (`transaction.md`, Generated unique values);
+    1. the fail-fast checks (`transaction.md`, Transactions), the independent ones in one `Promise.all` (`concurrency.md`, Together and alone), a rank or permission assert on a row a check returned following it;
+    2. the transaction it opens: each service's `*InTx` write, the side effects and activity entries added inside it (`effects.md`).
+- A use case taking the request takes its controller's contexts in the `http.md` order, and passes each service, `ActivityLogQueue.recordEffect`, and `toPayload` `requestContext`, `apiKeyContext`, and `authContext` whole (the actor: `service.md`, Shape), and `recordEffect` and `toPayload` `workspaceContext` too. A job use case passes on what its payload carries.
+- A row a guard loaded is the fail-fast read, taken from its context (`guards.md`, Contexts).
+- Originates only these (a rethrow or wrap originates nothing: `exceptions.md`, The hierarchy); `UserSignUpUseCase` (`src/modules/user/use-cases/user.sign-up.use-case.ts`) shows the first:
+    - the slug retry exhaustion `AppUnknownException` after the retry loop's last attempt (`transaction.md`, Generated unique values);
     - on a job, `QueueException` (`queue.md`).
 
 ## Transactions
 
-- One cross-module transaction per flow, opened in `execute` or a private method of the same use case; each service joins as `*InTx(tx, ...)` (`transaction.md`, Transactions).
-- A sequence two or more use cases share whose subject is the highest participating module's entity is one service method in that module (`service.md`, Shared transactions); each use case calls it and sequences only the calls of higher modules around it.
-- When that subject belongs to a lower module, each use case opens its own transaction and sequences each module's `*InTx` call (`UserCreateByAdminUseCase`, `UserProcessImportByAdminUseCase`).
-- A call made twice is sequencing, not duplication (`code-style.md`, Types and comments): two use cases calling the same service method with the same arguments, or each sequencing the `*InTx` calls for a lower subject, copy nothing.
+- One transaction per flow, a job's chunks aside (Jobs), opened in `execute` or a private method of the same use case; each service joins as `*InTx(tx, ...)` (`transaction.md`, Transactions).
+- A sequence several use cases share over one module and the levels below it: `service.md`, Shared transactions.
+- A sequence over two modules of one level is sequenced by each use case, in its own transaction, through each module's `*InTx` call (`UserCreateByAdminUseCase`, `UserProcessImportByAdminUseCase`).
+- A call made twice is sequencing, not duplication (`code-style.md`, Types and comments): two use cases calling the same service method with the same arguments copy nothing. The same sequence of one module's `*InTx` calls in two use cases is one `*InTx` method of that module's service (`service.md`, Shared transactions), and each use case, a request's or a job's, composes its own sequence around it (`WorkspaceService.softDeleteManyInTx` in `WorkspaceProcessSoftDeleteUseCase` and `UserProcessDeleteSelfUseCase`).
+
+## Jobs
+
+- A job is one flow in its processor use case: it opens the transaction and calls each module's service inside it, as a route's use case does, and queues no job to finish its own work; what it adds is a side effect (`effects.md`).
+- A failed business outcome (the import's collision) adds its `error` `processResult` (`notify.md`) in a transaction holding the add alone, then throws `QueueUnrecoverableException`.
+- A part of the flow over an unbounded collection is paged by the same use case after the commit, the chunks in turn (`transaction.md`, Transactions; `concurrency.md`, Sequential by design).
+- An action that pages an unbounded collection is a job its route queues: the route's use case validates and adds the job's effect in the transaction of its own writes, or in one holding the add alone when it has none (`UserDeleteSelfUseCase`, `TermPolicyPublishByAdminUseCase`); a route that writes nothing else answers the effect's `outboxId` (`WorkspaceSoftDeleteUseCase`, `UserImportByAdminUseCase`).
 
 ## Branches
 

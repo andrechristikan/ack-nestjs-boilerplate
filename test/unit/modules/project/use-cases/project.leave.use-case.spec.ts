@@ -1,3 +1,11 @@
+import { ConfigService } from '@nestjs/config';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -21,6 +29,9 @@ describe('ProjectLeaveUseCase', () => {
     const projectMemberService: MockProxy<ProjectMemberService> =
         mock<ProjectMemberService>();
 
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
+    const tx = {} as IDatabaseTransactionClient;
+
     let useCase: ProjectLeaveUseCase;
 
     const project: Project = {
@@ -38,7 +49,7 @@ describe('ProjectLeaveUseCase', () => {
     };
 
     beforeEach(async () => {
-        vi.resetAllMocks();
+        databaseService.withTransaction.mockImplementation(fn => fn(tx));
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -46,6 +57,12 @@ describe('ProjectLeaveUseCase', () => {
                 {
                     provide: ProjectMemberService,
                     useValue: projectMemberService,
+                },
+                { provide: DatabaseService, useValue: databaseService },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitKitConfigValues),
                 },
             ],
         }).compile();
@@ -73,7 +90,7 @@ describe('ProjectLeaveUseCase', () => {
         const authContext = buildAuthJwtAccessContext(userContext.user.id);
         const projectContext = buildProjectContext(project, member);
 
-        it('delegates leaving the project to the domain with the asserted member', async () => {
+        it('asserts the member, then removes it in one transaction on one tx', async () => {
             projectMemberService.assertMember.mockReturnValue(member);
 
             const result = await useCase.execute(
@@ -87,7 +104,9 @@ describe('ProjectLeaveUseCase', () => {
             expect(projectMemberService.assertMember).toHaveBeenCalledWith(
                 member
             );
-            expect(projectMemberService.leaveProject).toHaveBeenCalledWith(
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(projectMemberService.leaveProjectInTx).toHaveBeenCalledWith(
+                tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
@@ -96,7 +115,7 @@ describe('ProjectLeaveUseCase', () => {
             );
         });
 
-        it('throws the member assert exception when the context carries no member', async () => {
+        it('throws the member assert exception and opens no transaction when the context carries no member', async () => {
             const projectContextWithoutMember = {
                 ...projectContext,
                 projectMember: null,
@@ -115,20 +134,17 @@ describe('ProjectLeaveUseCase', () => {
             ).rejects.toMatchObject({
                 module: 'project',
                 statusCode: EnumProjectStatusCodeError.memberNotFound,
-                statusCodeKey: 'memberNotFound',
-                messagePath: 'project.error.memberNotFound',
             });
             expect(projectMemberService.assertMember).toHaveBeenCalledWith(
                 null
             );
-            expect(projectMemberService.leaveProject).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('rejects with the domain failure', async () => {
+        it('passes a rejected typed exception through untouched', async () => {
+            const failure = new ProjectMemberNotFoundException();
             projectMemberService.assertMember.mockReturnValue(member);
-            projectMemberService.leaveProject.mockRejectedValue(
-                new Error('boom')
-            );
+            projectMemberService.leaveProjectInTx.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(
@@ -137,7 +153,7 @@ describe('ProjectLeaveUseCase', () => {
                     authContext,
                     projectContext
                 )
-            ).rejects.toThrow('boom');
+            ).rejects.toBe(failure);
         });
     });
 });

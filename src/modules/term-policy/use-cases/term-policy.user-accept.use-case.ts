@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { TermPolicyAcceptRequestDto } from '@modules/term-policy/dtos/request/term-policy.accept.request.dto';
@@ -18,7 +19,8 @@ export class TermPolicyUserAcceptUseCase implements IAppUseCase<
     IResponseReturn<void>
 > {
     constructor(
-        private readonly termPolicyAcceptanceService: TermPolicyAcceptanceService
+        private readonly termPolicyAcceptanceService: TermPolicyAcceptanceService,
+        private readonly databaseService: DatabaseService
     ) {}
 
     async execute(
@@ -27,11 +29,19 @@ export class TermPolicyUserAcceptUseCase implements IAppUseCase<
         authContext: IAuthJwtAccessContext,
         { type }: TermPolicyAcceptRequestDto
     ): Promise<IResponseReturn<void>> {
-        await this.termPolicyAcceptanceService.userAccept(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            type
+        const latest =
+            await this.termPolicyAcceptanceService.getLatestPublishedByType(
+                type
+            );
+
+        await this.databaseService.withTransaction(async tx =>
+            this.termPolicyAcceptanceService.userAcceptInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                latest
+            )
         );
 
         return {};

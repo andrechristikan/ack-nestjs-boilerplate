@@ -1,3 +1,4 @@
+import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
@@ -12,7 +13,10 @@ export class ProjectLeaveUseCase implements IAppUseCase<
     [IRequestContext, IApiKeyContext, IAuthJwtAccessContext, IProjectContext],
     IResponseReturn<void>
 > {
-    constructor(private readonly projectMemberService: ProjectMemberService) {}
+    constructor(
+        private readonly projectMemberService: ProjectMemberService,
+        private readonly databaseService: DatabaseService
+    ) {}
 
     async execute(
         requestContext: IRequestContext,
@@ -23,12 +27,16 @@ export class ProjectLeaveUseCase implements IAppUseCase<
         const member = this.projectMemberService.assertMember(
             projectContext.projectMember
         );
-        await this.projectMemberService.leaveProject(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            projectContext.project,
-            member
+
+        await this.databaseService.withTransaction(async tx =>
+            this.projectMemberService.leaveProjectInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                projectContext.project,
+                member
+            )
         );
 
         return {};

@@ -2,28 +2,37 @@ import { MfaPasskeyUpdateRequestSchema } from '@modules/mfa/dtos/request/mfa.pas
 
 describe('MfaPasskeyUpdateRequestSchema', () => {
     it('parses a payload into exactly the declared fields', () => {
-        const result = MfaPasskeyUpdateRequestSchema.parse({ name: 'Laptop' });
+        const result = MfaPasskeyUpdateRequestSchema.parse({ name: 'laptop' });
 
-        expect(result).toEqual({ name: 'Laptop' });
+        expect(result).toEqual({ name: 'laptop' });
     });
 
-    it('trims the name', () => {
+    it('trims and lower-cases the name', () => {
         const result = MfaPasskeyUpdateRequestSchema.parse({
-            name: '  Laptop  ',
+            name: '  Work Laptop  ',
         });
 
-        expect(result).toEqual({ name: 'Laptop' });
+        expect(result).toEqual({ name: 'work laptop' });
     });
 
     it('rejects a missing, blank, and 51-character name', () => {
-        expect(MfaPasskeyUpdateRequestSchema.safeParse({}).success).toBe(false);
         expect(
-            MfaPasskeyUpdateRequestSchema.safeParse({ name: '   ' }).success
-        ).toBe(false);
+            MfaPasskeyUpdateRequestSchema.safeParse({}).error?.issues
+        ).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'invalid_type' }),
+        ]);
+        expect(
+            MfaPasskeyUpdateRequestSchema.safeParse({ name: '   ' }).error
+                ?.issues
+        ).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_small' }),
+        ]);
         expect(
             MfaPasskeyUpdateRequestSchema.safeParse({ name: 'a'.repeat(51) })
-                .success
-        ).toBe(false);
+                .error?.issues
+        ).toEqual([
+            expect.objectContaining({ path: ['name'], code: 'too_big' }),
+        ]);
     });
 
     it('rejects an undeclared key', () => {
@@ -32,6 +41,8 @@ describe('MfaPasskeyUpdateRequestSchema', () => {
             id: 'x',
         });
 
-        expect(result.success).toBe(false);
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
+        ]);
     });
 });

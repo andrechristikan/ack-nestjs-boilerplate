@@ -10,7 +10,6 @@ import type {
 import {
     EnumNotificationChannel,
     EnumNotificationType,
-    Prisma,
 } from '@generated/prisma-client/client';
 import type { Notification } from '@generated/prisma-client/client';
 
@@ -29,6 +28,11 @@ export interface INotificationRepository {
         kind: EnumNotificationKind,
         payload: INotificationCreate
     ): Promise<void>;
+    createIfAbsentInTx(
+        tx: IDatabaseTransactionClient,
+        kind: EnumNotificationKind,
+        payload: INotificationCreate
+    ): Promise<void>;
     createManyInTx(
         tx: IDatabaseTransactionClient,
         entries: INotificationCreateEntry[]
@@ -43,7 +47,7 @@ export interface INotificationRepository {
     markAllAsRead(
         userId: string,
         excludedTypes: EnumNotificationType[]
-    ): Promise<Prisma.BatchPayload>;
+    ): Promise<number>;
     updateDeliveryProcessedAt(
         notificationId: string,
         channel: EnumNotificationChannel,
@@ -54,7 +58,7 @@ export interface INotificationRepository {
         notificationId: string,
         channel: EnumNotificationChannel,
         at: Date,
-        failureTokens: string[],
+        failureTokenCount: number,
         updatedBy: string
     ): Promise<boolean>;
     updateDeliverySentAtInTx(
@@ -62,7 +66,7 @@ export interface INotificationRepository {
         notificationId: string,
         channel: EnumNotificationChannel,
         at: Date,
-        failureTokens: string[],
+        failureTokenCount: number,
         updatedBy: string
     ): Promise<boolean>;
 }

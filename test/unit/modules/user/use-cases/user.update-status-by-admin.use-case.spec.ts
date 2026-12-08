@@ -6,101 +6,64 @@ import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
     EnumRoleType,
-    EnumUserSignUpFrom,
-    EnumUserSignUpWith,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
 import { UserService } from '@modules/user/services/user.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { MfaService } from '@modules/mfa/services/mfa.service';
 import { SessionService } from '@modules/session/services/session.service';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { RoleService } from '@modules/role/services/role.service';
 import { SessionUtil } from '@modules/session/utils/session.util';
 import type { ISessionRef } from '@modules/session/interfaces/session.interface';
 import { UserUtil } from '@modules/user/utils/user.util';
-import { DatabaseUtil } from '@common/database/utils/database.util';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserStatusInvalidException } from '@modules/user/exceptions/user.status-invalid.exception';
 import type { UserUpdateStatusRequestDto } from '@modules/user/dtos/request/user.update-status.request.dto';
 import type { IUser } from '@modules/user/interfaces/user.interface';
 import { UserUpdateStatusByAdminUseCase } from '@modules/user/use-cases/user.update-status-by-admin.use-case';
 import {
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
+import { ConfigService } from '@nestjs/config';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserUpdateStatusByAdminUseCase', () => {
     const userService: MockProxy<UserService> = mock<UserService>();
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
+    const mfaService: MockProxy<MfaService> = mock<MfaService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const helperDateService: MockProxy<HelperDateService> =
-        mock<HelperDateService>();
     const roleService: MockProxy<RoleService> = mock<RoleService>();
-    const activityLogService: MockProxy<ActivityLogService> =
-        mock<ActivityLogService>();
-    const sessionUtil: MockProxy<SessionUtil> = mock<SessionUtil>();
-    const userUtil: MockProxy<UserUtil> = mock<UserUtil>();
-    const databaseUtil: MockProxy<DatabaseUtil> = mock<DatabaseUtil>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
 
     let useCase: UserUpdateStatusByAdminUseCase;
 
     const tx = {} as IDatabaseTransactionClient;
     const now = new Date('2026-03-05T00:00:00.000Z');
-    const baseUser: IUser = {
-        id: 'user-cinder',
-        name: 'Cinder Wolfe',
-        username: 'cinder2wolfe',
-        isVerified: true,
-        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
-        email: 'cinder@example.com',
-        roleId: 'role-cinder',
-        password: 'hashed-password',
-        passwordExpired: new Date('2026-06-01T00:00:00.000Z'),
-        passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
-        passwordAttempt: 0,
-        passwordLockedUntil: null,
-        signUpAt: new Date('2026-01-01T00:00:00.000Z'),
-        signUpFrom: EnumUserSignUpFrom.website,
-        signUpWith: EnumUserSignUpWith.credential,
-        status: EnumUserStatus.active,
-        gender: null,
-        countryId: 'country-cinder',
-        lastLoginAt: null,
-        lastIPAddress: null,
-        lastLoginFrom: null,
-        lastLoginWith: null,
-        lastWorkspaceId: null,
-        lastWorkspaceChangedAt: null,
-        photo: null,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: null,
-        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: null,
-        deletedAt: null,
-        deletedBy: null,
-        role: {
-            id: 'role-cinder',
-            name: 'user',
-            description: null,
-            type: EnumRoleType.user,
-            isImmutable: false,
-            createdAt: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: null,
-            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            updatedBy: null,
-            policies: [],
-        },
-    };
+    const baseUser: IUser = buildUser('user-cinder', 'cinder@example.com');
+
+    beforeAll(() => {
+        vi.useFakeTimers();
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
 
     beforeEach(async () => {
-        vi.resetAllMocks();
-        helperDateService.create.mockReturnValue(now);
-        outboxService.withTransaction.mockImplementation(
+        vi.setSystemTime(now);
+        databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
 
@@ -109,20 +72,28 @@ describe('UserUpdateStatusByAdminUseCase', () => {
                 UserUpdateStatusByAdminUseCase,
                 { provide: UserService, useValue: userService },
                 { provide: SessionService, useValue: sessionService },
+                { provide: MfaService, useValue: mfaService },
+                { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
-                { provide: HelperDateService, useValue: helperDateService },
+                HelperDateService,
+                HelperStringService,
                 { provide: RoleService, useValue: roleService },
-                { provide: ActivityLogService, useValue: activityLogService },
-                { provide: SessionUtil, useValue: sessionUtil },
-                { provide: UserUtil, useValue: userUtil },
-                { provide: DatabaseUtil, useValue: databaseUtil },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                SessionUtil,
+                UserUtil,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService(TestUnitUserConfigValues),
+                },
             ],
         }).compile();
         useCase = module.get(UserUpdateStatusByAdminUseCase);
     });
 
     describe('execute', () => {
-        const revoked: ISessionRef[] = [{ id: 'session-one' }];
+        const revoked: ISessionRef[] = [
+            { id: 'session-one', userId: 'user-1' },
+        ];
 
         const row = {
             ...baseUser,
@@ -140,7 +111,7 @@ describe('UserUpdateStatusByAdminUseCase', () => {
         const authContext = buildAuthJwtAccessContext(admin.id);
 
         beforeEach(() => {
-            activityLogService.recordEffect.mockImplementation(
+            activityLogQueue.recordEffect.mockImplementation(
                 (
                     _requestContext,
                     _apiKeyContext,
@@ -156,27 +127,56 @@ describe('UserUpdateStatusByAdminUseCase', () => {
             });
             userService.revokesSessionsOn.mockReturnValue(true);
             userService.resolveStatusActivityLogAction.mockReturnValue(
-                EnumActivityLogAction.userUpdateStatus
+                EnumActivityLogAction.userStatusUpdatedByAdmin
             );
-            userUtil.mapActivityLogActorMetadata.mockReturnValue({
-                targetUserId: 'user-cinder',
-            });
-            userUtil.mapActivityLogTargetMetadata.mockReturnValue({
-                actorUserId: 'admin-cinder',
-            });
-            sessionUtil.mapActivityLogRevokeAllActorMetadata.mockReturnValue({
-                targetUserId: 'user-cinder',
-                sessionCount: 1,
-            });
-            sessionUtil.mapActivityLogRevokeAllTargetMetadata.mockReturnValue({
-                actorUserId: 'admin-cinder',
-                sessionCount: 1,
-            });
+        });
+
+        it('resets the MFA attempt counter on tx after the status write when the status resets it', async () => {
+            userService.resetsMfaAttemptOn.mockReturnValue(true);
+            userService.updateStatusByAdminInTx.mockResolvedValue(row);
+            sessionService.revokeActiveByUserInTx.mockResolvedValue([]);
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-cinder',
+                { status: EnumUserStatus.active }
+            );
+
+            expect(userService.resetsMfaAttemptOn).toHaveBeenCalledWith(
+                EnumUserStatus.active
+            );
+            expect(mfaService.resetAttemptInTx).toHaveBeenCalledWith(
+                tx,
+                'user-cinder'
+            );
+            expect(userService.updateStatusByAdminInTx).toHaveBeenCalledBefore(
+                mfaService.resetAttemptInTx
+            );
+        });
+
+        it('resets no MFA attempt counter when the status does not reset it', async () => {
+            userService.resetsMfaAttemptOn.mockReturnValue(false);
+            userService.updateStatusByAdminInTx.mockResolvedValue(row);
+            sessionService.revokeActiveByUserInTx.mockResolvedValue([]);
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-cinder',
+                { status: EnumUserStatus.inactive }
+            );
+
+            expect(mfaService.resetAttemptInTx).not.toHaveBeenCalled();
         });
 
         it('gates the rank, writes the status and the revoke on one transaction and adds the revoke-all entries before the status entries on it', async () => {
             const calls: string[] = [];
-            outboxService.withTransaction.mockImplementation(async fn => {
+            databaseService.withTransaction.mockImplementation(async fn => {
                 calls.push('begin');
                 const value = await fn(tx);
                 calls.push('commit');
@@ -196,7 +196,7 @@ describe('UserUpdateStatusByAdminUseCase', () => {
                 }
             );
             userService.resolveStatusActivityLogAction.mockReturnValue(
-                EnumActivityLogAction.userBlocked
+                EnumActivityLogAction.userBlockedByAdmin
             );
             const dto: UserUpdateStatusRequestDto = {
                 status: EnumUserStatus.blocked,
@@ -238,62 +238,69 @@ describe('UserUpdateStatusByAdminUseCase', () => {
                 'revokeSessions',
                 'commit',
             ]);
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminSessionRevokeAll,
+                    action: EnumActivityLogAction.adminAllSessionsRevoked,
                     metadata: { targetUserId: 'user-cinder', sessionCount: 1 },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userRevokeAllSessionsByAdmin,
+                    action: EnumActivityLogAction.userAllSessionsRevokedByAdmin,
                     userId: 'user-cinder',
                     createdBy: 'admin-cinder',
                     metadata: { actorUserId: 'admin-cinder', sessionCount: 1 },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.adminUserUpdateStatus,
-                    metadata: { targetUserId: 'user-cinder' },
+                    action: EnumActivityLogAction.adminUserStatusUpdated,
+                    metadata: {
+                        targetUserId: 'user-cinder',
+                        targetUsername: row.username,
+                        timestamp: row.updatedAt,
+                    },
                 }
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 {
-                    action: EnumActivityLogAction.userBlocked,
+                    action: EnumActivityLogAction.userBlockedByAdmin,
                     userId: 'user-cinder',
                     createdBy: 'admin-cinder',
-                    metadata: { actorUserId: 'admin-cinder' },
+                    metadata: {
+                        actorUserId: 'admin-cinder',
+                        timestamp: row.updatedAt,
+                    },
                 }
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 buildActivityLogCreateManyEffect(
-                    EnumActivityLogAction.adminSessionRevokeAll
+                    EnumActivityLogAction.adminAllSessionsRevoked
                 ),
                 buildActivityLogCreateManyEffect(
-                    EnumActivityLogAction.userRevokeAllSessionsByAdmin
+                    EnumActivityLogAction.userAllSessionsRevokedByAdmin
                 ),
                 buildActivityLogCreateManyEffect(
-                    EnumActivityLogAction.adminUserUpdateStatus
+                    EnumActivityLogAction.adminUserStatusUpdated
                 ),
                 buildActivityLogCreateManyEffect(
-                    EnumActivityLogAction.userBlocked
+                    EnumActivityLogAction.userBlockedByAdmin
                 ),
             ]);
         });
@@ -338,13 +345,13 @@ describe('UserUpdateStatusByAdminUseCase', () => {
                 }
             );
 
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 expect.objectContaining({
-                    action: EnumActivityLogAction.userUpdateStatus,
+                    action: EnumActivityLogAction.userStatusUpdatedByAdmin,
                 })
             );
         });
@@ -365,10 +372,10 @@ describe('UserUpdateStatusByAdminUseCase', () => {
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 buildActivityLogCreateManyEffect(
-                    EnumActivityLogAction.adminUserUpdateStatus
+                    EnumActivityLogAction.adminUserStatusUpdated
                 ),
                 buildActivityLogCreateManyEffect(
-                    EnumActivityLogAction.userUpdateStatus
+                    EnumActivityLogAction.userStatusUpdatedByAdmin
                 ),
             ]);
         });
@@ -397,9 +404,9 @@ describe('UserUpdateStatusByAdminUseCase', () => {
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
         });
 
-        it('revokes sessions when the status becomes blocked and records userBlocked', async () => {
+        it('revokes sessions when the status becomes blocked and records userBlockedByAdmin', async () => {
             userService.resolveStatusActivityLogAction.mockReturnValue(
-                EnumActivityLogAction.userBlocked
+                EnumActivityLogAction.userBlockedByAdmin
             );
             userService.updateStatusByAdminInTx.mockResolvedValue(row);
             sessionService.revokeActiveByUserInTx.mockResolvedValue(revoked);
@@ -424,21 +431,20 @@ describe('UserUpdateStatusByAdminUseCase', () => {
             expect(sessionService.revokeActiveByUserInTx).toHaveBeenCalledTimes(
                 1
             );
-            expect(activityLogService.recordEffect).toHaveBeenCalledWith(
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
                 authContext,
                 null,
                 expect.objectContaining({
-                    action: EnumActivityLogAction.userBlocked,
+                    action: EnumActivityLogAction.userBlockedByAdmin,
                 })
             );
         });
 
-        it('adds nothing and wraps the failure when the transaction fails', async () => {
+        it('adds nothing and passes the failure of the transaction through untouched', async () => {
             const cause = new Error('database exploded');
-            outboxService.withTransaction.mockRejectedValue(cause);
-            databaseUtil.toException.mockReturnValue(null);
+            databaseService.withTransaction.mockRejectedValue(cause);
 
             await expect(
                 useCase.execute(
@@ -451,13 +457,13 @@ describe('UserUpdateStatusByAdminUseCase', () => {
                         status: EnumUserStatus.blocked,
                     }
                 )
-            ).rejects.toMatchObject({ rawError: cause });
+            ).rejects.toBe(cause);
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
         it('rethrows the status exception of the guarded write unchanged', async () => {
             const failure = new UserStatusInvalidException();
-            outboxService.withTransaction.mockRejectedValue(failure);
+            databaseService.withTransaction.mockRejectedValue(failure);
 
             await expect(
                 useCase.execute(
@@ -471,15 +477,40 @@ describe('UserUpdateStatusByAdminUseCase', () => {
                     }
                 )
             ).rejects.toBe(failure);
-            expect(databaseUtil.toException).not.toHaveBeenCalled();
         });
 
-        it('answers UserStatusInvalidException when the guarded write conflicts', async () => {
-            const conflict = new Error('write-conflict');
-            outboxService.withTransaction.mockRejectedValue(conflict);
-            databaseUtil.toException.mockReturnValue(
-                new DatabaseWriteConflictException()
+        it('asserts the status is changeable before it opens the transaction', async () => {
+            const target = {
+                ...baseUser,
+                passwordAttempt: 3,
+                passwordLockedUntil: null,
+            };
+            userService.getOneWithRole.mockResolvedValue(target);
+            userService.updateStatusByAdminInTx.mockResolvedValue(row);
+            sessionService.revokeActiveByUserInTx.mockResolvedValue([]);
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-cinder',
+                { status: EnumUserStatus.blocked }
             );
+
+            expect(userService.assertStatusChangeable).toHaveBeenCalledWith(
+                target,
+                EnumUserStatus.blocked
+            );
+            expect(userService.assertStatusChangeable).toHaveBeenCalledBefore(
+                databaseService.withTransaction
+            );
+        });
+
+        it('throws UserStatusInvalidException and opens no transaction when the status is unchanged', async () => {
+            userService.assertStatusChangeable.mockImplementation(() => {
+                throw new UserStatusInvalidException();
+            });
 
             await expect(
                 useCase.execute(
@@ -488,17 +519,13 @@ describe('UserUpdateStatusByAdminUseCase', () => {
                     authContext,
                     userContext,
                     'user-cinder',
-                    {
-                        status: EnumUserStatus.blocked,
-                    }
+                    { status: EnumUserStatus.blocked }
                 )
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.statusInvalid,
-                messagePath: 'user.error.statusInvalid',
             });
-            expect(databaseUtil.toException).toHaveBeenCalledWith(conflict);
-            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('stops at the rank gate before the blocked gate', async () => {
@@ -519,7 +546,7 @@ describe('UserUpdateStatusByAdminUseCase', () => {
                 )
             ).rejects.toThrow('rank');
             expect(userService.assertUnblocked).not.toHaveBeenCalled();
-            expect(outboxService.withTransaction).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
     });
 });

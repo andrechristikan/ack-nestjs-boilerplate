@@ -1,5 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type {
     IPaginationEqual,
     IPaginationIn,
@@ -17,11 +20,19 @@ import { Injectable } from '@nestjs/common';
 import type { ApiKey } from '@generated/prisma-client/client';
 
 @Injectable()
-export class ApiKeyRepository implements IApiKeyRepository {
+export class ApiKeyRepository
+    extends DatabaseRepositoryBase
+    implements IApiKeyRepository
+{
+    protected override readonly errorContract = DatabaseEmptyErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
-        private readonly paginationService: PaginationService
-    ) {}
+        private readonly paginationService: PaginationService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
 
     async findWithPagination(
         { where, ...params }: IPaginationQueryOffsetParams,
@@ -36,6 +47,7 @@ export class ApiKeyRepository implements IApiKeyRepository {
                     ...where,
                     ...isActive,
                     ...type,
+                    deletedAt: null,
                 },
                 select: ApiKeySelect,
             }
@@ -59,18 +71,17 @@ export class ApiKeyRepository implements IApiKeyRepository {
                 type,
                 startAt,
                 endAt,
+                deletedAt: null,
             },
             select: ApiKeySelect,
         });
     }
 
-    async findOneByIdInTx(
-        tx: IDatabaseTransactionClient,
-        id: string
-    ): Promise<IApiKey | null> {
-        return tx.apiKey.findUnique({
+    async findOneById(id: string): Promise<IApiKey | null> {
+        return this.databaseService.client.apiKey.findUnique({
             where: {
                 id,
+                deletedAt: null,
             },
             select: ApiKeySelect,
         });
@@ -81,21 +92,22 @@ export class ApiKeyRepository implements IApiKeyRepository {
         id: string,
         expectedIsActive: boolean,
         isActive: boolean
-    ): Promise<IApiKey | null> {
-        const { count } = await tx.apiKey.updateMany({
-            where: {
-                id,
-                isActive: expectedIsActive,
-            },
-            data: {
-                isActive,
-            },
-        });
-        if (count === 0) {
-            return null;
+    ): Promise<IApiKey> {
+        try {
+            return await tx.apiKey.update({
+                where: {
+                    id,
+                    isActive: expectedIsActive,
+                    deletedAt: null,
+                },
+                data: {
+                    isActive,
+                },
+                select: ApiKeySelect,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        return this.findOneByIdInTx(tx, id);
     }
 
     async updateNameInTx(
@@ -103,15 +115,20 @@ export class ApiKeyRepository implements IApiKeyRepository {
         id: string,
         name: string
     ): Promise<IApiKey> {
-        return tx.apiKey.update({
-            where: {
-                id,
-            },
-            data: {
-                name,
-            },
-            select: ApiKeySelect,
-        });
+        try {
+            return await tx.apiKey.update({
+                where: {
+                    id,
+                    deletedAt: null,
+                },
+                data: {
+                    name,
+                },
+                select: ApiKeySelect,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async updateDatesInTx(
@@ -119,62 +136,75 @@ export class ApiKeyRepository implements IApiKeyRepository {
         id: string,
         startAt: Date | null,
         endAt: Date | null
-    ): Promise<IApiKey | null> {
-        const { count } = await tx.apiKey.updateMany({
-            where: {
-                id,
-                isActive: true,
-            },
-            data: {
-                startAt,
-                endAt,
-            },
-        });
-        if (count === 0) {
-            return null;
+    ): Promise<IApiKey> {
+        try {
+            return await tx.apiKey.update({
+                where: {
+                    id,
+                    isActive: true,
+                    deletedAt: null,
+                },
+                data: {
+                    startAt,
+                    endAt,
+                },
+                select: ApiKeySelect,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        return this.findOneByIdInTx(tx, id);
     }
 
     async updateHashInTx(
         tx: IDatabaseTransactionClient,
         id: string,
         hash: string
-    ): Promise<IApiKey | null> {
-        const { count } = await tx.apiKey.updateMany({
-            where: {
-                id,
-                isActive: true,
-            },
-            data: {
-                hash,
-            },
-        });
-        if (count === 0) {
-            return null;
+    ): Promise<IApiKey> {
+        try {
+            return await tx.apiKey.update({
+                where: {
+                    id,
+                    isActive: true,
+                    deletedAt: null,
+                },
+                data: {
+                    hash,
+                },
+                select: ApiKeySelect,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
         }
-
-        return this.findOneByIdInTx(tx, id);
     }
 
-    async deleteInTx(
+    async softDeleteInTx(
         tx: IDatabaseTransactionClient,
-        id: string
-    ): Promise<boolean> {
-        const { count } = await tx.apiKey.deleteMany({
-            where: {
-                id,
-            },
-        });
-
-        return count > 0;
+        id: string,
+        deletedAt: Date,
+        deletedBy: string
+    ): Promise<IApiKey> {
+        try {
+            return await tx.apiKey.update({
+                where: {
+                    id,
+                    deletedAt: null,
+                },
+                data: {
+                    deletedAt,
+                    deletedBy,
+                },
+                select: ApiKeySelect,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async findOneByKey(key: string): Promise<ApiKey | null> {
         return this.databaseService.client.apiKey.findUnique({
             where: {
                 key,
+                deletedAt: null,
             },
         });
     }

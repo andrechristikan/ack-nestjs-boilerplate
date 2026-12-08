@@ -11,6 +11,8 @@ export interface IConfigLogger {
     accessLogEnabled: boolean;
     excludedRoutes: string[];
     prettyEnabled: boolean;
+    redactMaxDepth: number;
+    redactMaxArrayLength: number;
 }
 
 export default registerAs('logger', (): IConfigLogger => {
@@ -36,5 +38,7 @@ export default registerAs('logger', (): IConfigLogger => {
             '/',
         ],
         prettyEnabled: process.env.LOGGER_PRETTY_ENABLED === 'true',
+        redactMaxDepth: 5,
+        redactMaxArrayLength: 10,
     };
 });

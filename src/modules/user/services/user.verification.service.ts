@@ -1,7 +1,3 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { DatabaseWriteConflictException } from '@common/database/exceptions/database.write-conflict.exception';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { HelperNumberService } from '@common/helper/services/helper.number.service';
@@ -12,12 +8,11 @@ import {
 } from '@generated/prisma-client/client';
 import type { User, Verification } from '@generated/prisma-client/client';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
-import { NotificationService } from '@modules/notification/services/notification.service';
+import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { UserEmailAlreadyVerifiedException } from '@modules/user/exceptions/user.email-already-verified.exception';
-import { UserNotFoundException } from '@modules/user/exceptions/user.not-found.exception';
 import { UserReauthenticationOtpInvalidException } from '@modules/user/exceptions/user.reauthentication-otp-invalid.exception';
 import { UserReauthenticationOtpResendLimitException } from '@modules/user/exceptions/user.reauthentication-otp-resend-limit.exception';
 import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
@@ -27,7 +22,7 @@ import type {
     IUserVerificationMobileCreate,
     IUserVerificationReauthenticationCreate,
 } from '@modules/user/interfaces/user.interface';
-import type { IUserCreateVerification } from '@modules/user/interfaces/user.create.interface';
+import type { IUserCreateVerificationEntry } from '@modules/user/interfaces/user.create.interface';
 import { UserRepository } from '@modules/user/repositories/user.repository';
 import { UserVerificationRepository } from '@modules/user/repositories/user.verification.repository';
 import { UserUtil } from '@modules/user/utils/user.util';
@@ -46,9 +41,8 @@ export class UserVerificationService {
         private readonly userVerificationRepository: UserVerificationRepository,
         private readonly userRepository: UserRepository,
         private readonly outboxService: OutboxService,
-        private readonly activityLogService: ActivityLogService,
-        private readonly notificationService: NotificationService,
-        private readonly databaseUtil: DatabaseUtil,
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly notificationQueue: NotificationQueue,
         private readonly helperHashService: HelperHashService,
         private readonly helperDateService: HelperDateService,
         private readonly helperNumberService: HelperNumberService,
@@ -125,83 +119,58 @@ export class UserVerificationService {
         token: string
     ): Promise<IUserVerificationEmailTarget> {
         const hashedToken = this.helperHashService.sha256Hash(token);
-        const verification =
+        const found =
             await this.userVerificationRepository.findOneActiveByVerificationEmailToken(
                 hashedToken
             );
-        if (!verification) {
+        if (!found) {
             throw new UserTokenInvalidException();
         }
 
-        const user = await this.userRepository.findOneById(verification.userId);
-        if (!user) {
-            throw new UserNotFoundException();
-        } else if (user.isVerified) {
+        const { user, ...verification } = found;
+        if (user.isVerified) {
             throw new UserEmailAlreadyVerifiedException();
         }
 
         return { verification, user };
     }
 
-    /** Marks the verification used and the user verified, and adds the verifiedEmail effect and the activity entry in the same transaction, dispatched after the commit. */
-    async verifyEmail(
+    /** Marks the verification used and the user verified from the consumed row, and adds the verifiedEmail effect and the activity entry on the caller's transaction; a verification used first throws UserTokenInvalidException, a user verified first UserEmailAlreadyVerifiedException. */
+    async verifyEmailInTx(
+        tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         verification: Verification
     ): Promise<void> {
-        try {
-            const verifiedAt = this.helperDateService.create();
-            await this.outboxService.withTransaction(async tx => {
-                const isMarkedUsed =
-                    await this.userVerificationRepository.markUsedInTx(
-                        tx,
-                        verification.id,
-                        verifiedAt,
-                        verification.userId
-                    );
-                if (!isMarkedUsed) {
-                    throw new UserTokenInvalidException();
-                }
-                await this.userRepository.markVerifiedInTx(
-                    tx,
-                    verification.userId,
-                    verifiedAt
-                );
-                const effect = this.notificationService.notify(
-                    EnumNotificationKind.verifiedEmail,
-                    {
-                        userId: verification.userId,
-                        proceedBy: verification.userId,
-                        reference: verification.reference,
-                    }
-                );
-                const entry = this.activityLogService.recordEffect(
-                    requestContext,
-                    apiKeyContext,
-                    null,
-                    null,
-                    {
-                        action: EnumActivityLogAction.userVerifiedEmail,
-                        userId: verification.userId,
-                        createdBy: verification.userId,
-                    }
-                );
-                await this.outboxService.addManyInTx(tx, [entry, effect]);
-            });
-
-            return;
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
+        const verifiedAt = this.helperDateService.now();
+        const { userId, reference } =
+            await this.userVerificationRepository.markUsedInTx(
+                tx,
+                verification.id,
+                verifiedAt,
+                verification.userId
+            );
+        await this.userRepository.markVerifiedInTx(tx, userId, verifiedAt);
+        const effect = this.notificationQueue.notifyEffect(
+            EnumNotificationKind.verifiedEmail,
+            {
+                userId,
+                proceedBy: userId,
+                reference,
             }
-
-            const mapped = this.databaseUtil.toException(err);
-            if (mapped instanceof DatabaseWriteConflictException) {
-                throw new UserTokenInvalidException();
+        );
+        const entry = this.activityLogQueue.recordEffect(
+            requestContext,
+            apiKeyContext,
+            null,
+            null,
+            {
+                action: EnumActivityLogAction.userEmailVerified,
+                userId,
+                createdBy: userId,
             }
-
-            throw new AppUnknownException(err);
-        }
+        );
+        await this.outboxService.addManyInTx(tx, [entry, effect]);
     }
 
     /** False when the user is verified or the last verification email is inside the resend window. */
@@ -243,37 +212,13 @@ export class UserVerificationService {
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<User> {
-        const verifiedAt = this.helperDateService.create();
+        const verifiedAt = this.helperDateService.now();
 
         return this.userRepository.markVerifiedBySocialInTx(
             tx,
             userId,
             verifiedAt
         );
-    }
-
-    /** Creates an email verification for the user, replacing its active one, and adds the verificationEmail effect and the activity entry in the same transaction, dispatched after the commit. */
-    async sendEmail(
-        requestContext: IRequestContext,
-        apiKeyContext: IApiKeyContext,
-        userId: string,
-        email: string
-    ): Promise<void> {
-        await this.outboxService.withTransaction(async tx => {
-            await this.sendEmailInTx(tx, userId, email);
-            const entry = this.activityLogService.recordEffect(
-                requestContext,
-                apiKeyContext,
-                null,
-                null,
-                {
-                    action: EnumActivityLogAction.userSendVerificationEmail,
-                    userId,
-                    createdBy: userId,
-                }
-            );
-            await this.outboxService.addInTx(tx, entry);
-        });
     }
 
     /** Creates an email verification for the user, replacing its active one, and adds the verificationEmail effect on the caller's transaction. */
@@ -283,7 +228,7 @@ export class UserVerificationService {
         email: string
     ): Promise<void> {
         const verification = this.userVerificationUtil.createEmail();
-        const today = this.helperDateService.create();
+        const today = this.helperDateService.now();
 
         await this.userVerificationRepository.createReplacingActiveInTx(
             tx,
@@ -296,7 +241,7 @@ export class UserVerificationService {
             userId,
             verification
         );
-        const effect = this.notificationService.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.verificationEmail,
             context
         );
@@ -366,7 +311,7 @@ export class UserVerificationService {
             created.verification,
             userId
         );
-        const effect = this.notificationService.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.reauthenticationOtp,
             {
                 userId,
@@ -464,7 +409,7 @@ export class UserVerificationService {
             created.verification,
             userId
         );
-        const effect = this.notificationService.notify(
+        const effect = this.notificationQueue.notifyEffect(
             EnumNotificationKind.verificationMobileNumber,
             {
                 userId,
@@ -478,15 +423,15 @@ export class UserVerificationService {
         await this.outboxService.addInTx(tx, effect);
     }
 
-    /** Marks the verification used now; false when it was used or expired first. */
-    async markUsedInTx(
+    /** Marks the reauthentication code used now; false when it was used or expired first. */
+    async markReauthenticationUsedInTx(
         tx: IDatabaseTransactionClient,
         id: string,
         userId: string
     ): Promise<boolean> {
-        const verifiedAt = this.helperDateService.create();
+        const verifiedAt = this.helperDateService.now();
 
-        return this.userVerificationRepository.markUsedInTx(
+        return this.userVerificationRepository.markReauthenticationUsedInTx(
             tx,
             id,
             verifiedAt,
@@ -494,39 +439,32 @@ export class UserVerificationService {
         );
     }
 
-    /** Marks the mobile verification used now; a verification used or expired first throws UserTokenInvalidException. */
+    /** Marks the mobile verification used now and returns its row; a verification used or expired first rejects with UserTokenInvalidException. */
     async markMobileUsedInTx(
         tx: IDatabaseTransactionClient,
         verificationId: string,
         userId: string
-    ): Promise<void> {
-        const isMarkedUsed = await this.markUsedInTx(
+    ): Promise<Verification> {
+        const verifiedAt = this.helperDateService.now();
+
+        return this.userVerificationRepository.markUsedInTx(
             tx,
             verificationId,
+            verifiedAt,
             userId
         );
-        if (!isMarkedUsed) {
-            throw new UserTokenInvalidException();
-        }
     }
 
-    async createInTx(
+    async createManyInTx(
         tx: IDatabaseTransactionClient,
-        userId: string,
-        verification: IUserCreateVerification,
-        createdBy: string
-    ): Promise<Verification> {
-        return this.userVerificationRepository.createInTx(
-            tx,
-            userId,
-            verification,
-            createdBy
-        );
+        entries: IUserCreateVerificationEntry[]
+    ): Promise<void> {
+        await this.userVerificationRepository.createManyInTx(tx, entries);
     }
 
     /** Deletes the verifications that expired longer ago than verification.retentionInMs; returns the count. */
     async purgeExpired(): Promise<number> {
-        const now = this.helperDateService.create();
+        const now = this.helperDateService.now();
         const retention = this.helperDateService.createDuration({
             milliseconds: this.retentionInMs,
         });
