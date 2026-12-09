@@ -62,7 +62,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 | `TermPolicyRecipient` | `TermPolicyRecipients` | One marker per user and term policy for the publication email |
 | `TermPolicyUserAcceptance` | `TermPolicyUserAcceptances` | A user's acceptance of one policy version |
 | `User` | `Users` | User accounts |
-| `UserMobileNumber` | `UserMobileNumbers` | A user's mobile numbers and their verification state; a deleted number is rewritten to `deleted-{id}` |
+| `UserMobileNumber` | `UserMobileNumbers` | A user's mobile numbers, their verification state, and the `isPrimary` mark of the one that receives security alerts; a deleted number is rewritten to `deleted-{id}` |
 | `UserSocial` | `UserSocials` | The social provider and subject linked to a user, with the sealed provider token and the client id it was issued to |
 | `Verification` | `Verifications` | Email, mobile number, and reauthentication verification tokens |
 | `Workspace` | `Workspaces` | Workspaces |
@@ -201,7 +201,7 @@ The table lists the enums of `prisma/schema.prisma` alphabetically with the mode
 | --- | --- | --- |
 | `apiKey` | two keys | none |
 | `country` | one country | one country |
-| `featureFlag` | eight flags | eight flags |
+| `featureFlag` | nine flags | nine flags |
 | `role` | three roles | three roles |
 | `policy` | the admin role's policies | the admin role's policies |
 | `termPolicy` | four term policies | four term policies |
@@ -226,7 +226,7 @@ The seed writes these keys for `APP_ENV=local` only. The data file holds the bar
 
 | Name | `alpha2Code` | `alpha3Code` | `phoneCode` | Continent | Timezone |
 | --- | --- | --- | --- | --- | --- |
-| `Indonesia` | `ID` | `IDN` | `62` | `Asia` | `Asia/Jakarta` |
+| `Indonesia` | `ID` | `IDN` | `+62` | `Asia` | `Asia/Jakarta` |
 
 ### featureFlag
 
@@ -242,6 +242,7 @@ Every flag is enabled with a rollout of 100 in every environment.
 | `signUp` | `Enable user sign up` | none |
 | `changePassword` | `Enable change password feature` | `forgotAllowed`: `true` |
 | `workspace` | `Enable the workspace and project router surface, including invitation and join request` | `invitationAllowed`: `true`, `joinRequestAllowed`: `true`, `maxWorkspacesPerUser`: `10`, `inviteExpiresInDays`: `7`, `joinRequestExpiresInDays`: `7` |
+| `mobileNumber` | `Enable the user mobile number routes` | `mobileNumberMaxPerUser`: `3` |
 
 ### role
 

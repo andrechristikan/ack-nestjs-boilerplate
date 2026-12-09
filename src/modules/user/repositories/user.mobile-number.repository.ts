@@ -59,6 +59,55 @@ export class UserMobileNumberRepository
         });
     }
 
+    async findOnePrimaryInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string
+    ): Promise<IUserMobileNumberSummary | null> {
+        return tx.userMobileNumber.findFirst({
+            where: { userId, isPrimary: true, deletedAt: null },
+            select: UserMobileNumberSummarySelect,
+        });
+    }
+
+    async findOneEarliestVerifiedExceptInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        mobileNumberId: string
+    ): Promise<IUserMobileNumberSummary | null> {
+        return tx.userMobileNumber.findFirst({
+            where: {
+                userId,
+                id: { not: mobileNumberId },
+                isVerified: true,
+                verifiedAt: { not: null },
+                deletedAt: null,
+            },
+            orderBy: [{ verifiedAt: 'asc' }, { id: 'asc' }],
+            select: UserMobileNumberSummarySelect,
+        });
+    }
+
+    async findOnePrimaryVerifiedByUser(
+        userId: string
+    ): Promise<IUserMobileNumberSummary | null> {
+        return this.databaseService.client.userMobileNumber.findFirst({
+            where: {
+                userId,
+                isPrimary: true,
+                isVerified: true,
+                deletedAt: null,
+            },
+            orderBy: [{ verifiedAt: 'asc' }, { id: 'asc' }],
+            select: UserMobileNumberSummarySelect,
+        });
+    }
+
+    async countLiveByUser(userId: string): Promise<number> {
+        return this.databaseService.client.userMobileNumber.count({
+            where: { userId, deletedAt: null },
+        });
+    }
+
     async existsMobileNumber(
         userId: string,
         { number, countryId, phoneCode }: UserAddMobileNumberRequestDto,
@@ -99,17 +148,20 @@ export class UserMobileNumberRepository
         tx: IDatabaseTransactionClient,
         userId: string,
         mobileNumberId: string,
-        { number, countryId, phoneCode }: UserAddMobileNumberRequestDto,
-        isVerified: boolean
+        { number, countryId, phoneCode }: UserAddMobileNumberRequestDto
     ): Promise<IUserMobileNumber> {
         try {
             return await tx.userMobileNumber.update({
-                where: { id: mobileNumberId, userId, deletedAt: null },
+                where: {
+                    id: mobileNumberId,
+                    userId,
+                    isVerified: false,
+                    deletedAt: null,
+                },
                 data: {
                     countryId,
                     number,
                     phoneCode,
-                    isVerified,
                 },
                 include: UserMobileNumberWithCountryInclude,
             });
@@ -141,16 +193,53 @@ export class UserMobileNumberRepository
         }
     }
 
+    async setPrimaryInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string,
+        mobileNumberId: string
+    ): Promise<boolean> {
+        try {
+            const { count } = await tx.userMobileNumber.updateMany({
+                where: {
+                    id: mobileNumberId,
+                    userId,
+                    isPrimary: false,
+                    isVerified: true,
+                    deletedAt: null,
+                },
+                data: { isPrimary: true },
+            });
+
+            return count > 0;
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async clearPrimaryInTx(
+        tx: IDatabaseTransactionClient,
+        userId: string
+    ): Promise<void> {
+        await tx.userMobileNumber.updateMany({
+            where: { userId, isPrimary: true, deletedAt: null },
+            data: { isPrimary: false },
+        });
+    }
+
     async softDeleteInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         mobileNumberId: string,
         deletedAt: Date
-    ): Promise<boolean> {
+    ): Promise<void> {
         const deletedMobileNumberPattern = this.deletedMobileNumberPattern;
         try {
-            const { count } = await tx.userMobileNumber.updateMany({
-                where: { id: mobileNumberId, userId, deletedAt: null },
+            await tx.userMobileNumber.update({
+                where: {
+                    id: mobileNumberId,
+                    userId,
+                    deletedAt: null,
+                },
                 data: {
                     number: deletedMobileNumberPattern.replace(
                         '{id}',
@@ -160,8 +249,6 @@ export class UserMobileNumberRepository
                     deletedBy: userId,
                 },
             });
-
-            return count > 0;
         } catch (error: unknown) {
             throw this.toException(error);
         }

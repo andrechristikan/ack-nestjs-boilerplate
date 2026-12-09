@@ -12,6 +12,7 @@ import type {
 import { HealthGithubIndicator } from '@modules/health/indicators/health.github.indicator';
 import { HealthAwsS3BucketIndicator } from '@modules/health/indicators/health.aws-s3-bucket.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
+import { HealthAwsSnsIndicator } from '@modules/health/indicators/health.aws-sns.indicator';
 import { HealthDatabaseIndicator } from '@modules/health/indicators/health.database.indicator';
 import { HealthService } from '@modules/health/services/health.service';
 import { HealthFirebaseIndicator } from '@modules/health/indicators/health.firebase.indicator';
@@ -31,6 +32,8 @@ describe('HealthService', () => {
         mock<HealthAwsS3BucketIndicator>();
     const awsSesIndicator: MockProxy<HealthAwsSesIndicator> =
         mock<HealthAwsSesIndicator>();
+    const awsSnsIndicator: MockProxy<HealthAwsSnsIndicator> =
+        mock<HealthAwsSnsIndicator>();
     const databaseIndicator: MockProxy<HealthDatabaseIndicator> =
         mock<HealthDatabaseIndicator>();
     const redisIndicator: MockProxy<HealthRedisIndicator> =
@@ -69,6 +72,7 @@ describe('HealthService', () => {
                     useValue: awsS3BucketIndicator,
                 },
                 { provide: HealthAwsSesIndicator, useValue: awsSesIndicator },
+                { provide: HealthAwsSnsIndicator, useValue: awsSnsIndicator },
                 {
                     provide: HealthDatabaseIndicator,
                     useValue: databaseIndicator,
@@ -90,7 +94,7 @@ describe('HealthService', () => {
     });
 
     describe('checkAws', () => {
-        it('checks the S3 public bucket, S3 private bucket, and SES indicators', async () => {
+        it('checks the S3 public bucket, S3 private bucket, SES, and SNS indicators', async () => {
             let checks: Array<() => Promise<HealthIndicatorResult>> = [];
             health.check.mockImplementation(async passedChecks => {
                 checks = passedChecks as Array<
@@ -105,11 +109,14 @@ describe('HealthService', () => {
             awsSesIndicator.isHealthy.mockResolvedValue({
                 ses: { status: 'up' },
             });
+            awsSnsIndicator.isHealthy.mockResolvedValue({
+                sns: { status: 'up' },
+            });
 
             const result = await service.checkAws();
 
             expect(result).toBe(healthCheckResult);
-            expect(checks).toHaveLength(3);
+            expect(checks).toHaveLength(4);
 
             await checks[0]!();
             expect(awsS3BucketIndicator.isHealthy).toHaveBeenNthCalledWith(
@@ -127,6 +134,9 @@ describe('HealthService', () => {
 
             await checks[2]!();
             expect(awsSesIndicator.isHealthy).toHaveBeenCalledWith('ses');
+
+            await checks[3]!();
+            expect(awsSnsIndicator.isHealthy).toHaveBeenCalledWith('sns');
         });
     });
 

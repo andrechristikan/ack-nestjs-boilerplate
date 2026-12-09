@@ -272,6 +272,23 @@ const AwsRows: IEnvKeyRow[] = [
         alternateValue: 'http://localhost:4567',
         derivedPaths: [],
     },
+    {
+        key: 'AWS_SNS_ACCESS_KEY_ID',
+        alternateValue: 'other-sns-key',
+        derivedPaths: [],
+    },
+    {
+        key: 'AWS_SNS_SECRET_ACCESS_KEY',
+        alternateValue: 'other-sns-secret',
+        derivedPaths: [],
+    },
+    { key: 'AWS_SNS_REGION', alternateValue: 'eu-west-1', derivedPaths: [] },
+    {
+        key: 'AWS_SNS_ENDPOINT',
+        alternateValue: 'http://localhost:4567',
+        derivedPaths: [],
+    },
+    { key: 'AWS_SNS_SENDER_ID', alternateValue: 'OTHER', derivedPaths: [] },
 ];
 
 const FirebaseRows: IEnvKeyRow[] = [
@@ -445,6 +462,62 @@ describe('config factories', () => {
             const config = AwsConfig();
 
             expect(config.ses.templateIntervalInMs).toBe(1000);
+        });
+
+        it('holds the SNS client bounds as config literals', () => {
+            const config = AwsConfig();
+
+            expect(config.sns.maxAttempts).toBe(1);
+            expect(config.sns.timeoutInMs).toBe(30000);
+        });
+
+        it('reads the SNS credentials, region, endpoint, and sender id', () => {
+            vi.stubEnv('AWS_SNS_ACCESS_KEY_ID', 'sns-key');
+            vi.stubEnv('AWS_SNS_SECRET_ACCESS_KEY', 'sns-secret');
+            vi.stubEnv('AWS_SNS_REGION', 'us-east-1');
+            vi.stubEnv('AWS_SNS_ENDPOINT', 'http://localhost:4566');
+            vi.stubEnv('AWS_SNS_SENDER_ID', 'ACK');
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.sns).toMatchObject({
+                accessKeyId: 'sns-key',
+                secretAccessKey: 'sns-secret',
+                region: 'us-east-1',
+                endpoint: 'http://localhost:4566',
+                senderId: 'ACK',
+            });
+        });
+
+        it.each(['', undefined])(
+            'reads SNS credentials and region set to %j as null',
+            value => {
+                for (const key of [
+                    'AWS_SNS_ACCESS_KEY_ID',
+                    'AWS_SNS_SECRET_ACCESS_KEY',
+                    'AWS_SNS_REGION',
+                ]) {
+                    vi.stubEnv(key, value);
+                }
+                const config = AwsConfig();
+                vi.unstubAllEnvs();
+
+                expect(config.sns).toMatchObject({
+                    accessKeyId: null,
+                    secretAccessKey: null,
+                    region: null,
+                });
+            }
+        );
+
+        it('reads an empty SNS endpoint and sender id as null', () => {
+            vi.stubEnv('AWS_SNS_ENDPOINT', '');
+            vi.stubEnv('AWS_SNS_SENDER_ID', '');
+            const config = AwsConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.sns.endpoint).toBeNull();
+            expect(config.sns.senderId).toBeNull();
         });
     });
 

@@ -8,12 +8,14 @@ describe('HealthAwsResponseSchema', () => {
             s3PublicBucket: { status: 'up' },
             s3PrivateBucket: { status: 'up' },
             ses: { status: 'up' },
+            sns: { status: 'up' },
         },
         error: {},
         details: {
             s3PublicBucket: { status: 'up' },
             s3PrivateBucket: { status: 'up' },
             ses: { status: 'up' },
+            sns: { status: 'up' },
         },
     };
 

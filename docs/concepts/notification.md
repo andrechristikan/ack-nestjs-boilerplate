@@ -24,7 +24,8 @@ This page explains the `notification` module and its email, push, and SMS channe
 - [Queue][ref-doc-concept-queue]: the outbox row, enqueue after the commit, job ids, and retries every notification job follows
 - [Device][ref-doc-concept-device]: the device ownership each push token belongs to
 - [Term Policy][ref-doc-concept-term-policy]: the `publish` job and recipient markers that feed the publication email
-- [Dependencies][ref-doc-concept-dependencies]: the required SES kit, the Firebase adapter, and what the push channel does while Firebase is unset
+- [Dependencies][ref-doc-concept-dependencies]: the required SES kit, the Firebase and SNS adapters, and what the push and SMS channels do while theirs are unset
+- [User][ref-doc-concept-user-mobile]: the mobile numbers, the primary number, and the verification code the SMS channel sends
 - [Security][ref-doc-concept-security]: the AES-256-GCM encryption that seals the payload fields
 - [Notification Guide][ref-doc-guide-notification]: the steps that add a kind, its contract row, and its producer to the flow this page describes
 - [Email Template Guide][ref-doc-guide-email-template]: the template edit and SES sync of the per-kind templates the email channel sends
@@ -45,19 +46,19 @@ flowchart TB
     PU -->|one transaction| DB[("Notification, NotificationDelivery,<br/>channel outbox rows")]
     PU -->|after the commit| CQ["Channel queues<br/>notificationEmail, notificationPush,<br/>notificationSms"]
     CQ --> CP["Channel processors<br/>and send use cases"]
-    CP --> DS["Delivery services<br/>SES, Firebase, SMS stub"]
+    CP --> DS["Delivery services<br/>SES, Firebase, SNS"]
 ```
 
 - A notification is an outbox row added in the transaction of the write that causes it: `NotificationQueue.notifyEffect(kind, context)`. A request never sends inline ([Queue][ref-doc-concept-queue-outbox]).
 - `NotificationProcessor` takes the `notify` job from the `notification` queue and hands it, with the outbox row id and the payload, to `NotificationProcessUseCase`. A job with no outbox row id ends unrecoverable with the `notification.queue.error.outboxIdMissing` message, as it does on every channel processor.
 - The context holds the subject's ids and the values a template needs. It never holds a plain recipient, address, or token: the three snapshot kinds carry the address and the tokens sealed in `context.snapshot` ([Recipient and snapshot](#recipient-and-snapshot)).
-- Three channels run a job: email hands the message to SES, push to Firebase, and SMS to `NotificationSmsDeliveryService`, a stub that logs and returns because no SMS provider is chosen. The `inApp` and `silent` channels are delivered at creation: they only record a delivery row.
+- Three channels run a job: email hands the message to SES, push to Firebase, and SMS to SNS. The `inApp` and `silent` channels are delivered at creation: they only record a delivery row.
 - `NotificationKindContract` holds one row of data per `EnumNotificationKind`: the type, the `priority`, whether the kind is mandatory, the title and body message paths, the channels, the `queuePriority`, the secret fields, the job key pattern, and the field lists a template, a push text, and a date format read. No service or use case exists per kind.
 - `priority` is the `EnumNotificationPriority` stored on the `Notification` row. `queuePriority` is the BullMQ priority of the kind's jobs ([Queue Reference][ref-doc-reference-queue-priorities]).
 - The channels are two lists. A pending channel is one a job sends (`email`, `push`, `sms`), and a delivered channel is recorded at creation (`inApp`, `silent`).
 - Each channel has its own queue, queue class, and processor beside the `notification` queue: `notificationEmail`, `notificationPush`, and `notificationSms`.
 - Every notification queue dedupes by the `jobId`, which is the row's business key, and never uses BullMQ `deduplication`.
-- SES is a required kit: a request never checks that it is configured, and an email is an outbox row whatever the request's purpose ([Dependencies][ref-doc-concept-dependencies]).
+- SES is a required kit, and SNS is optional like Firebase: a notification request never checks that either is configured, and an email or an SMS is an outbox row whatever the request's purpose ([Dependencies][ref-doc-concept-dependencies]).
 
 ## Recipient and snapshot
 
@@ -66,7 +67,7 @@ flowchart TB
 1. One parallel read loads the active user, the user's notification settings, and the device tokens of the user's non-revoked ownerships that hold a live session.
 2. A missing or inactive user writes no row and sends nothing.
 3. `NotificationUtil.resolveChannels` computes the channels. An empty result writes no row and sends nothing.
-4. A kind whose channels hold `sms` takes the number from the active mobile `Verification` row the producer names in `context.verificationId` (`UserVerificationService.getOneActiveMobileRecipient`). The row holds the number the code was sent to, and a used or expired row gives none. With no number the `Notification` row and its `sms` delivery row are still written, and no SMS job is added.
+4. A kind with no snapshot whose channels hold `sms` (`verificationMobileNumber` and `newDeviceLogin`) takes the number from the active mobile `Verification` row the producer names in `context.verificationId` (`UserVerificationService.getOneActiveMobileRecipient`), and from the user's primary number otherwise (`UserMobileNumberService.getPrimaryDialableByUser`). The row holds the number the code was sent to, and the primary is always a verified number. A used or expired row gives none, and a user with no primary has none. With no number the `Notification` row and its `sms` delivery row are still written and the other channels still go out, and no SMS job is added.
 5. The use case encrypts the address, the tokens, and the number, and records the recipient and the notification id on the outbox row through `OutboxService.replaceData`. A later attempt reuses the recorded recipient and id.
 
 Step 1 is one `Promise.all` in `src/modules/notification/use-cases/notification.process.use-case.ts`:
@@ -87,7 +88,7 @@ const [user, settings, tokens] = await Promise.all([
 
 A user's settings are one stored row per channel and type, created with the user. An update changes that row.
 
-**Snapshot.** A producer passes `snapshot` on three kinds only: `temporaryPasswordByAdmin`, `resetPassword`, and `resetMfaByAdmin`. Their flows revoke the user's sessions, and a revoked session leaves no device token to read, so the producer's use case reads the tokens of the devices with a live session before it opens its own transaction (the one that revokes) and seals the address and the tokens with `NotificationUtil.sealSnapshot`. A job with a snapshot skips the resolve and takes every channel of the kind, because the three kinds are mandatory.
+**Snapshot.** A producer passes `snapshot` on three kinds only: `temporaryPasswordByAdmin`, `resetPassword`, and `resetMfaByAdmin`. Their flows revoke the user's sessions, and a revoked session leaves no device token to read, so the producer's use case reads the tokens of the devices with a live session before it opens its own transaction (the one that revokes) and seals the address and the tokens with `NotificationUtil.sealSnapshot`. A job with a snapshot skips the resolve and takes every channel of the kind, because the three kinds are mandatory. The snapshot of `resetMfaByAdmin` also seals the user's primary number, read before the transaction, and `temporaryPasswordByAdmin` and `resetPassword` carry `null` for it. The job never resolves a number for a snapshot kind: `toSnapshotRecipientRecord` records the sealed one, so a later change of the primary does not redirect the job.
 
 **Invitee with no account.** `NotificationEmailQueue.notifyUnregisteredInviteEffect` adds an effect on the email queue directly. It writes no `Notification` row and reads no setting.
 
@@ -97,7 +98,7 @@ After the recipient, one transaction creates the `Notification` row and adds the
 
 - The `Notification` row has the id generated and recorded on the outbox row before the transaction (step 5 of [Recipient and snapshot](#recipient-and-snapshot)), so a retry reuses it. It also has the kind's type and priority, the title and body message paths, and `metadata` built from the context fields the kind names plus the username.
 - It has one `NotificationDelivery` row per channel in the resolved list. A delivered channel, `inApp` or `silent`, is stamped with `processedAt` and `sentAt` at creation and needs no job. A pending channel starts with no timestamp. A retry finds the row with its delivery rows already created and skips them (`createIfAbsentInTx`).
-- It adds one outbox row per channel with `addManyInTx`, keyed by `notification.idempotencyKey.stepPattern` (`{process}-{notificationId}`, filled with the channel's send process and the notification id), so one row exists per channel per notification and a retry adds no second row ([Queue][ref-doc-concept-queue-outbox]). A delivery row exists for every resolved channel whether or not its job is added. A job is added for email when the channels hold `email`, for push when they hold `push` and the recipient has a token, and for SMS when they hold `sms` and the recipient has a number.
+- It adds one outbox row per channel with `addManyInTx`, keyed by `notification.idempotencyKey.stepPattern` (`{process}-{notificationId}`, filled with the channel's send process and the notification id), so one row exists per channel per notification and a retry adds no second row ([Queue][ref-doc-concept-queue-outbox]). A delivery row exists for every resolved channel whether or not its job is added. A job is added for email when the channels hold `email`, for push when they hold `push` and the recipient has a token, and for SMS when they hold `sms` and the recipient has a number, so a recipient with no number gets no `sms` outbox row.
 
 `NotificationService.createInTx` in `src/modules/notification/services/notification.service.ts` adds the channel rows. The excerpt shows the email block and the add; the push and SMS blocks have the same shape with their own conditions:
 
@@ -118,7 +119,7 @@ if (effects.length > 0) {
 }
 ```
 
-A channel use case picks its values from the context by the kind's contract row. `templateFields` name the data of the SES template and of the SMS body, `metadataFields` name the push text properties, and `username` joins each. `dateFields` name the context fields that hold an ISO date. `Notification.metadata` keeps them as ISO, and `NotificationUtil` formats them to RFC 2822 only for text a person reads: the SES template data, the SMS body data, the push properties, and the list's title and body properties. `verificationMobileNumber`, the one SMS kind, lists no date field.
+A channel use case picks its values from the context by the kind's contract row. `templateFields` name the data of the SES template and of the SMS body, `metadataFields` name the push text properties, and `username` joins each. `dateFields` name the context fields that hold an ISO date. `Notification.metadata` keeps them as ISO, and `NotificationUtil` formats them to RFC 2822 only for text a person reads: the SES template data, the SMS body data, the push properties, and the list's title and body properties. Of the SMS kinds, `newDeviceLogin` alone lists a date field, `loginAt`.
 
 Step state between attempts lives in the outbox row. A channel use case records `completedSteps` through `OutboxService.replaceData` with the whole payload, so a retry skips each completed step: the email job has `sendEmail`, the SMS job has `sendSms`, and the push job has `updateProcessAt`, `sendMulticast`, and `updateSentAt`. A missing delivery row on a push step throws `NotificationPushDeliveryNotFoundException`, and a value that fails to open throws `HelperDecryptFailedException`. No retry heals either failure, so both are unrecoverable: the processor base turns them into BullMQ's `UnrecoverableError` and the job fails without a retry.
 
@@ -176,25 +177,26 @@ A token is cleared by logout, a device refresh, a removed ownership, self-deleti
 
 ## SMS channel
 
-`NotificationSmsProcessSendUseCase` runs the SMS job of a kind whose channels hold `sms`, which is `verificationMobileNumber` alone:
+Three kinds pend `sms`: `verificationMobileNumber`, `resetMfaByAdmin`, and `newDeviceLogin`. An alert goes to the user's primary number only: it is one message per alert, and the primary is always a verified number. A verification code goes to the number it verifies, whether or not that number is primary ([User][ref-doc-concept-user-mobile]). `NotificationSmsProcessSendUseCase` sends one SMS. Its first check is `NotificationSmsDeliveryService.isAvailable()`: while SNS is unset, the job completes with the message `notification.queue.sms.error.snsNotInitialized` and stamps nothing (no `processedAt`, no `sentAt`), as the push job does while Firebase is unset. Past that check:
 
-1. Unless `sendSms` is recorded, it stamps `processedAt` on the SMS delivery row.
-2. It decrypts the number with the user id as authenticated data, opens the sealed fields, and builds the template data from `templateFields`.
-3. It builds the body from the message `notification.sms.<kind>` with the template data and hands it to `NotificationSmsDeliveryService.send`.
-4. It records `sendSms`, then stamps `sentAt`.
+1. For `verificationMobileNumber`, it reads the verification row first. A verification that went inactive between the enqueue and the send (used, expired, or replaced by a newer code) completes the job as skipped with the message `notification.queue.sms.error.verificationInactive`, and nothing is stamped or sent, so a user is not texted a code that cannot verify.
+2. Unless `sendSms` is recorded, it stamps `processedAt` on the SMS delivery row.
+3. It decrypts the number with the user id as authenticated data, opens the sealed fields, and builds the template data from `templateFields`.
+4. It builds the body from the message `notification.sms.<kind>` with the template data and hands it to `NotificationSmsDeliveryService.send`, which publishes it through `AwsSnsService.sendSms`. A provider error propagates, so the queue retries the job.
+5. It records `sendSms` after the call returns, then stamps `sentAt`. A failure between the send and the record repeats the send on the retry.
 
-A retry with `sendSms` recorded skips steps 1 to 3 and the record of step 4: it stamps `sentAt` and nothing else.
+A retry with `sendSms` recorded skips steps 1 to 4 and the record of step 5: it stamps `sentAt` and nothing else.
 
-`NotificationSmsDeliveryService` is a stub because no SMS provider is chosen. `send` logs the kind and the number as `•••` followed by its last three digits, never the body, and returns. The job still records `sendSms` and stamps `sentAt`, so the delivery row reads as sent although nothing left the application. The SMS processor sets no limiter.
+The SMS processor sets no limiter.
 
 ## Payload encryption
 
 `Outbox.data` is readable in the database, so whoever builds a payload encrypts each sensitive field. `NotificationUtil` seals with `HelperEncryptionService.aes256Encrypt` and `app.encryptionSecret` ([Cryptography used][ref-doc-concept-security-cryptography]):
 
 - The sealed fields are the kind's `secrets` (a password, a link, a one-time code), the recipient address, the device tokens, and the mobile number. A sealed field is named `encrypted<Field>`.
-- `NotificationQueue.notifyEffect` seals the kind's `secrets` against the user id when the producer adds the effect. `NotificationProcessUseCase` seals the address, the tokens, and the number when it records the recipient (`NotificationService.toRecipientRecord`). A snapshot producer seals the address and the tokens with `sealSnapshot`. `notifyUnregisteredInviteEffect` seals against the invite reference.
+- `NotificationQueue.notifyEffect` seals the kind's `secrets` against the user id when the producer adds the effect. `NotificationProcessUseCase` seals the address, the tokens, and the number when it records the recipient (`NotificationService.toRecipientRecord`). A snapshot producer seals the address, the tokens, and the number with `sealSnapshot`. `notifyUnregisteredInviteEffect` seals against the invite reference.
 - The authenticated data is the id the value belongs to: the recipient's user id, or the invite reference for an invitee with no account. A value sealed for one user fails to open in another user's job.
-- Ciphertext travels unchanged. A channel use case decrypts right before its SES or FCM call, and an email value goes into the template data only.
+- Ciphertext travels unchanged. A channel use case decrypts right before its SES, SNS, or FCM call, and an email value goes into the template data only.
 - A value that fails to open (`HelperDecryptFailedException`) fails the job without a retry, as above.
 - A secret stays sealed in `Notification.metadata` and is censored before a response carries it.
 
@@ -243,6 +245,7 @@ this.notificationEmailDeliveryService.assertSettled(
 [ref-doc-concept-term-policy]: term-policy.md
 [ref-doc-concept-term-policy-publish]: term-policy.md#publishing-and-the-email-fan-out
 [ref-doc-concept-dependencies]: dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-user-mobile]: user.md#email-and-mobile-verification
 [ref-doc-concept-security]: security.md
 [ref-doc-concept-security-cryptography]: security.md#cryptography-used
 [ref-doc-concept-workspace-delivery]: workspace.md#invites

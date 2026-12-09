@@ -56,6 +56,7 @@ Every action has the same entry: the `user` value, the `workspace` value, and th
 | `userEmailVerified` | `target` | `none` | none |
 | `userVerificationEmailSent` | `target` | `none` | none |
 | `userMobileNumberVerified` | `payload` | `none` | none |
+| `userMobileNumberPrimaryUpdated` | `payload` | `none` | none |
 | `userVerificationMobileNumberSent` | `payload` | `none` | none |
 | `userReauthenticationOtpSent` | `payload` | `none` | none |
 | `userMaxPasswordAttemptReached` | `target` | `none` | none |

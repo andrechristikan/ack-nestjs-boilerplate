@@ -19,14 +19,23 @@ export const UserMobileNumberResponseSchema = DatabaseResponseSchema.omit({
                 max: 11,
             })}`,
         }),
-    phoneCode: z
-        .string()
-        .min(1)
-        .max(6)
-        .meta({
-            description: 'Country calling code of the mobile number',
-            example: faker.location.countryCode('alpha-2'),
-        }),
+    phoneCode: z.string().min(1).max(6).meta({
+        description:
+            'Country calling code of the mobile number in E.164 form, with the leading plus',
+        example: '+62',
+    }),
+    isPrimary: z.boolean().meta({
+        description: 'Whether the number is the primary one of the user',
+        example: false,
+    }),
+    isVerified: z.boolean().meta({
+        description: 'Whether the mobile number is verified',
+        example: true,
+    }),
+    verifiedAt: z.date().nullable().meta({
+        description: 'When the mobile number was verified',
+        example: faker.date.past(),
+    }),
     country: CountryResponseSchema.meta({
         description: 'Country of the mobile number',
     }),

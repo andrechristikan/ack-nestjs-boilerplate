@@ -246,6 +246,7 @@ export const NotificationKindContract: INotificationKindContracts = {
         pendingChannels: [
             EnumNotificationChannel.email,
             EnumNotificationChannel.push,
+            EnumNotificationChannel.sms,
         ],
         deliveredChannels: [
             EnumNotificationChannel.silent,
@@ -306,6 +307,7 @@ export const NotificationKindContract: INotificationKindContracts = {
         pendingChannels: [
             EnumNotificationChannel.email,
             EnumNotificationChannel.push,
+            EnumNotificationChannel.sms,
         ],
         deliveredChannels: [
             EnumNotificationChannel.silent,

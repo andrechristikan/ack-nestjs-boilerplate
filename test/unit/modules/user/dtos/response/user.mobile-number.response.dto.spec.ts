@@ -10,7 +10,7 @@ describe('UserMobileNumberResponseSchema', () => {
         name: 'Indonesia',
         alpha2Code: 'ID',
         alpha3Code: 'IDN',
-        phoneCode: ['62'],
+        phoneCode: ['+62'],
         continent: 'Asia',
         timezone: 'Asia/Jakarta',
     };
@@ -22,7 +22,10 @@ describe('UserMobileNumberResponseSchema', () => {
         updatedAt: new Date('2026-01-02T00:00:00.000Z'),
         updatedBy: 'user-1',
         number: '81234567890',
-        phoneCode: '62',
+        phoneCode: '+62',
+        isPrimary: true,
+        isVerified: true,
+        verifiedAt: new Date('2026-01-03T00:00:00.000Z'),
         country,
     };
 
@@ -30,6 +33,32 @@ describe('UserMobileNumberResponseSchema', () => {
         const result = UserMobileNumberResponseSchema.parse(row);
 
         expect(result).toEqual(row);
+    });
+
+    it('rejects a row without isPrimary', () => {
+        const { isPrimary: _isPrimary, ...rest } = row;
+
+        expect(UserMobileNumberResponseSchema.safeParse(rest).success).toBe(
+            false
+        );
+    });
+
+    it('rejects a row without isVerified', () => {
+        const { isVerified: _isVerified, ...rest } = row;
+
+        expect(UserMobileNumberResponseSchema.safeParse(rest).success).toBe(
+            false
+        );
+    });
+
+    it('accepts a null verifiedAt for an unverified number', () => {
+        const result = UserMobileNumberResponseSchema.parse({
+            ...row,
+            isVerified: false,
+            verifiedAt: null,
+        });
+
+        expect(result.verifiedAt).toBeNull();
     });
 
     it('strips deletedAt and deletedBy inherited from DatabaseResponseSchema', () => {

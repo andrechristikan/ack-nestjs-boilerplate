@@ -127,7 +127,11 @@ export class UserResetPasswordUseCase implements IAppUseCase<
             this.authPasswordService.create(newPassword),
             this.deviceService.getNotificationTokens(reset.userId),
         ]);
-        const snapshot = this.notificationUtil.sealSnapshot(reset.user, tokens);
+        const snapshot = this.notificationUtil.sealSnapshot(
+            reset.user,
+            tokens,
+            null
+        );
 
         await this.databaseService.withTransaction(async tx => {
             if (claimedChallengeToken !== null && mfaCheck !== null) {

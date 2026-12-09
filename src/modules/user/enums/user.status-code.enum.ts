@@ -34,4 +34,7 @@ export enum EnumUserStatusCodeError {
     photoContentInvalid = 51031,
     mobileNumberAlreadyVerified = 51032,
     passwordNotSet = 51033,
+    mobileNumberCapReached = 51034,
+    mobileNumberNotVerified = 51035,
+    mobileNumberVerifiedUpdateForbidden = 51036,
 }

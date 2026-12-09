@@ -31,6 +31,7 @@ This page shows how to deploy the application and lists the values a deployed en
 - [Cloud setup](#cloud-setup)
     - [S3 buckets](#s3-buckets)
     - [SES identity and templates](#ses-identity-and-templates)
+    - [SNS SMS](#sns-sms)
     - [Runtime IAM policies](#runtime-iam-policies)
     - [Setup keys for the seeds](#setup-keys-for-the-seeds)
 - [Observability](#observability)
@@ -129,7 +130,7 @@ One script writes the first three. Run it once per environment before the first 
 
 ## Variables set by hand
 
-The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the S3 and SES credentials, buckets, bucket ARNs, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
+The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the S3 credentials, buckets, and bucket ARNs, the SES credentials and sender addresses, and the SNS credentials, region, and optional sender id under [SNS SMS](#sns-sms)) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
 
 - `APP_ENV`: `production`, `staging`, or `development`.
 - `APP_HTTP_HOST`: `0.0.0.0` in a container. With `localhost` the application listens on the container's loopback and the published port resets connections.
@@ -468,9 +469,19 @@ Each AWS service runs on its own key pair with the permissions the running appli
 - `AWS_SES_IDENTITY_ARN` is optional. When set, every send passes it as `SourceArn`. `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` are the sender addresses.
 - `pnpm migration templateEmailNotification --type seed` upserts every Handlebars template in SES, so it syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none. It always runs against SES, on the setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
 
+### SNS SMS
+
+- `AWS_SNS_ACCESS_KEY_ID`, `AWS_SNS_SECRET_ACCESS_KEY`, and `AWS_SNS_REGION` are optional, all set or none. The boot fails while only some are set.
+- While they are unset, the boot logs one warning, the SNS health indicator is `down` with `SNS is not configured`, and the SMS job completes without sending or stamping anything. Add a mobile number, an update that changes the destination, and `verification/send` answer 501 `AwsSnsNotConfiguredException` (`51407`) before any write, so no user can verify a number.
+- `AWS_SNS_ENDPOINT` is optional and overrides the SNS endpoint.
+- `AWS_SNS_SENDER_ID` is optional. When set, every SMS carries it as the sender id; a region that does not support sender ids ignores it.
+- Every SMS is `Transactional`.
+- While the account is in the SNS SMS sandbox, SNS delivers only to destination numbers verified in it.
+- SNS stops sending once the account's SMS spending limit is reached.
+
 ### Runtime IAM policies
 
-The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the identity behind `AWS_SES_ACCESS_KEY_ID` holds the SES actions below. Each action maps from the commands the running application sends in `AwsS3Service` and `AwsSesService`.
+The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, the identity behind `AWS_SES_ACCESS_KEY_ID` holds the SES actions below, and the identity behind `AWS_SNS_ACCESS_KEY_ID` holds the SNS actions below. Each action maps from the commands the running application sends in `AwsS3Service`, `AwsSesService`, and `AwsSnsService`.
 
 | S3 action | Resource | Commands that need it |
 | --- | --- | --- |
@@ -491,9 +502,16 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
 
 - The running application sends no template command: it reads, creates, updates, and deletes no SES template. The template seed tries an update and creates the template when SES reports it missing, so it needs no `ses:GetTemplate` or `ses:ListTemplates`.
 
+| SNS action | Resource | Commands that need it |
+| --- | --- | --- |
+| `sns:Publish` | `*`, because an SMS to a phone number has no resource ARN | `Publish`, one SMS to one phone number |
+| `sns:GetSMSAttributes` | `*` | `GetSMSAttributes`, which the SNS health check calls |
+
+- The application publishes to a phone number only. It creates no topic and no subscription, so it needs no other SNS action.
+
 ### Setup keys for the seeds
 
-`awsS3Config` changes bucket settings and `templateEmailNotification` changes SES templates, which the running application never changes. Each runs on a setup key pair that lives in its own file, passed to the one-off seed container and deleted after the run. `.env` stays unchanged, so a running `apis` container never reads the setup pair. `pnpm migration:seed` and its `termPolicy` upload run on the runtime pair.
+`awsS3Config` changes bucket settings and `templateEmailNotification` changes SES templates, which the running application never changes. Each runs on a setup key pair that lives in its own file, passed to the one-off seed container and deleted after the run. `.env` stays unchanged, so a running `apis` container never reads the setup pair. `pnpm migration:seed` and its `termPolicy` upload run on the runtime pair. SNS has no seed and no setup key pair, so the table has no SNS row.
 
 | Seed | Variables in the setup file | Setup actions |
 | --- | --- | --- |

@@ -235,6 +235,13 @@ Rule: `notification.md`, Recipient.
 
 - A producer snapshot for every kind: the user, settings, address, and live-session tokens still exist after commit, so a producer-side read only copies machinery into every service.
 
+### An alert SMS goes to the primary mobile number only
+
+Rule: `notification.md`, Recipient.
+
+- Every verified number: a send that fails on one number retries the job and texts again the numbers already reached.
+- Every verified number: each extra number is one more paid SMS for the same alert.
+
 ### The term-policy broadcast
 
 Rule: `notification.md`, Term-policy publish; `exceptions.md`, Who throws.

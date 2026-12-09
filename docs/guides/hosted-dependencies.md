@@ -44,7 +44,7 @@ This guide shows how to run the application locally without Docker, against host
     pnpm generate:secret --direct-insert
     ```
 
-    AWS S3 and SES are required, so set the six keys the script leaves empty (`AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`): [Required: AWS S3 and SES][ref-doc-dependencies-aws].
+    AWS S3 and SES are required, so set the six keys the script leaves empty (`AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`): [Required: AWS S3 and SES][ref-doc-dependencies-aws]. SNS is optional: leave its three keys empty to run with no SMS.
 
 3. Set the eviction policy of each Redis instance in its configuration or parameter group:
     - Queue instance: the `noeviction` policy, because the instance holds BullMQ jobs that must never be evicted. Keep persistence on.

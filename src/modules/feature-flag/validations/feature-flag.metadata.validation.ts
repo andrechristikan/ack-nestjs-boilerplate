@@ -15,6 +15,13 @@ export const FeatureFlagMetadataPasskeyMaxPerUserSchema = z
     .max(20);
 
 /** @public */
+export const FeatureFlagMetadataMobileNumberMaxPerUserSchema = z
+    .number()
+    .int()
+    .min(1)
+    .max(10);
+
+/** @public */
 export const FeatureFlagMetadataInviteExpiresInDaysSchema = z
     .number()
     .int()

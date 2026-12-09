@@ -43,6 +43,15 @@ export interface IConfigAws {
         timeoutInMs: number;
         templateIntervalInMs: number;
     };
+    sns: {
+        accessKeyId: string | null;
+        secretAccessKey: string | null;
+        region: string | null;
+        endpoint: string | null;
+        senderId: string | null;
+        maxAttempts: number;
+        timeoutInMs: number;
+    };
 }
 
 export default registerAs('aws', (): IConfigAws => {
@@ -112,6 +121,30 @@ export default registerAs('aws', (): IConfigAws => {
             maxAttempts: 1,
             timeoutInMs: ms('30s'),
             templateIntervalInMs: ms('1s'),
+        },
+        sns: {
+            accessKeyId:
+                process.env.AWS_SNS_ACCESS_KEY_ID === ''
+                    ? null
+                    : (process.env.AWS_SNS_ACCESS_KEY_ID ?? null),
+            secretAccessKey:
+                process.env.AWS_SNS_SECRET_ACCESS_KEY === ''
+                    ? null
+                    : (process.env.AWS_SNS_SECRET_ACCESS_KEY ?? null),
+            region:
+                process.env.AWS_SNS_REGION === ''
+                    ? null
+                    : (process.env.AWS_SNS_REGION ?? null),
+            endpoint:
+                process.env.AWS_SNS_ENDPOINT === ''
+                    ? null
+                    : (process.env.AWS_SNS_ENDPOINT ?? null),
+            senderId:
+                process.env.AWS_SNS_SENDER_ID === ''
+                    ? null
+                    : (process.env.AWS_SNS_SENDER_ID ?? null),
+            maxAttempts: 1,
+            timeoutInMs: ms('30s'),
         },
     };
 });

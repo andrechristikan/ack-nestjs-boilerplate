@@ -84,7 +84,7 @@ Every schema follows these conventions.
 - Response:
     - `UserSchema` holds `id`, the audit fields, `name`, `username`, `isVerified`, `verifiedAt`, `email`, `roleId`, `role`, `passwordExpired`, `passwordCreated`, `passwordAttempt`, `signUpAt`, `signUpFrom`, `signUpWith`, `status`, `countryId`, `gender`, `lastLoginAt`, `lastIpAddress`, `lastLoginFrom`, `lastLoginWith`, and `photo`.
     - The admin list answers `UserListResponseSchema`: `UserSchema` without `passwordExpired`, `passwordCreated`, `passwordAttempt`, `signUpAt`, `signUpFrom`, `signUpWith`, `gender`, `lastLoginAt`, `lastIpAddress`, `lastLoginFrom`, and `lastLoginWith`.
-    - The admin detail and the account holder's profile answer `UserProfileResponseSchema`: `UserSchema` plus `country` and `mobileNumbers`.
+    - The admin detail and the account holder's profile answer `UserProfileResponseSchema`: `UserSchema` plus `country` and `mobileNumbers`. Each mobile number answers `UserMobileNumberResponseSchema`: the audit fields, `number`, `phoneCode`, `isPrimary`, `isVerified`, `verifiedAt` (`null` while unverified), and `country`.
     - The admin list and detail answer `email` whole, and the detail answers each mobile `number` whole. The account holder's profile censors both.
     - An embedded user answers `UserRefResponseSchema`: `id`, the audit fields, `name`, `username`, and `photo`. It has no email, status, or role. A workspace or project member embeds `UserMemberResponseSchema`, the same fields plus `email`.
     - The system scope answers `badWord` and `exist` for an email, and `pattern` as well for a username.
@@ -96,7 +96,7 @@ Every schema follows these conventions.
     - The account holder updates the profile with `UserUpdateProfileRequestSchema`: `countryId`, `name` (`null` clears it), and `gender`.
     - The account holder claims a `username` with `UserClaimUsernameRequestSchema`.
     - The account holder changes the password with `UserChangePasswordRequestSchema`: the re-authentication proof plus `newPassword`.
-    - The account holder adds or changes a mobile number with `countryId` and `number` plus the proof, and deletes one with the proof alone. The delete route answers no data: the row is soft-deleted and its `number` rewritten to `deleted-{id}`.
+    - The account holder adds or changes a mobile number with `countryId`, `phoneCode`, and `number` plus the proof, and deletes one with the proof alone. The account holder sets the primary with the proof alone, and the route answers no data. The delete route answers no data: the row is soft-deleted and its `number` rewritten to `deleted-{id}`.
     - The proof is `password` when the account holds one, plus `method` with `code`, `backupCode`, or `passkeyChallengeToken` and `passkeyResponse` while MFA is on, or `otp` while MFA is off (`UserReauthenticationRequestSchema`).
     - The account holder sets the photo through a multipart upload, or in two steps: a presign request (`size`, `extension`), then a save (`key`); and removes it with a request that takes no body.
     - A visitor signs up with `UserSignUpRequestSchema`: `UserCreateRequestSchema` without `roleId`, plus `password`, `marketing`, `cookies`, `from`, and an optional `inviteToken`.

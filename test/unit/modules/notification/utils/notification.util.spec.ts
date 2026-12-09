@@ -73,7 +73,7 @@ describe('NotificationUtil', () => {
         };
 
         it('encrypts the email and each distinct token against the user id', () => {
-            const result = util.sealSnapshot(user, ['a', 'a', 'b']);
+            const result = util.sealSnapshot(user, ['a', 'a', 'b'], null);
 
             expect(result.username).toBe('user');
             expect(util.decryptPayload(result.encryptedEmail, 'user-id')).toBe(
@@ -88,9 +88,27 @@ describe('NotificationUtil', () => {
         });
 
         it('yields no encrypted tokens for an empty token list', () => {
-            const result = util.sealSnapshot(user, []);
+            const result = util.sealSnapshot(user, [], null);
 
             expect(result.encryptedTokens).toEqual([]);
+        });
+
+        it('seals the mobile number against the user id', () => {
+            const result = util.sealSnapshot(user, [], '+6281234567890');
+
+            expect(result.encryptedMobileNumber).not.toBeNull();
+            expect(
+                util.decryptPayload(
+                    String(result.encryptedMobileNumber),
+                    'user-id'
+                )
+            ).toBe('+6281234567890');
+        });
+
+        it('returns a null number when none is given', () => {
+            const result = util.sealSnapshot(user, [], null);
+
+            expect(result.encryptedMobileNumber).toBeNull();
         });
     });
 
@@ -475,6 +493,17 @@ describe('NotificationUtil', () => {
             EnumNotificationKind.resetMfaByAdmin,
         ])('lists %s as mandatory so no setting reaches it', kind => {
             expect(NotificationKindContract[kind].isMandatory).toBe(true);
+        });
+
+        it.each([
+            EnumNotificationKind.resetMfaByAdmin,
+            EnumNotificationKind.newDeviceLogin,
+        ])('pends email, push, and sms for %s', kind => {
+            expect(NotificationKindContract[kind].pendingChannels).toEqual([
+                EnumNotificationChannel.email,
+                EnumNotificationChannel.push,
+                EnumNotificationChannel.sms,
+            ]);
         });
 
         it('ignores settings for a non-configurable type', () => {

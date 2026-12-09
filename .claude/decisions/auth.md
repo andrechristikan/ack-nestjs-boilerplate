@@ -182,6 +182,12 @@ Rule: `login.md`.
 
 - A resend-limit error as the re-authentication code has: the mobile send mirrors email verification, and both verifications answer alike.
 
+### A verified mobile number is never edited in place
+
+Rule: `login.md`.
+
+- Un-verifying a verified number on update, and handing the primary to the earliest verified number: a hand-off decided from a row read outside the transaction races a set-primary, and an edit can silently leave alerts with no target.
+
 ## Account deletion
 
 ### Self-delete writes `deleted.<id>` to email and username
@@ -244,7 +250,7 @@ Rule: `mfa.md`.
 
 Rule: `mfa.md`.
 
-- An SMS code on a verified number: a text message is open to SIM swap and interception, and no provider is chosen.
+- An SMS code on a verified number: a text message is open to SIM swap and interception.
 
 ### The email code is no MFA method
 

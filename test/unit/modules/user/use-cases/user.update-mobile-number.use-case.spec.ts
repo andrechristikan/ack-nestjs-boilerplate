@@ -20,12 +20,16 @@ import { CountryNotFoundException } from '@modules/country/exceptions/country.no
 import { EnumCountryStatusCodeError } from '@modules/country/enums/country.status-code.enum';
 import { UserMobileNumberInvalidException } from '@modules/user/exceptions/user.mobile-number-invalid.exception';
 import { UserMobileNumberExistException } from '@modules/user/exceptions/user.mobile-number-exist.exception';
+import { UserMobileNumberVerifiedUpdateForbiddenException } from '@modules/user/exceptions/user.mobile-number-verified-update-forbidden.exception';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserPasswordNotMatchException } from '@modules/user/exceptions/user.password-not-match.exception';
 import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
+import { UserVerificationService } from '@modules/user/services/user.verification.service';
+import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
+import { AwsSnsNotConfiguredException } from '@common/aws/exceptions/aws.sns-not-configured.exception';
 import type { IUserMobileNumber } from '@modules/user/interfaces/user.interface';
 import {
     buildUser,
@@ -61,6 +65,8 @@ describe('UserUpdateMobileNumberUseCase', () => {
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
     const mfaService: MockProxy<MfaService> = mock<MfaService>();
     const countryService: MockProxy<CountryService> = mock<CountryService>();
+    const userVerificationService: MockProxy<UserVerificationService> =
+        mock<UserVerificationService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
 
     let useCase: UserUpdateMobileNumberUseCase;
@@ -80,6 +86,7 @@ describe('UserUpdateMobileNumberUseCase', () => {
         number: '81234567890',
         isVerified: false,
         verifiedAt: null,
+        isPrimary: false,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         createdBy: null,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -132,6 +139,7 @@ describe('UserUpdateMobileNumberUseCase', () => {
         userMobileNumberService.getOneMobileNumber.mockResolvedValue(
             mobileNumber
         );
+        userMobileNumberService.isDestinationChanged.mockReturnValue(false);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -143,6 +151,10 @@ describe('UserUpdateMobileNumberUseCase', () => {
                 { provide: UserAuthService, useValue: userAuthService },
                 { provide: MfaService, useValue: mfaService },
                 { provide: CountryService, useValue: countryService },
+                {
+                    provide: UserVerificationService,
+                    useValue: userVerificationService,
+                },
                 { provide: DatabaseService, useValue: databaseService },
                 UserUtil,
                 ...TestUnitKitProviders,
@@ -344,6 +356,99 @@ describe('UserUpdateMobileNumberUseCase', () => {
             expect(
                 userMobileNumberService.assertMobileNumberAllowed
             ).toHaveBeenCalledBefore(databaseService.withTransaction);
+        });
+
+        it('throws UserMobileNumberVerifiedUpdateForbiddenException before the transaction opens when the number is verified', async () => {
+            const verified = { ...mobileNumber, isVerified: true };
+            userMobileNumberService.getOneMobileNumber.mockResolvedValue(
+                verified
+            );
+            userMobileNumberService.assertMobileNumberUpdatable.mockImplementation(
+                () => {
+                    throw new UserMobileNumberVerifiedUpdateForbiddenException();
+                }
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    mobileNumber.id,
+                    dto
+                )
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: 51036,
+            });
+
+            expect(
+                userMobileNumberService.assertMobileNumberUpdatable
+            ).toHaveBeenCalledWith(verified);
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(
+                userAuthService.completeReauthenticationInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                userMobileNumberService.updateMobileNumberInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('answers 501 before the transaction when SNS is unset', async () => {
+            userMobileNumberService.isDestinationChanged.mockReturnValue(true);
+            userVerificationService.assertMobileSendAvailable.mockImplementation(
+                () => {
+                    throw new AwsSnsNotConfiguredException();
+                }
+            );
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    mobileNumber.id,
+                    dto
+                )
+            ).rejects.toMatchObject({
+                module: 'aws',
+                statusCode: EnumAwsStatusCodeError.snsNotConfigured,
+            });
+
+            expect(
+                userMobileNumberService.isDestinationChanged
+            ).toHaveBeenCalledWith(mobileNumber, numberInput);
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).toHaveBeenCalledBefore(
+                userVerificationService.assertMobileSendAvailable
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(
+                userMobileNumberService.updateMobileNumberInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('does not check SNS when the destination is unchanged', async () => {
+            userMobileNumberService.isDestinationChanged.mockReturnValue(false);
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                mobileNumber.id,
+                dto
+            );
+
+            expect(
+                userVerificationService.assertMobileSendAvailable
+            ).not.toHaveBeenCalled();
+            expect(
+                userMobileNumberService.updateMobileNumberInTx
+            ).toHaveBeenCalledTimes(1);
         });
 
         it("throws UserMobileNumberInvalidException with withTransaction not called when the phone code is not the country's", async () => {

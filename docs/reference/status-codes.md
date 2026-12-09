@@ -38,11 +38,11 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `50700` | `api-key`          | `apiKey`          | `50700`–`50708` | 9       |
 | `50800` | `auth`             | `auth`            | `50800`–`50813` | 14      |
 | `50900` | `country`          | `country`         | `50900`         | 1       |
-| `51000` | `user`             | `user`            | `51000`–`51033` | 34      |
+| `51000` | `user`             | `user`            | `51000`–`51036` | 37      |
 | `51100` | `policy`           | `policy`          | `51100`–`51104` | 5       |
 | `51200` | `notification`     | `notification`    | `51200`–`51204` | 5       |
 | `51300` | `device`           | `device`          | `51300`         | 1       |
-| `51400` | `aws`              | `aws`             | `51400`–`51406` | 7       |
+| `51400` | `aws`              | `aws`             | `51400`–`51407` | 8       |
 | `51500` | `term-policy`      | `termPolicy`      | `51500`–`51513` | 14      |
 | `51600` | `workspace`        | `workspace`       | `51600`–`51626` | 27      |
 | `51700` | `project`          | `project`         | `51700`–`51707` | 8       |
@@ -233,6 +233,9 @@ The `module` field is `apiKey`.
 | `photoContentInvalid` | `51031` | `UserPhotoContentInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `user.error.photoContentInvalid` | This photo is not a valid image. |
 | `mobileNumberAlreadyVerified` | `51032` | `UserMobileNumberAlreadyVerifiedException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberAlreadyVerified` | This mobile number has already been verified. |
 | `passwordNotSet` | `51033` | `UserPasswordNotSetException` | 400 (`BAD_REQUEST`) | `user.error.passwordNotSet` | Set a password before you turn on multi-factor authentication. |
+| `mobileNumberCapReached` | `51034` | `UserMobileNumberCapReachedException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberCapReached` | You have reached the maximum number of mobile numbers. |
+| `mobileNumberNotVerified` | `51035` | `UserMobileNumberNotVerifiedException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberNotVerified` | This mobile number has not been verified. |
+| `mobileNumberVerifiedUpdateForbidden` | `51036` | `UserMobileNumberVerifiedUpdateForbiddenException` | 403 (`FORBIDDEN`) | `user.error.mobileNumberVerifiedUpdateForbidden` | A verified mobile number cannot be edited. |
 
 ### `policy`
 
@@ -271,6 +274,7 @@ The `module` field is `apiKey`.
 | `s3IterationLimitExceeded` | `51404` | `AwsS3IterationLimitExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3IterationLimitExceeded` | The storage operation exceeded its iteration limit. |
 | `sesTemplateBodyRequired` | `51405` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | An email template needs an HTML or plain-text body. |
 | `unavailable` | `51406` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | The service is temporarily unavailable. Please try again later. |
+| `snsNotConfigured` | `51407` | `AwsSnsNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `aws.error.snsNotConfigured` | SMS delivery is not configured. |
 
 ### `term-policy`
 

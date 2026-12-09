@@ -1,6 +1,6 @@
 ---
 title: Dependencies
-description: What the application needs from MongoDB, Redis, AWS S3 and SES, and its optional third-party services, and how each one answers when it is down or unset.
+description: What the application needs from MongoDB, Redis, AWS S3 and SES, and its optional services (SNS among them), and how each one answers when it is down or unset.
 ---
 
 # Dependencies
@@ -34,10 +34,10 @@ The diagram shows what each caller reaches and how an outage or an unset credent
 ```mermaid
 flowchart TB
     SVC["Service or use case"] --> KIT["Required kit client<br/>database, cache, aws"]
-    SVC --> ADAPT["Optional adapter<br/>firebase"]
+    SVC --> ADAPT["Optional adapter<br/>sns, firebase"]
     SVC --> QUEUE["Queue class<br/>enqueue after commit"]
     GUARD["Auth guards and JWT strategies"] --> AUTH["Auth module<br/>JWKS, GitHub, Google calls"]
-    KIT -->|reachable| PROVIDER["MongoDB, cache Redis,<br/>S3, SES, Firebase"]
+    KIT -->|reachable| PROVIDER["MongoDB, cache Redis,<br/>S3, SES, SNS, Firebase"]
     ADAPT -->|reachable| PROVIDER
     KIT -->|unreachable| OUTAGE["Unavailable exception<br/>HTTP 503"]
     ADAPT -->|unreachable| OUTAGE
@@ -48,7 +48,7 @@ flowchart TB
 ```
 
 - Boot needs MongoDB and both Redis instances. A request needs MongoDB and the cache Redis while the application runs, and a queue Redis outage after boot delays background work only.
-- AWS S3 and AWS SES are required: `AppEnvSchema` fails the boot while one of their required keys is missing or empty. Four integrations are optional: Firebase, Sentry, GitHub sign-in, and Google sign-in.
+- AWS S3 and AWS SES are required: `AppEnvSchema` fails the boot while one of their required keys is missing or empty. Five integrations are optional: SNS, Firebase, Sentry, GitHub sign-in, and Google sign-in.
 - Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS fetch and the GitHub and Google calls and throws its own unavailable exception.
 - A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration or kit whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
 
@@ -82,10 +82,10 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
 
 ## Required: AWS S3 and SES
 
-Uploads and presigned URLs, term-policy content, and every email (notifications, invites, verification) go through S3 and SES, so both are required kit clients and not optional adapters. `AwsS3Service` and `AwsSesService` have no unset mode: each builds its client in `onModuleInit`. The S3 and SES credentials and regions, both buckets with their two bucket ARNs, and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required. The endpoints, the CDN URLs, and `AWS_SES_IDENTITY_ARN` stay optional.
+Uploads and presigned URLs, term-policy content, and every email (notifications, invites, verification) go through S3 and SES, so both are required kit clients and not optional adapters. `AwsS3Service` and `AwsSesService` have no unset mode: each builds its client in `onModuleInit`. The S3 and SES credentials and regions, both buckets with their two bucket ARNs, and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required. The endpoints, the CDN URLs, and `AWS_SES_IDENTITY_ARN` stay optional. SNS, the third AWS client, is an optional adapter ([Optional adapters](#optional-adapters)).
 
-- Neither client reaches AWS at boot, because `onModuleInit` only builds the client. `AppEnvSchema` checks that each credential key is present, so a random value in each boots the application. Each bucket ARN must have the S3 bucket ARN shape, and each `EMAIL_*_ADDRESS` must be an email address. A template seed, an upload, and an email then fail until the keys of a real AWS account are set.
-- Both services return their own shapes and never an SDK output: an `IAwsS3*` or `IAwsSes*` shape from `src/common/aws/interfaces/`, a primitive, a `Buffer`, or nothing. `AwsSesService.send` returns `{ messageId }` and `sendBulk` returns `{ outcomes }`. `AwsS3Service.getItem` returns an `IAwsS3Item` whose `data` is a `Buffer`.
+- No client reaches AWS at boot, because `onModuleInit` only builds the client. `AppEnvSchema` checks that each credential key is present, so a random value in each boots the application. Each bucket ARN must have the S3 bucket ARN shape, and each `EMAIL_*_ADDRESS` must be an email address. A template seed, an upload, and an email then fail until the keys of a real AWS account are set.
+- Every service returns its own shapes and never an SDK output: an `IAwsS3*`, `IAwsSes*`, or `IAwsSns*` shape from `src/common/aws/interfaces/`, a primitive, a `Buffer`, or nothing. `AwsSesService.send` returns `{ messageId }` and `sendBulk` returns `{ outcomes }`. `AwsSnsService.sendSms` returns `{ messageId }`, and `checkConnection` returns a boolean. `AwsS3Service.getItem` returns an `IAwsS3Item` whose `data` is a `Buffer`.
 - The kit maps every SDK error once. A not-found that is the method's answer becomes `null` or `false` (`checkItem`, `getItem`, `getItemBytes`, `getTemplate`, `checkBucket`). Any other client fault (`$fault: 'client'`, such as `Throttling` or `AccessDenied`) becomes `AppUnknownException` (HTTP 500). A client fault is the provider answering and refusing the call: a credential, a permission, a request it rejects, or a rate the caller exceeded. That is no outage, and 503 is for a configured provider that is unreachable.
 - Every error that is not an SDK client fault becomes `AwsUnavailableException` (HTTP 503): a server fault and a network error alike.
 - A caller's `catch` around a kit call passes the kit's exception through unchanged, so a logged chain and an outbox `lastError` show one wrap (`AppUnknownException 50000 > MessageRejected`). [Wrapping a cause][ref-doc-concept-error-handling-wrapping] has the rule.
@@ -104,6 +104,7 @@ The auth module, a feature module and no kit, fetches the keys that verify a tok
 
 An adapter whose credentials are unset logs one `warn` in `onModuleInit` and stays uninitialized. `isInitialized()` reports its state. Every later call logs its own `warn` and returns an empty result.
 
+- SNS (`AwsSnsService`): `AWS_SNS_ACCESS_KEY_ID`, `AWS_SNS_SECRET_ACCESS_KEY`, and `AWS_SNS_REGION` are all set or all unset. While they are unset, the boot logs one warning, and the SMS job completes with `notification.queue.sms.error.snsNotInitialized` before it sends or stamps anything. `AwsSnsService.sendSms` itself logs a warning and sends nothing if called. A route that sends a code (add a mobile number, an update that changes the destination, and `verification/send`) throws `AwsSnsNotConfiguredException` (HTTP 501) before any write, even inside the resend window.
 - Firebase (`FirebaseService`): `sendPush` returns `false` and `sendMulticast` returns a failure count equal to the token count and no token lists. The push send step checks `isInitialized()` first and skips the job without a failure or a retry.
 - GitHub and Google sign-in: the sign-in route throws `AuthSocialGithubNotConfiguredException` or `AuthSocialGoogleNotConfiguredException` (HTTP 501).
 - Sentry: `src/instrument.ts` initializes Sentry only when `SENTRY_DSN` is set, and `SentryService` calls send nothing without it.
@@ -133,11 +134,11 @@ The variables that turn each integration on: [Integration triggers][ref-doc-refe
 Four system routes, each behind a system API key, report the state of the dependencies:
 
 - The database check covers MongoDB, the cache Redis, and the queue, through the indicators `database`, `redis`, and `queue`. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
-- The AWS check covers the public and private S3 buckets and SES. The public and the private bucket each have an indicator (`s3PublicBucket`, `s3PrivateBucket`), SES has `ses`, and the indicator of a missing bucket reports `down` with `AWS S3 bucket not found`.
+- The AWS check covers the public and private S3 buckets, SES, and SNS. The public and the private bucket each have an indicator (`s3PublicBucket`, `s3PrivateBucket`), SES has `ses`, SNS has `sns`, and the indicator of a missing bucket reports `down` with `AWS S3 bucket not found`.
 - The third-party check covers Sentry, Firebase, Google, GitHub, and the two JWKS endpoints, through the indicators `sentry`, `firebase`, `google`, `github`, `jwksAccessToken`, and `jwksRefreshToken`.
 - The instance check compares memory and disk use with the thresholds of the `health` config, through the indicators `memoryRss`, `memoryHeap`, and `storage`.
 - The AWS, third-party, and instance checks answer 200 whatever they report.
-- An unset optional integration (Sentry, Firebase, Google, or GitHub) reports `down` with the message `<name> is not configured`.
+- An unset optional integration (SNS, Sentry, Firebase, Google, or GitHub) reports `down` with the message `<name> is not configured`.
 
 `checkDatabase` in `src/modules/health/services/health.service.ts` lists the indicators of the database check:
 

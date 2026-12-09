@@ -83,7 +83,7 @@ Devices:
 
 Users:
 
-- Sign-up, email and mobile verification, forgot password, profile, and self-deletion are user flows. An admin creates, imports, and exports users, and an import reports every invalid row at once.
+- Sign-up, email and mobile verification, forgot password, profile, and self-deletion are user flows. A user holds a limited number of mobile numbers, gets a code by SMS when one is added, and picks one verified number as the primary. An admin creates, imports, and exports users, and an import reports every invalid row at once.
 - Needed when you manage accounts, import or export users, or change a user flow.
 - Pages: [User][ref-doc-concept-user], [File Upload][ref-doc-concept-file-upload].
 
@@ -126,9 +126,9 @@ Projects:
 
 Notifications and email:
 
-- A notification goes out over email, push, in-app, and silent channels, filtered by each user's settings per type and channel, and the in-app list holds every kind the user has not muted. The silent channel records the notification and delivers nothing to the user. Email uses SES templates and push uses Firebase, and an SMS adapter is a stub with no provider wired.
+- A notification goes out over email, push, SMS, in-app, and silent channels, filtered by each user's settings per type and channel, and the in-app list holds every kind the user has not muted. The silent channel records the notification and delivers nothing to the user. Email uses SES templates, push uses Firebase, and SMS uses SNS: a code goes to the number being verified, and the security alerts go to the user's primary mobile number.
 - A notification is an outbox row written with the action that causes it, and BullMQ jobs deliver it step by step so a retry skips finished steps.
-- Needed when a user must hear about an event by email, push, or inside the app.
+- Needed when a user must hear about an event by email, push, SMS, or inside the app.
 - Pages: [Notification][ref-doc-concept-notification], [Notification Guide][ref-doc-guide-notification], [Email Template Guide][ref-doc-guide-email-template], [Notification Reference][ref-doc-reference-notification].
 
 File upload:
@@ -157,7 +157,7 @@ i18n:
 
 Health:
 
-- Four system routes, behind the system API key, report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
+- Four system routes, behind the system API key, report MongoDB, Redis, the queue, S3, SES, SNS, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
 - Needed when an operator checks that the dependencies and the instance are healthy.
 - Pages: [Health checks][ref-doc-dependencies-health].
 
@@ -170,7 +170,7 @@ Hello:
 Country data:
 
 - A seeded country table serves one public route behind the default API key. It returns countries by cursor, ordered by creation time, name, or alpha-2 code, each with its id, name, alpha-2 and alpha-3 codes, continent, timezone, and phone codes.
-- Sign-up, social sign-in, profile, and mobile number flows check that the country id the client sends names a stored country. A mobile number's phone code belongs to the list of the country the request names.
+- Sign-up, social sign-in, profile, and mobile number flows check that the country id the client sends names a stored country. A mobile number's phone code belongs to the list of the country the request names, and every phone code is stored in E.164 form with its leading plus (`+62`).
 - A user import reads the `user.default.country` alpha-2 code, resolves it to a country id, and stores that country on every imported user.
 - Needed when a client offers a country or phone code picker, or a flow stores a user's country.
 - Pages: [Architecture: modules and their domains][ref-doc-architecture-modules].

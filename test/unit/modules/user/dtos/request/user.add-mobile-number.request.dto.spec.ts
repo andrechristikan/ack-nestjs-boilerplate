@@ -5,7 +5,7 @@ describe('UserAddMobileNumberRequestSchema', () => {
     const payload = {
         countryId: '507f1f77bcf86cd799439012',
         number: '81234567890',
-        phoneCode: '62',
+        phoneCode: '+62',
     };
 
     it('parses a payload into exactly the declared fields', () => {
@@ -54,10 +54,10 @@ describe('UserAddMobileNumberRequestSchema', () => {
         ]);
     });
 
-    it('rejects a phone code with a non-digit character', () => {
+    it('rejects a phone code without the leading plus', () => {
         const result = UserAddMobileNumberRequestSchema.safeParse({
             ...payload,
-            phoneCode: '+62',
+            phoneCode: '62',
         });
 
         expect(result.error?.issues).toEqual([
@@ -65,6 +65,78 @@ describe('UserAddMobileNumberRequestSchema', () => {
                 path: ['phoneCode'],
                 code: 'invalid_format',
             }),
+        ]);
+    });
+
+    it('rejects a phone code with a non-digit character', () => {
+        const result = UserAddMobileNumberRequestSchema.safeParse({
+            ...payload,
+            phoneCode: '+6a',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['phoneCode'],
+                code: 'invalid_format',
+            }),
+        ]);
+    });
+
+    it('parses a phone code with a number of 8 digits', () => {
+        const result = UserAddMobileNumberRequestSchema.safeParse({
+            ...payload,
+            number: '12345678',
+        });
+
+        expect(result.error).toBeUndefined();
+    });
+
+    it('parses a phone code and number of 15 digits together', () => {
+        const result = UserAddMobileNumberRequestSchema.safeParse({
+            ...payload,
+            number: '1234567890123',
+        });
+
+        expect(result.error).toBeUndefined();
+    });
+
+    it('rejects a phone code longer than 4 digits', () => {
+        const result = UserAddMobileNumberRequestSchema.safeParse({
+            ...payload,
+            phoneCode: '+12345',
+            number: '12345678',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['phoneCode'], code: 'too_big' }),
+        ]);
+    });
+
+    it('rejects a phone code and number of 16 digits together', () => {
+        const result = UserAddMobileNumberRequestSchema.safeParse({
+            ...payload,
+            number: '12345678901234',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['number'],
+                code: 'custom',
+                message: 'request.error.tooBig',
+            }),
+        ]);
+    });
+
+    it('rejects a number longer than 14 characters', () => {
+        const result = UserAddMobileNumberRequestSchema.safeParse({
+            ...payload,
+            phoneCode: '+1',
+            number: '123456789012345',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['number'], code: 'too_big' }),
+            expect.objectContaining({ path: ['number'], code: 'custom' }),
         ]);
     });
 

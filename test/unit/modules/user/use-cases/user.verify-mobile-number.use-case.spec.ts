@@ -26,6 +26,7 @@ import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-i
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import type { IUserMobileNumberSummary } from '@modules/user/interfaces/user.interface';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
+import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { UserVerifyMobileNumberUseCase } from '@modules/user/use-cases/user.verify-mobile-number.use-case';
 import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
@@ -43,6 +44,7 @@ describe('UserVerifyMobileNumberUseCase', () => {
         mock<UserMobileNumberService>();
     const userVerificationService: MockProxy<UserVerificationService> =
         mock<UserVerificationService>();
+    const userService: MockProxy<UserService> = mock<UserService>();
     const notificationQueue: MockProxy<NotificationQueue> =
         mock<NotificationQueue>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
@@ -79,6 +81,7 @@ describe('UserVerifyMobileNumberUseCase', () => {
         number: '81234567890',
         phoneCode: '62',
         isVerified: false,
+        isPrimary: false,
     };
     const verification: Verification = {
         id: 'verification-swift',
@@ -130,6 +133,7 @@ describe('UserVerifyMobileNumberUseCase', () => {
                     provide: UserVerificationService,
                     useValue: userVerificationService,
                 },
+                { provide: UserService, useValue: userService },
                 { provide: NotificationQueue, useValue: notificationQueue },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: DatabaseService, useValue: databaseService },
@@ -184,6 +188,53 @@ describe('UserVerifyMobileNumberUseCase', () => {
                 notifyEffect,
             ]);
             expect(result).toEqual({});
+        });
+
+        it('touches the user before it marks the number verified and sets the first primary', async () => {
+            const order: string[] = [];
+            userVerificationService.markMobileUsedInTx.mockImplementation(
+                async () => {
+                    order.push('markMobileUsed');
+
+                    return consumed;
+                }
+            );
+            userService.touchUpdatedByInTx.mockImplementation(async () => {
+                order.push('touch');
+            });
+            userMobileNumberService.markVerifiedInTx.mockImplementation(
+                async () => {
+                    order.push('markVerified');
+                }
+            );
+            userMobileNumberService.setFirstPrimaryInTx.mockImplementation(
+                async () => {
+                    order.push('setFirstPrimary');
+                }
+            );
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'mobile-swift',
+                dto
+            );
+
+            expect(userService.touchUpdatedByInTx).toHaveBeenCalledWith(
+                tx,
+                'user-swift',
+                false
+            );
+            expect(
+                userMobileNumberService.setFirstPrimaryInTx
+            ).toHaveBeenCalledWith(tx, 'user-swift', 'mobile-swift');
+            expect(order).toEqual([
+                'markMobileUsed',
+                'touch',
+                'markVerified',
+                'setFirstPrimary',
+            ]);
         });
 
         it('throws UserMobileNumberNotFoundException and writes nothing', async () => {

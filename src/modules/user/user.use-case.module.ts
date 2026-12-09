@@ -26,6 +26,7 @@ import { UserCheckEmailUseCase } from '@modules/user/use-cases/user.check-email.
 import { UserDeleteSelfUseCase } from '@modules/user/use-cases/user.delete-self.use-case';
 import { UserAddMobileNumberUseCase } from '@modules/user/use-cases/user.add-mobile-number.use-case';
 import { UserUpdateMobileNumberUseCase } from '@modules/user/use-cases/user.update-mobile-number.use-case';
+import { UserUpdatePrimaryMobileNumberUseCase } from '@modules/user/use-cases/user.update-primary-mobile-number.use-case';
 import { UserDeleteMobileNumberUseCase } from '@modules/user/use-cases/user.delete-mobile-number.use-case';
 import { UserUpdatePasswordByAdminUseCase } from '@modules/user/use-cases/user.update-password-by-admin.use-case';
 import { UserChangePasswordUseCase } from '@modules/user/use-cases/user.change-password.use-case';
@@ -77,6 +78,7 @@ import { Module } from '@nestjs/common';
         UserAddMobileNumberUseCase,
         UserUpdateMobileNumberUseCase,
         UserDeleteMobileNumberUseCase,
+        UserUpdatePrimaryMobileNumberUseCase,
         UserUpdatePasswordByAdminUseCase,
         UserChangePasswordUseCase,
         UserForgotPasswordUseCase,
@@ -123,6 +125,7 @@ import { Module } from '@nestjs/common';
         UserAddMobileNumberUseCase,
         UserUpdateMobileNumberUseCase,
         UserDeleteMobileNumberUseCase,
+        UserUpdatePrimaryMobileNumberUseCase,
         UserUpdatePasswordByAdminUseCase,
         UserChangePasswordUseCase,
         UserForgotPasswordUseCase,

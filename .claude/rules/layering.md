@@ -31,7 +31,7 @@ A level imports the levels below it and never a higher one, a queue class aside.
 - The kit, every `src/common/` module (those `common.module.ts` composes, and `AwsModule` and `FirebaseModule`, imported where used), sits below every feature; anyone injects it. `src/common/common.module.ts` and `src/app/app.module.ts` are the composition roots, outside the order: the first imports the `@Global()` feature modules (`module-files.md`, `@Global()`), the second `CommonModule` and `RouterModule`.
 - Lint enforces the layer matrix and the service and util edges of `eslint.md`, Boundaries: a new edge adds an import, and `reviewer` checks the module files' imports against these levels.
 
-Promote only a module-agnostic concept with three callers or more; a complete member of a used family is kit surface while unused, tagged only where `code-style.md`, Types and comments, place 2, tags an export. YAGNI rejects a base, token, knob, branch, or stub; the one stub is a provider adapter whose provider is not chosen, a no-op that logs and returns (`NotificationSmsDeliveryService`).
+Promote only a module-agnostic concept with three callers or more; a complete member of a used family is kit surface while unused, tagged only where `code-style.md`, Types and comments, place 2, tags an export. YAGNI rejects a base, token, knob, branch, or stub.
 
 ## The run surface is a call site
 

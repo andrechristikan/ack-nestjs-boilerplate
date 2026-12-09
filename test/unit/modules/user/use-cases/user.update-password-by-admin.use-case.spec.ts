@@ -93,6 +93,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
         username: 'lindenFrost',
         encryptedEmail: 'cipher(linden@example.com)',
         encryptedTokens: ['cipher(token-one)'],
+        encryptedMobileNumber: null,
     };
     const notifyEffect: INotificationNotifyEffect = {
         queue: EnumNotificationQueue.notification,
@@ -253,7 +254,11 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
             expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
                 'user-linden'
             );
-            expect(sealSnapshot).toHaveBeenCalledWith(user, ['token-one']);
+            expect(sealSnapshot).toHaveBeenCalledWith(
+                user,
+                ['token-one'],
+                null
+            );
             expect(userPasswordService.replaceInTx).toHaveBeenCalledWith(
                 tx,
                 'user-linden',

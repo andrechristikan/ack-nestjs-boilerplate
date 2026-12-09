@@ -118,7 +118,7 @@ This guide shows how to add a notification kind that a use case or service produ
 
     The producer calls nothing else: the outbox enqueues the row after the commit ([Queue][ref-doc-concept-queue]).
 
-    - A producer passes `snapshot` only for a flow that revokes the user's sessions in the same transaction. The use case reads the tokens with `DeviceService.getNotificationTokens` before its transaction opens, builds the snapshot with `NotificationUtil.sealSnapshot(user, tokens)`, and passes it as the context's `snapshot` field (`INotificationSnapshot`). `notifyEffect` copies it into the row ([Recipient and snapshot][ref-doc-concept-notification-recipient]).
+    - A producer passes `snapshot` only for a flow that revokes the user's sessions in the same transaction. The use case reads the tokens with `DeviceService.getNotificationTokens` before its transaction opens, builds the snapshot with `NotificationUtil.sealSnapshot(user, tokens, mobileNumber)` (the primary number for `resetMfaByAdmin`, `null` for the other two kinds), and passes it as the context's `snapshot` field (`INotificationSnapshot`). `notifyEffect` copies it into the row ([Recipient and snapshot][ref-doc-concept-notification-recipient]).
 
 7. Add the email template when `email` is a pending channel:
     1. Create `src/modules/notification/templates/notification.<kind-in-kebab-case>.template.hbs`. Its placeholders are the `templateFields` plus `username`.

@@ -58,6 +58,8 @@ import type { UserAddMobileNumberRequestDto } from '@modules/user/dtos/request/u
 import type { UserUpdateMobileNumberRequestDto } from '@modules/user/dtos/request/user.update-mobile-number.request.dto';
 import { UserDeleteMobileNumberRequestSchema } from '@modules/user/dtos/request/user.delete-mobile-number.request.dto';
 import type { UserDeleteMobileNumberRequestDto } from '@modules/user/dtos/request/user.delete-mobile-number.request.dto';
+import { UserUpdatePrimaryMobileNumberRequestSchema } from '@modules/user/dtos/request/user.update-primary-mobile-number.request.dto';
+import type { UserUpdatePrimaryMobileNumberRequestDto } from '@modules/user/dtos/request/user.update-primary-mobile-number.request.dto';
 import { UserVerifyMobileNumberRequestSchema } from '@modules/user/dtos/request/user.verify-mobile-number.request.dto';
 import type { UserVerifyMobileNumberRequestDto } from '@modules/user/dtos/request/user.verify-mobile-number.request.dto';
 import { UserReauthenticationSendRequestSchema } from '@modules/user/dtos/request/user.reauthentication-send.request.dto';
@@ -89,6 +91,7 @@ import { UserChangePasswordUseCase } from '@modules/user/use-cases/user.change-p
 import { UserAddMobileNumberUseCase } from '@modules/user/use-cases/user.add-mobile-number.use-case';
 import { UserUpdateMobileNumberUseCase } from '@modules/user/use-cases/user.update-mobile-number.use-case';
 import { UserDeleteMobileNumberUseCase } from '@modules/user/use-cases/user.delete-mobile-number.use-case';
+import { UserUpdatePrimaryMobileNumberUseCase } from '@modules/user/use-cases/user.update-primary-mobile-number.use-case';
 import { UserSendVerificationMobileNumberUseCase } from '@modules/user/use-cases/user.send-verification-mobile-number.use-case';
 import { UserVerifyMobileNumberUseCase } from '@modules/user/use-cases/user.verify-mobile-number.use-case';
 import { UserClaimUsernameUseCase } from '@modules/user/use-cases/user.claim-username.use-case';
@@ -130,6 +133,7 @@ export class UserSharedController {
         private readonly userAddMobileNumberUseCase: UserAddMobileNumberUseCase,
         private readonly userUpdateMobileNumberUseCase: UserUpdateMobileNumberUseCase,
         private readonly userDeleteMobileNumberUseCase: UserDeleteMobileNumberUseCase,
+        private readonly userUpdatePrimaryMobileNumberUseCase: UserUpdatePrimaryMobileNumberUseCase,
         private readonly userSendVerificationMobileNumberUseCase: UserSendVerificationMobileNumberUseCase,
         private readonly userVerifyMobileNumberUseCase: UserVerifyMobileNumberUseCase,
         private readonly userClaimUsernameUseCase: UserClaimUsernameUseCase,
@@ -365,6 +369,7 @@ export class UserSharedController {
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.mobileNumber)
     @RequestThrottleProtected({
         user: true,
         route: EnumRequestThrottleRoute.strict,
@@ -395,6 +400,7 @@ export class UserSharedController {
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.mobileNumber)
     @RequestThrottleProtected({
         user: true,
         route: EnumRequestThrottleRoute.strict,
@@ -426,6 +432,7 @@ export class UserSharedController {
     @Response('user.deleteMobileNumber')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.mobileNumber)
     @RequestThrottleProtected({
         user: true,
         route: EnumRequestThrottleRoute.strict,
@@ -454,10 +461,43 @@ export class UserSharedController {
         );
     }
 
+    @Doc({ summary: 'set the primary user mobile number' })
+    @Response('user.updatePrimaryMobileNumber')
+    @TermPolicyAcceptanceProtected()
+    @UserProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.mobileNumber)
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.strict,
+    })
+    @AuthJwtAccessProtected()
+    @ApiKeyProtected()
+    @Patch('/mobile-number/:mobileNumberId/primary/update')
+    async updatePrimaryMobileNumber(
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @UserContext() userContext: IUserContext,
+        @Param('mobileNumberId', { schema: DatabaseMongoIdSchema })
+        mobileNumberId: string,
+        @Body({ schema: UserUpdatePrimaryMobileNumberRequestSchema })
+        body: UserUpdatePrimaryMobileNumberRequestDto
+    ): Promise<IResponseReturn<void>> {
+        return this.userUpdatePrimaryMobileNumberUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            userContext,
+            mobileNumberId,
+            body
+        );
+    }
+
     @Doc({ summary: 'send a verification code to a user mobile number' })
     @Response('user.sendVerificationMobileNumber')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.mobileNumber)
     @RequestThrottleProtected({
         user: true,
         route: EnumRequestThrottleRoute.strict,
@@ -485,6 +525,7 @@ export class UserSharedController {
     @Response('user.verifyMobileNumber')
     @TermPolicyAcceptanceProtected()
     @UserProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.mobileNumber)
     @RequestThrottleProtected({
         user: true,
         route: EnumRequestThrottleRoute.strict,

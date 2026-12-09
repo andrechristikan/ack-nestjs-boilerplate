@@ -83,6 +83,15 @@ const FeatureFlagData: Prisma.FeatureFlagCreateInput[] = [
             [EnumFeatureFlagMetadataKey.joinRequestExpiresInDays]: 7,
         },
     },
+    {
+        key: EnumFeatureFlagKey.mobileNumber,
+        description: 'Enable the user mobile number routes',
+        rolloutPercent: 100,
+        isEnable: true,
+        metadata: {
+            [EnumFeatureFlagMetadataKey.mobileNumberMaxPerUser]: 3,
+        },
+    },
 ];
 
 export const MigrationFeatureFlagData: IMigrationEnvironmentData<

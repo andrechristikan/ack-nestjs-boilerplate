@@ -242,6 +242,7 @@ describe('NotificationService', () => {
                 username: 'user',
                 encryptedEmail: 'cipher(user@example.com)',
                 encryptedTokens: ['cipher(token-1)'],
+                encryptedMobileNumber: null,
             };
             const channels = [
                 EnumNotificationChannel.email,
@@ -264,6 +265,23 @@ describe('NotificationService', () => {
                 encryptedMobileNumber: null,
                 channels,
             });
+        });
+
+        it('carries the sealed mobile number through unchanged', () => {
+            const snapshot: INotificationSnapshot = {
+                username: 'user',
+                encryptedEmail: 'cipher(user@example.com)',
+                encryptedTokens: [],
+                encryptedMobileNumber: 'cipher(+6281234567890)',
+            };
+
+            const result = service.toSnapshotRecipientRecord(
+                EnumNotificationKind.resetMfaByAdmin,
+                'user-id',
+                snapshot
+            );
+
+            expect(result.encryptedMobileNumber).toBe('cipher(+6281234567890)');
         });
     });
 

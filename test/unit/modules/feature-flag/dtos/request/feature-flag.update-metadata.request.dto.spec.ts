@@ -156,6 +156,7 @@ describe('FeatureFlagUpdateMetadataRequestSchema', () => {
     describe.each([
         ['maxWorkspacesPerUser', 1, 100, 10],
         ['passkeyMaxPerUser', 1, 20, 10],
+        ['mobileNumberMaxPerUser', 1, 10, 3],
         ['inviteExpiresInDays', 1, 30, 7],
         ['joinRequestExpiresInDays', 1, 30, 7],
         ['passwordMaxAttempts', 3, 10, 5],

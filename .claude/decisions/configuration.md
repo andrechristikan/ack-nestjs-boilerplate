@@ -59,11 +59,11 @@ Rule: `config.md`, Files.
 - A static `import '@instrument'` above the application imports: in ESM the whole static graph loads before the instrument module runs, so the instrumented libraries are loaded unpatched.
 - One bootstrap file per entry: two files would repeat the failure handler.
 
-### Firebase and social sign-in (GitHub, Google) boot without their provider, and no integration is probed at boot
+### Firebase, SNS, and social sign-in (GitHub, Google) boot without their provider, and no integration is probed at boot
 
 Rule: `config.md`, Files; `login.md`.
 
-- Failing the boot when Firebase or a social sign-in provider (GitHub, Google) is unset: a project built from the boilerplate could not start without accounts it may never use.
+- Failing the boot when Firebase, SNS, or a social sign-in provider (GitHub, Google) is unset: a project built from the boilerplate could not start without accounts it may never use.
 - A reachability probe at boot: a third party's outage would stop every deploy and restart.
 
 ### S3 and SES are required, their keys following AWS's own required set plus both bucket ARNs
@@ -74,7 +74,7 @@ Rule: `config.md`, Files; `dto.md`, Shape; `docker.md`, Local.
 - Keeping them optional: an optional S3 and SES hide from someone reading the code that the app depends on them.
 - Making every AWS key required: an endpoint, a CDN URL, and the SES identity ARN are overrides or additions in AWS itself.
 - Deriving the bucket ARN from the bucket name (`arn:aws:s3:::<bucket>`): the `aws-cn` and `aws-us-gov` partitions use another prefix.
-- LocalStack in compose for local development: each developer uses their own AWS dev account; a random value boots the app, and a template seed, an upload, or an email then fails.
+- LocalStack in compose for local development: each developer uses their own AWS dev account; a random value boots the app, and a template seed, an upload, an email, or an SMS then fails.
 
 ### Each AWS service runs on its own minimal key, and a setup seed on a pair holding only its actions, passed to its run alone
 

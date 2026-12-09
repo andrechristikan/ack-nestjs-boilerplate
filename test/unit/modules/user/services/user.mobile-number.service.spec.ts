@@ -1,6 +1,6 @@
+import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
 import { setImmediate } from 'node:timers/promises';
 import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
-import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -22,8 +22,13 @@ import { UserService } from '@modules/user/services/user.service';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
+import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
+import {
+    EnumFeatureFlagKey,
+    EnumFeatureFlagMetadataKey,
+} from '@modules/feature-flag/enums/feature-flag.enum';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { UserMobileNumberExistException } from '@modules/user/exceptions/user.mobile-number-exist.exception';
-import { UserMobileNumberNotFoundException } from '@modules/user/exceptions/user.mobile-number-not-found.exception';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import type { IUserMobileNumber } from '@modules/user/interfaces/user.interface';
 import { UserMobileNumberRepository } from '@modules/user/repositories/user.mobile-number.repository';
@@ -41,6 +46,8 @@ describe('UserMobileNumberService', () => {
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
+    const featureFlagService: MockProxy<FeatureFlagService> =
+        mock<FeatureFlagService>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -73,6 +80,7 @@ describe('UserMobileNumberService', () => {
         number: '5551234',
         isVerified: false,
         verifiedAt: null,
+        isPrimary: false,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         createdBy: null,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -80,6 +88,14 @@ describe('UserMobileNumberService', () => {
         deletedAt: null,
         deletedBy: null,
         country,
+    };
+
+    const summary = {
+        id: mobileNumber.id,
+        number: mobileNumber.number,
+        phoneCode: mobileNumber.phoneCode,
+        isVerified: false,
+        isPrimary: false,
     };
 
     beforeEach(async () => {
@@ -108,6 +124,7 @@ describe('UserMobileNumberService', () => {
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: FeatureFlagService, useValue: featureFlagService },
             ],
         }).compile();
         service = module.get(UserMobileNumberService);
@@ -125,6 +142,58 @@ describe('UserMobileNumberService', () => {
             expect(
                 userMobileNumberRepository.findManyByUser
             ).toHaveBeenCalledWith('user-marlin');
+        });
+    });
+
+    describe('assertCapAvailable', () => {
+        it('throws UserMobileNumberCapReachedException when the live count equals the cap', async () => {
+            featureFlagService.getMetadataNumber.mockResolvedValue(3);
+            userMobileNumberRepository.countLiveByUser.mockResolvedValue(3);
+
+            await expect(
+                service.assertCapAvailable('user-marlin')
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.mobileNumberCapReached,
+            });
+
+            expect(featureFlagService.getMetadataNumber).toHaveBeenCalledWith(
+                EnumFeatureFlagKey.mobileNumber,
+                EnumFeatureFlagMetadataKey.mobileNumberMaxPerUser
+            );
+            expect(
+                userMobileNumberRepository.countLiveByUser
+            ).toHaveBeenCalledWith('user-marlin');
+        });
+
+        it('throws when the count is above a lowered cap', async () => {
+            featureFlagService.getMetadataNumber.mockResolvedValue(1);
+            userMobileNumberRepository.countLiveByUser.mockResolvedValue(3);
+
+            await expect(
+                service.assertCapAvailable('user-marlin')
+            ).rejects.toMatchObject({
+                statusCode: EnumUserStatusCodeError.mobileNumberCapReached,
+            });
+        });
+
+        it('lets the add through when the count is below the cap', async () => {
+            featureFlagService.getMetadataNumber.mockResolvedValue(3);
+            userMobileNumberRepository.countLiveByUser.mockResolvedValue(2);
+
+            await expect(
+                service.assertCapAvailable('user-marlin')
+            ).resolves.toBeUndefined();
+        });
+
+        it('passes on the failure of the flag read', async () => {
+            const failure = new Error('flag unavailable');
+            featureFlagService.getMetadataNumber.mockRejectedValue(failure);
+            userMobileNumberRepository.countLiveByUser.mockResolvedValue(0);
+
+            await expect(
+                service.assertCapAvailable('user-marlin')
+            ).rejects.toBe(failure);
         });
     });
 
@@ -250,6 +319,45 @@ describe('UserMobileNumberService', () => {
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
+
+        it('sends the code and touches the user together', async () => {
+            const send = buildDeferred<void>();
+            const touch = buildDeferred<void>();
+            userMobileNumberRepository.addInTx.mockResolvedValue(mobileNumber);
+            userVerificationService.sendMobileInTx.mockReturnValue(
+                send.promise
+            );
+            userService.touchUpdatedByInTx.mockReturnValue(touch.promise);
+
+            const running = service.addMobileNumberInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                input,
+                false
+            );
+            await setImmediate();
+
+            expect(userVerificationService.sendMobileInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marlin',
+                mobileNumber.id,
+                '+15551234'
+            );
+            expect(userService.touchUpdatedByInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marlin',
+                false
+            );
+
+            send.resolve();
+            touch.resolve();
+            const result = await running;
+
+            expect(result).toBe(mobileNumber);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
+        });
     });
 
     describe('getOneMobileNumber', () => {
@@ -280,6 +388,78 @@ describe('UserMobileNumberService', () => {
         });
     });
 
+    describe('assertMobileNumberUpdatable', () => {
+        it('throws UserMobileNumberVerifiedUpdateForbiddenException for a verified number that is not the primary', () => {
+            expect(() =>
+                service.assertMobileNumberUpdatable({
+                    ...summary,
+                    isVerified: true,
+                    isPrimary: false,
+                })
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode: 51036,
+                })
+            );
+        });
+
+        it('throws UserMobileNumberVerifiedUpdateForbiddenException for the verified primary', () => {
+            expect(() =>
+                service.assertMobileNumberUpdatable({
+                    ...summary,
+                    isVerified: true,
+                    isPrimary: true,
+                })
+            ).toThrow(
+                expect.objectContaining({
+                    module: 'user',
+                    statusCode: 51036,
+                })
+            );
+        });
+
+        it('returns for an unverified number', () => {
+            expect(
+                service.assertMobileNumberUpdatable({
+                    ...summary,
+                    isVerified: false,
+                    isPrimary: false,
+                })
+            ).toBeUndefined();
+        });
+    });
+
+    describe('isDestinationChanged', () => {
+        const input = {
+            number: summary.number,
+            countryId: country.id,
+            phoneCode: summary.phoneCode,
+        };
+
+        it('returns true when the number differs', () => {
+            expect(
+                service.isDestinationChanged(summary, {
+                    ...input,
+                    number: '5559999',
+                })
+            ).toBe(true);
+        });
+
+        it('returns true when the phone code differs', () => {
+            expect(
+                service.isDestinationChanged(summary, {
+                    ...input,
+                    phoneCode: '+99',
+                })
+            ).toBe(true);
+        });
+
+        it('returns false when the number and the phone code match', () => {
+            expect(service.isDestinationChanged(summary, input)).toBe(false);
+        });
+    });
+
     describe('updateMobileNumberInTx', () => {
         const input = {
             number: mobileNumber.number,
@@ -287,27 +467,27 @@ describe('UserMobileNumberService', () => {
             phoneCode: mobileNumber.phoneCode,
         };
 
-        it('updates the mobile number keeping verification when number and phone code are unchanged', async () => {
-            const verified = { ...mobileNumber, isVerified: true };
-            userMobileNumberRepository.updateInTx.mockResolvedValue(verified);
+        it('updates the mobile number without sending a code when number and phone code are unchanged', async () => {
+            userMobileNumberRepository.updateInTx.mockResolvedValue(
+                mobileNumber
+            );
 
             const result = await service.updateMobileNumberInTx(
                 tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                verified,
+                summary,
                 input,
                 true
             );
 
-            expect(result).toBe(verified);
+            expect(result).toBe(mobileNumber);
             expect(userMobileNumberRepository.updateInTx).toHaveBeenCalledWith(
                 tx,
                 'user-marlin',
                 mobileNumber.id,
-                input,
-                true
+                input
             );
             expect(userService.touchUpdatedByInTx).toHaveBeenCalledWith(
                 tx,
@@ -326,9 +506,12 @@ describe('UserMobileNumberService', () => {
             expect(
                 userVerificationService.expireActiveByMobileNumberInTx
             ).not.toHaveBeenCalled();
+            expect(
+                userVerificationService.sendMobileInTx
+            ).not.toHaveBeenCalled();
         });
 
-        it('resets verification and expires the number active codes on the same tx when the digits change', async () => {
+        it('sends the code on the same tx, without a separate expire, when the digits change', async () => {
             userMobileNumberRepository.updateInTx.mockResolvedValue(
                 mobileNumber
             );
@@ -338,7 +521,7 @@ describe('UserMobileNumberService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                { ...mobileNumber, isVerified: true },
+                summary,
                 { ...input, number: '5559999' },
                 false
             );
@@ -347,43 +530,80 @@ describe('UserMobileNumberService', () => {
                 tx,
                 'user-marlin',
                 mobileNumber.id,
-                { ...input, number: '5559999' },
-                false
+                { ...input, number: '5559999' }
             );
             expect(
                 userVerificationService.expireActiveByMobileNumberInTx
-            ).toHaveBeenCalledWith(tx, mobileNumber.id);
+            ).toHaveBeenCalledTimes(0);
+            expect(
+                userVerificationService.sendMobileInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(userVerificationService.sendMobileInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marlin',
+                mobileNumber.id,
+                '+15551234'
+            );
         });
 
-        it('expires the number active codes while the user touch is pending', async () => {
-            const touched = buildDeferred<void>();
-            userMobileNumberRepository.updateInTx.mockResolvedValue(
-                mobileNumber
+        it('updates the number before the touch and the code send', async () => {
+            const update = buildDeferred<IUserMobileNumber>();
+            const touch = buildDeferred<void>();
+            const send = buildDeferred<void>();
+            userMobileNumberRepository.updateInTx.mockReturnValue(
+                update.promise
             );
-            userService.touchUpdatedByInTx.mockReturnValue(touched.promise);
+            userService.touchUpdatedByInTx.mockReturnValue(touch.promise);
+            userVerificationService.sendMobileInTx.mockReturnValue(
+                send.promise
+            );
 
             const running = service.updateMobileNumberInTx(
                 tx,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                mobileNumber,
+                summary,
                 { ...input, number: '5559999' },
                 false
             );
             await setImmediate();
 
+            expect(userMobileNumberRepository.updateInTx).toHaveBeenCalledTimes(
+                1
+            );
+            expect(userService.touchUpdatedByInTx).not.toHaveBeenCalled();
             expect(
-                userVerificationService.expireActiveByMobileNumberInTx
-            ).toHaveBeenCalledWith(tx, mobileNumber.id);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
+                userVerificationService.sendMobileInTx
+            ).not.toHaveBeenCalled();
 
-            touched.resolve();
+            update.resolve(mobileNumber);
+            await setImmediate();
 
-            await expect(running).resolves.toBe(mobileNumber);
+            expect(userService.touchUpdatedByInTx).toHaveBeenCalledTimes(1);
+            expect(
+                userVerificationService.sendMobileInTx
+            ).toHaveBeenCalledTimes(1);
+
+            touch.resolve();
+            send.resolve();
+            await running;
+
+            expect(userService.touchUpdatedByInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marlin',
+                false
+            );
+            expect(userVerificationService.sendMobileInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marlin',
+                mobileNumber.id,
+                '+15551234'
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
         });
 
-        it('expires the number active codes on the same tx when the phone code changes', async () => {
+        it('sends the code on the same tx, without a separate expire, when the phone code changes', async () => {
             userMobileNumberRepository.updateInTx.mockResolvedValue(
                 mobileNumber
             );
@@ -393,18 +613,27 @@ describe('UserMobileNumberService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                mobileNumber,
+                summary,
                 { ...input, phoneCode: '+99' },
                 false
             );
 
             expect(
                 userVerificationService.expireActiveByMobileNumberInTx
-            ).toHaveBeenCalledWith(tx, mobileNumber.id);
+            ).toHaveBeenCalledTimes(0);
+            expect(
+                userVerificationService.sendMobileInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(userVerificationService.sendMobileInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marlin',
+                mobileNumber.id,
+                '+15551234'
+            );
         });
 
-        it('passes the UserMobileNumberNotFoundException the guarded update rejected through untouched', async () => {
-            const rejected = new UserMobileNumberNotFoundException();
+        it('passes the exception the guarded update rejected through untouched, touching nothing and sending nothing', async () => {
+            const rejected = new AppUnknownException(new Error('P2025'));
             userMobileNumberRepository.updateInTx.mockRejectedValue(rejected);
 
             await expect(
@@ -413,7 +642,7 @@ describe('UserMobileNumberService', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    mobileNumber,
+                    summary,
                     input,
                     false
                 )
@@ -422,6 +651,9 @@ describe('UserMobileNumberService', () => {
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(
                 userVerificationService.expireActiveByMobileNumberInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                userVerificationService.sendMobileInTx
             ).not.toHaveBeenCalled();
         });
     });
@@ -442,7 +674,10 @@ describe('UserMobileNumberService', () => {
         });
 
         it('soft-deletes the mobile number at now, touches the user, expires its codes, and adds the entry on the given tx', async () => {
-            userMobileNumberRepository.softDeleteInTx.mockResolvedValue(true);
+            userMobileNumberRepository.findOnePrimaryInTx.mockResolvedValue(
+                null
+            );
+            userMobileNumberRepository.softDeleteInTx.mockResolvedValue();
 
             await expect(
                 service.deleteMobileNumberInTx(
@@ -482,12 +717,32 @@ describe('UserMobileNumberService', () => {
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('expires the number active codes while the user touch is pending', async () => {
-            const touched = buildDeferred<void>();
-            userMobileNumberRepository.softDeleteInTx.mockResolvedValue(true);
-            userService.touchUpdatedByInTx.mockReturnValue(touched.promise);
+        it('touches the user and soft-deletes the primary, then sets primary on the other verified number with the smaller verifiedAt', async () => {
+            const calls: string[] = [];
+            userService.touchUpdatedByInTx.mockImplementation(async () => {
+                calls.push('touch');
+            });
+            const primary = { ...summary, isVerified: true, isPrimary: true };
+            userMobileNumberRepository.findOnePrimaryInTx.mockResolvedValue(
+                primary
+            );
+            userMobileNumberRepository.softDeleteInTx.mockImplementation(
+                async () => {
+                    calls.push('softDelete');
+                }
+            );
+            userMobileNumberRepository.findOneEarliestVerifiedExceptInTx.mockResolvedValue(
+                { ...summary, id: 'mobile-early', isVerified: true }
+            );
+            userMobileNumberRepository.setPrimaryInTx.mockImplementation(
+                async () => {
+                    calls.push('setPrimary');
 
-            const running = service.deleteMobileNumberInTx(
+                    return true;
+                }
+            );
+
+            await service.deleteMobileNumberInTx(
                 tx,
                 requestContext,
                 apiKeyContext,
@@ -495,20 +750,105 @@ describe('UserMobileNumberService', () => {
                 mobileNumber.id,
                 false
             );
-            await setImmediate();
 
             expect(
-                userVerificationService.expireActiveByMobileNumberInTx
-            ).toHaveBeenCalledWith(tx, mobileNumber.id);
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-
-            touched.resolve();
-
-            await expect(running).resolves.toBeUndefined();
+                userMobileNumberRepository.findOneEarliestVerifiedExceptInTx
+            ).toHaveBeenCalledWith(tx, 'user-marlin', mobileNumber.id);
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
+            ).toHaveBeenCalledWith(tx, 'user-marlin', 'mobile-early');
+            expect(calls).toEqual(['touch', 'softDelete', 'setPrimary']);
+            expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
         });
 
-        it('throws UserMobileNumberNotFoundException and expires nothing when the guarded soft delete matches no row', async () => {
-            userMobileNumberRepository.softDeleteInTx.mockResolvedValue(false);
+        it('leaves the user with no primary when no verified number is left', async () => {
+            userMobileNumberRepository.findOnePrimaryInTx.mockResolvedValue({
+                ...summary,
+                isPrimary: true,
+            });
+            userMobileNumberRepository.softDeleteInTx.mockResolvedValue();
+            userMobileNumberRepository.findOneEarliestVerifiedExceptInTx.mockResolvedValue(
+                null
+            );
+
+            await service.deleteMobileNumberInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                mobileNumber.id,
+                false
+            );
+
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('hands nothing on when the deleted number is a verified number that is not the primary', async () => {
+            userMobileNumberRepository.findOnePrimaryInTx.mockResolvedValue({
+                ...summary,
+                id: 'mobile-other',
+                isVerified: true,
+                isPrimary: true,
+            });
+            userMobileNumberRepository.softDeleteInTx.mockResolvedValue();
+
+            await service.deleteMobileNumberInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                mobileNumber.id,
+                false
+            );
+
+            expect(
+                userMobileNumberRepository.softDeleteInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                userMobileNumberRepository.findOneEarliestVerifiedExceptInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('hands nothing on when the deleted number is an unverified number and the user has no primary', async () => {
+            userMobileNumberRepository.findOnePrimaryInTx.mockResolvedValue(
+                null
+            );
+            userMobileNumberRepository.softDeleteInTx.mockResolvedValue();
+
+            await service.deleteMobileNumberInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                mobileNumber.id,
+                false
+            );
+
+            expect(
+                userMobileNumberRepository.softDeleteInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                userMobileNumberRepository.findOneEarliestVerifiedExceptInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('passes the exception the guarded soft delete rejected through untouched, expiring nothing and adding no entry', async () => {
+            const rejected = new AppUnknownException(new Error('P2025'));
+            userMobileNumberRepository.findOnePrimaryInTx.mockResolvedValue(
+                null
+            );
+            userMobileNumberRepository.softDeleteInTx.mockRejectedValue(
+                rejected
+            );
 
             await expect(
                 service.deleteMobileNumberInTx(
@@ -519,11 +859,13 @@ describe('UserMobileNumberService', () => {
                     mobileNumber.id,
                     false
                 )
-            ).rejects.toBeInstanceOf(UserMobileNumberNotFoundException);
-            expect(userService.touchUpdatedByInTx).not.toHaveBeenCalled();
+            ).rejects.toBe(rejected);
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(
                 userVerificationService.expireActiveByMobileNumberInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
             ).not.toHaveBeenCalled();
         });
     });
@@ -573,6 +915,82 @@ describe('UserMobileNumberService', () => {
         });
     });
 
+    describe('getOneVerifiedMobileNumber', () => {
+        it('returns the verified mobile number of the user', async () => {
+            const verified = { ...mobileNumber, isVerified: true };
+            userMobileNumberRepository.findOneMobileNumber.mockResolvedValue(
+                verified
+            );
+
+            await expect(
+                service.getOneVerifiedMobileNumber(
+                    'user-marlin',
+                    mobileNumber.id
+                )
+            ).resolves.toBe(verified);
+        });
+
+        it("throws UserMobileNumberNotFoundException when the number is not the user's", async () => {
+            userMobileNumberRepository.findOneMobileNumber.mockResolvedValue(
+                null
+            );
+
+            await expect(
+                service.getOneVerifiedMobileNumber('user-marlin', 'missing')
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.mobileNumberNotFound,
+            });
+        });
+
+        it('throws UserMobileNumberNotVerifiedException for an unverified number', async () => {
+            userMobileNumberRepository.findOneMobileNumber.mockResolvedValue(
+                mobileNumber
+            );
+
+            await expect(
+                service.getOneVerifiedMobileNumber(
+                    'user-marlin',
+                    mobileNumber.id
+                )
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.mobileNumberNotVerified,
+            });
+        });
+    });
+
+    describe('updatePrimaryInTx', () => {
+        it('clears the current primary, then sets the chosen number primary', async () => {
+            userMobileNumberRepository.clearPrimaryInTx.mockResolvedValue();
+            userMobileNumberRepository.setPrimaryInTx.mockResolvedValue(true);
+
+            await service.updatePrimaryInTx(tx, 'user-marlin', mobileNumber.id);
+
+            expect(
+                userMobileNumberRepository.clearPrimaryInTx
+            ).toHaveBeenCalledWith(tx, 'user-marlin');
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
+            ).toHaveBeenCalledWith(tx, 'user-marlin', mobileNumber.id);
+            expect(
+                userMobileNumberRepository.clearPrimaryInTx
+            ).toHaveBeenCalledBefore(userMobileNumberRepository.setPrimaryInTx);
+        });
+
+        it('throws UserMobileNumberNotFoundException when the guarded set matches no row', async () => {
+            userMobileNumberRepository.clearPrimaryInTx.mockResolvedValue();
+            userMobileNumberRepository.setPrimaryInTx.mockResolvedValue(false);
+
+            await expect(
+                service.updatePrimaryInTx(tx, 'user-marlin', mobileNumber.id)
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.mobileNumberNotFound,
+            });
+        });
+    });
+
     describe('markVerifiedInTx', () => {
         const verifiedAt = new Date('2026-03-01T00:00:00.000Z');
 
@@ -617,12 +1035,126 @@ describe('UserMobileNumberService', () => {
         });
     });
 
+    describe('setFirstPrimaryInTx', () => {
+        it('sets the number primary on the given tx when the user has no primary', async () => {
+            userMobileNumberRepository.findOnePrimaryInTx.mockResolvedValue(
+                null
+            );
+            userMobileNumberRepository.setPrimaryInTx.mockResolvedValue(true);
+
+            await service.setFirstPrimaryInTx(
+                tx,
+                'user-marlin',
+                mobileNumber.id
+            );
+
+            expect(
+                userMobileNumberRepository.findOnePrimaryInTx
+            ).toHaveBeenCalledWith(tx, 'user-marlin');
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
+            ).toHaveBeenCalledWith(tx, 'user-marlin', mobileNumber.id);
+        });
+
+        it('leaves a second verified number non-primary when the user has a primary', async () => {
+            userMobileNumberRepository.findOnePrimaryInTx.mockResolvedValue({
+                id: 'mobile-other',
+                number: '5559999',
+                phoneCode: '+1',
+                isVerified: true,
+                isPrimary: true,
+            });
+
+            await service.setFirstPrimaryInTx(
+                tx,
+                'user-marlin',
+                mobileNumber.id
+            );
+
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('returns silently when the guarded set matches no row', async () => {
+            userMobileNumberRepository.findOnePrimaryInTx.mockResolvedValue(
+                null
+            );
+            userMobileNumberRepository.setPrimaryInTx.mockResolvedValue(false);
+
+            await expect(
+                service.setFirstPrimaryInTx(tx, 'user-marlin', mobileNumber.id)
+            ).resolves.toBeUndefined();
+        });
+    });
+
+    describe('moveFromInTx', () => {
+        it('sets the earliest verified number other than the given one primary', async () => {
+            userMobileNumberRepository.findOneEarliestVerifiedExceptInTx.mockResolvedValue(
+                { ...summary, id: 'mobile-early', isVerified: true }
+            );
+            userMobileNumberRepository.setPrimaryInTx.mockResolvedValue(true);
+
+            await service.moveFromInTx(tx, 'user-marlin', mobileNumber.id);
+
+            expect(
+                userMobileNumberRepository.findOneEarliestVerifiedExceptInTx
+            ).toHaveBeenCalledWith(tx, 'user-marlin', mobileNumber.id);
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
+            ).toHaveBeenCalledWith(tx, 'user-marlin', 'mobile-early');
+        });
+
+        it('leaves no primary when no candidate exists', async () => {
+            userMobileNumberRepository.findOneEarliestVerifiedExceptInTx.mockResolvedValue(
+                null
+            );
+
+            await service.moveFromInTx(tx, 'user-marlin', mobileNumber.id);
+
+            expect(
+                userMobileNumberRepository.setPrimaryInTx
+            ).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('getPrimaryDialableByUser', () => {
+        it('returns the phone code and the number of the verified primary', async () => {
+            userMobileNumberRepository.findOnePrimaryVerifiedByUser.mockResolvedValue(
+                {
+                    id: 'mobile-marlin',
+                    number: '81234',
+                    phoneCode: '+62',
+                    isVerified: true,
+                    isPrimary: true,
+                }
+            );
+
+            await expect(
+                service.getPrimaryDialableByUser('user-marlin')
+            ).resolves.toBe('+6281234');
+            expect(
+                userMobileNumberRepository.findOnePrimaryVerifiedByUser
+            ).toHaveBeenCalledWith('user-marlin');
+        });
+
+        it('returns null when the user has no verified primary', async () => {
+            userMobileNumberRepository.findOnePrimaryVerifiedByUser.mockResolvedValue(
+                null
+            );
+
+            await expect(
+                service.getPrimaryDialableByUser('user-marlin')
+            ).resolves.toBeNull();
+        });
+    });
+
     describe('toDialableNumber', () => {
-        it('joins the plus sign, the phone code, and the number', () => {
+        it('joins the phone code and the number', () => {
             expect(
                 service.toDialableNumber({
                     ...mobileNumber,
-                    phoneCode: '62',
+                    phoneCode: '+62',
                     number: '81234',
                 })
             ).toBe('+6281234');

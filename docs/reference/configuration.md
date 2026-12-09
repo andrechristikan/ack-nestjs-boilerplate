@@ -250,6 +250,13 @@ Config file: `src/configs/aws.config.ts`, interface `IConfigAws`.
 | `aws.ses.maxAttempts` | `number` | `1` |  |
 | `aws.ses.timeoutInMs` | `number` | `30s` |  |
 | `aws.ses.templateIntervalInMs` | `number` | `1s` |  |
+| `aws.sns.accessKeyId` | `string \| null` |  | `AWS_SNS_ACCESS_KEY_ID` |
+| `aws.sns.secretAccessKey` | `string \| null` |  | `AWS_SNS_SECRET_ACCESS_KEY` |
+| `aws.sns.region` | `string \| null` |  | `AWS_SNS_REGION` |
+| `aws.sns.endpoint` | `string \| null` |  | `AWS_SNS_ENDPOINT` |
+| `aws.sns.senderId` | `string \| null` |  | `AWS_SNS_SENDER_ID` |
+| `aws.sns.maxAttempts` | `number` | `1` |  |
+| `aws.sns.timeoutInMs` | `number` | `30s` |  |
 
 ### cache
 
@@ -702,20 +709,21 @@ AWS S3 and AWS SES are required. `AppEnvSchema` fails the boot while one of thes
 - `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` each take an S3 bucket ARN such as `arn:aws:s3:::example-bucket`. The partition starts with `aws`, such as `aws`, `aws-cn`, or `aws-us-gov`. The application reads each as given, derives none from the bucket name, and checks none against it. Only the bucket policy the `awsS3Config` seed applies reads one: each bucket's policy lists its ARN and its objects as resources.
 - `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`.
 - `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, each a valid email address.
-- `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` stay optional.
+- `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, `AWS_SES_IDENTITY_ARN`, `AWS_SES_ENDPOINT`, `AWS_SNS_ENDPOINT`, and `AWS_SNS_SENDER_ID` stay optional.
 - A random value in each credential key is enough to boot, provided each bucket ARN has the S3 bucket ARN shape (`arn:aws:s3:::example-bucket`) and each `EMAIL_*_ADDRESS` is an email address. A template seed, an upload, and an email then fail until the keys of a real AWS account are set. `.env.example` holds a `<...>` placeholder for each credential and each bucket ARN, and an example value for each region, bucket, and address.
 
 Each optional integration turns on from the variables in the second column, and `AppEnvSchema` then requires the variables in the third. An integration whose trigger is unset boots as a no-op: [Optional adapters][ref-doc-dependencies-optional-adapters].
 
 | Integration | Turned on by | Then required |
 | --- | --- | --- |
+| SNS | any `AWS_SNS_ACCESS_KEY_ID`, `AWS_SNS_SECRET_ACCESS_KEY`, or `AWS_SNS_REGION` | `AWS_SNS_ACCESS_KEY_ID`, `AWS_SNS_SECRET_ACCESS_KEY`, `AWS_SNS_REGION` |
 | Firebase | any `FIREBASE_*` key | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL_ADDRESS`, `FIREBASE_PRIVATE_KEY` |
 | GitHub sign-in | any `AUTH_SOCIAL_GITHUB_*` key | `AUTH_SOCIAL_GITHUB_CLIENT_ID`, `AUTH_SOCIAL_GITHUB_CLIENT_SECRET` |
 | Google sign-in | any `AUTH_SOCIAL_GOOGLE_*` key | `AUTH_SOCIAL_GOOGLE_CLIENT_ID`, `AUTH_SOCIAL_GOOGLE_CLIENT_SECRET` |
 | Sentry | `SENTRY_DSN` | nothing else |
 
 - A missing member of a triggered group fails boot with `<KEY> is required when <reason>`.
-- The `AWS_S3_*` and `AWS_SES_*` credential pairs hold the permissions the running application calls. The `awsS3Config` and `templateEmailNotification` seeds run on a setup pair that holds the actions the seed calls, passed to the one-off seed container in its own file: [Cloud setup][ref-doc-production-cloud-setup].
+- The `AWS_S3_*`, `AWS_SES_*`, and `AWS_SNS_*` credential pairs hold the permissions the running application calls. The `awsS3Config` and `templateEmailNotification` seeds run on a setup pair that holds the actions the seed calls, passed to the one-off seed container in its own file: [Cloud setup][ref-doc-production-cloud-setup].
 - `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILE_SESSION_SAMPLE_RATE` are required numbers from 0 to 1 whether or not `SENTRY_DSN` is set.
 
 `MFA_PASSKEY_ORIGINS` is a comma-separated list and each entry takes one of four shapes:

@@ -191,6 +191,13 @@ Rule: `concurrency.md`, Sequential by design.
 - A pause in the caller's loop: the pause then lives in two places, and every caller repeats it.
 - The caller's `Promise.all` with a queue the adapter keeps in process memory: more code in the kit for one seed, and state held in one process.
 
+### One primary mobile number per user: verify, delete, and set-primary serialize on the user row
+
+Rule: `login.md`; `transaction.md`, Queries.
+
+- A unique index on the primary: Prisma on MongoDB has no partial unique index, so no index can hold one `isPrimary: true` per user beside any number of `false`.
+- Accepting the race: a check-then-act lets two concurrent primary changes, two first verifications included, each read the same state and leave two primaries or none.
+
 ## Cache and Redis
 
 ### The cache and BullMQ run on separate Redis instances
@@ -270,7 +277,7 @@ Rule: `seeding.md`, Idempotency and reset.
 
 Rule: `exceptions.md`, The hierarchy and Who throws.
 
-- One exception per client: S3 and SES share the `aws` kit, so two classes would carry two status codes and two messages for one answer.
+- One exception per client: S3, SES, and SNS share the `aws` kit, so a class per client would carry its own status code and message for one answer.
 - One application-wide exception: the response stops naming the dependency.
 
 ### A caught error is wrapped once; our own exception passes through

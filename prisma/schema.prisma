@@ -105,6 +105,7 @@ model UserMobileNumber {
   number     String
   isVerified Boolean   @default(false)
   verifiedAt DateTime?
+  isPrimary  Boolean   @default(false)
 
   createdAt DateTime  @default(now())
   createdBy String?   @db.ObjectId
@@ -1022,6 +1023,7 @@ enum EnumUserReauthenticationAction {
   mobileNumberAdd
   mobileNumberUpdate
   mobileNumberDelete
+  mobileNumberPrimaryUpdate
   sessionRevoke
   deviceRemove
 }
@@ -1058,6 +1060,7 @@ enum EnumActivityLogAction {
   userEmailVerified
   userVerificationEmailSent
   userMobileNumberVerified
+  userMobileNumberPrimaryUpdated
   userVerificationMobileNumberSent
   userReauthenticationOtpSent
   userSignedUp

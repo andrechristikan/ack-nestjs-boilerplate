@@ -7,4 +7,5 @@ export enum EnumAwsStatusCodeError {
     s3IterationLimitExceeded = 51404,
     sesTemplateBodyRequired = 51405,
     unavailable = 51406,
+    snsNotConfigured = 51407,
 }

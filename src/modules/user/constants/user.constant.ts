@@ -80,6 +80,7 @@ export const UserMobileNumberSummarySelect = {
     number: true,
     phoneCode: true,
     isVerified: true,
+    isPrimary: true,
 } satisfies Prisma.UserMobileNumberSelect;
 
 /** @public */

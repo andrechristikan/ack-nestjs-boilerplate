@@ -34,6 +34,7 @@ import type { INotificationSnapshot } from '@modules/notification/interfaces/not
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { RoleService } from '@modules/role/services/role.service';
 import type { ISessionRef } from '@modules/session/interfaces/session.interface';
+import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserService } from '@modules/user/services/user.service';
 import { UserUtil } from '@modules/user/utils/user.util';
 import type { IUser } from '@modules/user/interfaces/user.interface';
@@ -51,6 +52,8 @@ import {
 
 describe('MfaResetByAdminUseCase', () => {
     const userService: MockProxy<UserService> = mock<UserService>();
+    const userMobileNumberService: MockProxy<UserMobileNumberService> =
+        mock<UserMobileNumberService>();
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
     const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
     const notificationQueue: MockProxy<NotificationQueue> =
@@ -76,6 +79,7 @@ describe('MfaResetByAdminUseCase', () => {
         username: 'martenFrost',
         encryptedEmail: 'cipher(marten@example.com)',
         encryptedTokens: ['cipher(token-one)'],
+        encryptedMobileNumber: 'cipher(+6281234567890)',
     };
     const notifyEffect: INotificationNotifyEffect = {
         queue: EnumNotificationQueue.notification,
@@ -124,6 +128,9 @@ describe('MfaResetByAdminUseCase', () => {
             async fn => fn(tx) as never
         );
         deviceService.getNotificationTokens.mockResolvedValue(['token-one']);
+        userMobileNumberService.getPrimaryDialableByUser.mockResolvedValue(
+            '+6281234567890'
+        );
         notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
 
         const module: TestingModule = await Test.createTestingModule({
@@ -132,6 +139,10 @@ describe('MfaResetByAdminUseCase', () => {
                 { provide: MfaService, useValue: mfaService },
                 UserUtil,
                 { provide: UserService, useValue: userService },
+                {
+                    provide: UserMobileNumberService,
+                    useValue: userMobileNumberService,
+                },
                 { provide: SessionService, useValue: sessionService },
                 { provide: DeviceService, useValue: deviceService },
                 NotificationUtil,
@@ -231,7 +242,14 @@ describe('MfaResetByAdminUseCase', () => {
             expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
                 'user-marten'
             );
-            expect(sealSnapshot).toHaveBeenCalledWith(user, ['token-one']);
+            expect(
+                userMobileNumberService.getPrimaryDialableByUser
+            ).toHaveBeenCalledWith('user-marten');
+            expect(sealSnapshot).toHaveBeenCalledWith(
+                user,
+                ['token-one'],
+                '+6281234567890'
+            );
             expect(mfaService.resetByAdminInTx).toHaveBeenCalledWith(
                 tx,
                 'user-marten'
@@ -339,6 +357,48 @@ describe('MfaResetByAdminUseCase', () => {
             expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
                 EnumNotificationKind.resetMfaByAdmin,
                 expect.objectContaining({ snapshot })
+            );
+        });
+
+        it('reads the primary number before the transaction opens and seals it', async () => {
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-marten'
+            );
+
+            expect(
+                userMobileNumberService.getPrimaryDialableByUser
+            ).toHaveBeenCalledWith('user-marten');
+            expect(
+                userMobileNumberService.getPrimaryDialableByUser
+            ).toHaveBeenCalledBefore(databaseService.withTransaction);
+            expect(sealSnapshot).toHaveBeenCalledWith(
+                user,
+                ['token-one'],
+                '+6281234567890'
+            );
+        });
+
+        it('seals a null number when the user has no primary', async () => {
+            userMobileNumberService.getPrimaryDialableByUser.mockResolvedValue(
+                null
+            );
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-marten'
+            );
+
+            expect(sealSnapshot).toHaveBeenCalledWith(
+                user,
+                ['token-one'],
+                null
             );
         });
 
