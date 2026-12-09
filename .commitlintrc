@@ -13,6 +13,10 @@
             "always",
             120
         ],
+        "scope-empty": [
+            2,
+            "always"
+        ],
         "subject-case": [
             2,
             "always",
