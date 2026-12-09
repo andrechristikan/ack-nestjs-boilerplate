@@ -2,6 +2,8 @@
 paths:
     - 'src/common/file/**'
     - 'src/common/aws/**'
+    - 'src/modules/user/**'
+    - 'src/modules/term-policy/**'
 ---
 
 # File: upload, CSV import, export, S3 presign
@@ -49,7 +51,7 @@ The browser PUTs straight to S3; the API signs and never proxies bytes.
 
 ## S3 deletes
 
-An S3 object delete is a side effect: an outbox row of the module owning the object, added in the database write's transaction, or in one holding the add alone when no write happens (a presigned object refused for its size or its content) (`effects.md`, Writing). A replaced or deleted term-policy content object and a user's profile photo, once a new one replaces it or the user removes it, are deleted this way. Saving a profile photo key outside the user's profile path (`UserProfileService.buildPhotoProfilePath`) is rejected with 400 (`UserPhotoKeyInvalidException`); the replace, the removal, and the account self-delete add a photo delete only for a key `UserProfileService.isPhotoProfileKeyOwned` (`src/modules/user/services/user.profile.service.ts`) accepts. Removing a profile photo the user does not have answers 200 and writes nothing, never a 4xx.
+An S3 object delete is a side effect: an outbox row of the module owning the object, added in the database write's transaction, or in one holding the add alone when no write happens (a presigned object refused for its size or its content) (`effects.md`, Writing). A replaced or deleted term-policy content object and a user's profile photo, once a new one replaces it or the user removes it, are deleted this way. Saving a profile photo key outside the user's profile path (`UserProfileService.buildPhotoProfilePath`) is rejected with 400 (`UserPhotoKeyInvalidException`); the replace, the removal, and the account self-delete add a photo delete only for a key `UserProfileService.isPhotoProfileKeyOwned` (`src/modules/user/services/user.profile.service.ts`) accepts. Removing a profile photo the user does not have answers 200 and writes nothing.
 
 ## AWS endpoints
 
