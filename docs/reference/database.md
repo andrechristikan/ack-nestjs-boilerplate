@@ -126,6 +126,7 @@ A user's profile photo in S3. Used by `User.photo`, optional.
 | `mime` | `String` | The MIME type, such as `image/jpeg` |
 | `extension` | `String` | The file extension, such as `jpg` |
 | `access` | `EnumAwsS3Accessibility` | `public` or `private` |
+| `size` | `Int` | The size in bytes |
 
 ### TermPolicyContent
 

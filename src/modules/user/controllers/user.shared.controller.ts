@@ -83,6 +83,7 @@ import { UserGetSocialListCursorUseCase } from '@modules/user/use-cases/user.get
 import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-profile.use-case';
 import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
+import { UserDeletePhotoProfileUseCase } from '@modules/user/use-cases/user.delete-photo-profile.use-case';
 import { UserUploadPhotoProfileUseCase } from '@modules/user/use-cases/user.upload-photo-profile.use-case';
 import { UserChangePasswordUseCase } from '@modules/user/use-cases/user.change-password.use-case';
 import { UserAddMobileNumberUseCase } from '@modules/user/use-cases/user.add-mobile-number.use-case';
@@ -96,6 +97,7 @@ import { UserSendReauthenticationOtpUseCase } from '@modules/user/use-cases/user
 import {
     Body,
     Controller,
+    Delete,
     Get,
     HttpCode,
     HttpStatus,
@@ -122,6 +124,7 @@ export class UserSharedController {
         private readonly userUpdateProfileUseCase: UserUpdateProfileUseCase,
         private readonly userGeneratePhotoProfilePresignUseCase: UserGeneratePhotoProfilePresignUseCase,
         private readonly userUpdatePhotoProfileUseCase: UserUpdatePhotoProfileUseCase,
+        private readonly userDeletePhotoProfileUseCase: UserDeletePhotoProfileUseCase,
         private readonly userUploadPhotoProfileUseCase: UserUploadPhotoProfileUseCase,
         private readonly userChangePasswordUseCase: UserChangePasswordUseCase,
         private readonly userAddMobileNumberUseCase: UserAddMobileNumberUseCase,
@@ -264,6 +267,28 @@ export class UserSharedController {
             authContext,
             userContext,
             body
+        );
+    }
+
+    @Doc({ summary: 'delete profile photo' })
+    @Response('user.deletePhotoProfile')
+    @TermPolicyAcceptanceProtected()
+    @UserProtected()
+    @RequestThrottleProtected({ user: true })
+    @AuthJwtAccessProtected()
+    @ApiKeyProtected()
+    @Delete('/profile/photo/delete')
+    async deletePhotoProfile(
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @UserContext() userContext: IUserContext
+    ): Promise<IResponseReturn<void>> {
+        return this.userDeletePhotoProfileUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            userContext
         );
     }
 

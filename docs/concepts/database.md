@@ -147,7 +147,7 @@ The extension adds `softDelete` and `restore` to every model at runtime. Their t
 
 - `softDelete({ where, data? })` sets `deletedAt` to now, and `deletedBy` and `updatedBy` to the actor, or to `null` when there is no actor. It merges `data` into the same update, and an explicit `deletedAt`, `deletedBy`, or `updatedBy` in `data` wins.
 - `restore({ where, data? })` clears `deletedAt` and `deletedBy`, sets `updatedBy` to the actor, or to `null` when there is no actor, unless `data` names one, and merges `data`.
-- A soft delete with a guard is a live-row `update()` or `updateMany` that carries `deletedAt` and `deletedBy` in `data`.
+- A soft delete with a guard is a live-row `update()` or `updateMany` that carries `deletedAt` and `deletedBy` in `data`: `update()` for one row named by its id, whose miss is P2025, and `updateMany` for many rows or a one-row write whose count the flow branches on.
 - A hard `delete` or `deleteMany` writes no audit field.
 - The repository, not the extension, rewrites the slug when it soft-deletes a `Workspace` or a `Project`: the slug becomes `deleted-<id>` (`workspace.deletedSlugPattern`, `project.deletedSlugPattern`), one statement per row. The slug is unique on `Workspace` and unique per workspace on `Project`, so the original slug is free for a new row.
 - A `User` self-delete passes the rewrite as `data`: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, photo, and last-login fields are cleared. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is the one caller of `softDelete` on a user:

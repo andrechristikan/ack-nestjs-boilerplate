@@ -21,6 +21,7 @@ describe('PasswordHistoryResponseSchema', () => {
             mime: 'image/jpeg',
             extension: 'jpg',
             access: EnumAwsS3Accessibility.public,
+            size: 1024,
         },
     };
     const row = {
@@ -69,16 +70,11 @@ describe('PasswordHistoryResponseSchema', () => {
         expect(result).toEqual({ ...row, user: { ...user, photo: null } });
     });
 
-    it('strips a size field on the embedded photo', () => {
-        const result = PasswordHistoryResponseSchema.parse({
-            ...row,
-            user: {
-                ...user,
-                photo: { ...user.photo, size: 1024 },
-            },
-        });
+    it('keeps the size on the embedded photo', () => {
+        const result = PasswordHistoryResponseSchema.parse(row);
 
         expect(result).toEqual(row);
+        expect(result.user.photo?.size).toBe(1024);
     });
 
     it('rejects a type outside EnumPasswordHistoryType', () => {

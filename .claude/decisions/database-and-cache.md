@@ -23,13 +23,15 @@ Rule: `transaction.md`, Transactions; `concurrency.md`, Together and alone.
 - The read alone, with no guard on the statement: a change between the read and the write passes unchecked.
 - Every gate first: the checks sit on one level, and the first to fail answers.
 
-### A one-row write returns its row through `update()` or `delete()`, its P2025 an internal failure unless its contract names it
+### A one-row write by its id is `update()` or `delete()`, read or not, its P2025 an internal failure unless its contract names it
 
 Rule: `transaction.md`, Queries.
 
 - `updateMany`, then a re-read: a second call for a row the write already holds.
 - `updateMany`, with the row rebuilt from the fail-fast read or from values: the rebuilt row is a copy that drifts from what the write stored, its stamps and the fields the write set.
 - The Prisma error in place of the fail-fast read: P2025 cannot tell a missing row from a row in the wrong state, and the transaction opens before the request learns either.
+- `updateMany` for a one-row write no later step reads: the id names one row, and a row gone since the fail-fast read writes nothing while the transaction commits its other writes and its outbox rows.
+- `update()` for a conditional one-row clear (`clearLastWorkspaceInTx`): a user whose last workspace is another one would fail the leave with P2025, and reading the field first adds a statement and is not atomic.
 
 ### A database error is an internal failure unless its repository's database-error contract names it
 

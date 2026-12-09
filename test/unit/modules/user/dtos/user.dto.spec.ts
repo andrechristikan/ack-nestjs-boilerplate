@@ -43,6 +43,7 @@ describe('UserSchema', () => {
         mime: 'image/jpeg',
         extension: 'jpg',
         access: EnumAwsS3Accessibility.public,
+        size: 1024,
     };
 
     const row = {
@@ -142,5 +143,12 @@ describe('UserSchema', () => {
 
         expect(result).toEqual(row);
         expect(result).not.toHaveProperty('password');
+    });
+
+    it('returns the photo size', () => {
+        const result = UserSchema.parse(row);
+
+        expect(result).toEqual(row);
+        expect(result.photo?.size).toBe(1024);
     });
 });

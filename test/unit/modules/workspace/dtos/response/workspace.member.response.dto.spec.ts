@@ -22,6 +22,7 @@ describe('WorkspaceMemberResponseSchema', () => {
             mime: 'image/jpeg',
             extension: 'jpg',
             access: EnumAwsS3Accessibility.public,
+            size: 1024,
         },
     };
 

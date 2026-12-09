@@ -93,7 +93,7 @@ export const UserSchema = DatabaseResponseSchema.extend({
         description: 'Credential method of the last login',
         example: EnumUserLoginWith.credential,
     }),
-    photo: AwsS3ResponseSchema.omit({ size: true }).nullable().meta({
+    photo: AwsS3ResponseSchema.nullable().meta({
         description: 'Profile photo stored in S3',
     }),
 });

@@ -145,6 +145,7 @@ describe('UserProfileService', () => {
         mime: 'image/png',
         extension: 'png',
         access: 'public',
+        size: 1024,
     };
 
     const tx = {} as IDatabaseTransactionClient;
@@ -198,6 +199,18 @@ describe('UserProfileService', () => {
                     countryId: country.id,
                     gender: EnumUserGender.male,
                 }
+            );
+        });
+    });
+
+    describe('clearPhotoProfileInTx', () => {
+        it('clears the photo on the given transaction and resolves with no value', async () => {
+            const result = await service.clearPhotoProfileInTx(tx, profile.id);
+
+            expect(result).toBeUndefined();
+            expect(userRepository.clearPhotoProfileInTx).toHaveBeenCalledWith(
+                tx,
+                profile.id
             );
         });
     });

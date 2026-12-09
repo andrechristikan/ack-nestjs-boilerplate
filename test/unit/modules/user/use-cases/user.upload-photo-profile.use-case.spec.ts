@@ -51,6 +51,7 @@ describe('UserUploadPhotoProfileUseCase', () => {
         mime: 'image/png',
         extension: 'png',
         access: EnumAwsS3Accessibility.public,
+        size: 1024,
     };
 
     const userContext = buildUserContext({
