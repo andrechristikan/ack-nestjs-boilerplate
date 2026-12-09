@@ -191,7 +191,7 @@ docs(readme): update docker setup instructions
 5. Open a PR against `development`.
 6. Fill in the PR template so a reviewer can follow the work:
     - Summary, Related Issue, Scope, How Has This Been Tested?, Checklist
-    - Out of scope, Breaking Changes, Additional Notes when they apply
+    - Out of scope, Harness changes, Breaking Changes, Additional Notes when they apply
 7. Wait for review.
     - Merging takes at least 1 maintainer approval.
 
@@ -211,12 +211,24 @@ The Checklist and the gates:
 - Dependabot opens weekly update pull requests against `development` for npm, GitHub Actions, the `ci/` Docker image, and the `ci/` Compose file.
 - `stale.yml` runs daily in `debug-only` mode: it logs the issues it would mark stale after 14 days without activity and close 7 days later, and changes none.
 
+Harness changes:
+
+- A contributor may change the harness: `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, and `docs/*/ai-harness.md`.
+- Agents follow each rule sentence as written, so a harness edit gets a stricter review than code.
+- The edits sit in their own `chore(harness)` commit, and the template's Harness changes section lists each claim with the `file:line` it rests on.
+- `.github/CODEOWNERS` assigns the harness to the maintainer, so a PR touching it waits for the maintainer's approval.
+- Before merge, the reviewer runs three checks:
+    1. `bash .claude/hooks/check.sh` passes.
+    2. The `reader` agent reads the changed harness files with no other context.
+    3. The reviewer reads every harness edit by hand and checks each claim against the code, and that no edited rule contradicts a rule the PR leaves unchanged.
+
 A PR is rejected if:
 
 - Tests are failing
 - Linting errors exist
 - There is no Summary of what changed and why
 - Scope or How Has This Been Tested? are empty, or describe checks that were never run
+- A harness claim does not match the code
 
 ## Reporting Bugs
 
