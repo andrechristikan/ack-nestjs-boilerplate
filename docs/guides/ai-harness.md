@@ -1,0 +1,57 @@
+---
+title: AI Harness Guide
+description: Adapting the AI harness in .claude/ after a fork.
+---
+
+# AI Harness Guide
+
+This guide shows how to adapt the AI harness after a fork, for a contributor who maintains it in a project built from this boilerplate.
+
+## Table of Contents
+
+- [Related Documents](#related-documents)
+- [Prerequisites](#prerequisites)
+- [Steps](#steps)
+- [Check the result](#check-the-result)
+- [Related tasks](#related-tasks)
+
+## Related Documents
+
+- [AI Harness][ref-doc-ai-harness-concepts]: the flow, the rules, and the hooks these steps adapt
+- [AI Harness Reference][ref-doc-ai-harness-reference]: the agents and hooks these steps touch, and the scenarios that check them
+- [Decisions][ref-doc-decisions]: the entries step 4 keeps or adds
+
+## Prerequisites
+
+- A project forked from this boilerplate, opened in Claude Code.
+- `jq` and `python3` on the path: `check.sh` runs both.
+
+## Steps
+
+1. Replace the no-compatibility paragraph of `AGENTS.md` (no backward compatibility, backfill, or data-migration note) for a product with clients and stored data, and the matching lines in `.claude/agents/reviewer.md`, `/ack-design`, and `/ack-plan`.
+2. Keep the `deny` list in `.claude/settings.json`, which holds every command that writes to a database for the owner. Loosen it only for a database that is safe to lose.
+3. Set `repository` in `.claude/hooks/jev.json` to describe the application to Jev.
+4. Keep the entries of `.claude/decisions/` whose rule you keep: each holds the reasons a rejected alternative lost. Add one through `/ack-harness` when a design rejects a named alternative.
+5. Keep the Stack, Layout, and Commands sections of `AGENTS.md` in step with the code as it changes.
+
+## Check the result
+
+- The harness check prints nothing and exits 0. It prints one line per defect: invalid JSON, a hook that does not parse, a file over its word budget, a retired name, a path that does not exist, a copied skill missing from the lock.
+
+    ```bash
+    bash .claude/hooks/check.sh
+    ```
+
+- After a change to a skill or an agent, each of its [scenarios][ref-doc-ai-harness-reference-scenarios], run in a fresh session, matches its Expected column.
+
+## Related tasks
+
+- [Change a rule, a skill, or an agent][ref-doc-ai-harness-reference-commands]: `/ack-harness` writes the change from a requirement settled with the owner.
+
+<!-- REFERENCES -->
+
+[ref-doc-ai-harness-concepts]: ../concepts/ai-harness.md
+[ref-doc-ai-harness-reference]: ../reference/ai-harness.md
+[ref-doc-ai-harness-reference-scenarios]: ../reference/ai-harness.md#scenarios
+[ref-doc-ai-harness-reference-commands]: ../reference/ai-harness.md#standalone-commands
+[ref-doc-decisions]: ../../.claude/decisions/README.md

@@ -1,18 +1,42 @@
-/**
- * Workspace a new user lands in: a personal one or an invited one.
- * @public
- */
-export enum EnumUserSignUpWorkspaceContextType {
+/** @public */
+export enum EnumUserQueue {
+    user = 'user',
+    userAuth = 'userAuth',
+}
+
+/** @public */
+export enum EnumUserCreateWorkspaceContextType {
     personal = 'personal',
     invite = 'invite',
 }
 
-/**
- * Ways a user account is created: sign-up, social sign-in or by an admin.
- * @public
- */
-export enum EnumUserCreateMode {
-    signUp = 'signUp',
-    social = 'social',
-    admin = 'admin',
+/** @public */
+export enum EnumUserProcess {
+    deletePhoto = 'deletePhoto',
+    importByAdmin = 'importByAdmin',
+    exportByAdmin = 'exportByAdmin',
+    deleteSelf = 'deleteSelf',
+    revokeSocialToken = 'revokeSocialToken',
+}
+
+/** @public */
+export enum EnumUserAuthProcess {
+    purgeExpired = 'purgeExpired',
+}
+
+/** @public */
+export enum EnumUserOrderBy {
+    latest = 'latest',
+    name = 'name',
+}
+
+/** @public */
+export enum EnumUserSocialCursorOrderBy {
+    latest = 'latest',
+}
+
+/** @public */
+export enum EnumUserEncryptionPurpose {
+    import = 'user.import',
+    socialToken = 'user.social.token',
 }

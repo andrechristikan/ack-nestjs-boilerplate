@@ -1,10 +1,8 @@
 import { z } from 'zod';
+import { FileMaxMultiple } from '@common/file/constants/file.constant';
 import type { IFile } from '@common/file/interfaces/file.interface';
 
-/**
- * Multipart body shape for endpoints accepting multiple file uploads.
- * @public
- */
+/** @public */
 export const FileUploadMultipleRequestSchema = z.strictObject({
     files: z
         .array(
@@ -14,15 +12,13 @@ export const FileUploadMultipleRequestSchema = z.strictObject({
                 description: 'Multi file',
             })
         )
+        .max(FileMaxMultiple)
         .meta({
             description: 'Files uploaded in this request',
         }),
 });
 
-/**
- * Multipart body carrying several uploaded files.
- * @public
- */
+/** @public */
 export type FileUploadMultipleRequestDto = z.infer<
     typeof FileUploadMultipleRequestSchema
 >;

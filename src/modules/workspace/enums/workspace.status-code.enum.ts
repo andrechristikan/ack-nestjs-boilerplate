@@ -1,7 +1,4 @@
-/**
- * Status codes raised by the `workspace` module.
- * @public
- */
+/** @public */
 export enum EnumWorkspaceStatusCodeError {
     notFound = 51600,
     memberForbidden = 51601,
@@ -24,4 +21,10 @@ export enum EnumWorkspaceStatusCodeError {
     joinRequestAlreadyProcessed = 51618,
     selfTransfer = 51619,
     slugInvalid = 51620,
+    headerMissing = 51621,
+    guardMissing = 51622,
+    memberAlreadyExists = 51623,
+    ownerTransferRequired = 51624,
+    transferTargetInactive = 51625,
+    inviteReferenceExist = 51626,
 }

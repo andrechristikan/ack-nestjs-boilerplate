@@ -1,31 +1,22 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import { PaginationOffsetQuerySchema } from '@common/pagination/dtos/pagination.offset-query.dto';
 import { RequestBooleanStringSchema } from '@common/request/validations/request.boolean-string.validation';
-import {
-    WorkspaceDefaultAvailableOrderBy,
-    WorkspaceDefaultAvailableSearch,
-} from '@modules/workspace/constants/workspace.list.constant';
+import { WorkspaceDefaultAvailableSearch } from '@modules/workspace/constants/workspace.list.constant';
+import { EnumWorkspaceOrderBy } from '@modules/workspace/enums/workspace.enum';
 
-/**
- * Offset list query for admin workspace listing.
- * @public
- */
+/** @public */
 export const WorkspaceAdminListRequestSchema =
     PaginationOffsetQuerySchema.extend({
-        search: z
-            .string()
-            .optional()
-            .meta({
-                description: `Search query, available fields: ${WorkspaceDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
-                example: '',
-            }),
+        search: PaginationOffsetQuerySchema.shape.search.meta({
+            description: `Search query, available fields: ${WorkspaceDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
+            example: '',
+        }),
         orderBy: z
-            .union([z.string(), z.array(z.string())])
+            .union([z.enum(EnumWorkspaceOrderBy), z.literal('')])
             .optional()
             .meta({
-                description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${WorkspaceDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-                example: `${WorkspaceDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
+                description: `Sort preset name. Available presets: ${Object.values(EnumWorkspaceOrderBy).join(', ')}. An empty or absent value uses \`${EnumWorkspaceOrderBy.latest}\`.`,
+                example: EnumWorkspaceOrderBy.latest,
             }),
         isPublic: RequestBooleanStringSchema.optional().meta({
             description: 'Filter by public visibility',
@@ -33,10 +24,7 @@ export const WorkspaceAdminListRequestSchema =
         }),
     });
 
-/**
- * Inferred DTO for WorkspaceAdminListRequestSchema.
- * @public
- */
+/** @public */
 export type WorkspaceAdminListRequestDto = z.infer<
     typeof WorkspaceAdminListRequestSchema
 >;

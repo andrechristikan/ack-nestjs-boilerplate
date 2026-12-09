@@ -2,8 +2,15 @@
     "list": "Sessions retrieved successfully.",
     "revoke": "Session revoked successfully.",
     "revokeAll": "All sessions revoked successfully.",
+    "queue": {
+        "purgeExpired": "Purged expired sessions.",
+        "purgeLogins": "Purged revoked session logins.",
+        "error": {
+            "unknownProcess": "No {process} job handler exists."
+        }
+    },
     "error": {
         "notFound": "Sorry, we couldn't find the session.",
-        "forbidden": "You cannot revoke your current session."
+        "revoked": "Your session has expired or been revoked. Please sign in again."
     }
 }

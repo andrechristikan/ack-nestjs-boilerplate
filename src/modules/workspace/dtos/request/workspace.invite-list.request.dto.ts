@@ -1,41 +1,34 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import { PaginationMaxFilterLength } from '@common/pagination/constants/pagination.constant';
 import { PaginationCursorQuerySchema } from '@common/pagination/dtos/pagination.cursor-query.dto';
-import {
-    WorkspaceInviteDefaultAvailableOrderBy,
-    WorkspaceInviteDefaultAvailableSearch,
-} from '@modules/workspace/constants/workspace.list.constant';
+import { WorkspaceInviteDefaultAvailableSearch } from '@modules/workspace/constants/workspace.list.constant';
+import { EnumWorkspaceInviteOrderBy } from '@modules/workspace/enums/workspace.enum';
 
-/**
- * Workspace Invite List Request schema for paginated list query.
- * @public
- */
+/** @public */
 export const WorkspaceInviteListRequestSchema =
     PaginationCursorQuerySchema.extend({
-        search: z
-            .string()
-            .optional()
-            .meta({
-                description: `Search query, available fields: ${WorkspaceInviteDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
-                example: '',
-            }),
-        orderBy: z
-            .union([z.string(), z.array(z.string())])
-            .optional()
-            .meta({
-                description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${WorkspaceInviteDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-                example: `${WorkspaceInviteDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
-            }),
-        status: z.string().optional().meta({
-            description: 'Filter by status, comma-delimited',
+        search: PaginationCursorQuerySchema.shape.search.meta({
+            description: `Search query, available fields: ${WorkspaceInviteDefaultAvailableSearch.join(', ')}. Search is case-insensitive and support partial match.`,
             example: '',
         }),
+        orderBy: z
+            .union([z.enum(EnumWorkspaceInviteOrderBy), z.literal('')])
+            .optional()
+            .meta({
+                description: `Sort preset name. Available presets: ${Object.values(EnumWorkspaceInviteOrderBy).join(', ')}. An empty or absent value uses \`${EnumWorkspaceInviteOrderBy.latest}\`.`,
+                example: EnumWorkspaceInviteOrderBy.latest,
+            }),
+        status: z
+            .string()
+            .max(PaginationMaxFilterLength)
+            .optional()
+            .meta({
+                description: `Filter by status, comma-delimited, at most ${PaginationMaxFilterLength} characters`,
+                example: '',
+            }),
     });
 
-/**
- * Inferred DTO for WorkspaceInviteListRequestSchema.
- * @public
- */
+/** @public */
 export type WorkspaceInviteListRequestDto = z.infer<
     typeof WorkspaceInviteListRequestSchema
 >;

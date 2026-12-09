@@ -1,36 +1,35 @@
 import { HttpStatus } from '@nestjs/common';
-import { DocResponseError } from '@common/doc/decorators/doc.decorator';
+import { Prisma } from '@generated/prisma-client/client';
+import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
 
-/**
- * Route metadata key holding the flag key `@FeatureFlagProtected` gates on.
- * @public
- */
+/** @public */
+export const FeatureFlagAnonymousIdRegex = /^[a-zA-Z0-9-_]+$/;
+
+/** @public */
 export const FeatureFlagKeyPathMetaKey = 'FeatureFlagKeyPathMetaKey';
 
-/**
- * Feature-flag guard error kit for `@FeatureFlagProtected`.
- * @public
- */
-export const DocFeatureFlagErrorResponses = {
-    predefined: DocResponseError(
-        HttpStatus.INTERNAL_SERVER_ERROR,
-        {
-            statusCode: EnumFeatureFlagStatusCodeError.predefinedKeyNotFound,
-            messagePath: 'featureFlag.error.predefinedKeyNotFound',
-        },
-        {
-            statusCode:
-                EnumFeatureFlagStatusCodeError.predefinedKeyLengthExceeded,
-            messagePath: 'featureFlag.error.predefinedKeyLengthExceeded',
-        },
-        {
-            statusCode: EnumFeatureFlagStatusCodeError.predefinedKeyEmpty,
-            messagePath: 'featureFlag.error.predefinedKeyEmpty',
-        }
-    ),
-    serviceUnavailable: DocResponseError(HttpStatus.SERVICE_UNAVAILABLE, {
-        statusCode: EnumFeatureFlagStatusCodeError.serviceUnavailable,
-        messagePath: 'featureFlag.error.serviceUnavailable',
-    }),
-} as const;
+/** @public */
+export const FeatureFlagWithTargetsInclude = {
+    targets: { select: { userId: true } },
+} satisfies Prisma.FeatureFlagInclude;
+
+/** @public */
+export const FeatureFlagAnonymousIdHeaderName = 'x-anonymous-id';
+
+/** @public */
+export const FeatureFlagProtectedDocErrors: IDocResponseEntry[] = [
+    {
+        httpStatus: HttpStatus.NOT_FOUND,
+        statusCode: EnumFeatureFlagStatusCodeError.disabled,
+        messagePath: 'featureFlag.error.disabled',
+    },
+    {
+        httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
+        statusCode: EnumFeatureFlagStatusCodeError.notConfigured,
+        messagePath: 'featureFlag.error.notConfigured',
+    },
+];
+
+/** @public */
+export const FeatureFlagMetadataKeyRegex = /^[a-z][a-zA-Z0-9]*$/;

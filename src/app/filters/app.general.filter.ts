@@ -1,15 +1,15 @@
-import { Catch, HttpStatus, Logger } from '@nestjs/common';
+import { Catch, Logger } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { Response } from 'express';
-import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
+import { AppRefusalLogStatuses } from '@app/constants/app.constant';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { MessageService } from '@common/message/services/message.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
+import type { ResponseMetadataDto } from '@common/response/dtos/response.metadata.dto';
 import type { ResponseErrorDto } from '@common/response/dtos/response.error.dto';
 import { ResponseMetadataService } from '@common/response/services/response.metadata.service';
 
-/**
- * Catches all unhandled exceptions, returns the standard error envelope, and reports to Sentry.
- */
 @Catch()
 export class AppGeneralFilter implements ExceptionFilter {
     private readonly logger = new Logger(AppGeneralFilter.name);
@@ -20,37 +20,85 @@ export class AppGeneralFilter implements ExceptionFilter {
         private readonly sentryService: SentryService
     ) {}
 
-    private sendToSentry(exception: unknown): void {
-        this.logger.error(exception, 'An unhandled exception occurred');
-        this.sentryService.captureException(exception);
+    private resolve(exception: unknown): AppBaseException {
+        if (exception instanceof AppBaseException) {
+            return exception;
+        }
+
+        return new AppUnknownException(exception);
+    }
+
+    private getReported(exception: unknown): unknown {
+        if (
+            exception instanceof AppUnknownException &&
+            exception.description !== null
+        ) {
+            return exception;
+        }
+
+        if (exception instanceof AppBaseException) {
+            return exception.rawError ?? exception;
+        }
+
+        return exception;
+    }
+
+    private sendToSentry(exception: unknown, resolved: AppBaseException): void {
+        if (resolved.httpStatus < 500) {
+            return;
+        }
+
+        const reported = this.getReported(exception);
+
+        this.logger.error(reported, 'An unhandled exception occurred');
+        this.sentryService.captureException(reported, null);
     }
 
     async catch(exception: unknown, host: ArgumentsHost): Promise<void> {
         const ctx = host.switchToHttp();
         const response: Response = ctx.getResponse<Response>();
 
-        this.sendToSentry(exception);
+        const resolved = this.resolve(exception);
 
-        const statusHttp: HttpStatus = HttpStatus.INTERNAL_SERVER_ERROR;
-        const messagePath = 'http.serverError.internalServerError';
-        const statusCode = EnumAppStatusCodeError.unknown;
+        this.sendToSentry(exception, resolved);
 
-        const metadata = this.responseMetadataService.create();
+        if (AppRefusalLogStatuses.has(resolved.httpStatus)) {
+            this.logger.warn(
+                {
+                    statusCode: resolved.statusCode,
+                    statusCodeKey: resolved.statusCodeKey,
+                    httpStatus: resolved.httpStatus,
+                },
+                'A request was refused'
+            );
+        }
 
-        const message: string = this.messageService.setMessage(messagePath, {
-            customLanguage: metadata.language,
-        });
+        const responseMetadata = this.responseMetadataService.create();
+        const metadata: ResponseMetadataDto = {
+            ...resolved.metadata,
+            ...responseMetadata,
+        };
+
+        const message: string = this.messageService.setMessage(
+            resolved.messagePath,
+            {
+                customLanguage: metadata.language,
+                ...(resolved.messageProperties !== null && {
+                    properties: resolved.messageProperties,
+                }),
+            }
+        );
 
         const responseBody: ResponseErrorDto = {
-            statusCode,
-            statusCodeKey: EnumAppStatusCodeError[statusCode],
-            module: 'app',
+            statusCode: resolved.statusCode,
+            statusCodeKey: resolved.statusCodeKey,
+            module: resolved.module,
             message,
             metadata,
         };
 
         this.responseMetadataService.setHeaders(response, metadata);
-        response.status(statusHttp).json(responseBody);
+        response.status(resolved.httpStatus).json(responseBody);
 
         return;
     }

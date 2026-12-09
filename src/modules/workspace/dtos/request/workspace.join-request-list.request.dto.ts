@@ -1,31 +1,29 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import { PaginationMaxFilterLength } from '@common/pagination/constants/pagination.constant';
 import { PaginationCursorQuerySchema } from '@common/pagination/dtos/pagination.cursor-query.dto';
-import { WorkspaceJoinRequestDefaultAvailableOrderBy } from '@modules/workspace/constants/workspace.list.constant';
+import { EnumWorkspaceJoinRequestOrderBy } from '@modules/workspace/enums/workspace.enum';
 
-/**
- * Workspace Join Request List Request schema for paginated list query.
- * @public
- */
+/** @public */
 export const WorkspaceJoinRequestListRequestSchema =
-    PaginationCursorQuerySchema.extend({
+    PaginationCursorQuerySchema.omit({ search: true }).extend({
         orderBy: z
-            .union([z.string(), z.array(z.string())])
+            .union([z.enum(EnumWorkspaceJoinRequestOrderBy), z.literal('')])
             .optional()
             .meta({
-                description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${WorkspaceJoinRequestDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-                example: `${WorkspaceJoinRequestDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
+                description: `Sort preset name. Available presets: ${Object.values(EnumWorkspaceJoinRequestOrderBy).join(', ')}. An empty or absent value uses \`${EnumWorkspaceJoinRequestOrderBy.latest}\`.`,
+                example: EnumWorkspaceJoinRequestOrderBy.latest,
             }),
-        status: z.string().optional().meta({
-            description: 'Filter by status, comma-delimited',
-            example: '',
-        }),
+        status: z
+            .string()
+            .max(PaginationMaxFilterLength)
+            .optional()
+            .meta({
+                description: `Filter by status, comma-delimited, at most ${PaginationMaxFilterLength} characters`,
+                example: '',
+            }),
     });
 
-/**
- * Inferred DTO for WorkspaceJoinRequestListRequestSchema.
- * @public
- */
+/** @public */
 export type WorkspaceJoinRequestListRequestDto = z.infer<
     typeof WorkspaceJoinRequestListRequestSchema
 >;

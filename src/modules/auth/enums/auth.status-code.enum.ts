@@ -1,23 +1,17 @@
-/**
- * Status codes raised by the `auth` module.
- * @public
- */
+/** @public */
 export enum EnumAuthStatusCodeError {
     jwtAccessTokenInvalid = 50800,
     jwtRefreshTokenInvalid = 50801,
     socialGoogleRequired = 50802,
     socialGoogleInvalid = 50803,
-    socialAppleRequired = 50804,
-    socialAppleInvalid = 50805,
-    twoFactorInvalid = 50806,
-    twoFactorChallengeInvalid = 50807,
-    twoFactorNotEnabled = 50808,
-    twoFactorAlreadyEnabled = 50809,
-    twoFactorRequiredSetup = 50810,
-    twoFactorNotRequiredSetup = 50811,
-    twoFactorAttemptTemporaryLock = 50812,
-    twoFactorMethodRequired = 50813,
-    twoFactorSetupRequired = 50814,
-    twoFactorSecretUnavailable = 50815,
-    twoFactorBackupCodeRequired = 50816,
+    socialGoogleNotConfigured = 50804,
+    providerUnavailable = 50805,
+    jwtGuardMissing = 50806,
+    passwordContextWord = 50807,
+    passwordCommon = 50808,
+    socialNonceInvalid = 50809,
+    socialGithubRequired = 50810,
+    socialGithubInvalid = 50811,
+    socialGithubNotConfigured = 50812,
+    socialGithubEmailUnverified = 50813,
 }

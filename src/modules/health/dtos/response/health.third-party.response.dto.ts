@@ -5,10 +5,7 @@ import {
     EnumHealthStatus,
 } from '@modules/health/enums/health.enum';
 
-/**
- * Response shape of the third-party health check.
- * @public
- */
+/** @public */
 export const HealthThirdPartyResponseSchema = HealthResponseSchema.extend({
     status: HealthResponseSchema.shape.status.meta({
         description:
@@ -27,7 +24,7 @@ export const HealthThirdPartyResponseSchema = HealthResponseSchema.extend({
             google: {
                 status: EnumHealthIndicatorStatus.up,
             },
-            apple: {
+            github: {
                 status: EnumHealthIndicatorStatus.up,
             },
             jwksAccessToken: {
@@ -50,7 +47,7 @@ export const HealthThirdPartyResponseSchema = HealthResponseSchema.extend({
             google: {
                 status: EnumHealthIndicatorStatus.down,
             },
-            apple: {
+            github: {
                 status: EnumHealthIndicatorStatus.down,
             },
             jwksAccessToken: {
@@ -73,7 +70,7 @@ export const HealthThirdPartyResponseSchema = HealthResponseSchema.extend({
             google: {
                 status: EnumHealthIndicatorStatus.up,
             },
-            apple: {
+            github: {
                 status: EnumHealthIndicatorStatus.up,
             },
             jwksAccessToken: {
@@ -86,10 +83,7 @@ export const HealthThirdPartyResponseSchema = HealthResponseSchema.extend({
     }),
 });
 
-/**
- * Third-party health check result.
- * @public
- */
+/** @public */
 export type HealthThirdPartyResponseDto = z.infer<
     typeof HealthThirdPartyResponseSchema
 >;

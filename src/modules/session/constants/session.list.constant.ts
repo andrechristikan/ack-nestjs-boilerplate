@@ -1,18 +1,42 @@
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import type { IPaginationOrderByPresets } from '@common/pagination/interfaces/pagination.interface';
 import { Prisma } from '@generated/prisma-client/client';
+import {
+    EnumSessionCursorOrderBy,
+    EnumSessionOrderBy,
+} from '@modules/session/enums/session.enum';
 
-/**
- * Sort fields the admin offset session list accepts.
- * @public
- */
-export const SessionDefaultAvailableOrderBy = [
-    Prisma.SessionScalarFieldEnum.createdAt,
-    Prisma.SessionScalarFieldEnum.updatedAt,
-] as const satisfies ReadonlyArray<Prisma.SessionScalarFieldEnum>;
+/** @public */
+export const SessionOrderBy = {
+    [EnumSessionOrderBy.latest]: [
+        {
+            [Prisma.SessionScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumSessionOrderBy.recentlyUpdated]: [
+        {
+            [Prisma.SessionScalarFieldEnum.updatedAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.SessionScalarFieldEnum,
+    EnumSessionOrderBy
+>;
 
-/**
- * Cursor-route allow-list: every field here is immutable, and a sort key that moves makes a scroll skip and repeat rows.
- * @public
- */
-export const SessionCursorAvailableOrderBy = [
-    Prisma.SessionScalarFieldEnum.createdAt,
-] as const satisfies ReadonlyArray<Prisma.SessionScalarFieldEnum>;
+/** @public */
+export const SessionCursorOrderBy = {
+    [EnumSessionCursorOrderBy.latest]: [
+        {
+            [Prisma.SessionScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.SessionScalarFieldEnum,
+    EnumSessionCursorOrderBy
+>;
+
+/** @public */
+export const SessionSharedListCursorScope = 'SessionSharedListCursorScope';

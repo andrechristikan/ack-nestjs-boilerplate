@@ -5,9 +5,9 @@
 Only the latest minor release line receives security updates. Please upgrade before reporting an issue on an older version.
 
 | Version | Supported |
-|---------|-----------|
-| 9.0.x   | ✅        |
-| < 9.0   | ❌        |
+| ------- | --------- |
+| 9.1.x   | ✅        |
+| < 9.1   | ❌        |
 
 ## Reporting a Vulnerability
 
@@ -19,7 +19,7 @@ Report privately through GitHub Security Advisories:
 
 If you cannot use the advisory flow, email the maintainer directly:
 
-📧 **andrechristikan@gmail.com**
+📧 **<andrechristikan@gmail.com>**
 
 Please include:
 

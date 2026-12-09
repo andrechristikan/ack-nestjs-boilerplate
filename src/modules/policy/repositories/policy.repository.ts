@@ -1,5 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { PolicyDatabaseErrorContract } from '@modules/policy/contracts/policy.database-error.contract';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
-import { EnumPolicySubject } from '@generated/prisma-client/client';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type { Policy } from '@generated/prisma-client/client';
 import type { PolicyRequestDto } from '@modules/policy/dtos/request/policy.request.dto';
 import type { PolicyUpdateRequestDto } from '@modules/policy/dtos/request/policy.update.request.dto';
@@ -7,48 +10,69 @@ import type { IPolicyRepository } from '@modules/policy/interfaces/policy.reposi
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
-export class PolicyRepository implements IPolicyRepository {
-    constructor(private readonly databaseService: DatabaseService) {}
+export class PolicyRepository
+    extends DatabaseRepositoryBase
+    implements IPolicyRepository
+{
+    protected override readonly errorContract = PolicyDatabaseErrorContract;
 
-    async findManyByRoleId(roleId: string): Promise<Policy[]> {
-        return this.databaseService.client.policy.findMany({
-            where: { roleId },
-        });
+    constructor(
+        private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
     }
 
-    async existsByRoleIdAndSubject(
+    async findOneByRoleIdAndId(
         roleId: string,
-        subject: EnumPolicySubject
-    ): Promise<boolean> {
-        const count = await this.databaseService.client.policy.count({
-            where: { roleId, subject },
-        });
-
-        return count > 0;
-    }
-
-    async existsByRoleIdAndId(roleId: string, id: string): Promise<boolean> {
-        const count = await this.databaseService.client.policy.count({
+        id: string
+    ): Promise<Policy | null> {
+        return this.databaseService.client.policy.findFirst({
             where: { id, roleId },
         });
-
-        return count > 0;
     }
 
-    async create(roleId: string, data: PolicyRequestDto): Promise<Policy> {
-        return this.databaseService.client.policy.create({
-            data: { ...data, roleId },
-        });
+    async createInTx(
+        tx: IDatabaseTransactionClient,
+        roleId: string,
+        data: PolicyRequestDto
+    ): Promise<Policy> {
+        try {
+            return await tx.policy.create({
+                data: { ...data, roleId },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async update(id: string, data: PolicyUpdateRequestDto): Promise<Policy> {
-        return this.databaseService.client.policy.update({
-            where: { id },
-            data,
-        });
+    async updateInTx(
+        tx: IDatabaseTransactionClient,
+        roleId: string,
+        id: string,
+        data: PolicyUpdateRequestDto
+    ): Promise<Policy> {
+        try {
+            return await tx.policy.update({
+                where: { id, roleId },
+                data,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async delete(id: string): Promise<Policy> {
-        return this.databaseService.client.policy.delete({ where: { id } });
+    async deleteInTx(
+        tx: IDatabaseTransactionClient,
+        roleId: string,
+        id: string
+    ): Promise<Policy> {
+        try {
+            return await tx.policy.delete({
+                where: { id, roleId },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 }

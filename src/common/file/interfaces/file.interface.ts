@@ -18,7 +18,9 @@ export type IFileUploadMultipleFieldOptions = Pick<
     'fileSize'
 >;
 
-export type IFileInput = IFile | IFile[];
+export type IFileFieldMap = Record<string, IFile[]>;
+
+export type IFileInput = IFile | IFile[] | IFileFieldMap;
 
 export interface IFileRandomFilenameOptions {
     path?: string;
@@ -30,3 +32,7 @@ export interface IFileRandomFilenameOptions {
 export interface IFileCsvValidationOptions {
     maxDataImportConfigKey?: string;
 }
+
+export type IFileExtensionContracts = Readonly<
+    Record<EnumFileExtension, readonly string[]>
+>;

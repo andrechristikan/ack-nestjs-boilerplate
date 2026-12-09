@@ -3,48 +3,60 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
-import { EnumQueue, EnumQueuePriority } from '@queues/enums/queue.enum';
+import { QueueBase } from '@common/queue/bases/queue.base';
+import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
+import { EnumWorkspaceQueue } from '@modules/workspace/enums/workspace.enum';
+import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
+import type { IWorkspaceSoftDeleteEffect } from '@modules/workspace/interfaces/workspace.interface';
 
-/**
- * Owns the workspace queue connection; schedules the recurring invite-expiry sweep.
- */
 @Injectable()
-export class WorkspaceQueue {
-    private readonly defTz: string;
+export class WorkspaceQueue extends QueueBase {
+    private readonly timezone: string;
     private readonly expirySweepCron: string;
 
     constructor(
-        @InjectQueue(EnumQueue.workspace)
-        private readonly workspaceQueue: Queue,
+        @InjectQueue(EnumWorkspaceQueue.workspace)
+        protected override readonly queue: Queue,
         private readonly configService: ConfigService
     ) {
-        this.defTz = this.configService.get<string>('app.timezone')!;
+        super(queue);
+        this.timezone = this.configService.get<string>('app.timezone')!;
         this.expirySweepCron = this.configService.get<string>(
             'workspace.invite.expirySweepCron'
         )!;
     }
 
-    /**
-     * Schedules the recurring stale-invite expiry sweep (daily at midnight, in the
-     * configured timezone). `immediately: true` is BullMQ's native scheduler option
-     * to also run the job right now, at every call — safe to re-run on every app
-     * bootstrap since the sweep is idempotent (it only flips already-past-due rows).
-     */
-    async scheduleInviteExpirySweep(): Promise<void> {
-        await this.workspaceQueue.upsertJobScheduler(
+    protected override schedulers(): IQueueScheduler[] {
+        return [
             EnumWorkspaceProcess.expireStaleInvites,
-            {
+            EnumWorkspaceProcess.expireStaleJoinRequests,
+        ].map(jobName => ({
+            id: jobName,
+            repeat: {
                 pattern: this.expirySweepCron,
-                tz: this.defTz,
+                tz: this.timezone,
                 immediately: true,
             },
-            {
-                name: EnumWorkspaceProcess.expireStaleInvites,
+            template: {
+                name: jobName,
                 data: {},
-                opts: {
-                    priority: EnumQueuePriority.low,
-                },
-            }
-        );
+                opts: { priority: EnumQueuePriority.low },
+            },
+        }));
+    }
+
+    softDeleteEffect(
+        workspaceId: string,
+        deletedBy: string,
+        activityLog: IActivityLogActorPayload
+    ): IWorkspaceSoftDeleteEffect {
+        return {
+            queue: EnumWorkspaceQueue.workspace,
+            name: EnumWorkspaceProcess.softDelete,
+            data: { workspaceId, deletedBy, activityLog },
+            priority: EnumQueuePriority.high,
+            idempotencyKey: null,
+        };
     }
 }

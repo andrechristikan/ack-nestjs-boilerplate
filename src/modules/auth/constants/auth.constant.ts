@@ -1,124 +1,170 @@
 import { HttpStatus } from '@nestjs/common';
-import { DocResponseError } from '@common/doc/decorators/doc.decorator';
+import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
 import { EnumSessionStatusCodeError } from '@modules/session/enums/session.status-code.enum';
 
-/**
- * Passport strategy name of the JWT access-token guard.
- * @public
- */
-export const AuthJwtAccessGuardKey = 'JwtAccess';
+/** @public */
+export const AuthJwtAccessGuardKey = 'AuthJwtAccessGuardKey';
 
-/**
- * Passport strategy name of the JWT refresh-token guard.
- * @public
- */
-export const AuthJwtRefreshGuardKey = 'JwtRefresh';
+/** @public */
+export const AuthJwtRefreshGuardKey = 'AuthJwtRefreshGuardKey';
 
-/**
- * OpenAPI Bearer scheme name for JWT access-token routes.
- * @public
- */
-export const AuthJwtAccessDocSecurityName = 'accessToken';
+/** @public */
+export const AuthJwtAccessContextStoreKey = 'AuthJwtAccessContextStoreKey';
 
-/**
- * OpenAPI Bearer scheme name for JWT refresh-token routes.
- * @public
- */
-export const AuthJwtRefreshDocSecurityName = 'refreshToken';
+/** @public */
+export const AuthJwtRefreshContextStoreKey = 'AuthJwtRefreshContextStoreKey';
 
-/**
- * OpenAPI Bearer scheme name for Google social-auth routes.
- * @public
- */
-export const AuthSocialGoogleDocSecurityName = 'google';
+/** @public */
+export const AuthSocialContextStoreKey = 'AuthSocialContextStoreKey';
 
-/**
- * OpenAPI Bearer scheme name for Apple social-auth routes.
- * @public
- */
-export const AuthSocialAppleDocSecurityName = 'apple';
+/** @public */
+export const AuthProviderNetworkErrorCodes: ReadonlySet<string> = new Set([
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'ENOTFOUND',
+    'ETIMEDOUT',
+    'EAI_AGAIN',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+]);
 
-/**
- * Request-store key holding the verified JWT payload.
- * @public
- */
-export const AuthPayloadStoreKey = 'AuthPayloadStore';
+/** @public */
+export const AuthJwksErrorName = 'JwksError';
 
-/**
- * HKDF purpose that seals stored two-factor secrets.
- * @public
- */
-export const AuthTwoFactorSecretEncryptionPurpose = 'auth.twoFactor.secret';
+/** @public */
+export const AuthGoogleCertificateErrorPrefix =
+    'Failed to retrieve verification certificates';
 
-/**
- * JWT access-token guard error kit for `@AuthJwtAccessProtected`.
- * @public
- */
-export const DocAuthJwtAccessErrorResponses = {
-    unauthorized: DocResponseError(
-        HttpStatus.UNAUTHORIZED,
-        {
-            messagePath: 'auth.error.accessTokenUnauthorized',
-            statusCode: EnumAuthStatusCodeError.jwtAccessTokenInvalid,
-        },
-        {
-            messagePath: 'session.error.forbidden',
-            statusCode: EnumSessionStatusCodeError.forbidden,
-        }
-    ),
-} as const;
+/** @public */
+export const AuthJwtAccessProtectedDocErrors: IDocResponseEntry[] = [
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.jwtAccessTokenInvalid,
+        messagePath: 'auth.error.accessTokenUnauthorized',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumSessionStatusCodeError.revoked,
+        messagePath: 'session.error.revoked',
+    },
+    {
+        httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+        statusCode: EnumAuthStatusCodeError.providerUnavailable,
+        messagePath: 'auth.error.providerUnavailable',
+    },
+];
 
-/**
- * JWT refresh-token guard error kit for `@AuthJwtRefreshProtected`.
- * @public
- */
-export const DocAuthJwtRefreshErrorResponses = {
-    unauthorized: DocResponseError(
-        HttpStatus.UNAUTHORIZED,
-        {
-            messagePath: 'auth.error.refreshTokenUnauthorized',
-            statusCode: EnumAuthStatusCodeError.jwtRefreshTokenInvalid,
-        },
-        {
-            messagePath: 'session.error.forbidden',
-            statusCode: EnumSessionStatusCodeError.forbidden,
-        }
-    ),
-} as const;
+/** @public */
+export const AuthJwtRefreshProtectedDocErrors: IDocResponseEntry[] = [
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.jwtRefreshTokenInvalid,
+        messagePath: 'auth.error.refreshTokenUnauthorized',
+    },
+    {
+        httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+        statusCode: EnumAuthStatusCodeError.providerUnavailable,
+        messagePath: 'auth.error.providerUnavailable',
+    },
+];
 
-/**
- * Google social auth guard error kit for `@AuthSocialGoogleProtected`.
- * @public
- */
-export const DocAuthSocialGoogleErrorResponses = {
-    unauthorized: DocResponseError(
-        HttpStatus.UNAUTHORIZED,
-        {
-            messagePath: 'auth.error.socialGoogleInvalid',
-            statusCode: EnumAuthStatusCodeError.socialGoogleInvalid,
-        },
-        {
-            messagePath: 'auth.error.socialGoogleRequired',
-            statusCode: EnumAuthStatusCodeError.socialGoogleRequired,
-        }
-    ),
-} as const;
+/** @public */
+export const AuthSocialGoogleProtectedDocErrors: IDocResponseEntry[] = [
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialGoogleInvalid,
+        messagePath: 'auth.error.socialGoogleInvalid',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialGoogleRequired,
+        messagePath: 'auth.error.socialGoogleRequired',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialNonceInvalid,
+        messagePath: 'auth.error.socialNonceInvalid',
+    },
+    {
+        httpStatus: HttpStatus.NOT_IMPLEMENTED,
+        statusCode: EnumAuthStatusCodeError.socialGoogleNotConfigured,
+        messagePath: 'auth.error.socialGoogleNotConfigured',
+    },
+    {
+        httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+        statusCode: EnumAuthStatusCodeError.providerUnavailable,
+        messagePath: 'auth.error.providerUnavailable',
+    },
+];
 
-/**
- * Apple social auth guard error kit for `@AuthSocialAppleProtected`.
- * @public
- */
-export const DocAuthSocialAppleErrorResponses = {
-    unauthorized: DocResponseError(
-        HttpStatus.UNAUTHORIZED,
-        {
-            messagePath: 'auth.error.socialAppleInvalid',
-            statusCode: EnumAuthStatusCodeError.socialAppleInvalid,
-        },
-        {
-            messagePath: 'auth.error.socialAppleRequired',
-            statusCode: EnumAuthStatusCodeError.socialAppleRequired,
-        }
-    ),
-} as const;
+/** @public */
+export const AuthSocialGithubProtectedDocErrors: IDocResponseEntry[] = [
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialGithubInvalid,
+        messagePath: 'auth.error.socialGithubInvalid',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialGithubEmailUnverified,
+        messagePath: 'auth.error.socialGithubEmailUnverified',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialGithubRequired,
+        messagePath: 'auth.error.socialGithubRequired',
+    },
+    {
+        httpStatus: HttpStatus.UNAUTHORIZED,
+        statusCode: EnumAuthStatusCodeError.socialNonceInvalid,
+        messagePath: 'auth.error.socialNonceInvalid',
+    },
+    {
+        httpStatus: HttpStatus.NOT_IMPLEMENTED,
+        statusCode: EnumAuthStatusCodeError.socialGithubNotConfigured,
+        messagePath: 'auth.error.socialGithubNotConfigured',
+    },
+    {
+        httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+        statusCode: EnumAuthStatusCodeError.providerUnavailable,
+        messagePath: 'auth.error.providerUnavailable',
+    },
+];
+
+/** @public */
+export const AuthSocialGithubGrantUrlPattern =
+    'https://api.github.com/applications/{clientId}/grant';
+
+/** @public */
+export const AuthSocialGithubApiVersion = '2026-03-10';
+
+/** @public */
+export const AuthSocialGithubRateLimitExhaustedRemaining = '0';
+
+/** @public */
+export const AuthSocialGithubClientErrorCodes: ReadonlySet<string> = new Set([
+    'bad_verification_code',
+    'redirect_uri_mismatch',
+]);
+
+/** @public */
+export const AuthSocialGithubApiMediaType = 'application/vnd.github+json';
+
+/** @public */
+export const AuthSocialGithubEmailUnverifiedErrorCode = 'unverified_user_email';
+
+/** @public */
+export const AuthSocialGoogleClientErrorCodes: ReadonlySet<string> = new Set([
+    'invalid_grant',
+    'redirect_uri_mismatch',
+]);
+
+/** @public */
+export const AuthSocialAuthorizationCodeGrantType = 'authorization_code';
+
+/** @public */
+export const AuthSocialCodeVerifierRegex = /^[A-Za-z0-9\-._~]+$/;
+
+/** @public */
+export const AuthPasswordContextWordSeparatorRegex = /[^\p{L}\p{N}]+/u;
