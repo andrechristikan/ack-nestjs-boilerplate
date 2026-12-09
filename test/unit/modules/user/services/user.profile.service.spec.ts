@@ -145,6 +145,7 @@ describe('UserProfileService', () => {
         mime: 'image/png',
         extension: 'png',
         access: 'public',
+        size: 1024,
     };
 
     const tx = {} as IDatabaseTransactionClient;
@@ -198,6 +199,18 @@ describe('UserProfileService', () => {
                     countryId: country.id,
                     gender: EnumUserGender.male,
                 }
+            );
+        });
+    });
+
+    describe('clearPhotoProfileInTx', () => {
+        it('clears the photo on the given transaction and resolves with no value', async () => {
+            const result = await service.clearPhotoProfileInTx(tx, profile.id);
+
+            expect(result).toBeUndefined();
+            expect(userRepository.clearPhotoProfileInTx).toHaveBeenCalledWith(
+                tx,
+                profile.id
             );
         });
     });
@@ -537,7 +550,7 @@ describe('UserProfileService', () => {
         );
     });
 
-    describe('deleteRejectedPhotoInTx', () => {
+    describe('deleteRejectedPhotoObjectInTx', () => {
         it('adds the delete effect of the rejected photo on the given tx', async () => {
             const aws: IAwsS3 = {
                 bucket: 'bucket',
@@ -550,7 +563,7 @@ describe('UserProfileService', () => {
                 size: 2048,
             };
 
-            await service.deleteRejectedPhotoInTx(tx, profile.id, aws);
+            await service.deleteRejectedPhotoObjectInTx(tx, profile.id, aws);
 
             expect(userQueue.deletePhotoEffect).toHaveBeenCalledWith(
                 profile.id,
@@ -810,9 +823,13 @@ describe('UserProfileService', () => {
         });
     });
 
-    describe('deleteOwnedPhotoInTx', () => {
+    describe('deleteOwnedPhotoObjectInTx', () => {
         it('adds the delete row of a photo under the profile path of the user on the given tx', async () => {
-            await service.deleteOwnedPhotoInTx(tx, profile.id, previousPhoto);
+            await service.deleteOwnedPhotoObjectInTx(
+                tx,
+                profile.id,
+                previousPhoto
+            );
 
             expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
             expect(userQueue.deletePhotoEffect).toHaveBeenCalledWith(
@@ -826,7 +843,7 @@ describe('UserProfileService', () => {
         });
 
         it('adds no row for a photo outside the profile path of the user', async () => {
-            await service.deleteOwnedPhotoInTx(tx, profile.id, {
+            await service.deleteOwnedPhotoObjectInTx(tx, profile.id, {
                 ...previousPhoto,
                 key: 'photo-profile/user-other/previous.png',
             });
@@ -835,7 +852,7 @@ describe('UserProfileService', () => {
         });
 
         it('adds no row for a user without a photo', async () => {
-            await service.deleteOwnedPhotoInTx(tx, profile.id, null);
+            await service.deleteOwnedPhotoObjectInTx(tx, profile.id, null);
 
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });

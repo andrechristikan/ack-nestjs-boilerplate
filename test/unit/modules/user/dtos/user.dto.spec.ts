@@ -143,4 +143,14 @@ describe('UserSchema', () => {
         expect(result).toEqual(row);
         expect(result).not.toHaveProperty('password');
     });
+
+    it('strips the photo size', () => {
+        const result = UserSchema.parse({
+            ...row,
+            photo: { ...photo, size: 1024 },
+        });
+
+        expect(result).toEqual(row);
+        expect(result.photo).not.toHaveProperty('size');
+    });
 });

@@ -86,6 +86,7 @@ describe('UserProcessDeleteSelfUseCase', () => {
         mime: 'image/png',
         extension: 'png',
         access: 'public',
+        size: 1024,
     } as const;
     const baseUser: IUser = {
         ...buildUser('user-cinder', 'cinder@example.com'),
@@ -262,7 +263,7 @@ describe('UserProcessDeleteSelfUseCase', () => {
                 now
             );
             expect(
-                userProfileService.deleteOwnedPhotoInTx
+                userProfileService.deleteOwnedPhotoObjectInTx
             ).toHaveBeenCalledWith(tx, 'user-cinder', photo);
         });
 

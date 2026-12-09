@@ -37,6 +37,7 @@ import { UserGetSocialListCursorUseCase } from '@modules/user/use-cases/user.get
 import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-profile.use-case';
 import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
+import { UserDeletePhotoProfileUseCase } from '@modules/user/use-cases/user.delete-photo-profile.use-case';
 import { UserUploadPhotoProfileUseCase } from '@modules/user/use-cases/user.upload-photo-profile.use-case';
 import { UserClaimUsernameUseCase } from '@modules/user/use-cases/user.claim-username.use-case';
 import { UserVerifyEmailUseCase } from '@modules/user/use-cases/user.verify-email.use-case';
@@ -86,6 +87,7 @@ import { Module } from '@nestjs/common';
         UserUpdateProfileUseCase,
         UserGeneratePhotoProfilePresignUseCase,
         UserUpdatePhotoProfileUseCase,
+        UserDeletePhotoProfileUseCase,
         UserUploadPhotoProfileUseCase,
         UserClaimUsernameUseCase,
         UserVerifyEmailUseCase,
@@ -131,6 +133,7 @@ import { Module } from '@nestjs/common';
         UserUpdateProfileUseCase,
         UserGeneratePhotoProfilePresignUseCase,
         UserUpdatePhotoProfileUseCase,
+        UserDeletePhotoProfileUseCase,
         UserUploadPhotoProfileUseCase,
         UserClaimUsernameUseCase,
         UserVerifyEmailUseCase,

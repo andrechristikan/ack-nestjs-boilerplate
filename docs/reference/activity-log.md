@@ -69,6 +69,7 @@ Every action has the same entry: the `user` value, the `workspace` value, and th
 | `userProfileUpdated` | `payload` | `none` | none |
 | `userNotificationSettingUpdated` | `payload` | `none` | `channel`, `type`, `isActive`, each optional |
 | `userPhotoProfileUpdated` | `payload` | `none` | none |
+| `userPhotoProfileDeleted` | `payload` | `none` | none |
 | `userPasswordChanged` | `payload` | `none` | none |
 | `userSelfDeleted` | `payload` | `none` | none |
 | `userMobileNumberAdded` | `payload` | `none` | none |
