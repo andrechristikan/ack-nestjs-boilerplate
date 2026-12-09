@@ -79,7 +79,7 @@ describe('UserUpdatePhotoProfileUseCase', () => {
     });
 
     describe('execute', () => {
-        it('opens one transaction holding deleteRejectedPhotoObjectInTx then rejects with UserPhotoContentInvalidException for invalid content', async () => {
+        it('opens one transaction holding deleteRejectedPhotoInTx then rejects with UserPhotoContentInvalidException for invalid content', async () => {
             const check: IUserPhotoProfileCheck = {
                 isSizeAllowed: true,
                 isContentValid: false,
@@ -112,13 +112,13 @@ describe('UserUpdatePhotoProfileUseCase', () => {
             );
             expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
-                userProfileService.deleteRejectedPhotoObjectInTx
+                userProfileService.deleteRejectedPhotoInTx
             ).toHaveBeenCalledWith(tx, authContext.userId, photo);
             expect(
                 userProfileService.assertPhotoContentValid
             ).toHaveBeenCalledWith(check);
             expect(
-                userProfileService.deleteRejectedPhotoObjectInTx
+                userProfileService.deleteRejectedPhotoInTx
             ).toHaveBeenCalledBefore(
                 userProfileService.assertPhotoContentValid
             );
@@ -127,7 +127,7 @@ describe('UserUpdatePhotoProfileUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('opens one transaction holding deleteRejectedPhotoObjectInTx then rejects with UserPhotoSizeExceededException for an oversize object, and replacePhotoProfileInTx is not called', async () => {
+        it('opens one transaction holding deleteRejectedPhotoInTx then rejects with UserPhotoSizeExceededException for an oversize object, and replacePhotoProfileInTx is not called', async () => {
             const check: IUserPhotoProfileCheck = {
                 isSizeAllowed: false,
                 isContentValid: false,
@@ -157,13 +157,13 @@ describe('UserUpdatePhotoProfileUseCase', () => {
             ).toHaveBeenCalledWith(check);
             expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(
-                userProfileService.deleteRejectedPhotoObjectInTx
+                userProfileService.deleteRejectedPhotoInTx
             ).toHaveBeenCalledWith(tx, authContext.userId, photo);
             expect(
                 userProfileService.assertPhotoSizeAllowed
             ).toHaveBeenCalledWith(check);
             expect(
-                userProfileService.deleteRejectedPhotoObjectInTx
+                userProfileService.deleteRejectedPhotoInTx
             ).toHaveBeenCalledBefore(userProfileService.assertPhotoSizeAllowed);
             expect(
                 userProfileService.assertPhotoContentValid
@@ -204,7 +204,7 @@ describe('UserUpdatePhotoProfileUseCase', () => {
                 photo
             );
             expect(
-                userProfileService.deleteRejectedPhotoObjectInTx
+                userProfileService.deleteRejectedPhotoInTx
             ).not.toHaveBeenCalled();
         });
 

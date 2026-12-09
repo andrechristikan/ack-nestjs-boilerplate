@@ -263,7 +263,7 @@ describe('UserProcessDeleteSelfUseCase', () => {
                 now
             );
             expect(
-                userProfileService.deleteOwnedPhotoObjectInTx
+                userProfileService.deleteOwnedPhotoInTx
             ).toHaveBeenCalledWith(tx, 'user-cinder', photo);
         });
 

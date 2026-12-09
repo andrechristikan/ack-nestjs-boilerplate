@@ -58,7 +58,7 @@
         }
     },
     "queue": {
-        "deletePhoto": "Deleted previous user photo.",
+        "deletePhoto": "Deleted the user photo.",
         "importByAdmin": "Imported users by admin.",
         "exportByAdmin": "Exported users by admin.",
         "deleteSelf": "Deleted the user account on its own request.",

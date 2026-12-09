@@ -89,7 +89,7 @@ export interface IUserRepository {
         tx: IDatabaseTransactionClient,
         userId: string,
         photo: IAwsS3
-    ): Promise<User>;
+    ): Promise<void>;
     clearPhotoProfileInTx(
         tx: IDatabaseTransactionClient,
         userId: string

@@ -80,7 +80,7 @@ export class UserProfileService {
         return size <= this.maxSizeInBytes;
     }
 
-    private async deletePreviousPhotoObjectInTx(
+    private async deletePreviousPhotoInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         previousPhoto: UserPhoto | null,
@@ -90,11 +90,11 @@ export class UserProfileService {
             return;
         }
 
-        await this.deleteOwnedPhotoObjectInTx(tx, userId, previousPhoto);
+        await this.deleteOwnedPhotoInTx(tx, userId, previousPhoto);
     }
 
     /** Adds the photo delete row on the caller's transaction; adds nothing when the photo is null or not under the profile path of the user. */
-    async deleteOwnedPhotoObjectInTx(
+    async deleteOwnedPhotoInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         photo: UserPhoto | null
@@ -239,7 +239,7 @@ export class UserProfileService {
     }
 
     /** Adds the delete row of an uploaded photo whose size or content was rejected on the caller's transaction. */
-    async deleteRejectedPhotoObjectInTx(
+    async deleteRejectedPhotoInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         photo: IAwsS3
@@ -260,12 +260,7 @@ export class UserProfileService {
         const userId = authContext.userId;
         await Promise.all([
             this.userRepository.updatePhotoProfileInTx(tx, userId, photo),
-            this.deletePreviousPhotoObjectInTx(
-                tx,
-                userId,
-                previousPhoto,
-                photo.key
-            ),
+            this.deletePreviousPhotoInTx(tx, userId, previousPhoto, photo.key),
         ]);
         const entry = this.activityLogQueue.recordEffect(
             requestContext,

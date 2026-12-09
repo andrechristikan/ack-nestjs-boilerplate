@@ -40,7 +40,7 @@ export class UserDeletePhotoProfileUseCase implements IAppUseCase<
                     tx,
                     authContext.userId
                 ),
-                this.userProfileService.deleteOwnedPhotoObjectInTx(
+                this.userProfileService.deleteOwnedPhotoInTx(
                     tx,
                     authContext.userId,
                     photo

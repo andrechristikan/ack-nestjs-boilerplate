@@ -550,7 +550,7 @@ describe('UserProfileService', () => {
         );
     });
 
-    describe('deleteRejectedPhotoObjectInTx', () => {
+    describe('deleteRejectedPhotoInTx', () => {
         it('adds the delete effect of the rejected photo on the given tx', async () => {
             const aws: IAwsS3 = {
                 bucket: 'bucket',
@@ -563,7 +563,7 @@ describe('UserProfileService', () => {
                 size: 2048,
             };
 
-            await service.deleteRejectedPhotoObjectInTx(tx, profile.id, aws);
+            await service.deleteRejectedPhotoInTx(tx, profile.id, aws);
 
             expect(userQueue.deletePhotoEffect).toHaveBeenCalledWith(
                 profile.id,
@@ -823,13 +823,9 @@ describe('UserProfileService', () => {
         });
     });
 
-    describe('deleteOwnedPhotoObjectInTx', () => {
+    describe('deleteOwnedPhotoInTx', () => {
         it('adds the delete row of a photo under the profile path of the user on the given tx', async () => {
-            await service.deleteOwnedPhotoObjectInTx(
-                tx,
-                profile.id,
-                previousPhoto
-            );
+            await service.deleteOwnedPhotoInTx(tx, profile.id, previousPhoto);
 
             expect(outboxService.addInTx).toHaveBeenCalledTimes(1);
             expect(userQueue.deletePhotoEffect).toHaveBeenCalledWith(
@@ -843,7 +839,7 @@ describe('UserProfileService', () => {
         });
 
         it('adds no row for a photo outside the profile path of the user', async () => {
-            await service.deleteOwnedPhotoObjectInTx(tx, profile.id, {
+            await service.deleteOwnedPhotoInTx(tx, profile.id, {
                 ...previousPhoto,
                 key: 'photo-profile/user-other/previous.png',
             });
@@ -852,7 +848,7 @@ describe('UserProfileService', () => {
         });
 
         it('adds no row for a user without a photo', async () => {
-            await service.deleteOwnedPhotoObjectInTx(tx, profile.id, null);
+            await service.deleteOwnedPhotoInTx(tx, profile.id, null);
 
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });

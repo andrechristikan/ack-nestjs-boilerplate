@@ -329,10 +329,10 @@ export class UserRepository
         tx: IDatabaseTransactionClient,
         userId: string,
         photo: IAwsS3
-    ): Promise<User> {
+    ): Promise<void> {
         const plainPhoto = this.databaseUtil.toPlainObject(photo);
 
-        return tx.user.update({
+        await tx.user.update({
             where: { id: userId, deletedAt: null },
             data: {
                 photo: plainPhoto,
@@ -344,7 +344,7 @@ export class UserRepository
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        await tx.user.updateMany({
+        await tx.user.update({
             where: { id: userId, deletedAt: null },
             data: { photo: null },
         });
@@ -406,7 +406,7 @@ export class UserRepository
         const today = this.helperDateService.now();
 
         await tx.user.update({
-            where: { id: userId },
+            where: { id: userId, deletedAt: null },
             data: {
                 lastWorkspaceId: workspaceId,
                 lastWorkspaceChangedAt: today,
