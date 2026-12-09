@@ -137,7 +137,7 @@ This project uses TypeScript with `strict`, `exactOptionalPropertyTypes`, and `n
 This project follows [Conventional Commits][ref-conventional-commits]:
 
 ```text
-<type>(<scope>): <short description>
+<type>: <short description>
 ```
 
 Types:
@@ -159,14 +159,16 @@ Types:
 
 The list above is the complete `type-enum` in `.commitlintrc`. Any other type is rejected by the `commit-msg` hook.
 
+The subject carries no scope: the hook rejects `feat(auth): ...`.
+
 The header is at most 120 characters.
 
 Examples:
 
 ```text
-feat(auth): add refresh token rotation
-fix(user): resolve pagination offset issue
-docs(readme): update docker setup instructions
+feat: add refresh token rotation
+fix: resolve pagination offset issue
+docs: update docker setup instructions
 ```
 
 ## Pull Request Process
@@ -180,7 +182,7 @@ docs(readme): update docker setup instructions
 3. Commit with a conventional message, and check that the husky hooks pass:
     ```bash
     git add <files>
-    git commit -m "feat(scope): short description"
+    git commit -m "feat: short description"
     ```
     - `pre-commit` runs `pnpm lint:staged`, then `pnpm typecheck`. `lint-staged` formats and lints staged TypeScript, runs `stop-only` and the related unit specs, formats staged JSON, YAML, and markdown, and runs markdownlint, remark, and Vale on staged documentation.
     - `commit-msg` runs commitlint against `.commitlintrc`.
@@ -215,7 +217,7 @@ Harness changes:
 
 - A contributor may change the harness: `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, and `docs/*/ai-harness.md`.
 - Agents follow each rule sentence as written, so a harness edit gets a stricter review than code.
-- The edits sit in their own `chore(harness)` commit, and the template's Harness changes section lists each claim with the `file:line` it rests on.
+- The harness edits sit in a commit of their own, apart from the code, and the template's Harness changes section lists each claim with the `file:line` it rests on.
 - `.github/CODEOWNERS` assigns the harness to the maintainer, so a PR touching it waits for the maintainer's approval.
 - Before merge, the reviewer runs three checks:
     1. `bash .claude/hooks/check.sh` passes.

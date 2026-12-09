@@ -68,7 +68,7 @@
 
 <!-- Only when the PR touches `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, or `docs/*/ai-harness.md`. n/a if none. A reviewer reads every harness edit by hand. List each new or changed claim about the code as: harness file, the claim, and the `file:line` it rests on. -->
 
-- [ ] The harness edits sit in their own `chore(harness)` commit.
+- [ ] The harness edits sit in their own commit, apart from the code.
 - [ ] `bash .claude/hooks/check.sh` passes.
 - [ ] Each new or changed claim about the code is listed below with the `file:line` it rests on.
 
