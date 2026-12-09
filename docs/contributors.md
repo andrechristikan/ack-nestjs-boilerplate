@@ -19,7 +19,7 @@ This page lists the people who contributed to the project, for a reader who want
 | ![Gzerox][avatar-gzerox] | [Gzerox][ref-contributor-gzerox] | `workspace`, `project`, `role`, `policy`, `term-policy`, `feature-flag` | Workspaces with invites and members, projects, roles and policies, term policy, feature flags |
 | ![ak2g][avatar-ak2g] | [ak2g][ref-contributor-ak2g] | `mfa`, `notification`, `firebase` | Multi-factor authentication, push notifications through Firebase |
 | ![kunalrawat425][avatar-kunalrawat425] | [kunalrawat425][ref-contributor-kunalrawat425] | `app` | CI/CD workflow, the `.env.example` file |
-| ![iamalaziz][avatar-iamalaziz] | [iamalaziz][ref-contributor-iamalaziz] | `auth`, `health` | GitHub sign-in with the code exchange, the GitHub health indicator |
+| ![iamalaziz][avatar-iamalaziz] | [iamalaziz][ref-contributor-iamalaziz] | `auth`, `health`, `user` | GitHub sign-in with the code exchange, the GitHub health indicator, the profile photo removal |
 | ![huxiao][avatar-huxiao] | [huxiao][ref-contributor-huxiao] | `auth`, `user`, `api-key` | Key ids written to the env file on key generation, change password and sign-up role, the API key validity time range |
 | ![PSheon][avatar-psheon] | [PSheon][ref-contributor-psheon] | `message`, `policy` | Setting locale messages, the permission table |
 | ![truongbo17][avatar-truongbo17] | [truongbo17][ref-contributor-truongbo17] | `cache`, `pagination` | The Redis default TTL, the paged response import |

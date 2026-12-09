@@ -98,7 +98,7 @@ Every schema follows these conventions.
     - The account holder changes the password with `UserChangePasswordRequestSchema`: the re-authentication proof plus `newPassword`.
     - The account holder adds or changes a mobile number with `countryId` and `number` plus the proof, and deletes one with the proof alone. The delete route answers no data: the row is soft-deleted and its `number` rewritten to `deleted-{id}`.
     - The proof is `password` when the account holds one, plus `method` with `code`, `backupCode`, or `passkeyChallengeToken` and `passkeyResponse` while MFA is on, or `otp` while MFA is off (`UserReauthenticationRequestSchema`).
-    - The account holder sets the photo in two steps: a presign request (`size`, `extension`), then a save (`key`).
+    - The account holder sets the photo through a multipart upload, or in two steps: a presign request (`size`, `extension`), then a save (`key`); and removes it with a request that takes no body.
     - A visitor signs up with `UserSignUpRequestSchema`: `UserCreateRequestSchema` without `roleId`, plus `password`, `marketing`, `cookies`, `from`, and an optional `inviteToken`.
     - No route changes an `email` after creation.
 - Attribute:

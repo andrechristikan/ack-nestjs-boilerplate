@@ -1,11 +1,11 @@
 ---
 title: File Upload Reference
-description: The upload decorators, validation pipes, allowed extensions, limits, presign options, and file errors.
+description: The upload decorators, validation pipes, allowed extensions, limits, presign options, profile photo removal members, and file errors.
 ---
 
 # File Upload Reference
 
-This page lists the facts of the file kit, for a developer who looks up a decorator, a pipe, an extension, a limit, or an error.
+This page lists the facts of the file kit, for a developer who looks up a decorator, a pipe, an extension, a limit, a presign option, a profile photo removal member, or an error.
 
 ## Table of Contents
 
@@ -16,6 +16,7 @@ This page lists the facts of the file kit, for a developer who looks up a decora
 - [Limits](#limits)
 - [FileService](#fileservice)
 - [Presign](#presign)
+- [Profile photo removal](#profile-photo-removal)
 - [Errors](#errors)
 
 ## Related Documents
@@ -25,6 +26,7 @@ This page lists the facts of the file kit, for a developer who looks up a decora
 - [Status Codes][ref-doc-reference-status-codes-file]: the numeric code and message of each file error
 - [Configuration Reference][ref-doc-reference-configuration-file]: the `file` and `aws` keys
 - [Middleware][ref-doc-reference-middleware-upload]: the upload interceptors
+- [Activity Log Reference][ref-doc-reference-activity-log]: the `userPhotoProfileDeleted` action a removal of a held photo writes
 
 ## Decorators
 
@@ -161,6 +163,23 @@ More `AwsS3Service` methods:
 
 `settingBlockPublicAccessConfiguration`, `settingDisableAclConfiguration`, `settingBucketPolicy`, `settingCorsConfiguration`, and `settingBucketExpiredObjectLifecycle` each take `{ access }` and apply one bucket setting. The `awsS3Config` seed calls them.
 
+## Profile photo removal
+
+| Member | Takes | Returns | Effect |
+| --- | --- | --- | --- |
+| `UserDeletePhotoProfileUseCase.execute` | the request, API key, JWT, and user contexts | `{}` with HTTP 200 | for a held photo, runs the one transaction; for no photo, nothing |
+| `UserProfileService.clearPhotoProfileInTx` | `tx`, the user id | nothing | sets `photo` to `null` on the user row with `deletedAt: null` |
+| `UserProfileService.deleteOwnedPhotoInTx` | `tx`, the user id, a `UserPhoto` or `null` | nothing | adds the `deletePhoto` outbox row when the photo is not `null` and its key starts with the path of `user.uploadPhotoProfilePathPattern`, else adds nothing |
+| `UserQueue.deletePhotoEffect` | the user id, a `UserPhoto` | the effect on the `user` queue | job `deletePhoto`, priority low, no business key, data `{ userId, key, access }` |
+| `UserProcessDeletePhotoUseCase.execute` | the job payload | the job message and the key | deletes the object with `AwsS3Service.deleteItem(key, { access })` through `UserProfileService.deletePhotoObject` |
+
+- `user.uploadPhotoProfilePathPattern` is a config key with the value `users/{userId}/profile` ([Configuration Reference][ref-doc-reference-configuration-user]).
+- A user with a held photo: `UserDeletePhotoProfileUseCase.execute` opens the one transaction that `clearPhotoProfileInTx` and `deleteOwnedPhotoInTx` join. The same transaction adds the activity action `userPhotoProfileDeleted` as an outbox row, built by `ActivityLogQueue.recordEffect` and added through `OutboxService.addInTx` ([Activity Log Reference][ref-doc-reference-activity-log]).
+- A user whose `photo` is `null`: `UserDeletePhotoProfileUseCase.execute` returns before the transaction, so no photo write, no delete row, and no activity entry exist.
+- Both cases answer the message `user.deletePhotoProfile`.
+- `deleteOwnedPhotoInTx` also serves the photo replacement, through `UserProfileService.replacePhotoProfileInTx` and its `deletePreviousPhotoInTx`, and the self-deletion, through `UserProcessDeleteSelfUseCase`.
+- The removal request throws no exception of its own. The S3 delete of the job can raise the AWS errors the Errors section lists.
+
 ## Errors
 
 The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. The number and the message of each are in [Status Codes][ref-doc-reference-status-codes-file] for the `file` exceptions and [Status Codes][ref-doc-reference-status-codes-aws] for the `Aws*` ones.
@@ -193,4 +212,6 @@ The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. Th
 [ref-doc-reference-status-codes-file]: status-codes.md#file
 [ref-doc-reference-status-codes-aws]: status-codes.md#aws
 [ref-doc-reference-configuration-file]: configuration.md#file
+[ref-doc-reference-configuration-user]: configuration.md#user
 [ref-doc-reference-middleware-upload]: middleware.md#upload-interceptors
+[ref-doc-reference-activity-log]: activity-log.md

@@ -56,7 +56,7 @@ Checks:
 - `pnpm format` runs Prettier, `pnpm typecheck` runs `tsc --noEmit`, `pnpm deadcode` runs knip, and `pnpm spell` runs cspell.
 - `pnpm lint:docs` runs markdownlint, remark with link validation, and Vale over `docs/`, the root markdown files, and `.github/`.
 - `pnpm test` runs the unit specs, and `pnpm test:cov` adds the coverage thresholds.
-- `pnpm package:check` and `pnpm package:upgrade` drive `npm-check-updates`, and `pnpm clean` removes `dist` and `node_modules` before a fresh install.
+- `pnpm package:check` and `pnpm package:upgrade` drive `npm-check-updates`, and `pnpm clean` removes `dist` and `node_modules` and prunes the pnpm store before a fresh install.
 
 ESLint (`eslint.config.mjs`):
 

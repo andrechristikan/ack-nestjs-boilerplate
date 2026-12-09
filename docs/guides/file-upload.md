@@ -1,11 +1,11 @@
 ---
 title: File Upload Guide
-description: Add a multipart upload route, a CSV import route, a CSV export job, or a presigned S3 upload flow to a feature module.
+description: Add a multipart upload route, a CSV import route, a CSV export job, a presigned S3 upload flow, or the removal of a stored object to a feature module.
 ---
 
 # File Upload Guide
 
-This guide shows how to accept a file in a feature module and how to send one out as an export, for a developer who adds an upload route, an import, or an export. The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, `UserProfileService` for a presigned upload, and `UserExportByAdminUseCase` for a CSV export.
+This guide shows how to accept a file in a feature module, send one out as an export, and remove a stored one, for a developer who adds an upload route, an import, an export, or a removal. The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, `UserProfileService` for a presigned upload, `UserExportByAdminUseCase` for a CSV export, and `UserDeletePhotoProfileUseCase` for a removal.
 
 ## Table of Contents
 
@@ -20,14 +20,16 @@ This guide shows how to accept a file in a feature module and how to send one ou
 - [File Upload][ref-doc-concept-file-upload]: how the transports, the pipes, and the presign flow work
 - [File Upload Reference][ref-doc-reference-file-upload]: the decorators, pipes, extensions, presign options, and errors
 - [Schema Guide][ref-doc-guide-schema]: the row schema of an import and the request schema of a presign
-- [Queue Guide][ref-doc-guide-queue]: the outbox effect, job name, and processor wiring that delete a replaced object and run an export
+- [Queue Guide][ref-doc-guide-queue]: the outbox effect, job name, and processor wiring that delete a replaced or removed object and run an export
 - [Notification][ref-doc-concept-notification]: the `processResult` kind that tells the admin an export finished
+- [Activity Log Reference][ref-doc-reference-activity-log]: the action a removal records
 - [Module Guide][ref-doc-guide-module]: the feature module the Prerequisites require
 
 ## Prerequisites
 
 - The feature module exists ([Module Guide][ref-doc-guide-module]).
 - For a presigned upload or a stored object, the S3 keys and both buckets hold the values of a real AWS account: the application boots with any value, and an upload fails until the keys are real ([Dependencies][ref-doc-dependencies-aws]).
+- For a stored object, the module's queue class builds the delete effect and its processor deletes the object: `UserQueue.deletePhotoEffect` and the `deletePhoto` job ([Queue Guide][ref-doc-guide-queue]).
 - The uploadable extension is in `EnumFileExtension` (`src/common/file/enums/file.enum.ts`), the union of the per-kind enums such as `EnumFileExtensionImage` and `EnumFileExtensionDocument`. A new extension adds its member to the per-kind enum and its row to `FileExtensionContract` (`src/common/file/contracts/file.extension.contract.ts`), where the row lists the signatures `file-type` reports for it, or `[]` for a text type.
 
 ## Steps
@@ -175,17 +177,29 @@ A small export a route answers inline returns an `IResponseFileReturn` under `@R
     4. Run the object and bytes reads together, as `UserProfileService.checkPhotoProfile` does, and return the size and content verdicts without writing.
 4. Add the delete row of an object refused for its size or its content in a transaction that holds that row alone, then throw the module's refusal, the size one first (`UserPhotoSizeExceededException` 400, then `UserPhotoContentInvalidException` 415). `UserUpdatePhotoProfileUseCase` sequences `isPhotoProfileRejected`, `deleteRejectedPhotoInTx`, and the two assert methods `assertPhotoSizeAllowed` and `assertPhotoContentValid`. Add the delete row of a replaced object in the transaction that stores the new key.
 
+### Add the removal of a stored object
+
+1. Add a route with no body and no file decorator, a `@Delete` that passes four contexts to the use case: `@RequestContext()`, `@ApiKeyContext()`, `@AuthJwtAccessContext()`, and `@UserContext()`. The method returns `Promise<IResponseReturn<void>>`, and `UserProtected()` loads the user the use case reads as `userContext.user`. This is `UserSharedController.deletePhotoProfile` in `src/modules/user/controllers/user.shared.controller.ts`.
+2. Add two methods to the module's own service, modeled on `UserProfileService`:
+    1. `clearPhotoProfileInTx` sets the photo field on the owner's row to `null`, a one-row `update()` by id through the module's repository.
+    2. `deleteOwnedPhotoInTx` adds the delete effect only for a key under the owner's path, built from the module's path pattern config (`user.uploadPhotoProfilePathPattern`), and adds nothing for a `null` value ([Queue Guide][ref-doc-guide-queue]).
+3. Add the module's activity action to `EnumActivityLogAction` and `ActivityLogActionContract` ([Activity Log Reference][ref-doc-reference-activity-log]).
+4. Return `{}` at the top of the use case when the user holds no object, so a repeated call writes nothing. `UserDeletePhotoProfileUseCase` tests `user.photo` for `null`.
+5. Open the one transaction in the use case with `DatabaseService.withTransaction`, and run the two service calls together in one `Promise.all`.
+6. After both calls, build the activity entry with `ActivityLogQueue.recordEffect` and add it with `OutboxService.addInTx`, inside the same transaction. The entry follows the calls because an entry is built after the writes it records. The outbox enqueues the committed rows after the commit. Then return `{}`.
+
 ## Check the result
 
-1. Call the route from Swagger at `http://localhost:3000/docs`, with a valid file. The route answers 200.
-2. Repeat with a wrong file and compare:
+1. For an upload, call the route from Swagger at `http://localhost:3000/docs`, with a valid file. The route answers 200.
+2. For an upload, repeat with a wrong file and compare:
     - A file of another extension, or a renamed file whose bytes do not match, answers 415.
     - A file over the size limit answers 413.
     - A call with no file answers 422.
     - A CSV with an invalid row answers 422 with one entry per failing row, each with its row index.
 3. For a presigned upload, call the presign route, PUT a file with `content-type` set to the returned `mime`, and call the confirm route with the key. A valid file answers 200. A key outside the owner's path, a key with no object, and an object over the size limit answer 400, and a file whose bytes do not match its extension answers 415. A refused object disappears from the bucket when the module's delete job completes.
 4. For a CSV export, call the export route and read the `outboxId`. When the job completes, the admin's `processResult` notification carries the download link, and the object sits under the temporary path of the private bucket.
-5. For a stored object, open the bucket and find the key. After a replacement, the previous key disappears when the module's own delete job completes, such as the user module's `deletePhoto`.
+5. For a stored object, open the bucket and find the key. After a replacement or a removal, the replaced or removed key disappears when the module's own delete job completes, such as the user module's `deletePhoto`. A key disappears only under the owner's path, and a key outside it stays. Open the bucket of the photo's own access: `public` for the profile photo.
+6. For a removal, call the route for a user who holds a photo. The route answers 200, the profile read shows no photo, and the activity log holds one `userPhotoProfileDeleted` entry. A second call answers 200 and adds no entry.
 
 ## Related tasks
 
@@ -197,6 +211,7 @@ A small export a route answers inline returns an `IResponseFileReturn` under `@R
 
 [ref-doc-concept-file-upload]: ../concepts/file-upload.md
 [ref-doc-reference-file-upload]: ../reference/file-upload.md
+[ref-doc-reference-activity-log]: ../reference/activity-log.md
 [ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-aws-s3-and-ses
 [ref-doc-concept-notification]: ../concepts/notification.md
 [ref-doc-production-s3]: ../production.md#s3-buckets
