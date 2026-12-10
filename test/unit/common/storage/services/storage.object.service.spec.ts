@@ -400,7 +400,7 @@ describe('ObjectStorageService', () => {
         });
     });
     describe('toAssetResponse', () => {
-        it('maps a public asset to exactly its key, content type, and url', () => {
+        it('maps a public asset to exactly its key, content type, size, and url', () => {
             const result = service.toAssetResponse({
                 key: 'users/user-1/profile/photo.png',
                 disk: EnumStorageDisk.public,
@@ -412,6 +412,7 @@ describe('ObjectStorageService', () => {
             expect(result).toEqual({
                 key: 'users/user-1/profile/photo.png',
                 contentType: 'image/png',
+                size: 2048,
                 url: 'https://cdn.example.com/users/user-1/profile/photo.png',
             });
         });
@@ -434,6 +435,7 @@ describe('ObjectStorageService', () => {
             expect(result).toEqual({
                 key: 'term-policies/privacy/v1/en/content.hbs',
                 contentType: 'text/x-handlebars-template',
+                size: 64,
                 url: null,
             });
         });
@@ -451,7 +453,6 @@ describe('ObjectStorageService', () => {
 
             const result = service.toAssetResponse(row);
 
-            expect(result).not.toHaveProperty('size');
             expect(result).not.toHaveProperty('etag');
             expect(result).not.toHaveProperty('disk');
         });

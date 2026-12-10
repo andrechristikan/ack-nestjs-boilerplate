@@ -10,6 +10,7 @@ describe('TermPolicyUserAcceptanceResponseSchema', () => {
         key: 'term-policies/privacy/v1/en/asset.hbs',
         language: EnumMessageLanguage.en,
         contentType: 'text/plain',
+        size: 1024,
         url: 'https://cdn.example.com/en.hbs',
     };
     const termPolicy = {
@@ -60,6 +61,7 @@ describe('TermPolicyUserAcceptanceResponseSchema', () => {
         expect(Object.keys(example.photo).sort()).toEqual([
             'contentType',
             'key',
+            'size',
             'url',
         ]);
     });

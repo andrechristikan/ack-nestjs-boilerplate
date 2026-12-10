@@ -4,6 +4,7 @@ describe('SessionResponseSchema', () => {
     const photo = {
         key: '/uploads/photo.jpg',
         contentType: 'image/jpeg',
+        size: 1024,
         url: 'https://cdn.example.com/uploads/photo.jpg',
     };
     const userRef = {

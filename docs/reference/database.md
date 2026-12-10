@@ -338,6 +338,5 @@ The seed upserts the SES email template of each notification kind and writes no 
 [ref-doc-concept-database]: ../concepts/database.md
 [ref-doc-guide-seed]: ../guides/seed.md
 [ref-doc-reference-activity-log-actions]: activity-log.md#actions
-[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-reference-commands]: commands.md#database-and-seeds
 [ref-doc-reference-configuration-database]: configuration.md#database

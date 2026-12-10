@@ -106,6 +106,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
                 : {
                       key: asset.key,
                       contentType: asset.contentType,
+                      size: asset.size,
                       url: 'https://storage.example.com/content',
                   }
         );
@@ -357,6 +358,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
                     {
                         key: content.key,
                         contentType: content.contentType,
+                        size: content.size,
                         url: 'https://storage.example.com/content',
                         language: content.language,
                     },

@@ -16,6 +16,7 @@ describe('WorkspaceMemberResponseSchema', () => {
         photo: {
             key: 'photos/jane.jpg',
             contentType: 'image/jpeg',
+            size: 1024,
             url: 'https://cdn.example.com/photos/jane.jpg',
         },
     };

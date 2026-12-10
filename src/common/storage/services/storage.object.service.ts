@@ -109,6 +109,7 @@ export class ObjectStorageService {
         return {
             key: asset.key,
             contentType: asset.contentType,
+            size: asset.size,
             url,
         };
     }

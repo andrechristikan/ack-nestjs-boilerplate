@@ -69,6 +69,7 @@ describe('TermPolicyGetListUserAcceptedUseCase', () => {
                 : {
                       key: asset.key,
                       contentType: asset.contentType,
+                      size: asset.size,
                       url: 'https://storage.example.com/content',
                   }
         );

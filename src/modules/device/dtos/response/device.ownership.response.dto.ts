@@ -68,6 +68,7 @@ export const DeviceOwnershipResponseSchema = DatabaseResponseSchema.omit({
             photo: {
                 key: faker.system.filePath(),
                 contentType: 'image/jpeg',
+                size: 48213,
                 url: `${faker.internet.url()}/${faker.system.filePath()}`,
             },
         },

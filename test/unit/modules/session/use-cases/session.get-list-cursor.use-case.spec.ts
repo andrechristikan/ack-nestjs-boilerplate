@@ -38,6 +38,7 @@ describe('SessionGetListCursorUseCase', () => {
     const resolvedPhoto = {
         key: photo.key,
         contentType: photo.contentType,
+        size: photo.size,
         url: 'https://cdn.example.com/users/photo.jpg',
     };
     const requestStoreService: MockProxy<RequestStoreService> =

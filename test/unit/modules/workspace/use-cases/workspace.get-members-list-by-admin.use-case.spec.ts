@@ -47,6 +47,7 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
                 : {
                       key: asset.key,
                       contentType: asset.contentType,
+                      size: asset.size,
                       url: 'https://cdn.example.com/photo.png',
                   }
         );
@@ -123,6 +124,7 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
                             photo: {
                                 key: 'users/user-2/photo.png',
                                 contentType: 'image/png',
+                                size: 64,
                                 url: 'https://cdn.example.com/photo.png',
                             },
                         },

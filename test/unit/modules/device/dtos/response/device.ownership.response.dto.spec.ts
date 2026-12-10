@@ -70,6 +70,7 @@ describe('DeviceOwnershipResponseSchema', () => {
             photo: {
                 key: 'users/photo.png',
                 contentType: 'image/png',
+                size: 64,
                 url: 'https://cdn.example.com/users/photo.png',
             },
         };

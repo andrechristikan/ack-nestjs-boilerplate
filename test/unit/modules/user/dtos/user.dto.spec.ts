@@ -37,6 +37,7 @@ describe('UserSchema', () => {
     const photo = {
         key: 'users/user-1/profile/photo.jpg',
         contentType: 'image/jpeg',
+        size: 1024,
         url: 'https://cdn.example.com/photo.jpg',
     };
 
@@ -137,5 +138,12 @@ describe('UserSchema', () => {
 
         expect(result).toEqual(row);
         expect(result).not.toHaveProperty('password');
+    });
+
+    it('returns the photo size', () => {
+        const result = UserSchema.parse(row);
+
+        expect(result).toEqual(row);
+        expect(result.photo?.size).toBe(1024);
     });
 });

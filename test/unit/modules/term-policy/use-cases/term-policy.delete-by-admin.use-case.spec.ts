@@ -67,6 +67,7 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
                 : {
                       key: asset.key,
                       contentType: asset.contentType,
+                      size: asset.size,
                       url: 'https://storage.example.com/content',
                   }
         );
@@ -168,6 +169,7 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
                     {
                         key: content.key,
                         contentType: content.contentType,
+                        size: content.size,
                         url: 'https://storage.example.com/content',
                         language: content.language,
                     },

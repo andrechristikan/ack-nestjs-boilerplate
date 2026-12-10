@@ -41,6 +41,7 @@ describe('ActivityLogResponseSchema', () => {
         const photo = {
             key: 'users/photo.png',
             contentType: 'image/png',
+            size: 64,
             url: 'https://cdn.example.com/users/photo.png',
         };
         const result = ActivityLogResponseSchema.parse({
@@ -56,6 +57,7 @@ describe('ActivityLogResponseSchema', () => {
         expect(Object.keys(example.photo).sort()).toEqual([
             'contentType',
             'key',
+            'size',
             'url',
         ]);
     });
