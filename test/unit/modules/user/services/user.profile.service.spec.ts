@@ -1,13 +1,14 @@
-import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enum';
-import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
 import { FileService } from '@common/file/services/file.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { StorageObjectNotFoundException } from '@common/storage/exceptions/storage.object-not-found.exception';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
 import type {
+    IStorageConfirmed,
     IStorageSignedUpload,
     IStoredAsset,
 } from '@common/storage/interfaces/storage.interface';
@@ -161,7 +162,6 @@ describe('UserProfileService', () => {
     };
 
     beforeEach(async () => {
-        fileService.extractMimeFromFilename.mockReturnValue('image/png');
         fileService.extractExtensionFromFilename.mockReturnValue('png');
         activityLogQueue.recordEffect.mockReturnValue(entry);
         userQueue.deletePhotoEffect.mockReturnValue(deletePhotoEffect);
@@ -247,7 +247,7 @@ describe('UserProfileService', () => {
                     disk: EnumStorageDisk.public,
                     scopePrefix: 'photo-profile/user-persimmon/',
                 },
-                { contentType: 'image/png', size: 2048 }
+                { extension: EnumFileExtensionImage.png, size: 2048 }
             );
         });
 
@@ -265,24 +265,20 @@ describe('UserProfileService', () => {
             ).resolves.toBe(presign);
         });
 
-        it('rejects an extension without a MIME type before signing an upload', async () => {
-            fileService.extractMimeFromFilename.mockReturnValue(null);
+        it('passes the jpg extension to the signed upload unchanged', async () => {
+            objectStorageService.createSignedUpload.mockResolvedValue(presign);
 
-            await expect(
-                service.generatePhotoProfilePresign(profile.id, {
-                    extension: EnumFileExtensionImage.png,
-                    size: photoMaxSizeInBytes,
-                })
-            ).rejects.toMatchObject({
-                module: 'file',
-                statusCode: EnumFileStatusCodeError.extensionInvalid,
+            await service.generatePhotoProfilePresign(profile.id, {
+                extension: EnumFileExtensionImage.jpg,
+                size: 2048,
             });
-            expect(fileService.extractMimeFromFilename).toHaveBeenCalledWith(
-                'photo.png'
-            );
+
             expect(
                 objectStorageService.createSignedUpload
-            ).not.toHaveBeenCalled();
+            ).toHaveBeenCalledWith(
+                expect.objectContaining({ disk: EnumStorageDisk.public }),
+                { extension: EnumFileExtensionImage.jpg, size: 2048 }
+            );
         });
 
         it('throws UserPhotoSizeExceededException above the configured maximum', async () => {
@@ -310,115 +306,63 @@ describe('UserProfileService', () => {
             etag: null,
         };
 
-        const head = Buffer.from('persimmon-head');
+        const confirmed: IStorageConfirmed = {
+            status: EnumStorageConfirmStatus.confirmed,
+            asset: aws,
+            body: null,
+        };
 
         beforeEach(() => {
-            objectStorageService.readBytes.mockResolvedValue(head);
-            fileService.isContentOfExtension.mockResolvedValue(true);
+            fileService.extractExtensionFromFilename.mockReturnValue('png');
+            objectStorageService.confirm.mockResolvedValue(confirmed);
         });
 
-        it('returns an invalid check without writing when the head is not the extension', async () => {
-            objectStorageService.stat.mockResolvedValue(aws);
-            fileService.isContentOfExtension.mockResolvedValue(false);
-
+        it('confirms the key on the public disk with the key extension and the photo cap, and returns the verdict', async () => {
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
-            ).resolves.toEqual({
-                isSizeAllowed: true,
-                isContentValid: false,
-                photo: aws,
-            });
-            expect(fileService.isContentOfExtension).toHaveBeenCalledWith(
-                head,
-                'png'
-            );
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('reads the head with the key, the configured sniff size, and the public access', async () => {
-            objectStorageService.stat.mockResolvedValue(aws);
-
-            await service.checkPhotoProfile(authContext, { key: aws.key });
-
-            expect(objectStorageService.readBytes).toHaveBeenCalledWith(
+            ).resolves.toBe(confirmed);
+            expect(objectStorageService.confirm).toHaveBeenCalledWith(
                 { key: aws.key, disk: EnumStorageDisk.public },
-                FileSniffSizeInBytes
+                EnumFileExtensionImage.png,
+                photoMaxSizeInBytes
             );
-        });
-
-        it('throws UserPhotoKeyInvalidException when the head read returns null', async () => {
-            objectStorageService.stat.mockResolvedValue(aws);
-            objectStorageService.readBytes.mockRejectedValue(
-                new StorageObjectNotFoundException()
-            );
-
-            await expect(
-                service.checkPhotoProfile(authContext, { key: aws.key })
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.photoKeyInvalid,
-            });
-        });
-
-        it('heads the uploaded object, returns the headed item, and never reads the user', async () => {
-            objectStorageService.stat.mockResolvedValue(aws);
-
-            await expect(
-                service.checkPhotoProfile(authContext, { key: aws.key })
-            ).resolves.toEqual({
-                isSizeAllowed: true,
-                isContentValid: true,
-                photo: aws,
-            });
-            expect(objectStorageService.stat).toHaveBeenCalledWith({
-                key: aws.key,
-                disk: EnumStorageDisk.public,
-            });
             expect(userRepository.findOneById).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('returns the size verdict of the headed object, not a client size, without throwing', async () => {
-            const oversize: IStoredAsset = {
-                ...aws,
-                size: photoMaxSizeInBytes + 1,
-            };
-            objectStorageService.stat.mockResolvedValue(oversize);
+        it.each([
+            EnumStorageConfirmRefusal.empty,
+            EnumStorageConfirmRefusal.tooLarge,
+            EnumStorageConfirmRefusal.invalidContent,
+        ])(
+            'returns the %s refusal without throwing or writing',
+            async status => {
+                objectStorageService.confirm.mockResolvedValue({ status });
+
+                await expect(
+                    service.checkPhotoProfile(authContext, { key: aws.key })
+                ).resolves.toEqual({ status });
+                expect(outboxService.addInTx).not.toHaveBeenCalled();
+            }
+        );
+
+        it('returns an invalidContent refusal and confirms nothing when the key extension is not an image', async () => {
+            fileService.extractExtensionFromFilename.mockReturnValue('csv');
 
             await expect(
-                service.checkPhotoProfile(authContext, { key: aws.key })
+                service.checkPhotoProfile(authContext, {
+                    key: 'photo-profile/user-persimmon/a.csv',
+                })
             ).resolves.toEqual({
-                isSizeAllowed: false,
-                isContentValid: true,
-                photo: oversize,
+                status: EnumStorageConfirmRefusal.invalidContent,
             });
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
-
-        it('reads the head bytes while the object check is still pending', async () => {
-            const itemCheck = buildDeferred<IStoredAsset>();
-            objectStorageService.stat.mockReturnValue(itemCheck.promise);
-
-            const running = service.checkPhotoProfile(authContext, {
-                key: aws.key,
-            });
-
-            expect(objectStorageService.readBytes).toHaveBeenCalledWith(
-                { key: aws.key, disk: EnumStorageDisk.public },
-                FileSniffSizeInBytes
-            );
-
-            itemCheck.resolve(aws);
-            await running;
+            expect(objectStorageService.confirm).not.toHaveBeenCalled();
         });
 
         it('throws UserPhotoKeyInvalidException when the object was never uploaded', async () => {
-            objectStorageService.stat.mockRejectedValue(
-                new StorageObjectNotFoundException()
-            );
-            objectStorageService.readBytes.mockRejectedValue(
-                new StorageObjectNotFoundException()
-            );
+            objectStorageService.confirm.mockResolvedValue({
+                status: EnumStorageConfirmRefusal.missing,
+            });
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
@@ -433,7 +377,7 @@ describe('UserProfileService', () => {
             'photo-profile/user-persimmon-sibling/random.png',
             'term-policies/privacy/1/en.pdf',
         ])(
-            'throws UserPhotoKeyInvalidException and heads nothing when the key %s is outside the user photo path',
+            'throws UserPhotoKeyInvalidException and confirms nothing when the key %s is outside the user photo path',
             async foreignKey => {
                 await expect(
                     service.checkPhotoProfile(authContext, {
@@ -443,34 +387,21 @@ describe('UserProfileService', () => {
                     module: 'user',
                     statusCode: EnumUserStatusCodeError.photoKeyInvalid,
                 });
-                expect(objectStorageService.stat).not.toHaveBeenCalled();
+                expect(objectStorageService.confirm).not.toHaveBeenCalled();
             }
         );
 
         it('rethrows an AppBaseException raised while checking', async () => {
             const error = new UserNotFoundException();
-            objectStorageService.stat.mockRejectedValue(error);
+            objectStorageService.confirm.mockRejectedValue(error);
 
             await expect(
                 service.checkPhotoProfile(authContext, { key: aws.key })
             ).rejects.toBe(error);
         });
-
-        it('wraps an unknown error raised while checking', async () => {
-            const error = new Error('boom');
-            objectStorageService.stat.mockRejectedValue(error);
-
-            await expect(
-                service.checkPhotoProfile(authContext, { key: aws.key })
-            ).rejects.toMatchObject({
-                module: 'app',
-                statusCode: EnumAppStatusCodeError.unknown,
-                rawError: error,
-            });
-        });
     });
 
-    describe('assertPhotoContentValid', () => {
+    describe('assertPhotoProfileConfirmed', () => {
         const aws: IStoredAsset = {
             key: 'photo-profile/user-persimmon/random.png',
             size: 2048,
@@ -479,91 +410,43 @@ describe('UserProfileService', () => {
             etag: null,
         };
 
-        it('throws UserPhotoContentInvalidException for invalid content', () => {
-            expect(() =>
-                service.assertPhotoContentValid({
-                    isSizeAllowed: true,
-                    isContentValid: false,
-                    photo: aws,
-                })
-            ).toThrowError(
-                expect.objectContaining({
-                    module: 'user',
-                    statusCode: EnumUserStatusCodeError.photoContentInvalid,
-                })
+        it('returns the confirmed verdict', () => {
+            const confirmed: IStorageConfirmed = {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: aws,
+                body: null,
+            };
+
+            expect(service.assertPhotoProfileConfirmed(confirmed)).toBe(
+                confirmed
             );
         });
-
-        it('returns for valid content', () => {
-            expect(() =>
-                service.assertPhotoContentValid({
-                    isSizeAllowed: true,
-                    isContentValid: true,
-                    photo: aws,
-                })
-            ).not.toThrow();
-        });
-    });
-
-    describe('assertPhotoSizeAllowed', () => {
-        const aws: IStoredAsset = {
-            key: 'photo-profile/user-persimmon/random.png',
-            size: 2048,
-            disk: EnumStorageDisk.public,
-            contentType: 'image/png',
-            etag: null,
-        };
-
-        it('throws UserPhotoSizeExceededException for an oversize object', () => {
-            expect(() =>
-                service.assertPhotoSizeAllowed({
-                    isSizeAllowed: false,
-                    isContentValid: true,
-                    photo: aws,
-                })
-            ).toThrowError(
-                expect.objectContaining({
-                    module: 'user',
-                    statusCode: EnumUserStatusCodeError.photoSizeExceeded,
-                })
-            );
-        });
-
-        it('returns for an object within the cap', () => {
-            expect(() =>
-                service.assertPhotoSizeAllowed({
-                    isSizeAllowed: true,
-                    isContentValid: true,
-                    photo: aws,
-                })
-            ).not.toThrow();
-        });
-    });
-
-    describe('isPhotoProfileRejected', () => {
-        const aws: IStoredAsset = {
-            key: 'photo-profile/user-persimmon/random.png',
-            size: 2048,
-            disk: EnumStorageDisk.public,
-            contentType: 'image/png',
-            etag: null,
-        };
 
         it.each([
-            [true, true, false],
-            [false, true, true],
-            [true, false, true],
-            [false, false, true],
+            [
+                EnumStorageConfirmRefusal.empty,
+                EnumUserStatusCodeError.photoContentInvalid,
+            ],
+            [
+                EnumStorageConfirmRefusal.invalidContent,
+                EnumUserStatusCodeError.photoContentInvalid,
+            ],
+            [
+                EnumStorageConfirmRefusal.tooLarge,
+                EnumUserStatusCodeError.photoSizeExceeded,
+            ],
+            [
+                EnumStorageConfirmRefusal.missing,
+                EnumUserStatusCodeError.photoKeyInvalid,
+            ],
         ])(
-            'answers for isSizeAllowed %s and isContentValid %s that the photo is rejected: %s',
-            (isSizeAllowed, isContentValid, expected) => {
-                expect(
-                    service.isPhotoProfileRejected({
-                        isSizeAllowed,
-                        isContentValid,
-                        photo: aws,
-                    })
-                ).toBe(expected);
+            'throws the photo exception of the %s refusal',
+            (status, statusCode) => {
+                expect(() =>
+                    service.assertPhotoProfileConfirmed({ status })
+                ).toThrowError(
+                    expect.objectContaining({ module: 'user', statusCode })
+                );
             }
         );
     });
@@ -734,60 +617,6 @@ describe('UserProfileService', () => {
                 }
             );
             expect(outboxService.addInTx).toHaveBeenCalledTimes(2);
-        });
-    });
-
-    describe('prepareUploadPhotoProfile', () => {
-        const photo: IStoredAsset = {
-            key: 'photo-profile/user-persimmon/upload.png',
-            disk: EnumStorageDisk.public,
-            contentType: 'image/png',
-            size: 2048,
-            etag: null,
-        };
-
-        it('returns the streamed asset without uploading or reading the user', async () => {
-            await expect(
-                service.prepareUploadPhotoProfile(authContext, photo)
-            ).resolves.toEqual(photo);
-            expect(objectStorageService.store).not.toHaveBeenCalled();
-            expect(userRepository.findOneById).not.toHaveBeenCalled();
-        });
-
-        it('rejects an asset outside the authenticated user scope', async () => {
-            await expect(
-                service.prepareUploadPhotoProfile(authContext, {
-                    ...photo,
-                    key: 'photo-profile/user-other/upload.png',
-                })
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.photoKeyInvalid,
-            });
-        });
-
-        it('rejects a private asset as a profile photo', async () => {
-            await expect(
-                service.prepareUploadPhotoProfile(authContext, {
-                    ...photo,
-                    disk: EnumStorageDisk.private,
-                })
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.photoKeyInvalid,
-            });
-        });
-
-        it('rejects an asset above the photo size limit', async () => {
-            await expect(
-                service.prepareUploadPhotoProfile(authContext, {
-                    ...photo,
-                    size: photoMaxSizeInBytes + 1,
-                })
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.photoSizeExceeded,
-            });
         });
     });
 

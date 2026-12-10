@@ -7,6 +7,10 @@ export interface IConfigUser {
         scopePrefixPattern: string;
         maxSizeInBytes: number;
     };
+    import: {
+        scopePrefixPattern: string;
+        maxSizeInBytes: number;
+    };
     purgeExpiredCron: string;
     maxDataImport: number;
     maxDataExport: number;
@@ -39,6 +43,10 @@ export default registerAs('user', (): IConfigUser => ({
         scopePrefixPattern: 'users/{userId}/profile/',
         maxSizeInBytes: bytes('2mb') ?? 0,
     },
+    import: {
+        scopePrefixPattern: '{temporaryPath}/imports/users/{userId}/',
+        maxSizeInBytes: bytes('10mb') ?? 0,
+    },
     purgeExpiredCron: '0 3 * * *',
     maxDataImport: 50,
     maxDataExport: 5000,
@@ -49,7 +57,7 @@ export default registerAs('user', (): IConfigUser => ({
     createTimeoutInMs: ms('10s'),
     createBulkTimeoutInMs: ms('30s'),
     export: {
-        pathPattern: 'exports/users/{outboxId}.csv',
+        pathPattern: '{temporaryPath}/exports/users/{outboxId}.csv',
         signedDownloadExpiresInMs: ms('24h'),
     },
     deleteSelfTimeoutInMs: ms('30s'),

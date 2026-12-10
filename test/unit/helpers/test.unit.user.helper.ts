@@ -9,6 +9,9 @@ import type {
     IUserPasswordAttemptLimit,
     IUserReauthenticationPasswordResult,
 } from '@modules/user/interfaces/user.interface';
+import type { AppBaseException } from '@app/exceptions/app.base.exception';
+import type { UserImportService } from '@modules/user/services/user.import.service';
+import type { MockProxy } from 'vitest-mock-extended';
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { EnumUserEncryptionPurpose } from '@modules/user/enums/user.enum';
 import {
@@ -57,6 +60,40 @@ export const TestUnitReauthenticationMfaFailure: IMfaAttemptFailure = {
     maxAttempts: 5,
     lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
 };
+
+export enum EnumTestUnitImportRefusalStep {
+    confirmed = 'confirmed',
+    rows = 'rows',
+    emails = 'emails',
+    usernames = 'usernames',
+}
+
+export function stubImportRefusal(
+    userImportService: MockProxy<UserImportService>,
+    step: EnumTestUnitImportRefusalStep,
+    error: AppBaseException
+): void {
+    switch (step) {
+        case EnumTestUnitImportRefusalStep.confirmed:
+            userImportService.assertImportConfirmed.mockImplementation(() => {
+                throw error;
+            });
+            break;
+        case EnumTestUnitImportRefusalStep.rows:
+            userImportService.readImportRows.mockRejectedValue(error);
+            break;
+        case EnumTestUnitImportRefusalStep.emails:
+            userImportService.assertEmailsAvailable.mockImplementation(() => {
+                throw error;
+            });
+            break;
+        case EnumTestUnitImportRefusalStep.usernames:
+            userImportService.assertImportByAdminRows.mockImplementation(() => {
+                throw error;
+            });
+            break;
+    }
+}
 
 export function buildSealedImportRows(
     rows: IUserImport[],

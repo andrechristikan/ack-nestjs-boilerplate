@@ -1,13 +1,15 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
-import { FileExtensionInvalidException } from '@common/file/exceptions/file.extension-invalid.exception';
+import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
 import { FileService } from '@common/file/services/file.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { StorageObjectNotFoundException } from '@common/storage/exceptions/storage.object-not-found.exception';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
 import type {
+    IStorageConfirm,
+    IStorageConfirmed,
     IStorageSignedUpload,
     IStoredAsset,
     IStoredAssetReference,
@@ -26,7 +28,6 @@ import { UserPhotoKeyInvalidException } from '@modules/user/exceptions/user.phot
 import { UserPhotoSizeExceededException } from '@modules/user/exceptions/user.photo-size-exceeded.exception';
 import type {
     IUserGeneratePhotoProfile,
-    IUserPhotoProfileCheck,
     IUserUpdatePhotoProfile,
     IUserUpdateProfile,
 } from '@modules/user/interfaces/user.interface';
@@ -139,85 +140,66 @@ export class UserProfileService {
         }
 
         const scopePrefix = this.createPhotoScopePrefix(userId);
-        const contentType = this.fileService.extractMimeFromFilename(
-            `photo.${extension}`
-        );
-        if (contentType === null) {
-            throw new FileExtensionInvalidException();
-        }
+
         return this.objectStorageService.createSignedUpload(
             { disk: EnumStorageDisk.public, scopePrefix },
-            { contentType, size }
+            { extension, size }
         );
     }
 
-    /** Reads the uploaded object and returns the size and content verdicts; throws `UserPhotoKeyInvalidException` for a key outside the user's photo path or a missing object; writes nothing. */
+    /** Confirms the uploaded object against the photo cap and returns the verdict; throws `UserPhotoKeyInvalidException` for a key outside the user's photo path or a missing object; writes nothing. */
     async checkPhotoProfile(
         authContext: IAuthJwtAccessContext,
         { key }: IUserUpdatePhotoProfile
-    ): Promise<IUserPhotoProfileCheck> {
-        const userId = authContext.userId;
-        const isOwned = this.isPhotoProfileKeyOwned(userId, key);
+    ): Promise<IStorageConfirm> {
+        const isOwned = this.isPhotoProfileKeyOwned(authContext.userId, key);
         if (!isOwned) {
             throw new UserPhotoKeyInvalidException();
         }
 
-        try {
-            const [aws, head] = await Promise.all([
-                this.objectStorageService.stat({
-                    key,
-                    disk: EnumStorageDisk.public,
-                }),
-                this.objectStorageService.readBytes(
-                    { key, disk: EnumStorageDisk.public },
-                    FileSniffSizeInBytes
-                ),
-            ]);
-            const isSizeAllowed = this.isPhotoSizeAllowed(aws.size);
-            const extension =
-                this.fileService.extractExtensionFromFilename(key);
-            const isContentValid = await this.fileService.isContentOfExtension(
-                head,
-                extension
-            );
+        const declared = this.fileService.extractExtensionFromFilename(key);
+        const extension =
+            Object.values(EnumFileExtensionImage).find(
+                image => image === declared
+            ) ?? null;
+        if (extension === null) {
+            return { status: EnumStorageConfirmRefusal.invalidContent };
+        }
 
-            return { isSizeAllowed, isContentValid, photo: aws };
-        } catch (err: unknown) {
-            if (err instanceof StorageObjectNotFoundException) {
+        const confirm = await this.objectStorageService.confirm(
+            { key, disk: EnumStorageDisk.public },
+            extension,
+            this.maxSizeInBytes
+        );
+        if (confirm.status === EnumStorageConfirmRefusal.missing) {
+            throw new UserPhotoKeyInvalidException();
+        }
+
+        return confirm;
+    }
+
+    /** Returns the confirmed verdict and throws the photo exception of a refusal. */
+    assertPhotoProfileConfirmed(confirm: IStorageConfirm): IStorageConfirmed {
+        if (confirm.status === EnumStorageConfirmStatus.confirmed) {
+            return confirm;
+        }
+
+        switch (confirm.status) {
+            case EnumStorageConfirmRefusal.tooLarge:
+                throw new UserPhotoSizeExceededException();
+            case EnumStorageConfirmRefusal.missing:
                 throw new UserPhotoKeyInvalidException();
-            }
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            throw new AppUnknownException(err);
+            case EnumStorageConfirmRefusal.empty:
+            case EnumStorageConfirmRefusal.invalidContent:
+                throw new UserPhotoContentInvalidException();
         }
     }
 
-    isPhotoProfileRejected({
-        isSizeAllowed,
-        isContentValid,
-    }: IUserPhotoProfileCheck): boolean {
-        return !isSizeAllowed || !isContentValid;
-    }
-
-    assertPhotoSizeAllowed({ isSizeAllowed }: IUserPhotoProfileCheck): void {
-        if (!isSizeAllowed) {
-            throw new UserPhotoSizeExceededException();
-        }
-    }
-
-    assertPhotoContentValid({ isContentValid }: IUserPhotoProfileCheck): void {
-        if (!isContentValid) {
-            throw new UserPhotoContentInvalidException();
-        }
-    }
-
-    /** Adds the delete row of an uploaded photo whose size or content was rejected on the caller's transaction. */
+    /** Adds the delete row of an uploaded photo whose confirm was refused on the caller's transaction. */
     async deleteRejectedPhotoInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        photo: IStoredAsset
+        photo: IStoredAssetReference
     ): Promise<void> {
         const effect = this.userQueue.deletePhotoEffect(userId, photo);
         await this.outboxService.addInTx(tx, effect);
@@ -247,24 +229,6 @@ export class UserProfileService {
             }
         );
         await this.outboxService.addInTx(tx, entry);
-    }
-
-    async prepareUploadPhotoProfile(
-        authContext: IAuthJwtAccessContext,
-        photo: IStoredAsset
-    ): Promise<IStoredAsset> {
-        const isOwned = this.isPhotoProfileKeyOwned(
-            authContext.userId,
-            photo.key
-        );
-        if (!isOwned || photo.disk !== EnumStorageDisk.public) {
-            throw new UserPhotoKeyInvalidException();
-        }
-        const isSizeAllowed = this.isPhotoSizeAllowed(photo.size);
-        if (!isSizeAllowed) {
-            throw new UserPhotoSizeExceededException();
-        }
-        return photo;
     }
 
     async claimUsernameInTx(

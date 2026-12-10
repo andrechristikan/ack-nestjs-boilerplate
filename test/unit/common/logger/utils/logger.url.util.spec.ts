@@ -32,6 +32,16 @@ describe('LoggerUrlUtil', () => {
             );
         });
 
+        it('redacts the signature of a local signed transfer link in the query string', () => {
+            const result = util.redactUrl(
+                '/api/storage/upload?key=photo.png&expires=1788000000&signature=secret',
+                null
+            );
+            expect(result).toBe(
+                `/api/storage/upload?key=photo.png&expires=1788000000&signature=${LoggerRedactedValue}`
+            );
+        });
+
         it('redacts a path segment whose template param name is sensitive', () => {
             const result = util.redactUrl(
                 '/api/v1/reset/abc123',

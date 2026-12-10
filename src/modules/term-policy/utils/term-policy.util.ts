@@ -1,4 +1,4 @@
-import { TermPolicyContentType } from '@modules/term-policy/constants/term-policy.constant';
+import { EnumStorageConfirmStatus } from '@common/storage/enums/storage.enum';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
@@ -44,10 +44,10 @@ export class TermPolicyUtil {
         return size > 0 && size <= this.maxSizeInBytes;
     }
 
-    isContentRejected(checks: ITermPolicyContentCheck[]): boolean {
+    hasRefusedContent(checks: ITermPolicyContentCheck[]): boolean {
         return checks.some(
-            ({ isSizeAllowed, isContentValid }) =>
-                !isSizeAllowed || !isContentValid
+            ({ confirm }) =>
+                confirm.status !== EnumStorageConfirmStatus.confirmed
         );
     }
 
@@ -71,21 +71,6 @@ export class TermPolicyUtil {
         return this.helperStringService.stripLeadingSlashes(
             `${path}/${language}/`
         );
-    }
-
-    /** Recognizes UTF-8 templates without NUL bytes, allowing a sequence cut by the sample boundary. */
-    detectTemplateContentType(head: Uint8Array): string | null {
-        if (head.includes(0)) {
-            return null;
-        }
-        try {
-            new TextDecoder('utf-8', { fatal: true }).decode(head, {
-                stream: true,
-            });
-        } catch {
-            return null;
-        }
-        return TermPolicyContentType;
     }
 
     toContents(

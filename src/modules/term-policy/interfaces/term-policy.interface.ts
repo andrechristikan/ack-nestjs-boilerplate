@@ -6,6 +6,7 @@ import type {
 } from '@modules/term-policy/enums/term-policy.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import type {
+    IStorageConfirm,
     IStoredAsset,
     IStoredAssetReference,
 } from '@common/storage/interfaces/storage.interface';
@@ -44,9 +45,9 @@ export interface ITermPolicyContentConfirm {
 }
 
 export interface ITermPolicyContentCheck {
-    isSizeAllowed: boolean;
-    isContentValid: boolean;
-    content: ITermPolicyContent;
+    language: EnumMessageLanguage;
+    key: string;
+    confirm: IStorageConfirm;
 }
 
 export interface ITermPolicyCreate {

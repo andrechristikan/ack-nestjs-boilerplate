@@ -2,7 +2,6 @@ import type { AppBaseException } from '@app/exceptions/app.base.exception';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
 import type {
     Country,
     EnumStorageDisk,
@@ -296,10 +295,12 @@ export interface IUserUpdatePhotoProfile {
     key: string;
 }
 
-export interface IUserPhotoProfileCheck {
-    isSizeAllowed: boolean;
-    isContentValid: boolean;
-    photo: IStoredAsset;
+export interface IUserGenerateImport {
+    size: number;
+}
+
+export interface IUserImportByAdminKey {
+    key: string;
 }
 
 export type IUserMobileNumberSummary = Prisma.UserMobileNumberGetPayload<{
@@ -402,6 +403,12 @@ export interface IUserDeletePhotoPayload {
     key: string;
 }
 
+export interface IUserDeleteImportPayload {
+    userId: string;
+    disk: EnumStorageDisk;
+    key: string;
+}
+
 export interface IUserImportByAdminEncryptedPayload {
     rows: IUserImportEncrypted[];
     activityLog: IActivityLogActorPayload;
@@ -498,6 +505,12 @@ export interface IUserDeletePhotoEffect extends IOutboxEffect {
     data: IUserDeletePhotoPayload;
 }
 
+export interface IUserDeleteImportEffect extends IOutboxEffect {
+    queue: EnumUserQueue.user;
+    name: EnumUserProcess.deleteImport;
+    data: IUserDeleteImportPayload;
+}
+
 export interface IUserImportByAdminEffect extends IOutboxEffect {
     queue: EnumUserQueue.user;
     name: EnumUserProcess.importByAdmin;
@@ -523,6 +536,10 @@ export interface IUserRevokeSocialTokenEffect extends IOutboxEffect {
 }
 
 export interface IUserDeletePhotoQueueResponse extends IQueueResponse {
+    key: string;
+}
+
+export interface IUserDeleteImportQueueResponse extends IQueueResponse {
     key: string;
 }
 

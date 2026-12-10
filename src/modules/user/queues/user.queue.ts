@@ -1,10 +1,10 @@
 import { HelperEncryptionService } from '@common/helper/services/helper.encryption.service';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import type { IStoredAssetReference } from '@common/storage/interfaces/storage.interface';
 import type {
     EnumUserSocialProvider,
     EnumUserStatus,
-    UserPhoto,
 } from '@generated/prisma-client/client';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
 import {
@@ -13,6 +13,7 @@ import {
     EnumUserQueue,
 } from '@modules/user/enums/user.enum';
 import type {
+    IUserDeleteImportEffect,
     IUserDeletePhotoEffect,
     IUserDeleteSelfEffect,
     IUserExportByAdminEffect,
@@ -44,12 +45,25 @@ export class UserQueue extends QueueBase {
 
     deletePhotoEffect(
         userId: string,
-        photo: UserPhoto
+        photo: IStoredAssetReference
     ): IUserDeletePhotoEffect {
         return {
             queue: EnumUserQueue.user,
             name: EnumUserProcess.deletePhoto,
             data: { userId, disk: photo.disk, key: photo.key },
+            priority: EnumQueuePriority.low,
+            idempotencyKey: null,
+        };
+    }
+
+    deleteImportEffect(
+        userId: string,
+        asset: IStoredAssetReference
+    ): IUserDeleteImportEffect {
+        return {
+            queue: EnumUserQueue.user,
+            name: EnumUserProcess.deleteImport,
+            data: { userId, disk: asset.disk, key: asset.key },
             priority: EnumQueuePriority.low,
             idempotencyKey: null,
         };

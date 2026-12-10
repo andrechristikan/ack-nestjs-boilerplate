@@ -68,7 +68,9 @@ describe('UserProcessExportByAdminUseCase', () => {
 
     const configValues: Record<string, unknown> = {
         ...TestUnitUserConfigValues,
-        'user.export.pathPattern': 'exports/users/{outboxId}.csv',
+        'storage.temporaryPath': 'temporary',
+        'user.export.pathPattern':
+            '{temporaryPath}/exports/users/{outboxId}.csv',
         'user.export.signedDownloadExpiresInMs': 86400000,
     };
     const activityLog: IActivityLogActorPayload = {
@@ -84,7 +86,7 @@ describe('UserProcessExportByAdminUseCase', () => {
         activityLog,
         exported: null,
     };
-    const key = 'exports/users/outbox-quill.csv';
+    const key = 'temporary/exports/users/outbox-quill.csv';
     const stored: IStoredAsset = {
         key,
         contentType: 'text/csv',
@@ -178,6 +180,19 @@ describe('UserProcessExportByAdminUseCase', () => {
                 null
             );
             expect(objectStorageService.write).toHaveBeenCalledWith(
+                { key, disk: EnumStorageDisk.private },
+                Buffer.from('id;email'),
+                'text/csv'
+            );
+        });
+
+        it('writes the same key when the same outbox row retries', async () => {
+            await useCase.execute('outbox-quill', payload);
+            await useCase.execute('outbox-quill', payload);
+
+            expect(objectStorageService.write).toHaveBeenCalledTimes(2);
+            expect(objectStorageService.write).toHaveBeenNthCalledWith(
+                2,
                 { key, disk: EnumStorageDisk.private },
                 Buffer.from('id;email'),
                 'text/csv'

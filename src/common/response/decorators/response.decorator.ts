@@ -10,11 +10,11 @@ import { ApiProduces, ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { DocErrors } from '@common/doc/decorators/doc.decorator';
+import { FileExtensionContract } from '@common/file/contracts/file.extension.contract';
 import { EnumFileExtensionDocument } from '@common/file/enums/file.enum';
 import {
     ResponseDocErrors,
     ResponseFileDocErrors,
-    ResponseFileMediaTypes,
     ResponseMessagePathMetaKey,
     ResponsePaginationDocErrors,
     ResponseSchemaMetaKey,
@@ -135,7 +135,7 @@ export function ResponseFile(
 
         const extension = options?.extension ?? EnumFileExtensionDocument.csv;
         const maxDataExportConfigKey = options?.maxDataExportConfigKey ?? null;
-        const mediaType = ResponseFileMediaTypes[extension];
+        const { mediaType } = FileExtensionContract[extension];
 
         applyDecorators(
             UseInterceptors(

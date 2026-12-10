@@ -1,18 +1,75 @@
 import type { IStorageDisks } from '@common/storage/interfaces/storage.interface';
 import { StorageInitializationFailedException } from '@common/storage/exceptions/storage.initialization-failed.exception';
+import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { S3Disk } from '@nestjs/storage';
+import { LocalDisk, S3Disk } from '@nestjs/storage';
 import type {
     S3DiskOptions,
     StorageModuleOptions,
     StorageOptionsFactory,
 } from '@nestjs/storage';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { EnumStorageDriver } from '@common/storage/enums/storage.enum';
 
 @Injectable()
 export class StorageDiskFactory implements StorageOptionsFactory {
-    constructor(private readonly configService: ConfigService) {}
+    constructor(
+        private readonly configService: ConfigService,
+        private readonly helperStringService: HelperStringService
+    ) {}
+
+    private createLocalDisks(): IStorageDisks {
+        const rootPath = this.configService.get<string>(
+            'storage.local.rootPath'
+        )!;
+        const signingKey = this.configService.get<string>(
+            'storage.local.signingKey'
+        )!;
+        const publicUrlPattern = this.configService.get<string>(
+            'storage.local.publicUrlPattern'
+        )!;
+        const signedUrlPattern = this.configService.get<string>(
+            'storage.local.signedUrlPattern'
+        )!;
+        const signedUploadUrlPattern = this.configService.get<string>(
+            'storage.local.signedUploadUrlPattern'
+        )!;
+        const baseUrl = this.configService.get<string>(
+            'storage.publicBaseUrl'
+        )!;
+        const globalPrefix =
+            this.configService.get<string>('app.globalPrefix')!;
+
+        const publicUrl = this.helperStringService.fillPattern(
+            publicUrlPattern,
+            { baseUrl, globalPrefix }
+        );
+        const signedBaseUrl = this.helperStringService.fillPattern(
+            signedUrlPattern,
+            { baseUrl, globalPrefix }
+        );
+        const signedUploadBaseUrl = this.helperStringService.fillPattern(
+            signedUploadUrlPattern,
+            { baseUrl, globalPrefix }
+        );
+
+        return {
+            [EnumStorageDisk.public]: new LocalDisk({
+                root: join(rootPath, EnumStorageDisk.public),
+                publicUrl,
+                signedUrls: {
+                    baseUrl: signedUploadBaseUrl,
+                    keys: [signingKey],
+                },
+            }),
+            [EnumStorageDisk.private]: new LocalDisk({
+                root: join(rootPath, EnumStorageDisk.private),
+                signedUrls: { baseUrl: signedBaseUrl, keys: [signingKey] },
+            }),
+        };
+    }
 
     private createS3Disks(): IStorageDisks {
         const endpoint = this.configService.get<string | null>(
@@ -63,8 +120,16 @@ export class StorageDiskFactory implements StorageOptionsFactory {
     }
 
     createStorageOptions(): StorageModuleOptions {
+        const driver =
+            this.configService.get<EnumStorageDriver>('storage.driver')!;
+
         try {
-            const disks = this.createS3Disks();
+            let disks: IStorageDisks;
+            if (driver === EnumStorageDriver.local) {
+                disks = this.createLocalDisks();
+            } else {
+                disks = this.createS3Disks();
+            }
 
             return { default: EnumStorageDisk.private, disks };
         } catch (error: unknown) {
