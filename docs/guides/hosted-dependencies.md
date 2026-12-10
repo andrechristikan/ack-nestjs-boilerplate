@@ -100,7 +100,7 @@ This guide shows how to run the application locally without Docker, against host
 [ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-health]: ../concepts/dependencies.md#health-checks
-[ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-aws-s3-and-ses
+[ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-reference-database-api-key]: ../reference/database.md#apikey
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-production]: ../production.md

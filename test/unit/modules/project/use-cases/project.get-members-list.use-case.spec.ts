@@ -109,6 +109,7 @@ describe('ProjectGetMembersListUseCase', () => {
                 : {
                       key: asset.key,
                       contentType: asset.contentType,
+                      size: asset.size,
                       url: 'https://cdn.example.com/photo.png',
                   }
         );
@@ -148,6 +149,7 @@ describe('ProjectGetMembersListUseCase', () => {
             const responsePhoto = {
                 key: photo.key,
                 contentType: photo.contentType,
+                size: photo.size,
                 url: 'https://cdn.example.com/photo.png',
             };
             const member = {

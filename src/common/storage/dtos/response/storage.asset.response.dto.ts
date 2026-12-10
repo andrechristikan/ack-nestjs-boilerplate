@@ -11,6 +11,10 @@ export const StorageAssetResponseSchema = z.object({
         description: 'Content type detected from the stored bytes',
         example: 'image/jpeg',
     }),
+    size: z.number().int().meta({
+        description: 'Size of the stored object in bytes',
+        example: 48213,
+    }),
     url: z
         .string()
         .nullable()

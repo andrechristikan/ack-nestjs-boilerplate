@@ -20,6 +20,7 @@ describe('ProjectMemberResponseSchema', () => {
         photo: {
             key: 'users/jane/photo.jpg',
             contentType: 'image/jpeg',
+            size: 1024,
             url: 'https://cdn.example.com/users/jane/photo.jpg',
         },
     };

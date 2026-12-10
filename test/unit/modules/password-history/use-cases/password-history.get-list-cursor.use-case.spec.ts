@@ -99,6 +99,7 @@ describe('PasswordHistoryGetListCursorUseCase', () => {
             const resolved = {
                 key: photo.key,
                 contentType: photo.contentType,
+                size: photo.size,
                 url: 'https://storage.example.com/users/user-id/profile/photo.png',
             };
             const row: IPasswordHistoryList = {

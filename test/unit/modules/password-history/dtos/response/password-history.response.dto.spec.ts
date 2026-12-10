@@ -5,6 +5,7 @@ describe('PasswordHistoryResponseSchema', () => {
     const photo = {
         key: '/uploads/photo.jpg',
         contentType: 'image/jpeg',
+        size: 1024,
         url: 'https://s3.example.com/photo.jpg',
     };
     const user = {

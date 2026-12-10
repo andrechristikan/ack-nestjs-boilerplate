@@ -10,6 +10,7 @@ describe('TermPolicyResponseSchema', () => {
         key: 'term-policies/privacy/v1/en/asset.hbs',
         language: EnumMessageLanguage.en,
         contentType: 'text/plain',
+        size: 1024,
         url: 'https://cdn.example.com/en.hbs',
     };
     const row = {

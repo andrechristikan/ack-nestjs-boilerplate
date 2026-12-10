@@ -86,6 +86,7 @@ describe('ActivityLogGetListOffsetByWorkspaceUseCase', () => {
             const resolvedPhoto = {
                 key: photo.key,
                 contentType: photo.contentType,
+                size: photo.size,
                 url: 'https://cdn.example.com/users/photo.png',
             };
             const withPhoto = { ...base, user: { ...base.user, photo } };

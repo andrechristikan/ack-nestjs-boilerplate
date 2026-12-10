@@ -24,6 +24,7 @@ describe('UserGetOneUseCase', () => {
                 : {
                       key: asset.key,
                       contentType: asset.contentType,
+                      size: asset.size,
                       url: 'https://cdn.example.com/photo.png',
                   }
         );

@@ -36,6 +36,7 @@ describe('UserGetListOffsetByAdminUseCase', () => {
                 : {
                       key: asset.key,
                       contentType: asset.contentType,
+                      size: asset.size,
                       url: 'https://cdn.example.com/photo.png',
                   }
         );
@@ -142,6 +143,7 @@ describe('UserGetListOffsetByAdminUseCase', () => {
                         photo: {
                             key: 'photo-profile/user-cinder/photo.png',
                             contentType: 'image/png',
+                            size: 1024,
                             url: 'https://cdn.example.com/photo.png',
                         },
                     },

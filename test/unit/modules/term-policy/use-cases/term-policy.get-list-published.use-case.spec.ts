@@ -57,6 +57,7 @@ describe('TermPolicyGetListPublishedUseCase', () => {
                 : {
                       key: asset.key,
                       contentType: asset.contentType,
+                      size: asset.size,
                       url: 'https://storage.example.com/content',
                   }
         );
@@ -114,6 +115,7 @@ describe('TermPolicyGetListPublishedUseCase', () => {
                 key: 'term-policies/privacy/v1/en/asset.hbs',
                 language: 'en',
                 contentType: 'text/plain',
+                size: 10,
                 url: 'https://storage.example.com/content',
             });
             expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(

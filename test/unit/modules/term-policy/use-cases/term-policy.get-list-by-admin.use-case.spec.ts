@@ -65,6 +65,7 @@ describe('TermPolicyGetListByAdminUseCase', () => {
                 : {
                       key: asset.key,
                       contentType: asset.contentType,
+                      size: asset.size,
                       url: 'https://storage.example.com/content',
                   }
         );
@@ -160,6 +161,7 @@ describe('TermPolicyGetListByAdminUseCase', () => {
                             {
                                 key: 'term-policies/privacy/1/en/asset.hbs',
                                 contentType: 'text/plain',
+                                size: 1024,
                                 url: 'https://storage.example.com/content',
                                 language: EnumMessageLanguage.en,
                             },
