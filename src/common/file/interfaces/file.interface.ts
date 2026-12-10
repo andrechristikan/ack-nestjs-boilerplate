@@ -1,26 +1,7 @@
-import { EnumFileExtension } from '@common/file/enums/file.enum';
-
-export type IFile = Express.Multer.File;
-
-export interface IFileUploadSingle {
-    field: string;
-    fileSize: number;
-}
-
-export interface IFileUploadMultiple extends IFileUploadSingle {
-    maxFiles: number;
-}
-
-export type IFileUploadMultipleField = Omit<IFileUploadMultiple, 'fileSize'>;
-
-export type IFileUploadMultipleFieldOptions = Pick<
-    IFileUploadSingle,
-    'fileSize'
->;
-
-export type IFileFieldMap = Record<string, IFile[]>;
-
-export type IFileInput = IFile | IFile[] | IFileFieldMap;
+import type {
+    EnumFileExtension,
+    EnumFileMediaType,
+} from '@common/file/enums/file.enum';
 
 export interface IFileRandomFilenameOptions {
     path?: string;
@@ -29,10 +10,12 @@ export interface IFileRandomFilenameOptions {
     randomLength?: number;
 }
 
-export interface IFileCsvValidationOptions {
-    maxDataImportConfigKey?: string;
+export interface IFileExtensionContract {
+    mediaType: EnumFileMediaType;
+    signatures: string[];
+    isText: boolean;
 }
 
 export type IFileExtensionContracts = Readonly<
-    Record<EnumFileExtension, readonly string[]>
+    Record<EnumFileExtension, IFileExtensionContract>
 >;

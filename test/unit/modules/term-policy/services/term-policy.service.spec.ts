@@ -9,6 +9,7 @@ import {
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
+import { EnumStorageConfirmStatus } from '@common/storage/enums/storage.enum';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
 import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
@@ -42,6 +43,7 @@ import { TermPolicyService } from '@modules/term-policy/services/term-policy.ser
 import { TermPolicyContentEmptyException } from '@modules/term-policy/exceptions/term-policy.content-empty.exception';
 import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
+import { TermPolicyContentNotFoundException } from '@modules/term-policy/exceptions/term-policy.content-not-found.exception';
 import { TermPolicyExistException } from '@modules/term-policy/exceptions/term-policy.exist.exception';
 import { TermPolicyLanguageDuplicateException } from '@modules/term-policy/exceptions/term-policy.language-duplicate.exception';
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
@@ -354,9 +356,13 @@ describe('TermPolicyService', () => {
             ],
         };
         const check: ITermPolicyContentCheck = {
-            isSizeAllowed: true,
-            isContentValid: true,
-            content: { ...contentEn, size: 2048 },
+            language: EnumMessageLanguage.en,
+            key: 'term-policies/privacy/1/en/asset.hbs',
+            confirm: {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: { ...contentEn, size: 2048 },
+                body: null,
+            },
         };
 
         beforeEach(() => {
@@ -443,14 +449,13 @@ describe('TermPolicyService', () => {
             });
         });
 
-        it('returns the checks carrying the size the storage provider reports and no read failure', async () => {
+        it('returns the checks and no read failure', async () => {
             const result = await service.prepareCreateByAdmin(create);
 
             expect(result).toEqual({ checks: [check], readFailure: null });
             expect(termPolicyContentService.checkContent).toHaveBeenCalledWith(
                 create.contents[0]
             );
-            expect(result.checks[0]?.content.size).toBe(2048);
         });
     });
 
@@ -782,6 +787,18 @@ describe('TermPolicyService', () => {
                 ],
             });
             expect(objectStorageService.delete).not.toHaveBeenCalled();
+        });
+
+        it('throws TermPolicyContentNotFoundException when a draft content has no object to copy', async () => {
+            objectStorageService.copy.mockResolvedValue(null);
+
+            await expect(
+                service.preparePublishByAdmin('term-policy-1')
+            ).rejects.toMatchObject({
+                constructor: TermPolicyContentNotFoundException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
+            });
         });
 
         it('rejects with the copy failure and returns nothing to publish', async () => {

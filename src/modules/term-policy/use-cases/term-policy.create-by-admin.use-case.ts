@@ -45,8 +45,8 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
         const { checks, readFailure } =
             await this.termPolicyService.prepareCreateByAdmin(body);
 
-        const isRejected = this.termPolicyUtil.isContentRejected(checks);
-        if (isRejected) {
+        const hasRefused = this.termPolicyUtil.hasRefusedContent(checks);
+        if (hasRefused) {
             await this.databaseService.withTransaction(async tx =>
                 this.termPolicyContentService.deleteRejectedContentInTx(
                     tx,
@@ -57,8 +57,8 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
         if (readFailure instanceof AppBaseException) {
             throw readFailure;
         }
-        this.termPolicyContentService.assertContentSizeAllowed(checks);
-        this.termPolicyContentService.assertContentTypeValid(checks);
+        const contents =
+            this.termPolicyContentService.assertContentsConfirmed(checks);
 
         const created = await this.databaseService.withTransaction(async tx =>
             this.termPolicyService.createByAdminInTx(
@@ -68,7 +68,7 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
                 authContext,
                 termPolicyId,
                 body,
-                checks.map(({ content }) => content)
+                contents
             )
         );
 

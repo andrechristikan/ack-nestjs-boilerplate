@@ -1,28 +1,48 @@
+import { Readable } from 'node:stream';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
-    handleStorageUploadFile,
     buildPendingStoragePromise,
+    buildStorageRequest,
+    buildStorageResponse,
+    createObjectStorageService,
+    putStoragePng,
 } from '@test/unit/helpers/test.unit.storage.helper';
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
+import type { IObjectStorageServiceDoubles } from '@test/unit/helpers/test.unit.storage.helper';
 import {
     InMemoryDisk,
+    LocalDisk,
+    S3Disk,
     StorageFileNotFoundError,
+    StorageMultipartUploadError,
     StorageServiceError,
-    getDiskToken,
 } from '@nestjs/storage';
-import { Logger, UnsupportedMediaTypeException } from '@nestjs/common';
+import type { StorageFile } from '@nestjs/storage';
+import { Logger, NotFoundException, StreamableFile } from '@nestjs/common';
+import { StoragePublicCacheControl } from '@common/storage/constants/storage.constant';
+import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { StorageErrorUtil } from '@common/storage/utils/storage.error.util';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
+import { EnumFileExtension } from '@common/file/enums/file.enum';
+import { FileService } from '@common/file/services/file.service';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
 import { EnumStorageStatusCodeError } from '@common/storage/enums/storage.status-code.enum';
-import { StorageObjectNotFoundException } from '@common/storage/exceptions/storage.object-not-found.exception';
 import { StorageKeyInvalidException } from '@common/storage/exceptions/storage.key-invalid.exception';
 import { StorageServiceUnavailableException } from '@common/storage/exceptions/storage.service-unavailable.exception';
-import type { IStorageTarget } from '@common/storage/interfaces/storage.interface';
+import type {
+    IStorageMultipartDeclaration,
+    IStorageMultipartPart,
+    IStorageTarget,
+} from '@common/storage/interfaces/storage.interface';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { StorageMultipartUnsupportedException } from '@common/storage/exceptions/storage.multipart-unsupported.exception';
 
 describe('ObjectStorageService', () => {
     const now = new Date('2026-01-01T00:00:00.000Z');
@@ -31,6 +51,7 @@ describe('ObjectStorageService', () => {
     const probeTimeoutInMs = 3000;
     const privateBaseUrl = 'https://ack-private.s3.us-east-1.amazonaws.com';
     const signingKey = 'local-signing-key-0123456789abcdefghij';
+    const mib = 1024 * 1024;
 
     const pngBytes = Buffer.concat([
         Buffer.from([
@@ -54,7 +75,9 @@ describe('ObjectStorageService', () => {
     const configGet = vi.mocked(configService.get);
     const databaseUtil = new DatabaseUtil(configService);
     const storageErrorUtil = new StorageErrorUtil();
+    const fileService: MockProxy<FileService> = mock<FileService>();
     let helperDateService: HelperDateService;
+    let doubles: IObjectStorageServiceDoubles;
     let service: ObjectStorageService;
 
     const verifiedKey = 'users/user-1/profile/upload-1.png';
@@ -89,25 +112,18 @@ describe('ObjectStorageService', () => {
             return `id-${counter}`;
         });
 
-        const module: TestingModule = await Test.createTestingModule({
-            providers: [
-                ObjectStorageService,
-                {
-                    provide: getDiskToken(EnumStorageDisk.public),
-                    useValue: publicDisk,
-                },
-                {
-                    provide: getDiskToken(EnumStorageDisk.private),
-                    useValue: privateDisk,
-                },
-                { provide: ConfigService, useValue: configService },
-                { provide: DatabaseUtil, useValue: databaseUtil },
-                { provide: StorageErrorUtil, useValue: storageErrorUtil },
-                { provide: HelperDateService, useValue: helperDateService },
-            ],
-        }).compile();
-
-        service = module.get(ObjectStorageService);
+        doubles = {
+            configService,
+            databaseUtil,
+            storageErrorUtil,
+            helperDateService,
+            fileService,
+        };
+        service = await createObjectStorageService(
+            doubles,
+            publicDisk,
+            privateDisk
+        );
     });
 
     afterEach(() => {
@@ -148,9 +164,7 @@ describe('ObjectStorageService', () => {
             expect(await service.readBytes(publicAsset, 6)).toEqual(
                 Buffer.from('open')
             );
-            await expect(
-                service.readBytes(privateAsset, 6)
-            ).rejects.toBeInstanceOf(StorageObjectNotFoundException);
+            expect(await service.readBytes(privateAsset, 6)).toBeNull();
         });
         it('overwrites the specified private key and returns its metadata', async () => {
             await privateDisk.put(asset.key, 'old');
@@ -199,6 +213,166 @@ describe('ObjectStorageService', () => {
             expect(storageErrorUtil.translate).toHaveBeenCalledWith(failure);
         });
     });
+    describe('confirm', () => {
+        const maxSizeInBytes = 1024;
+        const photo = {
+            key: 'users/user-1/profile/id-1.png',
+            disk: EnumStorageDisk.public,
+        };
+        const csv = {
+            key: 'temporary/imports/users/user-1/id-1.csv',
+            disk: EnumStorageDisk.private,
+        };
+
+        it('refuses an object over the cap as tooLarge and reads no byte', async () => {
+            await publicDisk.put(photo.key, Buffer.alloc(maxSizeInBytes + 1));
+            const get = vi.spyOn(publicDisk, 'get');
+
+            const result = await service.confirm(
+                photo,
+                EnumFileExtension.png,
+                maxSizeInBytes
+            );
+
+            expect(result).toEqual({
+                status: EnumStorageConfirmRefusal.tooLarge,
+            });
+            expect(get).not.toHaveBeenCalled();
+            expect(fileService.isContentOfExtension).not.toHaveBeenCalled();
+        });
+
+        it('refuses a missing object as missing', async () => {
+            const result = await service.confirm(
+                photo,
+                EnumFileExtension.png,
+                maxSizeInBytes
+            );
+
+            expect(result).toEqual({
+                status: EnumStorageConfirmRefusal.missing,
+            });
+        });
+
+        it('refuses an empty object as empty and reads no byte', async () => {
+            await publicDisk.put(photo.key, Buffer.alloc(0));
+            const get = vi.spyOn(publicDisk, 'get');
+
+            const result = await service.confirm(
+                photo,
+                EnumFileExtension.png,
+                maxSizeInBytes
+            );
+
+            expect(result).toEqual({
+                status: EnumStorageConfirmRefusal.empty,
+            });
+            expect(get).not.toHaveBeenCalled();
+        });
+
+        it('refuses a binary object whose leading bytes fail the content check as invalidContent', async () => {
+            await publicDisk.put(photo.key, pngBytes);
+            fileService.isContentOfExtension.mockResolvedValue(false);
+
+            const result = await service.confirm(
+                photo,
+                EnumFileExtension.png,
+                maxSizeInBytes
+            );
+
+            expect(result).toEqual({
+                status: EnumStorageConfirmRefusal.invalidContent,
+            });
+            expect(fileService.isContentOfExtension).toHaveBeenCalledWith(
+                pngBytes,
+                EnumFileExtension.png
+            );
+        });
+
+        it('refuses a text object that fails the content check as invalidContent', async () => {
+            const body = Buffer.from('a;b\n1;\u0000\n');
+            await privateDisk.put(csv.key, body);
+            fileService.isContentOfExtension.mockResolvedValue(false);
+
+            const result = await service.confirm(
+                csv,
+                EnumFileExtension.csv,
+                maxSizeInBytes
+            );
+
+            expect(result).toEqual({
+                status: EnumStorageConfirmRefusal.invalidContent,
+            });
+            expect(fileService.isContentOfExtension).toHaveBeenCalledWith(
+                body,
+                EnumFileExtension.csv
+            );
+        });
+
+        it('confirms a valid binary object, reads only the sniff size, and returns a null body', async () => {
+            await publicDisk.put(photo.key, pngBytes, {
+                contentType: 'image/png',
+            });
+            fileService.isContentOfExtension.mockResolvedValue(true);
+            const get = vi.spyOn(publicDisk, 'get');
+
+            const result = await service.confirm(
+                photo,
+                EnumFileExtension.png,
+                maxSizeInBytes
+            );
+
+            expect(result).toEqual({
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: expect.objectContaining({
+                    ...photo,
+                    size: pngBytes.length,
+                    contentType: 'image/png',
+                }),
+                body: null,
+            });
+            expect(get).toHaveBeenCalledWith(photo.key, {
+                range: { start: 0, end: FileSniffSizeInBytes - 1 },
+            });
+        });
+
+        it('confirms a valid text object and returns its whole bytes', async () => {
+            const body = Buffer.from('email;name\nada@example.com;Ada\n');
+            await privateDisk.put(csv.key, body, { contentType: 'text/csv' });
+            fileService.isContentOfExtension.mockResolvedValue(true);
+
+            const result = await service.confirm(
+                csv,
+                EnumFileExtension.csv,
+                maxSizeInBytes
+            );
+
+            expect(result).toEqual({
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: expect.objectContaining({
+                    ...csv,
+                    size: body.length,
+                }),
+                body,
+            });
+        });
+
+        it('refuses an object that vanishes between the stat and the read as missing', async () => {
+            await publicDisk.put(photo.key, pngBytes);
+            vi.spyOn(publicDisk, 'get').mockRejectedValue(
+                new StorageFileNotFoundError(photo.key)
+            );
+
+            const result = await service.confirm(
+                photo,
+                EnumFileExtension.png,
+                maxSizeInBytes
+            );
+
+            expect(result).toEqual({
+                status: EnumStorageConfirmRefusal.missing,
+            });
+        });
+    });
     describe('copy', () => {
         const source = {
             key: 'term-policies/privacy/v1/en/content.hbs',
@@ -228,9 +402,9 @@ describe('ObjectStorageService', () => {
                 size: 12,
             });
             const head = await service.readBytes(target, 32);
-            expect(head.toString()).toBe('<p>hello</p>');
+            expect(head?.toString()).toBe('<p>hello</p>');
             const stored = await service.stat(target);
-            expect(stored.contentType).toBe(source.contentType);
+            expect(stored?.contentType).toBe(source.contentType);
             expect(privateDisk.keys()).toEqual([source.key]);
         });
 
@@ -242,9 +416,9 @@ describe('ObjectStorageService', () => {
 
             const result = await service.copy(source, EnumStorageDisk.public);
 
-            expect(result.size).toBe(3);
+            expect(result?.size).toBe(3);
             const head = await service.readBytes(target, 32);
-            expect(head.toString()).toBe('new');
+            expect(head?.toString()).toBe('new');
         });
 
         it('returns the etag the target disk reports, and null when it omits one', async () => {
@@ -268,8 +442,8 @@ describe('ObjectStorageService', () => {
                 EnumStorageDisk.public
             );
 
-            expect(withEtag.etag).toBe('"etag-1"');
-            expect(withoutEtag.etag).toBeNull();
+            expect(withEtag?.etag).toBe('"etag-1"');
+            expect(withoutEtag?.etag).toBeNull();
         });
 
         it('destroys the source stream and translates the failure when the write fails', async () => {
@@ -292,10 +466,10 @@ describe('ObjectStorageService', () => {
             expect(storageErrorUtil.translate).toHaveBeenCalledWith(failure);
         });
 
-        it('throws StorageObjectNotFoundException for a missing source and writes nothing', async () => {
-            await expect(
-                service.copy(source, EnumStorageDisk.public)
-            ).rejects.toBeInstanceOf(StorageObjectNotFoundException);
+        it('resolves null for a missing source and writes nothing', async () => {
+            expect(
+                await service.copy(source, EnumStorageDisk.public)
+            ).toBeNull();
             expect(publicDisk.keys()).toEqual([]);
         });
     });
@@ -348,9 +522,15 @@ describe('ObjectStorageService', () => {
                 etag: null,
             });
         });
-        it('translates a missing object', async () => {
-            const failure = new StorageFileNotFoundError(asset.key);
-            const exception = new StorageObjectNotFoundException();
+        it('resolves null for a key no disk holds', async () => {
+            expect(await service.stat(asset)).toBeNull();
+        });
+        it('translates a provider stat failure', async () => {
+            const failure = new StorageServiceError({
+                operation: 'stat',
+                code: 'AccessDenied',
+            });
+            const exception = new StorageServiceUnavailableException(failure);
             vi.spyOn(privateDisk, 'stat').mockRejectedValue(failure);
             vi.spyOn(storageErrorUtil, 'translate').mockReturnValue(exception);
             await expect(service.stat(asset)).rejects.toBe(exception);
@@ -386,6 +566,9 @@ describe('ObjectStorageService', () => {
                 4
             );
             expect(head).toEqual(Buffer.from('name'));
+        });
+        it('resolves null for a key no disk holds', async () => {
+            expect(await service.readBytes(asset, 3)).toBeNull();
         });
         it('translates a provider read failure', async () => {
             const failure = new StorageServiceError({
@@ -480,7 +663,7 @@ describe('ObjectStorageService', () => {
             const privateSign = vi.spyOn(privateDisk, 'signedUpload');
 
             const result = await service.createSignedUpload(publicTarget, {
-                contentType: 'image/png',
+                extension: EnumFileExtension.png,
                 size: 2048,
             });
 
@@ -496,7 +679,7 @@ describe('ObjectStorageService', () => {
             const publicSign = vi.spyOn(publicDisk, 'signedUpload');
 
             const result = await service.createSignedUpload(privateTarget, {
-                contentType: 'text/x-handlebars-template',
+                extension: EnumFileExtension.hbs,
                 size: 64,
             });
 
@@ -512,7 +695,7 @@ describe('ObjectStorageService', () => {
 
         it('signs a PUT for a random key under the scope and pins the declared size', async () => {
             const result = await service.createSignedUpload(publicTarget, {
-                contentType: 'image/png',
+                extension: EnumFileExtension.png,
                 size: 2048,
             });
 
@@ -530,29 +713,35 @@ describe('ObjectStorageService', () => {
             });
         });
 
-        it('signs a key without an extension for an unknown content type', async () => {
-            const sign = vi.spyOn(publicDisk, 'signedUpload');
+        it.each([
+            [EnumFileExtension.jpeg, 'jpeg', 'image/jpeg'],
+            [EnumFileExtension.jpg, 'jpg', 'image/jpeg'],
+        ])(
+            'keeps the %s extension in the key and signs the media type of its row',
+            async (extension, suffix, mediaType) => {
+                const sign = vi.spyOn(publicDisk, 'signedUpload');
 
-            const result = await service.createSignedUpload(publicTarget, {
-                contentType: 'application/x-custom-format',
-                size: 10,
-            });
+                const result = await service.createSignedUpload(publicTarget, {
+                    extension,
+                    size: 10,
+                });
 
-            expect(result.key).toBe('users/user-1/profile/id-1');
-            expect(sign).toHaveBeenCalledWith(result.key, {
-                contentType: 'application/x-custom-format',
-                contentLength: 10,
-                expiresIn: signedUploadExpiresInMs,
-            });
-        });
+                expect(result.key).toBe(`users/user-1/profile/id-1.${suffix}`);
+                expect(sign).toHaveBeenCalledWith(result.key, {
+                    contentType: mediaType,
+                    contentLength: 10,
+                    expiresIn: signedUploadExpiresInMs,
+                });
+            }
+        );
 
         it('draws a different key on every call', async () => {
             const first = await service.createSignedUpload(publicTarget, {
-                contentType: 'image/png',
+                extension: EnumFileExtension.png,
                 size: 10,
             });
             const second = await service.createSignedUpload(publicTarget, {
-                contentType: 'image/png',
+                extension: EnumFileExtension.png,
                 size: 10,
             });
 
@@ -562,7 +751,7 @@ describe('ObjectStorageService', () => {
 
         it('writes nothing to either disk', async () => {
             await service.createSignedUpload(publicTarget, {
-                contentType: 'image/png',
+                extension: EnumFileExtension.png,
                 size: 10,
             });
 
@@ -581,7 +770,7 @@ describe('ObjectStorageService', () => {
 
             await expect(
                 service.createSignedUpload(publicTarget, {
-                    contentType: 'image/png',
+                    extension: EnumFileExtension.png,
                     size: 10,
                 })
             ).rejects.toBe(exception);
@@ -612,22 +801,29 @@ describe('ObjectStorageService', () => {
             expect(claims.contentDisposition).toContain('privacy.hbs');
         });
 
-        it('throws the translated not-found exception for a missing object', async () => {
-            const exception = new StorageObjectNotFoundException();
-            vi.spyOn(storageErrorUtil, 'translate').mockReturnValue(exception);
+        it('signs a missing object and calls no stat', async () => {
+            const stat = vi.spyOn(privateDisk, 'stat');
 
+            const result = await service.signedDownload(
+                {
+                    key: 'term-policies/privacy/v1/en/missing.hbs',
+                    disk: EnumStorageDisk.private,
+                },
+                {}
+            );
+
+            expect(stat).not.toHaveBeenCalled();
+            const claims = privateDisk.verifySignedUrl(result.url, 'GET');
+            expect(claims.key).toBe('term-policies/privacy/v1/en/missing.hbs');
+        });
+
+        it('throws the translated exception for a key the disk refuses', async () => {
             await expect(
                 service.signedDownload(
-                    {
-                        key: 'term-policies/privacy/v1/en/missing.hbs',
-                        disk: EnumStorageDisk.private,
-                    },
+                    { key: '../unsafe.hbs', disk: EnumStorageDisk.private },
                     {}
                 )
-            ).rejects.toBe(exception);
-            expect(storageErrorUtil.translate).toHaveBeenCalledWith(
-                expect.any(StorageFileNotFoundError)
-            );
+            ).rejects.toBeInstanceOf(StorageKeyInvalidException);
         });
 
         it.each([
@@ -687,7 +883,7 @@ describe('ObjectStorageService', () => {
                     scopePrefix: 'term-policies/privacy/v1/en/',
                 },
                 templateBytes,
-                'text/x-handlebars-template'
+                EnumFileExtension.hbs
             );
 
             const stat = await publicDisk.stat(
@@ -707,6 +903,25 @@ describe('ObjectStorageService', () => {
             expect(privateDisk.keys()).toEqual([]);
         });
 
+        it('keeps the extension passed in the key and writes the media type of its row', async () => {
+            const put = vi.spyOn(publicDisk, 'put');
+
+            const result = await service.store(
+                {
+                    disk: EnumStorageDisk.public,
+                    scopePrefix: 'users/user-1/profile/',
+                },
+                pngBytes,
+                EnumFileExtension.jpeg
+            );
+
+            expect(result.key).toBe('users/user-1/profile/id-1.jpeg');
+            expect(put).toHaveBeenCalledWith(result.key, pngBytes, {
+                contentType: 'image/jpeg',
+                contentLength: pngBytes.length,
+            });
+        });
+
         it('returns a null etag when the disk reports none', async () => {
             vi.spyOn(publicDisk, 'put').mockResolvedValue({
                 key: 'term-policies/privacy/v1/en/id-1.hbs',
@@ -721,7 +936,7 @@ describe('ObjectStorageService', () => {
                     scopePrefix: 'term-policies/privacy/v1/en/',
                 },
                 templateBytes,
-                'text/x-handlebars-template'
+                EnumFileExtension.hbs
             );
 
             expect(result.etag).toBeNull();
@@ -744,51 +959,13 @@ describe('ObjectStorageService', () => {
                         scopePrefix: 'term-policies/privacy/v1/en/',
                     },
                     templateBytes,
-                    'text/x-handlebars-template'
+                    EnumFileExtension.hbs
                 )
             ).rejects.toBe(translated);
             expect(storageErrorUtil.translate).toHaveBeenCalledWith(failure);
             expect(deleteSpy).toHaveBeenCalledWith(
                 'term-policies/privacy/v1/en/id-1.hbs'
             );
-        });
-    });
-
-    describe('createUploadEngine', () => {
-        const target: IStorageTarget = {
-            disk: EnumStorageDisk.public,
-            scopePrefix: 'users/user-1/profile/',
-        };
-
-        it('streams an allowed file to a random key on the target disk with the extension of the detected type', async () => {
-            const engine = service.createUploadEngine(target, [
-                'image/png',
-                'image/jpeg',
-            ]);
-
-            const info = await handleStorageUploadFile(engine, pngBytes);
-
-            expect(info).toMatchObject({
-                key: 'users/user-1/profile/id-1.png',
-                contentType: 'image/png',
-                size: pngBytes.length,
-            });
-            expect(publicDisk.keys()).toEqual([
-                'users/user-1/profile/id-1.png',
-            ]);
-            expect(privateDisk.keys()).toEqual([]);
-        });
-
-        it('refuses a file whose bytes are not an allowed type and writes nothing', async () => {
-            const engine = service.createUploadEngine(target, ['image/png']);
-
-            await expect(
-                handleStorageUploadFile(
-                    engine,
-                    Buffer.from('<html>not an image</html>')
-                )
-            ).rejects.toBeInstanceOf(UnsupportedMediaTypeException);
-            expect(publicDisk.keys()).toEqual([]);
         });
     });
 
@@ -915,6 +1092,728 @@ describe('ObjectStorageService', () => {
                 exception
             );
             expect(storageErrorUtil.translate).toHaveBeenCalledWith(error);
+        });
+    });
+
+    describe('servePublic', () => {
+        it('streams the public file with the long public cache lifetime', async () => {
+            await putStoragePng(publicDisk, verifiedKey, pngBytes);
+            const res = buildStorageResponse();
+
+            const result = await service.servePublic(
+                verifiedKey,
+                buildStorageRequest(`/api/storage/public/${verifiedKey}`),
+                res
+            );
+
+            expect(result).toBeInstanceOf(StreamableFile);
+            expect(res.setHeader).toHaveBeenCalledWith(
+                'Cache-Control',
+                StoragePublicCacheControl
+            );
+        });
+
+        it('throws NotFoundException for a key the public disk lacks, whatever the private disk holds', async () => {
+            await putStoragePng(privateDisk, verifiedKey, pngBytes);
+
+            await expect(
+                service.servePublic(
+                    verifiedKey,
+                    buildStorageRequest(`/api/storage/public/${verifiedKey}`),
+                    buildStorageResponse()
+                )
+            ).rejects.toBeInstanceOf(NotFoundException);
+        });
+
+        it('translates a provider outage', async () => {
+            const error = new StorageServiceError({
+                operation: 'get',
+                code: 'InternalError',
+                upstreamStatus: 500,
+            });
+            vi.spyOn(publicDisk, 'get').mockRejectedValue(error);
+
+            await expect(
+                service.servePublic(
+                    verifiedKey,
+                    buildStorageRequest(`/api/storage/public/${verifiedKey}`),
+                    buildStorageResponse()
+                )
+            ).rejects.toMatchObject({
+                statusCode: EnumStorageStatusCodeError.serviceUnavailable,
+            });
+        });
+    });
+
+    describe('serveSigned', () => {
+        it.each([EnumStorageDisk.private, EnumStorageDisk.public])(
+            'streams the file a link signed on the %s disk names',
+            async disk => {
+                await service.write(
+                    { key: verifiedKey, disk },
+                    pngBytes,
+                    'image/png'
+                );
+                const { url } = await service.signedDownload({
+                    key: verifiedKey,
+                    disk,
+                });
+
+                const result = await service.serveSigned(
+                    disk,
+                    buildStorageRequest(url),
+                    buildStorageResponse()
+                );
+
+                expect(result).toBeInstanceOf(StreamableFile);
+            }
+        );
+
+        it('throws StorageSignedRequestInvalidException for a link whose signature was changed', async () => {
+            await service.write(
+                { key: verifiedKey, disk: EnumStorageDisk.private },
+                pngBytes,
+                'image/png'
+            );
+            const { url } = await service.signedDownload({
+                key: verifiedKey,
+                disk: EnumStorageDisk.private,
+            });
+            const tampered = new URL(url);
+            tampered.searchParams.set('signature', 'tampered');
+
+            await expect(
+                service.serveSigned(
+                    EnumStorageDisk.private,
+                    buildStorageRequest(tampered.toString()),
+                    buildStorageResponse()
+                )
+            ).rejects.toMatchObject({
+                module: 'storage',
+                statusCode: EnumStorageStatusCodeError.signedRequestInvalid,
+            });
+        });
+    });
+
+    describe('receiveSigned', () => {
+        const privateTarget: IStorageTarget = {
+            disk: EnumStorageDisk.private,
+            scopePrefix: 'temporary/imports/users/user-1/',
+        };
+        const uploadHeaders = {
+            'content-type': 'text/csv',
+            'content-length': '3',
+        };
+
+        it('stores the body at the signed key on the signed disk and answers its etag', async () => {
+            const signed = await service.createSignedUpload(privateTarget, {
+                extension: EnumFileExtension.csv,
+                size: 3,
+            });
+            const res = buildStorageResponse();
+
+            await service.receiveSigned(
+                EnumStorageDisk.private,
+                buildStorageRequest(
+                    signed.url,
+                    uploadHeaders,
+                    Buffer.from('a,b')
+                ),
+                res
+            );
+
+            await expect(privateDisk.stat(signed.key)).resolves.toMatchObject({
+                size: 3,
+                contentType: 'text/csv',
+            });
+            await expect(publicDisk.exists(signed.key)).resolves.toBe(false);
+            expect(res.setHeader).toHaveBeenCalledWith(
+                'ETag',
+                expect.any(String)
+            );
+        });
+
+        it('throws StorageSignedRequestInvalidException when the content type differs from the signed one', async () => {
+            const signed = await service.createSignedUpload(privateTarget, {
+                extension: EnumFileExtension.csv,
+                size: 3,
+            });
+
+            await expect(
+                service.receiveSigned(
+                    EnumStorageDisk.private,
+                    buildStorageRequest(
+                        signed.url,
+                        { ...uploadHeaders, 'content-type': 'image/png' },
+                        Buffer.from('a,b')
+                    ),
+                    buildStorageResponse()
+                )
+            ).rejects.toMatchObject({
+                module: 'storage',
+                statusCode: EnumStorageStatusCodeError.signedRequestInvalid,
+            });
+            await expect(privateDisk.exists(signed.key)).resolves.toBe(false);
+        });
+
+        it('throws StorageSizeInvalidException when the body does not match its Content-Length', async () => {
+            const signed = await service.createSignedUpload(privateTarget, {
+                extension: EnumFileExtension.csv,
+                size: 3,
+            });
+
+            await expect(
+                service.receiveSigned(
+                    EnumStorageDisk.private,
+                    buildStorageRequest(
+                        signed.url,
+                        uploadHeaders,
+                        Buffer.from('a,b,c')
+                    ),
+                    buildStorageResponse()
+                )
+            ).rejects.toMatchObject({
+                module: 'storage',
+                statusCode: EnumStorageStatusCodeError.sizeInvalid,
+            });
+            await expect(privateDisk.exists(signed.key)).resolves.toBe(false);
+        });
+    });
+
+    describe('multipart upload', () => {
+        const target: IStorageTarget = {
+            disk: EnumStorageDisk.private,
+            scopePrefix: 'temporary/imports/users/user-1/',
+        };
+        const declaration: IStorageMultipartDeclaration = {
+            extension: EnumFileExtension.csv,
+            totalSize: 12 * mib,
+            partSize: 5 * mib,
+        };
+        const asset = {
+            key: 'temporary/imports/users/user-1/id-1.csv',
+            disk: EnumStorageDisk.private,
+        };
+        const uploadId = 'upload-1';
+        let s3Disk: S3Disk;
+
+        beforeEach(async () => {
+            s3Disk = Object.create(S3Disk.prototype) as S3Disk;
+            service = await createObjectStorageService(
+                doubles,
+                publicDisk,
+                s3Disk
+            );
+        });
+
+        describe('startMultipartUpload', () => {
+            it('throws unsupported on a local disk', async () => {
+                const localService = await createObjectStorageService(
+                    doubles,
+                    publicDisk,
+                    Object.create(LocalDisk.prototype) as LocalDisk
+                );
+
+                await expect(
+                    localService.startMultipartUpload(target, declaration)
+                ).rejects.toBeInstanceOf(StorageMultipartUnsupportedException);
+            });
+
+            it.each([0, -1, 1.5, Number.NaN])(
+                'throws sizeInvalid for a total size of %s',
+                async totalSize => {
+                    const createUpload = vi.spyOn(
+                        s3Disk,
+                        'createMultipartUpload'
+                    );
+
+                    await expect(
+                        service.startMultipartUpload(target, {
+                            ...declaration,
+                            totalSize,
+                        })
+                    ).rejects.toMatchObject({
+                        module: 'storage',
+                        statusCode: EnumStorageStatusCodeError.sizeInvalid,
+                    });
+                    expect(createUpload).not.toHaveBeenCalled();
+                }
+            );
+
+            it.each([5 * mib - 1, 0, 5 * mib + 0.5])(
+                'throws partSizeInvalid for a part size of %s',
+                async partSize => {
+                    const createUpload = vi.spyOn(
+                        s3Disk,
+                        'createMultipartUpload'
+                    );
+
+                    await expect(
+                        service.startMultipartUpload(target, {
+                            ...declaration,
+                            partSize,
+                        })
+                    ).rejects.toMatchObject({
+                        module: 'storage',
+                        statusCode:
+                            EnumStorageStatusCodeError.multipartPartSizeInvalid,
+                    });
+                    expect(createUpload).not.toHaveBeenCalled();
+                }
+            );
+
+            it('throws partCountExceeded above 10000 parts', async () => {
+                const createUpload = vi.spyOn(s3Disk, 'createMultipartUpload');
+
+                await expect(
+                    service.startMultipartUpload(target, {
+                        ...declaration,
+                        totalSize: 10_000 * 5 * mib + 1,
+                    })
+                ).rejects.toMatchObject({
+                    module: 'storage',
+                    statusCode:
+                        EnumStorageStatusCodeError.multipartPartCountExceeded,
+                });
+                expect(createUpload).not.toHaveBeenCalled();
+            });
+
+            it('starts the upload at a key under the scope with the extension media type', async () => {
+                const createUpload = vi
+                    .spyOn(s3Disk, 'createMultipartUpload')
+                    .mockResolvedValue({
+                        key: asset.key,
+                        uploadId,
+                    });
+
+                const result = await service.startMultipartUpload(
+                    target,
+                    declaration
+                );
+
+                expect(createUpload).toHaveBeenCalledWith(asset.key, {
+                    contentType: 'text/csv',
+                });
+                expect(result).toEqual({ key: asset.key, uploadId });
+            });
+
+            it('maps a provider outage to the unavailable exception', async () => {
+                vi.spyOn(s3Disk, 'createMultipartUpload').mockRejectedValue(
+                    new StorageServiceError({
+                        operation: 'createMultipartUpload',
+                        code: 'NetworkError',
+                    })
+                );
+
+                await expect(
+                    service.startMultipartUpload(target, declaration)
+                ).rejects.toBeInstanceOf(StorageServiceUnavailableException);
+            });
+        });
+
+        describe('signMultipartPart', () => {
+            const signedPart = {
+                url: 'https://storage.example.com/part',
+                method: 'PUT' as const,
+                headers: { 'content-length': '5242880' },
+                expiresAt: now,
+            };
+
+            it('throws unsupported on a local disk', async () => {
+                const localService = await createObjectStorageService(
+                    doubles,
+                    publicDisk,
+                    Object.create(LocalDisk.prototype) as LocalDisk
+                );
+
+                await expect(
+                    localService.signMultipartPart(
+                        asset,
+                        uploadId,
+                        1,
+                        declaration
+                    )
+                ).rejects.toBeInstanceOf(StorageMultipartUnsupportedException);
+            });
+
+            it.each([0, -1, 4, 1.5])(
+                'throws partNumberInvalid for part number %s of 3',
+                async partNumber => {
+                    const signPart = vi.spyOn(s3Disk, 'signedUploadPart');
+
+                    await expect(
+                        service.signMultipartPart(
+                            asset,
+                            uploadId,
+                            partNumber,
+                            declaration
+                        )
+                    ).rejects.toMatchObject({
+                        module: 'storage',
+                        statusCode:
+                            EnumStorageStatusCodeError.multipartPartNumberInvalid,
+                    });
+                    expect(signPart).not.toHaveBeenCalled();
+                }
+            );
+
+            it('signs a middle part for the declared part size', async () => {
+                const signPart = vi
+                    .spyOn(s3Disk, 'signedUploadPart')
+                    .mockResolvedValue(signedPart);
+
+                const result = await service.signMultipartPart(
+                    asset,
+                    uploadId,
+                    2,
+                    declaration
+                );
+
+                expect(signPart).toHaveBeenCalledWith(asset.key, uploadId, 2, {
+                    contentLength: 5 * mib,
+                    expiresIn: signedUploadExpiresInMs,
+                });
+                expect(result).toEqual({ key: asset.key, ...signedPart });
+            });
+
+            it('signs the last part for the remainder', async () => {
+                const signPart = vi
+                    .spyOn(s3Disk, 'signedUploadPart')
+                    .mockResolvedValue(signedPart);
+
+                await service.signMultipartPart(
+                    asset,
+                    uploadId,
+                    3,
+                    declaration
+                );
+
+                expect(signPart).toHaveBeenCalledWith(asset.key, uploadId, 3, {
+                    contentLength: 2 * mib,
+                    expiresIn: signedUploadExpiresInMs,
+                });
+            });
+
+            it('signs the only part of a one-part upload for the total size', async () => {
+                const signPart = vi
+                    .spyOn(s3Disk, 'signedUploadPart')
+                    .mockResolvedValue(signedPart);
+
+                await service.signMultipartPart(asset, uploadId, 1, {
+                    ...declaration,
+                    totalSize: 3 * mib,
+                });
+
+                expect(signPart).toHaveBeenCalledWith(asset.key, uploadId, 1, {
+                    contentLength: 3 * mib,
+                    expiresIn: signedUploadExpiresInMs,
+                });
+            });
+
+            it('throws the declaration refusal for a part size below the minimum', async () => {
+                await expect(
+                    service.signMultipartPart(asset, uploadId, 1, {
+                        ...declaration,
+                        partSize: 1,
+                    })
+                ).rejects.toMatchObject({
+                    statusCode:
+                        EnumStorageStatusCodeError.multipartPartSizeInvalid,
+                });
+            });
+
+            it('maps a provider outage to the unavailable exception', async () => {
+                vi.spyOn(s3Disk, 'signedUploadPart').mockRejectedValue(
+                    new StorageServiceError({
+                        operation: 'signedUploadPart',
+                        code: 'NetworkError',
+                    })
+                );
+
+                await expect(
+                    service.signMultipartPart(asset, uploadId, 1, declaration)
+                ).rejects.toBeInstanceOf(StorageServiceUnavailableException);
+            });
+        });
+
+        describe('listMultipartParts', () => {
+            it('throws unsupported on a local disk', async () => {
+                const localService = await createObjectStorageService(
+                    doubles,
+                    publicDisk,
+                    Object.create(LocalDisk.prototype) as LocalDisk
+                );
+
+                await expect(
+                    localService.listMultipartParts(asset, uploadId)
+                ).rejects.toBeInstanceOf(StorageMultipartUnsupportedException);
+            });
+
+            it('returns the stored parts', async () => {
+                const listParts = vi
+                    .spyOn(s3Disk, 'listUploadedParts')
+                    .mockResolvedValue([
+                        { partNumber: 1, etag: '"etag-1"', size: 5 * mib },
+                        { partNumber: 2, etag: '"etag-2"', size: 5 * mib },
+                    ]);
+
+                const result = await service.listMultipartParts(
+                    asset,
+                    uploadId
+                );
+
+                expect(listParts).toHaveBeenCalledWith(asset.key, uploadId);
+                expect(result).toEqual([
+                    { partNumber: 1, etag: '"etag-1"', size: 5 * mib },
+                    { partNumber: 2, etag: '"etag-2"', size: 5 * mib },
+                ]);
+            });
+
+            it('returns null when the upload is gone', async () => {
+                vi.spyOn(s3Disk, 'listUploadedParts').mockRejectedValue(
+                    new StorageMultipartUploadError('NoSuchUpload', uploadId)
+                );
+
+                await expect(
+                    service.listMultipartParts(asset, uploadId)
+                ).resolves.toBeNull();
+            });
+
+            it('maps a client fault to AppUnknownException', async () => {
+                vi.spyOn(s3Disk, 'listUploadedParts').mockRejectedValue(
+                    new StorageMultipartUploadError('InvalidPart', uploadId)
+                );
+
+                await expect(
+                    service.listMultipartParts(asset, uploadId)
+                ).rejects.toBeInstanceOf(AppUnknownException);
+            });
+        });
+
+        describe('completeMultipartUpload', () => {
+            const maxSizeInBytes = 20 * mib;
+            const firstPart: IStorageMultipartPart = {
+                partNumber: 1,
+                etag: '"etag-1"',
+                size: 5 * mib,
+            };
+            const secondPart: IStorageMultipartPart = {
+                partNumber: 2,
+                etag: '"etag-2"',
+                size: 5 * mib,
+            };
+            const lastPart: IStorageMultipartPart = {
+                partNumber: 3,
+                etag: '"etag-3"',
+                size: 2 * mib,
+            };
+            const storedParts = [firstPart, secondPart, lastPart];
+            const csvBody = Buffer.from('a,b\n1,2\n');
+            const storedFile: StorageFile = {
+                key: asset.key,
+                size: csvBody.length,
+                contentType: 'text/csv',
+                lastModified: now,
+                etag: '"final"',
+                metadata: {},
+            };
+
+            it('throws unsupported on a local disk', async () => {
+                const localService = await createObjectStorageService(
+                    doubles,
+                    publicDisk,
+                    Object.create(LocalDisk.prototype) as LocalDisk
+                );
+
+                await expect(
+                    localService.completeMultipartUpload(
+                        asset,
+                        uploadId,
+                        declaration,
+                        maxSizeInBytes
+                    )
+                ).rejects.toBeInstanceOf(StorageMultipartUnsupportedException);
+            });
+
+            it('answers missing when the upload is gone', async () => {
+                vi.spyOn(s3Disk, 'listUploadedParts').mockRejectedValue(
+                    new StorageMultipartUploadError('NoSuchUpload', uploadId)
+                );
+                const complete = vi.spyOn(s3Disk, 'completeMultipartUpload');
+
+                const result = await service.completeMultipartUpload(
+                    asset,
+                    uploadId,
+                    declaration,
+                    maxSizeInBytes
+                );
+
+                expect(result).toEqual({
+                    status: EnumStorageConfirmRefusal.missing,
+                });
+                expect(complete).not.toHaveBeenCalled();
+            });
+
+            it.each([
+                ['no part is stored', []],
+                ['a part is missing', [firstPart, lastPart]],
+                ['the last part is missing', [firstPart, secondPart]],
+                [
+                    'a part is stored beyond the layout',
+                    [
+                        ...storedParts,
+                        { partNumber: 4, etag: '"etag-4"', size: mib },
+                    ],
+                ],
+                [
+                    'a middle part is off its layout size',
+                    [firstPart, { ...secondPart, size: 4 * mib }, lastPart],
+                ],
+                [
+                    'the last part is off its layout size',
+                    [firstPart, secondPart, { ...lastPart, size: 3 * mib }],
+                ],
+            ])('throws partsInvalid when %s', async (_label, listed) => {
+                vi.spyOn(s3Disk, 'listUploadedParts').mockResolvedValue(listed);
+                const complete = vi.spyOn(s3Disk, 'completeMultipartUpload');
+
+                await expect(
+                    service.completeMultipartUpload(
+                        asset,
+                        uploadId,
+                        declaration,
+                        maxSizeInBytes
+                    )
+                ).rejects.toMatchObject({
+                    module: 'storage',
+                    statusCode:
+                        EnumStorageStatusCodeError.multipartPartsInvalid,
+                });
+                expect(complete).not.toHaveBeenCalled();
+            });
+
+            it('completes with the stored part numbers and etags, then confirms the object', async () => {
+                vi.spyOn(s3Disk, 'listUploadedParts').mockResolvedValue(
+                    storedParts
+                );
+                const complete = vi
+                    .spyOn(s3Disk, 'completeMultipartUpload')
+                    .mockResolvedValue(storedFile);
+                vi.spyOn(s3Disk, 'stat').mockResolvedValue(storedFile);
+                vi.spyOn(s3Disk, 'get').mockResolvedValue({
+                    ...storedFile,
+                    body: Readable.from([csvBody]),
+                });
+                fileService.isContentOfExtension.mockResolvedValue(true);
+
+                const result = await service.completeMultipartUpload(
+                    asset,
+                    uploadId,
+                    declaration,
+                    maxSizeInBytes
+                );
+
+                expect(complete).toHaveBeenCalledWith(asset.key, uploadId, [
+                    { partNumber: 1, etag: '"etag-1"' },
+                    { partNumber: 2, etag: '"etag-2"' },
+                    { partNumber: 3, etag: '"etag-3"' },
+                ]);
+                expect(fileService.isContentOfExtension).toHaveBeenCalledWith(
+                    csvBody,
+                    EnumFileExtension.csv
+                );
+                expect(result).toEqual({
+                    status: EnumStorageConfirmStatus.confirmed,
+                    asset: {
+                        ...asset,
+                        contentType: 'text/csv',
+                        size: csvBody.length,
+                        etag: '"final"',
+                    },
+                    body: csvBody,
+                });
+            });
+
+            it('returns the confirm refusal for an object over the cap', async () => {
+                vi.spyOn(s3Disk, 'listUploadedParts').mockResolvedValue(
+                    storedParts
+                );
+                vi.spyOn(s3Disk, 'completeMultipartUpload').mockResolvedValue(
+                    storedFile
+                );
+                vi.spyOn(s3Disk, 'stat').mockResolvedValue({
+                    ...storedFile,
+                    size: maxSizeInBytes + 1,
+                });
+
+                const result = await service.completeMultipartUpload(
+                    asset,
+                    uploadId,
+                    declaration,
+                    maxSizeInBytes
+                );
+
+                expect(result).toEqual({
+                    status: EnumStorageConfirmRefusal.tooLarge,
+                });
+            });
+
+            it('maps a provider client fault on completion to AppUnknownException', async () => {
+                vi.spyOn(s3Disk, 'listUploadedParts').mockResolvedValue(
+                    storedParts
+                );
+                vi.spyOn(s3Disk, 'completeMultipartUpload').mockRejectedValue(
+                    new StorageMultipartUploadError('InvalidPart', uploadId)
+                );
+
+                await expect(
+                    service.completeMultipartUpload(
+                        asset,
+                        uploadId,
+                        declaration,
+                        maxSizeInBytes
+                    )
+                ).rejects.toBeInstanceOf(AppUnknownException);
+            });
+        });
+
+        describe('abortMultipartUpload', () => {
+            it('throws unsupported on a local disk', async () => {
+                const localService = await createObjectStorageService(
+                    doubles,
+                    publicDisk,
+                    Object.create(LocalDisk.prototype) as LocalDisk
+                );
+
+                await expect(
+                    localService.abortMultipartUpload(asset, uploadId)
+                ).rejects.toBeInstanceOf(StorageMultipartUnsupportedException);
+            });
+
+            it('aborts the upload at the key', async () => {
+                const abort = vi
+                    .spyOn(s3Disk, 'abortMultipartUpload')
+                    .mockResolvedValue();
+
+                await expect(
+                    service.abortMultipartUpload(asset, uploadId)
+                ).resolves.toBeUndefined();
+
+                expect(abort).toHaveBeenCalledWith(asset.key, uploadId);
+            });
+
+            it('maps a provider outage to the unavailable exception', async () => {
+                vi.spyOn(s3Disk, 'abortMultipartUpload').mockRejectedValue(
+                    new StorageServiceError({
+                        operation: 'abortMultipartUpload',
+                        code: 'NetworkError',
+                    })
+                );
+
+                await expect(
+                    service.abortMultipartUpload(asset, uploadId)
+                ).rejects.toBeInstanceOf(StorageServiceUnavailableException);
+            });
         });
     });
 });

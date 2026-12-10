@@ -1,5 +1,9 @@
-import { StorageObjectNotFoundException } from '@common/storage/exceptions/storage.object-not-found.exception';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
+import { EnumFileExtension } from '@common/file/enums/file.enum';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
@@ -10,14 +14,13 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
 import type {
+    IStorageConfirmed,
     IStoredAsset,
     IStorageSignedUpload,
 } from '@common/storage/interfaces/storage.interface';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
-import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
@@ -140,6 +143,12 @@ describe('TermPolicyContentService', () => {
         etag: null,
     };
 
+    const confirmedVerdict: IStorageConfirmed = {
+        status: EnumStorageConfirmStatus.confirmed,
+        asset: uploadedItem,
+        body: head,
+    };
+
     const draftTermPolicy: TermPolicy = {
         id: 'term-policy-1',
         type: EnumTermPolicyType.privacy,
@@ -198,8 +207,7 @@ describe('TermPolicyContentService', () => {
     });
 
     beforeEach(async () => {
-        objectStorageService.readBytes.mockResolvedValue(head);
-        objectStorageService.stat.mockResolvedValue(uploadedItem);
+        objectStorageService.confirm.mockResolvedValue(confirmedVerdict);
         activityLogQueue.recordEffect.mockReturnValue(entryEffect);
         termPolicyQueue.deleteContentEffect.mockReturnValue(deleteEffect);
         databaseService.withTransaction.mockImplementation(
@@ -245,181 +253,181 @@ describe('TermPolicyContentService', () => {
             key: uploadedItem.key,
         };
 
-        it('stores the detected template content type rather than the upload declaration', async () => {
-            objectStorageService.stat.mockResolvedValue({
-                ...uploadedItem,
-                contentType: 'application/octet-stream',
+        it('refuses a content object whose bytes hold a NUL after the first 4100 bytes', async () => {
+            objectStorageService.confirm.mockResolvedValue({
+                status: EnumStorageConfirmRefusal.invalidContent,
             });
-            const result = await service.checkContent(confirm);
-            expect(result.content.contentType).toBe(
-                'text/x-handlebars-template'
-            );
-        });
 
-        it('returns the verdicts and the content carrying the size the storage provider reports', async () => {
-            const result = await service.checkContent(confirm);
+            const check = await service.checkContent(confirm);
 
-            expect(result).toEqual({
-                isSizeAllowed: true,
-                isContentValid: true,
-                content: { language: EnumMessageLanguage.en, ...uploadedItem },
-            });
-            expect(objectStorageService.stat).toHaveBeenCalledWith({
-                key: confirm.key,
-                disk: EnumStorageDisk.private,
-            });
-            expect(objectStorageService.readBytes).toHaveBeenCalledWith(
+            expect(objectStorageService.confirm).toHaveBeenCalledWith(
                 { key: confirm.key, disk: EnumStorageDisk.private },
-                FileSniffSizeInBytes
+                EnumFileExtension.hbs,
+                contentMaxSizeInBytes
             );
-        });
-
-        it('returns isSizeAllowed false when the object is over the configured maximum', async () => {
-            objectStorageService.stat.mockResolvedValue({
-                ...uploadedItem,
-                size: contentMaxSizeInBytes + 1,
-            });
-
-            const result = await service.checkContent(confirm);
-
-            expect(result.isSizeAllowed).toBe(false);
-            expect(result.content.size).toBe(contentMaxSizeInBytes + 1);
-        });
-
-        it('returns isContentValid false when the head is not a text template', async () => {
-            objectStorageService.readBytes.mockResolvedValue(Buffer.from([0]));
-
-            const result = await service.checkContent(confirm);
-
-            expect(result.isContentValid).toBe(false);
-        });
-
-        it('throws TermPolicyContentKeyInvalidException when stat reports a missing object', async () => {
-            objectStorageService.stat.mockRejectedValue(
-                new StorageObjectNotFoundException()
-            );
-
-            await expect(service.checkContent(confirm)).rejects.toMatchObject({
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
-            });
-        });
-
-        it('throws TermPolicyContentKeyInvalidException when reading reports a missing object', async () => {
-            objectStorageService.readBytes.mockRejectedValue(
-                new StorageObjectNotFoundException()
-            );
-
-            await expect(service.checkContent(confirm)).rejects.toMatchObject({
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
-            });
-        });
-
-        it('passes an AppBaseException through', async () => {
-            const error = new TermPolicyNotFoundException();
-            objectStorageService.stat.mockRejectedValue(error);
-
-            await expect(service.checkContent(confirm)).rejects.toBe(error);
-        });
-
-        it('wraps any other error in AppUnknownException', async () => {
-            objectStorageService.stat.mockRejectedValue(new Error('boom'));
-
-            await expect(service.checkContent(confirm)).rejects.toMatchObject({
-                module: 'app',
-                statusCode: EnumAppStatusCodeError.unknown,
-            });
-        });
-    });
-
-    describe('assertContentSizeAllowed', () => {
-        const accepted: ITermPolicyContentCheck = {
-            isSizeAllowed: true,
-            isContentValid: true,
-            content: existingContent,
-        };
-
-        it('throws TermPolicyContentSizeExceededException when one object is over the size', () => {
-            expect(() =>
-                service.assertContentSizeAllowed([
-                    accepted,
-                    { ...accepted, isSizeAllowed: false },
-                ])
-            ).toThrow(
-                expect.objectContaining({
-                    constructor: TermPolicyContentSizeExceededException,
-                    module: 'termPolicy',
-                    statusCode:
-                        EnumTermPolicyStatusCodeError.contentSizeExceeded,
-                })
-            );
-        });
-
-        it('returns when every object is within the size', () => {
-            expect(() =>
-                service.assertContentSizeAllowed([accepted])
-            ).not.toThrow();
-        });
-    });
-
-    describe('assertContentTypeValid', () => {
-        const accepted: ITermPolicyContentCheck = {
-            isSizeAllowed: true,
-            isContentValid: true,
-            content: existingContent,
-        };
-
-        it('throws TermPolicyContentTypeInvalidException when one object is not a text template', () => {
-            expect(() =>
-                service.assertContentTypeValid([
-                    accepted,
-                    { ...accepted, isContentValid: false },
-                ])
-            ).toThrow(
+            expect(() => service.assertContentConfirmed(check)).toThrow(
                 expect.objectContaining({
                     constructor: TermPolicyContentTypeInvalidException,
-                    module: 'termPolicy',
                     statusCode:
                         EnumTermPolicyStatusCodeError.contentTypeInvalid,
                 })
             );
         });
 
-        it('returns when every object is a text template', () => {
+        it('returns the confirmed verdict with the language and key', async () => {
+            const confirmed = {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: uploadedItem,
+                body: head,
+            } as const;
+            objectStorageService.confirm.mockResolvedValue(confirmed);
+
+            const check = await service.checkContent(confirm);
+
+            expect(check).toEqual({
+                language: EnumMessageLanguage.en,
+                key: confirm.key,
+                confirm: confirmed,
+            });
+        });
+
+        it('throws TermPolicyContentKeyInvalidException for a missing object', async () => {
+            objectStorageService.confirm.mockResolvedValue({
+                status: EnumStorageConfirmRefusal.missing,
+            });
+
+            await expect(service.checkContent(confirm)).rejects.toMatchObject({
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
+            });
+        });
+
+        it('passes an exception of the storage kit through', async () => {
+            const error = new TermPolicyNotFoundException();
+            objectStorageService.confirm.mockRejectedValue(error);
+
+            await expect(service.checkContent(confirm)).rejects.toBe(error);
+        });
+    });
+
+    describe('assertContentConfirmed', () => {
+        const check: ITermPolicyContentCheck = {
+            language: EnumMessageLanguage.en,
+            key: uploadedItem.key,
+            confirm: {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: uploadedItem,
+                body: head,
+            },
+        };
+
+        it('returns the content carrying the size the storage provider reports', () => {
+            expect(service.assertContentConfirmed(check)).toEqual({
+                language: EnumMessageLanguage.en,
+                ...uploadedItem,
+            });
+        });
+
+        it.each([
+            [
+                EnumStorageConfirmRefusal.tooLarge,
+                EnumTermPolicyStatusCodeError.contentSizeExceeded,
+            ],
+            [
+                EnumStorageConfirmRefusal.empty,
+                EnumTermPolicyStatusCodeError.contentEmpty,
+            ],
+            [
+                EnumStorageConfirmRefusal.invalidContent,
+                EnumTermPolicyStatusCodeError.contentTypeInvalid,
+            ],
+            [
+                EnumStorageConfirmRefusal.missing,
+                EnumTermPolicyStatusCodeError.contentKeyInvalid,
+            ],
+        ])(
+            'throws the term-policy exception of a %s refusal',
+            (status, statusCode) => {
+                expect(() =>
+                    service.assertContentConfirmed({
+                        ...check,
+                        confirm: { status },
+                    })
+                ).toThrow(
+                    expect.objectContaining({
+                        module: 'termPolicy',
+                        statusCode,
+                    })
+                );
+            }
+        );
+    });
+
+    describe('assertContentsConfirmed', () => {
+        const confirmed: ITermPolicyContentCheck = {
+            language: EnumMessageLanguage.en,
+            key: uploadedItem.key,
+            confirm: {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: uploadedItem,
+                body: head,
+            },
+        };
+
+        it('returns every confirmed content in order', () => {
+            expect(service.assertContentsConfirmed([confirmed])).toEqual([
+                { language: EnumMessageLanguage.en, ...uploadedItem },
+            ]);
+        });
+
+        it('throws when one object is refused', () => {
             expect(() =>
-                service.assertContentTypeValid([accepted])
-            ).not.toThrow();
+                service.assertContentsConfirmed([
+                    confirmed,
+                    {
+                        ...confirmed,
+                        confirm: { status: EnumStorageConfirmRefusal.tooLarge },
+                    },
+                ])
+            ).toThrow(
+                expect.objectContaining({
+                    constructor: TermPolicyContentSizeExceededException,
+                })
+            );
         });
     });
 
     describe('deleteRejectedContentInTx', () => {
-        it('adds one delete effect holding only the refused assets on the tx', async () => {
+        it('adds one delete effect holding only the refused keys on the private disk', async () => {
             const accepted: ITermPolicyContentCheck = {
-                isSizeAllowed: true,
-                isContentValid: true,
-                content: { ...existingContent, key: 'term-policies/a.hbs' },
+                language: EnumMessageLanguage.en,
+                key: 'term-policies/a.hbs',
+                confirm: {
+                    status: EnumStorageConfirmStatus.confirmed,
+                    asset: uploadedItem,
+                    body: head,
+                },
             };
             const oversize: ITermPolicyContentCheck = {
-                isSizeAllowed: false,
-                isContentValid: true,
-                content: { ...existingContent, key: 'term-policies/b.hbs' },
+                ...accepted,
+                key: 'term-policies/b.hbs',
+                confirm: { status: EnumStorageConfirmRefusal.tooLarge },
             };
-            const refusedContent: ITermPolicyContentCheck = {
-                isSizeAllowed: true,
-                isContentValid: false,
-                content: { ...existingContent, key: 'term-policies/c.hbs' },
+            const refused: ITermPolicyContentCheck = {
+                ...accepted,
+                key: 'term-policies/c.hbs',
+                confirm: { status: EnumStorageConfirmRefusal.invalidContent },
             };
 
             await service.deleteRejectedContentInTx(tx, [
                 accepted,
                 oversize,
-                refusedContent,
+                refused,
             ]);
 
             expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
-                oversize.content,
-                refusedContent.content,
+                { key: oversize.key, disk: EnumStorageDisk.private },
+                { key: refused.key, disk: EnumStorageDisk.private },
             ]);
             expect(outboxService.addInTx).toHaveBeenCalledExactlyOnceWith(
                 tx,
@@ -515,7 +523,7 @@ describe('TermPolicyContentService', () => {
                     disk: EnumStorageDisk.private,
                     scopePrefix: 'term-policies/privacy/v1/en/',
                 },
-                { contentType: 'text/x-handlebars-template', size: 1024 }
+                { extension: EnumFileExtension.hbs, size: 1024 }
             );
         });
     });
@@ -567,7 +575,7 @@ describe('TermPolicyContentService', () => {
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
             });
-            expect(objectStorageService.stat).not.toHaveBeenCalled();
+            expect(objectStorageService.confirm).not.toHaveBeenCalled();
         });
 
         it('throws TermPolicyContentInvalidException when the stored contents are invalid', async () => {
@@ -596,13 +604,13 @@ describe('TermPolicyContentService', () => {
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
             });
-            expect(objectStorageService.stat).not.toHaveBeenCalled();
+            expect(objectStorageService.confirm).not.toHaveBeenCalled();
         });
 
         it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
-            objectStorageService.stat.mockRejectedValue(
-                new StorageObjectNotFoundException()
-            );
+            objectStorageService.confirm.mockResolvedValue({
+                status: EnumStorageConfirmRefusal.missing,
+            });
 
             await expect(
                 service.prepareUpdateContentByAdmin('term-policy-1', content)
@@ -612,7 +620,7 @@ describe('TermPolicyContentService', () => {
             });
         });
 
-        it('returns the draft, its contents, the existing content, the content carrying the size the storage provider reports, and the verdicts', async () => {
+        it('returns the draft, its contents, the existing content, and the confirm verdict', async () => {
             const result = await service.prepareUpdateContentByAdmin(
                 'term-policy-1',
                 content
@@ -624,22 +632,17 @@ describe('TermPolicyContentService', () => {
                 existingContent,
                 checks: [
                     {
-                        isSizeAllowed: true,
-                        isContentValid: true,
-                        content: {
-                            language: EnumMessageLanguage.en,
-                            ...uploadedItem,
-                        },
+                        language: EnumMessageLanguage.en,
+                        key: content.key,
+                        confirm: confirmedVerdict,
                     },
                 ],
             });
-            expect(result.checks[0].content.size).toBe(2048);
         });
 
-        it('returns the refused verdicts for an oversize object without throwing', async () => {
-            objectStorageService.stat.mockResolvedValue({
-                ...uploadedItem,
-                size: contentMaxSizeInBytes + 1,
+        it('returns the refused verdict for an oversize object without throwing', async () => {
+            objectStorageService.confirm.mockResolvedValue({
+                status: EnumStorageConfirmRefusal.tooLarge,
             });
 
             const result = await service.prepareUpdateContentByAdmin(
@@ -648,10 +651,11 @@ describe('TermPolicyContentService', () => {
             );
 
             expect(result.checks).toEqual([
-                expect.objectContaining({
-                    isSizeAllowed: false,
-                    isContentValid: true,
-                }),
+                {
+                    language: EnumMessageLanguage.en,
+                    key: content.key,
+                    confirm: { status: EnumStorageConfirmRefusal.tooLarge },
+                },
             ]);
         });
     });
@@ -668,9 +672,9 @@ describe('TermPolicyContentService', () => {
                 existingContent,
                 checks: [
                     {
-                        isSizeAllowed: true,
-                        isContentValid: true,
-                        content: replacingContent,
+                        language: EnumMessageLanguage.en,
+                        key: replacingContent.key,
+                        confirm: confirmedVerdict,
                     },
                 ],
             };
@@ -687,7 +691,8 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                replacing
+                replacing,
+                replacingContent
             );
 
             expect(termPolicyRepository.updateContentInTx).toHaveBeenCalledWith(
@@ -705,7 +710,8 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                replacing
+                replacing,
+                replacingContent
             );
 
             expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
@@ -728,19 +734,8 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                {
-                    ...replacing,
-                    checks: [
-                        {
-                            isSizeAllowed: true,
-                            isContentValid: true,
-                            content: {
-                                ...existingContent,
-                                disk: EnumStorageDisk.private,
-                            },
-                        },
-                    ],
-                }
+                replacing,
+                { ...existingContent, disk: EnumStorageDisk.private }
             );
 
             expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
@@ -754,16 +749,8 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                {
-                    ...replacing,
-                    checks: [
-                        {
-                            isSizeAllowed: true,
-                            isContentValid: true,
-                            content: existingContent,
-                        },
-                    ],
-                }
+                replacing,
+                existingContent
             );
 
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
@@ -778,7 +765,8 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                replacing
+                replacing,
+                replacingContent
             );
 
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
@@ -807,7 +795,8 @@ describe('TermPolicyContentService', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    replacing
+                    replacing,
+                    replacingContent
                 )
             ).rejects.toBe(failure);
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
@@ -878,9 +867,9 @@ describe('TermPolicyContentService', () => {
         });
 
         it('throws TermPolicyContentKeyInvalidException when the object is missing', async () => {
-            objectStorageService.stat.mockRejectedValue(
-                new StorageObjectNotFoundException()
-            );
+            objectStorageService.confirm.mockResolvedValue({
+                status: EnumStorageConfirmRefusal.missing,
+            });
 
             await expect(
                 service.prepareAddContentByAdmin('term-policy-1', content)
@@ -890,8 +879,10 @@ describe('TermPolicyContentService', () => {
             });
         });
 
-        it('returns the refused verdicts for content that is not a text template without throwing', async () => {
-            objectStorageService.readBytes.mockResolvedValue(Buffer.from([0]));
+        it('returns the refused verdict for content that is not a text template without throwing', async () => {
+            objectStorageService.confirm.mockResolvedValue({
+                status: EnumStorageConfirmRefusal.invalidContent,
+            });
 
             const result = await service.prepareAddContentByAdmin(
                 'term-policy-1',
@@ -899,14 +890,17 @@ describe('TermPolicyContentService', () => {
             );
 
             expect(result.checks).toEqual([
-                expect.objectContaining({
-                    isSizeAllowed: true,
-                    isContentValid: false,
-                }),
+                {
+                    language: EnumMessageLanguage.en,
+                    key: content.key,
+                    confirm: {
+                        status: EnumStorageConfirmRefusal.invalidContent,
+                    },
+                },
             ]);
         });
 
-        it('returns the draft, its contents, a null existing content, the content carrying the size the storage provider reports, and the verdicts', async () => {
+        it('returns the draft, its contents, a null existing content, and the confirm verdict', async () => {
             const result = await service.prepareAddContentByAdmin(
                 'term-policy-1',
                 content
@@ -918,16 +912,12 @@ describe('TermPolicyContentService', () => {
                 existingContent: null,
                 checks: [
                     {
-                        isSizeAllowed: true,
-                        isContentValid: true,
-                        content: {
-                            language: EnumMessageLanguage.en,
-                            ...uploadedItem,
-                        },
+                        language: EnumMessageLanguage.en,
+                        key: content.key,
+                        confirm: confirmedVerdict,
                     },
                 ],
             });
-            expect(result.checks[0].content.size).toBe(2048);
         });
     });
 
@@ -942,9 +932,9 @@ describe('TermPolicyContentService', () => {
             existingContent: null,
             checks: [
                 {
-                    isSizeAllowed: true,
-                    isContentValid: true,
-                    content: addingContent,
+                    language: EnumMessageLanguage.en,
+                    key: addingContent.key,
+                    confirm: confirmedVerdict,
                 },
             ],
         };
@@ -961,7 +951,8 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                adding
+                adding,
+                addingContent
             );
 
             expect(termPolicyRepository.addContentInTx).toHaveBeenCalledWith(
@@ -977,7 +968,8 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                adding
+                adding,
+                addingContent
             );
 
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
@@ -1006,7 +998,8 @@ describe('TermPolicyContentService', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    adding
+                    adding,
+                    addingContent
                 )
             ).rejects.toBe(failure);
             expect(outboxService.addInTx).not.toHaveBeenCalled();

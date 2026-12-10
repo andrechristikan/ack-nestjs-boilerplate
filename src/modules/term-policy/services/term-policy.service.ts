@@ -18,6 +18,7 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import { TermPolicyContentEmptyException } from '@modules/term-policy/exceptions/term-policy.content-empty.exception';
 import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
+import { TermPolicyContentNotFoundException } from '@modules/term-policy/exceptions/term-policy.content-not-found.exception';
 import { TermPolicyExistException } from '@modules/term-policy/exceptions/term-policy.exist.exception';
 import { TermPolicyLanguageDuplicateException } from '@modules/term-policy/exceptions/term-policy.language-duplicate.exception';
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
@@ -86,6 +87,9 @@ export class TermPolicyService {
             content,
             EnumStorageDisk.public
         );
+        if (copied === null) {
+            throw new TermPolicyContentNotFoundException();
+        }
 
         return { language: content.language, ...copied };
     }

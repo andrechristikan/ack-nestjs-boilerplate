@@ -1,8 +1,11 @@
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { FileExtensionContract } from '@common/file/contracts/file.extension.contract';
+import { EnumFileExtension } from '@common/file/enums/file.enum';
 import { FileService } from '@common/file/services/file.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
@@ -32,6 +35,7 @@ export class UserProcessExportByAdminUseCase implements IAppUseCase<
     [string, IUserExportByAdminPayload],
     IUserExportByAdminQueueResponse
 > {
+    private readonly temporaryPath: string;
     private readonly pathPattern: string;
     private readonly signedDownloadExpiresInMs: number;
 
@@ -44,9 +48,13 @@ export class UserProcessExportByAdminUseCase implements IAppUseCase<
         private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
         private readonly helperDateService: HelperDateService,
+        private readonly helperStringService: HelperStringService,
         private readonly messageService: MessageService,
         private readonly configService: ConfigService
     ) {
+        this.temporaryPath = this.configService.get<string>(
+            'storage.temporaryPath'
+        )!;
         this.pathPattern = this.configService.get<string>(
             'user.export.pathPattern'
         )!;
@@ -88,11 +96,14 @@ export class UserProcessExportByAdminUseCase implements IAppUseCase<
         });
         const csv = this.fileService.writeCsv<IUserExport>(rows);
         const file = Buffer.from(csv);
-        const key = this.pathPattern.replace('{outboxId}', () => outboxId);
+        const key = this.helperStringService.fillPattern(this.pathPattern, {
+            temporaryPath: this.temporaryPath,
+            outboxId,
+        });
         const asset = await this.objectStorageService.write(
             { disk: EnumStorageDisk.private, key },
             file,
-            'text/csv'
+            FileExtensionContract[EnumFileExtension.csv].mediaType
         );
         const presign = await this.objectStorageService.signedDownload(asset, {
             filename: 'users.csv',

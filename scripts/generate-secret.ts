@@ -15,10 +15,10 @@ Commands:
                 2. Create separate access/refresh JWKS files in ./keys (always)
                 3. Update .env with the keys and KIDs (only with --direct-insert)
                 Never touches ./keys/encryption-secret.env or the encryption variables.
-  encryption    Generate APP_ENCRYPTION_SECRET and MFA_TOTP_ENCRYPTION_SECRET
+  encryption    Generate APP_ENCRYPTION_SECRET, MFA_TOTP_ENCRYPTION_SECRET and STORAGE_LOCAL_SIGNING_KEY
                 (48 random bytes each, base64url):
-                1. Write both to ./keys/encryption-secret.env (always)
-                2. Update .env with both secrets (only with --direct-insert)
+                1. Write all three to ./keys/encryption-secret.env (always)
+                2. Update .env with the three secrets (only with --direct-insert)
                 Never touches the JWT key files, the JWKS files or the JWT variables.
   mongo         Generate the MongoDB replica-set keyfile (756 random bytes, base64):
                 1. Write it to ./keys/mongo-keyfile, mode 0400 (always); an existing file is replaced
@@ -242,19 +242,21 @@ class SecretGenerator {
     }
 
     /**
-     * Writes both encryption root secrets as `KEY=value` lines into the keys
-     * directory and locks the file to owner read/write only. The values are
-     * never printed.
+     * Writes both encryption root secrets and the local storage signing key as
+     * `KEY=value` lines into the keys directory and locks the file to owner
+     * read/write only. The values are never printed.
      */
     writeEncryptionSecrets(secrets: {
         appEncryptionSecret: string;
         mfaTotpEncryptionSecret: string;
+        storageLocalSigningKey: string;
     }): void {
         fs.writeFileSync(
             this.encryptionSecretPath,
             [
                 `APP_ENCRYPTION_SECRET=${secrets.appEncryptionSecret}`,
                 `MFA_TOTP_ENCRYPTION_SECRET=${secrets.mfaTotpEncryptionSecret}`,
+                `STORAGE_LOCAL_SIGNING_KEY=${secrets.storageLocalSigningKey}`,
                 '',
             ].join('\n'),
             { mode: 0o600 }
@@ -362,9 +364,9 @@ class SecretGenerator {
     }
 
     /**
-     * Generates both encryption root secrets into the secrets file, prints its
-     * path, and when `updateEnv` is true upserts only those two variables into
-     * `.env` (`--direct-insert`).
+     * Generates both encryption root secrets and the local storage signing key
+     * into the secrets file, prints its path, and when `updateEnv` is true
+     * upserts only those three variables into `.env` (`--direct-insert`).
      */
     generateEncryptionSecrets(updateEnv: boolean): void {
         try {
@@ -374,6 +376,7 @@ class SecretGenerator {
             const secrets = {
                 appEncryptionSecret: this.generateEncryptionSecret(),
                 mfaTotpEncryptionSecret: this.generateEncryptionSecret(),
+                storageLocalSigningKey: this.generateEncryptionSecret(),
             };
             this.writeEncryptionSecrets(secrets);
 
@@ -387,6 +390,10 @@ class SecretGenerator {
                         key: 'MFA_TOTP_ENCRYPTION_SECRET',
                         value: secrets.mfaTotpEncryptionSecret,
                     },
+                    {
+                        key: 'STORAGE_LOCAL_SIGNING_KEY',
+                        value: secrets.storageLocalSigningKey,
+                    },
                 ]);
             }
 
@@ -396,19 +403,19 @@ class SecretGenerator {
                 '📁 File written (open it — secret values are NOT printed, for security):'
             );
             console.log(
-                `   • Encryption secrets: ${this.encryptionSecretPath} (APP_ENCRYPTION_SECRET, MFA_TOTP_ENCRYPTION_SECRET)`
+                `   • Encryption secrets: ${this.encryptionSecretPath} (APP_ENCRYPTION_SECRET, MFA_TOTP_ENCRYPTION_SECRET, STORAGE_LOCAL_SIGNING_KEY)`
             );
             console.log('');
             if (updateEnv) {
                 console.log(
-                    '✅ .env updated with both encryption secrets (--direct-insert). Ready for application use.'
+                    '✅ .env updated with the three secrets (--direct-insert). Ready for application use.'
                 );
                 console.warn(
-                    '⚠️  --direct-insert rotated both encryption secrets: existing ciphertext can no longer be decrypted.'
+                    '⚠️  --direct-insert rotated the encryption secrets and the storage signing key: existing ciphertext can no longer be decrypted and issued local storage links stop verifying.'
                 );
             } else {
                 console.log(
-                    `⏭️  .env not updated (default). Copy the two lines from ${this.encryptionSecretPath} into .env, or run with --direct-insert to write them into .env automatically.`
+                    `⏭️  .env not updated (default). Copy the three lines from ${this.encryptionSecretPath} into .env, or run with --direct-insert to write them into .env automatically.`
                 );
             }
         } catch (err) {

@@ -1,11 +1,8 @@
 import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
-import { RequestUploadTimeout } from '@common/request/constants/request.constant';
 import {
     RequestContext,
     RequestThrottleProtected,
-    RequestTimeout,
 } from '@common/request/decorators/request.decorator';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
@@ -17,16 +14,8 @@ import type {
     IResponsePaginationReturn,
     IResponseReturn,
 } from '@common/response/interfaces/response.interface';
-import {
-    StorageUploadSingle,
-    StoredUpload,
-} from '@common/storage/decorators/storage.decorator';
 import { StorageSignedUploadResponseSchema } from '@common/storage/dtos/response/storage.signed-upload.response.dto';
-import type {
-    IStorageSignedUpload,
-    IStoredAsset,
-} from '@common/storage/interfaces/storage.interface';
-import { EnumStorageDisk } from '@generated/prisma-client/client';
+import type { IStorageSignedUpload } from '@common/storage/interfaces/storage.interface';
 import {
     ApiKeyContext,
     ApiKeyProtected,
@@ -97,7 +86,6 @@ import { UserSendVerificationMobileNumberUseCase } from '@modules/user/use-cases
 import { UserUpdateMobileNumberUseCase } from '@modules/user/use-cases/user.update-mobile-number.use-case';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
 import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-profile.use-case';
-import { UserUploadPhotoProfileUseCase } from '@modules/user/use-cases/user.upload-photo-profile.use-case';
 import { UserVerifyMobileNumberUseCase } from '@modules/user/use-cases/user.verify-mobile-number.use-case';
 import {
     Body,
@@ -128,7 +116,6 @@ export class UserSharedController {
         private readonly userGeneratePhotoProfilePresignUseCase: UserGeneratePhotoProfilePresignUseCase,
         private readonly userUpdatePhotoProfileUseCase: UserUpdatePhotoProfileUseCase,
         private readonly userDeletePhotoProfileUseCase: UserDeletePhotoProfileUseCase,
-        private readonly userUploadPhotoProfileUseCase: UserUploadPhotoProfileUseCase,
         private readonly userChangePasswordUseCase: UserChangePasswordUseCase,
         private readonly userAddMobileNumberUseCase: UserAddMobileNumberUseCase,
         private readonly userUpdateMobileNumberUseCase: UserUpdateMobileNumberUseCase,
@@ -292,42 +279,6 @@ export class UserSharedController {
             apiKeyContext,
             authContext,
             userContext
-        );
-    }
-
-    @Doc({ summary: 'upload photo profile' })
-    @Response('user.uploadPhotoProfile')
-    @TermPolicyAcceptanceProtected()
-    @UserProtected()
-    @RequestThrottleProtected({
-        user: true,
-        route: EnumRequestThrottleRoute.moderate,
-    })
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @StorageUploadSingle({
-        fieldName: 'file',
-        disk: EnumStorageDisk.public,
-        scopePrefixPatternConfigKey: 'user.photo.scopePrefixPattern',
-        maxSizeInBytesConfigKey: 'user.photo.maxSizeInBytes',
-        extensions: Object.values(EnumFileExtensionImage),
-    })
-    @RequestTimeout(RequestUploadTimeout)
-    @HttpCode(HttpStatus.OK)
-    @Post('/profile/photo/upload')
-    async uploadPhotoProfile(
-        @RequestContext() requestContext: IRequestContext,
-        @ApiKeyContext() apiKeyContext: IApiKeyContext,
-        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @UserContext() userContext: IUserContext,
-        @StoredUpload() file: IStoredAsset
-    ): Promise<IResponseReturn<void>> {
-        return this.userUploadPhotoProfileUseCase.execute(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            userContext,
-            file
         );
     }
 

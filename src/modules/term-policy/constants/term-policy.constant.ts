@@ -62,6 +62,3 @@ export const TermPolicyRecipientStateSelect = {
     sentAt: true,
     claimedAt: true,
 } satisfies Prisma.TermPolicyRecipientSelect;
-
-/** @public */
-export const TermPolicyContentType = 'text/x-handlebars-template';

@@ -93,7 +93,10 @@ function buildValidEnv(): Record<string, string> {
         AUTH_SOCIAL_GITHUB_CLIENT_ID: 'github-client',
         AUTH_SOCIAL_GITHUB_CLIENT_SECRET: 'github-secret',
 
+        STORAGE_DRIVER: 's3',
         STORAGE_PUBLIC_BASE_URL: 'https://public.s3.us-east-1.amazonaws.com',
+        STORAGE_LOCAL_ROOT_PATH: '.storage',
+        STORAGE_LOCAL_SIGNING_KEY: 'k'.repeat(64),
         STORAGE_S3_ENDPOINT: 'http://localhost:4566',
         STORAGE_S3_REGION: 'us-east-1',
         STORAGE_S3_ACCESS_KEY_ID: 's3-key',

@@ -13,6 +13,10 @@ import {
 import type { TermPolicy } from '@generated/prisma-client/client';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyStatusCodeError } from '@modules/term-policy/enums/term-policy.status-code.enum';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
@@ -87,9 +91,13 @@ describe('TermPolicyCreateByAdminUseCase', () => {
         etag: null,
     };
     const accepted: ITermPolicyContentCheck = {
-        isSizeAllowed: true,
-        isContentValid: true,
-        content,
+        language: content.language,
+        key: content.key,
+        confirm: {
+            status: EnumStorageConfirmStatus.confirmed,
+            asset: content,
+            body: null,
+        },
     };
     const checks: ITermPolicyContentCheck[] = [accepted];
     const prepared: ITermPolicyCreatePrepared = {
@@ -111,6 +119,9 @@ describe('TermPolicyCreateByAdminUseCase', () => {
                   }
         );
         termPolicyService.prepareCreateByAdmin.mockResolvedValue(prepared);
+        termPolicyContentService.assertContentsConfirmed.mockReturnValue([
+            content,
+        ]);
         databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
@@ -167,13 +178,13 @@ describe('TermPolicyCreateByAdminUseCase', () => {
         it('opens one transaction holding deleteRejectedContentInTx then rejects with TermPolicyContentSizeExceededException for an oversize object, and the write is not called', async () => {
             const oversize: ITermPolicyContentCheck = {
                 ...accepted,
-                isSizeAllowed: false,
+                confirm: { status: EnumStorageConfirmRefusal.tooLarge },
             };
             termPolicyService.prepareCreateByAdmin.mockResolvedValue({
                 checks: [accepted, oversize],
                 readFailure: null,
             });
-            termPolicyContentService.assertContentSizeAllowed.mockImplementation(
+            termPolicyContentService.assertContentsConfirmed.mockImplementation(
                 () => {
                     throw new TermPolicyContentSizeExceededException();
                 }
@@ -198,7 +209,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
             expect(
                 termPolicyContentService.deleteRejectedContentInTx
             ).toHaveBeenCalledBefore(
-                termPolicyContentService.assertContentSizeAllowed
+                termPolicyContentService.assertContentsConfirmed
             );
             expect(termPolicyService.createByAdminInTx).not.toHaveBeenCalled();
         });
@@ -206,13 +217,13 @@ describe('TermPolicyCreateByAdminUseCase', () => {
         it('opens one transaction holding deleteRejectedContentInTx then rejects with TermPolicyContentTypeInvalidException for refused content, and the write is not called', async () => {
             const refused: ITermPolicyContentCheck = {
                 ...accepted,
-                isContentValid: false,
+                confirm: { status: EnumStorageConfirmRefusal.invalidContent },
             };
             termPolicyService.prepareCreateByAdmin.mockResolvedValue({
                 checks: [accepted, refused],
                 readFailure: null,
             });
-            termPolicyContentService.assertContentTypeValid.mockImplementation(
+            termPolicyContentService.assertContentsConfirmed.mockImplementation(
                 () => {
                     throw new TermPolicyContentTypeInvalidException();
                 }
@@ -240,7 +251,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
         it('opens one transaction holding deleteRejectedContentInTx for the refused object of the settled checks, then rejects with the read failure and runs no size or content assert', async () => {
             const refused: ITermPolicyContentCheck = {
                 ...accepted,
-                isContentValid: false,
+                confirm: { status: EnumStorageConfirmRefusal.invalidContent },
             };
             const failure = new TermPolicyContentKeyInvalidException();
             termPolicyService.prepareCreateByAdmin.mockResolvedValue({
@@ -265,10 +276,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
                 termPolicyContentService.deleteRejectedContentInTx
             ).toHaveBeenCalledWith(tx, [refused]);
             expect(
-                termPolicyContentService.assertContentSizeAllowed
-            ).not.toHaveBeenCalled();
-            expect(
-                termPolicyContentService.assertContentTypeValid
+                termPolicyContentService.assertContentsConfirmed
             ).not.toHaveBeenCalled();
             expect(termPolicyService.createByAdminInTx).not.toHaveBeenCalled();
         });

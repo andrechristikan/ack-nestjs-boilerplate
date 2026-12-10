@@ -3,6 +3,7 @@ import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
+import { EnumFileExtension } from '@common/file/enums/file.enum';
 import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -18,10 +19,7 @@ import { MigrationTermPolicyData } from '@migration/data/migration.term-policy.d
 import { MigrationUserSuperAdminId } from '@migration/data/migration.user.data';
 import type { IMigrationTermPolicyData } from '@migration/interfaces/migration.interface';
 import type { IMigrationSeed } from '@migration/interfaces/migration.seed.interface';
-import {
-    TermPolicyContentType,
-    TermPolicyDefaultRequiredTypes,
-} from '@modules/term-policy/constants/term-policy.constant';
+import { TermPolicyDefaultRequiredTypes } from '@modules/term-policy/constants/term-policy.constant';
 import type { ITermPolicyContent } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
 import { Logger } from '@nestjs/common';
@@ -99,11 +97,22 @@ export class MigrationTermPolicySeed
             version,
             EnumMessageLanguage.en
         );
-        const publicItem = await this.objectStorageService.store(
-            { disk: EnumStorageDisk.public, scopePrefix },
+        const privateItem = await this.objectStorageService.store(
+            { disk: EnumStorageDisk.private, scopePrefix },
             file,
-            TermPolicyContentType
+            EnumFileExtension.hbs
         );
+        const publicItem = await this.objectStorageService.copy(
+            privateItem,
+            EnumStorageDisk.public
+        );
+        if (publicItem === null) {
+            throw new AppUnknownException(
+                null,
+                `Term policy content ${privateItem.key} is missing on the private disk`
+            );
+        }
+        await this.objectStorageService.delete(privateItem);
 
         return { language: EnumMessageLanguage.en, ...publicItem };
     }

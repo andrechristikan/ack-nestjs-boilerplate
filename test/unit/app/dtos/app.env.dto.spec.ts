@@ -55,6 +55,7 @@ describe('AppEnvSchema', () => {
             EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
             EMAIL_SUPPORT_ADDRESS: 'support@example.com',
 
+            STORAGE_DRIVER: 's3',
             STORAGE_PUBLIC_BASE_URL:
                 'https://public.s3.us-east-1.amazonaws.com',
             STORAGE_S3_REGION: 'us-east-1',
@@ -76,33 +77,157 @@ describe('AppEnvSchema', () => {
     });
 
     describe('storage validation', () => {
-        it.each([
-            ['STORAGE_S3_REGION'],
-            ['STORAGE_S3_ACCESS_KEY_ID'],
-            ['STORAGE_S3_SECRET_ACCESS_KEY'],
-            ['STORAGE_S3_PUBLIC_BUCKET'],
-            ['STORAGE_S3_PRIVATE_BUCKET'],
-        ])('rejects an empty %s', key => {
-            const result = AppEnvSchema.safeParse({ ...validEnv, [key]: '' });
+        const signingKey = 'k'.repeat(64);
+        const s3Keys = [
+            'STORAGE_S3_REGION',
+            'STORAGE_S3_ACCESS_KEY_ID',
+            'STORAGE_S3_SECRET_ACCESS_KEY',
+            'STORAGE_S3_PUBLIC_BUCKET',
+            'STORAGE_S3_PRIVATE_BUCKET',
+        ];
+        let localEnv: Record<string, string>;
+
+        beforeEach(() => {
+            localEnv = {
+                ...validEnv,
+                STORAGE_DRIVER: 'local',
+                STORAGE_LOCAL_ROOT_PATH: '.storage',
+                STORAGE_LOCAL_SIGNING_KEY: signingKey,
+            };
+        });
+
+        it('refuses STORAGE_DRIVER=local without STORAGE_LOCAL_ROOT_PATH', () => {
+            delete localEnv.STORAGE_LOCAL_ROOT_PATH;
+
+            const result = AppEnvSchema.safeParse(localEnv);
 
             expect(result.error?.issues).toEqual([
-                expect.objectContaining({ path: [key], code: 'too_small' }),
+                expect.objectContaining({
+                    path: ['STORAGE_LOCAL_ROOT_PATH'],
+                    code: 'custom',
+                }),
             ]);
         });
 
-        it.each([
-            ['STORAGE_S3_REGION'],
-            ['STORAGE_S3_ACCESS_KEY_ID'],
-            ['STORAGE_S3_SECRET_ACCESS_KEY'],
-            ['STORAGE_S3_PUBLIC_BUCKET'],
-            ['STORAGE_S3_PRIVATE_BUCKET'],
-        ])('rejects a missing %s', key => {
+        it('refuses STORAGE_DRIVER=local with a blank STORAGE_LOCAL_ROOT_PATH', () => {
+            const result = AppEnvSchema.safeParse({
+                ...localEnv,
+                STORAGE_LOCAL_ROOT_PATH: '',
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['STORAGE_LOCAL_ROOT_PATH'],
+                    code: 'custom',
+                }),
+            ]);
+        });
+
+        it('refuses STORAGE_DRIVER=local without STORAGE_LOCAL_SIGNING_KEY', () => {
+            delete localEnv.STORAGE_LOCAL_SIGNING_KEY;
+
+            const result = AppEnvSchema.safeParse(localEnv);
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['STORAGE_LOCAL_SIGNING_KEY'],
+                    code: 'custom',
+                }),
+            ]);
+        });
+
+        it('refuses a STORAGE_LOCAL_SIGNING_KEY shorter than 32 characters', () => {
+            const result = AppEnvSchema.safeParse({
+                ...localEnv,
+                STORAGE_LOCAL_SIGNING_KEY: 'k'.repeat(31),
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['STORAGE_LOCAL_SIGNING_KEY'],
+                    code: 'too_small',
+                }),
+            ]);
+        });
+
+        it('accepts the local driver with no S3 keys', () => {
+            const withoutS3 = { ...localEnv };
+            for (const key of s3Keys) {
+                delete withoutS3[key];
+            }
+
+            const result = AppEnvSchema.parse(withoutS3);
+
+            expect(result).toMatchObject({
+                STORAGE_DRIVER: 'local',
+                STORAGE_LOCAL_ROOT_PATH: '.storage',
+                STORAGE_LOCAL_SIGNING_KEY: signingKey,
+                STORAGE_S3_REGION: null,
+                STORAGE_S3_PUBLIC_BUCKET: null,
+            });
+        });
+
+        it.each(s3Keys)('refuses STORAGE_DRIVER=s3 with an empty %s', key => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                [key]: '',
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({ path: [key], code: 'custom' }),
+            ]);
+        });
+
+        it.each(s3Keys)('refuses STORAGE_DRIVER=s3 with a missing %s', key => {
             const withoutKey = { ...validEnv };
             delete withoutKey[key];
+
             const result = AppEnvSchema.safeParse(withoutKey);
 
             expect(result.error?.issues).toEqual([
-                expect.objectContaining({ path: [key], code: 'invalid_type' }),
+                expect.objectContaining({ path: [key], code: 'custom' }),
+            ]);
+        });
+
+        it('accepts the s3 driver with both local keys blank', () => {
+            const result = AppEnvSchema.parse({
+                ...validEnv,
+                STORAGE_LOCAL_ROOT_PATH: '',
+                STORAGE_LOCAL_SIGNING_KEY: '',
+            });
+
+            expect(result).toMatchObject({
+                STORAGE_DRIVER: 's3',
+                STORAGE_LOCAL_ROOT_PATH: null,
+                STORAGE_LOCAL_SIGNING_KEY: null,
+            });
+        });
+
+        it('refuses a STORAGE_DRIVER that is neither local nor s3', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                STORAGE_DRIVER: 'gcs',
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['STORAGE_DRIVER'],
+                    code: 'invalid_value',
+                }),
+            ]);
+        });
+
+        it('refuses a missing STORAGE_DRIVER', () => {
+            const withoutDriver = { ...validEnv };
+            delete withoutDriver.STORAGE_DRIVER;
+
+            const result = AppEnvSchema.safeParse(withoutDriver);
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['STORAGE_DRIVER'],
+                    code: 'invalid_value',
+                }),
             ]);
         });
     });
@@ -152,6 +277,7 @@ describe('AppEnvSchema', () => {
                 EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
                 EMAIL_SUPPORT_ADDRESS: 'support@example.com',
 
+                STORAGE_DRIVER: 's3',
                 STORAGE_PUBLIC_BASE_URL:
                     'https://public.s3.us-east-1.amazonaws.com',
                 STORAGE_S3_REGION: 'us-east-1',
@@ -174,6 +300,8 @@ describe('AppEnvSchema', () => {
                 AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: null,
                 AUTH_SOCIAL_GITHUB_CLIENT_ID: null,
                 AUTH_SOCIAL_GITHUB_CLIENT_SECRET: null,
+                STORAGE_LOCAL_ROOT_PATH: null,
+                STORAGE_LOCAL_SIGNING_KEY: null,
                 STORAGE_S3_ENDPOINT: null,
                 AWS_SES_IDENTITY_ARN: null,
                 AWS_SES_ENDPOINT: null,
@@ -514,6 +642,8 @@ describe('AppEnvSchema', () => {
             'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET',
             'AUTH_SOCIAL_GITHUB_CLIENT_ID',
             'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
+            'STORAGE_LOCAL_ROOT_PATH',
+            'STORAGE_LOCAL_SIGNING_KEY',
             'STORAGE_S3_ENDPOINT',
             'AWS_SES_IDENTITY_ARN',
             'AWS_SES_ENDPOINT',

@@ -1,7 +1,14 @@
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { z } from 'zod';
+import { HelperArrayService } from '@common/helper/services/helper.array.service';
+import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enum';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { FileService } from '@common/file/services/file.service';
 import { EnumFileExtension } from '@common/file/enums/file.enum';
+
+const RowSchema = z.strictObject({ name: z.string().min(1) });
 
 describe('FileService', () => {
     let service: FileService;
@@ -9,7 +16,18 @@ describe('FileService', () => {
 
     beforeEach(async () => {
         const module = await Test.createTestingModule({
-            providers: [FileService, HelperStringService],
+            providers: [
+                FileService,
+                HelperStringService,
+                HelperArrayService,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        'file.importValidationConcurrency': 2,
+                        'file.maxDataImport': 100,
+                    }),
+                },
+            ],
         }).compile();
         service = module.get(FileService);
         helperStringService = module.get(HelperStringService);
@@ -71,6 +89,78 @@ describe('FileService', () => {
         });
     });
 
+    describe('validateCsvRows', () => {
+        it('returns the schema output of every row in order', async () => {
+            await expect(
+                service.validateCsvRows(
+                    [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
+                    RowSchema,
+                    5
+                )
+            ).resolves.toEqual([{ name: 'a' }, { name: 'b' }, { name: 'c' }]);
+        });
+
+        it('throws the empty-file refusal when no row was read', async () => {
+            await expect(
+                service.validateCsvRows([], RowSchema, 5)
+            ).rejects.toMatchObject({
+                module: 'file',
+                statusCode: EnumFileStatusCodeError.requiredExtractFirst,
+            });
+        });
+
+        it('throws the row-cap refusal above the cap', async () => {
+            await expect(
+                service.validateCsvRows(
+                    [{ name: 'a' }, { name: 'b' }],
+                    RowSchema,
+                    1
+                )
+            ).rejects.toMatchObject({
+                module: 'file',
+                statusCode: EnumFileStatusCodeError.exceedMaxDataImport,
+            });
+        });
+
+        it('applies the file.maxDataImport default when the cap is null', async () => {
+            const rows = new Array(100).fill({ name: 'a' });
+
+            await expect(
+                service.validateCsvRows(rows, RowSchema, null)
+            ).resolves.toHaveLength(100);
+            await expect(
+                service.validateCsvRows(
+                    [...rows, { name: 'a' }],
+                    RowSchema,
+                    null
+                )
+            ).rejects.toMatchObject({
+                module: 'file',
+                statusCode: EnumFileStatusCodeError.exceedMaxDataImport,
+            });
+        });
+
+        it('collects every failing row across batches into one import exception', async () => {
+            const rejection = service.validateCsvRows(
+                [
+                    { name: 'a' },
+                    { name: '' },
+                    { name: 'c' },
+                    { name: 1 },
+                    { extra: true },
+                ],
+                RowSchema,
+                10
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'file',
+                statusCode: EnumFileStatusCodeError.importInvalid,
+                errors: [{ row: 1 }, { row: 3 }, { row: 4 }],
+            });
+        });
+    });
+
     describe('createRandomFilename', () => {
         it('joins path, prefix and the random segment with the lowercased extension', () => {
             vi.spyOn(helperStringService, 'random').mockReturnValue('abcdef');
@@ -126,22 +216,6 @@ describe('FileService', () => {
         });
     });
 
-    describe('extractMimeFromFilename', () => {
-        it('returns the mime type for a known extension', () => {
-            expect(service.extractMimeFromFilename('photo.png')).toBe(
-                'image/png'
-            );
-        });
-
-        it('returns null for an unregistered extension', () => {
-            expect(service.extractMimeFromFilename('file.unknown')).toBeNull();
-        });
-
-        it('returns null when the filename has no dot', () => {
-            expect(service.extractMimeFromFilename('document')).toBeNull();
-        });
-    });
-
     describe('extractFilenameFromPath', () => {
         it('returns the last segment of a path with several segments', () => {
             expect(service.extractFilenameFromPath('a/b/c.csv')).toBe('c.csv');
@@ -192,44 +266,125 @@ describe('FileService', () => {
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
             'base64'
         );
-        const textBytes = Buffer.from(
-            'hello world this is plain text padding padding'
+        const jpgBytes = Buffer.concat([
+            Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
+            Buffer.from('JFIF'),
+            Buffer.alloc(32),
+        ]);
+        const pdfBytes = Buffer.concat([
+            Buffer.from('%PDF-1.4'),
+            Buffer.alloc(64),
+        ]);
+        const mp3Bytes = Buffer.concat([
+            Buffer.from([0xff, 0xfb, 0x90, 0x00]),
+            Buffer.alloc(64),
+        ]);
+        const m4aBytes = Buffer.concat([
+            Buffer.from([0x00, 0x00, 0x00, 0x18]),
+            Buffer.from('ftypM4A '),
+            Buffer.alloc(32),
+        ]);
+        const mp4Bytes = Buffer.concat([
+            Buffer.from([0x00, 0x00, 0x00, 0x18]),
+            Buffer.from('ftypisom'),
+            Buffer.alloc(32),
+        ]);
+        const csvBytes = Buffer.from('name;age\nfoo é;1\nbar 日本;2\n');
+        const binaryRows: [EnumFileExtension, Buffer][] = [
+            [EnumFileExtension.jpg, jpgBytes],
+            [EnumFileExtension.jpeg, jpgBytes],
+            [EnumFileExtension.png, pngBytes],
+            [EnumFileExtension.pdf, pdfBytes],
+            [EnumFileExtension.mp3, mp3Bytes],
+            [EnumFileExtension.mpeg, mp3Bytes],
+            [EnumFileExtension.m4a, m4aBytes],
+            [EnumFileExtension.mp4, mp4Bytes],
+        ];
+        const textExtensions = [EnumFileExtension.csv, EnumFileExtension.hbs];
+
+        it.each(binaryRows)(
+            'accepts its own signature for %s',
+            async (extension, body) => {
+                await expect(
+                    service.isContentOfExtension(body, extension)
+                ).resolves.toBe(true);
+            }
         );
 
-        it('accepts png bytes declared as png', async () => {
-            await expect(
-                service.isContentOfExtension(pngBytes, 'png')
-            ).resolves.toBe(true);
-        });
+        it.each(binaryRows)(
+            'rejects another signature for %s',
+            async (extension, body) => {
+                const other = body === pngBytes ? pdfBytes : pngBytes;
 
-        it('rejects png bytes declared as jpg', async () => {
+                await expect(
+                    service.isContentOfExtension(other, extension)
+                ).resolves.toBe(false);
+            }
+        );
+
+        it.each(binaryRows)('rejects plain text for %s', async extension => {
             await expect(
-                service.isContentOfExtension(pngBytes, 'jpg')
+                service.isContentOfExtension(csvBytes, extension)
             ).resolves.toBe(false);
         });
 
-        it('accepts plain text declared as csv', async () => {
-            await expect(
-                service.isContentOfExtension(textBytes, 'csv')
-            ).resolves.toBe(true);
-        });
+        it.each(textExtensions)(
+            'accepts valid UTF-8 for %s',
+            async extension => {
+                await expect(
+                    service.isContentOfExtension(csvBytes, extension)
+                ).resolves.toBe(true);
+            }
+        );
 
-        it('accepts plain text declared as hbs', async () => {
-            await expect(
-                service.isContentOfExtension(textBytes, 'hbs')
-            ).resolves.toBe(true);
-        });
+        it.each([
+            [EnumFileExtension.csv, 0],
+            [EnumFileExtension.csv, 3000],
+            [EnumFileExtension.csv, 5999],
+            [EnumFileExtension.hbs, 0],
+            [EnumFileExtension.hbs, 3000],
+            [EnumFileExtension.hbs, 5999],
+        ])(
+            'rejects a NUL byte for %s at offset %i',
+            async (extension, offset) => {
+                const body = Buffer.alloc(6000, 'a');
+                body[offset] = 0;
 
-        it('rejects png bytes declared as hbs', async () => {
-            await expect(
-                service.isContentOfExtension(pngBytes, 'hbs')
-            ).resolves.toBe(false);
-        });
+                await expect(
+                    service.isContentOfExtension(body, extension)
+                ).resolves.toBe(false);
+            }
+        );
 
-        it('rejects any bytes declared as an extension with no contract row', async () => {
-            await expect(
-                service.isContentOfExtension(textBytes, 'exe')
-            ).resolves.toBe(false);
-        });
+        it.each(textExtensions)(
+            'rejects invalid UTF-8 for %s',
+            async extension => {
+                const body = Buffer.from([0x61, 0xc3, 0x28, 0x62]);
+
+                await expect(
+                    service.isContentOfExtension(body, extension)
+                ).resolves.toBe(false);
+            }
+        );
+
+        it.each(textExtensions)(
+            'rejects a multi-byte sequence cut at the end for %s',
+            async extension => {
+                const body = Buffer.from([0x61, 0xe2, 0x82]);
+
+                await expect(
+                    service.isContentOfExtension(body, extension)
+                ).resolves.toBe(false);
+            }
+        );
+
+        it.each(textExtensions)(
+            'rejects a sniffed binary signature for %s',
+            async extension => {
+                await expect(
+                    service.isContentOfExtension(pngBytes, extension)
+                ).resolves.toBe(false);
+            }
+        );
     });
 });

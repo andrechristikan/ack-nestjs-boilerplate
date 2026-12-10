@@ -229,9 +229,20 @@ const AwsRows: IEnvKeyRow[] = [
 ];
 
 const StorageRows: IEnvKeyRow[] = [
+    { key: 'STORAGE_DRIVER', alternateValue: 'local', derivedPaths: [] },
     {
         key: 'STORAGE_PUBLIC_BASE_URL',
         alternateValue: 'https://files.example.com',
+        derivedPaths: [],
+    },
+    {
+        key: 'STORAGE_LOCAL_ROOT_PATH',
+        alternateValue: '/data/storage',
+        derivedPaths: [],
+    },
+    {
+        key: 'STORAGE_LOCAL_SIGNING_KEY',
+        alternateValue: 'j'.repeat(64),
         derivedPaths: [],
     },
     { key: 'STORAGE_S3_ENDPOINT', alternateValue: '', derivedPaths: [] },

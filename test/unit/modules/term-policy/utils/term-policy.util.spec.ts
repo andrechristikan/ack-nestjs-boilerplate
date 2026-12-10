@@ -1,4 +1,8 @@
 import { createTermPolicyUtilModule } from '@test/unit/helpers/test.unit.term-policy.helper';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
@@ -30,40 +34,40 @@ describe('TermPolicyUtil', () => {
         });
     });
 
-    describe('isContentRejected', () => {
+    describe('hasRefusedContent', () => {
         const accepted: ITermPolicyContentCheck = {
-            isSizeAllowed: true,
-            isContentValid: true,
-            content: {
-                language: EnumMessageLanguage.en,
-                key: 'term-policies/privacy/1/en/asset.hbs',
-                size: 10,
-                disk: EnumStorageDisk.public,
-                contentType: 'text/plain',
-                etag: null,
+            language: EnumMessageLanguage.en,
+            key: 'term-policies/privacy/1/en/asset.hbs',
+            confirm: {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: {
+                    key: 'term-policies/privacy/1/en/asset.hbs',
+                    size: 10,
+                    disk: EnumStorageDisk.private,
+                    contentType: 'text/x-handlebars-template',
+                    etag: null,
+                },
+                body: null,
             },
         };
 
-        it('returns false when every check passes', () => {
-            expect(util.isContentRejected([accepted, accepted])).toBe(false);
+        it('returns false when every check is confirmed', () => {
+            expect(util.hasRefusedContent([accepted, accepted])).toBe(false);
         });
 
         it('returns false for no check', () => {
-            expect(util.isContentRejected([])).toBe(false);
+            expect(util.hasRefusedContent([])).toBe(false);
         });
 
-        it('returns true when one object is over the size', () => {
+        it('returns true when one object is refused', () => {
             expect(
-                util.isContentRejected([
+                util.hasRefusedContent([
                     accepted,
-                    { ...accepted, isSizeAllowed: false },
+                    {
+                        ...accepted,
+                        confirm: { status: EnumStorageConfirmRefusal.tooLarge },
+                    },
                 ])
-            ).toBe(true);
-        });
-
-        it('returns true when one object is not a text template', () => {
-            expect(
-                util.isContentRejected([{ ...accepted, isContentValid: false }])
             ).toBe(true);
         });
     });
@@ -147,29 +151,6 @@ describe('TermPolicyUtil', () => {
                     'term-policies/privacy/1/fr/asset.hbs'
                 )
             ).toBe(false);
-        });
-    });
-
-    describe('detectTemplateContentType', () => {
-        it('recognizes UTF-8 templates', () => {
-            expect(
-                util.detectTemplateContentType(
-                    Buffer.from('<p>{{name}} café</p>')
-                )
-            ).toBe('text/x-handlebars-template');
-        });
-        it('rejects a NUL byte', () => {
-            expect(util.detectTemplateContentType(Buffer.from([0]))).toBeNull();
-        });
-        it('rejects invalid UTF-8', () => {
-            expect(
-                util.detectTemplateContentType(Buffer.from([0xff, 0xfe]))
-            ).toBeNull();
-        });
-        it('accepts a UTF-8 sequence cut at the sample boundary', () => {
-            expect(
-                util.detectTemplateContentType(Buffer.from([0x61, 0xc3]))
-            ).toBe('text/x-handlebars-template');
         });
     });
 

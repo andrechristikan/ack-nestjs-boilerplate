@@ -66,7 +66,6 @@ describe('ResponseFileInterceptor', () => {
         fileService.sanitizeFilename.mockImplementation(
             (filename: string) => filename
         );
-        fileService.extractMimeFromFilename.mockReturnValue('text/csv');
         fileService.readCsv.mockReturnValue([]);
 
         interceptor = await createResponseFileInterceptor(null, doubles);
@@ -127,9 +126,6 @@ describe('ResponseFileInterceptor', () => {
 
             expect(result).toBeInstanceOf(StreamableFile);
             expect(result.getStream().read()).toEqual(Buffer.from('a,b,c'));
-            expect(fileService.extractMimeFromFilename).toHaveBeenCalledWith(
-                `export-${today.getTime()}.csv`
-            );
             expect(responseMetadataService.setHeaders).toHaveBeenCalled();
         });
 
@@ -150,9 +146,6 @@ describe('ResponseFileInterceptor', () => {
         });
 
         it('keeps application/pdf without a charset', async () => {
-            fileService.extractMimeFromFilename.mockReturnValue(
-                'application/pdf'
-            );
             const responseData: IResponsePdfReturn = {
                 data: Buffer.from('%PDF-1.4'),
                 extension: EnumFileExtensionDocument.pdf,
@@ -196,19 +189,16 @@ describe('ResponseFileInterceptor', () => {
 
             await firstValueFrom(interceptor.intercept(context, callHandler));
 
-            expect(fileService.extractMimeFromFilename).toHaveBeenCalledWith(
-                'custom.csv'
-            );
             expect(fileService.sanitizeFilename).toHaveBeenCalledWith(
                 'custom.csv'
             );
         });
 
-        it('falls back to application/octet-stream when no mime type can be extracted', async () => {
-            fileService.extractMimeFromFilename.mockReturnValue(null);
+        it('takes the type from the data extension, not from a custom filename', async () => {
             const responseData: IResponseCsvReturn = {
                 data: 'a,b,c',
                 extension: EnumFileExtensionDocument.csv,
+                filename: 'report.bin',
             };
             callHandler.handle.mockReturnValue(
                 of(Promise.resolve(responseData))
@@ -218,7 +208,7 @@ describe('ResponseFileInterceptor', () => {
                 interceptor.intercept(context, callHandler)
             );
 
-            expect(result.options.type).toBe('application/octet-stream');
+            expect(result.options.type).toBe('text/csv; charset=utf-8');
         });
 
         it('falls back to the timestamped filename as the ascii disposition segment when sanitization strips it', async () => {
@@ -372,22 +362,6 @@ describe('ResponseFileInterceptor', () => {
                 module: 'response',
                 statusCode: EnumResponseStatusCodeError.fileDataInvalid,
             });
-        });
-
-        it('streams an empty buffer and skips validation for an extension outside csv/pdf', async () => {
-            const responseData = {
-                data: 'irrelevant',
-                extension: 'txt',
-            } as unknown as IResponseFileReturn;
-            callHandler.handle.mockReturnValue(
-                of(Promise.resolve(responseData))
-            );
-
-            const result = await firstValueFrom(
-                interceptor.intercept(context, callHandler)
-            );
-
-            expect(result.getStream().read()).toBeNull();
         });
     });
 

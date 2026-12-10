@@ -52,9 +52,6 @@ describe('UserQueue', () => {
             const effect = queue.deletePhotoEffect('user-persimmon', {
                 key: 'photo-profile/user-persimmon/previous.png',
                 disk: EnumStorageDisk.public,
-                contentType: 'image/png',
-                size: 1024,
-                etag: null,
             });
 
             expect(effect).toEqual({
@@ -64,6 +61,27 @@ describe('UserQueue', () => {
                     userId: 'user-persimmon',
                     disk: EnumStorageDisk.public,
                     key: 'photo-profile/user-persimmon/previous.png',
+                },
+                priority: EnumQueuePriority.low,
+                idempotencyKey: null,
+            });
+        });
+    });
+
+    describe('deleteImportEffect', () => {
+        it('returns the low-priority deleteImport effect carrying the user, disk, and key and no business key', () => {
+            const effect = queue.deleteImportEffect('user-persimmon', {
+                key: 'temporary/imports/users/user-persimmon/upload.csv',
+                disk: EnumStorageDisk.private,
+            });
+
+            expect(effect).toEqual({
+                queue: EnumUserQueue.user,
+                name: EnumUserProcess.deleteImport,
+                data: {
+                    userId: 'user-persimmon',
+                    disk: EnumStorageDisk.private,
+                    key: 'temporary/imports/users/user-persimmon/upload.csv',
                 },
                 priority: EnumQueuePriority.low,
                 idempotencyKey: null,
