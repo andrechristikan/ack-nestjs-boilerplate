@@ -13,6 +13,7 @@ export enum EnumUserCreateWorkspaceContextType {
 /** @public */
 export enum EnumUserProcess {
     deletePhoto = 'deletePhoto',
+    deleteImport = 'deleteImport',
     importByAdmin = 'importByAdmin',
     exportByAdmin = 'exportByAdmin',
     deleteSelf = 'deleteSelf',

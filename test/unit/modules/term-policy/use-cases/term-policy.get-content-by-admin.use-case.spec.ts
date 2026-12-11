@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import type { IAwsS3Presign } from '@common/aws/interfaces/aws.interface';
+import type { IStorageSignedDownload } from '@common/storage/interfaces/storage.interface';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyGetContentByAdminUseCase } from '@modules/term-policy/use-cases/term-policy.get-content-by-admin.use-case';
@@ -11,12 +11,9 @@ describe('TermPolicyGetContentByAdminUseCase', () => {
     const termPolicyContentService: MockProxy<TermPolicyContentService> =
         mock<TermPolicyContentService>();
 
-    const presign: IAwsS3Presign = {
-        key: 'term-policies/privacy/v1/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        presignUrl: 'https://s3.example.com/presign',
-        expiredInSeconds: 900,
+    const presign: IStorageSignedDownload = {
+        url: 'https://storage.example.com/content',
+        expiresAt: new Date('2026-01-01T00:15:00.000Z'),
     };
 
     let useCase: TermPolicyGetContentByAdminUseCase;

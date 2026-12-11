@@ -121,7 +121,7 @@ this.keyPattern = this.configService.get<string>('featureFlag.keyPattern')!;
 
 ## Pattern placeholders
 
-A config value ending in `Pattern` is a template with `{token}` placeholders: cache and Redis keys, job idempotency keys, S3 paths and URLs, email links, and the export file name. The consumer fills it where it uses it.
+A config value ending in `Pattern` is a template with `{token}` placeholders: cache and Redis keys, job idempotency keys, storage paths and URLs, email links, and the export file name. The consumer fills it where it uses it.
 
 - One placeholder: `String.prototype.replace('{name}', () => value)`. The function form stops a value containing `$&` or `$1` from being read as a replacement pattern.
 - Two or more placeholders: `HelperStringService.fillPattern(pattern, values)`. It scans the pattern once, so a substituted value is never read as a token again.
@@ -137,7 +137,7 @@ private buildFeatureFlagLeaseKey(key: string): string {
 
 ## Optional integrations
 
-- AWS S3 and AWS SES are required: their keys must be set for the application to boot. Firebase, GitHub sign-in, Google sign-in, and Sentry are optional, and a blank or absent line leaves one unset.
+- Object storage and AWS SES credentials are required. `STORAGE_DRIVER` picks the storage driver, and `AppEnvSchema` then requires that driver's keys. Firebase, GitHub sign-in, Google sign-in, and Sentry are optional, and a blank or absent line leaves one unset.
 - The trigger table, and the keys a triggered integration then requires, is in [Integration triggers][ref-doc-reference-configuration-triggers].
 - What an unset integration does at runtime is in [Optional adapters][ref-doc-dependencies-optional-adapters].
 

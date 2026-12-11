@@ -1,3 +1,6 @@
+import { buildActivityLog } from '@test/unit/helpers/test.unit.activity-log.helper';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -18,6 +21,8 @@ import { ActivityLogGetListOffsetByUserUseCase } from '@modules/activity-log/use
 describe('ActivityLogGetListOffsetByUserUseCase', () => {
     const activityLogService: MockProxy<ActivityLogService> =
         mock<ActivityLogService>();
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
 
@@ -48,10 +53,15 @@ describe('ActivityLogGetListOffsetByUserUseCase', () => {
     let useCase: ActivityLogGetListOffsetByUserUseCase;
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockReturnValue(null);
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ActivityLogGetListOffsetByUserUseCase,
                 { provide: ActivityLogService, useValue: activityLogService },
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -68,6 +78,53 @@ describe('ActivityLogGetListOffsetByUserUseCase', () => {
     });
 
     describe('execute', () => {
+        it('resolves nested user photos and keeps null photos and pagination', async () => {
+            const base = buildActivityLog('log-photo', 'user-1');
+            const photo = {
+                key: 'users/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 64,
+                etag: null,
+            };
+            const resolvedPhoto = {
+                key: photo.key,
+                contentType: photo.contentType,
+                size: photo.size,
+                url: 'https://cdn.example.com/users/photo.png',
+            };
+            const withPhoto = { ...base, user: { ...base.user, photo } };
+            const withoutPhoto = buildActivityLog('log-null', 'user-1');
+            const page = {
+                ...offsetPage,
+                hasNext: true,
+                data: [withPhoto, withoutPhoto],
+            };
+            activityLogService.getListOffsetByUser.mockResolvedValue(page);
+            objectStorageService.toAssetResponse
+                .mockReturnValueOnce(resolvedPhoto)
+                .mockReturnValueOnce(null);
+
+            const result = await useCase.execute('user-1', offsetQuery);
+
+            expect(result).toEqual({
+                ...page,
+                data: [
+                    {
+                        ...withPhoto,
+                        user: { ...withPhoto.user, photo: resolvedPhoto },
+                    },
+                    withoutPhoto,
+                ],
+            });
+            expect(
+                objectStorageService.toAssetResponse
+            ).toHaveBeenNthCalledWith(1, photo);
+            expect(
+                objectStorageService.toAssetResponse
+            ).toHaveBeenNthCalledWith(2, null);
+        });
+
         it('resolves offset pagination and returns the domain page', async () => {
             activityLogService.getListOffsetByUser.mockResolvedValue(
                 offsetPage

@@ -1,7 +1,7 @@
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumHealthIndicatorKey } from '@modules/health/enums/health.enum';
-import { HealthAwsS3BucketIndicator } from '@modules/health/indicators/health.aws-s3-bucket.indicator';
+import { HealthStorageIndicator } from '@modules/health/indicators/health.storage.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
 import { HealthDatabaseIndicator } from '@modules/health/indicators/health.database.indicator';
 import { HealthFirebaseIndicator } from '@modules/health/indicators/health.firebase.indicator';
@@ -24,7 +24,7 @@ export class HealthService {
     constructor(
         private readonly health: HealthCheckService,
         private readonly healthInstanceIndicator: HealthInstanceIndicator,
-        private readonly healthAwsS3BucketIndicator: HealthAwsS3BucketIndicator,
+        private readonly healthStorageIndicator: HealthStorageIndicator,
         private readonly healthAwsSesIndicator: HealthAwsSesIndicator,
         private readonly healthDatabaseIndicator: HealthDatabaseIndicator,
         private readonly healthRedisIndicator: HealthRedisIndicator,
@@ -93,18 +93,23 @@ export class HealthService {
     async checkAws(): Promise<HealthCheckResult> {
         return this.check([
             () =>
-                this.healthAwsS3BucketIndicator.isHealthy(
-                    EnumHealthIndicatorKey.s3PublicBucket,
-                    EnumAwsS3Accessibility.public
-                ),
-            () =>
-                this.healthAwsS3BucketIndicator.isHealthy(
-                    EnumHealthIndicatorKey.s3PrivateBucket,
-                    EnumAwsS3Accessibility.private
-                ),
-            () =>
                 this.healthAwsSesIndicator.isHealthy(
                     EnumHealthIndicatorKey.ses
+                ),
+        ]);
+    }
+
+    async checkStorage(): Promise<HealthCheckResult> {
+        return this.check([
+            () =>
+                this.healthStorageIndicator.isHealthy(
+                    EnumHealthIndicatorKey.storagePublic,
+                    EnumStorageDisk.public
+                ),
+            () =>
+                this.healthStorageIndicator.isHealthy(
+                    EnumHealthIndicatorKey.storagePrivate,
+                    EnumStorageDisk.private
                 ),
         ]);
     }

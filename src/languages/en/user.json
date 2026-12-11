@@ -6,7 +6,6 @@
     "socialList": "Linked social providers retrieved successfully.",
     "updateProfile": "User profile updated successfully.",
     "updateNotificationSetting": "Notification settings updated successfully.",
-    "uploadPhotoProfile": "Profile photo upload request successful.",
     "updatePhotoProfile": "Profile picture uploaded successfully.",
     "deletePhotoProfile": "Profile photo deleted successfully.",
     "generatePhotoProfilePresign": "Presigned URL for profile photo upload generated successfully.",
@@ -37,6 +36,7 @@
     "verifyEmail": "Email has been successfully verified.",
     "updateStatus": "User status updated successfully.",
     "import": "User import queued successfully.",
+    "generateImportPresign": "Presigned URL for user import upload generated successfully.",
     "export": "User export queued successfully.",
     "logout": "Logged out successfully.",
     "processResult": {
@@ -59,6 +59,7 @@
     },
     "queue": {
         "deletePhoto": "Deleted the user photo.",
+        "deleteImport": "Deleted the uploaded user import file.",
         "importByAdmin": "Imported users by admin.",
         "exportByAdmin": "Exported users by admin.",
         "deleteSelf": "Deleted the user account on its own request.",
@@ -108,6 +109,9 @@
         "photoKeyInvalid": "This photo does not belong to your profile.",
         "photoContentInvalid": "This photo is not a valid image.",
         "photoSizeExceeded": "This photo is larger than the allowed size.",
+        "importKeyInvalid": "This import file was not uploaded for your account.",
+        "importContentInvalid": "This import file is not a valid CSV file.",
+        "importSizeExceeded": "This import file is larger than the allowed size.",
         "credentialInvalid": "The email or password is incorrect.",
         "deleteSelfForbidden": "An administrator account cannot delete itself.",
         "reauthenticationOtpNotAllowed": "A one-time code is not available for an account with multi-factor authentication.",

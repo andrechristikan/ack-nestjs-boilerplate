@@ -100,8 +100,8 @@ export class RoleNotFoundException extends AppBaseException {
 
 A caught error leaves its `catch` as a typed exception, and the original error rides along as the cause. The probe and the best-effort side effect, the last two bullets, are the exceptions.
 
-- A foreign error is wrapped once, at the catch that receives it, with `throw new AppUnknownException(error)`. An error of ours (`AppBaseException`, `QueueException`) passes through: an `instanceof` check rethrows it as it is before the wrap, so a cause chain never holds one wrapper of ours around another. `DatabaseService.onModuleInit` follows the rule: it passes an `AppBaseException`, such as `DatabaseUnavailableException`, through and wraps any other failure as `AppUnknownException`.
-- A kit maps a provider's errors itself. The AWS kit turns an SDK client fault into `AppUnknownException` and a server or network fault into `AwsUnavailableException`, so a caller never matches an SDK error ([Dependencies][ref-doc-dependencies-aws]).
+- A foreign error is wrapped once, at the catch that receives it, with `throw new AppUnknownException(error)`. An error of ours (`AppBaseException`, `QueueException`) passes through: an `instanceof` check rethrows it as it is before the wrap, so a cause chain never holds one wrapper of ours around another. `DatabaseService.onModuleInit` follows the rule: it passes a `DatabaseUnavailableException` through and wraps any other failure as `AppUnknownException`.
+- A kit maps a provider's errors itself. The AWS kit turns an SDK client fault into `AppUnknownException` and a server or network fault into `AwsUnavailableException`, so a caller never matches an SDK error ([Dependencies][ref-doc-dependencies-aws]). The storage kit maps the same way: a missing object is the method's `null`, an invalid key, a body length, or an invalid signed request becomes its typed `Storage*Exception` (`signedRequestInvalid` answers 403, `multipartUnsupported` 501), a provider or network fault becomes `StorageServiceUnavailableException` (503), and a client fault becomes `AppUnknownException` (500). The storage codes are `52300` to `52308`.
 - The cause travels in `rawError`. `AppBaseException` also assigns a non-null `rawError` to the standard `cause` of the `Error`, so a logger and Sentry follow the chain. The cause is reported for 5xx errors and never serialized into the response body.
 - A repository write maps a database error to its own typed exception and passes an `AppBaseException` through. No service or use case maps a database error.
 - A probe or a parse whose answer is the failure, such as a connection check or a token verification, returns `false` or `null` from a `catch` with no binding, and its caller throws the typed exception. It throws nothing itself.
@@ -165,7 +165,7 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 [ref-doc-request-validation-mapping]: request-validation.md#issue-to-message-mapping
 [ref-doc-i18n]: i18n.md
 [ref-doc-dependencies]: dependencies.md
-[ref-doc-dependencies-aws]: dependencies.md#required-aws-s3-and-ses
+[ref-doc-dependencies-aws]: dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-request-pipeline]: request-pipeline.md
 [ref-doc-concept-logging]: logging.md
 [ref-doc-concept-sentry]: sentry.md

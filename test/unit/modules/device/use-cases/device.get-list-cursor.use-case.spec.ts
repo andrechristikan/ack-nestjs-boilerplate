@@ -1,3 +1,5 @@
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -27,6 +29,21 @@ import {
 
 describe('DeviceGetListCursorUseCase', () => {
     const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
+    const photo = {
+        key: 'users/photo.jpg',
+        disk: EnumStorageDisk.public,
+        contentType: 'image/jpeg',
+        size: 123,
+        etag: null,
+    };
+    const resolvedPhoto = {
+        key: photo.key,
+        contentType: photo.contentType,
+        size: photo.size,
+        url: 'https://cdn.example.com/users/photo.jpg',
+    };
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
     const updatedAt: Date = new Date('2026-01-01T00:00:00.000Z');
@@ -88,11 +105,16 @@ describe('DeviceGetListCursorUseCase', () => {
     let useCase: DeviceGetListCursorUseCase;
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockReturnValue(resolvedPhoto);
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 DeviceGetListCursorUseCase,
                 { provide: DeviceService, useValue: deviceService },
                 ...TestUnitKitProviders,
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 {
                     provide: ConfigService,
                     useValue: buildConfigService(TestUnitKitConfigValues),
@@ -108,6 +130,63 @@ describe('DeviceGetListCursorUseCase', () => {
     });
 
     describe('execute', () => {
+        it('resolves the revoker photo and preserves pagination and session flags', async () => {
+            const revokedBy = { ...deviceOwnership.user, photo };
+            const row = {
+                ...deviceOwnership,
+                revokedBy,
+                sessions: [{ id: 'session-1' }],
+            };
+            const pagination = {
+                type: EnumPaginationType.cursor as const,
+                perPage: 20,
+                hasNext: true,
+                data: [row],
+            };
+            deviceService.getListCursor.mockResolvedValue(pagination);
+            const result = await useCase.execute(authContext, {});
+            expect(result).toEqual({
+                ...pagination,
+                data: [
+                    {
+                        ...row,
+                        revokedBy: { ...revokedBy, photo: resolvedPhoto },
+                        activeSessionCount: 2,
+                        isCurrentDevice: true,
+                    },
+                ],
+            });
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                photo
+            );
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledTimes(
+                1
+            );
+        });
+        it('preserves the revoker with a null photo', async () => {
+            objectStorageService.toAssetResponse.mockReturnValue(null);
+            const revokedBy = { ...deviceOwnership.user, photo: null };
+            deviceService.getListCursor.mockResolvedValue({
+                type: EnumPaginationType.cursor as const,
+                perPage: 20,
+                hasNext: true,
+                data: [
+                    {
+                        ...deviceOwnership,
+                        revokedBy,
+                        sessions: [{ id: 'session-1' }],
+                    },
+                ],
+            });
+            const result = await useCase.execute(authContext, {});
+            expect(result.data[0]).toMatchObject({
+                revokedBy: { ...revokedBy, photo: null },
+            });
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                null
+            );
+        });
+
         it('marks isCurrentDevice true when the row carries a live session', async () => {
             const query: DeviceSharedListRequestDto = {};
             const withSession: IDeviceOwnershipWithSession = {
@@ -115,7 +194,7 @@ describe('DeviceGetListCursorUseCase', () => {
                 sessions: [{ id: 'session-1' }],
             };
             deviceService.getListCursor.mockResolvedValue({
-                type: EnumPaginationType.cursor,
+                type: EnumPaginationType.cursor as const,
                 perPage: 20,
                 hasNext: false,
                 data: [withSession],
@@ -148,7 +227,7 @@ describe('DeviceGetListCursorUseCase', () => {
                 sessions: [],
             };
             deviceService.getListCursor.mockResolvedValue({
-                type: EnumPaginationType.cursor,
+                type: EnumPaginationType.cursor as const,
                 perPage: 20,
                 hasNext: false,
                 data: [withoutSession],

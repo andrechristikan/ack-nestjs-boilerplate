@@ -2,7 +2,7 @@ import { AwsModule } from '@common/aws/aws.module';
 import { FirebaseModule } from '@common/firebase/firebase.module';
 import { EnumHealthQueue } from '@modules/health/enums/health.enum';
 import { HealthQueueFactory } from '@modules/health/factories/health.queue.factory';
-import { HealthAwsS3BucketIndicator } from '@modules/health/indicators/health.aws-s3-bucket.indicator';
+import { HealthStorageIndicator } from '@modules/health/indicators/health.storage.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
 import { HealthDatabaseIndicator } from '@modules/health/indicators/health.database.indicator';
 import { HealthFirebaseIndicator } from '@modules/health/indicators/health.firebase.indicator';
@@ -26,7 +26,7 @@ import { TerminusModule } from '@nestjs/terminus';
     providers: [
         HealthService,
         HealthUtil,
-        HealthAwsS3BucketIndicator,
+        HealthStorageIndicator,
         HealthAwsSesIndicator,
         HealthDatabaseIndicator,
         HealthInstanceIndicator,

@@ -1,12 +1,36 @@
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { EnumFileExtension } from '@common/file/enums/file.enum';
 import { FileExceedMaxDataExportException } from '@common/file/exceptions/file.exceed-max-data-export.exception';
+import { FileService } from '@common/file/services/file.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IPaginationIn } from '@common/pagination/interfaces/pagination.interface';
 import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
+import type {
+    IStorageConfirm,
+    IStorageConfirmed,
+    IStorageSignedUpload,
+    IStoredAssetReference,
+} from '@common/storage/interfaces/storage.interface';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
+import {
     EnumActivityLogAction,
+    EnumStorageDisk,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
 } from '@generated/prisma-client/client';
+import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
+import { UserImportRequestSchema } from '@modules/user/dtos/request/user.import.request.dto';
+import type { UserImportRequestDto } from '@modules/user/dtos/request/user.import.request.dto';
+import { UserImportContentInvalidException } from '@modules/user/exceptions/user.import-content-invalid.exception';
+import { UserImportKeyInvalidException } from '@modules/user/exceptions/user.import-key-invalid.exception';
+import { UserImportSizeExceededException } from '@modules/user/exceptions/user.import-size-exceeded.exception';
+import { UserQueue } from '@modules/user/queues/user.queue';
 import type { EnumUserStatus } from '@generated/prisma-client/client';
 import { UserDefaultStatus } from '@modules/user/constants/user.list.constant';
 import type { IActivityLogInput } from '@modules/activity-log/interfaces/activity-log.interface';
@@ -18,7 +42,9 @@ import { UserUsernameContainBadWordException } from '@modules/user/exceptions/us
 import type {
     IUserCreateRole,
     IUserCreateWithWorkspaceInput,
+    IUserGenerateImport,
     IUserImport,
+    IUserImportByAdminKey,
     IUserImportChecks,
     IUserImportPrepared,
     IUserImportUsernameChecks,
@@ -28,11 +54,16 @@ import { UserRepository } from '@modules/user/repositories/user.repository';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { UserUtil } from '@modules/user/utils/user.util';
 import { UserVerificationUtil } from '@modules/user/utils/user.verification.util';
-import { Injectable } from '@nestjs/common';
+import { AppBaseException } from '@app/exceptions/app.base.exception';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class UserImportService {
+    private readonly temporaryPath: string;
+    private readonly scopePrefixPattern: string;
+    private readonly maxSizeInBytes: number;
+    private readonly maxDataImport: number;
     private readonly maxDataExport: number;
 
     constructor(
@@ -41,12 +72,128 @@ export class UserImportService {
         private readonly userCreateUtil: UserCreateUtil,
         private readonly userVerificationUtil: UserVerificationUtil,
         private readonly authPasswordService: AuthPasswordService,
+        private readonly objectStorageService: ObjectStorageService,
+        private readonly fileService: FileService,
+        private readonly outboxService: OutboxService,
+        private readonly userQueue: UserQueue,
         private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService,
+        private readonly helperStringService: HelperStringService,
         private readonly configService: ConfigService
     ) {
+        this.temporaryPath = this.configService.get<string>(
+            'storage.temporaryPath'
+        )!;
+        this.scopePrefixPattern = this.configService.get<string>(
+            'user.import.scopePrefixPattern'
+        )!;
+        this.maxSizeInBytes = this.configService.get<number>(
+            'user.import.maxSizeInBytes'
+        )!;
+        this.maxDataImport =
+            this.configService.get<number>('user.maxDataImport')!;
         this.maxDataExport =
             this.configService.get<number>('user.maxDataExport')!;
+    }
+
+    private createImportScopePrefix(userId: string): string {
+        return this.helperStringService.fillPattern(this.scopePrefixPattern, {
+            temporaryPath: this.temporaryPath,
+            userId,
+        });
+    }
+
+    private isImportKeyOwned(userId: string, key: string): boolean {
+        const scopePrefix = this.createImportScopePrefix(userId);
+
+        return key.startsWith(scopePrefix) && key.length > scopePrefix.length;
+    }
+
+    async generateImportPresign(
+        authContext: IAuthJwtAccessContext,
+        { size }: IUserGenerateImport
+    ): Promise<IStorageSignedUpload> {
+        if (size > this.maxSizeInBytes) {
+            throw new UserImportSizeExceededException();
+        }
+
+        const scopePrefix = this.createImportScopePrefix(authContext.userId);
+
+        return this.objectStorageService.createSignedUpload(
+            { disk: EnumStorageDisk.private, scopePrefix },
+            { extension: EnumFileExtension.csv, size }
+        );
+    }
+
+    /** Confirms the uploaded csv against the import cap and returns the verdict; throws `UserImportKeyInvalidException` for a key outside the admin's import scope; writes nothing. */
+    async checkImport(
+        authContext: IAuthJwtAccessContext,
+        { key }: IUserImportByAdminKey
+    ): Promise<IStorageConfirm> {
+        const isOwned = this.isImportKeyOwned(authContext.userId, key);
+        if (!isOwned) {
+            throw new UserImportKeyInvalidException();
+        }
+
+        return this.objectStorageService.confirm(
+            { key, disk: EnumStorageDisk.private },
+            EnumFileExtension.csv,
+            this.maxSizeInBytes
+        );
+    }
+
+    /** Returns the confirmed verdict and throws the import exception of a refusal. */
+    assertImportConfirmed(confirm: IStorageConfirm): IStorageConfirmed {
+        if (confirm.status === EnumStorageConfirmStatus.confirmed) {
+            return confirm;
+        }
+
+        switch (confirm.status) {
+            case EnumStorageConfirmRefusal.tooLarge:
+                throw new UserImportSizeExceededException();
+            case EnumStorageConfirmRefusal.missing:
+                throw new UserImportKeyInvalidException();
+            case EnumStorageConfirmRefusal.empty:
+            case EnumStorageConfirmRefusal.invalidContent:
+                throw new UserImportContentInvalidException();
+        }
+    }
+
+    /** Answers true for a refusal of the import (an exception below 500); an outage or a foreign error answers false. */
+    isImportRefusal(err: unknown): err is AppBaseException {
+        return (
+            err instanceof AppBaseException &&
+            err.httpStatus < HttpStatus.INTERNAL_SERVER_ERROR
+        );
+    }
+
+    async readImportRows(body: Buffer | null): Promise<UserImportRequestDto[]> {
+        const rows = this.fileService.readCsv(
+            body === null ? '' : body.toString('utf-8')
+        );
+
+        return this.fileService.validateCsvRows(
+            rows,
+            UserImportRequestSchema,
+            this.maxDataImport
+        );
+    }
+
+    /** Adds the delete row of a csv whose import was refused on the caller's transaction. */
+    async deleteRejectedImportInTx(
+        tx: IDatabaseTransactionClient,
+        authContext: IAuthJwtAccessContext,
+        asset: IStoredAssetReference
+    ): Promise<void> {
+        const effect = this.userQueue.deleteImportEffect(
+            authContext.userId,
+            asset
+        );
+        await this.outboxService.addInTx(tx, effect);
+    }
+
+    async deleteImportObject(asset: IStoredAssetReference): Promise<void> {
+        await this.objectStorageService.delete(asset);
     }
 
     assertEmailsAvailable(existingEmails: string[]): void {

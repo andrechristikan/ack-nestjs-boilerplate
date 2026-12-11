@@ -2,6 +2,7 @@ import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import type { IStoredAssetReference } from '@common/storage/interfaces/storage.interface';
 import {
     EnumTermPolicyProcess,
     EnumTermPolicyQueue,
@@ -83,11 +84,15 @@ export class TermPolicyQueue extends QueueBase {
         };
     }
 
-    deleteContentEffect(keys: string[]): ITermPolicyDeleteContentEffect {
+    deleteContentEffect(
+        assets: IStoredAssetReference[]
+    ): ITermPolicyDeleteContentEffect {
         return {
             queue: EnumTermPolicyQueue.termPolicy,
             name: EnumTermPolicyProcess.deleteContent,
-            data: { keys },
+            data: {
+                assets: assets.map(({ disk, key }) => ({ disk, key })),
+            },
             priority: EnumQueuePriority.low,
             idempotencyKey: null,
         };

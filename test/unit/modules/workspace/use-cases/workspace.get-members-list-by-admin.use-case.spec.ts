@@ -1,3 +1,5 @@
+import { EnumStorageDisk } from '@generated/prisma-client/client';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
@@ -25,6 +27,8 @@ import {
 } from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('WorkspaceGetMembersListByAdminUseCase', () => {
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const workspaceMemberService: MockProxy<WorkspaceMemberService> =
         mock<WorkspaceMemberService>();
     const requestStoreService: MockProxy<RequestStoreService> =
@@ -37,8 +41,22 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
     let useCase: WorkspaceGetMembersListByAdminUseCase;
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockImplementation(asset =>
+            asset === null
+                ? null
+                : {
+                      key: asset.key,
+                      contentType: asset.contentType,
+                      size: asset.size,
+                      url: 'https://cdn.example.com/photo.png',
+                  }
+        );
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 WorkspaceGetMembersListByAdminUseCase,
                 {
                     provide: WorkspaceMemberService,
@@ -65,7 +83,13 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
                     email: 'jane@example.com',
                     name: 'Jane Doe',
                     username: 'jane',
-                    photo: null,
+                    photo: {
+                        key: 'users/user-2/photo.png',
+                        disk: EnumStorageDisk.public,
+                        contentType: 'image/png',
+                        size: 64,
+                        etag: null,
+                    },
                     createdAt: new Date('2026-01-01T00:00:00.000Z'),
                     createdBy: null,
                     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -90,7 +114,26 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
 
             const result = await useCase.execute('workspace-1', {});
 
-            expect(result).toEqual(page);
+            expect(result).toEqual({
+                ...page,
+                data: [
+                    {
+                        ...member,
+                        user: {
+                            ...member.user,
+                            photo: {
+                                key: 'users/user-2/photo.png',
+                                contentType: 'image/png',
+                                size: 64,
+                                url: 'https://cdn.example.com/photo.png',
+                            },
+                        },
+                    },
+                ],
+            });
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                member.user.photo
+            );
             expect(result.data[0]?.user.email).toBe('jane@example.com');
         });
 

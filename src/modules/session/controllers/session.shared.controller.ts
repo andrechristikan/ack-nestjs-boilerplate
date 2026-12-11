@@ -27,7 +27,7 @@ import {
 import { SessionRevokeRequestSchema } from '@modules/session/dtos/request/session.revoke.request.dto';
 import type { SessionRevokeRequestDto } from '@modules/session/dtos/request/session.revoke.request.dto';
 import { SessionResponseSchema } from '@modules/session/dtos/response/session.response.dto';
-import type { ISessionList } from '@modules/session/interfaces/session.interface';
+import type { SessionResponseDto } from '@modules/session/dtos/response/session.response.dto';
 import { SessionGetListCursorUseCase } from '@modules/session/use-cases/session.get-list-cursor.use-case';
 import { SessionRevokeUseCase } from '@modules/session/use-cases/session.revoke.use-case';
 import { TermPolicyAcceptanceProtected } from '@modules/term-policy/decorators/term-policy.decorator';
@@ -76,7 +76,7 @@ export class SessionSharedController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @Query({ schema: SessionSharedListRequestSchema })
         query: SessionSharedListRequestDto
-    ): Promise<IResponsePaginationReturn<ISessionList>> {
+    ): Promise<IResponsePaginationReturn<SessionResponseDto>> {
         return this.sessionGetListCursorUseCase.execute(authContext, query);
     }
 

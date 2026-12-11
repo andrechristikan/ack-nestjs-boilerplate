@@ -65,10 +65,9 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
     pnpm migration user --type seed
     ```
 
-    The commands are `apiKey`, `awsS3Config`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, and `workspace`.
+    The commands are `apiKey`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, and `workspace`.
 
-2. For `awsS3Config` and `templateEmailNotification`, use the setup keys. Both act on AWS alone, so `pnpm migration:seed` leaves them out and they run this way only. The running application's keys hold only the permissions it calls, so each seed runs on a setup pair that holds exactly the actions the seed calls, written into its own file and passed to the one-off container with `--env-file` ([Setup keys for the seeds][ref-doc-production-setup-keys] lists the actions and the command). `termPolicy` is in `pnpm migration:seed` and uploads its content to S3 on the runtime pair, so it fails until the S3 keys of a real AWS account are set:
-    - `awsS3Config` always runs. The setup file holds `AWS_S3_ACCESS_KEY_ID` and `AWS_S3_SECRET_ACCESS_KEY`, with both buckets and both bucket ARNs set in `.env`.
+2. For `templateEmailNotification`, use SES setup keys passed to the one-off container with `--env-file` ([Setup keys for the seeds][ref-doc-production-setup-keys]). The term-policy seed writes each body to the private disk, copies it to the public disk, and deletes the private copy, so it needs the runtime storage permissions on both buckets with the `s3` driver, or the local storage root with the `local` driver.
     - `templateEmailNotification` always runs against SES. The setup file holds `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY`. A random value in each required SES key boots the application and fails the seed.
 
 ### Reset a local database
@@ -205,7 +204,6 @@ What `remove()` deletes, per seed:
 - `workspace` deletes only the seeded workspaces and their dependents.
 - `user` deletes every user and every row that depends on a user, so it never belongs on a database that holds real data.
 - `templateEmailNotification` deletes the SES email templates of each notification kind. It is outside `pnpm migration:remove`.
-- `awsS3Config` removes nothing: its `remove()` logs that it skips and returns.
 
 ## Check the result
 

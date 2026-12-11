@@ -25,7 +25,7 @@ describe('FileImportException', () => {
                 httpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
                 messagePath: 'file.error.importInvalid',
             });
-            expect(exception.statusCode).toBe(50110);
+            expect(exception.statusCode).toBe(50104);
             expect(exception.errors).toBe(errors);
         });
 

@@ -44,7 +44,7 @@ This guide shows how to run the application locally without Docker, against host
     pnpm generate:secret --direct-insert
     ```
 
-    AWS S3 and SES are required, so set the six keys the script leaves empty (`AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`): [Required: AWS S3 and SES][ref-doc-dependencies-aws].
+    Object storage and SES are required, so set `STORAGE_DRIVER` and the keys of the driver you pick, plus `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY`. `local` stores files under `STORAGE_LOCAL_ROOT_PATH` and takes the `STORAGE_LOCAL_SIGNING_KEY` the script wrote, and `s3` takes the region, credentials, and both bucket names: [Required: object storage and AWS SES][ref-doc-dependencies-aws].
 
 3. Set the eviction policy of each Redis instance in its configuration or parameter group:
     - Queue instance: the `noeviction` policy, because the instance holds BullMQ jobs that must never be evicted. Keep persistence on.
@@ -60,7 +60,7 @@ This guide shows how to run the application locally without Docker, against host
     AUTH_JWT_REFRESH_TOKEN_JWKS_URI=https://<your host>/.well-known/refresh-jwks.json
     ```
 
-6. Push the schema, build the seeds, and seed the database. The `termPolicy` seed uploads to S3, so set the S3 keys and buckets of a real AWS account: [Required: AWS S3 and SES][ref-doc-dependencies-aws].
+6. Push the schema, build the seeds, and seed the database. The `termPolicy` seed writes to the configured storage, so the `s3` driver needs real buckets: [Required: object storage and AWS SES][ref-doc-dependencies-aws].
 
     ```bash
     pnpm db:migrate
@@ -100,7 +100,7 @@ This guide shows how to run the application locally without Docker, against host
 [ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-health]: ../concepts/dependencies.md#health-checks
-[ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-aws-s3-and-ses
+[ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-reference-database-api-key]: ../reference/database.md#apikey
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-production]: ../production.md

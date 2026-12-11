@@ -1,4 +1,3 @@
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type {
     IPaginationCursorReturn,
@@ -7,6 +6,14 @@ import type {
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
+import type { User } from '@generated/prisma-client/client';
+import {
+    EnumUserLoginFrom,
+    EnumUserLoginWith,
+    EnumUserStatus,
+} from '@generated/prisma-client/client';
+import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
 import type { UserClaimUsernameRequestDto } from '@modules/user/dtos/request/user.claim-username.request.dto';
 import type {
     IUser,
@@ -18,13 +25,6 @@ import type {
     IUserUpdateProfile,
     IUserUpdateStatus,
 } from '@modules/user/interfaces/user.interface';
-import {
-    EnumUserLoginFrom,
-    EnumUserLoginWith,
-    EnumUserStatus,
-} from '@generated/prisma-client/client';
-import type { User } from '@generated/prisma-client/client';
-import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
 
 export interface IUserRepository {
     findWithPaginationOffset(
@@ -88,7 +88,7 @@ export interface IUserRepository {
     updatePhotoProfileInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        photo: IAwsS3
+        photo: IStoredAsset
     ): Promise<void>;
     clearPhotoProfileInTx(
         tx: IDatabaseTransactionClient,

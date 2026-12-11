@@ -1,20 +1,11 @@
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { AwsS3PresignResponseSchema } from '@common/aws/dtos/response/aws.s3-presign.response.dto';
-import type { IAwsS3Presign } from '@common/aws/interfaces/aws.interface';
-import { FileUploadSingle } from '@common/file/decorators/file.decorator';
-import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
-import type { IFile } from '@common/file/interfaces/file.interface';
-import { FileExtensionPipe } from '@common/file/pipes/file.extension.pipe';
-import { FileRequiredPipe } from '@common/file/pipes/file.required.pipe';
 import {
     RequestContext,
     RequestThrottleProtected,
-    RequestTimeout,
 } from '@common/request/decorators/request.decorator';
-import { RequestUploadTimeout } from '@common/request/constants/request.constant';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
 import {
     Response,
     ResponsePagination,
@@ -23,10 +14,13 @@ import type {
     IResponsePaginationReturn,
     IResponseReturn,
 } from '@common/response/interfaces/response.interface';
+import { StorageSignedUploadResponseSchema } from '@common/storage/dtos/response/storage.signed-upload.response.dto';
+import type { IStorageSignedUpload } from '@common/storage/interfaces/storage.interface';
 import {
     ApiKeyContext,
     ApiKeyProtected,
 } from '@modules/api-key/decorators/api-key.decorator';
+import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 import {
     AuthJwtAccessContext,
     AuthJwtAccessProtected,
@@ -46,54 +40,53 @@ import {
     UserContext,
     UserProtected,
 } from '@modules/user/decorators/user.decorator';
-import { UserChangePasswordRequestSchema } from '@modules/user/dtos/request/user.change-password.request.dto';
-import type { UserChangePasswordRequestDto } from '@modules/user/dtos/request/user.change-password.request.dto';
-import { UserClaimUsernameRequestSchema } from '@modules/user/dtos/request/user.claim-username.request.dto';
-import type { UserClaimUsernameRequestDto } from '@modules/user/dtos/request/user.claim-username.request.dto';
-import { UserGeneratePhotoProfileRequestSchema } from '@modules/user/dtos/request/user.generate-photo-profile.request.dto';
-import type { UserGeneratePhotoProfileRequestDto } from '@modules/user/dtos/request/user.generate-photo-profile.request.dto';
-import { UserAddMobileNumberRequestSchema } from '@modules/user/dtos/request/user.add-mobile-number.request.dto';
-import { UserUpdateMobileNumberRequestSchema } from '@modules/user/dtos/request/user.update-mobile-number.request.dto';
 import type { UserAddMobileNumberRequestDto } from '@modules/user/dtos/request/user.add-mobile-number.request.dto';
-import type { UserUpdateMobileNumberRequestDto } from '@modules/user/dtos/request/user.update-mobile-number.request.dto';
-import { UserDeleteMobileNumberRequestSchema } from '@modules/user/dtos/request/user.delete-mobile-number.request.dto';
+import { UserAddMobileNumberRequestSchema } from '@modules/user/dtos/request/user.add-mobile-number.request.dto';
+import type { UserChangePasswordRequestDto } from '@modules/user/dtos/request/user.change-password.request.dto';
+import { UserChangePasswordRequestSchema } from '@modules/user/dtos/request/user.change-password.request.dto';
+import type { UserClaimUsernameRequestDto } from '@modules/user/dtos/request/user.claim-username.request.dto';
+import { UserClaimUsernameRequestSchema } from '@modules/user/dtos/request/user.claim-username.request.dto';
 import type { UserDeleteMobileNumberRequestDto } from '@modules/user/dtos/request/user.delete-mobile-number.request.dto';
-import { UserVerifyMobileNumberRequestSchema } from '@modules/user/dtos/request/user.verify-mobile-number.request.dto';
-import type { UserVerifyMobileNumberRequestDto } from '@modules/user/dtos/request/user.verify-mobile-number.request.dto';
-import { UserReauthenticationSendRequestSchema } from '@modules/user/dtos/request/user.reauthentication-send.request.dto';
+import { UserDeleteMobileNumberRequestSchema } from '@modules/user/dtos/request/user.delete-mobile-number.request.dto';
+import type { UserGeneratePhotoProfileRequestDto } from '@modules/user/dtos/request/user.generate-photo-profile.request.dto';
+import { UserGeneratePhotoProfileRequestSchema } from '@modules/user/dtos/request/user.generate-photo-profile.request.dto';
 import type { UserReauthenticationSendRequestDto } from '@modules/user/dtos/request/user.reauthentication-send.request.dto';
-import { UserUpdateProfilePhotoRequestSchema } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
-import { UserUpdateProfileRequestSchema } from '@modules/user/dtos/request/user.update-profile.request.dto';
-import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
-import type { UserUpdateProfileRequestDto } from '@modules/user/dtos/request/user.update-profile.request.dto';
-import { UserSocialListRequestSchema } from '@modules/user/dtos/request/user.social-list.request.dto';
+import { UserReauthenticationSendRequestSchema } from '@modules/user/dtos/request/user.reauthentication-send.request.dto';
 import type { UserSocialListRequestDto } from '@modules/user/dtos/request/user.social-list.request.dto';
+import { UserSocialListRequestSchema } from '@modules/user/dtos/request/user.social-list.request.dto';
+import type { UserUpdateMobileNumberRequestDto } from '@modules/user/dtos/request/user.update-mobile-number.request.dto';
+import { UserUpdateMobileNumberRequestSchema } from '@modules/user/dtos/request/user.update-mobile-number.request.dto';
+import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
+import { UserUpdateProfilePhotoRequestSchema } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
+import type { UserUpdateProfileRequestDto } from '@modules/user/dtos/request/user.update-profile.request.dto';
+import { UserUpdateProfileRequestSchema } from '@modules/user/dtos/request/user.update-profile.request.dto';
+import type { UserVerifyMobileNumberRequestDto } from '@modules/user/dtos/request/user.verify-mobile-number.request.dto';
+import { UserVerifyMobileNumberRequestSchema } from '@modules/user/dtos/request/user.verify-mobile-number.request.dto';
+import { UserMobileNumberResponseSchema } from '@modules/user/dtos/response/user.mobile-number.response.dto';
+import type { UserProfileResponseDto } from '@modules/user/dtos/response/user.profile.response.dto';
 import { UserProfileResponseSchema } from '@modules/user/dtos/response/user.profile.response.dto';
 import { UserSocialResponseSchema } from '@modules/user/dtos/response/user.social.response.dto';
-import { UserMobileNumberResponseSchema } from '@modules/user/dtos/response/user.mobile-number.response.dto';
 import type {
     IUserContext,
     IUserMobileNumber,
-    IUserProfile,
     IUserSocialList,
 } from '@modules/user/interfaces/user.interface';
-import { UserRefreshUseCase } from '@modules/user/use-cases/user.refresh.use-case';
+import { UserAddMobileNumberUseCase } from '@modules/user/use-cases/user.add-mobile-number.use-case';
+import { UserChangePasswordUseCase } from '@modules/user/use-cases/user.change-password.use-case';
+import { UserClaimUsernameUseCase } from '@modules/user/use-cases/user.claim-username.use-case';
+import { UserDeleteMobileNumberUseCase } from '@modules/user/use-cases/user.delete-mobile-number.use-case';
+import { UserDeletePhotoProfileUseCase } from '@modules/user/use-cases/user.delete-photo-profile.use-case';
+import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
 import { UserGetProfileUseCase } from '@modules/user/use-cases/user.get-profile.use-case';
 import { UserGetSocialListCursorUseCase } from '@modules/user/use-cases/user.get-social-list-cursor.use-case';
-import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-profile.use-case';
-import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
-import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
-import { UserDeletePhotoProfileUseCase } from '@modules/user/use-cases/user.delete-photo-profile.use-case';
-import { UserUploadPhotoProfileUseCase } from '@modules/user/use-cases/user.upload-photo-profile.use-case';
-import { UserChangePasswordUseCase } from '@modules/user/use-cases/user.change-password.use-case';
-import { UserAddMobileNumberUseCase } from '@modules/user/use-cases/user.add-mobile-number.use-case';
-import { UserUpdateMobileNumberUseCase } from '@modules/user/use-cases/user.update-mobile-number.use-case';
-import { UserDeleteMobileNumberUseCase } from '@modules/user/use-cases/user.delete-mobile-number.use-case';
-import { UserSendVerificationMobileNumberUseCase } from '@modules/user/use-cases/user.send-verification-mobile-number.use-case';
-import { UserVerifyMobileNumberUseCase } from '@modules/user/use-cases/user.verify-mobile-number.use-case';
-import { UserClaimUsernameUseCase } from '@modules/user/use-cases/user.claim-username.use-case';
 import { UserLogoutUseCase } from '@modules/user/use-cases/user.logout.use-case';
+import { UserRefreshUseCase } from '@modules/user/use-cases/user.refresh.use-case';
 import { UserSendReauthenticationOtpUseCase } from '@modules/user/use-cases/user.send-reauthentication-otp.use-case';
+import { UserSendVerificationMobileNumberUseCase } from '@modules/user/use-cases/user.send-verification-mobile-number.use-case';
+import { UserUpdateMobileNumberUseCase } from '@modules/user/use-cases/user.update-mobile-number.use-case';
+import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
+import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-profile.use-case';
+import { UserVerifyMobileNumberUseCase } from '@modules/user/use-cases/user.verify-mobile-number.use-case';
 import {
     Body,
     Controller,
@@ -106,10 +99,8 @@ import {
     Post,
     Put,
     Query,
-    UploadedFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 
 @ApiTags('modules.shared.user')
 @Controller({
@@ -125,7 +116,6 @@ export class UserSharedController {
         private readonly userGeneratePhotoProfilePresignUseCase: UserGeneratePhotoProfilePresignUseCase,
         private readonly userUpdatePhotoProfileUseCase: UserUpdatePhotoProfileUseCase,
         private readonly userDeletePhotoProfileUseCase: UserDeletePhotoProfileUseCase,
-        private readonly userUploadPhotoProfileUseCase: UserUploadPhotoProfileUseCase,
         private readonly userChangePasswordUseCase: UserChangePasswordUseCase,
         private readonly userAddMobileNumberUseCase: UserAddMobileNumberUseCase,
         private readonly userUpdateMobileNumberUseCase: UserUpdateMobileNumberUseCase,
@@ -172,7 +162,7 @@ export class UserSharedController {
     @Get('/profile/get')
     async profile(
         @UserContext() userContext: IUserContext
-    ): Promise<IResponseReturn<IUserProfile>> {
+    ): Promise<IResponseReturn<UserProfileResponseDto>> {
         return this.userGetProfileUseCase.execute(userContext);
     }
 
@@ -222,7 +212,7 @@ export class UserSharedController {
 
     @Doc({ summary: 'generate upload photo profile presign' })
     @Response('user.generatePhotoProfilePresign', {
-        schema: AwsS3PresignResponseSchema,
+        schema: StorageSignedUploadResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
@@ -238,7 +228,7 @@ export class UserSharedController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @Body({ schema: UserGeneratePhotoProfileRequestSchema })
         body: UserGeneratePhotoProfileRequestDto
-    ): Promise<IResponseReturn<IAwsS3Presign>> {
+    ): Promise<IResponseReturn<IStorageSignedUpload>> {
         return this.userGeneratePhotoProfilePresignUseCase.execute(
             authContext,
             body
@@ -289,44 +279,6 @@ export class UserSharedController {
             apiKeyContext,
             authContext,
             userContext
-        );
-    }
-
-    @Doc({ summary: 'upload photo profile' })
-    @Response('user.uploadPhotoProfile')
-    @TermPolicyAcceptanceProtected()
-    @UserProtected()
-    @RequestThrottleProtected({
-        user: true,
-        route: EnumRequestThrottleRoute.moderate,
-    })
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @FileUploadSingle()
-    @RequestTimeout(RequestUploadTimeout)
-    @HttpCode(HttpStatus.OK)
-    @Post('/profile/photo/upload')
-    async uploadPhotoProfile(
-        @RequestContext() requestContext: IRequestContext,
-        @ApiKeyContext() apiKeyContext: IApiKeyContext,
-        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @UserContext() userContext: IUserContext,
-        @UploadedFile(
-            FileRequiredPipe(),
-            FileExtensionPipe([
-                EnumFileExtensionImage.jpeg,
-                EnumFileExtensionImage.png,
-                EnumFileExtensionImage.jpg,
-            ])
-        )
-        file: IFile
-    ): Promise<IResponseReturn<void>> {
-        return this.userUploadPhotoProfileUseCase.execute(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            userContext,
-            file
         );
     }
 

@@ -5,7 +5,7 @@ An opinionated, production-shaped NestJS starter. It is a boilerplate: no extern
 - identity and auth: JWT with JWKS, social sign-in, API keys, sessions, devices, MFA
 - access control: roles, CASL policy abilities, term-policy gating, feature flags
 - workspace and project: mandatory multi-workspace, invites, join requests, workspace-scoped projects
-- platform: notifications, file upload and S3 presign, activity log, i18n, health, country data
+- platform: notifications, file upload and provider-neutral object storage, activity log, i18n, health, country data
 
 ## Stack
 

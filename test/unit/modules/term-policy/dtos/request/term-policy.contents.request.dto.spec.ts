@@ -5,7 +5,7 @@ describe('TermPolicyContentsRequestSchema', () => {
     const contents = [
         {
             language: EnumMessageLanguage.en,
-            key: 'term-policies/privacy/v1/en.hbs',
+            key: 'term-policies/privacy/v1/en/asset.hbs',
         },
     ];
 
@@ -31,7 +31,7 @@ describe('TermPolicyContentsRequestSchema', () => {
                 ...contents,
                 {
                     language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
+                    key: 'term-policies/privacy/v1/en/2.hbs',
                 },
             ],
         });

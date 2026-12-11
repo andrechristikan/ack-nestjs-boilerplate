@@ -16,13 +16,15 @@ import type {
     IResponseFileInterceptorOptions,
     IResponseFileReturn,
 } from '@common/response/interfaces/response.interface';
-import { EnumFileExtensionDocument } from '@common/file/enums/file.enum';
+import {
+    EnumFileExtensionDocument,
+    EnumFileMediaType,
+} from '@common/file/enums/file.enum';
+import { FileExtensionContract } from '@common/file/contracts/file.extension.contract';
 import { FileExceedMaxDataExportException } from '@common/file/exceptions/file.exceed-max-data-export.exception';
 import { FileExceedMaxSizeExportException } from '@common/file/exceptions/file.exceed-max-size-export.exception';
-import { ResponseFileMediaTypes } from '@common/response/constants/response.constant';
 import { ResponseMetadataService } from '@common/response/services/response.metadata.service';
 import { ResponseFileDataInvalidException } from '@common/response/exceptions/response.file-data-invalid.exception';
-import { EnumRequestContentType } from '@common/request/enums/request.enum';
 
 /** Takes config keys, not values: it runs at decoration time, before config resolves. */
 export function ResponseFileInterceptor(
@@ -160,16 +162,12 @@ export function ResponseFileInterceptor(
                         );
                         const filename =
                             responseData.filename ?? defaultFilename;
-                        const mimeFromFilename =
-                            this.fileService.extractMimeFromFilename(filename);
+                        const { mediaType } =
+                            FileExtensionContract[responseData.extension];
                         const mime =
-                            mimeFromFilename ===
-                            ResponseFileMediaTypes[
-                                EnumFileExtensionDocument.csv
-                            ]
-                                ? 'text/csv; charset=utf-8'
-                                : (mimeFromFilename ??
-                                  EnumRequestContentType.octetStream);
+                            mediaType === EnumFileMediaType.textCsv
+                                ? `${mediaType}; charset=utf-8`
+                                : mediaType;
 
                         const metadata = this.responseMetadataService.create();
                         this.responseMetadataService.setHeaders(

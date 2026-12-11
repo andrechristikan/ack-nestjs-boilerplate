@@ -5,7 +5,7 @@ description: Every config key under src/configs with its type, default, and envi
 
 # Configuration Reference
 
-This page lists every key of the 33 config namespaces in `src/configs/` with its environment variable, for a developer who looks up a value, and the variables only Docker Compose and the AI harness read.
+This page lists every key of the 34 config namespaces in `src/configs/` with its environment variable, for a developer who looks up a value, and the variables only Docker Compose and the AI harness read.
 
 ## Table of Contents
 
@@ -39,6 +39,7 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
     - [redis](#redis)
     - [request](#request)
     - [response](#response)
+    - [storage](#storage)
     - [sentry](#sentry)
     - [session](#session)
     - [termPolicy](#termpolicy)
@@ -54,13 +55,13 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
 - [Configuration][ref-doc-concept-configuration]: how an `.env` value becomes a config key
 - [Installation][ref-doc-installation]: creating `.env` and `.env.docker` for the local stack
 - [Production][ref-doc-production]: the values a deployed environment sets by hand
-- [Dependencies][ref-doc-dependencies]: the required AWS kits and what each optional integration does while it is unset
+- [Dependencies][ref-doc-dependencies]: the required storage and AWS SES kits and what each optional integration does while it is unset
 
 ## Conventions
 
 - Key: the path `ConfigService.get('<path>')` reads. The first segment is the namespace: the camelCase of the file name without `.config.ts` (`feature-flag.config.ts` is `featureFlag`).
 - Type: the TypeScript type of the config interface. `T | null` is `null` while the environment line is absent or blank.
-- Default: the value fixed in code, empty when an environment variable supplies the value. A default may interpolate an environment value: `<APP_NAME>` stands for that variable's value, and a default that depends on another setting names it (`aws.s3.baseUrlPattern` with `AWS_S3_ENDPOINT` set).
+- Default: the value fixed in code, empty when an environment variable supplies the value. A default may interpolate an environment value: `<APP_NAME>` stands for that variable's value, and a default that depends on another setting names it (`storage.local.publicUrlPattern`).
 - A duration default is written in the notation of the `ms` package (`500ms`, `30s`, `30m`, `7d`), and a size default in the notation of the `bytes` package (`2mb`). The config stores the number in the unit the key name ends in: `InMs`, `InSeconds`, `InMinutes`, `InDays`, `InBytes`.
 - Two other unit suffixes hold plain numbers: `Km` is kilometers (`analytic.anomaly.impossibleTravelMinDistanceKm`), and `Percent` is a fraction from 0 to 1 (`health.diskThresholdPercent` `0.75` is 75 percent).
 - A default holding `{token}` placeholders is a pattern: [Pattern placeholders][ref-doc-concept-configuration-patterns].
@@ -72,7 +73,9 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
     - A `string[]` variable is a comma-separated list. Each entry is trimmed and an empty entry is dropped. `REQUEST_CORS_ALLOWED_ORIGINS` and `MFA_PASSKEY_ORIGINS` are required, and `MFA_PASSKEY_ORIGINS` needs at least one entry.
     - `APP_ENCRYPTION_SECRET` and `MFA_TOTP_ENCRYPTION_SECRET` are exactly 64 base64url characters.
     - `APP_HTTP_TRUSTED_PROXIES` is a comma-separated list of the presets `loopback`, `linklocal`, and `uniquelocal`, IP addresses, and CIDRs. A blank value is `null`.
-    - `FRONTEND_BASE_URL`, `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, and `AWS_SES_ENDPOINT` are absolute URLs with no trailing slash. `AUTH_JWT_ACCESS_TOKEN_JWKS_URI`, `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`, and `SENTRY_DSN` are URLs.
+    - `STORAGE_DRIVER` takes `local` or `s3`.
+    - `STORAGE_LOCAL_SIGNING_KEY` is a string of at least 32 characters. `pnpm generate:secret` writes 64 base64url characters.
+    - `FRONTEND_BASE_URL`, `STORAGE_PUBLIC_BASE_URL`, `STORAGE_S3_ENDPOINT`, and `AWS_SES_ENDPOINT` are absolute URLs with no trailing slash. `AUTH_JWT_ACCESS_TOKEN_JWKS_URI`, `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`, and `SENTRY_DSN` are URLs.
     - With `APP_ENV` set to `production`, `AppEnvSchema` refuses `*` in `REQUEST_CORS_ALLOWED_ORIGINS`, a blank `APP_HTTP_TRUSTED_PROXIES`, and `DATABASE_DEBUG_ENABLED` set to `true`.
 
 ## Namespaces
@@ -219,29 +222,6 @@ Config file: `src/configs/aws.config.ts`, interface `IConfigAws`.
 
 | Key | Type | Default | Env var |
 | --- | --- | --- | --- |
-| `aws.s3.multipartExpiresInDays` | `number` | `3d` |  |
-| `aws.s3.temporaryPath` | `string` | `temporary` |  |
-| `aws.s3.temporaryExpiresInDays` | `number` | `1d` |  |
-| `aws.s3.presignExpiresInSeconds` | `number` | `30m` |  |
-| `aws.s3.corsMaxAgeLongInSeconds` | `number` | `1d` |  |
-| `aws.s3.corsMaxAgeShortInSeconds` | `number` | `1h` |  |
-| `aws.s3.maxAttempts` | `number` | `3` |  |
-| `aws.s3.timeoutInMs` | `number` | `30s` |  |
-| `aws.s3.deleteDirMaxIterations` | `number` | `100` |  |
-| `aws.s3.listMaxKeys` | `number` | `100` |  |
-| `aws.s3.region` | `string` |  | `AWS_S3_REGION` |
-| `aws.s3.endpoint` | `string \| null` |  | `AWS_S3_ENDPOINT` |
-| `aws.s3.baseUrlPattern` | `string` | `{endpoint}/{bucket}` with `AWS_S3_ENDPOINT` set, else `https://{bucket}.s3.{region}.amazonaws.com.cn` when `AWS_S3_REGION` starts with `cn-` and `https://{bucket}.s3.{region}.amazonaws.com` otherwise |  |
-| `aws.s3.objectUrlPattern` | `string` | `{baseUrl}/{key}` |  |
-| `aws.s3.cdnUrlPattern` | `string` | `{cdnUrl}/{key}` |  |
-| `aws.s3.accessKeyId` | `string` |  | `AWS_S3_ACCESS_KEY_ID` |
-| `aws.s3.secretAccessKey` | `string` |  | `AWS_S3_SECRET_ACCESS_KEY` |
-| `aws.s3.public.bucket` | `string` |  | `AWS_S3_PUBLIC_BUCKET` |
-| `aws.s3.public.arn` | `string` |  | `AWS_S3_PUBLIC_ARN` |
-| `aws.s3.public.cdnUrl` | `string \| null` |  | `AWS_S3_PUBLIC_CDN_URL` |
-| `aws.s3.private.bucket` | `string` |  | `AWS_S3_PRIVATE_BUCKET` |
-| `aws.s3.private.arn` | `string` |  | `AWS_S3_PRIVATE_ARN` |
-| `aws.s3.private.cdnUrl` | `string \| null` |  | `AWS_S3_PRIVATE_CDN_URL` |
 | `aws.ses.accessKeyId` | `string` |  | `AWS_SES_ACCESS_KEY_ID` |
 | `aws.ses.secretAccessKey` | `string` |  | `AWS_SES_SECRET_ACCESS_KEY` |
 | `aws.ses.identityArn` | `string \| null` |  | `AWS_SES_IDENTITY_ARN` |
@@ -572,6 +552,33 @@ Config file: `src/configs/response.config.ts`, interface `IConfigResponse`.
 | --- | --- | --- | --- |
 | `response.filenameExportPattern` | `string` | `export-{timestamp}.{extension}` |  |
 
+### storage
+
+Config file: `src/configs/storage.config.ts`, interface `IConfigStorage`.
+
+| Key | Type | Default | Env var |
+| --- | --- | --- | --- |
+| `storage.driver` | `EnumStorageDriver` |  | `STORAGE_DRIVER` |
+| `storage.publicBaseUrl` | `string` |  | `STORAGE_PUBLIC_BASE_URL` |
+| `storage.local.rootPath` | `string \| null` |  | `STORAGE_LOCAL_ROOT_PATH` |
+| `storage.local.signingKey` | `string \| null` |  | `STORAGE_LOCAL_SIGNING_KEY` |
+| `storage.local.publicUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/public` |  |
+| `storage.local.signedUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/private` |  |
+| `storage.local.signedUploadUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/upload` |  |
+| `storage.s3.endpoint` | `string \| null` |  | `STORAGE_S3_ENDPOINT` |
+| `storage.s3.region` | `string \| null` |  | `STORAGE_S3_REGION` |
+| `storage.s3.accessKeyId` | `string \| null` |  | `STORAGE_S3_ACCESS_KEY_ID` |
+| `storage.s3.secretAccessKey` | `string \| null` |  | `STORAGE_S3_SECRET_ACCESS_KEY` |
+| `storage.s3.publicBucket` | `string \| null` |  | `STORAGE_S3_PUBLIC_BUCKET` |
+| `storage.s3.privateBucket` | `string \| null` |  | `STORAGE_S3_PRIVATE_BUCKET` |
+| `storage.s3.forcePathStyle` | `boolean` |  | `STORAGE_S3_FORCE_PATH_STYLE` |
+| `storage.s3.requestTimeoutInMs` | `number` | `30s` |  |
+| `storage.s3.maxAttempts` | `number` | `3` |  |
+| `storage.signedUpload.expiresInMs` | `number` | `2m` |  |
+| `storage.signedDownload.expiresInMs` | `number` | `5m` |  |
+| `storage.probeTimeoutInMs` | `number` | `3s` |  |
+| `storage.temporaryPath` | `string` | `temporary` |  |
+
 ### sentry
 
 Config file: `src/configs/sentry.config.ts`, interface `IConfigSentry`.
@@ -626,9 +633,8 @@ Config file: `src/configs/user.config.ts`, interface `IConfigUser`.
 
 | Key | Type | Default | Env var |
 | --- | --- | --- | --- |
-| `user.uploadPhotoProfilePathPattern` | `string` | `users/{userId}/profile` |  |
+| `user.photo.scopePrefixPattern` | `string` | `users/{userId}/profile/` |  |
 | `user.photo.maxSizeInBytes` | `number` | `2mb` |  |
-| `user.photo.filenameRandomLength` | `number` | `20` |  |
 | `user.purgeExpiredCron` | `string` | `0 3 * * *` |  |
 | `user.maxDataImport` | `number` | `50` |  |
 | `user.maxDataExport` | `number` | `5000` |  |
@@ -636,8 +642,8 @@ Config file: `src/configs/user.config.ts`, interface `IConfigUser`.
 | `user.default.country` | `string` | `ID` |  |
 | `user.createTimeoutInMs` | `number` | `10s` |  |
 | `user.createBulkTimeoutInMs` | `number` | `30s` |  |
-| `user.export.pathPattern` | `string` | `{temporaryPath}/exports/users/{outboxId}.csv` |  |
-| `user.export.presignExpiresInSeconds` | `number` | `24h` |  |
+| `user.export.pathPattern` | `string` | `exports/users/{outboxId}.csv` |  |
+| `user.export.signedDownloadExpiresInMs` | `number` | `24h` |  |
 | `user.deleteSelfTimeoutInMs` | `number` | `30s` |  |
 | `user.deleteSelfEmailPattern` | `string` | `deleted.{id}` |  |
 | `user.deleteSelfUsernamePattern` | `string` | `deleted.{id}` |  |
@@ -696,14 +702,16 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 
 ## Integration triggers
 
-AWS S3 and AWS SES are required. `AppEnvSchema` fails the boot while one of these keys is missing or empty:
+Object storage runs on the driver `STORAGE_DRIVER` names, and `AppEnvSchema` requires that driver's keys. An empty required key stops the boot.
 
-- `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_REGION`, `AWS_S3_PUBLIC_BUCKET`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_BUCKET`, and `AWS_S3_PRIVATE_ARN`.
-- `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` each take an S3 bucket ARN such as `arn:aws:s3:::example-bucket`. The partition starts with `aws`, such as `aws`, `aws-cn`, or `aws-us-gov`. The application reads each as given, derives none from the bucket name, and checks none against it. Only the bucket policy the `awsS3Config` seed applies reads one: each bucket's policy lists its ARN and its objects as resources.
-- `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`.
-- `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, each a valid email address.
-- `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` stay optional.
-- A random value in each credential key is enough to boot, provided each bucket ARN has the S3 bucket ARN shape (`arn:aws:s3:::example-bucket`) and each `EMAIL_*_ADDRESS` is an email address. A template seed, an upload, and an email then fail until the keys of a real AWS account are set. `.env.example` holds a `<...>` placeholder for each credential and each bucket ARN, and an example value for each region, bucket, and address.
+| Driver | Required | Optional |
+| --- | --- | --- |
+| `local` | `STORAGE_LOCAL_ROOT_PATH`, `STORAGE_LOCAL_SIGNING_KEY` | the `STORAGE_S3_*` keys |
+| `s3` | `STORAGE_S3_REGION`, `STORAGE_S3_ACCESS_KEY_ID`, `STORAGE_S3_SECRET_ACCESS_KEY`, `STORAGE_S3_PUBLIC_BUCKET`, `STORAGE_S3_PRIVATE_BUCKET`, `STORAGE_S3_FORCE_PATH_STYLE` | `STORAGE_S3_ENDPOINT`, blank for AWS; the `STORAGE_LOCAL_*` keys |
+
+`STORAGE_DRIVER` and `STORAGE_PUBLIC_BASE_URL` are required for both. `STORAGE_PUBLIC_BASE_URL` is the base URL of the public bucket or its CDN on `s3`, and the application's own base URL on `local`, where a public object URL is `<base>/api/storage/public/<key>`.
+
+AWS SES credentials and region, plus `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, remain required. `AWS_SES_IDENTITY_ARN` and `AWS_SES_ENDPOINT` remain optional.
 
 Each optional integration turns on from the variables in the second column, and `AppEnvSchema` then requires the variables in the third. An integration whose trigger is unset boots as a no-op: [Optional adapters][ref-doc-dependencies-optional-adapters].
 
@@ -715,7 +723,8 @@ Each optional integration turns on from the variables in the second column, and 
 | Sentry | `SENTRY_DSN` | nothing else |
 
 - A missing member of a triggered group fails boot with `<KEY> is required when <reason>`.
-- The `AWS_S3_*` and `AWS_SES_*` credential pairs hold the permissions the running application calls. The `awsS3Config` and `templateEmailNotification` seeds run on a setup pair that holds the actions the seed calls, passed to the one-off seed container in its own file: [Cloud setup][ref-doc-production-cloud-setup].
+- `STORAGE_S3_*` and `AWS_SES_*` credentials hold runtime permissions. The `templateEmailNotification` seed uses an SES setup pair: [Cloud setup][ref-doc-production-cloud-setup].
+- The `local` driver settings and the bucket setup of `s3`: [Object storage][ref-doc-production-object-storage].
 - `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILE_SESSION_SAMPLE_RATE` are required numbers from 0 to 1 whether or not `SENTRY_DSN` is set.
 
 `MFA_PASSKEY_ORIGINS` is a comma-separated list and each entry takes one of four shapes:
@@ -773,6 +782,7 @@ What each one controls: [Model and effort][ref-doc-harness-model] and [Database 
 [ref-doc-production]: ../production.md
 [ref-doc-production-variables]: ../production.md#variables-set-by-hand
 [ref-doc-production-cloud-setup]: ../production.md#cloud-setup
+[ref-doc-production-object-storage]: ../production.md#object-storage
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-optional-adapters]: ../concepts/dependencies.md#optional-adapters
 [ref-doc-harness-model]: ../concepts/ai-harness.md#model-and-effort

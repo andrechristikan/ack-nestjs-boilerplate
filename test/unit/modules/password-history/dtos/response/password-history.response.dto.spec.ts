@@ -1,8 +1,13 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumPasswordHistoryType } from '@generated/prisma-client/client';
 import { PasswordHistoryResponseSchema } from '@modules/password-history/dtos/response/password-history.response.dto';
 
 describe('PasswordHistoryResponseSchema', () => {
+    const photo = {
+        key: '/uploads/photo.jpg',
+        contentType: 'image/jpeg',
+        size: 1024,
+        url: 'https://s3.example.com/photo.jpg',
+    };
     const user = {
         id: '507f1f77bcf86cd799439011',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -13,16 +18,7 @@ describe('PasswordHistoryResponseSchema', () => {
         deletedBy: null,
         name: 'Nadia Bloom',
         username: 'nadia',
-        photo: {
-            bucket: 'ASSETS',
-            key: '/uploads/photo.jpg',
-            cdnUrl: 'https://cdn.example.com/photo.jpg',
-            completedUrl: 'https://s3.example.com/photo.jpg',
-            mime: 'image/jpeg',
-            extension: 'jpg',
-            access: EnumAwsS3Accessibility.public,
-            size: 1024,
-        },
+        photo,
     };
     const row = {
         id: '507f1f77bcf86cd799439011',
@@ -34,6 +30,11 @@ describe('PasswordHistoryResponseSchema', () => {
         createdBy: '507f1f77bcf86cd799439011',
     };
 
+    it('includes the photo in the user documentation example', () => {
+        expect(
+            PasswordHistoryResponseSchema.shape.user.meta()?.example
+        ).toHaveProperty('photo');
+    });
     it('parses a row into exactly the declared fields', () => {
         const result = PasswordHistoryResponseSchema.parse(row);
 
@@ -61,7 +62,7 @@ describe('PasswordHistoryResponseSchema', () => {
         expect(result).toEqual(row);
     });
 
-    it('accepts a null photo on the embedded user', () => {
+    it('preserves a null photo on the embedded user', () => {
         const result = PasswordHistoryResponseSchema.parse({
             ...row,
             user: { ...user, photo: null },
@@ -70,11 +71,16 @@ describe('PasswordHistoryResponseSchema', () => {
         expect(result).toEqual({ ...row, user: { ...user, photo: null } });
     });
 
-    it('keeps the size on the embedded photo', () => {
-        const result = PasswordHistoryResponseSchema.parse(row);
+    it('preserves a resolved photo and strips stored metadata', () => {
+        const result = PasswordHistoryResponseSchema.parse({
+            ...row,
+            user: {
+                ...user,
+                photo: { ...photo, size: 1024, etag: null },
+            },
+        });
 
         expect(result).toEqual(row);
-        expect(result.user.photo?.size).toBe(1024);
     });
 
     it('rejects a type outside EnumPasswordHistoryType', () => {

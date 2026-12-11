@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
-import { AwsS3BucketArnSchema } from '@common/aws/validations/aws.s3-bucket-arn.validation';
 import { AwsOptionalEnvSesIdentityArnSchema } from '@common/aws/validations/aws.ses-identity-arn.validation';
 import { HelperEncryptionSecretSchema } from '@common/helper/validations/helper.encryption-secret.validation';
 import { EnumLoggerLevel } from '@common/logger/enums/logger.enum';
@@ -18,6 +17,8 @@ import {
     RequestOptionalEnvUrlNoTrailingSlashSchema,
     RequestOptionalEnvUrlSchema,
 } from '@common/request/validations/request.optional-env.validation';
+import { EnumStorageDriver } from '@common/storage/enums/storage.enum';
+import { StorageOptionalEnvLocalSigningKeySchema } from '@common/storage/validations/storage.local-signing-key.validation';
 
 /** @public */
 export const AppEnvSchema = z
@@ -66,16 +67,17 @@ export const AppEnvSchema = z
         AUTH_SOCIAL_GITHUB_CLIENT_ID: RequestOptionalEnvStringSchema,
         AUTH_SOCIAL_GITHUB_CLIENT_SECRET: RequestOptionalEnvStringSchema,
 
-        AWS_S3_ACCESS_KEY_ID: z.string().min(1),
-        AWS_S3_SECRET_ACCESS_KEY: z.string().min(1),
-        AWS_S3_REGION: z.string().min(1),
-        AWS_S3_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
-        AWS_S3_PUBLIC_BUCKET: z.string().min(1),
-        AWS_S3_PUBLIC_ARN: AwsS3BucketArnSchema,
-        AWS_S3_PUBLIC_CDN_URL: RequestOptionalEnvUrlNoTrailingSlashSchema,
-        AWS_S3_PRIVATE_BUCKET: z.string().min(1),
-        AWS_S3_PRIVATE_ARN: AwsS3BucketArnSchema,
-        AWS_S3_PRIVATE_CDN_URL: RequestOptionalEnvUrlNoTrailingSlashSchema,
+        STORAGE_DRIVER: z.enum(EnumStorageDriver),
+        STORAGE_PUBLIC_BASE_URL: RequestUrlNoTrailingSlashSchema,
+        STORAGE_LOCAL_ROOT_PATH: RequestOptionalEnvStringSchema,
+        STORAGE_LOCAL_SIGNING_KEY: StorageOptionalEnvLocalSigningKeySchema,
+        STORAGE_S3_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
+        STORAGE_S3_REGION: RequestOptionalEnvStringSchema,
+        STORAGE_S3_ACCESS_KEY_ID: RequestOptionalEnvStringSchema,
+        STORAGE_S3_SECRET_ACCESS_KEY: RequestOptionalEnvStringSchema,
+        STORAGE_S3_FORCE_PATH_STYLE: RequestBooleanStringSchema,
+        STORAGE_S3_PUBLIC_BUCKET: RequestOptionalEnvStringSchema,
+        STORAGE_S3_PRIVATE_BUCKET: RequestOptionalEnvStringSchema,
 
         AWS_SES_ACCESS_KEY_ID: z.string().min(1),
         AWS_SES_SECRET_ACCESS_KEY: z.string().min(1),
@@ -114,6 +116,24 @@ export const AppEnvSchema = z
                 }
             }
         };
+
+        requireAll(
+            env.STORAGE_DRIVER === EnumStorageDriver.local,
+            ['STORAGE_LOCAL_ROOT_PATH', 'STORAGE_LOCAL_SIGNING_KEY'],
+            'STORAGE_DRIVER is local'
+        );
+
+        requireAll(
+            env.STORAGE_DRIVER === EnumStorageDriver.s3,
+            [
+                'STORAGE_S3_REGION',
+                'STORAGE_S3_ACCESS_KEY_ID',
+                'STORAGE_S3_SECRET_ACCESS_KEY',
+                'STORAGE_S3_PUBLIC_BUCKET',
+                'STORAGE_S3_PRIVATE_BUCKET',
+            ],
+            'STORAGE_DRIVER is s3'
+        );
 
         requireAll(
             env.FIREBASE_PROJECT_ID !== null ||

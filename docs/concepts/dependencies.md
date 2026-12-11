@@ -1,6 +1,6 @@
 ---
 title: Dependencies
-description: What the application needs from MongoDB, Redis, AWS S3 and SES, and its optional third-party services, and how each one answers when it is down or unset.
+description: What the application needs from MongoDB, Redis, object storage and AWS SES, and its optional third-party services, and how each one answers when it is down or unset.
 ---
 
 # Dependencies
@@ -12,7 +12,7 @@ This page explains how the application treats the services it depends on, for a 
 - [Related Documents](#related-documents)
 - [Overview](#overview)
 - [Required: MongoDB and Redis](#required-mongodb-and-redis)
-- [Required: AWS S3 and SES](#required-aws-s3-and-ses)
+- [Required: object storage and AWS SES](#required-object-storage-and-aws-ses)
 - [Token providers](#token-providers)
 - [Optional adapters](#optional-adapters)
 - [Health checks](#health-checks)
@@ -37,7 +37,7 @@ flowchart TB
     SVC --> ADAPT["Optional adapter<br/>firebase"]
     SVC --> QUEUE["Queue class<br/>enqueue after commit"]
     GUARD["Auth guards and JWT strategies"] --> AUTH["Auth module<br/>JWKS, GitHub, Google calls"]
-    KIT -->|reachable| PROVIDER["MongoDB, cache Redis,<br/>S3, SES, Firebase"]
+    KIT -->|reachable| PROVIDER["MongoDB, cache Redis,<br/>storage, SES, Firebase"]
     ADAPT -->|reachable| PROVIDER
     KIT -->|unreachable| OUTAGE["Unavailable exception<br/>HTTP 503"]
     ADAPT -->|unreachable| OUTAGE
@@ -48,7 +48,7 @@ flowchart TB
 ```
 
 - Boot needs MongoDB and both Redis instances. A request needs MongoDB and the cache Redis while the application runs, and a queue Redis outage after boot delays background work only.
-- AWS S3 and AWS SES are required: `AppEnvSchema` fails the boot while one of their required keys is missing or empty. Four integrations are optional: Firebase, Sentry, GitHub sign-in, and Google sign-in.
+- Object storage and AWS SES are required kits; storage runs on the `local` or the `s3` driver. Four integrations are optional: Firebase, Sentry, GitHub sign-in, and Google sign-in.
 - Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS fetch and the GitHub and Google calls and throws its own unavailable exception.
 - A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration or kit whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
 
@@ -80,17 +80,21 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
     }
 ```
 
-## Required: AWS S3 and SES
+## Required: object storage and AWS SES
 
-Uploads and presigned URLs, term-policy content, and every email (notifications, invites, verification) go through S3 and SES, so both are required kit clients and not optional adapters. `AwsS3Service` and `AwsSesService` have no unset mode: each builds its client in `onModuleInit`. The S3 and SES credentials and regions, both buckets with their two bucket ARNs, and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required. The endpoints, the CDN URLs, and `AWS_SES_IDENTITY_ARN` stay optional.
+`ObjectStorageService` stores uploads on two disks, a public one and a private one, and `STORAGE_DRIVER` picks where both live. Every feature runs the same on either driver.
 
-- Neither client reaches AWS at boot, because `onModuleInit` only builds the client. `AppEnvSchema` checks that each credential key is present, so a random value in each boots the application. Each bucket ARN must have the S3 bucket ARN shape, and each `EMAIL_*_ADDRESS` must be an email address. A template seed, an upload, and an email then fail until the keys of a real AWS account are set.
-- Both services return their own shapes and never an SDK output: an `IAwsS3*` or `IAwsSes*` shape from `src/common/aws/interfaces/`, a primitive, a `Buffer`, or nothing. `AwsSesService.send` returns `{ messageId }` and `sendBulk` returns `{ outcomes }`. `AwsS3Service.getItem` returns an `IAwsS3Item` whose `data` is a `Buffer`.
-- The kit maps every SDK error once. A not-found that is the method's answer becomes `null` or `false` (`checkItem`, `getItem`, `getItemBytes`, `getTemplate`, `checkBucket`). Any other client fault (`$fault: 'client'`, such as `Throttling` or `AccessDenied`) becomes `AppUnknownException` (HTTP 500). A client fault is the provider answering and refusing the call: a credential, a permission, a request it rejects, or a rate the caller exceeded. That is no outage, and 503 is for a configured provider that is unreachable.
-- Every error that is not an SDK client fault becomes `AwsUnavailableException` (HTTP 503): a server fault and a network error alike.
-- A caller's `catch` around a kit call passes the kit's exception through unchanged, so a logged chain and an outbox `lastError` show one wrap (`AppUnknownException 50000 > MessageRejected`). [Wrapping a cause][ref-doc-concept-error-handling-wrapping] has the rule.
-- SES allows one template API request per second per account and Region, and the limit is not adjustable. `upsertTemplates` and `deleteTemplates` send their requests in turn and wait `aws.ses.templateIntervalInMs` before every request but the first. An `UpdateTemplate` that finds no template is followed by a `CreateTemplate`, which waits its turn too. `upsertTemplate` (an update, then a create when SES reports the template missing) and `deleteTemplate` send their requests with no wait.
-- The `templateEmailNotification` seed always runs against SES, and the `termPolicy` seed has no skip condition on S3: for each term-policy version with no row yet it uploads the content to the private bucket and copies it to the public one, and a version that already has a row uploads nothing. The `awsS3Config` seed has no skip condition either. The key pairs of the running application hold only the permissions it calls, and the two AWS seeds run on a setup pair, each with exactly the actions its seed calls, passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys].
+- `s3`: two S3-compatible buckets on one provider. Every instance uses the same buckets, so no file lives on an instance's filesystem.
+- `local`: the `public/` and `private/` folders under `STORAGE_LOCAL_ROOT_PATH`, which the API serves itself and signs with `STORAGE_LOCAL_SIGNING_KEY`. With several instances, one shared volume holds the root path.
+- `STORAGE_DRIVER` and `STORAGE_PUBLIC_BASE_URL` are always required, and an empty one stops the boot.
+- `s3` requires the region, the credentials, both bucket names, and the path-style flag, and its endpoint is optional. `local` requires the root path and the signing key.
+- A storage outage answers `StorageServiceUnavailableException` (503).
+
+[File Upload](file-upload.md) explains the signed upload flow.
+
+`AwsSesService` handles email. Its credentials and region and both sender addresses are required; its endpoint and identity ARN are optional. The client is built without a network probe at startup. Methods return `IAwsSes*` shapes, primitives, or nothing. A missing template returns null; other SDK client faults become `AppUnknownException` (500), while server and network faults become `AwsUnavailableException` (503).
+
+The `templateEmailNotification` seed upserts SES templates on a setup identity. Template requests are paced by `aws.ses.templateIntervalInMs`. The term-policy seed writes its content to the public disk. Bucket policy, CORS, and lifecycle settings are deployment-owned: [S3 buckets][ref-doc-production-s3-buckets] holds them.
 
 ## Token providers
 
@@ -130,13 +134,14 @@ The variables that turn each integration on: [Integration triggers][ref-doc-refe
 
 ## Health checks
 
-Four system routes, each behind a system API key, report the state of the dependencies:
+Five system routes, each behind a system API key, report the state of the dependencies:
 
-- The database check covers MongoDB, the cache Redis, and the queue, through the indicators `database`, `redis`, and `queue`. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
-- The AWS check covers the public and private S3 buckets and SES. The public and the private bucket each have an indicator (`s3PublicBucket`, `s3PrivateBucket`), SES has `ses`, and the indicator of a missing bucket reports `down` with `AWS S3 bucket not found`.
-- The third-party check covers Sentry, Firebase, Google, GitHub, and the two JWKS endpoints, through the indicators `sentry`, `firebase`, `google`, `github`, `jwksAccessToken`, and `jwksRefreshToken`.
-- The instance check compares memory and disk use with the thresholds of the `health` config, through the indicators `memoryRss`, `memoryHeap`, and `storage`.
-- The AWS, third-party, and instance checks answer 200 whatever they report.
+- The database check covers MongoDB, the cache Redis, and the queue. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
+- The AWS check covers SES.
+- The storage check probes the public and the private disk.
+- The third-party check covers Sentry, Firebase, Google, GitHub, and the two JWKS endpoints.
+- The instance check compares memory and disk use with the thresholds of the `health` config.
+- The AWS, storage, third-party, and instance checks answer 200 whatever they report.
 - An unset optional integration (Sentry, Firebase, Google, or GitHub) reports `down` with the message `<name> is not configured`.
 
 `checkDatabase` in `src/modules/health/services/health.service.ts` lists the indicators of the database check:
@@ -163,11 +168,10 @@ Four system routes, each behind a system API key, report the state of the depend
 <!-- REFERENCES -->
 
 [ref-doc-concept-configuration]: configuration.md
-[ref-doc-concept-error-handling-wrapping]: error-handling.md#wrapping-a-cause
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-reference-configuration-triggers]: ../reference/configuration.md#integration-triggers
 [ref-doc-production]: ../production.md
-[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
+[ref-doc-production-s3-buckets]: ../production.md#s3-buckets
 [ref-doc-guide-hosted-dependencies]: ../guides/hosted-dependencies.md
 [ref-doc-status-codes]: ../reference/status-codes.md
 [ref-doc-concept-cache]: cache.md

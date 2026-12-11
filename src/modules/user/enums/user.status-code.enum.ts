@@ -34,4 +34,7 @@ export enum EnumUserStatusCodeError {
     photoContentInvalid = 51031,
     mobileNumberAlreadyVerified = 51032,
     passwordNotSet = 51033,
+    importKeyInvalid = 51034,
+    importSizeExceeded = 51035,
+    importContentInvalid = 51036,
 }

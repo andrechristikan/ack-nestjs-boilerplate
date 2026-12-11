@@ -1,3 +1,5 @@
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -26,6 +28,8 @@ import {
 describe('ActivityLogGetListCursorByUserUseCase', () => {
     const activityLogService: MockProxy<ActivityLogService> =
         mock<ActivityLogService>();
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
 
@@ -55,12 +59,17 @@ describe('ActivityLogGetListCursorByUserUseCase', () => {
     let useCase: ActivityLogGetListCursorByUserUseCase;
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockReturnValue(null);
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ActivityLogGetListCursorByUserUseCase,
                 { provide: ActivityLogService, useValue: activityLogService },
                 ActivityLogUtil,
                 { provide: MessageService, useValue: mock<MessageService>() },
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 ...TestUnitKitProviders,
                 {
                     provide: ConfigService,
@@ -77,6 +86,54 @@ describe('ActivityLogGetListCursorByUserUseCase', () => {
     });
 
     describe('execute', () => {
+        it('resolves nested user photos and keeps null photos and pagination', async () => {
+            const base = buildActivityLog('log-photo', 'user-1');
+            const photo = {
+                key: 'users/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 64,
+                etag: null,
+            };
+            const resolvedPhoto = {
+                key: photo.key,
+                contentType: photo.contentType,
+                size: photo.size,
+                url: 'https://cdn.example.com/users/photo.png',
+            };
+            const withPhoto = { ...base, user: { ...base.user, photo } };
+            const withoutPhoto = buildActivityLog('log-null', 'user-1');
+            const page = {
+                ...cursorPage,
+                hasNext: true,
+                data: [withPhoto, withoutPhoto],
+            };
+            activityLogService.getListCursorByUser.mockResolvedValue(page);
+            objectStorageService.toAssetResponse
+                .mockReturnValueOnce(resolvedPhoto)
+                .mockReturnValueOnce(null);
+
+            const result = await useCase.execute(authContext, cursorQuery);
+
+            expect(result).toEqual({
+                ...page,
+                data: [
+                    {
+                        ...withPhoto,
+                        apiKeyId: null,
+                        user: { ...withPhoto.user, photo: resolvedPhoto },
+                    },
+                    { ...withoutPhoto, apiKeyId: null },
+                ],
+            });
+            expect(
+                objectStorageService.toAssetResponse
+            ).toHaveBeenNthCalledWith(1, photo);
+            expect(
+                objectStorageService.toAssetResponse
+            ).toHaveBeenNthCalledWith(2, null);
+        });
+
         it('resolves cursor pagination and returns the domain page', async () => {
             activityLogService.getListCursorByUser.mockResolvedValue(
                 cursorPage

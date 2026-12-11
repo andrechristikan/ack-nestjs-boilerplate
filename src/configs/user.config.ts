@@ -3,10 +3,13 @@ import bytes from 'bytes';
 import ms from 'ms';
 
 export interface IConfigUser {
-    uploadPhotoProfilePathPattern: string;
     photo: {
+        scopePrefixPattern: string;
         maxSizeInBytes: number;
-        filenameRandomLength: number;
+    };
+    import: {
+        scopePrefixPattern: string;
+        maxSizeInBytes: number;
     };
     purgeExpiredCron: string;
     maxDataImport: number;
@@ -19,7 +22,7 @@ export interface IConfigUser {
     createBulkTimeoutInMs: number;
     export: {
         pathPattern: string;
-        presignExpiresInSeconds: number;
+        signedDownloadExpiresInMs: number;
     };
     deleteSelfTimeoutInMs: number;
     deleteSelfEmailPattern: string;
@@ -36,10 +39,13 @@ export interface IConfigUser {
 }
 
 export default registerAs('user', (): IConfigUser => ({
-    uploadPhotoProfilePathPattern: 'users/{userId}/profile',
     photo: {
+        scopePrefixPattern: 'users/{userId}/profile/',
         maxSizeInBytes: bytes('2mb') ?? 0,
-        filenameRandomLength: 20,
+    },
+    import: {
+        scopePrefixPattern: '{temporaryPath}/imports/users/{userId}/',
+        maxSizeInBytes: bytes('10mb') ?? 0,
     },
     purgeExpiredCron: '0 3 * * *',
     maxDataImport: 50,
@@ -52,7 +58,7 @@ export default registerAs('user', (): IConfigUser => ({
     createBulkTimeoutInMs: ms('30s'),
     export: {
         pathPattern: '{temporaryPath}/exports/users/{outboxId}.csv',
-        presignExpiresInSeconds: ms('24h') / 1000,
+        signedDownloadExpiresInMs: ms('24h'),
     },
     deleteSelfTimeoutInMs: ms('30s'),
     deleteSelfEmailPattern: 'deleted.{id}',

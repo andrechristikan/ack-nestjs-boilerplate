@@ -1,8 +1,8 @@
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
+import type { IStoredAssetReference } from '@common/storage/interfaces/storage.interface';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import type {
     IPaginationIn,
     IPaginationQueryCursorParams,
@@ -18,6 +18,7 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import { TermPolicyContentEmptyException } from '@modules/term-policy/exceptions/term-policy.content-empty.exception';
 import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
+import { TermPolicyContentNotFoundException } from '@modules/term-policy/exceptions/term-policy.content-not-found.exception';
 import { TermPolicyExistException } from '@modules/term-policy/exceptions/term-policy.exist.exception';
 import { TermPolicyLanguageDuplicateException } from '@modules/term-policy/exceptions/term-policy.language-duplicate.exception';
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
@@ -25,11 +26,9 @@ import { TermPolicyStatusInvalidException } from '@modules/term-policy/exception
 import type { TermPolicyContentRequestDto } from '@modules/term-policy/dtos/request/term-policy.content.request.dto';
 import type {
     ITermPolicyContent,
-    ITermPolicyContentUpload,
     ITermPolicyCreate,
     ITermPolicyCreatePrepared,
     ITermPolicyPublishPrepared,
-    ITermPolicyRef,
 } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
@@ -38,6 +37,7 @@ import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
 import { Injectable } from '@nestjs/common';
 import {
     EnumActivityLogAction,
+    EnumStorageDisk,
     EnumTermPolicyStatus,
 } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
@@ -48,7 +48,7 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 export class TermPolicyService {
     constructor(
         private readonly termPolicyRepository: TermPolicyRepository,
-        private readonly awsS3Service: AwsS3Service,
+        private readonly objectStorageService: ObjectStorageService,
         private readonly termPolicyUtil: TermPolicyUtil,
         private readonly helperArrayService: HelperArrayService,
         private readonly outboxService: OutboxService,
@@ -80,20 +80,18 @@ export class TermPolicyService {
             : new AppUnknownException(reason);
     }
 
-    private mapPublicContentKeys(
-        { type, version }: ITermPolicyRef,
-        contents: ITermPolicyContent[]
-    ): ITermPolicyContentUpload[] {
-        const destination = this.termPolicyUtil.getContentPublicPath(
-            type,
-            version
+    private async copyContentToPublic(
+        content: ITermPolicyContent
+    ): Promise<ITermPolicyContent> {
+        const copied = await this.objectStorageService.copy(
+            content,
+            EnumStorageDisk.public
         );
+        if (copied === null) {
+            throw new TermPolicyContentNotFoundException();
+        }
 
-        return contents.map(({ language, size, key }) => ({
-            language,
-            size,
-            key: `${destination}/${key.slice(key.lastIndexOf('/') + 1)}`,
-        }));
+        return { language: content.language, ...copied };
     }
 
     async getListByAdmin(
@@ -137,10 +135,11 @@ export class TermPolicyService {
             throw new TermPolicyLanguageDuplicateException();
         }
 
-        for (const { key } of contents) {
+        for (const { key, language } of contents) {
             const isInPath = this.termPolicyUtil.isContentKeyInPath(
                 type,
                 version,
+                language,
                 key
             );
             if (!isInPath) {
@@ -200,10 +199,10 @@ export class TermPolicyService {
         return created;
     }
 
-    async deleteContentKeys(keys: string[]): Promise<void> {
-        await this.awsS3Service.deleteItems(keys, {
-            access: EnumAwsS3Accessibility.private,
-        });
+    async deleteContentObjects(assets: IStoredAssetReference[]): Promise<void> {
+        await Promise.all(
+            assets.map(asset => this.objectStorageService.delete(asset))
+        );
     }
 
     async deleteByAdminInTx(
@@ -219,10 +218,10 @@ export class TermPolicyService {
         );
 
         const effects: IOutboxEffect[] = [];
-        const contentKeys = deleted.contents.map(content => content.key);
-        if (contentKeys.length > 0) {
-            const deleteEffect =
-                this.termPolicyQueue.deleteContentEffect(contentKeys);
+        if (deleted.contents.length > 0) {
+            const deleteEffect = this.termPolicyQueue.deleteContentEffect(
+                deleted.contents
+            );
             effects.push(deleteEffect);
         }
 
@@ -271,27 +270,11 @@ export class TermPolicyService {
             throw new TermPolicyStatusInvalidException();
         }
 
-        const destination = this.termPolicyUtil.getContentPublicPath(
-            termPolicy.type,
-            termPolicy.version
-        );
-        const publicKeys = this.mapPublicContentKeys(termPolicy, contents);
-        const publicContents: ITermPolicyContent[] = publicKeys.map(
-            ({ language, key, size }: ITermPolicyContentUpload) => {
-                const presign = this.awsS3Service.mapPresign(
-                    { key, size },
-                    { access: EnumAwsS3Accessibility.public }
-                );
-
-                return { language, ...presign };
-            }
+        const publicContents = await Promise.all(
+            contents.map(content => this.copyContentToPublic(content))
         );
 
-        await this.awsS3Service.copyItems(contents, destination, {
-            access: EnumAwsS3Accessibility.public,
-        });
-
-        return { termPolicy, publicContents };
+        return { termPolicy, draftContents: contents, publicContents };
     }
 
     async publishByAdminInTx(
@@ -299,7 +282,11 @@ export class TermPolicyService {
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
-        { termPolicy, publicContents }: ITermPolicyPublishPrepared
+        {
+            termPolicy,
+            draftContents,
+            publicContents,
+        }: ITermPolicyPublishPrepared
     ): Promise<TermPolicy> {
         const publishedAt = this.helperDateService.now();
         const row = await this.termPolicyRepository.publishInTx(
@@ -343,7 +330,13 @@ export class TermPolicyService {
                 metadata,
             }
         );
-        await this.outboxService.addManyInTx(tx, [publishEffect, entry]);
+        const deleteEffect =
+            this.termPolicyQueue.deleteContentEffect(draftContents);
+        await this.outboxService.addManyInTx(tx, [
+            publishEffect,
+            entry,
+            deleteEffect,
+        ]);
 
         return row;
     }

@@ -66,19 +66,33 @@ Rule: `config.md`, Files; `login.md`.
 - Failing the boot when Firebase or a social sign-in provider (GitHub, Google) is unset: a project built from the boilerplate could not start without accounts it may never use.
 - A reachability probe at boot: a third party's outage would stop every deploy and restart.
 
-### S3 and SES are required, their keys following AWS's own required set plus both bucket ARNs
+### SES is required, its keys following AWS's own required set
 
 Rule: `config.md`, Files; `dto.md`, Shape; `docker.md`, Local.
 
-- Keeping them optional: every account with MFA off needs the email code for each re-authenticated action, so without SES no such account completes one, and the mandatory `changeMfa` alert sends nothing.
-- Keeping them optional: an optional S3 and SES hide from someone reading the code that the app depends on them.
-- Making every AWS key required: an endpoint, a CDN URL, and the SES identity ARN are overrides or additions in AWS itself.
-- Deriving the bucket ARN from the bucket name (`arn:aws:s3:::<bucket>`): the `aws-cn` and `aws-us-gov` partitions use another prefix.
-- LocalStack in compose for local development: each developer uses their own AWS dev account; a random value boots the app, and a template seed, an upload, or an email then fails.
+- Keeping it optional: every account with MFA off needs the email code for each re-authenticated action, so without SES no such account completes one, and the mandatory `changeMfa` alert sends nothing.
+- Keeping it optional: an optional SES hides from someone reading the code that the app depends on it.
+- Making every SES key required: the endpoint and the identity ARN are overrides or additions in AWS itself.
+- LocalStack in compose for local development: each developer uses their own AWS dev account; a random value boots the app, and a template seed or an email then fails.
 
-### Each AWS service runs on its own minimal key, and a setup seed on a pair holding only its actions, passed to its run alone
+### Object storage is required
 
-Rule: `seeding.md`, Anatomy.
+Rule: `config.md`, Files.
+
+- Making it optional: photos, exports, and term policies depend on it.
+
+### A deployment picks the local or the S3-compatible driver, and the local driver signs with its own key
+
+Rule: `file.md`, Disk configuration; `config.md`, Files.
+
+- S3-compatible buckets in every environment: end-to-end and offline work would need a bucket account or an emulator.
+- A signing key derived from `APP_ENCRYPTION_SECRET`: rotating the encryption secret would break every issued link.
+- A fixed key in the code: anyone could forge a link to a private file.
+- A random key per start: every restart breaks issued links.
+
+### Each provider runs on its own minimal key, and the SES setup seed on a pair holding only its actions, passed to its run alone
+
+Rule: `seeding.md`, Anatomy; `file.md`, Disk configuration.
 
 - A bucket policy statement granting the runtime principal `s3:*`: a leaked runtime key could rewrite the bucket policy and CORS or delete the bucket.
 - A setup AWS key set in the app env: every running instance would carry credentials only a one-off seed uses.
@@ -91,7 +105,6 @@ Rule: `seeding.md`, Anatomy.
 Rule: `config.md`, Files.
 
 - Returning the SDK output types: every caller and every spec builds a fake `$metadata: {}`, and a caller depends on AWS field names.
-- Converting SES only: S3 and SES would differ.
 
 ### An unset optional integration answers 501
 
@@ -103,12 +116,12 @@ Rule: `exceptions.md`, The hierarchy.
 - Keeping 501 out of Sentry: a Google sign-in called with its provider unset in production is an operator fault worth a report.
 - A report once per exception class per window: the count of requests that hit a missing credential is lost.
 
-### The AWS kit maps every SDK error once: a not-found answer to its result, any other client fault to `AppUnknownException`, a server or network fault to `AwsUnavailableException`
+### The AWS and storage kits map every provider error once: a not-found answer to its result, any other client fault to `AppUnknownException`, a server or network fault to the kit's unavailable exception
 
 Rule: `config.md`, Files.
 
-- Letting a client fault leave the kit raw: callers would depend on SDK error classes.
-- Every SDK error answering 503: a missing object key, which its method answers with `null` or `false`, would answer 503.
+- Letting a client fault leave the kit raw: callers would depend on SDK and library error classes.
+- Every provider error answering 503: a missing template or object key, which its method answers with `null` or `false`, would answer 503.
 
 ### Seeded feature flags and their targets
 

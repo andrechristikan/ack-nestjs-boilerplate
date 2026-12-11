@@ -1,5 +1,5 @@
-import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { LoggerRedactedValue } from '@common/logger/constants/logger.constant';
+import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 
 describe('LoggerUrlUtil', () => {
     let util: LoggerUrlUtil;
@@ -19,6 +19,26 @@ describe('LoggerUrlUtil', () => {
 
             expect(result).toBe(
                 `/api/v1/user/${id}?page=2&token=${LoggerRedactedValue}&filter[token]=${LoggerRedactedValue}`
+            );
+        });
+
+        it('redacts S3 signed transfer credentials in query strings', () => {
+            const result = util.redactUrl(
+                'https://ack-private.s3.us-east-1.amazonaws.com/users/photo.png?X-Amz-Signature=signed&X-Amz-Credential=identity&X-Amz-Security-Token=session',
+                null
+            );
+            expect(result).toBe(
+                `https://ack-private.s3.us-east-1.amazonaws.com/users/photo.png?X-Amz-Signature=${LoggerRedactedValue}&X-Amz-Credential=${LoggerRedactedValue}&X-Amz-Security-Token=${LoggerRedactedValue}`
+            );
+        });
+
+        it('redacts the signature of a local signed transfer link in the query string', () => {
+            const result = util.redactUrl(
+                '/api/storage/upload?key=photo.png&expires=1788000000&signature=secret',
+                null
+            );
+            expect(result).toBe(
+                `/api/storage/upload?key=photo.png&expires=1788000000&signature=${LoggerRedactedValue}`
             );
         });
 

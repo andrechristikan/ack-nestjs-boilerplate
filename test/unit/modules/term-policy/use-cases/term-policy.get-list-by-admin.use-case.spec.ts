@@ -1,3 +1,5 @@
+import { EnumMessageLanguage } from '@common/message/enums/message.enum';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
@@ -24,6 +26,8 @@ import { TermPolicyGetListByAdminUseCase } from '@modules/term-policy/use-cases/
 import type { TermPolicyAdminListRequestDto } from '@modules/term-policy/dtos/request/term-policy.admin-list.request.dto';
 
 describe('TermPolicyGetListByAdminUseCase', () => {
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const termPolicyService: MockProxy<TermPolicyService> =
         mock<TermPolicyService>();
     const requestStoreService: MockProxy<RequestStoreService> =
@@ -55,8 +59,22 @@ describe('TermPolicyGetListByAdminUseCase', () => {
     let useCase: TermPolicyGetListByAdminUseCase;
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockImplementation(asset =>
+            asset === null
+                ? null
+                : {
+                      key: asset.key,
+                      contentType: asset.contentType,
+                      size: asset.size,
+                      url: 'https://storage.example.com/content',
+                  }
+        );
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 TermPolicyGetListByAdminUseCase,
                 { provide: TermPolicyService, useValue: termPolicyService },
                 ...TestUnitKitProviders,
@@ -99,6 +117,58 @@ describe('TermPolicyGetListByAdminUseCase', () => {
                 { type: { in: [EnumTermPolicyType.privacy] } },
                 { status: { in: [EnumTermPolicyStatus.draft] } }
             );
+        });
+
+        it('maps listed content to public assets and preserves pagination metadata', async () => {
+            const timestamp = new Date('2026-01-01T00:00:00.000Z');
+            const row: TermPolicy = {
+                id: 'term-policy-1',
+                type: EnumTermPolicyType.privacy,
+                version: 1,
+                status: EnumTermPolicyStatus.draft,
+                publishedAt: null,
+                createdAt: timestamp,
+                createdBy: null,
+                updatedAt: timestamp,
+                updatedBy: null,
+                contents: [
+                    {
+                        key: 'term-policies/privacy/1/en/asset.hbs',
+                        disk: 'public',
+                        contentType: 'text/plain',
+                        size: 1024,
+                        etag: null,
+                        language: EnumMessageLanguage.en,
+                    },
+                ],
+            };
+            termPolicyService.getListByAdmin.mockResolvedValue({
+                ...offsetPage,
+                data: [row],
+            });
+
+            const result = await useCase.execute(query);
+
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                row.contents[0]
+            );
+            expect(result).toEqual({
+                ...offsetPage,
+                data: [
+                    {
+                        ...row,
+                        contents: [
+                            {
+                                key: 'term-policies/privacy/1/en/asset.hbs',
+                                contentType: 'text/plain',
+                                size: 1024,
+                                url: 'https://storage.example.com/content',
+                                language: EnumMessageLanguage.en,
+                            },
+                        ],
+                    },
+                ],
+            });
         });
 
         it('merges no extra filter when type and status resolve to undefined', async () => {

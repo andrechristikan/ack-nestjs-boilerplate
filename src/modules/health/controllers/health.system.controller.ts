@@ -1,3 +1,6 @@
+import { HealthCheckStorageUseCase } from '@modules/health/use-cases/health.check-storage.use-case';
+import { HealthStorageResponseSchema } from '@modules/health/dtos/response/health.storage.response.dto';
+import type { HealthStorageResponseDto } from '@modules/health/dtos/response/health.storage.response.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import { Response } from '@common/response/decorators/response.decorator';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
@@ -26,6 +29,7 @@ import { EnumRequestHeader } from '@common/request/enums/request.enum';
 })
 export class HealthSystemController {
     constructor(
+        private readonly healthCheckStorageUseCase: HealthCheckStorageUseCase,
         private readonly healthCheckAwsUseCase: HealthCheckAwsUseCase,
         private readonly healthCheckDatabaseUseCase: HealthCheckDatabaseUseCase,
         private readonly healthCheckThirdPartyUseCase: HealthCheckThirdPartyUseCase,
@@ -39,6 +43,15 @@ export class HealthSystemController {
     @Get('/aws')
     async checkAws(): Promise<IResponseReturn<HealthAwsResponseDto>> {
         return this.healthCheckAwsUseCase.execute();
+    }
+
+    @Doc({ summary: 'health check api for object storage' })
+    @Response('health.checkStorage', { schema: HealthStorageResponseSchema })
+    @Header(EnumRequestHeader.cacheControl, HealthCacheControlHeaderValue)
+    @ApiKeySystemProtected()
+    @Get('/storage')
+    async checkStorage(): Promise<IResponseReturn<HealthStorageResponseDto>> {
+        return this.healthCheckStorageUseCase.execute();
     }
 
     @Doc({ summary: 'health check api for database' })

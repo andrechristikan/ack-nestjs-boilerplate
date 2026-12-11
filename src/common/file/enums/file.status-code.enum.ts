@@ -1,14 +1,8 @@
 /** @public */
 export enum EnumFileStatusCodeError {
-    required = 50100,
-    extensionInvalid = 50101,
-    requiredExtractFirst = 50102,
-    exceedMaxDataImport = 50103,
-    exceedMaxDataExport = 50104,
-    exceedMaxSizeExport = 50105,
-    exceedMaxSizeUpload = 50106,
-    exceedMaxFiles = 50107,
-    fieldUnexpected = 50108,
-    multipartInvalid = 50109,
-    importInvalid = 50110,
+    requiredExtractFirst = 50100,
+    exceedMaxDataImport = 50101,
+    exceedMaxDataExport = 50102,
+    exceedMaxSizeExport = 50103,
+    importInvalid = 50104,
 }

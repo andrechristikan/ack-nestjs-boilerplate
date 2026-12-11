@@ -1,13 +1,17 @@
 import type { AppBaseException } from '@app/exceptions/app.base.exception';
-import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
-import type {
-    EnumUserProcess,
-    EnumUserQueue,
-} from '@modules/user/enums/user.enum';
-import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
+import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
+import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
+import type {
+    Country,
+    EnumStorageDisk,
+    EnumUserReauthenticationAction,
+    Prisma,
+    User,
+    UserMobileNumber,
+    UserPhoto,
+    Verification,
+} from '@generated/prisma-client/client';
 import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
@@ -23,19 +27,20 @@ import {
     EnumVerificationType,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
-import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
+import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
+import type {
+    IAuthPassword,
+    IAuthPasswordTemporary,
+    IAuthToken,
+} from '@modules/auth/interfaces/auth.interface';
+import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
+import type { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
 import type { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import type { IMfaReauthenticationInput } from '@modules/mfa/interfaces/mfa.interface';
 import type {
-    Country,
-    EnumAwsS3Accessibility,
-    EnumUserReauthenticationAction,
-    Prisma,
-    User,
-    UserMobileNumber,
-    UserPhoto,
-    Verification,
-} from '@generated/prisma-client/client';
+    IRole,
+    IRoleWithPolicies,
+} from '@modules/role/interfaces/role.interface';
 import type {
     UserAdminListSelect,
     UserForgotPasswordWithUserRecipientInclude,
@@ -45,18 +50,12 @@ import type {
     UserVerificationWithUserStateInclude,
 } from '@modules/user/constants/user.constant';
 import type {
-    IAuthPassword,
-    IAuthPasswordTemporary,
-    IAuthToken,
-} from '@modules/auth/interfaces/auth.interface';
-import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
-import type {
-    IRole,
-    IRoleWithPolicies,
-} from '@modules/role/interfaces/role.interface';
+    EnumUserProcess,
+    EnumUserQueue,
+} from '@modules/user/enums/user.enum';
 import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
-import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
 import type { IUserCreateVerification } from '@modules/user/interfaces/user.create.interface';
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
 
 export interface IUserDeletedIdentity {
     email: string;
@@ -296,10 +295,12 @@ export interface IUserUpdatePhotoProfile {
     key: string;
 }
 
-export interface IUserPhotoProfileCheck {
-    isSizeAllowed: boolean;
-    isContentValid: boolean;
-    photo: IAwsS3;
+export interface IUserGenerateImport {
+    size: number;
+}
+
+export interface IUserImportByAdminKey {
+    key: string;
 }
 
 export type IUserMobileNumberSummary = Prisma.UserMobileNumberGetPayload<{
@@ -398,8 +399,14 @@ export type IUserAuthOutcome = IUserAuthTokenOutcome | IUserAuthMfaOutcome;
 
 export interface IUserDeletePhotoPayload {
     userId: string;
+    disk: EnumStorageDisk;
     key: string;
-    access: EnumAwsS3Accessibility;
+}
+
+export interface IUserDeleteImportPayload {
+    userId: string;
+    disk: EnumStorageDisk;
+    key: string;
 }
 
 export interface IUserImportByAdminEncryptedPayload {
@@ -498,6 +505,12 @@ export interface IUserDeletePhotoEffect extends IOutboxEffect {
     data: IUserDeletePhotoPayload;
 }
 
+export interface IUserDeleteImportEffect extends IOutboxEffect {
+    queue: EnumUserQueue.user;
+    name: EnumUserProcess.deleteImport;
+    data: IUserDeleteImportPayload;
+}
+
 export interface IUserImportByAdminEffect extends IOutboxEffect {
     queue: EnumUserQueue.user;
     name: EnumUserProcess.importByAdmin;
@@ -523,6 +536,10 @@ export interface IUserRevokeSocialTokenEffect extends IOutboxEffect {
 }
 
 export interface IUserDeletePhotoQueueResponse extends IQueueResponse {
+    key: string;
+}
+
+export interface IUserDeleteImportQueueResponse extends IQueueResponse {
     key: string;
 }
 

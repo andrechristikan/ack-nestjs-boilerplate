@@ -1,3 +1,4 @@
+import type { WorkspaceMemberResponseDto } from '@modules/workspace/dtos/response/workspace.member.response.dto';
 import type { WorkspaceJoinRequestListRequestDto } from '@modules/workspace/dtos/request/workspace.join-request-list.request.dto';
 import { WorkspaceJoinRequestListRequestSchema } from '@modules/workspace/dtos/request/workspace.join-request-list.request.dto';
 import type { WorkspaceInviteListRequestDto } from '@modules/workspace/dtos/request/workspace.invite-list.request.dto';
@@ -74,7 +75,6 @@ import type { WorkspaceSoftDeleteResponseDto } from '@modules/workspace/dtos/res
 import type {
     IWorkspaceContext,
     IWorkspaceInviteList,
-    IWorkspaceMember,
 } from '@modules/workspace/interfaces/workspace.interface';
 import {
     WorkspaceContext,
@@ -435,7 +435,7 @@ export class WorkspaceUserController {
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @Query({ schema: WorkspaceMemberListRequestSchema })
         query: WorkspaceMemberListRequestDto
-    ): Promise<IResponsePaginationReturn<IWorkspaceMember>> {
+    ): Promise<IResponsePaginationReturn<WorkspaceMemberResponseDto>> {
         return this.workspaceGetMembersListUseCase.execute(
             workspaceContext,
             query

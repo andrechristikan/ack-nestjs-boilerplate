@@ -28,7 +28,7 @@ Nest runs guards bottom-up: the decorator nearest the method executes first, so 
 @RequestThrottleProtected({ user: true }) // 11. Per-user throttle guard; runs after JWT
 @AuthJwtAccessProtected()              // 12. JWT; a social login guard sits above 10, so the flag runs first
 @ApiKeyProtected()                     // 13. API key; @ApiKeySystemProtected() on every system route
-@FileUploadSingle() @RequestTimeout(RequestUploadTimeout) // 14. Upload routes: multipart interceptor, then timeout
+@RequestTimeout(RequestUploadTimeout)  // 14. The local driver's signed PUT routes
 @HttpCode(HttpStatus.OK)               // 15. @Post only
 @Get('/endpoint')                      // 16. HTTP method, always last
 ```

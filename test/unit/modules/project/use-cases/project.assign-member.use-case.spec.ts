@@ -1,3 +1,5 @@
+import { EnumStorageDisk } from '@generated/prisma-client/client';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
@@ -36,6 +38,8 @@ import {
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('ProjectAssignMemberUseCase', () => {
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const projectMemberService: MockProxy<ProjectMemberService> =
         mock<ProjectMemberService>();
 
@@ -107,11 +111,16 @@ describe('ProjectAssignMemberUseCase', () => {
     const projectContext = buildProjectContext(project, null);
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockReturnValue(null);
         databaseService.withTransaction.mockImplementation(fn => fn(tx));
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ProjectAssignMemberUseCase,
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 {
                     provide: ProjectMemberService,
                     useValue: projectMemberService,
@@ -182,6 +191,34 @@ describe('ProjectAssignMemberUseCase', () => {
                 project,
                 targetMember,
                 body.role
+            );
+        });
+
+        it('renders the assigned member photo without censoring the admin-visible email', async () => {
+            const photo = {
+                key: 'users/user-2/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 64,
+                etag: null,
+            };
+            const responsePhoto = {
+                key: photo.key,
+                contentType: photo.contentType,
+                size: photo.size,
+                url: 'https://cdn.example.com/photo.png',
+            };
+            const created = {
+                ...projectMemberRow,
+                user: { ...projectMemberRow.user, photo },
+            };
+            projectMemberService.assignMemberInTx.mockResolvedValue(created);
+            objectStorageService.toAssetResponse.mockReturnValue(responsePhoto);
+            const result = await useCase.execute(...args);
+            expect(result.data?.user.photo).toEqual(responsePhoto);
+            expect(result.data?.user.email).toBe('jane@example.com');
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                photo
             );
         });
 
