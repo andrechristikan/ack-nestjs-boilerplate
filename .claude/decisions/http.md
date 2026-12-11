@@ -140,74 +140,79 @@ Rule: `config.md`.
 
 ## Files and import
 
-### The browser uploads straight to S3 through a presigned URL
+### The client uploads through a presigned URL
 
-Rule: `file.md`, S3 presign.
+Rule: `file.md`, Upload validation.
 
 - A multipart upload through the API, then a server-side put: the bytes would cross the API, holding its memory and request time for every upload.
 
-### S3 presign signing and checksums
-
-Rule: `file.md`, S3 presign.
-
-- `ServerSideEncryption: 'AES256'` and `ContentDisposition: 'inline'` on the presign command: each becomes a signed header the client must send, and the presign response does not name them, so a PUT with `content-type` alone answers 403.
-- `AES256` hoisted into the query string through `hoistableHeaders`: S3 applying server-side encryption from a query parameter is unproven, and the bucket default already encrypts every object.
-- A SHA-256 composite checksum per part: the browser hashes each part and the API presigns with that hash, a round trip per part, for a family no feature calls.
-- A full-object CRC from the client: the browser needs a CRC library, where S3 computes the same check itself.
-- The SDK default `WHEN_SUPPORTED`: a presign hashes an empty body into the URL.
-- A second `S3Client` for presigning: a second mutable client field on `AwsS3Service`, which `injectable.md` does not allow, and a second client configuration to keep in step.
-
 ### Admin import and export are jobs
 
-Rule: `login.md`; `file.md`, CSV and PDF export and S3 presign.
+Rule: `login.md`; `file.md`, CSV import and CSV and PDF export.
 
 - Synchronous import: hashing up to fifty passwords and one bulk transaction would hold the request open.
 - A synchronous export answering the file: the response being the file saves a download step, but the read and the CSV hold the request open.
-- A delete job per file: one lifecycle rule on the folder removes every module's export files with no job.
 - A general export module: one export exists, and the kit promotes a concept with three callers (`layering.md`, Levels).
+
+### Export files live in one temporary folder that a lifecycle rule expires
+
+Rule: `file.md`, CSV and PDF export.
+
+- A delete job per file: one lifecycle rule on the folder removes every module's export files with no job.
+
+### An export download link is a presigned URL sent by email, valid for 24 hours
+
+Rule: `file.md`, Stored assets and signed transfers.
+
 - A short-lived link: it is dead before the email is opened.
 - A status route answering the link: the email already delivers the link, so the status route only adds a route the client polls.
 
-### S3 without bucket versioning
+### Two disks, public and private, serve every stored file
 
-Rule: `file.md`.
+Rule: `file.md`, Stored assets and signed transfers.
 
-- Version-aware list and delete: the bucket is not versioned by design.
+- A disk per resource: every resource adds its own set of environment keys before any feature needs one.
 
-### A file import route documents its errors through `@FileImportSingle`
+### A stored file names its disk
 
-Rule: `file.md`, CSV import; `http.md`.
+Rule: `file.md`, Stored assets and signed transfers.
 
-- `DocErrors` on the import route's controller method: a controller calls no `DocErrors`.
-- An import option on `FileUploadSingle`: a knob on the upload decorator for one route kind.
+- Storing visibility and deriving the disk from it: a further disk would then change the schema, the kit, and the delete payloads.
+
+### Buckets without versioning
+
+Rule: `file.md`, Disk configuration.
+
+- Versioned buckets: a delete by key leaves a noncurrent version, so a refused upload or a replaced photo stays in the bucket.
+- Version-aware list and delete: `@nestjs/storage` lists and deletes by key only, with no version id.
 
 ### Every presigned upload deletes the object it refuses
 
-Rule: `file.md`, S3 deletes.
+Rule: `file.md`, Object deletes.
 
 - No delete row for a size refusal, trusting the presign cap and the signed ContentLength: every presigned upload cleans up what it refuses the same way, and an object that lands through a path no cap guards would stay in the bucket.
 
 ### Removing a profile photo the user does not have answers 200 and writes nothing
 
-Rule: `file.md`, S3 deletes.
+Rule: `file.md`, Object deletes.
 
 - A 4xx failure with its own status code: it allocates a status code and a message for a case every client handles the same way as success.
 
 ### A confirm request carries the key, never the size
 
-Rule: `file.md`, S3 presign.
+Rule: `file.md`, Stored assets and signed transfers.
 
 - `size` kept in the create, update-content, and add-content bodies and ignored: a field the client sends and the server never reads is dead wire surface, and the photo confirm already takes `{ key }` alone.
 
 ### A failed confirm of several objects reads every object, then deletes the refused ones only
 
-Rule: `file.md`, S3 presign; `concurrency.md`.
+Rule: `file.md`, Stored assets and signed transfers; `concurrency.md`.
 
 - Every object of the failed request deleted: an accepted object lets the admin retry the create with its key, with no re-upload.
 - The reads under `Promise.all`, failing on the first rejection: a missing key would skip the refused objects' delete rows and leave them in the bucket.
 
 ### No antivirus scanner
 
-Rule: `file.md`, Upload validation is a pipe.
+Rule: `file.md`, Upload validation.
 
 - A ClamAV container with a scan job and a quarantine state: it adds a container to both compose files, a queue, and a photo state every client must handle, for files that are already signature-checked images and text templates.

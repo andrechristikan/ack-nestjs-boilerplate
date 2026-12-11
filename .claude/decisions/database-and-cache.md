@@ -270,7 +270,7 @@ Rule: `seeding.md`, Idempotency and reset.
 
 Rule: `exceptions.md`, The hierarchy and Who throws.
 
-- One exception per client: S3 and SES share the `aws` kit, so two classes would carry two status codes and two messages for one answer.
+- One exception per client: two classes in one kit would carry two status codes and two messages for one answer.
 - One application-wide exception: the response stops naming the dependency.
 
 ### A caught error is wrapped once; our own exception passes through
