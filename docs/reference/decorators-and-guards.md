@@ -50,7 +50,7 @@ Nest runs the guards of a method bottom-up: the decorator nearest the method run
 | 11 | `@RequestThrottleProtected({ user: true })` | `RequestThrottleUserGuard` |
 | 12 | `@AuthJwtAccessProtected()`, `@AuthJwtRefreshProtected()` | `AuthJwtAccessGuard`, or `AuthJwtRefreshGuard` on the refresh route only |
 | 13 | `@ApiKeyProtected()`, `@ApiKeySystemProtected()` | `ApiKeyXApiKeyGuard`, `ApiKeyXApiKeyTypeGuard` |
-| 14 | `@FileUploadSingle()`, `@RequestTimeout(...)` | `@FileUploadSingle()` mounts `FileUploadErrorInterceptor` and the multipart `FileInterceptor` on upload routes; `@RequestTimeout(...)` mounts nothing and sets the metadata the global `RequestTimeoutInterceptor` reads |
+| 14 | `@RequestTimeout(...)` | Mounts nothing and sets the metadata the global `RequestTimeoutInterceptor` reads; the local storage driver's signed `PUT` routes carry `@RequestTimeout(RequestUploadTimeout)` |
 | 15 | `@HttpCode(HttpStatus.OK)` | the status of a `@Post` that creates no row |
 | 16 | `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete` | the HTTP method, always last |
 

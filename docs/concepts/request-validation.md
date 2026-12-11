@@ -24,7 +24,7 @@ This page explains how a request is validated and how a validation failure becom
 - [HTTP Contract][ref-doc-http-contract]: the error envelope whose `errors` array the mapping fills
 - [I18n][ref-doc-i18n]: the message files and the language the mapping reads
 - [API Documentation][ref-doc-api-documentation]: the OpenAPI document built from the same schemas
-- [File Upload][ref-doc-concept-file-upload]: the CSV pipe chain whose row errors the import filter maps
+- [File Upload][ref-doc-concept-file-upload]: the CSV import whose row errors the import filter maps
 
 ## Overview
 
@@ -136,7 +136,7 @@ The language is the request language ([I18n][ref-doc-i18n-resolution]). The look
 
 The `error` object also holds one entry per remaining zod issue code, the keys of the request exceptions (`validation`, `schemaMissing`, `contextMissing`, `payloadTooLarge`, `unsupportedMediaType`), the named rule keys (`isAfterNow` and the `*OtherProperty` comparisons), and the nested `email` group.
 
-A file import returns the same entries per row. `AppValidationImportFilter` catches `FileImportException` and calls `setValidationImportMessage`, which maps each row's issues the same way and answers `{ row, errors }` entries ([CSV pipe chain][ref-doc-concept-file-upload-csv]).
+A file import returns the same entries per row. `AppValidationImportFilter` catches `FileImportException` and calls `setValidationImportMessage`, which maps each row's issues the same way and answers `{ row, errors }` entries ([CSV import][ref-doc-concept-file-upload-csv]).
 
 <!-- REFERENCES -->
 
@@ -152,4 +152,4 @@ A file import returns the same entries per row. `AppValidationImportFilter` catc
 [ref-doc-i18n-resolution]: i18n.md#language-resolution
 [ref-doc-api-documentation]: api-documentation.md
 [ref-doc-concept-file-upload]: file-upload.md
-[ref-doc-concept-file-upload-csv]: file-upload.md#csv-pipe-chain
+[ref-doc-concept-file-upload-csv]: file-upload.md#csv-import

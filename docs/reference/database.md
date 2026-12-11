@@ -123,6 +123,7 @@ A provider-neutral profile photo reference, used by optional `User.photo`.
 | `disk`        | `EnumStorageDisk` | `public` or `private`  |
 | `contentType` | `String`          | Verified MIME type     |
 | `size`        | `Int`             | Verified size in bytes |
+| `etag`        | `String?`         | Object etag            |
 
 ### TermPolicyContent
 
@@ -135,6 +136,7 @@ A localized provider-neutral file reference in `TermPolicy.contents`.
 | `disk`        | `EnumStorageDisk` | `public` or `private`  |
 | `contentType` | `String`          | Verified MIME type     |
 | `size`        | `Int`             | Verified size in bytes |
+| `etag`        | `String?`         | Object etag            |
 
 ### MfaChallengeDevice
 
@@ -155,7 +157,6 @@ The table lists the enums of `prisma/schema.prisma` alphabetically with the mode
 | --- | --- | --- |
 | `EnumAnalyticSnapshotSignal` | `impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, `mfaAdoption` | `AnalyticSnapshot.signal`, `AnalyticSnapshotItem.signal` |
 | `EnumApiKeyType` | `system`, `default` | `ApiKey.type` |
-| `EnumAwsS3Accessibility` | `public`, `private` | `access` of the `UserPhoto` and `TermPolicyContent` composite types |
 | `EnumDeviceNotificationProvider` | `fcm`, `apns` | `DeviceOwnership.notificationProvider` |
 | `EnumDevicePlatform` | `ios`, `android`, `web` | `Device.platform`, `platform` of the `MfaChallengeDevice` composite type |
 | `EnumMfaChallengePurpose` | `login`, `passwordless`, `registration`, `reauthentication`, `resetPassword` | `MfaChallenge.purpose` |
@@ -169,6 +170,7 @@ The table lists the enums of `prisma/schema.prisma` alphabetically with the mode
 | `EnumPolicySubject` | `all`, `apiKey`, `role`, `user`, `session`, `activityLog`, `passwordHistory`, `termPolicy`, `featureFlag`, `device`, `workspace`, `project`, `analytic` | `Policy.subject` |
 | `EnumProjectMemberRole` | `admin`, `member`, `viewer` | `ProjectMember.role`, `WorkspaceInvite.projectRole` |
 | `EnumRoleType` | `superAdmin`, `admin`, `user` | `Role.type` |
+| `EnumStorageDisk` | `public`, `private` | `disk` of the `UserPhoto` and `TermPolicyContent` composite types |
 | `EnumTermPolicyStatus` | `draft`, `published`, `archived` | `TermPolicy.status` |
 | `EnumTermPolicyType` | `termsOfService`, `privacy`, `cookies`, `marketing` | `TermPolicy.type` |
 | `EnumUserGender` | `male`, `female` | `User.gender` |
@@ -265,7 +267,7 @@ The `policy` seed writes one row per `EnumPolicySubject` for the `admin` role, e
 
 - Each missing row is created with a `publishedAt` stamp and one `en` entry in `contents`.
 - The bodies are Handlebars templates in `src/modules/term-policy/templates/`, one per type: `term-policy.term.en.hbs`, `term-policy.privacy.en.hbs`, `term-policy.cookies.en.hbs`, and `term-policy.marketing.en.hbs`.
-- The seed writes each body to the public disk and stores the item. It fails while the S3 keys and the public bucket are not those of a real account.
+- The seed writes each body to the private disk, copies it to the same key on the public disk, deletes the private copy, and stores the public item. With the `s3` driver it fails while the storage keys and the buckets are not those of a real account.
 - The seed has no prerequisite. It fails when a required type (`termsOfService`, `privacy`) is not published afterward.
 
 ### user

@@ -53,14 +53,14 @@ stateDiagram-v2
 - The default required types are `termsOfService` and `privacy` (`TermPolicyDefaultRequiredTypes`, `src/modules/term-policy/constants/term-policy.constant.ts`). `cookies` and `marketing` are consents a user chooses.
 - Acceptance is one `TermPolicyUserAcceptance` row per user and policy version.
 - The seed writes version 1 of each type as a published policy with an `en` content ([Seeded rows][ref-doc-reference-database-term-policy]).
-- A version holds one content entry per language, each with its key, size, and the disk it sits on (`disk`: `private` for a draft, `public` once published). Two entries with one language answer `TermPolicyLanguageDuplicateException` (400, `51502`).
+- A version holds one content entry per language, each with its key, content type, size, etag, and the disk it sits on (`disk`: `private` for a draft, `public` once published). Two entries with one language answer `TermPolicyLanguageDuplicateException` (400, `51502`).
 
 The content goes through the presigned upload ([Presigned upload][ref-doc-concept-file-upload-presign]):
 
 1. An admin asks for a presign with the type, the version, the language, and the `size`. The size is checked against `termPolicy.content.maxSizeInBytes` (`TermPolicyContentSizeExceededException`, 400, `51511`), and the API derives the key `term-policies/{type}/v{version}/{language}/{random}.hbs` itself. The presign is for the private disk, and a presign for an existing version that is not a draft answers `TermPolicyStatusInvalidException` (400, `51505`).
 2. The client PUTs the file to the signed URL.
-3. The create, update-content, and add-content requests carry `{ language, key }` and no size. The service reads the object's size and first bytes from the private disk and stores the size the disk reports.
-4. A key outside the policy path, or an object that is not on the private disk, answers `TermPolicyContentKeyInvalidException` (400, `51512`). An oversize object answers `51511`, and an object that is not a Handlebars template answers `TermPolicyContentTypeInvalidException` (415, `51513`).
+3. The create, update-content, and add-content requests carry `{ language, key }` and no size. The service runs the shared `ObjectStorageService.confirm` on the private disk with the `hbs` extension and `termPolicy.content.maxSizeInBytes`, and stores the asset the confirm returns (`key`, `disk`, `contentType`, `size`, `etag`).
+4. A key outside the policy path, or an object that is not on the private disk, answers `TermPolicyContentKeyInvalidException` (400, `51512`). An oversize object answers `51511`, an empty file `TermPolicyContentEmptyException` (400, `51508`), and an object that is not a Handlebars template `TermPolicyContentTypeInvalidException` (415, `51513`).
 5. A create that refuses an object answers the refusal and creates no policy. One transaction adds a single delete row holding the keys of the refused objects only, and the accepted objects stay on the private disk so the admin can retry with their keys.
 
 Adding a language that exists answers `TermPolicyContentExistException` (409, `51507`). Updating or removing a language the draft lacks answers `TermPolicyContentNotFoundException` (404, `51506`). A replaced or removed object, and the objects of a deleted draft, get a `deleteContent` job on the `termPolicy` queue, which deletes the exact `disk` and `key` pairs its row holds.

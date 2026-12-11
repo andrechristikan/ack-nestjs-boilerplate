@@ -133,7 +133,7 @@ Notifications and email:
 
 File upload:
 
-- A file reaches local or S3-compatible object storage through a multipart request, with its extension and content signature checked, or through a presigned URL the client uses directly. A CSV import validates every row and reports all failures together.
+- A file reaches local or S3-compatible object storage, chosen per deployment, only through a presigned URL the client uses directly, and the server confirms its size and content before it saves the key. Client multipart transfer lives in the storage kit. An admin CSV import is a presign then a `{ key }` call, and it validates every row and reports all failures together.
 - Needed when users upload files or an admin imports a CSV.
 - Pages: [File Upload][ref-doc-concept-file-upload], [File Upload Guide][ref-doc-guide-file-upload], [File Upload Reference][ref-doc-reference-file-upload].
 

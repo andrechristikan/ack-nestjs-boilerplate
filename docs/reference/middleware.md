@@ -1,6 +1,6 @@
 ---
 title: Middleware Reference
-description: Each request middleware and global, upload, or response interceptor with its run order, config keys, and behavior.
+description: Each request middleware and global or response interceptor with its run order, config keys, and behavior.
 ---
 
 # Middleware Reference
@@ -23,7 +23,6 @@ This page lists every middleware and request or response interceptor of the HTTP
 - [Compression](#compression)
 - [Active workspace](#active-workspace)
 - [Request timeout](#request-timeout)
-- [Upload interceptors](#upload-interceptors)
 - [Response interceptors](#response-interceptors)
 
 ## Related Documents
@@ -80,7 +79,7 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 - Order: 4.
 - Config keys: `request.body.json.limitInBytes`, `request.body.text.limitInBytes`, `request.body.urlencoded.limitInBytes`, and `request.body.applicationOctetStream.limitInBytes`.
 - Behavior:
-    - It picks the parser from the `Content-Type`: `application/json`, `application/x-www-form-urlencoded`, `text/*`, or `application/octet-stream`. Any other type, `multipart/form-data` included, passes through to the upload interceptors.
+    - It picks the parser from the `Content-Type`: `application/json`, `application/x-www-form-urlencoded`, `text/*`, or `application/octet-stream`. Any other type, `multipart/form-data` included, passes through unparsed, because no route accepts a multipart body.
     - A parser error with status 413 becomes `RequestPayloadTooLargeException`, and 415 becomes `RequestUnsupportedMediaTypeException`.
     - Any other 4xx becomes a `RequestValidationException` with one `invalid_format` issue on `body`.
 
@@ -129,23 +128,14 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 ## Request timeout
 
 - Class: `RequestTimeoutInterceptor`, an `APP_INTERCEPTOR` provided by `RequestModule.forRoot()`.
-- Order: the outermost interceptor. A global interceptor runs before the interceptors of a route and, on the way out, after them, so the limit covers the upload parsing, the handler, and the response interceptor.
+- Order: the outermost interceptor. A global interceptor runs before the interceptors of a route and, on the way out, after them, so the limit covers the handler and the response interceptor.
 - Config keys: `request.timeoutInMs`.
 - Behavior: it fails a handler that runs past the limit with `RequestTimeoutException` (HTTP 408). `@RequestTimeout('1m')` sets another limit for one handler, in the [ms][ref-ms] format.
-- `RequestUploadTimeout` is the constant `'1m'` in `src/common/request/constants/request.constant.ts`. A route that accepts an upload passes it to `@RequestTimeout`.
-
-## Upload interceptors
-
-A route that accepts a multipart body mounts them through `@FileUploadSingle`, `@FileImportSingle`, `@FileUploadMultiple`, or `@FileUploadMultipleFields`. A route with no upload decorator mounts none.
-
-- Class: `FileUploadErrorInterceptor`, then Multer's `FileInterceptor`, `FilesInterceptor`, or `FileFieldsInterceptor`, mounted by the decorator. `@FileImportSingle` wraps `@FileUploadSingle`.
-- Order: inside the timeout interceptor and before the response interceptor, in the order of the decorators nearest the method.
-- Config keys: none. The size limit is the `fileSize` option of the decorator, `FileSizeInBytes` (10 MB) by default, and a multiple upload takes at most `FileMaxMultiple` (3) files.
-- Behavior: Multer parses the multipart body. `FileUploadErrorInterceptor` maps a Multer limit error to a typed `file` exception: `FileExceedMaxSizeUploadException`, `FileExceedMaxFilesException`, `FileFieldUnexpectedException`, or `FileMultipartInvalidException`.
+- `RequestUploadTimeout` is the constant `'1m'` in `src/common/request/constants/request.constant.ts`. The `PUT` routes of `StorageLocalController`, which receive an upload on the `local` storage driver, pass it to `@RequestTimeout`.
 
 ## Response interceptors
 
-Three interceptors build the response. A route mounts one through its response decorator, and each runs after the upload interceptors and inside the timeout interceptor. All three set the metadata headers through `ResponseMetadataService`. The behavior of each is in [Response][ref-doc-response].
+Three interceptors build the response. A route mounts one through its response decorator, and each runs inside the timeout interceptor. All three set the metadata headers through `ResponseMetadataService`. The behavior of each is in [Response][ref-doc-response].
 
 ### ResponseInterceptor
 

@@ -82,7 +82,7 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
     - A raw nonce or backup code is in no payload, and the raw refresh token lives in the request context of the refresh route only.
 - In logs:
     - A credential is never written to a log line or an error message, and a Sentry event is scrubbed with the same key list.
-    - The redacted keys cover the password, token, secret, nonce, authorization code, PKCE code verifier, one-time code, backup code, challenge token, invite token, access and refresh token, private key, and API key names ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
+    - The redacted keys cover the password, token, secret, nonce, authorization code, PKCE code verifier, one-time code, backup code, challenge token, invite token, access and refresh token, private key, and API key names, and the `signature` of a signed storage link and the `X-Amz-*` signing parameters ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
     - The names of a digest field (`jtiDigest`, `tokenHash`, `nonceHash`, `hash`) are not on the list.
 - In responses:
     - A credential is returned only in the response that issues it, and no response returns a stored digest or hash.
@@ -130,6 +130,7 @@ Data:
 | Device | `Device.fingerprint` and `name` | plain |
 | Access token claims | `username` in the access token payload | signed, not encrypted ([Encoded-only data](#encoded-only-data)) |
 | Admin user export | the CSV object at `user.export.pathPattern`, holding `name`, `username`, `email`, and the account fields | plain, on the private storage disk |
+| Admin user import | the CSV object under `user.import.scopePrefixPattern`, holding `email`, `name`, and `username` of each row | plain, on the private storage disk |
 | Push token | `DeviceOwnership.notificationToken` | plain |
 | Push token of a pending MFA login | `MfaChallenge.device.encryptedNotificationToken` | sealed under `APP_ENCRYPTION_SECRET`, purpose `mfa.challenge.notificationToken`, context the user id |
 
@@ -160,7 +161,8 @@ Data:
     - Self-deletion rewrites `email` and `username` to `deleted.<id>`. It clears `password` and the password fields, `name`, `gender`, `photo`, `lastIpAddress`, and the last-login fields, and deletes the user's `PasswordHistory` rows. It soft-deletes the mobile numbers, rewriting each `number` to `deleted-{id}`, deletes the social links, queues a revoke of each stored provider token at its provider, and revokes every session and device ownership ([Self-deletion and purge][ref-doc-concept-user-deletion]).
     - The `activityLog` queue's daily `purgeExpired` job (`activityLog.purgeExpiredCron`) deletes `ActivityLog` rows `activityLog.retentionInMs` after `createdAt`, and the request log goes with them ([activityLog][ref-doc-reference-configuration-activity-log]).
     - A push token is cleared (`notificationToken` and `notificationProvider` set to `null`) when its ownership is revoked by a device removal or self-deletion, at logout, when a sign-in or a device refresh registers the same token for another user, by a failed send's token cleanup, and by the daily `cleanupStaleTokens` job (`notification.push.cleanupStaleTokensCron`) on an ownership idle longer than `notification.push.staleTokenThresholdInMs` ([notification][ref-doc-reference-configuration-notification]). The `DeviceOwnership` row has no purge.
-    - Export objects use private storage and expiring download URLs. Provision a lifecycle rule scoped to the `exports/` prefix of the private bucket; a URL expiry does not delete an object.
+    - Export and import CSV objects live on the private disk under `storage.temporaryPath` (`temporary/`). On the `s3` driver a lifecycle rule on that prefix of the private bucket expires them; the local driver expires nothing. A URL expiry does not delete an object.
+    - An import CSV is deleted by the `deleteImport` job of the `user` queue after the import is accepted, and after every refusal except a key the admin did not presign. An outage deletes nothing.
     - `Session` rows follow the retention of the Credential level, and so do the `to` of `Verification` and `ForgotPassword`.
     - `Device`, `Notification`, `NotificationDelivery`, and `WorkspaceInvite` rows have no purge, and an `Outbox` row is never deleted.
 - Integrity:
