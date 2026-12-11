@@ -25,7 +25,6 @@ This page explains how the Swagger and OpenAPI document is assembled, for a deve
 - [Pagination][ref-doc-pagination]: the list query schemas and the pagination error kit
 - [Status Codes][ref-doc-reference-status-codes]: the code behind each documented error
 - [Decorators and Guards Reference][ref-doc-authorization]: the `*Protected` decorators and their guards
-- [File Upload Reference][ref-doc-reference-file-upload-decorators]: the multipart decorators
 
 ## Overview
 
@@ -33,7 +32,7 @@ The diagram shows how route decorators and zod schemas become the OpenAPI docume
 
 ```mermaid
 flowchart TB
-    ROUTE["Route decorators<br/>Doc, Response, Protected, FileUpload"] --> META["Swagger metadata"]
+    ROUTE["Route decorators<br/>Doc, Response, Protected"] --> META["Swagger metadata"]
     ROUTE --> ENTRIES["DocErrors entries<br/>success and error envelopes"]
     SCHEMA["zod schemas<br/>@Body, @Query, @Param"] --> ZO["zod-openapi"]
     ENTRIES --> ZO
@@ -57,7 +56,6 @@ OpenAPI rides on the decorators a route already needs, so a route has no separat
 - `DocErrors` takes `IDocResponseEntry` entries and emits the error responses they describe. Kit decorators call it with their own constants, and a controller calls it for none.
 - `@Response`, `@ResponsePagination`, and `@ResponseFile` publish the success response and the errors of their own interceptor.
 - Each `*Protected` decorator publishes the errors of the guard it mounts, and a decorator that reads a credential also publishes its security scheme.
-- `FileUploadSingle`, `FileUploadMultiple`, and `FileUploadMultipleFields` publish the multipart body and the upload errors.
 
 An entry holds the `httpStatus`, the application `statusCode`, the message path, and an optional `schema` for `data` and an optional `baseSchema` for the envelope (`src/common/doc/interfaces/doc.interface.ts`). Every set of entries is a data constant named `<Decorator>DocErrors`, in the `constants/` folder of its owner.
 
@@ -82,7 +80,6 @@ Each part of a route has one source.
 - The operation summary and description come from `@Doc`.
 - The success envelope and `data` come from `@Response`, `@ResponsePagination`, or `@ResponseFile`.
 - The list query (page, cursor, `perPage`, `search`, `orderBy`, and filters) comes from the list schema on `@Query`, built from the pagination base schemas.
-- A multipart body comes from a `FileUpload*` decorator.
 - The authentication and guard errors come from the `*Protected` decorators.
 - The errors every request can raise come from `@Doc`, and the errors of one flow come from `DocErrors` through the `errors` option of `@Doc`.
 
@@ -95,7 +92,7 @@ Each part of a route has one source.
 One error has one source, decided by where its exception lives and what raises it.
 
 - An error raised for any request from `src/common/` or `src/app/` belongs to `@Doc`, as `DocGlobalErrors`.
-- An error raised behind one runtime component of the kit belongs to that component: pagination errors to `@ResponsePagination`, upload errors to `FileUpload*`, export errors to `@ResponseFile`, and serialization errors to `@Response`.
+- An error raised behind one runtime component of the kit belongs to that component: pagination errors to `@ResponsePagination`, export errors to `@ResponseFile`, and serialization errors to `@Response`.
 - An error raised by a guard or an auth strategy of a module belongs to the matching `*Protected` or auth decorator.
 - An error raised by one flow and required in the document belongs to `DocErrors`, through `@Doc({ errors })`.
 
@@ -143,4 +140,3 @@ A DTO is a zod schema plus the type inferred from it, and [zod-openapi][ref-zod-
 [ref-doc-pagination]: pagination.md
 [ref-doc-reference-status-codes]: ../reference/status-codes.md
 [ref-doc-authorization]: ../reference/decorators-and-guards.md
-[ref-doc-reference-file-upload-decorators]: ../reference/file-upload.md#decorators

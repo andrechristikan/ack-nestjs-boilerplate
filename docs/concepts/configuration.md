@@ -137,7 +137,7 @@ private buildFeatureFlagLeaseKey(key: string): string {
 
 ## Optional integrations
 
-- Object storage uses two S3-compatible buckets, public and private. AWS SES credentials are required. Firebase, GitHub sign-in, Google sign-in, and Sentry are optional, and a blank or absent line leaves one unset.
+- Object storage and AWS SES credentials are required. `STORAGE_DRIVER` picks the storage driver, and `AppEnvSchema` then requires that driver's keys. Firebase, GitHub sign-in, Google sign-in, and Sentry are optional, and a blank or absent line leaves one unset.
 - The trigger table, and the keys a triggered integration then requires, is in [Integration triggers][ref-doc-reference-configuration-triggers].
 - What an unset integration does at runtime is in [Optional adapters][ref-doc-dependencies-optional-adapters].
 

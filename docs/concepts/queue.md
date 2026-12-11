@@ -238,6 +238,6 @@ The payload of an `Outbox` row of any queue can hold personal data: the sealed f
 [ref-doc-concept-sentry]: sentry.md
 [ref-doc-dependencies-required]: dependencies.md#required-mongodb-and-redis
 [ref-doc-architecture]: architecture.md
-[ref-doc-installation]: ../getting-started/installation.md#7-check-it-works
+[ref-doc-installation]: ../getting-started/installation.md#8-check-it-works
 [ref-doc-reference-configuration-queue]: ../reference/configuration.md#queue
 [ref-doc-guide-queue]: ../guides/queue.md

@@ -55,7 +55,7 @@ This page lists every key of the 34 config namespaces in `src/configs/` with its
 - [Configuration][ref-doc-concept-configuration]: how an `.env` value becomes a config key
 - [Installation][ref-doc-installation]: creating `.env` and `.env.docker` for the local stack
 - [Production][ref-doc-production]: the values a deployed environment sets by hand
-- [Dependencies][ref-doc-dependencies]: the required AWS kits and what each optional integration does while it is unset
+- [Dependencies][ref-doc-dependencies]: the required storage and AWS SES kits and what each optional integration does while it is unset
 
 ## Conventions
 
@@ -73,7 +73,9 @@ This page lists every key of the 34 config namespaces in `src/configs/` with its
     - A `string[]` variable is a comma-separated list. Each entry is trimmed and an empty entry is dropped. `REQUEST_CORS_ALLOWED_ORIGINS` and `MFA_PASSKEY_ORIGINS` are required, and `MFA_PASSKEY_ORIGINS` needs at least one entry.
     - `APP_ENCRYPTION_SECRET` and `MFA_TOTP_ENCRYPTION_SECRET` are exactly 64 base64url characters.
     - `APP_HTTP_TRUSTED_PROXIES` is a comma-separated list of the presets `loopback`, `linklocal`, and `uniquelocal`, IP addresses, and CIDRs. A blank value is `null`.
-    - `FRONTEND_BASE_URL`, `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_CDN_URL`, `AWS_S3_PRIVATE_CDN_URL`, and `AWS_SES_ENDPOINT` are absolute URLs with no trailing slash. `AUTH_JWT_ACCESS_TOKEN_JWKS_URI`, `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`, and `SENTRY_DSN` are URLs.
+    - `STORAGE_DRIVER` takes `local` or `s3`.
+    - `STORAGE_LOCAL_SIGNING_KEY` is a string of at least 32 characters. `pnpm generate:secret` writes 64 base64url characters.
+    - `FRONTEND_BASE_URL`, `STORAGE_PUBLIC_BASE_URL`, `STORAGE_S3_ENDPOINT`, and `AWS_SES_ENDPOINT` are absolute URLs with no trailing slash. `AUTH_JWT_ACCESS_TOKEN_JWKS_URI`, `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`, and `SENTRY_DSN` are URLs.
     - With `APP_ENV` set to `production`, `AppEnvSchema` refuses `*` in `REQUEST_CORS_ALLOWED_ORIGINS`, a blank `APP_HTTP_TRUSTED_PROXIES`, and `DATABASE_DEBUG_ENABLED` set to `true`.
 
 ## Namespaces
@@ -552,21 +554,30 @@ Config file: `src/configs/response.config.ts`, interface `IConfigResponse`.
 
 ### storage
 
-| Key | Type | Default | Environment |
+Config file: `src/configs/storage.config.ts`, interface `IConfigStorage`.
+
+| Key | Type | Default | Env var |
 | --- | --- | --- | --- |
+| `storage.driver` | `EnumStorageDriver` |  | `STORAGE_DRIVER` |
 | `storage.publicBaseUrl` | `string` |  | `STORAGE_PUBLIC_BASE_URL` |
+| `storage.local.rootPath` | `string \| null` |  | `STORAGE_LOCAL_ROOT_PATH` |
+| `storage.local.signingKey` | `string \| null` |  | `STORAGE_LOCAL_SIGNING_KEY` |
+| `storage.local.publicUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/public` |  |
+| `storage.local.signedUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/private` |  |
+| `storage.local.signedUploadUrlPattern` | `string` | `{baseUrl}{globalPrefix}/storage/upload` |  |
 | `storage.s3.endpoint` | `string \| null` |  | `STORAGE_S3_ENDPOINT` |
-| `storage.s3.region` | `string` |  | `STORAGE_S3_REGION` |
-| `storage.s3.accessKeyId` | `string` |  | `STORAGE_S3_ACCESS_KEY_ID` |
-| `storage.s3.secretAccessKey` | `string` |  | `STORAGE_S3_SECRET_ACCESS_KEY` |
-| `storage.s3.publicBucket` | `string` |  | `STORAGE_S3_PUBLIC_BUCKET` |
-| `storage.s3.privateBucket` | `string` |  | `STORAGE_S3_PRIVATE_BUCKET` |
+| `storage.s3.region` | `string \| null` |  | `STORAGE_S3_REGION` |
+| `storage.s3.accessKeyId` | `string \| null` |  | `STORAGE_S3_ACCESS_KEY_ID` |
+| `storage.s3.secretAccessKey` | `string \| null` |  | `STORAGE_S3_SECRET_ACCESS_KEY` |
+| `storage.s3.publicBucket` | `string \| null` |  | `STORAGE_S3_PUBLIC_BUCKET` |
+| `storage.s3.privateBucket` | `string \| null` |  | `STORAGE_S3_PRIVATE_BUCKET` |
 | `storage.s3.forcePathStyle` | `boolean` |  | `STORAGE_S3_FORCE_PATH_STYLE` |
 | `storage.s3.requestTimeoutInMs` | `number` | `30s` |  |
 | `storage.s3.maxAttempts` | `number` | `3` |  |
 | `storage.signedUpload.expiresInMs` | `number` | `2m` |  |
 | `storage.signedDownload.expiresInMs` | `number` | `5m` |  |
 | `storage.probeTimeoutInMs` | `number` | `3s` |  |
+| `storage.temporaryPath` | `string` | `temporary` |  |
 
 ### sentry
 
@@ -691,7 +702,14 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 
 ## Integration triggers
 
-Object storage uses two S3-compatible buckets. All eight `STORAGE_*` keys are required except `STORAGE_S3_ENDPOINT`, and an empty one stops the boot. `STORAGE_PUBLIC_BASE_URL` is the base URL of the public bucket or its CDN, and `STORAGE_S3_ENDPOINT` is blank for AWS.
+Object storage runs on the driver `STORAGE_DRIVER` names, and `AppEnvSchema` requires that driver's keys. An empty required key stops the boot.
+
+| Driver | Required | Optional |
+| --- | --- | --- |
+| `local` | `STORAGE_LOCAL_ROOT_PATH`, `STORAGE_LOCAL_SIGNING_KEY` | the `STORAGE_S3_*` keys |
+| `s3` | `STORAGE_S3_REGION`, `STORAGE_S3_ACCESS_KEY_ID`, `STORAGE_S3_SECRET_ACCESS_KEY`, `STORAGE_S3_PUBLIC_BUCKET`, `STORAGE_S3_PRIVATE_BUCKET`, `STORAGE_S3_FORCE_PATH_STYLE` | `STORAGE_S3_ENDPOINT`, blank for AWS; the `STORAGE_LOCAL_*` keys |
+
+`STORAGE_DRIVER` and `STORAGE_PUBLIC_BASE_URL` are required for both. `STORAGE_PUBLIC_BASE_URL` is the base URL of the public bucket or its CDN on `s3`, and the application's own base URL on `local`, where a public object URL is `<base>/api/storage/public/<key>`.
 
 AWS SES credentials and region, plus `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, remain required. `AWS_SES_IDENTITY_ARN` and `AWS_SES_ENDPOINT` remain optional.
 
@@ -706,6 +724,7 @@ Each optional integration turns on from the variables in the second column, and 
 
 - A missing member of a triggered group fails boot with `<KEY> is required when <reason>`.
 - `STORAGE_S3_*` and `AWS_SES_*` credentials hold runtime permissions. The `templateEmailNotification` seed uses an SES setup pair: [Cloud setup][ref-doc-production-cloud-setup].
+- The `local` driver settings and the bucket setup of `s3`: [Object storage][ref-doc-production-object-storage].
 - `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILE_SESSION_SAMPLE_RATE` are required numbers from 0 to 1 whether or not `SENTRY_DSN` is set.
 
 `MFA_PASSKEY_ORIGINS` is a comma-separated list and each entry takes one of four shapes:
@@ -763,6 +782,7 @@ What each one controls: [Model and effort][ref-doc-harness-model] and [Database 
 [ref-doc-production]: ../production.md
 [ref-doc-production-variables]: ../production.md#variables-set-by-hand
 [ref-doc-production-cloud-setup]: ../production.md#cloud-setup
+[ref-doc-production-object-storage]: ../production.md#object-storage
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-optional-adapters]: ../concepts/dependencies.md#optional-adapters
 [ref-doc-harness-model]: ../concepts/ai-harness.md#model-and-effort

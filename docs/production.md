@@ -29,6 +29,7 @@ This page shows how to deploy the application and lists the values a deployed en
     - [Another CI system](#another-ci-system)
 - [Production recommendations](#production-recommendations)
 - [Cloud setup](#cloud-setup)
+    - [Object storage](#object-storage)
     - [S3 buckets](#s3-buckets)
     - [SES identity and templates](#ses-identity-and-templates)
     - [Runtime IAM policies](#runtime-iam-policies)
@@ -104,7 +105,7 @@ flowchart TB
 
 A deployment needs these files:
 
-- `.env`, which carries the JWT key pairs, the key ids, and both encryption secrets.
+- `.env`, which carries the JWT key pairs, the key ids, both encryption secrets, and the local storage signing key.
 - `keys/access-jwks.json` and `keys/refresh-jwks.json`, which a JWKS host serves.
 - `keys/mongo-keyfile`, which only the Compose `mongo` service mounts.
 - `.env.docker`, which carries the Compose variables. A deployed host writes it by hand and never pulls it from Vault. `ci/docker-compose.yml` requires eleven of its variables: [Compose variables][ref-doc-reference-configuration-compose].
@@ -129,7 +130,7 @@ One script writes the first three. Run it once per environment before the first 
 
 ## Variables set by hand
 
-The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the S3 and SES credentials, buckets, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
+The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the storage and SES settings, buckets, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
 
 - `APP_ENV`: `production`, `staging`, or `development`.
 - `APP_HTTP_HOST`: `0.0.0.0` in a container. With `localhost` the application listens on the container's loopback and the published port resets connections.
@@ -144,6 +145,7 @@ The script leaves these for the operator. The list holds the variables every dep
 - `MFA_TOTP_ISSUER`, `MFA_PASSKEY_RP_ID`, and `MFA_PASSKEY_ORIGINS`: the passkey origins list exact origins, `https://*.<domain>` under the RP id, or `android:apk-key-hash:<hash>`. A `*` entry is refused in production.
 - `FRONTEND_NAME`, `FRONTEND_BASE_URL`, `AUTH_JWT_ISSUER`, and `AUTH_JWT_AUDIENCE`: the values of your deployment.
 - `DATABASE_URL`, `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, and the two JWKS URIs: their values depend on whether the dependencies are your own or the Compose services.
+- `STORAGE_DRIVER`, `STORAGE_PUBLIC_BASE_URL`, and the keys of the selected driver: [Object storage](#object-storage).
 
 The fixed values of the list, for a proxy on the same host:
 
@@ -449,14 +451,209 @@ A production deployment applies these:
 
 Each AWS service runs on its own key pair with the permissions the running application needs, and the `templateEmailNotification` seed runs on a setup key pair that only the one-off seed container reads. The application's env holds no setup key.
 
+### Object storage
+
+`STORAGE_DRIVER` is required and takes `local` or `s3`. Both disks, `public` and `private`, live on the selected driver, and every feature runs the same on either. `STORAGE_PUBLIC_BASE_URL` is required for both drivers. Use `s3` in production. Use `local` for development and testing, or where every `apis` container and the seed container mount one shared volume.
+
+- `s3`: both disks are S3-compatible buckets on one provider. `STORAGE_S3_REGION`, `STORAGE_S3_ACCESS_KEY_ID`, `STORAGE_S3_SECRET_ACCESS_KEY`, `STORAGE_S3_PUBLIC_BUCKET`, `STORAGE_S3_PRIVATE_BUCKET`, and `STORAGE_S3_FORCE_PATH_STYLE` are required, and `STORAGE_S3_ENDPOINT` is optional (blank for AWS).
+    - `STORAGE_S3_FORCE_PATH_STYLE` is `true` for a provider that addresses a bucket in the URL path, such as MinIO, and `false` for AWS.
+    - `STORAGE_PUBLIC_BASE_URL` is the public bucket's base URL or its CDN base. The application joins it with the key, so a public object URL is `<base>/<key>`.
+    - [S3 buckets](#s3-buckets) holds the bucket setup.
+- `local`: the disks are the `public/` and `private/` folders under `STORAGE_LOCAL_ROOT_PATH`, and the API serves and receives the bytes itself. `STORAGE_LOCAL_SIGNING_KEY` signs the links. It is a secret of its own, at least 32 characters, and `pnpm generate:secret` writes it beside `APP_ENCRYPTION_SECRET`. `STORAGE_PUBLIC_BASE_URL` is the application's own base URL, and a public object URL is `<base>/api/storage/public/<key>`.
+- The other driver's keys are optional, and an empty value leaves the key unset.
+
+A local deployment has these limits:
+
+- The `apis` container runs with a read-only root that writes only to the `/tmp` tmpfs, which any restart empties. `STORAGE_LOCAL_ROOT_PATH` points at a path a volume mounts, and the Compose files define no volume for it.
+- With several instances, every instance mounts the same volume at the root path, so a file one instance writes is readable from the others. Instances on different hosts need one shared network filesystem. The instances stay interchangeable only while the files are shared: [Topology](#topology).
+- A seed run in its own container writes to that container's root unless it mounts the same volume, so the `termPolicy` seed content never reaches the `apis` containers otherwise.
+- The local disk has no multipart upload and no lifecycle rule. Nothing expires the `temporary/` folder that holds exports and import CSVs.
+
 ### S3 buckets
 
-Both disks are S3-compatible buckets on one provider. Set the `STORAGE_S3_*` credentials, region, and public and private bucket names; every `STORAGE_*` key but `STORAGE_S3_ENDPOINT` is required. Set `STORAGE_PUBLIC_BASE_URL` to the public object or CDN base URL. A compatible endpoint and path-style addressing are supported. Provision the buckets, public-read policy, private access restrictions, browser `PUT` CORS, encryption, and lifecycle settings through deployment infrastructure; no bucket seed runs.
+The buckets are unversioned, and `STORAGE_S3_ACCESS_KEY_ID` holds the object actions and `s3:ListBucket`, and no bucket-configuration action: [Runtime IAM policies](#runtime-iam-policies). The policy, CORS, lifecycle, and public access block below are applied by your deployment tooling with its own credentials. No seed applies them. The policies and commands are AWS examples, and an S3-compatible provider needs its own equivalent.
 
-- A browser uploads straight to the provider, so each bucket that takes signed uploads needs a CORS rule that allows the `PUT` method from the client's origins and the `Content-Type` request header. The browser reads no response header, so the rule exposes none.
-- The API writes a file over 8 MB through `S3Disk` as a multipart upload. A part left behind when an upload fails to abort stays billed until a lifecycle rule aborts incomplete multipart uploads, so add that rule to both buckets.
-- The private bucket needs a lifecycle rule scoped to the `exports/` prefix, which expires the export CSVs. A rule on the whole bucket deletes draft term-policy content.
-- A signed URL allows one operation on one object until it expires, and it works only while `STORAGE_S3_ACCESS_KEY_ID` is allowed that operation.
+- The public bucket serves photos and published term-policy content to anyone. Block public access leaves the policy free to apply, the policy allows public reads, and every request over plain HTTP is denied.
+- The private bucket holds everything else. Block public access sets all four flags, and the policy denies every request over plain HTTP.
+- A browser uploads straight to the provider with a signed `PUT`, so each bucket needs a CORS rule that allows `PUT` from the client origins with the `Content-Type` request header. The client origins are the comma-separated entries of `REQUEST_CORS_ALLOWED_ORIGINS`, one `AllowedOrigins` value each. The rule exposes `ETag`, which a client multipart upload reads from each part's response.
+- A server write over 8 MB goes through the provider as a multipart upload, and a client multipart upload can stop partway. Parts of an upload that never completes stay billed until a lifecycle rule aborts them, so both buckets abort incomplete multipart uploads after 3 days.
+- Exports and import CSVs live under `temporary/` (`storage.temporaryPath`) on the private bucket. A lifecycle rule scoped to that prefix expires them after 1 day. The rule prefix follows `storage.temporaryPath`: change both together.
+- Warning: an expiration rule on the whole private bucket deletes draft term-policy content, so scope the expiration to the `temporary/` prefix.
+
+Disable ACLs on both buckets with Object Ownership set to `BucketOwnerEnforced`:
+
+```bash
+aws s3api put-bucket-ownership-controls --bucket <public bucket> --ownership-controls 'Rules=[{ObjectOwnership=BucketOwnerEnforced}]'
+aws s3api put-bucket-ownership-controls --bucket <private bucket> --ownership-controls 'Rules=[{ObjectOwnership=BucketOwnerEnforced}]'
+```
+
+Replace `<public bucket>`, `<private bucket>`, and the origins with your values.
+
+Block public access on the public bucket, saved as `public-access-block-public.json`:
+
+```json
+{
+    "BlockPublicAcls": true,
+    "IgnorePublicAcls": true,
+    "BlockPublicPolicy": false,
+    "RestrictPublicBuckets": false
+}
+```
+
+Block public access on the private bucket, saved as `public-access-block-private.json`:
+
+```json
+{
+    "BlockPublicAcls": true,
+    "IgnorePublicAcls": true,
+    "BlockPublicPolicy": true,
+    "RestrictPublicBuckets": true
+}
+```
+
+Apply each to its bucket:
+
+```bash
+aws s3api put-public-access-block --bucket <public bucket> --public-access-block-configuration file://public-access-block-public.json
+aws s3api put-public-access-block --bucket <private bucket> --public-access-block-configuration file://public-access-block-private.json
+```
+
+The public bucket policy, saved as `policy-public.json`. `PublicRead` lets every principal read objects, and `DenyInsecureTransport` denies every request that does not use TLS:
+
+```json
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "PublicRead",
+            "Effect": "Allow",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::<public bucket>/*"
+        },
+        {
+            "Sid": "DenyInsecureTransport",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:*",
+            "Resource": [
+                "arn:aws:s3:::<public bucket>",
+                "arn:aws:s3:::<public bucket>/*"
+            ],
+            "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+        }
+    ]
+}
+```
+
+The private bucket policy, saved as `policy-private.json`. It grants nothing: the application's access comes from its identity policy.
+
+```json
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "DenyInsecureTransport",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:*",
+            "Resource": [
+                "arn:aws:s3:::<private bucket>",
+                "arn:aws:s3:::<private bucket>/*"
+            ],
+            "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+        }
+    ]
+}
+```
+
+```bash
+aws s3api put-bucket-policy --bucket <public bucket> --policy file://policy-public.json
+aws s3api put-bucket-policy --bucket <private bucket> --policy file://policy-private.json
+```
+
+The public bucket CORS, saved as `cors-public.json`. The first rule takes the browser upload from the client origins. The second lets any origin read, because the public bucket serves its objects to anyone:
+
+```json
+{
+    "CORSRules": [
+        {
+            "AllowedOrigins": ["<origin>"],
+            "AllowedMethods": ["PUT"],
+            "AllowedHeaders": ["Content-Type"],
+            "ExposeHeaders": ["ETag"],
+            "MaxAgeSeconds": 3000
+        },
+        {
+            "AllowedOrigins": ["*"],
+            "AllowedMethods": ["GET", "HEAD"],
+            "MaxAgeSeconds": 3000
+        }
+    ]
+}
+```
+
+The private bucket CORS, saved as `cors-private.json`. List every origin of the `REQUEST_CORS_ALLOWED_ORIGINS` list. `GET` and `HEAD` let a browser read an object through a signed download URL:
+
+```json
+{
+    "CORSRules": [
+        {
+            "AllowedOrigins": ["<origin>"],
+            "AllowedMethods": ["PUT", "GET", "HEAD"],
+            "AllowedHeaders": ["Content-Type"],
+            "ExposeHeaders": ["ETag"],
+            "MaxAgeSeconds": 3000
+        }
+    ]
+}
+```
+
+```bash
+aws s3api put-bucket-cors --bucket <public bucket> --cors-configuration file://cors-public.json
+aws s3api put-bucket-cors --bucket <private bucket> --cors-configuration file://cors-private.json
+```
+
+The public bucket lifecycle, saved as `lifecycle-public.json`:
+
+```json
+{
+    "Rules": [
+        {
+            "ID": "AbortIncompleteMultipartUploads",
+            "Status": "Enabled",
+            "Filter": { "Prefix": "" },
+            "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 3 }
+        }
+    ]
+}
+```
+
+The private bucket lifecycle, saved as `lifecycle-private.json`. The second rule expires the `temporary/` folder:
+
+```json
+{
+    "Rules": [
+        {
+            "ID": "AbortIncompleteMultipartUploads",
+            "Status": "Enabled",
+            "Filter": { "Prefix": "" },
+            "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 3 }
+        },
+        {
+            "ID": "ExpireTemporary",
+            "Status": "Enabled",
+            "Filter": { "Prefix": "temporary/" },
+            "Expiration": { "Days": 1 }
+        }
+    ]
+}
+```
+
+```bash
+aws s3api put-bucket-lifecycle-configuration --bucket <public bucket> --lifecycle-configuration file://lifecycle-public.json
+aws s3api put-bucket-lifecycle-configuration --bucket <private bucket> --lifecycle-configuration file://lifecycle-private.json
+```
 
 ### SES identity and templates
 
@@ -471,13 +668,15 @@ The identity behind `STORAGE_S3_ACCESS_KEY_ID` holds the S3 actions below, and t
 | S3 action | Resource | Commands that need it |
 | --- | --- | --- |
 | `s3:GetObject` | the objects of both buckets | `GetObject` (the read of an uploaded file's first bytes, the source of a copy to the public bucket, and a presigned download) and `HeadObject` (the existence and size reads) |
-| `s3:PutObject` | the objects of both buckets | `PutObject` (a direct write, the target of a copy, and a presigned upload) and the multipart upload commands |
+| `s3:PutObject` | the objects of both buckets | `PutObject` (a direct write, the target of a copy, and a presigned upload) and the multipart upload commands (`CreateMultipartUpload`, `UploadPart`, and `CompleteMultipartUpload`) |
 | `s3:DeleteObject` | the objects of both buckets | `DeleteObject` |
 | `s3:AbortMultipartUpload` | the objects of both buckets | `AbortMultipartUpload`, which aborts a multipart upload |
+| `s3:ListMultipartUploadParts` | the objects of both buckets | `ListParts`, which a multipart completion reads |
 | `s3:ListBucket` | both buckets | `ListObjectsV2` (the S3 health check, which lists one key of each bucket) |
 
 - `s3:ListBucket` also decides the answer for a missing key. With it, `HeadObject` and `GetObject` answer 404, which the application reads as "no such object". Without it, S3 answers 403, which the application treats as an unexpected error (`AppUnknownException`, HTTP 500).
 - A presigned URL allows one operation on one object until it expires, and it works only while the signing key is allowed that operation, so the same identity signs uploads and downloads.
+- The identity holds the object actions and `s3:ListBucket`, and no bucket-configuration action (`s3:PutBucketPolicy`, `s3:PutBucketCORS`, `s3:PutLifecycleConfiguration`, `s3:PutBucketPublicAccessBlock`), because the application never changes a bucket.
 
 | SES action | Resource | Commands that need it |
 | --- | --- | --- |

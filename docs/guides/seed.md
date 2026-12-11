@@ -67,7 +67,7 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
 
     The commands are `apiKey`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, and `workspace`.
 
-2. For `templateEmailNotification`, use SES setup keys passed to the one-off container with `--env-file` ([Setup keys for the seeds][ref-doc-production-setup-keys]). The term-policy seed writes to the public bucket with runtime permissions.
+2. For `templateEmailNotification`, use SES setup keys passed to the one-off container with `--env-file` ([Setup keys for the seeds][ref-doc-production-setup-keys]). The term-policy seed writes each body to the private disk, copies it to the public disk, and deletes the private copy, so it needs the runtime storage permissions on both buckets with the `s3` driver, or the local storage root with the `local` driver.
     - `templateEmailNotification` always runs against SES. The setup file holds `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY`. A random value in each required SES key boots the application and fails the seed.
 
 ### Reset a local database

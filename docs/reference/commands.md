@@ -38,9 +38,9 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | `pnpm install` | `preinstall` (`npx only-allow pnpm`) first, then the install, then `prepare` (`husky`, which installs the git hooks). `engines` and `.npmrc` reject npm and yarn | After a clone, and after a change to `package.json` or the lockfile |
 | `pnpm generate` | `pnpm db:generate && pnpm generate:package` | After a clone, a `package.json` version bump, or a schema change. It writes `src/generated/prisma-client` and `src/generated/package/package.ts` |
 | `pnpm generate:package` | `node scripts/generate-package.ts` | Writes `src/generated/package/package.ts` alone |
-| `pnpm generate:secret` | `node scripts/generate-secret.ts all` | Writes the JWT keys, the JWKS files, both encryption secrets, and the MongoDB keyfile under `keys/`. `--direct-insert` also writes the JWT and encryption values into `.env` |
+| `pnpm generate:secret` | `node scripts/generate-secret.ts all` | Writes the JWT keys, the JWKS files, both encryption secrets, the local storage signing key, and the MongoDB keyfile under `keys/`. `--direct-insert` also writes the JWT and encryption values into `.env` |
 | `pnpm generate:secret:jwt` | `node scripts/generate-secret.ts jwt` | The JWT key pairs and JWKS files alone. `--direct-insert` writes the keys and key ids into `.env` |
-| `pnpm generate:secret:encryption` | `node scripts/generate-secret.ts encryption` | `APP_ENCRYPTION_SECRET` and `MFA_TOTP_ENCRYPTION_SECRET` in `keys/encryption-secret.env`. `--direct-insert` writes them into `.env` |
+| `pnpm generate:secret:encryption` | `node scripts/generate-secret.ts encryption` | `APP_ENCRYPTION_SECRET`, `MFA_TOTP_ENCRYPTION_SECRET`, and `STORAGE_LOCAL_SIGNING_KEY` in `keys/encryption-secret.env`. `--direct-insert` writes them into `.env` |
 | `pnpm generate:secret:mongo` | `node scripts/generate-secret.ts mongo` | The MongoDB replica set keyfile `keys/mongo-keyfile`. It never writes `.env` |
 
 ## Run and build

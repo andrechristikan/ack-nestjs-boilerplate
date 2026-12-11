@@ -48,7 +48,7 @@ flowchart TB
 ```
 
 - Boot needs MongoDB and both Redis instances. A request needs MongoDB and the cache Redis while the application runs, and a queue Redis outage after boot delays background work only.
-- Object storage and AWS SES are required kits; storage uses two S3-compatible buckets. Four integrations are optional: Firebase, Sentry, GitHub sign-in, and Google sign-in.
+- Object storage and AWS SES are required kits; storage runs on the `local` or the `s3` driver. Four integrations are optional: Firebase, Sentry, GitHub sign-in, and Google sign-in.
 - Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS fetch and the GitHub and Google calls and throws its own unavailable exception.
 - A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration or kit whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
 
@@ -82,11 +82,19 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
 
 ## Required: object storage and AWS SES
 
-`ObjectStorageService` stores uploads in two S3-compatible buckets on one provider, a public one and a private one. Every instance uses the same buckets, so no file lives on an instance's filesystem. The eight `STORAGE_*` keys are required except `STORAGE_S3_ENDPOINT`, and an empty key stops the boot. A storage outage answers `StorageServiceUnavailableException` (503). [File Upload](file-upload.md) explains the signed upload flow.
+`ObjectStorageService` stores uploads on two disks, a public one and a private one, and `STORAGE_DRIVER` picks where both live. Every feature runs the same on either driver.
+
+- `s3`: two S3-compatible buckets on one provider. Every instance uses the same buckets, so no file lives on an instance's filesystem.
+- `local`: the `public/` and `private/` folders under `STORAGE_LOCAL_ROOT_PATH`, which the API serves itself and signs with `STORAGE_LOCAL_SIGNING_KEY`. With several instances, one shared volume holds the root path.
+- `STORAGE_DRIVER` and `STORAGE_PUBLIC_BASE_URL` are always required, and an empty one stops the boot.
+- `s3` requires the region, the credentials, both bucket names, and the path-style flag, and its endpoint is optional. `local` requires the root path and the signing key.
+- A storage outage answers `StorageServiceUnavailableException` (503).
+
+[File Upload](file-upload.md) explains the signed upload flow.
 
 `AwsSesService` handles email. Its credentials and region and both sender addresses are required; its endpoint and identity ARN are optional. The client is built without a network probe at startup. Methods return `IAwsSes*` shapes, primitives, or nothing. A missing template returns null; other SDK client faults become `AppUnknownException` (500), while server and network faults become `AwsUnavailableException` (503).
 
-The `templateEmailNotification` seed upserts SES templates on a setup identity. Template requests are paced by `aws.ses.templateIntervalInMs`. The term-policy seed writes its content to the public bucket. Bucket policy, CORS, and lifecycle settings are deployment-owned.
+The `templateEmailNotification` seed upserts SES templates on a setup identity. Template requests are paced by `aws.ses.templateIntervalInMs`. The term-policy seed writes its content to the public disk. Bucket policy, CORS, and lifecycle settings are deployment-owned: [S3 buckets][ref-doc-production-s3-buckets] holds them.
 
 ## Token providers
 
@@ -130,7 +138,7 @@ Five system routes, each behind a system API key, report the state of the depend
 
 - The database check covers MongoDB, the cache Redis, and the queue. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
 - The AWS check covers SES.
-- The storage check probes the public and the private bucket.
+- The storage check probes the public and the private disk.
 - The third-party check covers Sentry, Firebase, Google, GitHub, and the two JWKS endpoints.
 - The instance check compares memory and disk use with the thresholds of the `health` config.
 - The AWS, storage, third-party, and instance checks answer 200 whatever they report.
@@ -163,6 +171,7 @@ Five system routes, each behind a system API key, report the state of the depend
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-reference-configuration-triggers]: ../reference/configuration.md#integration-triggers
 [ref-doc-production]: ../production.md
+[ref-doc-production-s3-buckets]: ../production.md#s3-buckets
 [ref-doc-guide-hosted-dependencies]: ../guides/hosted-dependencies.md
 [ref-doc-status-codes]: ../reference/status-codes.md
 [ref-doc-concept-cache]: cache.md
