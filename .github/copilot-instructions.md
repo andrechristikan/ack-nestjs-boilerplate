@@ -20,7 +20,7 @@ The decorator nearest the method runs first. Keep this order, skipping what a ro
 @RequestThrottleProtected({ user: true }) // 11. Per-user throttle; runs after JWT
 @AuthJwtAccessProtected()              // 12. JWT; a social login guard sits above 10
 @ApiKeyProtected()                     // 13. API key; @ApiKeySystemProtected() on every system route
-@FileUploadSingle() @RequestTimeout(RequestUploadTimeout) // 14. Upload routes: multipart interceptor, then timeout
+@RequestTimeout(RequestUploadTimeout)  // 14. The local driver's signed PUT routes
 @HttpCode(HttpStatus.OK)               // 15. @Post only
 @Get('/endpoint')                      // 16. HTTP method, last
 ```

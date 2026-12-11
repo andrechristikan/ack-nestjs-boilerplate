@@ -18,7 +18,7 @@ Production: `docker-production.md`. Images: `docker-image.md`.
     - `apis`: the application, `migrate` and `apis` in production; it starts only beside `deps`.
     - `vault`: `vault` and `vault-bootstrap`, in production only.
 - The local stack takes no container hardening, and each published port binds every interface.
-- S3 and SES are each developer's own AWS account: no AWS emulator (LocalStack) runs in either compose file.
+- Each developer uses their own SES account and either their own S3-compatible buckets or the `local` storage driver: no AWS emulator (LocalStack) runs in either compose file.
 - Both compose files run two Redis services, and no instance serves both: `redis-queue` with `noeviction`, append-only, on the `redis_queue_data` volume; `redis-cache` with `allkeys-lru` under `--maxmemory 256mb`, no persistence, no volume.
 - No service sets `init: true`.
 - `apis` sets `NODE_OPTIONS: --max-old-space-size=2048` and a `4G` memory limit, so `start:dev` runs `typecheck:watch` beside the SWC watcher and logs `Found 0 errors`.
