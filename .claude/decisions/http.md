@@ -57,11 +57,24 @@ Rule: `http.md`, Route path shape.
 
 - REST resource routes with the scope decided by guards (`PATCH /users/:id`): an action segment keeps several writes on one resource apart, and a scope prefix lets one router module mount one guard family.
 
-### An update is a full replace
+### An update is a full replace, a settings group's write-only field aside
 
 Rule: `null-safety.md`, Update and create.
 
 - PATCH semantics (optional fields, an omitted field left unchanged): a partial update needs a third "unchanged" state beside a value and `null`, the omit-or-null ambiguity the null rules remove.
+
+### A settings group is read by its own `GET` route and written by its own `PATCH` update route, its write-only field optional with no route of its own and cleared by the group's rule, and the group has no create route and no route deleting it
+
+Rule: `http.md`, Controllers.
+
+- A route of its own for the write-only field: setting it up or rotating it beside a readable change takes two requests, and a rule across fields (`aiEnabled` needing a stored key) orders them.
+- A clear or delete route for the write-only field: a second write route beside the `PATCH`, and its name reads as deleting a setting the system created; the group's own state clears the field instead.
+- Every field optional in the `PATCH`: an optional field cannot also be nullable (`null-safety.md`), so a readable field could not be cleared.
+- An explicit action per write-only field (`{ action: 'keep' | 'set' | 'clear' }`): the frontend sends an object for one field, where absent and a string state the two cases a form needs.
+- A batch upsert of key and value pairs (`{ settings: [{ key, value }] }` for workspace settings): one untyped body carries every field, its values checked only in the service.
+- JSON Patch: each operation names a path, where the typed `PATCH` body already states each field's one operation.
+- A delete route for the group: its row exists from the owner's creation, so a delete removes a row its update then cannot find.
+- A generic per-key route (`PUT /setting/:key/update` with `{ value }`) and a list of every key: one untyped body serves every setting, its value is checked only in the service, and no group gets a typed request or response DTO, Swagger showing one generic shape.
 
 ### A service throws a typed exception class with a module status code
 

@@ -26,10 +26,11 @@ Pass the whole request DTO into the use case. Normalize `undefined → null` onl
 
 ## Update and create
 
-An update is a full replace; no field has an unchanged state.
+An update is a full replace; no field has an unchanged state, except a settings group's write-only field (below).
 
 - The update request DTO requires every editable field; a nullable column takes `null` to clear it.
-- The repository writes the values as given, `data: { name, description }` (`src/modules/workspace/repositories/workspace.repository.ts`), with no conditional spread on an update field.
+- A settings group's write-only field is the one optional field of an update, absent keeping its stored value (`http.md`, Controllers). The update shape carries its ciphertext column inside one object or `null`: the object `null` keeps the column, and the column `null` inside it clears it when the group's rule does (`aiEnabled: false`).
+- The repository writes the values as given, `data: { name, description }` (`src/modules/workspace/repositories/workspace.repository.ts`), with no conditional spread on an update field except that object, spread when it is not `null`.
 - A create shape (`I<Module>Create`) stores `null` as given.
 - A conditional spread, `...(x !== null && { x })`, fills a Prisma `where` filter (`...(cursor !== null && { id: { gt: cursor } })`) and an internal write whose input is genuinely optional.
 
