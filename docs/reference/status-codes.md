@@ -44,7 +44,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `51300` | `device`           | `device`          | `51300`         | 1       |
 | `51400` | `aws`              | `aws`             | `51400`–`51406` | 7       |
 | `51500` | `term-policy`      | `termPolicy`      | `51500`–`51513` | 14      |
-| `51600` | `workspace`        | `workspace`       | `51600`–`51626` | 27      |
+| `51600` | `workspace`        | `workspace`       | `51600`–`51628` | 29      |
 | `51700` | `project`          | `project`         | `51700`–`51707` | 8       |
 | `51900` | `response`         | `response`        | `51900`–`51903` | 4       |
 | `52000` | `activity-log`     | `activityLog`     | `52000`         | 1       |
@@ -324,6 +324,8 @@ The `module` field is `termPolicy`.
 | `ownerTransferRequired` | `51624` | `WorkspaceOwnerTransferRequiredException` | 400 (`BAD_REQUEST`) | `workspace.error.ownerTransferRequired` | You own a workspace with other members; transfer ownership before deleting your account. |
 | `transferTargetInactive` | `51625` | `WorkspaceTransferTargetInactiveException` | 400 (`BAD_REQUEST`) | `workspace.error.transferTargetInactive` | Ownership can only be transferred to a member whose account is active. |
 | `inviteReferenceExist` | `51626` | `WorkspaceInviteReferenceExistException` | 409 (`CONFLICT`) | `workspace.error.inviteReferenceExist` | This invite reference is already in use. |
+| `aiSettingNotFound` | `51627` | `WorkspaceAiSettingNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.aiSettingNotFound` | Sorry, we couldn't find this workspace's AI settings. |
+| `aiSettingIncomplete` | `51628` | `WorkspaceAiSettingIncompleteException` | 422 (`UNPROCESSABLE_ENTITY`) | `workspace.error.aiSettingIncomplete` | Sorry, AI needs a provider, a model, and an API key to be turned on, and an API key can only be saved while AI is on. |
 
 ### `project`
 

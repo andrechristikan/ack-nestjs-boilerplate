@@ -65,7 +65,7 @@ Result: the file exists in the repository root. Git ignores it.
 
 ## 3. Generate keys and .env
 
-The script writes the JWT key pairs, the JWKS files, both encryption secrets, and the MongoDB keyfile under `keys/`. `--direct-insert` also creates `.env` from `.env.example`, writes each `<placeholder>` value empty, and writes the keys into it:
+The script writes the JWT key pairs, the JWKS files, the three encryption secrets, and the MongoDB keyfile under `keys/`. `--direct-insert` also creates `.env` from `.env.example`, writes each `<placeholder>` value empty, and writes the keys into it:
 
 ```bash
 pnpm generate:secret --direct-insert

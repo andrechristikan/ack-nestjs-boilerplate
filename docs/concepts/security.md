@@ -31,6 +31,7 @@ This page explains the protections the request kit applies to every route and th
 - [Logging][ref-doc-concept-logging]: the redaction that keeps a sensitive field out of a log line
 - [Sensitive Data Reference][ref-doc-reference-sensitive-data]: the protection level, form at rest, and retention of each sensitive datum
 - [Sentry][ref-doc-concept-sentry]: the scrub that keeps a sensitive field out of a Sentry payload
+- [Workspace][ref-doc-concept-workspace]: the write-only workspace settings sealed under `WORKSPACE_ENCRYPTION_SECRET`
 
 ## Overview
 
@@ -189,10 +190,10 @@ Every use of `node:crypto` goes through the `Helper*` services in `src/common/he
 - Verification tokens, reset tokens, session `jti` digests, challenge tokens, and API key hashes are stored as SHA-256 digests, and a digest is compared with `timingSafeEqual`.
 - Every generated token, code, and secret draws from `randomBytes` or `randomInt` of `node:crypto`.
 - A value that must be read back is encrypted with AES-256-GCM, described below. A value that is only compared is stored as its digest.
-- `MFA_TOTP_ENCRYPTION_SECRET` seals the authenticator (TOTP) secrets. `APP_ENCRYPTION_SECRET` seals everything else that is encrypted: pagination cursors, notification payloads (the recipient email address, mobile number, and device tokens), the push token of an MFA challenge, the social provider token, and the email address of an admin import row.
+- `MFA_TOTP_ENCRYPTION_SECRET` seals the authenticator (TOTP) secrets. `WORKSPACE_ENCRYPTION_SECRET` seals the workspace AI provider API key, with the workspace id as authenticated data. A sensitive workspace setting the user sends is write-only and read back masked, and one the server generates is answered once ([Settings][ref-doc-concept-workspace-settings]). `APP_ENCRYPTION_SECRET` seals everything else that is encrypted: pagination cursors, notification payloads (the recipient email address, mobile number, and device tokens), the push token of an MFA challenge, the social provider token, and the email address of an admin import row.
 - An encrypted value gets its own key. `HelperEncryptionService.aes256Encrypt` derives a 32-byte key with HKDF-SHA-256 from the root secret, a random 16-byte salt, and a purpose string. It uses a random 12-byte IV and a 16-byte authentication tag, and it binds a context string as authenticated data.
 - The purpose names one use, such as `PaginationCursor`. The context is the owning id, or a fixed string where the value has no owner: a cursor token has none.
-- A root secret is 48 random bytes written as 64 base64url characters. `pnpm generate:secret:encryption` creates both.
+- A root secret is 48 random bytes written as 64 base64url characters. `pnpm generate:secret:encryption` creates all three.
 - A root has no rotation path: a payload names no key, so replacing a root makes what it sealed unreadable.
 - Every sensitive datum with its protection level, its form at rest, and its retention is in [Sensitive Data Reference][ref-doc-reference-sensitive-data].
 - A sensitive field never reaches a log line or a Sentry payload: `LoggerSensitiveFields` lists the redacted keys, and the Pino `redact` option, `LoggerUtil`, and the scrubbers in `src/instrument.ts` apply the list. See [Redaction][ref-doc-concept-logging-redaction] and [Scrubbing][ref-doc-concept-sentry-scrubbing].
@@ -216,4 +217,6 @@ Every use of `node:crypto` goes through the `Helper*` services in `src/common/he
 [ref-doc-concept-logging-redaction]: logging.md#redaction
 [ref-doc-concept-sentry]: sentry.md
 [ref-doc-concept-sentry-scrubbing]: sentry.md#scrubbing
+[ref-doc-concept-workspace]: workspace.md
+[ref-doc-concept-workspace-settings]: workspace.md#settings
 [ref-doc-reference-sensitive-data]: ../reference/sensitive-data.md

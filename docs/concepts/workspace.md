@@ -1,11 +1,11 @@
 ---
 title: Workspace
-description: How a workspace scopes a request, who may do what inside it, and how invites, join requests, slugs, ownership, and soft delete work.
+description: How a workspace scopes a request, who may do what inside it, and how invites, join requests, slugs, settings, ownership, and soft delete work.
 ---
 
 # Workspace
 
-This page explains the `workspace` module, for a developer who changes how a request is scoped to a workspace, how members join and leave, or how a workspace is deleted.
+This page explains the `workspace` module, for a developer who changes how a request is scoped to a workspace, how members join and leave, how a workspace stores its settings, or how a workspace is deleted.
 
 ## Table of Contents
 
@@ -17,6 +17,7 @@ This page explains the `workspace` module, for a developer who changes how a req
 - [Invites](#invites)
 - [Join requests](#join-requests)
 - [Slug](#slug)
+- [Settings](#settings)
 - [Soft delete](#soft-delete)
 
 ## Related Documents
@@ -32,8 +33,8 @@ This page explains the `workspace` module, for a developer who changes how a req
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the decorator order, the store keys, and the missing-entry exceptions
 - [Activity Log Reference][ref-doc-reference-activity-log]: the entries each action writes
 - [Feature Flag Reference][ref-doc-reference-feature-flag]: the `workspace` sub-keys and their bounds
-- [Database Reference][ref-doc-reference-database]: the four workspace models
-- [Configuration Reference][ref-doc-reference-configuration-workspace]: the `workspace` keys this page names
+- [Database Reference][ref-doc-reference-database]: the five workspace models
+- [Configuration Reference][ref-doc-reference-configuration-workspace]: the `workspace` keys this page names, the settings encryption secret included
 - [Status Codes][ref-doc-reference-status-codes-workspace]: the code and message of each exception named here
 
 ## Overview
@@ -54,7 +55,7 @@ flowchart TB
 
 - A workspace is the tenancy boundary. Every user belongs to at least one, because a sign-up writes a personal workspace or joins the invited one.
 - A workspace-scoped `/user` or `/shared` route names its workspace in the `x-workspace-id` header, never in the path.
-- The module owns four models: `Workspace`, `WorkspaceMember`, `WorkspaceInvite`, and `WorkspaceJoinRequest`. The fields are in `prisma/schema.prisma`.
+- The module owns five models: `Workspace`, `WorkspaceMember`, `WorkspaceInvite`, `WorkspaceJoinRequest`, and `WorkspaceAiSetting`. The fields are in `prisma/schema.prisma`.
 - A flow runs controller, use case, service, repository. The use case opens the one transaction, and each notification and activity entry is an outbox row added in it, by the use case or by a service that injects the queue class ([Queue][ref-doc-concept-queue-outbox]).
 - The `workspace` flag gates every user and public route of the module. An `/admin` route carries no flag and no workspace guard: it is behind `@RoleProtected()` for a platform admin and a `workspace` policy, and takes the workspace id from the path. Admin routes list and read workspaces and their members, and transfer ownership.
 
@@ -181,6 +182,30 @@ A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` d
 - A client chooses a slug through the slug update route only. The slug matches `HelperStringSlugRegex` (`src/common/helper/constants/helper.constant.ts`: lower-case letters, digits, and `-`) and fits `workspace.slugMaxLength`, else `WorkspaceSlugInvalidException`. A collision answers `WorkspaceSlugAlreadyExistsException` with no retry.
 - The slug is unique across every workspace. A soft delete rewrites it to `workspace.deletedSlugPattern` (`deleted-{id}`), so a deleted workspace frees its slug.
 
+## Settings
+
+Workspace settings are a basic foundation for per-workspace customization, and more groups can be added to them. The application defines the settings, split into groups, and a group holds one or more setting keys.
+
+- Each group is one typed model with one row per workspace and one column per setting key, never one row per key: the application defines the keys, so each group is a typed model the database types, a request is validated as one typed body, a check across fields reads one row, and the group is read in one statement. The row is created with the workspace and hard-deleted when the workspace is soft-deleted.
+- Each group has one `GET` route and one `PATCH` update route, and no create or delete route: the row exists from the workspace's creation and lives as long as it.
+- A sensitive value the user sends is write-only: it is stored only as ciphertext. The plain value never leaves the server, and a read answers only its mask, `null` when unset.
+- A sensitive value the server generates is answered once, by the write that generates it, and never again, as an API key secret is, so only the caller who triggered the write ever sees it. No group has one yet.
+
+### AI settings
+
+The AI group is stored and editable, and no feature uses it yet. It keeps whether AI is on, the provider, the model, and the API key. The routes are behind the `workspace` flag and the workspace guard for an `owner` or `admin`, and a `member` answers `WorkspaceRoleForbiddenException`.
+
+- `WorkspaceAiSetting` holds one row per workspace, unique on `workspaceId`: `aiEnabled` (default `false`), `aiProvider` (`EnumWorkspaceAiProvider`: `anthropic`, `openai`, `google`, `mistral`), `aiModel`, and `aiApiKeyEncrypted`. A workspace has its row from the moment it exists: `WorkspaceService.createInTx` and `createOwnedForUsersInTx` call `WorkspaceAiSettingService.createManyInTx` in the workspace's creation transaction, and the `workspace` seed writes it for its default workspace. A new row has AI off and every other column `null`. The row is hard-deleted when its workspace is soft-deleted (`WorkspaceService.softDeleteManyInTx`).
+- `GET /user/workspace/setting/ai/get` answers `{ aiEnabled, aiProvider, aiModel, aiApiKeyMasked }`. `aiApiKeyMasked` is the stored key decrypted and censored at read, `null` when no key is stored; neither the plain key nor the ciphertext is returned. A workspace with no row answers `WorkspaceAiSettingNotFoundException` (404).
+- `PATCH /user/workspace/setting/ai/update` takes `{ aiEnabled, aiProvider, aiModel, aiApiKey? }` (`WorkspaceAiSettingUpdateRequestSchema`). `aiEnabled`, `aiProvider`, and `aiModel` are always sent, the last two nullable, and `aiApiKey` is the one optional field. The three plain fields are fully replaced: `aiProvider` and `aiModel` take `null` to clear them, `aiModel` is trimmed and 1 to `WorkspaceAiSettingModelMaxLength` characters, and the body is strict. The route answers no data.
+- The key follows `aiApiKey`. Left out while AI stays on, the stored key stays. A string of 1 to `WorkspaceAiSettingApiKeyMaxLength` characters replaces it. `aiEnabled: false` clears the stored key, so a key sent together with `aiEnabled: false` is refused with the 422 below.
+- `WorkspaceAiSettingService.assertComplete` runs before the transaction opens and answers `WorkspaceAiSettingIncompleteException` (422) when AI is on without a provider, a model, or a key (sent in the request or already stored), or when a key is sent while AI is off.
+- The use case loads the row before the transaction (`WorkspaceAiSettingService.getByWorkspace`), and a missing row answers `WorkspaceAiSettingNotFoundException` (404). An update opens one transaction. In it the row is updated and one `workspaceAiSettingUpdated` entry is added as an outbox row, with no metadata. The entry carries no setting value.
+- No route creates or deletes the row: it lives as long as its workspace.
+- The API key is a third-party credential the API must send to the provider in plain, so it is sealed with AES-256-GCM under `WORKSPACE_ENCRYPTION_SECRET`, which can be reversed where a hash could not. The purpose is `workspace.aiSetting` and the context is the bare `workspaceId`, so a ciphertext copied to another workspace fails to decrypt.
+- The API key is write-only: the update stores only the ciphertext, the plain key is never returned, and a stored key is the row's `aiApiKeyEncrypted` being not `null`. `WorkspaceAiSettingService.getMaskedByWorkspace` decrypts it with the same purpose and context and answers `HelperStringService.censor(plain)`; a row whose key cannot be decrypted answers `HelperDecryptFailedException` (500) on the read. A long value keeps its first 3 and last 4 characters around ten asterisks (`sk-**********a3F9`).
+- No platform-admin route reads or writes the setting.
+
 ## Soft delete
 
 The delete route (`owner` only) opens one transaction that holds one outbox row, the `softDelete` effect of the `workspace` queue, and answers the row's id. The job does the work because a workspace can hold an unbounded number of projects ([Queue][ref-doc-concept-queue-outbox]).
@@ -208,10 +233,10 @@ return { data: { outboxId } };
 
 `WorkspaceProcessSoftDeleteUseCase` runs the job:
 
-1. One transaction, with the timeout `workspace.delete.timeoutInMs`, sets `deletedAt` and `deletedBy` on the workspace and rewrites its slug, revokes its pending invites (`expired` for one already past its expiry), cancels its pending join requests, and adds the `workspaceDeleted` entry.
+1. One transaction, with the timeout `workspace.delete.timeoutInMs`, sets `deletedAt` and `deletedBy` on the workspace and rewrites its slug, revokes its pending invites (`expired` for one already past its expiry), cancels its pending join requests, hard-deletes its settings, and adds the `workspaceDeleted` entry.
 2. Then it soft-deletes the workspace's live projects in chunks of `project.delete.chunkSize`, one write per chunk, until none is left ([Project][ref-doc-concept-project-soft-delete]).
 
-Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to every guard and lookup, and no route restores it. Until the job's first transaction commits, the workspace stays live.
+Member rows stay, and the AI settings row is hard-deleted, so no credential outlives its workspace. The delete happens inside `WorkspaceService.softDeleteManyInTx`, the method the job's first transaction calls and the one account deletion calls for the workspaces its user owns, so both paths remove the settings. A deleted workspace answers `WorkspaceNotFoundException` to every guard and lookup, and no route restores it. Until the job's first transaction commits, the workspace stays live.
 
 <!-- REFERENCES -->
 

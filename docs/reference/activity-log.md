@@ -133,6 +133,7 @@ Every action has the same entry: the `user` value, the `workspace` value, and th
 | `workspaceCreated` | `target` | `target` | none |
 | `workspaceUpdated` | `target` | `target` | none |
 | `workspaceVisibilityUpdated` | `target` | `target` | none |
+| `workspaceAiSettingUpdated` | `target` | `target` | none |
 | `workspaceDeleted` | `target` | `target` | none |
 | `workspaceSwitched` | `target` | `target` | none |
 | `workspaceMemberRoleUpdated` | `target` | `target` | `targetUserId` |

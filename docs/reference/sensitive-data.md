@@ -19,7 +19,7 @@ This page lists the sensitive data of the application and the protection each le
 
 ## Related Documents
 
-- [Security][ref-doc-concept-security-cryptography]: the algorithms, the two encryption roots, and the purpose and context of the sealed values named here
+- [Security][ref-doc-concept-security-cryptography]: the algorithms, the three encryption roots, and the purpose and context of the sealed values named here
 - [Logging Reference][ref-doc-reference-logging-redacted-keys]: the redacted keys that keep a datum out of a log line
 - [Sentry][ref-doc-concept-sentry-scrubbing]: the event scrub that applies the same key list
 - [Configuration Reference][ref-doc-reference-configuration]: every retention and TTL key named below
@@ -65,7 +65,8 @@ Data:
 | Social provider token | `UserSocial.encryptedToken`, and `encryptedToken` in the `revokeSocialToken` payload | sealed under `APP_ENCRYPTION_SECRET`, purpose `user.social.token`, context the user id |
 | MFA challenge token | `MfaChallenge.tokenHash` | SHA-256 digest |
 | API key secret | `ApiKey.hash`, the digest of `<key>:<secret>`, also in the API key cache entry | SHA-256 digest; `ApiKey.key` is stored plain |
-| Encryption roots and JWT private keys | `APP_ENCRYPTION_SECRET`, `MFA_TOTP_ENCRYPTION_SECRET`, `AUTH_JWT_ACCESS_TOKEN_PRIVATE_KEY`, `AUTH_JWT_REFRESH_TOKEN_PRIVATE_KEY` | environment variables and Vault; no row holds them |
+| Workspace AI API key | `WorkspaceAiSetting.aiApiKeyEncrypted` | sealed under `WORKSPACE_ENCRYPTION_SECRET`, purpose `workspace.aiSetting`, context the workspace id; the get route decrypts it and answers its mask (`HelperStringService.censor`) in `aiApiKeyMasked`, `null` when unset; no mask is stored |
+| Encryption roots and JWT private keys | `APP_ENCRYPTION_SECRET`, `MFA_TOTP_ENCRYPTION_SECRET`, `WORKSPACE_ENCRYPTION_SECRET`, `AUTH_JWT_ACCESS_TOKEN_PRIVATE_KEY`, `AUTH_JWT_REFRESH_TOKEN_PRIVATE_KEY` | environment variables and Vault; no row holds them |
 | Presign signature | `presignUrl` of a presign response | not stored |
 
 A passkey public key and a WebAuthn challenge are stored plain and sit in the Internal level.
