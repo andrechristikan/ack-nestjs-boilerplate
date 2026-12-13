@@ -27,6 +27,10 @@
         "claim": "Workspace invite accepted successfully",
         "preview": "Workspace invite preview retrieved successfully"
     },
+    "aiSetting": {
+        "get": "Workspace AI settings retrieved successfully",
+        "update": "Workspace AI settings updated successfully"
+    },
     "joinRequest": {
         "list": "List of workspace join requests",
         "create": "Workspace join request sent successfully",
@@ -69,6 +73,8 @@
         "memberAlreadyExists": "This user is already a member of this workspace.",
         "ownerTransferRequired": "You own a workspace with other members; transfer ownership before deleting your account.",
         "transferTargetInactive": "Ownership can only be transferred to a member whose account is active.",
-        "inviteReferenceExist": "This invite reference is already in use."
+        "inviteReferenceExist": "This invite reference is already in use.",
+        "aiSettingNotFound": "Sorry, we couldn't find this workspace's AI settings.",
+        "aiSettingIncomplete": "Sorry, AI needs a provider, a model, and an API key to be turned on, and an API key can only be saved while AI is on."
     }
 }

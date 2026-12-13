@@ -44,6 +44,7 @@
     "workspaceInviteRevokedByAdmin": "Your workspace invite has been revoked",
     "workspaceUpdated": "Workspace details have been updated",
     "workspaceVisibilityUpdated": "Workspace visibility has been updated",
+    "workspaceAiSettingUpdated": "The workspace AI settings have been updated",
     "workspaceDeleted": "Workspace has been deleted",
     "workspaceSwitched": "Active workspace has been switched",
     "workspaceMemberRoleUpdated": "A workspace member role has been updated",

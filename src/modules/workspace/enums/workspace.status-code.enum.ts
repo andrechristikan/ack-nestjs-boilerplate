@@ -27,4 +27,6 @@ export enum EnumWorkspaceStatusCodeError {
     ownerTransferRequired = 51624,
     transferTargetInactive = 51625,
     inviteReferenceExist = 51626,
+    aiSettingNotFound = 51627,
+    aiSettingIncomplete = 51628,
 }

@@ -6,12 +6,14 @@ import {
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
 import type {
+    EnumWorkspaceAiProvider,
     Prisma,
     Workspace,
     WorkspaceMember,
 } from '@generated/prisma-client/client';
 import type { IRequestStorePatch } from '@common/request/interfaces/request.interface';
 import type {
+    WorkspaceAiSettingSelect,
     WorkspaceInvitePreviewInclude,
     WorkspaceInviteUserListSelect,
     WorkspaceJoinRequestWithUserRecipientInclude,
@@ -32,6 +34,24 @@ export interface IWorkspaceContext {
 }
 
 export type IWorkspaceContextPatch = IRequestStorePatch<IWorkspaceContext>;
+
+export type IWorkspaceAiSetting = Prisma.WorkspaceAiSettingGetPayload<{
+    select: typeof WorkspaceAiSettingSelect;
+}>;
+
+export interface IWorkspaceAiSettingUpdate {
+    aiEnabled: boolean;
+    aiProvider: EnumWorkspaceAiProvider | null;
+    aiModel: string | null;
+}
+
+export interface IWorkspaceAiSettingMasked extends IWorkspaceAiSettingUpdate {
+    aiApiKeyMasked: string | null;
+}
+
+export interface IWorkspaceAiSettingKey {
+    aiApiKeyEncrypted: string | null;
+}
 
 export interface IWorkspaceWithMembers extends Workspace {
     members: WorkspaceMember[];
@@ -113,6 +133,11 @@ export interface IWorkspaceOwnedUser {
     name: string;
     slug: string;
 }
+
+export type IWorkspaceSettingOwner = Pick<
+    IWorkspaceOwnedUser,
+    'workspaceId' | 'userId'
+>;
 
 export interface IWorkspaceUpdate {
     name: string;

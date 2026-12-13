@@ -30,6 +30,7 @@ import { WorkspaceMemberRepository } from '@modules/workspace/repositories/works
 import { WorkspaceRepository } from '@modules/workspace/repositories/workspace.repository';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
+import { WorkspaceAiSettingService } from '@modules/workspace/services/workspace.ai-setting.service';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
@@ -46,6 +47,7 @@ export class WorkspaceService {
         private readonly workspaceMemberRepository: WorkspaceMemberRepository,
         private readonly workspaceInviteService: WorkspaceInviteService,
         private readonly workspaceJoinRequestService: WorkspaceJoinRequestService,
+        private readonly workspaceAiSettingService: WorkspaceAiSettingService,
         private readonly featureFlagService: FeatureFlagService,
         private readonly outboxService: OutboxService,
         private readonly activityLogQueue: ActivityLogQueue,
@@ -120,11 +122,16 @@ export class WorkspaceService {
             slug,
             workspaceId
         );
-        await this.workspaceMemberRepository.createOwnerInTx(
-            tx,
-            workspace.id,
-            ownerId
-        );
+        await Promise.all([
+            this.workspaceMemberRepository.createOwnerInTx(
+                tx,
+                workspace.id,
+                ownerId
+            ),
+            this.workspaceAiSettingService.createManyInTx(tx, [
+                { workspaceId: workspace.id, userId: ownerId },
+            ]),
+        ]);
 
         return workspace;
     }
@@ -137,9 +144,12 @@ export class WorkspaceService {
             return;
         }
 
-        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+        // Sequential by design: statement whose failure is the answer, awaited before the unrelated writes
         await this.workspaceRepository.createManyInTx(tx, users);
-        await this.workspaceMemberRepository.createOwnersInTx(tx, users);
+        await Promise.all([
+            this.workspaceMemberRepository.createOwnersInTx(tx, users),
+            this.workspaceAiSettingService.createManyInTx(tx, users),
+        ]);
     }
 
     async createWorkspaceInTx(
@@ -273,7 +283,7 @@ export class WorkspaceService {
         }
     }
 
-    /** Soft-deletes the workspaces and closes their pending invites and join requests; returns every id it wrote, and a rejected write rejects the call. */
+    /** Soft-deletes the workspaces, closes their pending invites and join requests, and hard-deletes their AI settings; returns every id it wrote, and a rejected write rejects the call. */
     async softDeleteManyInTx(
         tx: IDatabaseTransactionClient,
         workspaceIds: string[],
@@ -291,7 +301,13 @@ export class WorkspaceService {
             )
         );
         if (deletedIds.length > 0) {
-            await this.closePendingByWorkspacesInTx(tx, deletedIds, deletedBy);
+            await Promise.all([
+                this.closePendingByWorkspacesInTx(tx, deletedIds, deletedBy),
+                this.workspaceAiSettingService.deleteManyByWorkspacesInTx(
+                    tx,
+                    deletedIds
+                ),
+            ]);
         }
 
         return deletedIds;

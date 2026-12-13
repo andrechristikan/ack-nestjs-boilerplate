@@ -191,6 +191,14 @@ const MfaRows: IEnvKeyRow[] = [
     },
 ];
 
+const WorkspaceRows: IEnvKeyRow[] = [
+    {
+        key: 'WORKSPACE_ENCRYPTION_SECRET',
+        alternateValue: `${'e'.repeat(32)}${'F'.repeat(30)}-_`,
+        derivedPaths: [],
+    },
+];
+
 const EmailRows: IEnvKeyRow[] = [
     {
         key: 'EMAIL_NO_REPLY_ADDRESS',
@@ -503,6 +511,7 @@ describe('config factories', () => {
             ...RequestRows,
             ...AuthRows,
             ...MfaRows,
+            ...WorkspaceRows,
             ...EmailRows,
             ...AwsRows,
             ...FirebaseRows,

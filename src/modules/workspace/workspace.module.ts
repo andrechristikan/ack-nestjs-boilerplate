@@ -7,10 +7,12 @@ import { WorkspaceInviteRepository } from '@modules/workspace/repositories/works
 import { WorkspaceJoinRequestRepository } from '@modules/workspace/repositories/workspace.join-request.repository';
 import { WorkspaceMemberRepository } from '@modules/workspace/repositories/workspace.member.repository';
 import { WorkspaceRepository } from '@modules/workspace/repositories/workspace.repository';
+import { WorkspaceAiSettingRepository } from '@modules/workspace/repositories/workspace.ai-setting.repository';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
+import { WorkspaceAiSettingService } from '@modules/workspace/services/workspace.ai-setting.service';
 import { WorkspaceIdMiddleware } from '@modules/workspace/middlewares/workspace.id.middleware';
 import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import { NotificationModule } from '@modules/notification/notification.module';
@@ -25,10 +27,12 @@ import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
         WorkspaceMemberRepository,
         WorkspaceInviteRepository,
         WorkspaceJoinRequestRepository,
+        WorkspaceAiSettingRepository,
         WorkspaceService,
         WorkspaceMemberService,
         WorkspaceInviteService,
         WorkspaceJoinRequestService,
+        WorkspaceAiSettingService,
         WorkspaceUtil,
         WorkspaceQueue,
         {
@@ -41,6 +45,7 @@ import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
         WorkspaceMemberService,
         WorkspaceInviteService,
         WorkspaceJoinRequestService,
+        WorkspaceAiSettingService,
         WorkspaceUtil,
         WorkspaceQueue,
     ],

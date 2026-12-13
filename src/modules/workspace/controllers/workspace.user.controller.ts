@@ -69,9 +69,13 @@ import { WorkspaceInviteResponseSchema } from '@modules/workspace/dtos/response/
 import { WorkspaceJoinRequestResponseSchema } from '@modules/workspace/dtos/response/workspace.join-request.response.dto';
 import { WorkspaceMemberResponseSchema } from '@modules/workspace/dtos/response/workspace.member.response.dto';
 import { WorkspaceResponseSchema } from '@modules/workspace/dtos/response/workspace.response.dto';
+import { WorkspaceAiSettingResponseSchema } from '@modules/workspace/dtos/response/workspace.ai-setting.response.dto';
+import { WorkspaceAiSettingUpdateRequestSchema } from '@modules/workspace/dtos/request/workspace.ai-setting-update.request.dto';
+import type { WorkspaceAiSettingUpdateRequestDto } from '@modules/workspace/dtos/request/workspace.ai-setting-update.request.dto';
 import { WorkspaceSoftDeleteResponseSchema } from '@modules/workspace/dtos/response/workspace.soft-delete.response.dto';
 import type { WorkspaceSoftDeleteResponseDto } from '@modules/workspace/dtos/response/workspace.soft-delete.response.dto';
 import type {
+    IWorkspaceAiSettingMasked,
     IWorkspaceContext,
     IWorkspaceInviteList,
     IWorkspaceMember,
@@ -83,6 +87,8 @@ import {
 import { WorkspaceGetListCursorByMemberUseCase } from '@modules/workspace/use-cases/workspace.get-list-cursor-by-member.use-case';
 import { WorkspaceCreateUseCase } from '@modules/workspace/use-cases/workspace.create.use-case';
 import { WorkspaceGetCurrentUseCase } from '@modules/workspace/use-cases/workspace.get-current.use-case';
+import { WorkspaceGetAiSettingUseCase } from '@modules/workspace/use-cases/workspace.get-ai-setting.use-case';
+import { WorkspaceUpdateAiSettingUseCase } from '@modules/workspace/use-cases/workspace.update-ai-setting.use-case';
 import { WorkspaceUpdateUseCase } from '@modules/workspace/use-cases/workspace.update.use-case';
 import { WorkspaceUpdateIsPublicUseCase } from '@modules/workspace/use-cases/workspace.update-is-public.use-case';
 import { WorkspaceUpdateSlugUseCase } from '@modules/workspace/use-cases/workspace.update-slug.use-case';
@@ -131,6 +137,8 @@ export class WorkspaceUserController {
         private readonly workspaceCreateUseCase: WorkspaceCreateUseCase,
         private readonly workspaceGetCurrentUseCase: WorkspaceGetCurrentUseCase,
         private readonly workspaceUpdateUseCase: WorkspaceUpdateUseCase,
+        private readonly workspaceGetAiSettingUseCase: WorkspaceGetAiSettingUseCase,
+        private readonly workspaceUpdateAiSettingUseCase: WorkspaceUpdateAiSettingUseCase,
         private readonly workspaceUpdateIsPublicUseCase: WorkspaceUpdateIsPublicUseCase,
         private readonly workspaceUpdateSlugUseCase: WorkspaceUpdateSlugUseCase,
         private readonly workspaceSwitchUseCase: WorkspaceSwitchUseCase,
@@ -239,6 +247,55 @@ export class WorkspaceUserController {
         body: WorkspaceUpdateRequestDto
     ): Promise<IResponseReturn<Workspace>> {
         return this.workspaceUpdateUseCase.execute(
+            requestContext,
+            apiKeyContext,
+            authContext,
+            workspaceContext,
+            body
+        );
+    }
+
+    @Doc({ summary: 'get the AI settings of the current workspace' })
+    @Response('workspace.aiSetting.get', {
+        schema: WorkspaceAiSettingResponseSchema,
+    })
+    @TermPolicyAcceptanceProtected()
+    @WorkspaceProtected(EnumWorkspaceMemberRole.admin)
+    @UserProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
+    @AuthJwtAccessProtected()
+    @ApiKeyProtected()
+    @Get('/setting/ai/get')
+    async settingAiGet(
+        @WorkspaceContext() workspaceContext: IWorkspaceContext
+    ): Promise<IResponseReturn<IWorkspaceAiSettingMasked>> {
+        return this.workspaceGetAiSettingUseCase.execute(workspaceContext);
+    }
+
+    @Doc({
+        summary: 'update the AI settings of the current workspace',
+        description:
+            'aiEnabled true needs a provider, a model, and an API key, sent in this request or already stored; aiEnabled false removes the stored key and refuses a key in the request; leaving aiApiKey out keeps the stored key.',
+    })
+    @Response('workspace.aiSetting.update')
+    @TermPolicyAcceptanceProtected()
+    @WorkspaceProtected(EnumWorkspaceMemberRole.admin)
+    @UserProtected()
+    @FeatureFlagProtected(EnumFeatureFlagKey.workspace)
+    @RequestThrottleProtected({ user: true })
+    @AuthJwtAccessProtected()
+    @ApiKeyProtected()
+    @Patch('/setting/ai/update')
+    async settingAiUpdate(
+        @RequestContext() requestContext: IRequestContext,
+        @ApiKeyContext() apiKeyContext: IApiKeyContext,
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @WorkspaceContext() workspaceContext: IWorkspaceContext,
+        @Body({ schema: WorkspaceAiSettingUpdateRequestSchema })
+        body: WorkspaceAiSettingUpdateRequestDto
+    ): Promise<IResponseReturn<void>> {
+        return this.workspaceUpdateAiSettingUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,

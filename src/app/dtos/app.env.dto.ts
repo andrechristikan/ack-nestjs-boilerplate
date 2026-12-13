@@ -61,6 +61,8 @@ export const AppEnvSchema = z
         MFA_PASSKEY_RP_ID: z.string().min(1),
         MFA_PASSKEY_ORIGINS: z.string().min(1),
 
+        WORKSPACE_ENCRYPTION_SECRET: HelperEncryptionSecretSchema,
+
         AUTH_SOCIAL_GOOGLE_CLIENT_ID: RequestOptionalEnvStringSchema,
         AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: RequestOptionalEnvStringSchema,
         AUTH_SOCIAL_GITHUB_CLIENT_ID: RequestOptionalEnvStringSchema,
