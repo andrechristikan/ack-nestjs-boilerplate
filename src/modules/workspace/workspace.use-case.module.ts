@@ -4,6 +4,8 @@ import { UserModule } from '@modules/user/user.module';
 import { WorkspaceGetListCursorByMemberUseCase } from '@modules/workspace/use-cases/workspace.get-list-cursor-by-member.use-case';
 import { WorkspaceCreateUseCase } from '@modules/workspace/use-cases/workspace.create.use-case';
 import { WorkspaceGetCurrentUseCase } from '@modules/workspace/use-cases/workspace.get-current.use-case';
+import { WorkspaceGetAiSettingUseCase } from '@modules/workspace/use-cases/workspace.get-ai-setting.use-case';
+import { WorkspaceUpdateAiSettingUseCase } from '@modules/workspace/use-cases/workspace.update-ai-setting.use-case';
 import { WorkspaceUpdateUseCase } from '@modules/workspace/use-cases/workspace.update.use-case';
 import { WorkspaceUpdateIsPublicUseCase } from '@modules/workspace/use-cases/workspace.update-is-public.use-case';
 import { WorkspaceUpdateSlugUseCase } from '@modules/workspace/use-cases/workspace.update-slug.use-case';
@@ -42,6 +44,8 @@ import { Module } from '@nestjs/common';
         WorkspaceCreateUseCase,
         WorkspaceGetCurrentUseCase,
         WorkspaceUpdateUseCase,
+        WorkspaceGetAiSettingUseCase,
+        WorkspaceUpdateAiSettingUseCase,
         WorkspaceUpdateIsPublicUseCase,
         WorkspaceUpdateSlugUseCase,
         WorkspaceSwitchUseCase,
@@ -75,6 +79,8 @@ import { Module } from '@nestjs/common';
         WorkspaceCreateUseCase,
         WorkspaceGetCurrentUseCase,
         WorkspaceUpdateUseCase,
+        WorkspaceGetAiSettingUseCase,
+        WorkspaceUpdateAiSettingUseCase,
         WorkspaceUpdateIsPublicUseCase,
         WorkspaceUpdateSlugUseCase,
         WorkspaceSwitchUseCase,

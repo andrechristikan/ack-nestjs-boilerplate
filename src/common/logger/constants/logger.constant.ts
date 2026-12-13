@@ -30,6 +30,7 @@ export const LoggerSensitiveFields: string[] = [
     'jwt',
     'x-api-key',
     'apiKey',
+    'aiApiKey',
     'refreshToken',
     'accessToken',
     'sessionId',

@@ -156,7 +156,7 @@ The helper kit exports these beside the services, from `src/common/helper/`.
 | `EnumHelperStringCharacters` | `alphanumeric` (`A-Z`, `a-z`, `0-9`), `uppercaseAlphanumeric` (`A-Z`, `0-9`) | `random` and `randomUppercase` |
 | `EnumHelperStatusCodeError` | `decryptFailed` (`52200`), `encryptionSecretInvalid` (`52201`), `patternTokenMissing` (`52202`) | the helper exceptions |
 
-`HelperEncryptionSecretSchema` (`src/common/helper/validations/helper.encryption-secret.validation.ts`) is a string of exactly 64 base64url characters, which decode to the 48-byte secret, the shape of `APP_ENCRYPTION_SECRET` and `MFA_TOTP_ENCRYPTION_SECRET` in `AppEnvSchema`.
+`HelperEncryptionSecretSchema` (`src/common/helper/validations/helper.encryption-secret.validation.ts`) is a string of exactly 64 base64url characters, which decode to the 48-byte secret, the shape of `APP_ENCRYPTION_SECRET`, `MFA_TOTP_ENCRYPTION_SECRET`, and `WORKSPACE_ENCRYPTION_SECRET` in `AppEnvSchema`.
 
 | Constant | Pattern | Matches | Used by |
 | --- | --- | --- | --- |

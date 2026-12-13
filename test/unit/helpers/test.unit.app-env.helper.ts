@@ -88,6 +88,8 @@ function buildValidEnv(): Record<string, string> {
         MFA_PASSKEY_RP_ID: 'localhost',
         MFA_PASSKEY_ORIGINS: 'http://localhost:3000',
 
+        WORKSPACE_ENCRYPTION_SECRET: EncryptionSecretBase,
+
         AUTH_SOCIAL_GOOGLE_CLIENT_ID: 'google-client',
         AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: 'google-secret',
         AUTH_SOCIAL_GITHUB_CLIENT_ID: 'github-client',

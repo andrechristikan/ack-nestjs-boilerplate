@@ -34,6 +34,24 @@ export const WorkspaceRefSelect = {
 } satisfies Prisma.WorkspaceSelect;
 
 /** @public */
+export const WorkspaceAiSettingSelect = {
+    id: true,
+    aiEnabled: true,
+    aiProvider: true,
+    aiModel: true,
+    aiApiKeyEncrypted: true,
+} satisfies Prisma.WorkspaceAiSettingSelect;
+
+/** @public */
+export const WorkspaceAiSettingEncryptionPurpose = 'workspace.aiSetting';
+
+/** @public */
+export const WorkspaceAiSettingModelMaxLength = 100;
+
+/** @public */
+export const WorkspaceAiSettingApiKeyMaxLength = 500;
+
+/** @public */
 export const WorkspaceMemberRefSelect = {
     id: true,
     workspaceId: true,

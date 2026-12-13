@@ -166,6 +166,20 @@ Rule: `code-style.md`, Dates.
 - One `create(date: Date | null)` with `null` meaning now: every clock read passes `null`, and the name hides the clock read.
 - An optional `create(date?)`: `null-safety.md` refuses an optional service parameter.
 
+### A settings group is one typed model with one row per workspace and one column per setting key, created with its workspace and changed by its update, a write-only field in a ciphertext column
+
+Rule: `repository.md`, Schema.
+
+- One row per key (a key/value table): the keys are fixed in code, so a new key is already a schema change and the table's one advantage is gone; every value is stored as text or JSON the database cannot type; a check across fields reads several rows; a group read assembles its DTO from rows; and a read of one field filters rows by key.
+- A separate secrets table: one group's fields span two models, read and written by two statements.
+- A row created on the first write (an upsert on the update route): the update then creates where every other update changes an existing row, and a group never written has no row to read.
+
+### A write-only settings field is decrypted and masked at read
+
+Rule: `security.md`, Credentials.
+
+- A mask stored at write beside the ciphertext: a second column changes with every write and the mask can drift from the ciphertext; the project masks a value when it answers it, as it does for an email, a mobile number, and a notification's sealed secrets.
+
 ## Concurrency
 
 ### Independent statements on one `tx` run in one `Promise.all`, reads apart from writes

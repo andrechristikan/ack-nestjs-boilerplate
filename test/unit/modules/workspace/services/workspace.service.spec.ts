@@ -38,6 +38,7 @@ import { WorkspaceRepository } from '@modules/workspace/repositories/workspace.r
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
+import { WorkspaceAiSettingService } from '@modules/workspace/services/workspace.ai-setting.service';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import {
     buildApiKeyContext,
@@ -65,6 +66,8 @@ describe('WorkspaceService', () => {
         mock<WorkspaceInviteService>();
     const workspaceJoinRequestService: MockProxy<WorkspaceJoinRequestService> =
         mock<WorkspaceJoinRequestService>();
+    const workspaceAiSettingService: MockProxy<WorkspaceAiSettingService> =
+        mock<WorkspaceAiSettingService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
@@ -107,6 +110,10 @@ describe('WorkspaceService', () => {
                 {
                     provide: WorkspaceJoinRequestService,
                     useValue: workspaceJoinRequestService,
+                },
+                {
+                    provide: WorkspaceAiSettingService,
+                    useValue: workspaceAiSettingService,
                 },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
@@ -157,7 +164,7 @@ describe('WorkspaceService', () => {
     });
 
     describe('createInTx', () => {
-        it('creates the workspace row and its owner membership', async () => {
+        it('creates the workspace row, its owner membership, and its setting rows', async () => {
             const tx = {} as IDatabaseTransactionClient;
             const create: IWorkspaceCreate = {
                 name: 'Acme',
@@ -185,6 +192,11 @@ describe('WorkspaceService', () => {
             expect(
                 workspaceMemberRepository.createOwnerInTx
             ).toHaveBeenCalledWith(tx, 'workspace-1', 'user-1');
+            expect(
+                workspaceAiSettingService.createManyInTx
+            ).toHaveBeenCalledWith(tx, [
+                { workspaceId: 'workspace-1', userId: 'user-1' },
+            ]);
         });
     });
 
@@ -198,9 +210,12 @@ describe('WorkspaceService', () => {
             expect(
                 workspaceMemberRepository.createOwnersInTx
             ).not.toHaveBeenCalled();
+            expect(
+                workspaceAiSettingService.createManyInTx
+            ).not.toHaveBeenCalled();
         });
 
-        it('creates every personal workspace with one call, then every owner membership with one call', async () => {
+        it('creates every personal workspace with one call, and every owner membership and setting row with one call each', async () => {
             const tx = {} as IDatabaseTransactionClient;
             const owned: IWorkspaceOwnedUser[] = [
                 {
@@ -229,6 +244,12 @@ describe('WorkspaceService', () => {
             ).toHaveBeenCalledTimes(1);
             expect(
                 workspaceMemberRepository.createOwnersInTx
+            ).toHaveBeenCalledWith(tx, owned);
+            expect(
+                workspaceAiSettingService.createManyInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceAiSettingService.createManyInTx
             ).toHaveBeenCalledWith(tx, owned);
             expect(workspaceRepository.createManyInTx).toHaveBeenCalledBefore(
                 workspaceMemberRepository.createOwnersInTx
@@ -588,6 +609,26 @@ describe('WorkspaceService', () => {
             );
         });
 
+        it('deletes the settings of every deleted workspace once, on the given transaction', async () => {
+            workspaceRepository.softDeleteInTx.mockImplementation(
+                async (_tx, workspaceId) => workspaceId
+            );
+
+            await service.softDeleteManyInTx(
+                tx,
+                ['workspace-1', 'workspace-2'],
+                deletedAt,
+                'user-1'
+            );
+
+            expect(
+                workspaceAiSettingService.deleteManyByWorkspacesInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceAiSettingService.deleteManyByWorkspacesInTx
+            ).toHaveBeenCalledWith(tx, ['workspace-1', 'workspace-2']);
+        });
+
         it('passes a rejected write through and closes no invite or join request', async () => {
             const error = new AppUnknownException(null);
             workspaceRepository.softDeleteInTx.mockImplementation(
@@ -614,9 +655,12 @@ describe('WorkspaceService', () => {
             expect(
                 workspaceJoinRequestService.cancelPendingByWorkspacesInTx
             ).not.toHaveBeenCalled();
+            expect(
+                workspaceAiSettingService.deleteManyByWorkspacesInTx
+            ).not.toHaveBeenCalled();
         });
 
-        it('starts the invite revoke and the join request cancel together after the guarded writes', async () => {
+        it('starts the invite revoke, the join request cancel, and the settings delete together after the guarded writes', async () => {
             const events: string[] = [];
             workspaceRepository.softDeleteInTx.mockImplementation(
                 async (_tx, workspaceId) => {
@@ -640,6 +684,14 @@ describe('WorkspaceService', () => {
                 }
             );
 
+            workspaceAiSettingService.deleteManyByWorkspacesInTx.mockImplementation(
+                async () => {
+                    events.push('start:settings');
+                    await Promise.resolve();
+                    events.push('end:settings');
+                }
+            );
+
             await service.softDeleteManyInTx(
                 tx,
                 ['workspace-1'],
@@ -651,8 +703,10 @@ describe('WorkspaceService', () => {
                 'workspace',
                 'start:invites',
                 'start:joinRequests',
+                'start:settings',
                 'end:invites',
                 'end:joinRequests',
+                'end:settings',
             ]);
         });
 
@@ -671,6 +725,9 @@ describe('WorkspaceService', () => {
             ).not.toHaveBeenCalled();
             expect(
                 workspaceJoinRequestService.cancelPendingByWorkspacesInTx
+            ).not.toHaveBeenCalled();
+            expect(
+                workspaceAiSettingService.deleteManyByWorkspacesInTx
             ).not.toHaveBeenCalled();
         });
     });

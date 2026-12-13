@@ -66,6 +66,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 | `UserSocial` | `UserSocials` | The social provider and subject linked to a user, with the sealed provider token and the client id it was issued to |
 | `Verification` | `Verifications` | Email, mobile number, and reauthentication verification tokens |
 | `Workspace` | `Workspaces` | Workspaces |
+| `WorkspaceAiSetting` | `WorkspaceAiSettings` | One row per workspace, created with the workspace: `aiEnabled` (default `false`), `aiProvider`, `aiModel`, and `aiApiKeyEncrypted`, unique on `workspaceId`; hard-deleted with its workspace |
 | `WorkspaceInvite` | `WorkspaceInvites` | Workspace invitations |
 | `WorkspaceJoinRequest` | `WorkspaceJoinRequests` | Requests to join a public workspace |
 | `WorkspaceMember` | `WorkspaceMembers` | Workspace membership and role |
@@ -78,7 +79,7 @@ Prisma on MongoDB emulates every referential action in the client with extra que
 | --- | --- | --- |
 | `Policy.role` | `Cascade` | A role's policies are deleted with it |
 | `User.lastWorkspace` | `SetNull` | A preference pointer, cleared when the `workspace` seed's `remove()` hard-deletes a seeded workspace; no application code hard-deletes a `Workspace` |
-| every other relation (44 of 46) | `Restrict` | A parent with children is not deleted |
+| every other relation (45 of 47) | `Restrict` | A parent with children is not deleted |
 
 - Every relation declares `onUpdate: Restrict`, and `onUpdate` never fires because an `ObjectId` id never changes.
 - The soft-deletable parents (`User`, `Workspace`, `Project`, `ApiKey`, `UserMobileNumber`) are never hard-deleted by application code. `migration:remove` deletes children before parents: `workspace` and `user` (with every row that depends on a user, `ActivityLog` included) run before `apiKey`. The one exception is `User.lastWorkspace`: `migration:remove` deletes workspaces before users, and `SetNull` clears the pointer ([Rows removed by `remove`](#rows-removed-by-remove)).
@@ -188,6 +189,7 @@ The table lists the enums of `prisma/schema.prisma` alphabetically with the mode
 | `EnumUserSocialProvider` | `socialGoogle`, `socialGithub` | `UserSocial.provider` |
 | `EnumUserStatus` | `active`, `inactive`, `blocked` | `User.status` |
 | `EnumVerificationType` | `mobileNumber`, `email`, `reauthentication` | `Verification.type` |
+| `EnumWorkspaceAiProvider` | `anthropic`, `openai`, `google`, `mistral` | `WorkspaceAiSetting.aiProvider` |
 | `EnumWorkspaceInviteStatus` | `pending`, `accepted`, `revoked`, `expired` | `WorkspaceInvite.status` |
 | `EnumWorkspaceJoinRejectReason` | `notAFit`, `incompleteProfile`, `spam`, `unknownRequester`, `wrongWorkspace`, `memberLimitReached`, `other` | `WorkspaceJoinRequest.rejectReasonCode` |
 | `EnumWorkspaceJoinRequestStatus` | `pending`, `accepted`, `rejected`, `canceled`, `expired` | `WorkspaceJoinRequest.status` |
@@ -309,6 +311,7 @@ The activity rows of a new account:
 
 - Each seeded user gets one personal workspace named `{username}'s workspace` (`workspace.personalNamePattern`), such as `superadmin's workspace`, with the user as its `owner` member.
 - The slug is the prefix `w-` followed by random lower-case characters. The 30 characters (`workspace.slugMaxLength`) include the `w-`. The seed draws `workspace.slugMaxAttempts` candidates and retries on a slug collision. When every candidate collides, the seed throws `AppUnknownException` and the run exits 1.
+- Each seeded workspace gets one `WorkspaceAiSetting` row, AI off and every other value `null`.
 - The seed skips a user who already owns a live workspace.
 - Missing dependency: the seed needs the `user` seed first, and it logs a warning and writes nothing when a seeded user is missing.
 
@@ -348,7 +351,7 @@ The seed upserts the SES email template of each notification kind and writes no 
 | `termPolicy` | every `TermPolicyUserAcceptance`, `TermPolicyRecipient`, and `TermPolicy` row |
 | `commonPassword` | every `CommonPassword` row |
 | `user` | every user and every row that depends on one: `NotificationDelivery`, `TermPolicyRecipient`, `Notification`, `NotificationUserSetting`, `ProjectMember`, `WorkspaceJoinRequest`, `WorkspaceInvite`, `WorkspaceMember`, `MfaChallenge`, `MfaTotp`, `Mfa`, `Session`, `DeviceOwnership`, `Verification`, `UserMobileNumber`, `PasswordHistory`, `ForgotPassword`, `ActivityLog`, `TermPolicyUserAcceptance`, `FeatureFlagTarget`, `UserSocial`, `MfaPasskey`, and `User`, in one transaction. `Device` rows stay, and so do `Workspace` and `Project` rows, whose audit fields (`createdBy`, `updatedBy`, `deletedBy`) carry no relation to `User` |
-| `workspace` | only the seeded workspaces, found by the name `{username}'s workspace` with an owner membership of that user, and their project members, invites, join requests, projects, activity logs, and members, in one transaction |
+| `workspace` | only the seeded workspaces, found by the name `{username}'s workspace` with an owner membership of that user, and their project members, invites, join requests, projects, activity logs, members, and settings, in one transaction |
 | `templateEmailNotification` | the SES email template of each notification kind |
 | `awsS3Config` | nothing |
 

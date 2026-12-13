@@ -452,6 +452,11 @@ export const ActivityLogActionContract: IActivityLogActionContracts = {
         workspace: EnumActivityLogWorkspace.target,
         metadata: ActivityLogEmptyMetadataSchema,
     },
+    [EnumActivityLogAction.workspaceAiSettingUpdated]: {
+        user: EnumActivityLogUser.target,
+        workspace: EnumActivityLogWorkspace.target,
+        metadata: ActivityLogEmptyMetadataSchema,
+    },
     [EnumActivityLogAction.workspaceDeleted]: {
         user: EnumActivityLogUser.target,
         workspace: EnumActivityLogWorkspace.target,

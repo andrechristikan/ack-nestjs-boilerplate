@@ -690,6 +690,7 @@ model Workspace {
   deletedAt DateTime?
   deletedBy String?   @db.ObjectId
 
+  aiSetting          WorkspaceAiSetting?    @relation("WorkspaceAiSetting")
   members            WorkspaceMember[]      @relation("WorkspaceMembers")
   invites            WorkspaceInvite[]      @relation("WorkspaceInvites")
   joinRequests       WorkspaceJoinRequest[] @relation("WorkspaceJoinRequests")
@@ -794,6 +795,25 @@ model WorkspaceJoinRequest {
   @@index(fields: [status, expiredAt])
   @@index(fields: [createdAt])
   @@map("WorkspaceJoinRequests")
+}
+
+model WorkspaceAiSetting {
+  id                String                   @id @default(auto()) @map("_id") @db.ObjectId
+  workspaceId       String                   @db.ObjectId
+  aiEnabled         Boolean                  @default(false)
+  aiProvider        EnumWorkspaceAiProvider?
+  aiModel           String?
+  aiApiKeyEncrypted String?
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.ObjectId
+  updatedAt DateTime @updatedAt
+  updatedBy String?  @db.ObjectId
+
+  workspace Workspace @relation("WorkspaceAiSetting", fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique(fields: [workspaceId])
+  @@map("WorkspaceAiSettings")
 }
 
 model Project {
@@ -1118,6 +1138,7 @@ enum EnumActivityLogAction {
   workspaceCreated
   workspaceUpdated
   workspaceVisibilityUpdated
+  workspaceAiSettingUpdated
   workspaceDeleted
   workspaceSwitched
   workspaceMemberRoleUpdated
@@ -1230,6 +1251,13 @@ enum EnumWorkspaceJoinRejectReason {
   wrongWorkspace
   memberLimitReached
   other
+}
+
+enum EnumWorkspaceAiProvider {
+  anthropic
+  openai
+  google
+  mistral
 }
 
 enum EnumProjectMemberRole {

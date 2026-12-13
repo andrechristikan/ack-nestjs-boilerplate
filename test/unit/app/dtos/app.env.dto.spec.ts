@@ -52,6 +52,8 @@ describe('AppEnvSchema', () => {
             MFA_PASSKEY_RP_ID: 'localhost',
             MFA_PASSKEY_ORIGINS: 'http://localhost:3000',
 
+            WORKSPACE_ENCRYPTION_SECRET: encryptionSecret,
+
             EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
             EMAIL_SUPPORT_ADDRESS: 'support@example.com',
 
@@ -116,6 +118,8 @@ describe('AppEnvSchema', () => {
                 MFA_TOTP_ENCRYPTION_SECRET: encryptionSecret,
                 MFA_PASSKEY_RP_ID: 'localhost',
                 MFA_PASSKEY_ORIGINS: 'http://localhost:3000',
+
+                WORKSPACE_ENCRYPTION_SECRET: encryptionSecret,
 
                 EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
                 EMAIL_SUPPORT_ADDRESS: 'support@example.com',
@@ -266,6 +270,7 @@ describe('AppEnvSchema', () => {
             ['MFA_TOTP_ENCRYPTION_SECRET'],
             ['MFA_PASSKEY_RP_ID'],
             ['MFA_PASSKEY_ORIGINS'],
+            ['WORKSPACE_ENCRYPTION_SECRET'],
         ])('rejects a missing %s', key => {
             const withoutKey = { ...validEnv };
             delete withoutKey[key];
@@ -327,6 +332,20 @@ describe('AppEnvSchema', () => {
             expect(result.error?.issues).toEqual([
                 expect.objectContaining({
                     path: ['MFA_TOTP_ENCRYPTION_SECRET'],
+                    code: 'invalid_format',
+                }),
+            ]);
+        });
+
+        it('rejects a workspace encryption secret with a character outside base64url', () => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                WORKSPACE_ENCRYPTION_SECRET: `${'a'.repeat(63)}+`,
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['WORKSPACE_ENCRYPTION_SECRET'],
                     code: 'invalid_format',
                 }),
             ]);

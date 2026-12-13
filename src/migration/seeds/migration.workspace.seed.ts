@@ -113,6 +113,17 @@ export class MigrationWorkspaceSeed
                                 updatedBy: MigrationUserSuperAdminId,
                             },
                         });
+                        await tx.workspaceAiSetting.create({
+                            data: {
+                                workspaceId: workspace.id,
+                                aiEnabled: false,
+                                aiProvider: null,
+                                aiModel: null,
+                                aiApiKeyEncrypted: null,
+                                createdBy: MigrationUserSuperAdminId,
+                                updatedBy: MigrationUserSuperAdminId,
+                            },
+                        });
                     },
                     { timeout: this.seedTransactionTimeoutInMs }
                 );
@@ -317,6 +328,13 @@ export class MigrationWorkspaceSeed
                         },
                     });
                     await tx.workspaceMember.deleteMany({
+                        where: {
+                            workspaceId: {
+                                in: workspaceIds,
+                            },
+                        },
+                    });
+                    await tx.workspaceAiSetting.deleteMany({
                         where: {
                             workspaceId: {
                                 in: workspaceIds,
