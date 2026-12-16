@@ -21,10 +21,7 @@ export async function createTermPolicyUtilModule(
                     ...TestUnitKitConfigValues,
                     'termPolicy.uploadContentPathPattern':
                         uploadContentPathPattern,
-                    'termPolicy.contentPublicPathPattern':
-                        'public/term-policies/{type}/{version}',
                     'termPolicy.content.maxSizeInBytes': 4096,
-                    'termPolicy.contentKeyRandomLength': 20,
                 }),
             },
         ],

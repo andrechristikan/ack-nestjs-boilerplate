@@ -1,18 +1,13 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { TermPolicyContentSchema } from '@modules/term-policy/dtos/term-policy.content.dto';
 
 describe('TermPolicyContentSchema', () => {
     const row = {
-        bucket: 'sample-bucket',
-        key: 'term-policies/privacy/v1/en.hbs',
-        cdnUrl: 'https://cdn.example.com/en.hbs',
-        completedUrl: 'https://cdn.example.com/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        access: EnumAwsS3Accessibility.public,
-        size: 1024,
+        key: 'term-policies/privacy/v1/en/asset.hbs',
         language: EnumMessageLanguage.en,
+        contentType: 'text/plain',
+        size: 1024,
+        url: 'https://cdn.example.com/en.hbs',
     };
 
     it('parses a row into exactly the declared fields', () => {
@@ -21,13 +16,10 @@ describe('TermPolicyContentSchema', () => {
         expect(result).toEqual(row);
     });
 
-    it('parses a null cdnUrl', () => {
-        const result = TermPolicyContentSchema.parse({
-            ...row,
-            cdnUrl: null,
-        });
-
-        expect(result).toEqual({ ...row, cdnUrl: null });
+    it('parses a null URL', () => {
+        expect(
+            TermPolicyContentSchema.safeParse({ ...row, url: null }).success
+        ).toBe(true);
     });
 
     it('strips an undeclared key', () => {

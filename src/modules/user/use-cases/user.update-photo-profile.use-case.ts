@@ -3,6 +3,8 @@ import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
+import { EnumStorageConfirmStatus } from '@common/storage/enums/storage.enum';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
 import type { IUserContext } from '@modules/user/interfaces/user.interface';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
@@ -34,25 +36,23 @@ export class UserUpdatePhotoProfileUseCase implements IAppUseCase<
         { user }: IUserContext,
         { key }: UserUpdateProfilePhotoRequestDto
     ): Promise<IResponseReturn<void>> {
-        const check = await this.userProfileService.checkPhotoProfile(
+        const confirm = await this.userProfileService.checkPhotoProfile(
             authContext,
             { key }
         );
 
         try {
-            const isRejected =
-                this.userProfileService.isPhotoProfileRejected(check);
-            if (isRejected) {
+            if (confirm.status !== EnumStorageConfirmStatus.confirmed) {
                 await this.databaseService.withTransaction(async tx =>
                     this.userProfileService.deleteRejectedPhotoInTx(
                         tx,
                         authContext.userId,
-                        check.photo
+                        { key, disk: EnumStorageDisk.public }
                     )
                 );
             }
-            this.userProfileService.assertPhotoSizeAllowed(check);
-            this.userProfileService.assertPhotoContentValid(check);
+            const { asset } =
+                this.userProfileService.assertPhotoProfileConfirmed(confirm);
 
             await this.databaseService.withTransaction(async tx =>
                 this.userProfileService.replacePhotoProfileInTx(
@@ -61,7 +61,7 @@ export class UserUpdatePhotoProfileUseCase implements IAppUseCase<
                     apiKeyContext,
                     authContext,
                     user.photo,
-                    check.photo
+                    asset
                 )
             );
         } catch (err: unknown) {

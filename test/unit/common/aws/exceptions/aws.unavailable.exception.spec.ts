@@ -5,13 +5,13 @@ import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.
 
 describe('AwsUnavailableException', () => {
     describe('constructor', () => {
-        it('declares the aws module contract for an unreachable S3 or SES', () => {
+        it('declares the aws module contract for an unreachable SES', () => {
             const exception = new AwsUnavailableException();
 
             expect(exception).toBeInstanceOf(AppBaseException);
             expect(exception).toMatchObject({
                 module: 'aws',
-                statusCode: 51406,
+                statusCode: 51401,
                 statusCodeKey: 'unavailable',
                 httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
                 messagePath: 'aws.error.unavailable',

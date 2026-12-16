@@ -5,7 +5,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
-    EnumAwsS3Accessibility,
+    EnumStorageDisk,
 } from '@generated/prisma-client/client';
 import type { UserPhoto } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
@@ -34,14 +34,11 @@ describe('UserDeletePhotoProfileUseCase', () => {
     const apiKeyContext = buildApiKeyContext();
     const entry = buildActivityLogCreateManyEffect('activityLog');
     const photo: UserPhoto = {
-        bucket: 'bucket',
         key: 'photo-profile/user-sable/current.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/current.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: EnumAwsS3Accessibility.public,
+        disk: EnumStorageDisk.public,
+        contentType: 'image/png',
         size: 1024,
+        etag: null,
     };
     const userWithPhotoContext = buildUserContext({
         ...buildUser('user-sable', 'user-sable@example.com'),

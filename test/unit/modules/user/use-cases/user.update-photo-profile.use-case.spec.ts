@@ -1,28 +1,35 @@
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import type { UserPhoto } from '@generated/prisma-client/client';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
+import type {
+    IStorageConfirm,
+    IStorageConfirmed,
+    IStoredAsset,
+} from '@common/storage/interfaces/storage.interface';
+import type { UserPhoto } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
+import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserPhotoContentInvalidException } from '@modules/user/exceptions/user.photo-content-invalid.exception';
 import { UserPhotoKeyInvalidException } from '@modules/user/exceptions/user.photo-key-invalid.exception';
 import { UserPhotoSizeExceededException } from '@modules/user/exceptions/user.photo-size-exceeded.exception';
-import type { IUserPhotoProfileCheck } from '@modules/user/interfaces/user.interface';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
-import type { UserUpdateProfilePhotoRequestDto } from '@modules/user/dtos/request/user.update-profile-photo.request.dto';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import {
-    buildUser,
-    buildRequestContext,
     buildApiKeyContext,
-    buildUserContext,
     buildAuthJwtAccessContext,
+    buildRequestContext,
+    buildUser,
+    buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
+import type { MockProxy } from 'vitest-mock-extended';
+import { mock } from 'vitest-mock-extended';
 
 describe('UserUpdatePhotoProfileUseCase', () => {
     const userProfileService: MockProxy<UserProfileService> =
@@ -34,25 +41,19 @@ describe('UserUpdatePhotoProfileUseCase', () => {
     const dto: UserUpdateProfilePhotoRequestDto = {
         key: 'photo-profile/user-sable/random.png',
     };
-    const photo: IAwsS3 = {
-        bucket: 'bucket',
+    const photo: IStoredAsset = {
         key: dto.key,
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/random.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: EnumAwsS3Accessibility.public,
         size: 2048,
+        disk: EnumStorageDisk.public,
+        contentType: 'image/png',
+        etag: null,
     };
     const previousPhoto: UserPhoto = {
-        bucket: 'bucket',
         key: 'photo-profile/user-sable/previous.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/previous.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: EnumAwsS3Accessibility.public,
+        disk: EnumStorageDisk.public,
+        contentType: 'image/png',
         size: 1024,
+        etag: null,
     };
 
     const userContext = buildUserContext({
@@ -79,108 +80,79 @@ describe('UserUpdatePhotoProfileUseCase', () => {
     });
 
     describe('execute', () => {
-        it('opens one transaction holding deleteRejectedPhotoInTx then rejects with UserPhotoContentInvalidException for invalid content', async () => {
-            const check: IUserPhotoProfileCheck = {
-                isSizeAllowed: true,
-                isContentValid: false,
-                photo,
+        it.each([
+            [
+                EnumStorageConfirmRefusal.invalidContent,
+                new UserPhotoContentInvalidException(),
+                EnumUserStatusCodeError.photoContentInvalid,
+            ],
+            [
+                EnumStorageConfirmRefusal.empty,
+                new UserPhotoContentInvalidException(),
+                EnumUserStatusCodeError.photoContentInvalid,
+            ],
+            [
+                EnumStorageConfirmRefusal.tooLarge,
+                new UserPhotoSizeExceededException(),
+                EnumUserStatusCodeError.photoSizeExceeded,
+            ],
+        ])(
+            'opens one transaction holding deleteRejectedPhotoInTx then throws the photo exception of the %s refusal, and replacePhotoProfileInTx is not called',
+            async (status, exception, statusCode) => {
+                const confirm: IStorageConfirm = { status };
+                userProfileService.checkPhotoProfile.mockResolvedValue(confirm);
+                userProfileService.assertPhotoProfileConfirmed.mockImplementation(
+                    () => {
+                        throw exception;
+                    }
+                );
+
+                await expect(
+                    useCase.execute(
+                        requestContext,
+                        apiKeyContext,
+                        authContext,
+                        userContext,
+                        dto
+                    )
+                ).rejects.toMatchObject({ module: 'user', statusCode });
+
+                expect(
+                    userProfileService.checkPhotoProfile
+                ).toHaveBeenCalledWith(authContext, { key: dto.key });
+                expect(databaseService.withTransaction).toHaveBeenCalledTimes(
+                    1
+                );
+                expect(
+                    userProfileService.deleteRejectedPhotoInTx
+                ).toHaveBeenCalledWith(tx, authContext.userId, {
+                    key: dto.key,
+                    disk: EnumStorageDisk.public,
+                });
+                expect(
+                    userProfileService.assertPhotoProfileConfirmed
+                ).toHaveBeenCalledWith(confirm);
+                expect(
+                    userProfileService.deleteRejectedPhotoInTx
+                ).toHaveBeenCalledBefore(
+                    userProfileService.assertPhotoProfileConfirmed
+                );
+                expect(
+                    userProfileService.replacePhotoProfileInTx
+                ).not.toHaveBeenCalled();
+            }
+        );
+
+        it('passes userContext.user.photo and the confirmed asset to replacePhotoProfileInTx for a confirmed photo', async () => {
+            const confirm: IStorageConfirmed = {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: photo,
+                body: null,
             };
-            userProfileService.checkPhotoProfile.mockResolvedValue(check);
-            userProfileService.isPhotoProfileRejected.mockReturnValue(true);
-            userProfileService.assertPhotoContentValid.mockImplementation(
-                () => {
-                    throw new UserPhotoContentInvalidException();
-                }
+            userProfileService.checkPhotoProfile.mockResolvedValue(confirm);
+            userProfileService.assertPhotoProfileConfirmed.mockReturnValue(
+                confirm
             );
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    dto
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.photoContentInvalid,
-            });
-
-            expect(userProfileService.checkPhotoProfile).toHaveBeenCalledWith(
-                authContext,
-                { key: dto.key }
-            );
-            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(
-                userProfileService.deleteRejectedPhotoInTx
-            ).toHaveBeenCalledWith(tx, authContext.userId, photo);
-            expect(
-                userProfileService.assertPhotoContentValid
-            ).toHaveBeenCalledWith(check);
-            expect(
-                userProfileService.deleteRejectedPhotoInTx
-            ).toHaveBeenCalledBefore(
-                userProfileService.assertPhotoContentValid
-            );
-            expect(
-                userProfileService.replacePhotoProfileInTx
-            ).not.toHaveBeenCalled();
-        });
-
-        it('opens one transaction holding deleteRejectedPhotoInTx then rejects with UserPhotoSizeExceededException for an oversize object, and replacePhotoProfileInTx is not called', async () => {
-            const check: IUserPhotoProfileCheck = {
-                isSizeAllowed: false,
-                isContentValid: false,
-                photo,
-            };
-            userProfileService.checkPhotoProfile.mockResolvedValue(check);
-            userProfileService.isPhotoProfileRejected.mockReturnValue(true);
-            userProfileService.assertPhotoSizeAllowed.mockImplementation(() => {
-                throw new UserPhotoSizeExceededException();
-            });
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    userContext,
-                    dto
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.photoSizeExceeded,
-            });
-
-            expect(
-                userProfileService.isPhotoProfileRejected
-            ).toHaveBeenCalledWith(check);
-            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(
-                userProfileService.deleteRejectedPhotoInTx
-            ).toHaveBeenCalledWith(tx, authContext.userId, photo);
-            expect(
-                userProfileService.assertPhotoSizeAllowed
-            ).toHaveBeenCalledWith(check);
-            expect(
-                userProfileService.deleteRejectedPhotoInTx
-            ).toHaveBeenCalledBefore(userProfileService.assertPhotoSizeAllowed);
-            expect(
-                userProfileService.assertPhotoContentValid
-            ).not.toHaveBeenCalled();
-            expect(
-                userProfileService.replacePhotoProfileInTx
-            ).not.toHaveBeenCalled();
-        });
-
-        it('passes userContext.user.photo to replacePhotoProfileInTx for valid content', async () => {
-            const check: IUserPhotoProfileCheck = {
-                isSizeAllowed: true,
-                isContentValid: true,
-                photo,
-            };
-            userProfileService.checkPhotoProfile.mockResolvedValue(check);
-            userProfileService.isPhotoProfileRejected.mockReturnValue(false);
 
             await expect(
                 useCase.execute(
@@ -230,12 +202,15 @@ describe('UserUpdatePhotoProfileUseCase', () => {
         });
 
         it('wraps an unknown error raised in the transaction', async () => {
-            userProfileService.checkPhotoProfile.mockResolvedValue({
-                isSizeAllowed: true,
-                isContentValid: true,
-                photo,
-            });
-            userProfileService.isPhotoProfileRejected.mockReturnValue(false);
+            const confirm: IStorageConfirmed = {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: photo,
+                body: null,
+            };
+            userProfileService.checkPhotoProfile.mockResolvedValue(confirm);
+            userProfileService.assertPhotoProfileConfirmed.mockReturnValue(
+                confirm
+            );
             userProfileService.replacePhotoProfileInTx.mockRejectedValue(
                 new Error('boom')
             );

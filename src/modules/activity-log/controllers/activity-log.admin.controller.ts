@@ -8,7 +8,7 @@ import { DatabaseMongoIdSchema } from '@common/database/validations/database.mon
 import { ResponsePagination } from '@common/response/decorators/response.decorator';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { ActivityLogResponseSchema } from '@modules/activity-log/dtos/response/activity-log.response.dto';
-import type { IActivityLog } from '@modules/activity-log/interfaces/activity-log.interface';
+import type { ActivityLogResponseDto } from '@modules/activity-log/dtos/response/activity-log.response.dto';
 import { ActivityLogGetListOffsetByApiKeyUseCase } from '@modules/activity-log/use-cases/activity-log.get-list-offset-by-api-key.use-case';
 import { ActivityLogGetListOffsetByUserUseCase } from '@modules/activity-log/use-cases/activity-log.get-list-offset-by-user.use-case';
 import { ActivityLogGetListOffsetByWorkspaceUseCase } from '@modules/activity-log/use-cases/activity-log.get-list-offset-by-workspace.use-case';
@@ -67,7 +67,7 @@ export class ActivityLogAdminController {
         userId: string,
         @Query({ schema: ActivityLogAdminListRequestSchema })
         query: ActivityLogAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<IActivityLog>> {
+    ): Promise<IResponsePaginationReturn<ActivityLogResponseDto>> {
         return this.activityLogGetListOffsetByUserUseCase.execute(
             userId,
             query
@@ -103,7 +103,7 @@ export class ActivityLogAdminController {
         workspaceId: string,
         @Query({ schema: ActivityLogAdminWorkspaceListRequestSchema })
         query: ActivityLogAdminWorkspaceListRequestDto
-    ): Promise<IResponsePaginationReturn<IActivityLog>> {
+    ): Promise<IResponsePaginationReturn<ActivityLogResponseDto>> {
         return this.activityLogGetListOffsetByWorkspaceUseCase.execute(
             workspaceId,
             query
@@ -139,7 +139,7 @@ export class ActivityLogAdminController {
         apiKeyId: string,
         @Query({ schema: ActivityLogAdminListRequestSchema })
         query: ActivityLogAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<IActivityLog>> {
+    ): Promise<IResponsePaginationReturn<ActivityLogResponseDto>> {
         return this.activityLogGetListOffsetByApiKeyUseCase.execute(
             apiKeyId,
             query

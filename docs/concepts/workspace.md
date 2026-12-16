@@ -229,7 +229,7 @@ Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to ev
 [ref-doc-concept-notification-email]: notification.md#email-channel
 [ref-doc-concept-database]: database.md
 [ref-doc-concept-database-generated]: database.md#generated-unique-values
-[ref-doc-concept-dependencies]: dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-dependencies]: dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-guide-route-protection]: ../guides/route-protection.md
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md
 [ref-doc-reference-decorators-and-guards-workspace]: ../reference/decorators-and-guards.md#workspaceprotectedroles

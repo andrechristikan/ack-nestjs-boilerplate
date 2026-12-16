@@ -1,3 +1,6 @@
+import { EnumMessageLanguage } from '@common/message/enums/message.enum';
+import type { ITermPolicyContent } from '@modules/term-policy/interfaces/term-policy.interface';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
@@ -27,6 +30,8 @@ import {
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('TermPolicyDeleteByAdminUseCase', () => {
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const termPolicyService: MockProxy<TermPolicyService> =
         mock<TermPolicyService>();
     const termPolicyContentService: MockProxy<TermPolicyContentService> =
@@ -56,6 +61,16 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
     let useCase: TermPolicyDeleteByAdminUseCase;
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockImplementation(asset =>
+            asset === null
+                ? null
+                : {
+                      key: asset.key,
+                      contentType: asset.contentType,
+                      size: asset.size,
+                      url: 'https://storage.example.com/content',
+                  }
+        );
         termPolicyContentService.getDraftById.mockResolvedValue(termPolicy);
         databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
@@ -63,6 +78,10 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 TermPolicyDeleteByAdminUseCase,
                 { provide: TermPolicyService, useValue: termPolicyService },
                 {
@@ -118,6 +137,44 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
                 authContext,
                 termPolicy
             );
+        });
+
+        it('returns each deleted content as a public asset with its language', async () => {
+            const content: ITermPolicyContent = {
+                language: EnumMessageLanguage.en,
+                key: 'term-policies/privacy/1/en/asset.hbs',
+                disk: 'public',
+                contentType: 'text/plain',
+                size: 1024,
+                etag: null,
+            };
+            termPolicyService.deleteByAdminInTx.mockResolvedValue({
+                ...deleted,
+                contents: [content],
+            });
+
+            const result = await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                termPolicy.id
+            );
+
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                content
+            );
+            expect(result.data).toEqual({
+                ...deleted,
+                contents: [
+                    {
+                        key: content.key,
+                        contentType: content.contentType,
+                        size: content.size,
+                        url: 'https://storage.example.com/content',
+                        language: content.language,
+                    },
+                ],
+            });
         });
 
         it('passes a rejected exception of the write through untouched', async () => {

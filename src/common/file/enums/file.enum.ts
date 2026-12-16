@@ -29,6 +29,18 @@ export enum EnumFileExtensionVideo {
 }
 
 /** @public */
+export enum EnumFileMediaType {
+    imageJpeg = 'image/jpeg',
+    imagePng = 'image/png',
+    applicationPdf = 'application/pdf',
+    textCsv = 'text/csv',
+    textHandlebars = 'text/x-handlebars-template',
+    audioMpeg = 'audio/mpeg',
+    audioMp4 = 'audio/mp4',
+    videoMp4 = 'video/mp4',
+}
+
+/** @public */
 export const EnumFileExtension = {
     ...EnumFileExtensionImage,
     ...EnumFileExtensionDocument,

@@ -1,3 +1,5 @@
+import { EnumStorageDisk } from '@generated/prisma-client/client';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
@@ -21,6 +23,8 @@ import { TermPolicyGetListPublishedUseCase } from '@modules/term-policy/use-case
 import type { TermPolicyPublicListRequestDto } from '@modules/term-policy/dtos/request/term-policy.public-list.request.dto';
 
 describe('TermPolicyGetListPublishedUseCase', () => {
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const termPolicyService: MockProxy<TermPolicyService> =
         mock<TermPolicyService>();
     const requestStoreService: MockProxy<RequestStoreService> =
@@ -47,8 +51,22 @@ describe('TermPolicyGetListPublishedUseCase', () => {
     let useCase: TermPolicyGetListPublishedUseCase;
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockImplementation(asset =>
+            asset === null
+                ? null
+                : {
+                      key: asset.key,
+                      contentType: asset.contentType,
+                      size: asset.size,
+                      url: 'https://storage.example.com/content',
+                  }
+        );
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 TermPolicyGetListPublishedUseCase,
                 { provide: TermPolicyService, useValue: termPolicyService },
                 ...TestUnitKitProviders,
@@ -65,6 +83,45 @@ describe('TermPolicyGetListPublishedUseCase', () => {
 
     describe('execute', () => {
         const query: TermPolicyPublicListRequestDto = { perPage: 20 };
+
+        it('maps public content to a provider-neutral asset URL', async () => {
+            const row: TermPolicy = {
+                id: 'term-policy-1',
+                type: EnumTermPolicyType.privacy,
+                version: 1,
+                status: 'published',
+                publishedAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdBy: null,
+                updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+                updatedBy: null,
+                contents: [
+                    {
+                        key: 'term-policies/privacy/v1/en/asset.hbs',
+                        language: 'en',
+                        disk: EnumStorageDisk.public,
+                        contentType: 'text/plain',
+                        size: 10,
+                        etag: null,
+                    },
+                ],
+            };
+            termPolicyService.getListPublished.mockResolvedValue({
+                ...cursorPage,
+                data: [row],
+            });
+            const result = await useCase.execute(query);
+            expect(result.data[0]?.contents[0]).toEqual({
+                key: 'term-policies/privacy/v1/en/asset.hbs',
+                language: 'en',
+                contentType: 'text/plain',
+                size: 10,
+                url: 'https://storage.example.com/content',
+            });
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                row.contents[0]
+            );
+        });
 
         it('merges the type filter into the pagination store and returns the domain page', async () => {
             termPolicyService.getListPublished.mockResolvedValue(cursorPage);

@@ -1,3 +1,5 @@
+import type { ProjectMemberResponseDto } from '@modules/project/dtos/response/project.member.response.dto';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { PaginationStoreKey } from '@common/pagination/constants/pagination.constant';
 import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.util';
 import { RequestStoreService } from '@common/request/services/request.store.service';
@@ -7,10 +9,7 @@ import {
     ProjectMemberUserListCursorScope,
 } from '@modules/project/constants/project.list.constant';
 import type { ProjectMemberListRequestDto } from '@modules/project/dtos/request/project.member-list.request.dto';
-import type {
-    IProjectContext,
-    IProjectMember,
-} from '@modules/project/interfaces/project.interface';
+import type { IProjectContext } from '@modules/project/interfaces/project.interface';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
 import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.interface';
 import { Injectable } from '@nestjs/common';
@@ -21,9 +20,10 @@ import { ProjectUtil } from '@modules/project/utils/project.util';
 @Injectable()
 export class ProjectGetMembersListUseCase implements IAppUseCase<
     [IWorkspaceContext, IProjectContext, ProjectMemberListRequestDto],
-    IResponsePaginationReturn<IProjectMember>
+    IResponsePaginationReturn<ProjectMemberResponseDto>
 > {
     constructor(
+        private readonly objectStorageService: ObjectStorageService,
         private readonly projectMemberService: ProjectMemberService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
         private readonly requestStoreService: RequestStoreService,
@@ -34,7 +34,7 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
         workspaceContext: IWorkspaceContext,
         projectContext: IProjectContext,
         query: ProjectMemberListRequestDto
-    ): Promise<IResponsePaginationReturn<IProjectMember>> {
+    ): Promise<IResponsePaginationReturn<ProjectMemberResponseDto>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: ProjectMemberUserListCursorScope,
             orderBy: ProjectMemberOrderBy,
@@ -53,11 +53,14 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
             projectContext.projectMember
         );
 
-        return {
-            data: managesMembers
-                ? data
-                : data.map(member => this.projectUtil.toCensoredMember(member)),
-            ...others,
-        };
+        const members = data.map(member => {
+            const censored = this.projectUtil.toCensoredMember(member);
+            const exposed = managesMembers ? member : censored;
+            const photo = this.objectStorageService.toAssetResponse(
+                exposed.user.photo
+            );
+            return { ...exposed, user: { ...exposed.user, photo } };
+        });
+        return { data: members, ...others };
     }
 }

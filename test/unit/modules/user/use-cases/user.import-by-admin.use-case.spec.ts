@@ -1,5 +1,10 @@
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import type { IUserImportByAdminEffect } from '@modules/user/interfaces/user.interface';
+import type {
+    IUserDeleteImportEffect,
+    IUserImport,
+    IUserImportByAdminEffect,
+    IUserImportUsernameChecks,
+} from '@modules/user/interfaces/user.interface';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -7,16 +12,24 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { EnumStorageConfirmStatus } from '@common/storage/enums/storage.enum';
+import type { IStorageConfirmed } from '@common/storage/interfaces/storage.interface';
+import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
+import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enum';
+import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
+import { FileImportException } from '@common/file/exceptions/file.import.exception';
+import { FileExceedMaxDataImportException } from '@common/file/exceptions/file.exceed-max-data-import.exception';
+import { FileRequiredExtractFirstException } from '@common/file/exceptions/file.required-extract-first.exception';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import { UserImportEmailExistException } from '@modules/user/exceptions/user.import-email-exist.exception';
 import { UserImportUsernameExistException } from '@modules/user/exceptions/user.import-username-exist.exception';
+import { UserImportKeyInvalidException } from '@modules/user/exceptions/user.import-key-invalid.exception';
+import { UserImportSizeExceededException } from '@modules/user/exceptions/user.import-size-exceeded.exception';
+import { UserImportContentInvalidException } from '@modules/user/exceptions/user.import-content-invalid.exception';
 import { UserUsernameContainBadWordException } from '@modules/user/exceptions/user.username-contain-bad-word.exception';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import type { UserImportRequestDto } from '@modules/user/dtos/request/user.import.request.dto';
-import type {
-    IUserImport,
-    IUserImportUsernameChecks,
-} from '@modules/user/interfaces/user.interface';
 import { UserImportService } from '@modules/user/services/user.import.service';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
@@ -28,6 +41,10 @@ import {
     buildUserContext,
     buildAuthJwtAccessContext,
 } from '@test/unit/helpers/test.unit.request.helper';
+import {
+    EnumTestUnitImportRefusalStep,
+    stubImportRefusal,
+} from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserImportByAdminUseCase', () => {
     const userQueue: MockProxy<UserQueue> = mock<UserQueue>();
@@ -46,6 +63,21 @@ describe('UserImportByAdminUseCase', () => {
         buildUser('admin-bramble', 'admin-bramble@example.com')
     );
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
+    const key = `temporary/imports/users/${authContext.userId}/csv-bramble.csv`;
+    const input = { key };
+    const asset = { disk: EnumStorageDisk.private, key };
+    const confirmed: IStorageConfirmed = {
+        status: EnumStorageConfirmStatus.confirmed,
+        asset: {
+            ...asset,
+            contentType: 'text/csv',
+            size: 64,
+            etag: null,
+        },
+        body: Buffer.from(
+            'email;name;username\nbramble@example.com;;bramble2fox'
+        ),
+    };
     const importEffect: IUserImportByAdminEffect = {
         queue: EnumUserQueue.user,
         name: EnumUserProcess.importByAdmin,
@@ -68,14 +100,25 @@ describe('UserImportByAdminUseCase', () => {
         priority: EnumQueuePriority.medium,
         idempotencyKey: null,
     };
+    const deleteEffect: IUserDeleteImportEffect = {
+        queue: EnumUserQueue.user,
+        name: EnumUserProcess.deleteImport,
+        data: { userId: authContext.userId, ...asset },
+        priority: EnumQueuePriority.low,
+        idempotencyKey: null,
+    };
 
     beforeEach(async () => {
         databaseService.withTransaction.mockImplementation(async fn => fn(tx));
-        outboxService.addInTx.mockResolvedValue('outbox-bramble');
+        outboxService.addManyInTx.mockResolvedValue([
+            'outbox-bramble',
+            'outbox-delete',
+        ]);
         activityLogQueue.toPayload.mockReturnValue(
             importEffect.data.activityLog
         );
         userQueue.importByAdminEffect.mockReturnValue(importEffect);
+        userQueue.deleteImportEffect.mockReturnValue(deleteEffect);
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -110,24 +153,59 @@ describe('UserImportByAdminUseCase', () => {
         };
 
         beforeEach(() => {
+            userImportService.checkImport.mockResolvedValue(confirmed);
+            userImportService.assertImportConfirmed.mockReturnValue(confirmed);
+            userImportService.readImportRows.mockResolvedValue(rows);
             userImportService.getImportByAdminChecks.mockResolvedValue({
                 existingEmails: [],
                 usernameChecks,
             });
         });
 
-        it('adds one importByAdmin effect holding the rows and the context and answers its outbox id', async () => {
+        it('throws the key refusal and adds no delete row when the key lies outside the admin import scope', async () => {
+            userImportService.checkImport.mockRejectedValue(
+                new UserImportKeyInvalidException()
+            );
+
             await expect(
                 useCase.execute(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    rows
+                    input
+                )
+            ).rejects.toMatchObject({
+                module: 'user',
+                statusCode: EnumUserStatusCodeError.importKeyInvalid,
+            });
+            expect(
+                userImportService.assertImportConfirmed
+            ).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(
+                userImportService.deleteRejectedImportInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('adds the import job and the csv delete in one addManyInTx and answers the import outbox id', async () => {
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    input
                 )
             ).resolves.toEqual({
                 data: { outboxId: 'outbox-bramble' },
             });
 
+            expect(userImportService.checkImport).toHaveBeenCalledWith(
+                authContext,
+                { key }
+            );
+            expect(userImportService.readImportRows).toHaveBeenCalledWith(
+                confirmed.body
+            );
             expect(activityLogQueue.toPayload).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
@@ -138,24 +216,28 @@ describe('UserImportByAdminUseCase', () => {
                 imported,
                 importEffect.data.activityLog
             );
-            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
-            expect(outboxService.addInTx).toHaveBeenCalledWith(
-                tx,
-                importEffect
+            expect(userQueue.deleteImportEffect).toHaveBeenCalledWith(
+                authContext.userId,
+                asset
             );
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                importEffect,
+                deleteEffect,
+            ]);
+            expect(
+                userImportService.deleteRejectedImportInTx
+            ).not.toHaveBeenCalled();
         });
 
-        it('runs the email, username, and row checks in order before adding the effect', async () => {
+        it('runs the email, username, and row checks in order before the transaction', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
                 authContext,
-                rows
+                input
             );
 
-            expect(
-                userImportService.getImportByAdminChecks
-            ).toHaveBeenCalledTimes(1);
             expect(
                 userImportService.getImportByAdminChecks
             ).toHaveBeenCalledWith(['bramble@example.com'], ['bramble2fox']);
@@ -173,72 +255,130 @@ describe('UserImportByAdminUseCase', () => {
             ).toHaveBeenCalledBefore(databaseService.withTransaction);
         });
 
-        it('throws the email error and adds no effect when an email exists', async () => {
-            userImportService.getImportByAdminChecks.mockResolvedValue({
-                existingEmails: ['bramble@example.com'],
-                usernameChecks,
-            });
-            userImportService.assertEmailsAvailable.mockImplementation(() => {
-                throw new UserImportEmailExistException('bramble@example.com');
-            });
+        it('wraps a foreign failure in AppUnknownException and deletes nothing', async () => {
+            userImportService.readImportRows.mockRejectedValue(
+                new Error('parser crashed')
+            );
 
             await expect(
                 useCase.execute(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    rows
+                    input
                 )
             ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.importEmailExist,
+                statusCode: EnumAppStatusCodeError.unknown,
             });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('rethrows a database outage unchanged and adds no csv delete row', async () => {
+            const outage = new DatabaseUnavailableException();
+            stubImportRefusal(
+                userImportService,
+                EnumTestUnitImportRefusalStep.emails,
+                outage
+            );
+            userImportService.isImportRefusal.mockReturnValue(false);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    input
+                )
+            ).rejects.toBe(outage);
+
+            expect(userImportService.isImportRefusal).toHaveBeenCalledWith(
+                outage
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(
-                userImportService.assertImportByAdminRows
+                userImportService.deleteRejectedImportInTx
             ).not.toHaveBeenCalled();
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
-        it('throws the username error and adds no effect when a row check fails', async () => {
-            userImportService.assertImportByAdminRows.mockImplementation(() => {
-                throw new UserImportUsernameExistException('bramble2fox');
-            });
+        it.each([
+            [
+                'the object is missing',
+                EnumTestUnitImportRefusalStep.confirmed,
+                new UserImportKeyInvalidException(),
+                EnumUserStatusCodeError.importKeyInvalid,
+            ],
+            [
+                'the object is empty or not csv text',
+                EnumTestUnitImportRefusalStep.confirmed,
+                new UserImportContentInvalidException(),
+                EnumUserStatusCodeError.importContentInvalid,
+            ],
+            [
+                'the object is over the size cap',
+                EnumTestUnitImportRefusalStep.confirmed,
+                new UserImportSizeExceededException(),
+                EnumUserStatusCodeError.importSizeExceeded,
+            ],
+            [
+                'the csv holds no data row',
+                EnumTestUnitImportRefusalStep.rows,
+                new FileRequiredExtractFirstException(),
+                EnumFileStatusCodeError.requiredExtractFirst,
+            ],
+            [
+                'a row fails the schema',
+                EnumTestUnitImportRefusalStep.rows,
+                new FileImportException([{ row: 0, errors: [] }]),
+                EnumFileStatusCodeError.importInvalid,
+            ],
+            [
+                'the csv exceeds the row cap',
+                EnumTestUnitImportRefusalStep.rows,
+                new FileExceedMaxDataImportException(),
+                EnumFileStatusCodeError.exceedMaxDataImport,
+            ],
+            [
+                'an email is registered',
+                EnumTestUnitImportRefusalStep.emails,
+                new UserImportEmailExistException('bramble@example.com'),
+                EnumUserStatusCodeError.importEmailExist,
+            ],
+            [
+                'a username is taken or repeated in the file',
+                EnumTestUnitImportRefusalStep.usernames,
+                new UserImportUsernameExistException('bramble2fox'),
+                EnumUserStatusCodeError.importUsernameExist,
+            ],
+            [
+                'a username holds a bad word',
+                EnumTestUnitImportRefusalStep.usernames,
+                new UserUsernameContainBadWordException(),
+                EnumUserStatusCodeError.usernameContainBadWord,
+            ],
+        ])(
+            'commits the csv delete alone, then throws the refusal and adds no import job when %s',
+            async (_label, step, error, statusCode) => {
+                stubImportRefusal(userImportService, step, error);
+                userImportService.isImportRefusal.mockReturnValue(true);
 
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    rows
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.importUsernameExist,
-            });
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-            expect(userQueue.importByAdminEffect).not.toHaveBeenCalled();
-        });
+                await expect(
+                    useCase.execute(
+                        requestContext,
+                        apiKeyContext,
+                        authContext,
+                        input
+                    )
+                ).rejects.toMatchObject({ statusCode });
 
-        it('throws the bad-word error and adds no effect when a username holds a bad word', async () => {
-            userImportService.assertImportByAdminRows.mockImplementation(() => {
-                throw new UserUsernameContainBadWordException();
-            });
-
-            await expect(
-                useCase.execute(
-                    requestContext,
-                    apiKeyContext,
-                    authContext,
-                    rows
-                )
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.usernameContainBadWord,
-            });
-            expect(databaseService.withTransaction).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
-        });
+                expect(databaseService.withTransaction).toHaveBeenCalledTimes(
+                    1
+                );
+                expect(
+                    userImportService.deleteRejectedImportInTx
+                ).toHaveBeenCalledWith(tx, authContext, asset);
+                expect(userQueue.importByAdminEffect).not.toHaveBeenCalled();
+                expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+            }
+        );
     });
 });

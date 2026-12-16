@@ -1,3 +1,10 @@
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
+import {
+    EnumPasswordHistoryType,
+    EnumStorageDisk,
+} from '@generated/prisma-client/client';
+import type { IPasswordHistoryList } from '@modules/password-history/interfaces/password-history.interface';
+import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
@@ -45,6 +52,8 @@ describe('PasswordHistoryGetListOffsetByAdminUseCase', () => {
         hasPrevious: false,
         data: [],
     };
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     let useCase: PasswordHistoryGetListOffsetByAdminUseCase;
 
     beforeEach(async () => {
@@ -54,6 +63,10 @@ describe('PasswordHistoryGetListOffsetByAdminUseCase', () => {
                 {
                     provide: PasswordHistoryService,
                     useValue: passwordHistoryService,
+                },
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
                 },
                 ...TestUnitKitProviders,
                 {
@@ -74,6 +87,59 @@ describe('PasswordHistoryGetListOffsetByAdminUseCase', () => {
             page: 1,
             perPage: 20,
         };
+
+        it('resolves nested photos and preserves null photos and pagination', async () => {
+            const photo = {
+                key: 'users/user-id/profile/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 128,
+                etag: null,
+            };
+            const resolved = {
+                key: photo.key,
+                contentType: photo.contentType,
+                size: photo.size,
+                url: 'https://storage.example.com/users/user-id/profile/photo.png',
+            };
+            const row: IPasswordHistoryList = {
+                id: 'history-id',
+                userId: 'user-id',
+                type: EnumPasswordHistoryType.admin,
+                expiredAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdBy: 'user-id',
+                user: { ...buildUser('user-id', 'user-id@example.com'), photo },
+            };
+            const withoutPhoto = {
+                ...row,
+                id: 'history-without-photo',
+                user: { ...row.user, photo: null },
+            };
+            passwordHistoryService.getListOffsetByAdmin.mockResolvedValue({
+                ...offsetPage,
+                data: [row, withoutPhoto],
+            });
+            objectStorageService.toAssetResponse
+                .mockReturnValueOnce(resolved)
+                .mockReturnValueOnce(null);
+
+            const result = await useCase.execute('user-id', query);
+
+            expect(result).toEqual({
+                ...offsetPage,
+                data: [
+                    { ...row, user: { ...row.user, photo: resolved } },
+                    withoutPhoto,
+                ],
+            });
+            expect(
+                objectStorageService.toAssetResponse
+            ).toHaveBeenNthCalledWith(1, photo);
+            expect(
+                objectStorageService.toAssetResponse
+            ).toHaveBeenNthCalledWith(2, null);
+        });
 
         it('merges the pagination store patch and returns the domain page', async () => {
             passwordHistoryService.getListOffsetByAdmin.mockResolvedValue(

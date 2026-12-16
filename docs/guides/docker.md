@@ -25,7 +25,7 @@ This guide shows how to run the API in the `apis` container, the other way to ru
 ## Prerequisites
 
 - Steps 1 to 3 of the tutorial are done: [Clone and install][ref-doc-installation-clone], [Create .env.docker][ref-doc-installation-env-docker], and [Generate keys and .env][ref-doc-installation-keys].
-- `.env` holds the six AWS keys of step 3, because the container validates the same `.env` as a host run.
+- `.env` holds the SES keys and the storage settings of step 3, because the container validates the same `.env` as a host run. With `STORAGE_DRIVER=local`, the files live in the container, and a recreated container loses them.
 - No API runs on the host, and host port `3000` is free. `DOCKER_APIS_PORT` in `.env.docker` moves the published port, and the check URLs and `MFA_PASSKEY_ORIGINS` then take that port.
 
 ## Steps
@@ -54,7 +54,7 @@ This guide shows how to run the API in the `apis` container, the other way to ru
     docker compose --env-file .env.docker --profile deps --profile apis ps
     ```
 
-4. Push the schema and seed from inside `apis`. The host cannot resolve `mongo`, so a command that reads `.env` runs in the container. The `termPolicy` seed uploads to S3, so the S3 keys and buckets must be real: [Generate keys and .env][ref-doc-installation-keys].
+4. Push the schema and seed from inside `apis`. The host cannot resolve `mongo`, so a command that reads `.env` runs in the container. The `termPolicy` seed writes to the configured storage: [Generate keys and .env][ref-doc-installation-keys].
 
     ```bash
     docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm db:migrate
@@ -113,7 +113,7 @@ This guide shows how to run the API in the `apis` container, the other way to ru
 [ref-doc-installation-clone]: ../getting-started/installation.md#1-clone-and-install
 [ref-doc-installation-env-docker]: ../getting-started/installation.md#2-create-envdocker
 [ref-doc-installation-keys]: ../getting-started/installation.md#3-generate-keys-and-env
-[ref-doc-installation-check]: ../getting-started/installation.md#7-check-it-works
+[ref-doc-installation-check]: ../getting-started/installation.md#8-check-it-works
 [ref-doc-installation-troubleshooting]: ../getting-started/installation.md#troubleshooting
 [ref-doc-reference-commands]: ../reference/commands.md#docker-compose
 [ref-doc-reference-configuration]: ../reference/configuration.md#compose-variables

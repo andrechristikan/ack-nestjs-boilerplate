@@ -1,3 +1,5 @@
+import { EnumStorageDisk } from '@generated/prisma-client/client';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
@@ -37,6 +39,8 @@ import {
 } from '@test/unit/helpers/test.unit.kit.helper';
 
 describe('ProjectGetMembersListUseCase', () => {
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const projectMemberService: MockProxy<ProjectMemberService> =
         mock<ProjectMemberService>();
 
@@ -99,8 +103,22 @@ describe('ProjectGetMembersListUseCase', () => {
     const projectContext = buildProjectContext(project, null);
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockImplementation(asset =>
+            asset === null
+                ? null
+                : {
+                      key: asset.key,
+                      contentType: asset.contentType,
+                      size: asset.size,
+                      url: 'https://cdn.example.com/photo.png',
+                  }
+        );
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 ProjectGetMembersListUseCase,
                 ProjectUtil,
                 {
@@ -120,6 +138,42 @@ describe('ProjectGetMembersListUseCase', () => {
     });
 
     describe('execute', () => {
+        it('renders a non-null photo while preserving the caller contact policy', async () => {
+            const photo = {
+                key: 'users/user-2/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 64,
+                etag: null,
+            };
+            const responsePhoto = {
+                key: photo.key,
+                contentType: photo.contentType,
+                size: photo.size,
+                url: 'https://cdn.example.com/photo.png',
+            };
+            const member = {
+                ...projectMemberRow,
+                user: { ...projectMemberRow.user, photo },
+            };
+            projectMemberService.getMembersList.mockResolvedValue({
+                type: EnumPaginationType.cursor,
+                perPage: 20,
+                hasNext: false,
+                data: [member],
+            });
+            objectStorageService.toAssetResponse.mockReturnValue(responsePhoto);
+            const result = await useCase.execute(
+                workspaceContext,
+                projectContext,
+                { perPage: 20 }
+            );
+            expect(result.data[0]?.user.photo).toEqual(responsePhoto);
+            expect(result.data[0]?.user.email).toBe('****@e**********');
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                photo
+            );
+        });
         it('parses the cursor query, merges the store patch, and returns the domain page', async () => {
             const query: ProjectMemberListRequestDto = { perPage: 20 };
             const page: IResponsePaginationReturn<IProjectMember> = {

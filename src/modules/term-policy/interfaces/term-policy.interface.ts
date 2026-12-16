@@ -5,7 +5,11 @@ import type {
     EnumTermPolicyQueue,
 } from '@modules/term-policy/enums/term-policy.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
+import type {
+    IStorageConfirm,
+    IStoredAsset,
+    IStoredAssetReference,
+} from '@common/storage/interfaces/storage.interface';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import type {
@@ -31,7 +35,7 @@ export interface ITermPolicyContentUpload {
     key: string;
 }
 
-export interface ITermPolicyContent extends Omit<IAwsS3, 'data'> {
+export interface ITermPolicyContent extends IStoredAsset {
     language: EnumMessageLanguage;
 }
 
@@ -41,9 +45,9 @@ export interface ITermPolicyContentConfirm {
 }
 
 export interface ITermPolicyContentCheck {
-    isSizeAllowed: boolean;
-    isContentValid: boolean;
-    content: ITermPolicyContent;
+    language: EnumMessageLanguage;
+    key: string;
+    confirm: IStorageConfirm;
 }
 
 export interface ITermPolicyCreate {
@@ -59,6 +63,7 @@ export interface ITermPolicyCreatePrepared {
 
 export interface ITermPolicyPublishPrepared {
     termPolicy: TermPolicy;
+    draftContents: ITermPolicyContent[];
     publicContents: ITermPolicyContent[];
 }
 
@@ -84,7 +89,7 @@ export interface ITermPolicyContentPresign {
 }
 
 export interface ITermPolicyDeleteContentPayload {
-    keys: string[];
+    assets: IStoredAssetReference[];
 }
 
 export interface ITermPolicyAcceptanceCreate {

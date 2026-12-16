@@ -1,4 +1,4 @@
-import type { IFileRandomFilenameOptions } from '@common/file/interfaces/file.interface';
+import { EnumStorageConfirmStatus } from '@common/storage/enums/storage.enum';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
@@ -16,9 +16,7 @@ import type { TermPolicyContent } from '@generated/prisma-client/client';
 @Injectable()
 export class TermPolicyUtil {
     private readonly uploadContentPathPattern: string;
-    private readonly contentPublicPathPattern: string;
     private readonly maxSizeInBytes: number;
-    private readonly contentKeyRandomLength: number;
 
     constructor(
         private readonly configService: ConfigService,
@@ -27,14 +25,8 @@ export class TermPolicyUtil {
         this.uploadContentPathPattern = this.configService.get<string>(
             'termPolicy.uploadContentPathPattern'
         )!;
-        this.contentPublicPathPattern = this.configService.get<string>(
-            'termPolicy.contentPublicPathPattern'
-        )!;
         this.maxSizeInBytes = this.configService.get<number>(
             'termPolicy.content.maxSizeInBytes'
-        )!;
-        this.contentKeyRandomLength = this.configService.get<number>(
-            'termPolicy.contentKeyRandomLength'
         )!;
     }
 
@@ -49,42 +41,35 @@ export class TermPolicyUtil {
     }
 
     isContentSizeAllowed(size: number): boolean {
-        return size <= this.maxSizeInBytes;
+        return size > 0 && size <= this.maxSizeInBytes;
     }
 
-    isContentRejected(checks: ITermPolicyContentCheck[]): boolean {
+    hasRefusedContent(checks: ITermPolicyContentCheck[]): boolean {
         return checks.some(
-            ({ isSizeAllowed, isContentValid }) =>
-                !isSizeAllowed || !isContentValid
+            ({ confirm }) =>
+                confirm.status !== EnumStorageConfirmStatus.confirmed
         );
     }
 
     isContentKeyInPath(
         type: EnumTermPolicyType,
         version: number,
+        language: EnumMessageLanguage,
         key: string
     ): boolean {
-        const path = this.getPath(type, version);
-        const prefix = `${path}/`;
+        const prefix = this.getContentScopePrefix(type, version, language);
 
         return key.startsWith(prefix) && key.length > prefix.length;
     }
 
-    /** Builds the S3 key `{path}/{language}-{random}.{extension}` with the extension lowercased, dropping every leading slash. */
-    getContentKey(
+    getContentScopePrefix(
         type: EnumTermPolicyType,
         version: number,
-        language: EnumMessageLanguage,
-        { extension }: IFileRandomFilenameOptions
+        language: EnumMessageLanguage
     ): string {
-        const path: string = this.getPath(type, version);
-
-        const random: string = this.helperStringService.random(
-            this.contentKeyRandomLength
-        );
-
+        const path = this.getPath(type, version);
         return this.helperStringService.stripLeadingSlashes(
-            `${path}/${language}-${random}.${extension.toLowerCase()}`
+            `${path}/${language}/`
         );
     }
 
@@ -105,16 +90,6 @@ export class TermPolicyUtil {
         }
 
         return mapped;
-    }
-
-    getContentPublicPath(type: EnumTermPolicyType, version: number): string {
-        return this.helperStringService.fillPattern(
-            this.contentPublicPathPattern,
-            {
-                type,
-                version: version.toString(),
-            }
-        );
     }
 
     mapActivityLogMetadata(

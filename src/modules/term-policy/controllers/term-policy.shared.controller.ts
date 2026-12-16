@@ -1,3 +1,4 @@
+import type { TermPolicyUserAcceptanceResponseDto } from '@modules/term-policy/dtos/response/term-policy.user-acceptance.response.dto';
 import type { TermPolicyAcceptedListRequestDto } from '@modules/term-policy/dtos/request/term-policy.accepted-list.request.dto';
 import { TermPolicyAcceptedListRequestSchema } from '@modules/term-policy/dtos/request/term-policy.accepted-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
@@ -41,10 +42,7 @@ import { TermPolicyAcceptRequestSchema } from '@modules/term-policy/dtos/request
 import type { TermPolicyAcceptRequestDto } from '@modules/term-policy/dtos/request/term-policy.accept.request.dto';
 import { TermPolicyAcceptanceProtected } from '@modules/term-policy/decorators/term-policy.decorator';
 import { TermPolicyPendingResponseSchema } from '@modules/term-policy/dtos/response/term-policy.pending.response.dto';
-import type {
-    ITermPolicyPending,
-    ITermPolicyUserAcceptance,
-} from '@modules/term-policy/interfaces/term-policy.interface';
+import type { ITermPolicyPending } from '@modules/term-policy/interfaces/term-policy.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 
@@ -77,7 +75,7 @@ export class TermPolicySharedController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @Query({ schema: TermPolicyAcceptedListRequestSchema })
         query: TermPolicyAcceptedListRequestDto
-    ): Promise<IResponsePaginationReturn<ITermPolicyUserAcceptance>> {
+    ): Promise<IResponsePaginationReturn<TermPolicyUserAcceptanceResponseDto>> {
         return this.termPolicyGetListUserAcceptedUseCase.execute(
             authContext,
             query

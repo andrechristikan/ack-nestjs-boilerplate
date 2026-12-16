@@ -1,0 +1,13 @@
+{
+    "error": {
+        "serviceUnavailable": "The storage service is currently unavailable. Please try again later.",
+        "keyInvalid": "The file key is invalid.",
+        "sizeInvalid": "The file size is invalid or exceeds the allowed limit.",
+        "signedRequestInvalid": "The signed file link is invalid or has expired.",
+        "multipartUnsupported": "The storage driver does not support multipart uploads.",
+        "multipartPartSizeInvalid": "The multipart part size is invalid or below the minimum.",
+        "multipartPartCountExceeded": "The multipart upload needs more parts than the storage provider allows.",
+        "multipartPartNumberInvalid": "The multipart part number is outside the upload.",
+        "multipartPartsInvalid": "The uploaded parts do not match the declared upload."
+    }
+}

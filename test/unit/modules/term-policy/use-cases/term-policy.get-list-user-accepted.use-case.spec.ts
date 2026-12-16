@@ -1,3 +1,9 @@
+import {
+    EnumStorageDisk,
+    EnumTermPolicyStatus,
+    EnumTermPolicyType,
+} from '@generated/prisma-client/client';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
@@ -25,6 +31,8 @@ import {
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('TermPolicyGetListUserAcceptedUseCase', () => {
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const termPolicyAcceptanceService: MockProxy<TermPolicyAcceptanceService> =
         mock<TermPolicyAcceptanceService>();
     const requestStoreService: MockProxy<RequestStoreService> =
@@ -55,8 +63,22 @@ describe('TermPolicyGetListUserAcceptedUseCase', () => {
     let useCase: TermPolicyGetListUserAcceptedUseCase;
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockImplementation(asset =>
+            asset === null
+                ? null
+                : {
+                      key: asset.key,
+                      contentType: asset.contentType,
+                      size: asset.size,
+                      url: 'https://storage.example.com/content',
+                  }
+        );
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 TermPolicyGetListUserAcceptedUseCase,
                 {
                     provide: TermPolicyAcceptanceService,
@@ -75,6 +97,66 @@ describe('TermPolicyGetListUserAcceptedUseCase', () => {
     });
 
     describe('execute', () => {
+        it('maps embedded policy contents and the accepted user photo to asset URLs', async () => {
+            const timestamp = new Date('2026-01-01T00:00:00.000Z');
+            const photo = {
+                key: 'users/user-1/profile/photo.jpg',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/jpeg',
+                size: 10,
+                etag: null,
+            };
+            const content = {
+                key: 'term-policies/privacy/v1/en/asset.hbs',
+                language: 'en',
+                disk: EnumStorageDisk.public,
+                contentType: 'text/x-handlebars-template',
+                size: 10,
+                etag: null,
+            };
+            const row: ITermPolicyUserAcceptance = {
+                id: 'acceptance-1',
+                userId: 'user-1',
+                termPolicyId: 'term-policy-1',
+                createdAt: timestamp,
+                createdBy: null,
+                acceptedAt: timestamp,
+                user: { ...userContext.user, photo },
+                termPolicy: {
+                    id: 'term-policy-1',
+                    type: EnumTermPolicyType.privacy,
+                    version: 1,
+                    status: EnumTermPolicyStatus.published,
+                    publishedAt: timestamp,
+                    createdAt: timestamp,
+                    createdBy: null,
+                    updatedAt: timestamp,
+                    updatedBy: null,
+                    contents: [content],
+                },
+            };
+            termPolicyAcceptanceService.getListUserAccepted.mockResolvedValue({
+                ...cursorPage,
+                data: [row],
+            });
+            const result = await useCase.execute(authContext, { perPage: 20 });
+            expect(result.data[0]?.termPolicy.contents[0]).toMatchObject({
+                language: 'en',
+                key: content.key,
+                url: 'https://storage.example.com/content',
+            });
+            expect(result.data[0]?.user.photo).toMatchObject({
+                key: photo.key,
+                url: 'https://storage.example.com/content',
+            });
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                content
+            );
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                photo
+            );
+        });
+
         it('merges the pagination store patch and returns the domain page', async () => {
             const query: TermPolicyAcceptedListRequestDto = { perPage: 20 };
             termPolicyAcceptanceService.getListUserAccepted.mockResolvedValue(

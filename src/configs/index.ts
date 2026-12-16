@@ -1,3 +1,4 @@
+import StorageConfig from '@configs/storage.config';
 import AppConfig from '@configs/app.config';
 import AuthConfig from '@configs/auth.config';
 import DatabaseConfig from '@configs/database.config';
@@ -37,6 +38,7 @@ export default [
     AuthConfig,
     DatabaseConfig,
     AwsConfig,
+    StorageConfig,
     UserConfig,
     RequestConfig,
     DocConfig,

@@ -6,7 +6,11 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { EnumTermPolicyType } from '@generated/prisma-client/client';
+import type { IStoredAsset } from '@common/storage/interfaces/storage.interface';
+import {
+    EnumStorageDisk,
+    EnumTermPolicyType,
+} from '@generated/prisma-client/client';
 import {
     EnumTermPolicyProcess,
     EnumTermPolicyQueue,
@@ -107,13 +111,25 @@ describe('TermPolicyQueue', () => {
     });
 
     describe('deleteContentEffect', () => {
-        it('returns the low-priority deleteContent effect carrying the keys and no business key', () => {
-            const effect = queue.deleteContentEffect(['a/en-x.hbs']);
+        it('returns the low-priority deleteContent effect carrying the disk and key of each asset only and no business key', () => {
+            const asset: IStoredAsset = {
+                disk: EnumStorageDisk.private,
+                key: 'a/en-x.hbs',
+                contentType: 'text/x-handlebars-template',
+                size: 12,
+                etag: null,
+            };
+
+            const effect = queue.deleteContentEffect([asset]);
 
             expect(effect).toEqual({
                 queue: EnumTermPolicyQueue.termPolicy,
                 name: EnumTermPolicyProcess.deleteContent,
-                data: { keys: ['a/en-x.hbs'] },
+                data: {
+                    assets: [
+                        { disk: EnumStorageDisk.private, key: 'a/en-x.hbs' },
+                    ],
+                },
                 priority: EnumQueuePriority.low,
                 idempotencyKey: null,
             });

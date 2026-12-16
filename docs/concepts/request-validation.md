@@ -24,7 +24,7 @@ This page explains how a request is validated and how a validation failure becom
 - [HTTP Contract][ref-doc-http-contract]: the error envelope whose `errors` array the mapping fills
 - [I18n][ref-doc-i18n]: the message files and the language the mapping reads
 - [API Documentation][ref-doc-api-documentation]: the OpenAPI document built from the same schemas
-- [File Upload][ref-doc-concept-file-upload]: the CSV pipe chain whose row errors the import filter maps
+- [File Upload][ref-doc-concept-file-upload]: the CSV import whose row errors the import filter maps
 
 ## Overview
 
@@ -79,7 +79,7 @@ A request schema is the contract of its route, and the kit holds every schema to
 - `.optional()` marks an optional field. The request DTO is the one layer where `undefined` is legal.
 - An update body is a full replace. Every editable field is required, a nullable field takes `null` to clear it, and a field left out answers 422.
 - A check too detailed for a chained method is a zod schema constant in the `validations/` folder of the module that owns the value it checks, with its regex in that module's `<module>.constant.ts`. `src/common/request/validations/` keeps the shapes no other module owns. A validation file exports schema constants only, and custom logic sits inside the chain (`superRefine`, `transform`, `preprocess`, or a `pipe` callback).
-- The kit's validations sit with their owners: `DatabaseMongoIdSchema` (MongoDB ids), `HelperEncryptionSecretSchema` (encryption secrets), `MessageLanguageSchema` (message languages), and `AwsSesIdentityArnSchema` and `AwsS3BucketArnSchema` (AWS ARNs). The request kit holds the boolean string, email, required string, URL, and trusted proxy schemas, and the `RequestOptionalEnv*` wrappers. An owner's optional-env schema pipes `RequestOptionalEnvSchema` into its value schema, as `AwsOptionalEnvSesIdentityArnSchema` does.
+- The kit's validations sit with their owners: `DatabaseMongoIdSchema` (MongoDB ids), `HelperEncryptionSecretSchema` (encryption secrets), `MessageLanguageSchema` (message languages), and `AwsSesIdentityArnSchema` (SES identity ARNs). The request kit holds the boolean string, email, required string, URL, and trusted proxy schemas, and the `RequestOptionalEnv*` wrappers. An owner's optional-env schema pipes `RequestOptionalEnvSchema` into its value schema, as `AwsOptionalEnvSesIdentityArnSchema` does.
 - `RequestEmailSchema` walks an address part by part and reports the i18n path of the first rule that fails under `request.error.email.*`, so a client learns which rule broke.
 
 This is the update body of a role, a full replace in a strict root object (`src/modules/role/dtos/request/role.update.request.dto.ts`). Both fields are required, `description` takes `null` to clear it, and each carries `.meta()`:
@@ -136,7 +136,7 @@ The language is the request language ([I18n][ref-doc-i18n-resolution]). The look
 
 The `error` object also holds one entry per remaining zod issue code, the keys of the request exceptions (`validation`, `schemaMissing`, `contextMissing`, `payloadTooLarge`, `unsupportedMediaType`), the named rule keys (`isAfterNow` and the `*OtherProperty` comparisons), and the nested `email` group.
 
-A file import returns the same entries per row. `AppValidationImportFilter` catches `FileImportException` and calls `setValidationImportMessage`, which maps each row's issues the same way and answers `{ row, errors }` entries ([CSV pipe chain][ref-doc-concept-file-upload-csv]).
+A file import returns the same entries per row. `AppValidationImportFilter` catches `FileImportException` and calls `setValidationImportMessage`, which maps each row's issues the same way and answers `{ row, errors }` entries ([CSV import][ref-doc-concept-file-upload-csv]).
 
 <!-- REFERENCES -->
 
@@ -152,4 +152,4 @@ A file import returns the same entries per row. `AppValidationImportFilter` catc
 [ref-doc-i18n-resolution]: i18n.md#language-resolution
 [ref-doc-api-documentation]: api-documentation.md
 [ref-doc-concept-file-upload]: file-upload.md
-[ref-doc-concept-file-upload-csv]: file-upload.md#csv-pipe-chain
+[ref-doc-concept-file-upload-csv]: file-upload.md#csv-import

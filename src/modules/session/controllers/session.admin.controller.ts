@@ -26,7 +26,7 @@ import {
 import { PolicyProtected } from '@modules/policy/decorators/policy.decorator';
 import { RoleProtected } from '@modules/role/decorators/role.decorator';
 import { SessionResponseSchema } from '@modules/session/dtos/response/session.response.dto';
-import type { ISessionList } from '@modules/session/interfaces/session.interface';
+import type { SessionResponseDto } from '@modules/session/dtos/response/session.response.dto';
 import { SessionGetListOffsetByAdminUseCase } from '@modules/session/use-cases/session.get-list-offset-by-admin.use-case';
 import { SessionRevokeByAdminUseCase } from '@modules/session/use-cases/session.revoke-by-admin.use-case';
 import { SessionRevokeAllByAdminUseCase } from '@modules/session/use-cases/session.revoke-all-by-admin.use-case';
@@ -86,7 +86,7 @@ export class SessionAdminController {
         userId: string,
         @Query({ schema: SessionAdminListRequestSchema })
         query: SessionAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<ISessionList>> {
+    ): Promise<IResponsePaginationReturn<SessionResponseDto>> {
         return this.sessionGetListOffsetByAdminUseCase.execute(userId, query);
     }
 

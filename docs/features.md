@@ -97,7 +97,7 @@ Roles and policies:
 
 Term policy:
 
-- Legal documents are versioned, their content lives in S3, and publishing a version emails the users. A guard asks a user to accept the latest published version of each required type.
+- Legal documents are versioned, their content lives in provider-neutral object storage, and publishing a version emails the users. A guard asks a user to accept the latest published version of each required type.
 - Needed when users must accept a legal document before they continue.
 - Pages: [Term Policy][ref-doc-concept-term-policy].
 
@@ -133,7 +133,7 @@ Notifications and email:
 
 File upload:
 
-- A file reaches S3 through a multipart request, with its extension and content signature checked, or through a presigned URL the client uses directly. A CSV import validates every row and reports all failures together.
+- A file reaches local or S3-compatible object storage, chosen per deployment, only through a presigned URL the client uses directly, and the server confirms its size and content before it saves the key. Client multipart transfer lives in the storage kit. An admin CSV import is a presign then a `{ key }` call, and it validates every row and reports all failures together.
 - Needed when users upload files or an admin imports a CSV.
 - Pages: [File Upload][ref-doc-concept-file-upload], [File Upload Guide][ref-doc-guide-file-upload], [File Upload Reference][ref-doc-reference-file-upload].
 
@@ -157,7 +157,7 @@ i18n:
 
 Health:
 
-- Four system routes, behind the system API key, report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
+- Five system routes, behind the system API key, report MongoDB, Redis, the queue, object storage, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
 - Needed when an operator checks that the dependencies and the instance are healthy.
 - Pages: [Health checks][ref-doc-dependencies-health].
 

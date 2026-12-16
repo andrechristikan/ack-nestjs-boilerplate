@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { HealthCheckService } from '@nestjs/terminus';
 import type {
@@ -10,7 +10,7 @@ import type {
     HealthIndicatorResult,
 } from '@nestjs/terminus';
 import { HealthGithubIndicator } from '@modules/health/indicators/health.github.indicator';
-import { HealthAwsS3BucketIndicator } from '@modules/health/indicators/health.aws-s3-bucket.indicator';
+import { HealthStorageIndicator } from '@modules/health/indicators/health.storage.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
 import { HealthDatabaseIndicator } from '@modules/health/indicators/health.database.indicator';
 import { HealthService } from '@modules/health/services/health.service';
@@ -27,8 +27,8 @@ describe('HealthService', () => {
     const health: MockProxy<HealthCheckService> = mock<HealthCheckService>();
     const healthInstanceIndicator: MockProxy<HealthInstanceIndicator> =
         mock<HealthInstanceIndicator>();
-    const awsS3BucketIndicator: MockProxy<HealthAwsS3BucketIndicator> =
-        mock<HealthAwsS3BucketIndicator>();
+    const storageIndicator: MockProxy<HealthStorageIndicator> =
+        mock<HealthStorageIndicator>();
     const awsSesIndicator: MockProxy<HealthAwsSesIndicator> =
         mock<HealthAwsSesIndicator>();
     const databaseIndicator: MockProxy<HealthDatabaseIndicator> =
@@ -65,8 +65,8 @@ describe('HealthService', () => {
                     useValue: healthInstanceIndicator,
                 },
                 {
-                    provide: HealthAwsS3BucketIndicator,
-                    useValue: awsS3BucketIndicator,
+                    provide: HealthStorageIndicator,
+                    useValue: storageIndicator,
                 },
                 { provide: HealthAwsSesIndicator, useValue: awsSesIndicator },
                 {
@@ -90,43 +90,43 @@ describe('HealthService', () => {
     });
 
     describe('checkAws', () => {
-        it('checks the S3 public bucket, S3 private bucket, and SES indicators', async () => {
-            let checks: Array<() => Promise<HealthIndicatorResult>> = [];
-            health.check.mockImplementation(async passedChecks => {
-                checks = passedChecks as Array<
-                    () => Promise<HealthIndicatorResult>
-                >;
-
+        it('checks SES without probing object storage', async () => {
+            health.check.mockImplementation(async checks => {
+                await Promise.all(
+                    checks.map(vi.fn().mockImplementation(check => check()))
+                );
                 return healthCheckResult;
             });
-            awsS3BucketIndicator.isHealthy.mockResolvedValue({
-                s3PublicBucket: { status: 'up' },
-            });
-            awsSesIndicator.isHealthy.mockResolvedValue({
-                ses: { status: 'up' },
-            });
-
             const result = await service.checkAws();
-
             expect(result).toBe(healthCheckResult);
-            expect(checks).toHaveLength(3);
-
-            await checks[0]!();
-            expect(awsS3BucketIndicator.isHealthy).toHaveBeenNthCalledWith(
-                1,
-                's3PublicBucket',
-                EnumAwsS3Accessibility.public
-            );
-
-            await checks[1]!();
-            expect(awsS3BucketIndicator.isHealthy).toHaveBeenNthCalledWith(
-                2,
-                's3PrivateBucket',
-                EnumAwsS3Accessibility.private
-            );
-
-            await checks[2]!();
+            expect(health.check).toHaveBeenCalledWith([expect.any(Function)]);
             expect(awsSesIndicator.isHealthy).toHaveBeenCalledWith('ses');
+            expect(storageIndicator.isHealthy).not.toHaveBeenCalled();
+        });
+    });
+    describe('checkStorage', () => {
+        it('probes both object storage disks without checking SES', async () => {
+            health.check.mockImplementation(async checks => {
+                await Promise.all(
+                    checks.map(vi.fn().mockImplementation(check => check()))
+                );
+                return healthCheckResult;
+            });
+            const result = await service.checkStorage();
+            expect(result).toBe(healthCheckResult);
+            expect(health.check).toHaveBeenCalledWith([
+                expect.any(Function),
+                expect.any(Function),
+            ]);
+            expect(storageIndicator.isHealthy).toHaveBeenCalledWith(
+                'storagePublic',
+                EnumStorageDisk.public
+            );
+            expect(storageIndicator.isHealthy).toHaveBeenCalledWith(
+                'storagePrivate',
+                EnumStorageDisk.private
+            );
+            expect(awsSesIndicator.isHealthy).not.toHaveBeenCalled();
         });
     });
 

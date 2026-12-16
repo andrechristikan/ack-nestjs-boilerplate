@@ -8,7 +8,7 @@ import { TermPolicyResponseSchema } from '@modules/term-policy/dtos/response/ter
 import { TermPolicyGetListPublishedUseCase } from '@modules/term-policy/use-cases/term-policy.get-list-published.use-case';
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import type { TermPolicyResponseDto } from '@modules/term-policy/dtos/response/term-policy.response.dto';
 
 @ApiTags('modules.public.termPolicy')
 @Controller({
@@ -33,7 +33,7 @@ export class TermPolicyPublicController {
     async list(
         @Query({ schema: TermPolicyPublicListRequestSchema })
         query: TermPolicyPublicListRequestDto
-    ): Promise<IResponsePaginationReturn<TermPolicy>> {
+    ): Promise<IResponsePaginationReturn<TermPolicyResponseDto>> {
         return this.termPolicyGetListPublishedUseCase.execute(query);
     }
 }

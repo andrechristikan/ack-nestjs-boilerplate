@@ -19,7 +19,7 @@ describe('TermPolicyContentPresignRequestSchema', () => {
     it('rejects an undeclared key', () => {
         const result = TermPolicyContentPresignRequestSchema.safeParse({
             ...payload,
-            key: 'term-policies/privacy/v1/en.hbs',
+            key: 'term-policies/privacy/v1/en/asset.hbs',
         });
 
         expect(result.error?.issues).toEqual([

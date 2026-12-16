@@ -1,11 +1,10 @@
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
+import type { ProjectMemberResponseDto } from '@modules/project/dtos/response/project.member.response.dto';
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { ProjectMemberAssignRequestDto } from '@modules/project/dtos/request/project.member-assign.request.dto';
-import type {
-    IProjectContext,
-    IProjectMember,
-} from '@modules/project/interfaces/project.interface';
+import type { IProjectContext } from '@modules/project/interfaces/project.interface';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
 import { ProjectUtil } from '@modules/project/utils/project.util';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
@@ -25,9 +24,10 @@ export class ProjectAssignMemberUseCase implements IAppUseCase<
         IProjectContext,
         ProjectMemberAssignRequestDto,
     ],
-    IResponseReturn<IProjectMember>
+    IResponseReturn<ProjectMemberResponseDto>
 > {
     constructor(
+        private readonly objectStorageService: ObjectStorageService,
         private readonly projectMemberService: ProjectMemberService,
         private readonly workspaceMemberService: WorkspaceMemberService,
         private readonly projectUtil: ProjectUtil,
@@ -41,7 +41,7 @@ export class ProjectAssignMemberUseCase implements IAppUseCase<
         workspaceContext: IWorkspaceContext,
         projectContext: IProjectContext,
         { userId, role }: ProjectMemberAssignRequestDto
-    ): Promise<IResponseReturn<IProjectMember>> {
+    ): Promise<IResponseReturn<ProjectMemberResponseDto>> {
         const actor = this.projectUtil.mapMemberActor(
             workspaceContext.workspaceMember
         );
@@ -69,6 +69,9 @@ export class ProjectAssignMemberUseCase implements IAppUseCase<
             )
         );
 
-        return { data: member };
+        const photo = this.objectStorageService.toAssetResponse(
+            member.user.photo
+        );
+        return { data: { ...member, user: { ...member.user, photo } } };
     }
 }

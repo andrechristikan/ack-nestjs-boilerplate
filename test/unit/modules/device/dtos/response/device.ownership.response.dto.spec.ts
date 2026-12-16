@@ -34,6 +34,11 @@ describe('DeviceOwnershipResponseSchema', () => {
         isCurrentDevice: true,
     };
 
+    it('includes the photo from the revokedBy documentation example', () => {
+        expect(
+            DeviceOwnershipResponseSchema.shape.revokedBy.meta()?.example
+        ).toHaveProperty('photo');
+    });
     it('parses a row into exactly the declared fields', () => {
         const result = DeviceOwnershipResponseSchema.parse(row);
 
@@ -62,7 +67,12 @@ describe('DeviceOwnershipResponseSchema', () => {
             deletedBy: null,
             name: 'Jane Doe',
             username: 'jane',
-            photo: null,
+            photo: {
+                key: 'users/photo.png',
+                contentType: 'image/png',
+                size: 64,
+                url: 'https://cdn.example.com/users/photo.png',
+            },
         };
 
         const result = DeviceOwnershipResponseSchema.parse({
@@ -70,7 +80,17 @@ describe('DeviceOwnershipResponseSchema', () => {
             revokedAt: createdAt,
             isRevoked: true,
             revokedById: 'user-2',
-            revokedBy,
+            revokedBy: {
+                ...revokedBy,
+                photo: {
+                    key: 'users/photo.png',
+                    disk: 'public',
+                    contentType: 'image/png',
+                    url: 'https://cdn.example.com/users/photo.png',
+                    size: 64,
+                    etag: null,
+                },
+            },
         });
 
         expect(result).toEqual({

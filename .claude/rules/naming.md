@@ -14,7 +14,7 @@ Role suffixes: `.use-case .service .repository .controller .guard .strategy .dec
 | `<module>[.<concern>].cache.ts` under `caches/` | `<Module>[<Concern>]Cache` (no `Service`) |
 | `<module>[.<concern>].queue.ts` under `queues/`; `<module>[.<concern>].queue.factory.ts` under `factories/` | `<Module>[<Concern>]Queue`; `<Module>[<Concern>]QueueFactory` (`NotificationEmailQueueFactory`) |
 | `<module>.module.ts` / `<module>.use-case.module.ts` | `<Module>Module` / `<Module>UseCaseModule` |
-| `<module>.<scope>.controller.ts` | `<Module><Scope>Controller`, one per scope |
+| `<module>.<scope>.controller.ts`; a kit controller `<module>.<concern>.controller.ts` | `<Module><Scope>Controller`, one per scope; `<Module><Concern>Controller` (`storage.local.controller.ts`, `StorageLocalController`) |
 | `<module>.<concern>.middleware.ts` under `middlewares/` | `<Module><Concern>Middleware`, an `@Injectable` class, every one |
 | `<module>[.<concern>].request.dto.ts` / `.response.dto.ts` | `<Module>[<Concern>]RequestSchema` + `RequestDto` / `ResponseSchema` + `ResponseDto` |
 | `<module>.<noun>.dto.ts` directly in `dtos/` | `<Module><Noun>Schema` + `Dto`: one both directions share, or a cache, pipeline, or snapshot schema, `<noun>` one kebab-case segment (`api-key.cache.dto.ts`, `analytic.metric-count-cache.dto.ts`, `analytic.user-churn-pipeline.dto.ts`) |

@@ -66,7 +66,7 @@ Data:
 | MFA challenge token | `MfaChallenge.tokenHash` | SHA-256 digest |
 | API key secret | `ApiKey.hash`, the digest of `<key>:<secret>`, also in the API key cache entry | SHA-256 digest; `ApiKey.key` is stored plain |
 | Encryption roots and JWT private keys | `APP_ENCRYPTION_SECRET`, `MFA_TOTP_ENCRYPTION_SECRET`, `AUTH_JWT_ACCESS_TOKEN_PRIVATE_KEY`, `AUTH_JWT_REFRESH_TOKEN_PRIVATE_KEY` | environment variables and Vault; no row holds them |
-| Presign signature | `presignUrl` of a presign response | not stored |
+| Presign signature | `url` of a signed-upload or signed-download response | not stored |
 
 A passkey public key and a WebAuthn challenge are stored plain and sit in the Internal level.
 
@@ -82,7 +82,7 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
     - A raw nonce or backup code is in no payload, and the raw refresh token lives in the request context of the refresh route only.
 - In logs:
     - A credential is never written to a log line or an error message, and a Sentry event is scrubbed with the same key list.
-    - The redacted keys cover the password, token, secret, nonce, authorization code, PKCE code verifier, one-time code, backup code, challenge token, invite token, access and refresh token, private key, and API key names ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
+    - The redacted keys cover the password, token, secret, nonce, authorization code, PKCE code verifier, one-time code, backup code, challenge token, invite token, access and refresh token, private key, and API key names, and the `signature` of a signed storage link and the `X-Amz-*` signing parameters ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
     - The names of a digest field (`jtiDigest`, `tokenHash`, `nonceHash`, `hash`) are not on the list.
 - In responses:
     - A credential is returned only in the response that issues it, and no response returns a stored digest or hash.
@@ -92,7 +92,7 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
     - `secret` and `otpauthUrl` (`MfaTotpSetupResponseSchema`) are returned once, at TOTP setup.
     - `backupCodes` (`MfaBackupCodesResponseSchema`) are returned at regeneration always. TOTP enable and passkey registration (`MfaPasskeyRegisterResponseSchema`) return them only when the user holds no code, and `null` otherwise.
     - `secret` (`ApiKeyCreateResponseSchema`) is returned when an admin creates or resets an API key.
-    - `presignUrl` (`AwsS3PresignResponseSchema`) is returned when a client asks for a presign.
+    - `url` (`StorageSignedUploadResponseSchema`) is returned when a client asks for a presign.
     - A notification list censors each secret of the kind before it answers.
 - Retention:
     - Each module purges its own rows with a daily `purgeExpired` job on its own queue.
@@ -129,7 +129,8 @@ Data:
 | Request log of a row | `ipAddress`, `userAgent`, and `geoLocation` of `ActivityLog` and `Session` | plain |
 | Device | `Device.fingerprint` and `name` | plain |
 | Access token claims | `username` in the access token payload | signed, not encrypted ([Encoded-only data](#encoded-only-data)) |
-| Admin user export | the CSV object at `user.export.pathPattern` under `aws.s3.temporaryPath`, holding `name`, `username`, `email`, and the account fields | plain, in the private bucket |
+| Admin user export | the CSV object at `user.export.pathPattern`, holding `name`, `username`, `email`, and the account fields | plain, on the private storage disk |
+| Admin user import | the CSV object under `user.import.scopePrefixPattern`, holding `email`, `name`, and `username` of each row | plain, on the private storage disk |
 | Push token | `DeviceOwnership.notificationToken` | plain |
 | Push token of a pending MFA login | `MfaChallenge.device.encryptedNotificationToken` | sealed under `APP_ENCRYPTION_SECRET`, purpose `mfa.challenge.notificationToken`, context the user id |
 
@@ -160,7 +161,8 @@ Data:
     - Self-deletion rewrites `email` and `username` to `deleted.<id>`. It clears `password` and the password fields, `name`, `gender`, `photo`, `lastIpAddress`, and the last-login fields, and deletes the user's `PasswordHistory` rows. It soft-deletes the mobile numbers, rewriting each `number` to `deleted-{id}`, deletes the social links, queues a revoke of each stored provider token at its provider, and revokes every session and device ownership ([Self-deletion and purge][ref-doc-concept-user-deletion]).
     - The `activityLog` queue's daily `purgeExpired` job (`activityLog.purgeExpiredCron`) deletes `ActivityLog` rows `activityLog.retentionInMs` after `createdAt`, and the request log goes with them ([activityLog][ref-doc-reference-configuration-activity-log]).
     - A push token is cleared (`notificationToken` and `notificationProvider` set to `null`) when its ownership is revoked by a device removal or self-deletion, at logout, when a sign-in or a device refresh registers the same token for another user, by a failed send's token cleanup, and by the daily `cleanupStaleTokens` job (`notification.push.cleanupStaleTokensCron`) on an ownership idle longer than `notification.push.staleTokenThresholdInMs` ([notification][ref-doc-reference-configuration-notification]). The `DeviceOwnership` row has no purge.
-    - The export CSV is deleted by the bucket lifecycle rule that the `awsS3Config` seed sets through `AwsS3Service.settingBucketExpiredObjectLifecycle`: it deletes every object under `aws.s3.temporaryPath` after `aws.s3.temporaryExpiresInDays`, and the export lives there ([aws][ref-doc-reference-configuration-aws]).
+    - Export and import CSV objects live on the private disk under `storage.temporaryPath` (`temporary/`). On the `s3` driver a lifecycle rule on that prefix of the private bucket expires them; the local driver expires nothing. A URL expiry does not delete an object.
+    - An import CSV is deleted by the `deleteImport` job of the `user` queue after the import is accepted, and after every refusal except a key the admin did not presign. An outage deletes nothing.
     - `Session` rows follow the retention of the Credential level, and so do the `to` of `Verification` and `ForgotPassword`.
     - `Device`, `Notification`, `NotificationDelivery`, and `WorkspaceInvite` rows have no purge, and an `Outbox` row is never deleted.
 - Integrity:
@@ -205,7 +207,6 @@ TLS on client traffic and on the dependency connections is a deployment setting:
 [ref-doc-reference-configuration-verification]: configuration.md#verification
 [ref-doc-reference-configuration-forgot-password]: configuration.md#forgotpassword
 [ref-doc-reference-configuration-notification]: configuration.md#notification
-[ref-doc-reference-configuration-aws]: configuration.md#aws
 [ref-doc-reference-configuration-logger]: configuration.md#logger
 [ref-doc-concept-queue-outbox]: ../concepts/queue.md#outbox-row-in-the-transaction
 [ref-doc-concept-notification-payload-encryption]: ../concepts/notification.md#payload-encryption

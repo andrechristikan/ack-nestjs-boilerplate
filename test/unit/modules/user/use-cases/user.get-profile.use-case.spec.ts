@@ -1,7 +1,4 @@
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import {
     EnumRoleType,
     EnumUserGender,
@@ -9,20 +6,26 @@ import {
     EnumUserSignUpWith,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
-import { ConfigService } from '@nestjs/config';
+import { CountryService } from '@modules/country/services/country.service';
+import type { IUserProfile } from '@modules/user/interfaces/user.interface';
+import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
+import { UserGetProfileUseCase } from '@modules/user/use-cases/user.get-profile.use-case';
 import { UserUtil } from '@modules/user/utils/user.util';
+import { ConfigService } from '@nestjs/config';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     TestUnitKitConfigValues,
     TestUnitKitProviders,
 } from '@test/unit/helpers/test.unit.kit.helper';
-import { CountryService } from '@modules/country/services/country.service';
-import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
-import type { IUserProfile } from '@modules/user/interfaces/user.interface';
-import { UserGetProfileUseCase } from '@modules/user/use-cases/user.get-profile.use-case';
 import { buildUserContext } from '@test/unit/helpers/test.unit.request.helper';
+import type { MockProxy } from 'vitest-mock-extended';
+import { mock } from 'vitest-mock-extended';
 
 describe('UserGetProfileUseCase', () => {
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const countryService: MockProxy<CountryService> = mock<CountryService>();
     const userMobileNumberService: MockProxy<UserMobileNumberService> =
         mock<UserMobileNumberService>();
@@ -109,8 +112,22 @@ describe('UserGetProfileUseCase', () => {
     };
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockImplementation(asset =>
+            asset === null
+                ? null
+                : {
+                      key: asset.key,
+                      contentType: asset.contentType,
+                      size: asset.size,
+                      url: 'https://cdn.example.com/photo.png',
+                  }
+        );
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 UserGetProfileUseCase,
                 { provide: CountryService, useValue: countryService },
                 {

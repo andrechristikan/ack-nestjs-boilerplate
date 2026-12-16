@@ -1,4 +1,3 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumProjectMemberRole } from '@generated/prisma-client/client';
 import { ProjectMemberResponseSchema } from '@modules/project/dtos/response/project.member.response.dto';
 
@@ -19,14 +18,10 @@ describe('ProjectMemberResponseSchema', () => {
         name: 'Jane Smith',
         username: 'meadowlark',
         photo: {
-            bucket: 'sample-bucket',
             key: 'users/jane/photo.jpg',
-            cdnUrl: 'https://cdn.example.com/users/jane/photo.jpg',
-            completedUrl: 'https://cdn.example.com/users/jane/photo.jpg',
-            mime: 'image/jpeg',
-            extension: 'jpg',
-            access: EnumAwsS3Accessibility.public,
+            contentType: 'image/jpeg',
             size: 1024,
+            url: 'https://cdn.example.com/users/jane/photo.jpg',
         },
     };
 

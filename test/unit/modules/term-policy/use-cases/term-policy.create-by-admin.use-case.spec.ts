@@ -1,3 +1,4 @@
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
@@ -11,7 +12,11 @@ import {
 } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyStatusCodeError } from '@modules/term-policy/enums/term-policy.status-code.enum';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
@@ -41,6 +46,8 @@ import {
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('TermPolicyCreateByAdminUseCase', () => {
+    const objectStorageService: MockProxy<ObjectStorageService> =
+        mock<ObjectStorageService>();
     const termPolicyService: MockProxy<TermPolicyService> =
         mock<TermPolicyService>();
     const termPolicyContentService: MockProxy<TermPolicyContentService> =
@@ -71,25 +78,26 @@ describe('TermPolicyCreateByAdminUseCase', () => {
         contents: [
             {
                 language: EnumMessageLanguage.en,
-                key: 'term-policies/privacy/v1/en.hbs',
+                key: 'term-policies/privacy/v1/en/asset.hbs',
             },
         ],
     };
     const content: ITermPolicyContent = {
         language: EnumMessageLanguage.en,
-        bucket: 'sample-bucket',
-        key: 'term-policies/privacy/v1/en.hbs',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        access: EnumAwsS3Accessibility.private,
+        key: 'term-policies/privacy/v1/en/asset.hbs',
         size: 1024,
+        disk: EnumStorageDisk.public,
+        contentType: 'text/plain',
+        etag: null,
     };
     const accepted: ITermPolicyContentCheck = {
-        isSizeAllowed: true,
-        isContentValid: true,
-        content,
+        language: content.language,
+        key: content.key,
+        confirm: {
+            status: EnumStorageConfirmStatus.confirmed,
+            asset: content,
+            body: null,
+        },
     };
     const checks: ITermPolicyContentCheck[] = [accepted];
     const prepared: ITermPolicyCreatePrepared = {
@@ -100,13 +108,30 @@ describe('TermPolicyCreateByAdminUseCase', () => {
     let useCase: TermPolicyCreateByAdminUseCase;
 
     beforeEach(async () => {
+        objectStorageService.toAssetResponse.mockImplementation(asset =>
+            asset === null
+                ? null
+                : {
+                      key: asset.key,
+                      contentType: asset.contentType,
+                      size: asset.size,
+                      url: 'https://storage.example.com/content',
+                  }
+        );
         termPolicyService.prepareCreateByAdmin.mockResolvedValue(prepared);
+        termPolicyContentService.assertContentsConfirmed.mockReturnValue([
+            content,
+        ]);
         databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
         );
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: ObjectStorageService,
+                    useValue: objectStorageService,
+                },
                 TermPolicyCreateByAdminUseCase,
                 { provide: TermPolicyService, useValue: termPolicyService },
                 {
@@ -122,10 +147,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
                         ...TestUnitKitConfigValues,
                         'termPolicy.uploadContentPathPattern':
                             'term-policies/{type}/v{version}',
-                        'termPolicy.contentPublicPathPattern':
-                            'public/term-policies/{type}/v{version}',
                         'termPolicy.content.maxSizeInBytes': 4096,
-                        'termPolicy.contentKeyRandomLength': 20,
                     }),
                 },
             ],
@@ -156,13 +178,13 @@ describe('TermPolicyCreateByAdminUseCase', () => {
         it('opens one transaction holding deleteRejectedContentInTx then rejects with TermPolicyContentSizeExceededException for an oversize object, and the write is not called', async () => {
             const oversize: ITermPolicyContentCheck = {
                 ...accepted,
-                isSizeAllowed: false,
+                confirm: { status: EnumStorageConfirmRefusal.tooLarge },
             };
             termPolicyService.prepareCreateByAdmin.mockResolvedValue({
                 checks: [accepted, oversize],
                 readFailure: null,
             });
-            termPolicyContentService.assertContentSizeAllowed.mockImplementation(
+            termPolicyContentService.assertContentsConfirmed.mockImplementation(
                 () => {
                     throw new TermPolicyContentSizeExceededException();
                 }
@@ -187,7 +209,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
             expect(
                 termPolicyContentService.deleteRejectedContentInTx
             ).toHaveBeenCalledBefore(
-                termPolicyContentService.assertContentSizeAllowed
+                termPolicyContentService.assertContentsConfirmed
             );
             expect(termPolicyService.createByAdminInTx).not.toHaveBeenCalled();
         });
@@ -195,13 +217,13 @@ describe('TermPolicyCreateByAdminUseCase', () => {
         it('opens one transaction holding deleteRejectedContentInTx then rejects with TermPolicyContentTypeInvalidException for refused content, and the write is not called', async () => {
             const refused: ITermPolicyContentCheck = {
                 ...accepted,
-                isContentValid: false,
+                confirm: { status: EnumStorageConfirmRefusal.invalidContent },
             };
             termPolicyService.prepareCreateByAdmin.mockResolvedValue({
                 checks: [accepted, refused],
                 readFailure: null,
             });
-            termPolicyContentService.assertContentTypeValid.mockImplementation(
+            termPolicyContentService.assertContentsConfirmed.mockImplementation(
                 () => {
                     throw new TermPolicyContentTypeInvalidException();
                 }
@@ -229,7 +251,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
         it('opens one transaction holding deleteRejectedContentInTx for the refused object of the settled checks, then rejects with the read failure and runs no size or content assert', async () => {
             const refused: ITermPolicyContentCheck = {
                 ...accepted,
-                isContentValid: false,
+                confirm: { status: EnumStorageConfirmRefusal.invalidContent },
             };
             const failure = new TermPolicyContentKeyInvalidException();
             termPolicyService.prepareCreateByAdmin.mockResolvedValue({
@@ -254,10 +276,7 @@ describe('TermPolicyCreateByAdminUseCase', () => {
                 termPolicyContentService.deleteRejectedContentInTx
             ).toHaveBeenCalledWith(tx, [refused]);
             expect(
-                termPolicyContentService.assertContentSizeAllowed
-            ).not.toHaveBeenCalled();
-            expect(
-                termPolicyContentService.assertContentTypeValid
+                termPolicyContentService.assertContentsConfirmed
             ).not.toHaveBeenCalled();
             expect(termPolicyService.createByAdminInTx).not.toHaveBeenCalled();
         });
@@ -323,6 +342,36 @@ describe('TermPolicyCreateByAdminUseCase', () => {
                 body,
                 [content]
             );
+        });
+
+        it('returns each created content as a public asset with its language', async () => {
+            termPolicyService.createByAdminInTx.mockResolvedValue({
+                ...termPolicy,
+                contents: [content],
+            });
+
+            const result = await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                body
+            );
+
+            expect(objectStorageService.toAssetResponse).toHaveBeenCalledWith(
+                content
+            );
+            expect(result.data).toEqual({
+                ...termPolicy,
+                contents: [
+                    {
+                        key: content.key,
+                        contentType: content.contentType,
+                        size: content.size,
+                        url: 'https://storage.example.com/content',
+                        language: content.language,
+                    },
+                ],
+            });
         });
 
         it('passes a rejected exception of the write through untouched', async () => {

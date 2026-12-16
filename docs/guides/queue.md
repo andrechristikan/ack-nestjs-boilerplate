@@ -272,7 +272,7 @@ This guide shows how to add background work to a feature module, for a developer
 
 - [Module Guide][ref-doc-guide-module]: create the module the queue belongs to
 - [Status Code Guide][ref-doc-guide-status-code]: add the exception a use case throws
-- [File Upload Guide][ref-doc-guide-file-upload]: delete a replaced S3 object through an outbox row
+- [File Upload Guide][ref-doc-guide-file-upload]: delete a replaced stored object through an outbox row
 
 <!-- REFERENCES -->
 

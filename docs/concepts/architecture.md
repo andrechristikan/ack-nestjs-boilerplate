@@ -234,7 +234,7 @@ The project follows the [Twelve-Factor App][ref-12factor] methodology.
 - Codebase: one repository, with a deploy per environment.
 - Dependencies: declared in `package.json` and locked in `pnpm-lock.yaml`, installed with `--frozen-lockfile`.
 - Config: environment variables, validated at boot by `AppEnvSchema`.
-- Backing services: MongoDB, Redis, S3, SES, and Firebase attach through environment values.
+- Backing services: MongoDB, Redis, object storage, SES, and Firebase attach through environment values.
 - Build, release, run: `pnpm build` and the `ci/dockerfile` image are separate from `node dist/main.js`.
 - Processes: no state another instance needs lives in memory or on local disk.
 - Port binding: the Nest HTTP server binds `APP_HTTP_HOST` and `APP_HTTP_PORT`.

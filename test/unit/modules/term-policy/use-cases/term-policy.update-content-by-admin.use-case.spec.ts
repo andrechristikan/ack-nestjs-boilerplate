@@ -5,7 +5,11 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     EnumTermPolicyStatus,
@@ -59,26 +63,27 @@ describe('TermPolicyUpdateContentByAdminUseCase', () => {
     };
     const content: ITermPolicyContent = {
         language: EnumMessageLanguage.en,
-        bucket: 'sample-bucket',
-        key: 'term-policies/privacy/1/en.hbs',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        access: EnumAwsS3Accessibility.private,
+        key: 'term-policies/privacy/1/en/asset.hbs',
         size: 1024,
+        disk: EnumStorageDisk.public,
+        contentType: 'text/plain',
+        etag: null,
     };
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthJwtAccessContext('admin-1');
     const body: TermPolicyContentRequestDto = {
         language: EnumMessageLanguage.en,
-        key: 'term-policies/privacy/1/en.hbs',
+        key: 'term-policies/privacy/1/en/asset.hbs',
     };
     const accepted: ITermPolicyContentCheck = {
-        isSizeAllowed: true,
-        isContentValid: true,
-        content,
+        language: content.language,
+        key: content.key,
+        confirm: {
+            status: EnumStorageConfirmStatus.confirmed,
+            asset: content,
+            body: null,
+        },
     };
     const prepared: ITermPolicyContentUploadPrepared<ITermPolicyContent> = {
         termPolicy,
@@ -92,6 +97,9 @@ describe('TermPolicyUpdateContentByAdminUseCase', () => {
     beforeEach(async () => {
         termPolicyContentService.prepareUpdateContentByAdmin.mockResolvedValue(
             prepared
+        );
+        termPolicyContentService.assertContentConfirmed.mockReturnValue(
+            content
         );
         databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
@@ -113,10 +121,7 @@ describe('TermPolicyUpdateContentByAdminUseCase', () => {
                         ...TestUnitKitConfigValues,
                         'termPolicy.uploadContentPathPattern':
                             'term-policies/{type}/v{version}',
-                        'termPolicy.contentPublicPathPattern':
-                            'public/term-policies/{type}/v{version}',
                         'termPolicy.content.maxSizeInBytes': 4096,
-                        'termPolicy.contentKeyRandomLength': 20,
                     }),
                 },
             ],
@@ -147,12 +152,12 @@ describe('TermPolicyUpdateContentByAdminUseCase', () => {
         it('opens one transaction holding deleteRejectedContentInTx then rejects with TermPolicyContentSizeExceededException for an oversize object, and the write is not called', async () => {
             const oversize: ITermPolicyContentCheck = {
                 ...accepted,
-                isSizeAllowed: false,
+                confirm: { status: EnumStorageConfirmRefusal.tooLarge },
             };
             termPolicyContentService.prepareUpdateContentByAdmin.mockResolvedValue(
                 { ...prepared, checks: [oversize] }
             );
-            termPolicyContentService.assertContentSizeAllowed.mockImplementation(
+            termPolicyContentService.assertContentConfirmed.mockImplementation(
                 () => {
                     throw new TermPolicyContentSizeExceededException();
                 }
@@ -178,7 +183,7 @@ describe('TermPolicyUpdateContentByAdminUseCase', () => {
             expect(
                 termPolicyContentService.deleteRejectedContentInTx
             ).toHaveBeenCalledBefore(
-                termPolicyContentService.assertContentSizeAllowed
+                termPolicyContentService.assertContentConfirmed
             );
             expect(
                 termPolicyContentService.updateContentByAdminInTx
@@ -188,12 +193,12 @@ describe('TermPolicyUpdateContentByAdminUseCase', () => {
         it('opens one transaction holding deleteRejectedContentInTx then rejects with TermPolicyContentTypeInvalidException for refused content, and the write is not called', async () => {
             const refused: ITermPolicyContentCheck = {
                 ...accepted,
-                isContentValid: false,
+                confirm: { status: EnumStorageConfirmRefusal.invalidContent },
             };
             termPolicyContentService.prepareUpdateContentByAdmin.mockResolvedValue(
                 { ...prepared, checks: [refused] }
             );
-            termPolicyContentService.assertContentTypeValid.mockImplementation(
+            termPolicyContentService.assertContentConfirmed.mockImplementation(
                 () => {
                     throw new TermPolicyContentTypeInvalidException();
                 }
@@ -260,7 +265,8 @@ describe('TermPolicyUpdateContentByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                prepared
+                prepared,
+                content
             );
         });
 

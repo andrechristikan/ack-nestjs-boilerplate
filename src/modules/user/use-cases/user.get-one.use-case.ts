@@ -1,19 +1,26 @@
+import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
-import type { IUserProfile } from '@modules/user/interfaces/user.interface';
+import { ObjectStorageService } from '@common/storage/services/storage.object.service';
+import type { UserProfileResponseDto } from '@modules/user/dtos/response/user.profile.response.dto';
 import { UserService } from '@modules/user/services/user.service';
 import { Injectable } from '@nestjs/common';
-import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 
 @Injectable()
 export class UserGetOneUseCase implements IAppUseCase<
     [string],
-    IResponseReturn<IUserProfile>
+    IResponseReturn<UserProfileResponseDto>
 > {
-    constructor(private readonly userService: UserService) {}
+    constructor(
+        private readonly userService: UserService,
+        private readonly objectStorageService: ObjectStorageService
+    ) {}
 
-    async execute(id: string): Promise<IResponseReturn<IUserProfile>> {
+    async execute(
+        id: string
+    ): Promise<IResponseReturn<UserProfileResponseDto>> {
         const user = await this.userService.getOne(id);
 
-        return { data: user };
+        const photo = this.objectStorageService.toAssetResponse(user.photo);
+        return { data: { ...user, photo } };
     }
 }

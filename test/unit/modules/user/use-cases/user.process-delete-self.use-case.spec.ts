@@ -1,9 +1,3 @@
-import { ConfigService } from '@nestjs/config';
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { mock } from 'vitest-mock-extended';
-import type { MockProxy } from 'vitest-mock-extended';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
@@ -11,6 +5,7 @@ import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
+import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
@@ -20,14 +15,17 @@ import type {
     IActivityLogCreateManyEffect,
 } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import { DeviceService } from '@modules/device/services/device.service';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
-import { DeviceService } from '@modules/device/services/device.service';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
 import { ProjectService } from '@modules/project/services/project.service';
 import { SessionService } from '@modules/session/services/session.service';
-import type { IUser } from '@modules/user/interfaces/user.interface';
-import type { IUserDeleteSelfPayload } from '@modules/user/interfaces/user.interface';
+import { UserNotFoundException } from '@modules/user/exceptions/user.not-found.exception';
+import type {
+    IUser,
+    IUserDeleteSelfPayload,
+} from '@modules/user/interfaces/user.interface';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
 import { UserService } from '@modules/user/services/user.service';
@@ -37,12 +35,16 @@ import { WorkspaceInviteService } from '@modules/workspace/services/workspace.in
 import { WorkspaceJoinRequestService } from '@modules/workspace/services/workspace.join-request.service';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
-import { UserNotFoundException } from '@modules/user/exceptions/user.not-found.exception';
+import { ConfigService } from '@nestjs/config';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     buildRequestLog,
     buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
+import type { MockProxy } from 'vitest-mock-extended';
+import { mock } from 'vitest-mock-extended';
 
 describe('UserProcessDeleteSelfUseCase', () => {
     const userService: MockProxy<UserService> = mock<UserService>();
@@ -79,14 +81,11 @@ describe('UserProcessDeleteSelfUseCase', () => {
     const tx = {} as IDatabaseTransactionClient;
     const now = new Date('2026-03-05T00:00:00.000Z');
     const photo = {
-        bucket: 'bucket',
         key: 'photo-profile/user-cinder/current.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/current.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: 'public',
+        disk: 'public',
+        contentType: 'image/png',
         size: 1024,
+        etag: null,
     } as const;
     const baseUser: IUser = {
         ...buildUser('user-cinder', 'cinder@example.com'),

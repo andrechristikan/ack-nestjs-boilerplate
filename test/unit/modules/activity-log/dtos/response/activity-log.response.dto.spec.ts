@@ -37,6 +37,31 @@ describe('ActivityLogResponseSchema', () => {
         metadata: null,
     };
 
+    it('preserves a resolved embedded user photo and strips storage metadata', () => {
+        const photo = {
+            key: 'users/photo.png',
+            contentType: 'image/png',
+            size: 64,
+            url: 'https://cdn.example.com/users/photo.png',
+        };
+        const result = ActivityLogResponseSchema.parse({
+            ...row,
+            user: { ...row.user, photo: { ...photo, size: 64, etag: null } },
+        });
+        expect(result).toEqual({ ...row, user: { ...row.user, photo } });
+    });
+    it('declares a user photo example with exactly the storage asset keys', () => {
+        const example = ActivityLogResponseSchema.shape.user.meta()
+            ?.example as { photo: Record<string, unknown> };
+
+        expect(Object.keys(example.photo).sort()).toEqual([
+            'contentType',
+            'key',
+            'size',
+            'url',
+        ]);
+    });
+
     it('parses a row into exactly the declared fields', () => {
         const result = ActivityLogResponseSchema.parse(row);
 

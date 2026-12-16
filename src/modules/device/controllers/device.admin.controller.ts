@@ -29,7 +29,7 @@ import {
     AuthJwtAccessProtected,
 } from '@modules/auth/decorators/auth.jwt.decorator';
 import { DeviceOwnershipResponseSchema } from '@modules/device/dtos/response/device.ownership.response.dto';
-import type { IDeviceOwnershipDetail } from '@modules/device/interfaces/device.interface';
+import type { DeviceOwnershipResponseDto } from '@modules/device/dtos/response/device.ownership.response.dto';
 import { DeviceGetListOffsetByAdminUseCase } from '@modules/device/use-cases/device.get-list-offset-by-admin.use-case';
 import { DeviceRemoveByAdminUseCase } from '@modules/device/use-cases/device.remove-by-admin.use-case';
 import { PolicyProtected } from '@modules/policy/decorators/policy.decorator';
@@ -86,7 +86,7 @@ export class DeviceAdminController {
         userId: string,
         @Query({ schema: DeviceAdminListRequestSchema })
         query: DeviceAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<IDeviceOwnershipDetail>> {
+    ): Promise<IResponsePaginationReturn<DeviceOwnershipResponseDto>> {
         return this.deviceGetListOffsetByAdminUseCase.execute(userId, query);
     }
 

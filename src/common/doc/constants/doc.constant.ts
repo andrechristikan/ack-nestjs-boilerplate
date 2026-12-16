@@ -1,11 +1,12 @@
-import { HttpStatus } from '@nestjs/common';
-import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
 import { EnumDatabaseStatusCodeError } from '@common/database/enums/database.status-code.enum';
+import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
 import { EnumHelperStatusCodeError } from '@common/helper/enums/helper.status-code.enum';
 import { EnumRedisStatusCodeError } from '@common/redis/enums/redis.status-code.enum';
 import { EnumRequestStatusCodeError } from '@common/request/enums/request.status-code.enum';
+import { EnumStorageStatusCodeError } from '@common/storage/enums/storage.status-code.enum';
+import { HttpStatus } from '@nestjs/common';
 
 /** @public */
 export const DocResponseEntryMetaKey = 'DocResponseEntryMetaKey';
@@ -71,5 +72,10 @@ export const DocGlobalErrors: IDocResponseEntry[] = [
         httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
         statusCode: EnumAwsStatusCodeError.unavailable,
         messagePath: 'aws.error.unavailable',
+    },
+    {
+        httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+        statusCode: EnumStorageStatusCodeError.serviceUnavailable,
+        messagePath: 'storage.error.serviceUnavailable',
     },
 ];

@@ -1,8 +1,9 @@
-import type { MockInstance } from 'vitest';
 import { createTermPolicyUtilModule } from '@test/unit/helpers/test.unit.term-policy.helper';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import { EnumFileExtensionTemplate } from '@common/file/enums/file.enum';
-import { HelperStringService } from '@common/helper/services/helper.string.service';
+import {
+    EnumStorageConfirmRefusal,
+    EnumStorageConfirmStatus,
+} from '@common/storage/enums/storage.enum';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
@@ -11,7 +12,6 @@ import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
 
 describe('TermPolicyUtil', () => {
     let util: TermPolicyUtil;
-    let helperStringService: HelperStringService;
 
     beforeEach(async () => {
         const module = await createTermPolicyUtilModule(
@@ -19,10 +19,12 @@ describe('TermPolicyUtil', () => {
         );
 
         util = module.get(TermPolicyUtil);
-        helperStringService = module.get(HelperStringService);
     });
 
     describe('isContentSizeAllowed', () => {
+        it('returns false for an empty object', () => {
+            expect(util.isContentSizeAllowed(0)).toBe(false);
+        });
         it('returns true at the configured maximum', () => {
             expect(util.isContentSizeAllowed(4096)).toBe(true);
         });
@@ -32,43 +34,40 @@ describe('TermPolicyUtil', () => {
         });
     });
 
-    describe('isContentRejected', () => {
+    describe('hasRefusedContent', () => {
         const accepted: ITermPolicyContentCheck = {
-            isSizeAllowed: true,
-            isContentValid: true,
-            content: {
-                language: EnumMessageLanguage.en,
-                bucket: 'bucket',
-                key: 'term-policies/privacy/1/en.hbs',
-                cdnUrl: null,
-                completedUrl: 'https://bucket/term-policies/privacy/1/en.hbs',
-                mime: 'text/plain',
-                extension: 'hbs',
-                access: EnumAwsS3Accessibility.private,
-                size: 10,
+            language: EnumMessageLanguage.en,
+            key: 'term-policies/privacy/1/en/asset.hbs',
+            confirm: {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: {
+                    key: 'term-policies/privacy/1/en/asset.hbs',
+                    size: 10,
+                    disk: EnumStorageDisk.private,
+                    contentType: 'text/x-handlebars-template',
+                    etag: null,
+                },
+                body: null,
             },
         };
 
-        it('returns false when every check passes', () => {
-            expect(util.isContentRejected([accepted, accepted])).toBe(false);
+        it('returns false when every check is confirmed', () => {
+            expect(util.hasRefusedContent([accepted, accepted])).toBe(false);
         });
 
         it('returns false for no check', () => {
-            expect(util.isContentRejected([])).toBe(false);
+            expect(util.hasRefusedContent([])).toBe(false);
         });
 
-        it('returns true when one object is over the size', () => {
+        it('returns true when one object is refused', () => {
             expect(
-                util.isContentRejected([
+                util.hasRefusedContent([
                     accepted,
-                    { ...accepted, isSizeAllowed: false },
+                    {
+                        ...accepted,
+                        confirm: { status: EnumStorageConfirmRefusal.tooLarge },
+                    },
                 ])
-            ).toBe(true);
-        });
-
-        it('returns true when one object is not a text template', () => {
-            expect(
-                util.isContentRejected([{ ...accepted, isContentValid: false }])
             ).toBe(true);
         });
     });
@@ -78,7 +77,8 @@ describe('TermPolicyUtil', () => {
             const result = util.isContentKeyInPath(
                 EnumTermPolicyType.privacy,
                 1,
-                'term-policies/privacy/1/en.hbs'
+                EnumMessageLanguage.en,
+                'term-policies/privacy/1/en/asset.hbs'
             );
 
             expect(result).toBe(true);
@@ -88,7 +88,8 @@ describe('TermPolicyUtil', () => {
             const result = util.isContentKeyInPath(
                 EnumTermPolicyType.privacy,
                 1,
-                'term-policies/privacy/2/en.hbs'
+                EnumMessageLanguage.en,
+                'term-policies/privacy/2/en/asset.hbs'
             );
 
             expect(result).toBe(false);
@@ -98,7 +99,8 @@ describe('TermPolicyUtil', () => {
             const result = util.isContentKeyInPath(
                 EnumTermPolicyType.privacy,
                 1,
-                'term-policies/privacy/10/en.hbs'
+                EnumMessageLanguage.en,
+                'term-policies/privacy/10/en/asset.hbs'
             );
 
             expect(result).toBe(false);
@@ -108,6 +110,7 @@ describe('TermPolicyUtil', () => {
             const result = util.isContentKeyInPath(
                 EnumTermPolicyType.privacy,
                 1,
+                EnumMessageLanguage.en,
                 'term-policies/privacy/1/'
             );
 
@@ -118,101 +121,47 @@ describe('TermPolicyUtil', () => {
             const result = util.isContentKeyInPath(
                 EnumTermPolicyType.privacy,
                 1,
-                'term-policies/privacy/1/a'
+                EnumMessageLanguage.en,
+                'term-policies/privacy/1/en/a'
             );
 
             expect(result).toBe(true);
         });
     });
 
-    describe('getContentKey', () => {
-        let random: MockInstance<HelperStringService['random']>;
-
-        beforeEach(() => {
-            random = vi
-                .spyOn(helperStringService, 'random')
-                .mockReturnValue('abc123');
+    describe('getContentScopePrefix', () => {
+        it('scopes direct uploads to the type, version, and language', () => {
+            expect(
+                util.getContentScopePrefix(
+                    EnumTermPolicyType.privacy,
+                    1,
+                    EnumMessageLanguage.en
+                )
+            ).toBe('term-policies/privacy/1/en/');
         });
+    });
 
-        it('builds the key under the version path as language, random part, and extension', () => {
-            const result = util.getContentKey(
-                EnumTermPolicyType.privacy,
-                1,
-                EnumMessageLanguage.en,
-                { extension: EnumFileExtensionTemplate.hbs }
-            );
-
-            expect(result).toBe('term-policies/privacy/1/en-abc123.hbs');
-            expect(random).toHaveBeenCalledWith(20);
-        });
-
-        it('returns a different key on each call', () => {
-            random
-                .mockReset()
-                .mockReturnValueOnce('first111')
-                .mockReturnValueOnce('second22');
-
-            const first = util.getContentKey(
-                EnumTermPolicyType.privacy,
-                1,
-                EnumMessageLanguage.en,
-                { extension: EnumFileExtensionTemplate.hbs }
-            );
-            const second = util.getContentKey(
-                EnumTermPolicyType.privacy,
-                1,
-                EnumMessageLanguage.en,
-                { extension: EnumFileExtensionTemplate.hbs }
-            );
-
-            expect(first).toBe('term-policies/privacy/1/en-first111.hbs');
-            expect(second).toBe('term-policies/privacy/1/en-second22.hbs');
-            expect(first).not.toBe(second);
-        });
-
-        it('strips a single leading slash from the filled path', async () => {
-            const module = await createTermPolicyUtilModule(
-                '/term-policies/{type}/{version}'
-            );
-            vi.spyOn(module.get(HelperStringService), 'random').mockReturnValue(
-                'abc123'
-            );
-
-            const result = module
-                .get(TermPolicyUtil)
-                .getContentKey(
+    describe('language scope', () => {
+        it('rejects a key from another language', () => {
+            expect(
+                util.isContentKeyInPath(
                     EnumTermPolicyType.privacy,
                     1,
                     EnumMessageLanguage.en,
-                    { extension: EnumFileExtensionTemplate.hbs }
-                );
-
-            expect(result).toBe('term-policies/privacy/1/en-abc123.hbs');
-        });
-
-        it('lowercases the extension', () => {
-            const result = util.getContentKey(
-                EnumTermPolicyType.privacy,
-                1,
-                EnumMessageLanguage.en,
-                { extension: 'HBS' as EnumFileExtensionTemplate }
-            );
-
-            expect(result).toBe('term-policies/privacy/1/en-abc123.hbs');
+                    'term-policies/privacy/1/fr/asset.hbs'
+                )
+            ).toBe(false);
         });
     });
 
     describe('toContents', () => {
         const stored = {
             language: EnumMessageLanguage.en,
-            bucket: 'bucket',
             key: 'term/en.pdf',
-            cdnUrl: null,
-            completedUrl: 'https://bucket/term/en.pdf',
-            mime: 'application/pdf',
-            extension: 'pdf',
-            access: EnumAwsS3Accessibility.private,
             size: 10,
+            disk: EnumStorageDisk.public,
+            contentType: 'application/pdf',
+            etag: null,
         };
 
         it('returns the contents typed when every language is known', () => {
@@ -225,17 +174,6 @@ describe('TermPolicyUtil', () => {
             const result = util.toContents([{ ...stored, language: 'xx' }]);
 
             expect(result).toBeInstanceOf(TermPolicyContentInvalidException);
-        });
-    });
-
-    describe('getContentPublicPath', () => {
-        it('fills the content public path with type and version', () => {
-            const result = util.getContentPublicPath(
-                EnumTermPolicyType.privacy,
-                1
-            );
-
-            expect(result).toBe('public/term-policies/privacy/1');
         });
     });
 
