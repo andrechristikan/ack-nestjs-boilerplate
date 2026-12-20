@@ -10,7 +10,6 @@ updates:
       target-branch: 'development'
       commit-message:
           prefix: 'ci'
-          include: 'scope'
       labels:
           - dependabot
       groups:
@@ -28,7 +27,6 @@ updates:
       open-pull-requests-limit: 3
       commit-message:
           prefix: 'ci'
-          include: 'scope'
       labels:
           - dependabot
       ignore:
@@ -45,7 +43,6 @@ updates:
       open-pull-requests-limit: 3
       commit-message:
           prefix: 'ci'
-          include: 'scope'
       labels:
           - dependabot
       ignore:
@@ -63,7 +60,6 @@ updates:
       versioning-strategy: increase
       commit-message:
           prefix: 'chore'
-          include: 'scope'
       labels:
           - dependabot
           - dependencies
