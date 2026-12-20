@@ -241,7 +241,7 @@ The project follows the [Twelve-Factor App][ref-12factor] methodology.
 - Concurrency: several `apis` instances share MongoDB and both Redis instances, and a recurring job is a BullMQ job scheduler, so one instance runs each tick.
 - Disposability: shutdown hooks are enabled, and a failed boot exits with code 1 so a supervisor restarts the process.
 - Dev and prod parity: the local and deployed Compose files run the same `deps` services (MongoDB, two Redis instances, the JWKS server, and BullBoard) and the `apis` service. The deployed file adds `migrate` to the `apis` profile and a `vault` profile.
-- Logs: Pino writes to standard output, and to files under `/logs` when `LOGGER_FILE_ENABLED` is `true`.
+- Logs: Pino writes one JSON record per line to standard output, unless `LOGGER_PRETTY_ENABLED` selects the pretty console or `LOGGER_FILE_ENABLED` selects the rolling file `./logs/api.log` ([Logging][ref-doc-concept-logging]).
 - Admin processes: seeds and the schema push run as one-off commands.
 
 <!-- REFERENCES -->
@@ -253,3 +253,4 @@ The project follows the [Twelve-Factor App][ref-12factor] methodology.
 [ref-doc-production]: ../production.md
 [ref-doc-ai-harness]: ai-harness.md
 [ref-doc-reference-commands]: ../reference/commands.md
+[ref-doc-concept-logging]: logging.md

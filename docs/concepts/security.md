@@ -176,7 +176,7 @@ sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 `RequestTimeoutInterceptor` fails a handler that runs longer than `request.timeoutInMs` (30 seconds) with `RequestTimeoutException`, which answers 408.
 
 - `@RequestTimeout('1m')` sets another limit for one handler, in the [ms][ref-ms] format. The routes that accept an upload use `RequestUploadTimeout`, one minute.
-- The limit starts when the handler runs. The middleware and the guards run before it and are not counted.
+- The limit covers the other interceptors, the validation pipe, and the handler. The middleware and the guards run before it and are not counted.
 
 ## Cryptography used
 

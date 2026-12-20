@@ -67,6 +67,7 @@ ESLint (`eslint.config.mjs`):
 - The global `parseInt`, `parseFloat`, `isNaN`, and `isFinite` are refused in favor of their `Number` forms. A bare `throw new Error` is refused in favor of a typed exception, and a `forwardRef` import and a bare `crypto` import (use `node:crypto`) are errors.
 - Layer syntax rules refuse `databaseService.client` outside repositories, seeds, and health indicators, `$transaction` in favor of `DatabaseService.withTransaction`, `withTransaction` outside use cases in `src/modules/`, BullMQ `Queue` method calls outside queue classes, and `request.user` reads.
 - A naming convention applies to every identifier kind: an `I` prefix on interfaces, an `Enum` prefix on enums, and PascalCase types.
+- Constructor parameter properties are `private readonly` or `protected readonly` (`@typescript-eslint/parameter-properties`), and a private member that is never reassigned is `readonly` (`@typescript-eslint/prefer-readonly`). A file under `src/**/*.exception.ts` allows a bare `readonly` parameter property.
 - `test/` carries its own restrictions: no `fn.mock.*` access, no class declaration, and no `@ts-expect-error`, `@ts-ignore`, or `@ts-nocheck`.
 
 Vitest (`vitest.config.ts`):
@@ -215,7 +216,7 @@ The Checklist and the gates:
 
 Harness changes:
 
-- A contributor may change the harness: `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, and `docs/*/ai-harness.md`.
+- A contributor may change the harness: `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
 - Agents follow each rule sentence as written, so a harness edit gets a stricter review than code.
 - The harness edits sit in a commit of their own, apart from the code, and the template's Harness changes section lists each claim with the `file:line` it rests on.
 - `.github/CODEOWNERS` assigns the harness to the maintainer, so a PR touching it waits for the maintainer's approval.

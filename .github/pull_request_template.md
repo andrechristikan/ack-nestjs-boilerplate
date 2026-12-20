@@ -66,7 +66,7 @@
 
 ## Harness changes
 
-<!-- Only when the PR touches `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, or `docs/*/ai-harness.md`. n/a if none. A reviewer reads every harness edit by hand. List each new or changed claim about the code as: harness file, the claim, and the `file:line` it rests on. -->
+<!-- Only when the PR touches `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `docs/*/ai-harness.md`, `docs/adr/`, or `docs/agents/`. n/a if none. A reviewer reads every harness edit by hand. List each new or changed claim about the code as: harness file, the claim, and the `file:line` it rests on. -->
 
 - [ ] The harness edits sit in their own commit, apart from the code.
 - [ ] `bash .claude/hooks/check.sh` passes.
