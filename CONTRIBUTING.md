@@ -195,35 +195,49 @@ docs: update docker setup instructions
 6. Fill in the PR template so a reviewer can follow the work:
     - Summary, Related Issue, Scope, How Has This Been Tested?, Checklist
     - Out of scope, Harness changes, Breaking Changes, Additional Notes when they apply
-7. Wait for review.
-    - Merging takes at least 1 maintainer approval.
+7. Wait for the checks and the review.
+    - The required checks pass: `static`, `typecheck`, `build`, `test-unit / unit`, and `dependency-review` (The Checklist and the gates).
+    - A PR that touches a code owner path (Code owners) also needs the code owner's approval. Any other PR needs no approving review.
 
 Branches:
 
 - Every contributor PR targets `development`.
-- Maintainers merge `development` into `main` for a release.
+- Maintainers merge `development` into `main` for a release, through a pull request.
+- The maintainer, as repository admin, pushes to `development` directly and merges an own PR to `main` through the admin bypass, because GitHub refuses an author's approval of their own PR.
+- Every other change to either branch goes through a PR.
+- `main` takes no direct push, no force push, and no branch deletion.
+- A PR to `main` merges with a merge commit only, so the harness commit stays apart from the code commits in `main`'s history. A PR to `development` merges with a merge commit, a squash, or a rebase.
 
 The Checklist and the gates:
 
 - The Checklist covers lint, typecheck, boot, seed and env, layering, secrets, status codes, and i18n.
 - Tick only the rows that apply.
 - Tests go under How Has This Been Tested?.
-- The CI workflow (`.github/workflows/ci.yml`) runs lint, deadcode, spell, docs lint, typecheck, and the build on pull requests to `main`, `staging`, and `development`, on pushes to those branches, and a dependency review on pull requests.
-- Once those pass, CI calls `test-unit.yml` (the unit suite with coverage) and `test-integration.yml`, which passes while `test/integration/` holds no spec.
+- The CI workflow (`.github/workflows/ci.yml`) runs on pull requests to `main`, `staging`, and `development` and on pushes to those branches. Its jobs are `static` (`pnpm lint`, `pnpm deadcode`, `pnpm spell`, and `pnpm lint:docs`), `typecheck` (`pnpm typecheck`), `build` (`pnpm build`), and, on pull requests, `dependency-review`.
+- Once `static`, `typecheck`, and `build` pass, CI calls `test-unit.yml` (the unit suite with coverage) and `test-integration.yml`, which passes while `test/integration/` holds no spec.
+- A pull request to `main` or `development` merges only when `static`, `typecheck`, `build`, `test-unit / unit`, and `dependency-review` pass.
 - `audit.yml` runs `pnpm audit --prod --audit-level high` every Monday.
 - Dependabot opens weekly update pull requests against `development` for npm, GitHub Actions, the `ci/` Docker image, and the `ci/` Compose file.
 - `stale.yml` runs daily in `debug-only` mode: it logs the issues it would mark stale after 14 days without activity and close 7 days later, and changes none.
 
+Code owners:
+
+- `.github/CODEOWNERS` assigns every path below to the maintainer (`@andrechristikan`).
+    - The harness: `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
+    - The build and tooling files: `.github/workflows/`, `ci/`, `.husky/`, `.commitlintrc`, `eslint.config.mjs`, `package.json`, and `pnpm-lock.yaml`.
+- `main` and `development` require code owner review, so a PR touching one of these paths waits for the maintainer's approval.
+- Every ecosystem Dependabot updates (`package.json` and `pnpm-lock.yaml`, `.github/workflows/`, `ci/`) is a code owner path, so a Dependabot PR waits for the maintainer.
+
 Harness changes:
 
-- A contributor may change the harness: `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
-- Agents follow each rule sentence as written, so a harness edit gets a stricter review than code.
+- A contributor may change the harness: `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
+- Agents follow each rule sentence as written, so a harness edit gets the three checks below on top of the required checks.
 - The harness edits sit in a commit of their own, apart from the code, and the template's Harness changes section lists each claim with the `file:line` it rests on.
-- `.github/CODEOWNERS` assigns the harness to the maintainer, so a PR touching it waits for the maintainer's approval.
-- Before merge, the reviewer runs three checks:
+- The harness paths are code owner paths, so a PR touching one waits for the maintainer's approval.
+- Before merge, the maintainer (the code owner) runs three checks:
     1. `bash .claude/hooks/check.sh` passes.
     2. The `reader` agent reads the changed harness files with no other context.
-    3. The reviewer reads every harness edit by hand and checks each claim against the code, and that no edited rule contradicts a rule the PR leaves unchanged.
+    3. The maintainer reads every harness edit by hand and checks each claim against the code, and that no edited rule contradicts a rule the PR leaves unchanged.
 
 A PR is rejected if:
 
