@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# PreToolUse Bash: foreground only; pnpm only; owner-only database commands (migration and its :seed, :remove, and :fresh;
-# migration:build runs); no read of the root .env, .env.harness, .env.docker, keys/, or generated/vault/; no print of the session environment; no write of .claude/rules/discipline.md;
-# no write under src/ or test/; commits, staging, and discarding work ask; docker compose down with volumes asks.
+# PreToolUse Bash: foreground only; explore runs one read-only ls, grep, rg, find, git log, git diff, git grep, or
+# git ls-files; researcher runs none; pnpm only; owner-only database commands (migration and its :seed, :remove, and
+# :fresh; migration:build runs); no read of the root .env, .env.harness, .env.docker, keys/, or generated/vault/; no print
+# of the session environment; no write of .claude/rules/discipline.md; no write under src/ or test/; no write of a harness
+# file but from its owner (guard-write.sh); commits, staging, and discarding work ask; docker compose down with volumes asks.
 set -euo pipefail
 
 decide() {
@@ -18,6 +20,129 @@ fi
 
 cmd=$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')
 [ -n "$cmd" ] || exit 0
+
+# agent_type is absent for the session.
+agent=$(printf '%s' "$payload" | jq -r '.agent_type // empty')
+
+# explore runs one ls, grep, rg, find, git log, git diff, git grep, or git ls-files per call, judged on its shell words
+# (quotes and backslashes resolved as the shell resolves them): no second line, backtick, or $( anywhere; outside quotes
+# no separator, pipe, redirect, parenthesis (a zsh glob qualifier runs code), or brace (an expansion forges a word); no $
+# outside single quotes ($'...' forges a word); no --output, which writes a file. grep reads only the paths it names, each
+# under src/, test/, docs/, prisma/, scripts/, or ci/ with no .. and no .-glob (.* matches ..), an -f or --<name>=<file>
+# value included; rg and git grep keep the ignore files, which hide .env*, keys/, and generated/: no rg -u, -.,
+# --unrestricted, --no-ignore*, or --hidden, no git grep --no-exclude-standard. No find -exec, -execdir, -ok, -okdir,
+# -delete, -rm, -fprint, -fprint0, -fprintf, or -fls, rg --pre or --hostname-bin, or git grep -O or a prefix of
+# --open-files-in-pager, which run a command or write.
+explore_deny() {
+    decide deny "explore runs one ls, grep, rg, find, git log, git diff, git grep, or git ls-files per call: $1. Quote a pattern in single quotes, attach an option's value (-A3, --include=*.ts), give each alternative its own -e, and Read does the rest."
+}
+explore_path() {
+    [[ $1 =~ ^(\./)?(src|test|docs|prisma|scripts|ci)(/[^[]*)?$ && $1 != *..* && $1 != *.[*?]* ]]
+}
+if [ "$agent" = explore ]; then
+    [[ $cmd != *$'\n'* && $cmd != *'`'* && $cmd != *'$('* ]] || explore_deny 'no second line, backtick, or $( substitution'
+    words=() word='' inword='' bare='' quote=''
+    for ((i = 0; i < ${#cmd}; i++)); do
+        c=${cmd:i:1}
+        next=${cmd:i+1:1}
+        if [ "$quote" = "'" ]; then
+            if [ "$c" = "'" ]; then quote=''; else word+=$c; fi
+        elif [ "$quote" = '"' ]; then
+            if [ "$c" = '"' ]; then
+                quote=''
+            elif [ "$c" = '\' ] && [[ $next == '$' || $next == '`' || $next == '"' || $next == '\' ]]; then
+                word+=$next i=$((i + 1))
+            else
+                word+=$c
+                [ "$c" != '$' ] || bare+=$c
+            fi
+        elif [ "$c" = "'" ] || [ "$c" = '"' ]; then
+            quote=$c inword=1
+        elif [ "$c" = '\' ]; then
+            word+=$next inword=1 i=$((i + 1))
+        elif [[ $c == [[:space:]] ]]; then
+            [ -z "$inword" ] || words+=("$word")
+            word='' inword=''
+        else
+            word+=$c inword=1 bare+=$c
+        fi
+    done
+    [ -z "$inword" ] || words+=("$word")
+    [ -z "$quote" ] || explore_deny 'no unterminated quote'
+    [[ $bare != *[\;\&\|\<\>\(\)\{\}\$]* ]] ||
+        explore_deny 'outside quotes no separator, pipe, redirect, parenthesis, or brace, and no $ outside single quotes'
+    tool="${words[0]:-} ${words[1]:-}"
+    case $tool in
+        'ls '* | 'grep '* | 'rg '* | 'find '* | 'git log' | 'git diff' | 'git grep' | 'git ls-files') ;;
+        *) explore_deny 'no other command' ;;
+    esac
+    pattern_given='' pattern_seen='' operands='' skip='' paths=0
+    for w in "${words[@]:1}"; do
+        [[ $w != --output* ]] || explore_deny 'no --output, which writes a file'
+        name=${w%%=*}
+        case $tool in
+            'find '*)
+                case $w in
+                    -exec | -execdir | -ok | -okdir | -delete | -rm | -fprint | -fprint0 | -fprintf | -fls)
+                        explore_deny "no find $w, which runs a command or writes" ;;
+                esac ;;
+            'rg '*)
+                if [[ ($w == -[!-]* && $w == *[u.]*) || $name == --unrestricted || $name == --no-ignore* || $name == --hidden ||
+                    $name == --pre || $name == --hostname-bin ]]; then
+                    explore_deny "no rg $w: rg keeps the ignore files and runs no program"
+                fi ;;
+            'git grep')
+                if [[ ($w == -[!-]* && $w == *O*) || (${#name} -ge 3 && --open-files-in-pager == "$name"*) ||
+                    (${#name} -ge 6 && --no-exclude-standard == "$name"*) ]]; then
+                    explore_deny "no git grep $w: git grep keeps the ignore files and opens no pager"
+                fi ;;
+            'grep '*)
+                if [ -n "$skip" ]; then
+                    skip=''
+                    continue
+                fi
+                if [ -z "$operands" ]; then
+                    case $w in
+                        --)
+                            operands=1
+                            continue ;;
+                        --*=*)
+                            [[ --regexp != "$name"* && --file != "$name"* ]] || pattern_given=1
+                            case $name in
+                                --regexp | --include | --exclude | --exclude-dir | --include-dir | --color | --colour | --context | --after-context | --before-context | --max-count | --binary-files | --label | --devices | --directories) ;;
+                                *) explore_path "${w#*=}" || explore_deny "grep $name names a path under src/, test/, docs/, prisma/, scripts/, or ci/" ;;
+                            esac
+                            continue ;;
+                        --?*)
+                            [[ --regexp != "$w"* && --file != "$w"* ]] || pattern_given=1
+                            [ "$w" != --regexp ] || skip=1
+                            continue ;;
+                        -?*)
+                            [[ $w != *[ef]* ]] || pattern_given=1
+                            [[ ! $w =~ ^-[EFGHLPRchilnoqrsvwx]*e$ ]] || skip=1
+                            if [[ $w == *f* && -n ${w#*f} ]]; then
+                                explore_path "${w#*f}" || explore_deny 'grep -f names a path under src/, test/, docs/, prisma/, scripts/, or ci/'
+                            fi
+                            continue ;;
+                    esac
+                fi
+                if [ -z "$pattern_given" ] && [ -z "$pattern_seen" ]; then
+                    pattern_seen=1
+                    continue
+                fi
+                explore_path "$w" ||
+                    explore_deny "grep reads only paths under src/, test/, docs/, prisma/, scripts/, or ci/ with no .., not $w; rg -n <pattern> . searches the whole repository"
+                paths=$((paths + 1)) ;;
+        esac
+    done
+    [[ $tool != 'grep '* || $paths -gt 0 ]] ||
+        explore_deny 'grep names a path under src/, test/, docs/, prisma/, scripts/, or ci/; rg -n <pattern> . searches the whole repository'
+fi
+
+# researcher has no Bash tool and writes only its Output, through Write (guard-write.sh).
+if [ "$agent" = researcher ]; then
+    decide deny "researcher runs no Bash command: it writes only its Output, with the Write tool."
+fi
 
 # A command word: after a separator, `sudo`, `env`, and `NAME=value` prefixes. Matching command words only keeps a
 # quoted mention (`grep "db:migrate"`, `git log -S'add'`) out of the decisions below.
@@ -99,6 +224,30 @@ if printf '%s' "$cmd" | grep -qE "(^|[[:space:]'\"=>])(\./|${root_re}/)?(src|tes
     if printf '%s' "$cmd" | grep -qE "${source_redirect}|${source_tool}|${source_cp}|${source_inplace}|${source_bulk}" ||
         { printf '%s' "$cmd" | grep -qE "$source_inline" && printf '%s' "$cmd" | grep -qE "$source_write_call"; }; then
         decide deny "Write src/ and test/ through Edit or Write: a Bash write skips the rules gate, the write guard, the formatter, and the Stop check. rm, mv, and git mv stay in Bash."
+    fi
+fi
+
+# Harness files keep the owners guard-write.sh holds: .claude/, AGENTS.md, .github/copilot-instructions.md, docs/agents/,
+# and docs/adr/ are harness's, docs/*/ai-harness.md harness's and writer's. For any other caller, an owned path (relative, ./, or under
+# the project root; a .claude/worktrees/<name>/ prefix is judged as its in-tree path) written by a redirect, tee,
+# truncate, dd of=, cp as destination, sed -i or perl -i, an argument of mv, rm, or touch, a git
+# checkout|restore|apply|stash argument, or a python3, node, perl, or ruby write call naming it is denied. Reads pass.
+owned=()
+[ "$agent" = harness ] || owned+=('(\.claude|docs/agents|docs/adr)(/|[[:space:]]|$)|AGENTS\.md|\.github/copilot-instructions\.md')
+[ "$agent" = harness ] || [ "$agent" = writer ] || owned+=('docs/[^/[:space:]]+/ai-harness\.md')
+if [ "${#owned[@]}" -gt 0 ]; then
+    owned_cmd=$(printf '%s' "$cmd" | sed -E 's#\.claude/worktrees/[^/[:space:]]+/##g')
+    owned_path="['\"]?(\./|${root_re}/)?($(IFS='|'; printf '%s' "${owned[*]}"))"
+    owned_arg='[[:space:]]+[^[:space:];&|]+'
+    owned_redirect="(^|[^=-])>[>|]?[[:space:]]*${owned_path}"
+    owned_tool="${at_command_start}((tee|truncate|mv|rm|touch)(${owned_arg})*[[:space:]]+|dd(${owned_arg})*[[:space:]]+of=)${owned_path}"
+    owned_cp="${at_command_start}cp(${owned_arg})*[[:space:]]+${owned_path}[^[:space:];&|)]*[[:space:]]*([;&|)]|$)"
+    owned_inplace="${at_command_start}(sed|perl)(${owned_arg})*[[:space:]]+(-[A-Za-z0-9]*i|--in-place)([^;&|'\"]|'[^']*'|\"[^\"]*\")*[[:space:]]${owned_path}"
+    owned_git="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(checkout|restore|apply|stash)(${owned_arg})*[[:space:]]+${owned_path}"
+    owned_in_call="[('\"[:space:]]${owned_path}"
+    owned_call="open\([^)]*${owned_in_call}[^)]*,[[:space:]]*(mode[[:space:]]*=[[:space:]]*)?['\"][^'\"]*[wax]|${owned_in_call}[^'\"]*['\"]?\)\.write_text|(writeFile|appendFile|fs\.write)[A-Za-z]*\([^,)]*${owned_in_call}"
+    if printf '%s' "$owned_cmd" | grep -qE "${owned_redirect}|${owned_tool}|${owned_cp}|${owned_inplace}|${owned_git}|${owned_call}"; then
+        decide deny "A harness file (.claude/, AGENTS.md, .github/copilot-instructions.md, docs/agents/, docs/adr/) is written by harness alone, and docs/*/ai-harness.md by harness and writer: dispatch harness through /ack-harness, or hand the change back (.claude/rules/harness.md). A command that only reads it passes."
     fi
 fi
 

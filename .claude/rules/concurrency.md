@@ -45,7 +45,7 @@ A sequential `await` whose dependency is visible in the code carries no comment:
 - a write after its checks;
 - side effects whose order is part of the contract (a reset before a boot, seeds that read rows an earlier seed wrote);
 - a fan-out over an unbounded collection: bounded chunks in turn, each concurrent; the size is a config key (`injectable.md`, Config);
-- a provider rate limit: the kit service holding the client takes the whole collection in one method and sends its requests in turn, a pause before each but the first; the caller holds no loop or pause; the pause is a config key (`injectable.md`, Config).
+- a provider rate limit: the kit service holding the client takes the whole collection in one method and sends its requests in turn, a pause before each but the first; the caller holds no loop or pause; the pause is a config key (`injectable.md`, Config); neither a higher `aws.ses.maxAttempts` nor a queue the adapter keeps in process memory meets the SES rate limit.
 
 A method with one of these cases carries one `// Sequential by design: <case>` line, above its first ordered `await`, naming every case the method has (`cheap check before the external work it guards; write after its checks`, `provider rate limit`); the later `await`s of the same method, a loop body included, carry none.
 

@@ -13,11 +13,12 @@ An outbound HTTP call goes through `HttpClient` from `@nestjs/http-client`, neve
 
 ## Constructors and fields
 
-- Every constructor parameter is a parameter property, never plain, never `public`; `QueueWorkerBase` alone takes plain parameters, because BullMQ's `Worker` holds public `name` and `opts` and `@nestjs/bullmq` constructs it positionally. `QueueProcessorBase` alone takes property injection, `@Inject(<Class>) protected readonly <field>: <Class>` for its five kit services, `ConfigService` the fifth.
-- In an exception (`*.exception.ts`), each is bare `readonly` (`constructor(readonly period: number)`), and `override readonly` where it redeclares a base member (`constructor(override readonly rawError: unknown = null)` in `ActivityLogContractInvalidException`).
-- Elsewhere, `private readonly` by default; `protected readonly` for a value forwarded to `super(...)` or a member a subclass reads (`configService` on the two JWT strategies), and `protected override readonly` where it redeclares a base member (`queue` on a `QueueBase` subclass, `options`, `storageService`, and `reflector` on `RequestThrottleDefaultGuard`).
+The bullets bind every class but an exception (`*.exception.ts`), whose constructor parameters are bare `readonly` parameter properties (`ts/exception` in `eslint.config.mjs`).
+
+- Every constructor parameter is a parameter property, never plain; `QueueWorkerBase` alone takes plain parameters, because BullMQ's `Worker` holds public `name` and `opts` and `@nestjs/bullmq` constructs it positionally. `QueueProcessorBase` alone takes property injection, `@Inject(<Class>) protected readonly <field>: <Class>` for its five kit services, `ConfigService` the fifth.
+- `private readonly` by default; `protected readonly` for a value forwarded to `super(...)` or a member a subclass reads (`configService` on the two JWT strategies).
 - Values forwarded to `super(...)` come first, in `super`'s order, then the injected collaborators.
-- A field assigned in the constructor is `private readonly`; one another class reads is a `readonly` field, never a parameter property (`DatabaseService.client`).
+- A field another class reads is a `readonly` field, never a parameter property (`DatabaseService.client`).
 - The one mutable field is a third-party client an `onModuleInit` adapter creates: `AwsS3Service.s3Client`, `AwsSesService.sesClient`, `FirebaseService.app`, `FirebaseService.messaging`; and the static `QueueWorkerBase.connection`, which `QueueWorkerFactory` sets.
 
 ## Logger

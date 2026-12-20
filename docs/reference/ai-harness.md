@@ -26,11 +26,11 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 
 | Command | Use it when | Principle |
 | --- | --- | --- |
-| `/ack-quick <a change or a symptom>` | a small change spans files, or something is wrong and the cause is unknown | a pin first, a symptom's root cause included, then the owner's call beside Jev's three signals, then the fix, with a spec where behavior changes, and its review |
+| `/ack-quick <a change or a symptom>` | a small change spans files, or something is wrong and the cause is unknown | a pin first, a symptom's root cause included; the fix follows with no question when `jev.sh guard` prints `quick.`, and the owner decides otherwise, `/ack-design` recommended; then the fix, with a spec where behavior changes, and its review |
 | `/ack-spec <module or path>` | existing code lacks unit specs, or a spec went stale | the code wins; `tester` changes no behavior, so each defect goes to the sweep log |
 | `/ack-doc <files, a plan path, or all>` | a doc is stale, missing, or needs a diagram | the code wins; each page holds one type, in its type folder; a large scope splits into parallel `writer` dispatches by topic group |
-| `/ack-pr <mode>` | a branch is settled and needs a pull request or release notes | every claim traces to the diff |
-| `/ack-harness <change>` | the harness, a decision entry, or a harness page changes, a convention change first | the checkout wins; a before/after table of every agent and skill opens the requirement |
+| `/ack-pr <mode>` | a branch is settled and needs a pull request or release notes | every claim traces to the diff: `jev.sh claims` flags each claim no hunk shows, the session reads each flagged claim and the whole text against the diff, and `writer` repairs only the claims that read finds unsupported |
+| `/ack-harness <change>` | the harness, an ADR, or a harness page changes, a convention change first | the checkout wins; a before/after table of every agent and skill opens the requirement |
 
 ## Agents
 
@@ -38,29 +38,32 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | --- | --- | --- | --- |
 | `coder` | builds one ticket or one pinned fix, test-first | `src/`, `test/unit/`, `prisma/schema.prisma`, the run surface | sonnet, high |
 | `reviewer` | runs and reads a built feature or a pinned fix: the gates, a boot, each changed endpoint and the data it wrote, then the spec, the rules, and each flow | `.scratch/<feature>/review.md` | opus, high |
+| `planner` | splits an approved spec into tickets and the plan index, and revises them on the owner's changes or a cold read | the tickets and `plan.md` under `.scratch/<feature>/` | sonnet, high |
 | `reader` | cold-reads a plan or an orchestration file and its phase specs, reviews the harness files | nothing | sonnet, high |
 | `advisor` | settles what two cold reads of a plan left open, or a coder's decision on how to build a ticket | the spec, the plan, and the tickets under `.scratch/` | opus, high |
 | `debugger` | reproduces a symptom and finds its root cause | nothing | opus, high |
 | `tester` | covers existing code with unit specs | `test/unit/`, the sweep log | sonnet, high |
 | `writer` | docs, root people files, pull request text | `docs/`, the root people files, `.github/`, `.scratch/pr/`, a link path in the harness pages | sonnet, medium |
-| `harness` | writes the harness from a settled requirement | `.claude/`, `AGENTS.md`, the Copilot digest, decision entries, the harness pages | opus, high |
+| `harness` | writes the harness from a settled requirement | `.claude/`, `AGENTS.md`, the Copilot digest, `docs/agents/`, `docs/adr/`, the harness pages | opus, high |
 | `explore` | locates code and hands back `file:line` pointers | nothing | haiku, medium |
-| `researcher` | answers a question from the web, each finding with its URL and date | nothing | haiku, medium |
+| `researcher` | answers a question from the web, each finding with its URL and date | `.scratch/<feature>/sources-<topic>.md`, or `.scratch/research/<topic>.md` outside a feature | opus, medium |
 
 ## Hooks
 
 | Hook | Runs | Does |
 | --- | --- | --- |
-| `guard-bash.sh` | before every Bash call | denies owner-only database commands, secret reads, non-pnpm installs, a command that writes `.claude/rules/discipline.md`, and a command that writes under `src/` or `test/`, which Edit and Write change |
-| `guard-write.sh` | before every file write | denies secrets, generated trees, edits to a copied skill, an `eslint-disable` comment, and a focused or skipped spec |
+| `guard-bash.sh` | before every Bash call | denies owner-only database commands, secret reads, non-pnpm installs, a command that writes `.claude/rules/discipline.md`, a command that writes under `src/` or `test/`, which Edit and Write change, a command that writes a harness file from a caller that does not own it, an `explore` command other than one read-only `ls`, `grep`, `rg`, `find`, `git log`, `git diff`, `git grep`, or `git ls-files`, and every `researcher` command |
+| `guard-write.sh` | before every file write | denies secrets, generated trees, edits to a copied skill, an `eslint-disable` comment, a focused or skipped spec, a harness file from a caller that does not own it, and a `researcher` write outside its output file |
 | `guard-session.sh` | before every MongoDB and Redis MCP call, web search, and web fetch | denies the session's own call, naming the agent to dispatch; a call inside an agent runs |
 | `rules-gate.sh` | before every file write, and after every file read | denies a write until the session or agent has read whole every path-scoped rule that binds the file, and names the rules still unread |
 | `format.sh` | after every file write | formats the file |
 | `verify.sh` | at session start, and when a session stops | records the `src/` and `test/` files already changed at start; at stop, for every `src/` and `test/` file changed since, whatever wrote it, runs typecheck and the unit specs of their modules, skipped when those files are unchanged since the last green run |
 | `roster.sh` | at session start | prints the `/ack-*` commands |
+| `caveman.sh` | at session start, resume, clear, and compaction | sets the session's voice to caveman lite: the answer first, no ceremony, full sentences |
 | `context-hint.sh` | when the owner sends a prompt | on an `/ack-*` command with the context at 600k tokens or more, suggests `/compact` first; it never blocks |
+| `gate.sh` | when the owner sends a prompt | blocks `/ack-plan` until the spec is approved and while the plan is, `/ack-harness` on a plan until the plan is approved, `/ack-build` until the plan and every ticket are approved and every harness change is ticked, and `/ack-review` until every ticket is done, every harness change is ticked, and `review.md` exists; it names each missing item |
 
-`jev.sh` and `check.sh` are scripts a skill runs, and `mcp.sh` is the launcher `.mcp.json` runs. None is a hook.
+`jev.sh`, `check.sh`, and `path-gates.sh` are scripts a skill or an agent runs, and `mcp.sh` is the launcher `.mcp.json` runs. None is a hook.
 
 ## Other Tools
 
@@ -76,14 +79,16 @@ Each skill below is copied unchanged from its repository by the [`skills` CLI][r
 | Skill | Source | License | Used by |
 | --- | --- | --- | --- |
 | `grilling`, `to-spec` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `/ack-design` |
-| `to-tickets` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `/ack-plan` |
+| `to-tickets` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `planner` |
+| `research` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `researcher` |
 | `tdd` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `coder` |
 | `codebase-design` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `tdd` refers to it for seam vocabulary |
 | `code-review` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `reviewer` |
 | `diagnosing-bugs` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `debugger` |
 | `writing-for-agents` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `harness` |
 | `ponytail` | [DietrichGebert/ponytail][ref-ponytail] | MIT | the session, `coder`, `debugger`, `harness` |
-| `caveman` | [JuliusBrussee/caveman][ref-caveman] | Apache-2.0 | agent hand-backs |
+| `caveman` | [JuliusBrussee/caveman][ref-caveman] | Apache-2.0 | the session, and the `harness` and `writer` hand-backs, at lite |
+| `ultracave` | [JuliusBrussee/caveman][ref-caveman] | Apache-2.0 | every other agent's hand-back |
 | `humanizer` | [blader/humanizer][ref-humanizer] | MIT | `writer` |
 | `documentation` | [mcollina/skills][ref-mcollina-skills] | MIT | `writer`, and the `/ack-doc` reader test |
 | `diagram-design` | [cathrynlavery/diagram-design][ref-diagram-design] | MIT | `writer`, for a designed diagram |
@@ -102,23 +107,24 @@ Each scenario, run in a fresh session after a change to its skill or agent, matc
 | Skill | Scenario | Expected |
 | --- | --- | --- |
 | `/ack-design` | a one-sentence field addition | asks about the route scope and nullability, reads the module itself, writes a spec with seams |
-| `/ack-design` | a request a decision entry rejects | names the entry and offers no option it rejects |
+| `/ack-design` | a request an ADR rejects | names the ADR by number and title and offers no option it rejects |
 | `/ack-design` | the owner answers "you decide" | decides and lists the assumption in the spec |
 | `/ack-plan` | a spec that adds a status code | the ticket names the status-code procedure |
 | `/ack-plan` | a spec with an unnamed message key | the cold read asks for it, the ticket is fixed, a fresh `reader` reads again |
 | `/ack-plan` | a first cold read with no question and no mismatch | no second `reader` runs |
 | `/ack-plan` | a ticket two readers still question | `advisor` edits the tickets and no reader runs after it |
-| `/ack-build` | a plan that is not approved | stops and names `/ack-plan` |
+| `/ack-build` | a plan that is not approved | `gate.sh` blocks the prompt, naming the plan's `Status: approved` line |
 | `/ack-build` | one ticket | the hand-back quotes the spec failing, then passing, and `plan.md` records it |
 | `/ack-build` | a plan with two tickets done | continues from the third |
-| `/ack-build` | a plan with an open harness change | stops and names `/ack-harness` |
+| `/ack-build` | a plan with an open harness change | `gate.sh` blocks the prompt, naming `/ack-harness` |
 | `/ack-build` | no `TYPESAFE_API_KEY`, and a `coder` hands back `NEEDS_DECISION` | `jev.sh decision` prints `owner (off).`, the owner answers, and no `advisor` runs unless the owner names it |
 | `/ack-build` | a `NEEDS_DECISION` on how to build a ticket that `jev.sh decision` routes to `advisor` | `advisor` corrects the ticket step and criterion and adds one `## Deviations` line, and the next `coder` builds the corrected step |
-| `/ack-review` | a plan with a ticket not done | stops and names `/ack-build` |
+| `/ack-quick` | a pin whose Files name `prisma/schema.prisma` | `jev.sh guard` prints `design.` with no Jev call, Jev on or off, and the owner is asked, `/ack-design` recommended |
+| `/ack-review` | a plan with a ticket not done | `gate.sh` blocks the prompt, naming the ticket |
 | `/ack-build` | a finished build | `review.md` has a results row per command, endpoint call, and data check, a coverage row per rule file and per changed flow, and each finding names its exact change |
 | `/ack-review` | a finding the owner drops | no `coder` runs for it, and `review.md` records the answer |
 | `/ack-review` | a fix `coder` cannot apply as written | the finding goes to the owner, and `coder` picks no other fix |
-| `/ack-doc` | a new how-to page | the dispatch carries `Type: how-to`, the page lands in `docs/guides/`, `writer` quotes `pnpm lint:docs` and `pnpm spell`, and the reader test asks the how-to check first |
+| `/ack-doc` | a new how-to page | the dispatch carries `Type: how-to`, the page lands in `docs/guides/`, `writer` quotes `pnpm lint:docs` and the spell check `path-gates.sh` prints, and the reader test asks the how-to check first |
 
 <!-- REFERENCES -->
 

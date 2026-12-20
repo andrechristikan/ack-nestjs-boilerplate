@@ -19,7 +19,7 @@ This guide shows how to adapt the AI harness after a fork, for a contributor who
 
 - [AI Harness][ref-doc-ai-harness-concepts]: the flow, the rules, and the hooks these steps adapt
 - [AI Harness Reference][ref-doc-ai-harness-reference]: the agents and hooks these steps touch, and the scenarios that check them
-- [Decisions][ref-doc-decisions]: the entries step 4 keeps or adds
+- [Domain Docs][ref-doc-domain]: how the flow reads the ADRs step 4 keeps or adds
 
 ## Prerequisites
 
@@ -28,10 +28,10 @@ This guide shows how to adapt the AI harness after a fork, for a contributor who
 
 ## Steps
 
-1. Replace the no-compatibility paragraph of `AGENTS.md` (no backward compatibility, backfill, or data-migration note) for a product with clients and stored data, and the matching lines in `.claude/agents/reviewer.md`, `/ack-design`, and `/ack-plan`.
+1. Replace the no-compatibility paragraph of `AGENTS.md` (no backward compatibility, backfill, or data-migration note) for a product with clients and stored data, and the matching lines in `.claude/agents/reviewer.md`, `.claude/agents/planner.md`, and `/ack-design`.
 2. Keep the `deny` list in `.claude/settings.json`, which holds every command that writes to a database for the owner. Loosen it only for a database that is safe to lose.
 3. Set `repository` in `.claude/hooks/jev.json` to describe the application to Jev.
-4. Keep the entries of `.claude/decisions/` whose rule you keep: each holds the reasons a rejected alternative lost. Add one through `/ack-harness` when a design rejects a named alternative.
+4. Keep the ADRs in `docs/adr/` of the areas whose rules you keep (a layering ADR beside `layering.md`): each records a choice and the reason each rejected option lost. Add one through `/ack-harness` when a design rejects a named alternative and the choice is hard to reverse, surprising without context, and a real trade-off.
 5. Keep the Stack, Layout, and Commands sections of `AGENTS.md` in step with the code as it changes.
 
 ## Check the result
@@ -54,4 +54,4 @@ This guide shows how to adapt the AI harness after a fork, for a contributor who
 [ref-doc-ai-harness-reference]: ../reference/ai-harness.md
 [ref-doc-ai-harness-reference-scenarios]: ../reference/ai-harness.md#scenarios
 [ref-doc-ai-harness-reference-commands]: ../reference/ai-harness.md#standalone-commands
-[ref-doc-decisions]: ../../.claude/decisions/README.md
+[ref-doc-domain]: ../agents/domain.md

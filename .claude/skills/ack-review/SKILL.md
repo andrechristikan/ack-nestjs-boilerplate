@@ -17,13 +17,10 @@ Every feature takes this review, once. `reviewer` judges and decides, the owner 
 
 ## Start
 
-- A ticket not `done`: stop and name `/ack-build`.
-- A `- [ ]` line under the plan's `## Harness changes`: stop and name `/ack-harness <the plan path>`.
+- Run steps 1 to 3 of `.claude/references/context-read.md` over the changed paths.
 - Read `.scratch/<feature>/review.md`. A finding with an `**Owner:**` line: continue from its first finding without one, or its first fix not `done`.
 
 ## 1. Review
-
-`review.md` absent (a feature built outside `/ack-build`): dispatch `reviewer` with the lines `.claude/skills/ack-build/SKILL.md`, Review, gives.
 
 Read `review.md` against `references/review-file.md`. A rule file `bash .claude/hooks/rules.sh <the changed paths>` prints with no coverage row, a changed endpoint or job with no flow row, or a finding that leaves `coder` a choice goes back to `reviewer` in one dispatch: the lines `.claude/skills/ack-build/SKILL.md`, Review, gives, with `Missing:` naming each.
 
@@ -33,7 +30,7 @@ A red result still open in `review.md` takes `.claude/skills/ack-build/SKILL.md`
 
 A short form of `/ack-design` and `/ack-plan` over `review.md`.
 
-1. Put each finding to the owner with `AskUserQuestion`, one finding per question, in number order: the point in plain words, the code now and the code after, then the options keep, drop, or change, each explained, the recommended one first.
+1. Put each finding to the owner with `AskUserQuestion`, one finding per question, in number order, in the shape `.claude/references/owner-questions.md` gives.
 2. Write the answer into the finding in the shape `references/review-file.md`, What the session adds, gives. A changed finding is rewritten so its exact change matches the answer.
 3. Write `## Fixes` in `review.md`, one row per kept finding, in that shape.
 
@@ -69,7 +66,7 @@ Decisions to honor: <the plan's line>
 
 ## Hand back
 
-- The `review.md` path and its coverage table: rule files, decision entries, and flows read.
+- The `review.md` path and its coverage table: rule files, ADRs, and flows read.
 - Each finding: the owner's answer, its route, its state.
 - Each owner answer that rejected a named alternative, as a decision candidate (the choice, the rejected option, the owner's reason): name `/ack-harness`.
 - The `## Re-review` results after the fixes.

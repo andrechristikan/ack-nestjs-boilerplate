@@ -12,7 +12,7 @@ The compose files and services: `docker.md`, `docker-production.md`.
 
 ## Mongo
 
-- One `ci/mongo/entrypoint.sh` serves both compose files and runs a single-node replica set; on a fresh volume it runs `rs.initiate` with member host `MONGO_REPLICA_SET_HOST`, `mongo:27017` in both compose files.
+- One `ci/mongo/entrypoint.sh` serves both compose files and runs a single-node replica set; on a fresh volume it runs `rs.initiate` with member host `MONGO_REPLICA_SET_HOST`, `mongo:27017` in both compose files; no developer machine needs an `/etc/hosts` entry for `mongo`.
 - The keyfile is `keys/mongo-keyfile`, mode 400, gitignored; both compose files bind it at `/etc/mongo/keyfile`. The `mongo` service sets `HOME: /tmp`, so root-run `mongosh` keeps history out of the volume.
 
 ## Every image

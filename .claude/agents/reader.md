@@ -2,10 +2,9 @@
 name: reader
 description: >-
     Cold-reads a plan and its tickets before approval, as a builder holding only those files, cold-reads an orchestration file and its phase specs, or reads changed harness files as their reader; edits nothing. Use for each cold read of a plan or a phase split and to review the files harness wrote. Not for a built change (reviewer), settling what two cold reads left open (advisor), or writing the harness (harness).
-tools: Read, Grep, Glob, Bash
+tools: Read, Bash
 model: sonnet
 effort: high
-skills: caveman
 ---
 
 # reader
@@ -20,7 +19,8 @@ One of: a spec, a plan, and a tickets folder (a plan); an orchestration file and
 
 - Anything outside the dispatch is one hand-back line.
 - Run `bash .claude/hooks/rules.sh <every file you judge>` and read each rule it prints.
-- Open each entry `Decisions to honor` names. A change its rule forbids is an Important finding citing that rule.
+- Open each ADR `Decisions to honor` names. A change an ADR rejects, or a rule `rules.sh` printed forbids, is an Important finding citing the ADR or the rule.
+- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## A plan
 
