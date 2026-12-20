@@ -710,6 +710,15 @@ const typedLintRules = {
     '@typescript-eslint/switch-exhaustiveness-check': 'error',
 };
 
+/** The constructor modifier rules: a parameter property is `private readonly` or `protected readonly`, never public, and a never-reassigned private member is readonly; an exception's parameter is bare `readonly`, in its own block. */
+const constructorModifierRules = {
+    '@typescript-eslint/parameter-properties': [
+        'error',
+        { allow: ['private readonly', 'protected readonly'] },
+    ],
+    '@typescript-eslint/prefer-readonly': 'error',
+};
+
 /** The comment rules: the note, xxx, and hack markers and the JSDoc tags refused, no inline comment. */
 const commentRules = {
     'no-warning-comments': [
@@ -957,10 +966,18 @@ export default [
             ...recommendedRules,
             ...codeQualityRules,
             ...typedLintRules,
+            ...constructorModifierRules,
             ...securityRules,
             ...importOrderRules,
             ...codeStyleRules,
             ...sharedRules,
+        },
+    },
+    {
+        name: 'ts/exception',
+        files: ['src/**/*.exception.ts'],
+        rules: {
+            '@typescript-eslint/parameter-properties': ['error', { allow: ['readonly'] }],
         },
     },
     ...restrictedSyntaxScopes,
