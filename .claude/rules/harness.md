@@ -3,6 +3,7 @@ paths:
     - '.claude/**'
     - 'AGENTS.md'
     - '.github/copilot-instructions.md'
+    - '.github/CODEOWNERS'
     - 'docs/adr/**'
     - 'docs/agents/**'
 ---
@@ -11,7 +12,7 @@ paths:
 
 Where a sentence lives, final state only, and language: `authoring.md`.
 
-`harness` alone writes `.claude/**`, `AGENTS.md`, `.github/copilot-instructions.md`, `docs/agents/**`, and `docs/adr/**`, and `harness` and `writer` alone write `docs/*/ai-harness.md`, whatever tool writes them (`.claude/hooks/guard-write.sh`, `.claude/hooks/guard-bash.sh`).
+`harness` alone writes `.claude/**`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/agents/**`, and `docs/adr/**`, and `harness` and `writer` alone write `docs/*/ai-harness.md`, whatever tool writes them (`.claude/hooks/guard-write.sh`, `.claude/hooks/guard-bash.sh`).
 
 The Bash sandbox stays off, `sandbox.enabled` unset in `.claude/settings.json`: the boot's Docker commands cannot run inside it.
 

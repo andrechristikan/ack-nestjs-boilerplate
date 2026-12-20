@@ -9,7 +9,7 @@ for p in "$@"; do
     p="${p#./}"
     case "$p" in
         .scratch/*) ;; # no gate reads it
-        .claude/* | AGENTS.md) harness=1 ;;
+        .claude/* | AGENTS.md | .github/CODEOWNERS) harness=1 ;;
         .github/copilot-instructions.md) harness=1 docs=1 md="$md $p" ;;
         src/* | test/*)
             code=1

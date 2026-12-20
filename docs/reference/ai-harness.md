@@ -43,8 +43,8 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | `advisor` | settles what two cold reads of a plan left open, or a coder's decision on how to build a ticket | the spec, the plan, and the tickets under `.scratch/` | opus, high |
 | `debugger` | reproduces a symptom and finds its root cause | nothing | opus, high |
 | `tester` | covers existing code with unit specs | `test/unit/`, the sweep log | sonnet, high |
-| `writer` | docs, root people files, pull request text | `docs/`, the root people files, `.github/`, `.scratch/pr/`, a link path in the harness pages | sonnet, medium |
-| `harness` | writes the harness from a settled requirement | `.claude/`, `AGENTS.md`, the Copilot digest, `docs/agents/`, `docs/adr/`, the harness pages | opus, high |
+| `writer` | docs, root people files, pull request text | `docs/`, the root people files, `.github/` but the Copilot digest and `CODEOWNERS`, `.scratch/pr/`, a link path in the harness pages | sonnet, medium |
+| `harness` | writes the harness from a settled requirement | `.claude/`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, `docs/adr/`, the harness pages | opus, high |
 | `explore` | locates code and hands back `file:line` pointers | nothing | haiku, medium |
 | `researcher` | answers a question from the web, each finding with its URL and date | `.scratch/<feature>/sources-<topic>.md`, or `.scratch/research/<topic>.md` outside a feature | opus, medium |
 

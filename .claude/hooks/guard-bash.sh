@@ -227,13 +227,13 @@ if printf '%s' "$cmd" | grep -qE "(^|[[:space:]'\"=>])(\./|${root_re}/)?(src|tes
     fi
 fi
 
-# Harness files keep the owners guard-write.sh holds: .claude/, AGENTS.md, .github/copilot-instructions.md, docs/agents/,
-# and docs/adr/ are harness's, docs/*/ai-harness.md harness's and writer's. For any other caller, an owned path (relative, ./, or under
+# Harness files keep the owners guard-write.sh holds: .claude/, AGENTS.md, .github/copilot-instructions.md, .github/CODEOWNERS,
+# docs/agents/, and docs/adr/ are harness's, docs/*/ai-harness.md harness's and writer's. For any other caller, an owned path (relative, ./, or under
 # the project root; a .claude/worktrees/<name>/ prefix is judged as its in-tree path) written by a redirect, tee,
 # truncate, dd of=, cp as destination, sed -i or perl -i, an argument of mv, rm, or touch, a git
 # checkout|restore|apply|stash argument, or a python3, node, perl, or ruby write call naming it is denied. Reads pass.
 owned=()
-[ "$agent" = harness ] || owned+=('(\.claude|docs/agents|docs/adr)(/|[[:space:]]|$)|AGENTS\.md|\.github/copilot-instructions\.md')
+[ "$agent" = harness ] || owned+=('(\.claude|docs/agents|docs/adr)(/|[[:space:]]|$)|AGENTS\.md|\.github/(copilot-instructions\.md|CODEOWNERS)')
 [ "$agent" = harness ] || [ "$agent" = writer ] || owned+=('docs/[^/[:space:]]+/ai-harness\.md')
 if [ "${#owned[@]}" -gt 0 ]; then
     owned_cmd=$(printf '%s' "$cmd" | sed -E 's#\.claude/worktrees/[^/[:space:]]+/##g')
@@ -247,7 +247,7 @@ if [ "${#owned[@]}" -gt 0 ]; then
     owned_in_call="[('\"[:space:]]${owned_path}"
     owned_call="open\([^)]*${owned_in_call}[^)]*,[[:space:]]*(mode[[:space:]]*=[[:space:]]*)?['\"][^'\"]*[wax]|${owned_in_call}[^'\"]*['\"]?\)\.write_text|(writeFile|appendFile|fs\.write)[A-Za-z]*\([^,)]*${owned_in_call}"
     if printf '%s' "$owned_cmd" | grep -qE "${owned_redirect}|${owned_tool}|${owned_cp}|${owned_inplace}|${owned_git}|${owned_call}"; then
-        decide deny "A harness file (.claude/, AGENTS.md, .github/copilot-instructions.md, docs/agents/, docs/adr/) is written by harness alone, and docs/*/ai-harness.md by harness and writer: dispatch harness through /ack-harness, or hand the change back (.claude/rules/harness.md). A command that only reads it passes."
+        decide deny "A harness file (.claude/, AGENTS.md, .github/copilot-instructions.md, .github/CODEOWNERS, docs/agents/, docs/adr/) is written by harness alone, and docs/*/ai-harness.md by harness and writer: dispatch harness through /ack-harness, or hand the change back (.claude/rules/harness.md). A command that only reads it passes."
     fi
 fi
 

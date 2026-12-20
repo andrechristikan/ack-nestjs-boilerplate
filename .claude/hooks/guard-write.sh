@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PreToolUse Write|Edit|MultiEdit|NotebookEdit: deny secrets, generated trees, a copied skill by either path, a harness
-# file (.claude/, AGENTS.md, .github/copilot-instructions.md, docs/agents/, docs/adr/) from any caller but harness, docs/*/ai-harness.md
+# file (.claude/, AGENTS.md, .github/copilot-instructions.md, .github/CODEOWNERS, docs/agents/, docs/adr/) from any caller but harness, docs/*/ai-harness.md
 # from any caller but harness and writer, any file but its Output from researcher, and a lint suppression or a focused
 # or skipped spec.
 set -euo pipefail
@@ -32,7 +32,7 @@ case "${rel#.claude/worktrees/*/}" in
         [ "$agent" = harness ] || [ "$agent" = writer ] ||
             deny "$rel is a harness page, which harness and writer alone write: dispatch harness through /ack-harness or writer through /ack-doc, or hand the change back (.claude/rules/harness.md)."
         ;;
-    .claude/*|AGENTS.md|.github/copilot-instructions.md|docs/agents/*|docs/adr/*)
+    .claude/*|AGENTS.md|.github/copilot-instructions.md|.github/CODEOWNERS|docs/agents/*|docs/adr/*)
         [ "$agent" = harness ] ||
             deny "$rel is a harness file, which harness alone writes: dispatch harness through /ack-harness, or hand the change back for it (.claude/rules/harness.md)."
         ;;

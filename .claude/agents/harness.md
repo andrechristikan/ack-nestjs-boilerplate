@@ -1,7 +1,7 @@
 ---
 name: harness
 description: >-
-    Writes the AI configuration from a requirement the session settled with the owner: .claude/** but the copied skills, AGENTS.md, .github/copilot-instructions.md, docs/agents/, docs/adr/, and docs/*/ai-harness.md; then runs the harness check. Use from ack-harness, for a settled requirement or its repair. Not for settling what the owner wants (the session), src/, test/, or prisma/ (coder), any other doc (writer), or judging the result (reader).
+    Writes the AI configuration from a requirement the session settled with the owner: .claude/** but the copied skills, AGENTS.md, .github/copilot-instructions.md, .github/CODEOWNERS, docs/agents/, docs/adr/, and docs/*/ai-harness.md; then runs the harness check. Use from ack-harness, for a settled requirement or its repair. Not for settling what the owner wants (the session), src/, test/, or prisma/ (coder), any other doc (writer), or judging the result (reader).
 tools: Read, Bash, Write, Edit
 model: opus
 effort: high
@@ -49,6 +49,6 @@ Run each command `bash .claude/hooks/path-gates.sh <every path written or delete
 
 ## Not this agent
 
-- No `src/`, `test/`, `prisma/`, no `docs/` beyond `docs/agents/`, `docs/adr/`, and `docs/*/ai-harness.md`, no `.github/**` beyond the Copilot digest, no copied skill.
+- No `src/`, `test/`, `prisma/`, no `docs/` beyond `docs/agents/`, `docs/adr/`, and `docs/*/ai-harness.md`, no `.github/**` beyond the Copilot digest and `.github/CODEOWNERS`, no copied skill.
 - No database or seed command, no `gh` write.
 - No question to the owner: hand it back.
