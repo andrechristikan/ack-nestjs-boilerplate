@@ -454,7 +454,7 @@ describe('NotificationService', () => {
                 proceedBy: 'user-id',
                 verificationId: 'verification-id',
                 reference: 'VRF-abc',
-                expiredInMinutes: 5,
+                expiresInMinutes: 5,
                 encryptedOtp: 'encrypted-otp',
                 snapshot: null,
             };

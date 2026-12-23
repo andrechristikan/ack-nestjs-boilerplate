@@ -113,7 +113,7 @@ export interface IUserProfile extends IUser {
 
 export interface IUserForgotPasswordCreate {
     expiredAt: Date;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
     resendInMinutes: number;
     reference: string;
     token: string;
@@ -129,7 +129,7 @@ export interface IUserRegistrationPrepared {
 export interface IUserVerificationEmailCreate {
     type: typeof EnumVerificationType.email;
     expiredAt: Date;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
     resendInMinutes: number;
     reference: string;
     token: string;
@@ -141,13 +141,13 @@ export interface IUserVerificationReauthenticationCreate {
     verification: IUserCreateVerification;
     otp: string;
     action: EnumUserReauthenticationAction;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export interface IUserVerificationMobileCreate {
     verification: IUserCreateVerification;
     otp: string;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export type IUserVerificationWithUser = Prisma.VerificationGetPayload<{

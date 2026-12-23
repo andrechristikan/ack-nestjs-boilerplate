@@ -434,7 +434,7 @@ describe('UserVerificationService', () => {
             token: 'random-token',
             hashedToken:
                 'a67fa39caab4a23f78752354d1927f69d4e367be6229afb97c3aaddf7d138739',
-            expiredInMinutes: 5,
+            expiresInMinutes: 5,
             link: 'https://example.com/verify-email?token=random-token',
             resendInMinutes: 7,
         };
@@ -443,7 +443,7 @@ describe('UserVerificationService', () => {
             proceedBy: 'user-flint',
             link: 'https://example.com/verify-email?token=random-token',
             expiredAt: '2026-03-01T00:05:00.000Z',
-            expiredInMinutes: 5,
+            expiresInMinutes: 5,
             reference: 'VRF-token',
         };
 
@@ -581,7 +581,7 @@ describe('UserVerificationService', () => {
             verificationId: 'verification-reauth',
             otp: '123456',
             action: EnumUserReauthenticationAction.mobileNumberAdd,
-            expiredInMinutes: 5,
+            expiresInMinutes: 5,
         };
 
         beforeEach(() => {
@@ -665,7 +665,7 @@ describe('UserVerificationService', () => {
             verificationId: 'verification-mobile',
             otp: '123456',
             reference: 'VRF-mobile',
-            expiredInMinutes: 5,
+            expiresInMinutes: 5,
         };
 
         beforeEach(() => {

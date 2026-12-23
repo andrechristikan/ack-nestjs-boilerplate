@@ -146,7 +146,7 @@ export class UserPasswordService {
             expiredAt,
             token,
             hashedToken,
-            expiredInMinutes: this.expiresInMinutes,
+            expiresInMinutes: this.expiresInMinutes,
             resendInMinutes: this.resendInMinutes,
             link,
         };
@@ -327,7 +327,7 @@ export class UserPasswordService {
                 link: forgot.link,
                 reference: forgot.reference,
                 expiredAt,
-                expiredInMinutes: forgot.expiredInMinutes,
+                expiresInMinutes: forgot.expiresInMinutes,
             }
         );
         const entry = this.activityLogQueue.recordEffect(

@@ -70,21 +70,21 @@ export interface INotificationVerificationLinkContext extends INotificationConte
     link: string;
     reference: string;
     expiredAt: string;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export interface INotificationVerificationMobileNumberContext extends INotificationContextBase {
     verificationId: string;
     otp: string;
     reference: string;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export interface INotificationReauthenticationOtpContext extends INotificationContextBase {
     verificationId: string;
     otp: string;
     action: EnumUserReauthenticationAction;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export interface INotificationReferenceContext extends INotificationContextBase {

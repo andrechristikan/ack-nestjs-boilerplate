@@ -239,7 +239,7 @@ describe('UserSignUpUseCase', () => {
     const emailVerification: IUserVerificationEmailCreate = {
         type: 'email',
         expiredAt: new Date('2026-03-05T00:00:00.000Z'),
-        expiredInMinutes: 15,
+        expiresInMinutes: 15,
         resendInMinutes: 5,
         reference: 'VRF-bramble',
         token: 'raw-token',
@@ -251,7 +251,7 @@ describe('UserSignUpUseCase', () => {
         proceedBy: 'user-bramble',
         link: 'https://example.com/verify-email?token=raw-token',
         expiredAt: '2026-03-05T00:00:00.000Z',
-        expiredInMinutes: 15,
+        expiresInMinutes: 15,
         reference: 'VRF-bramble',
     };
     const acceptanceEntry: ITermPolicyAcceptanceCreate = {

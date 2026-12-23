@@ -109,13 +109,13 @@ A template file is `src/modules/notification/templates/notification.<kind-in-keb
 | `welcome` | `notification.welcome.template.hbs` | `Welcome` | none | none |
 | `welcomeSocial` | `notification.welcome-social.template.hbs` | `Welcome Social` | none | none |
 | `welcomeByAdmin` | `notification.welcome-by-admin.template.hbs` | `Welcome By Admin` | `password`, `passwordExpiredAt`, `passwordCreatedAt` | `password` |
-| `verificationEmail` | `notification.verification-email.template.hbs` | `Email Verification` | `link`, `reference`, `expiredAt`, `expiredInMinutes` | `link` |
-| `reauthenticationOtp` | `notification.reauthentication-otp.template.hbs` | `Confirmation Code` | `otp`, `action`, `expiredInMinutes` | `otp` |
+| `verificationEmail` | `notification.verification-email.template.hbs` | `Email Verification` | `link`, `reference`, `expiredAt`, `expiresInMinutes` | `link` |
+| `reauthenticationOtp` | `notification.reauthentication-otp.template.hbs` | `Confirmation Code` | `otp`, `action`, `expiresInMinutes` | `otp` |
 | `verifiedEmail` | `notification.verified-email.template.hbs` | `Email Verified` | `reference` | none |
 | `verifiedMobileNumber` | `notification.verified-mobile-number.template.hbs` | `Mobile Number Verified` | `reference`, `mobileNumber` | `mobileNumber` |
 | `temporaryPasswordByAdmin` | `notification.temporary-password-by-admin.template.hbs` | `Temporary Password By Admin` | `password`, `passwordExpiredAt`, `passwordCreatedAt` | `password` |
 | `changePassword` | `notification.change-password.template.hbs` | `Change Password` | none | none |
-| `forgotPassword` | `notification.forgot-password.template.hbs` | `Forgot Password` | `link`, `reference`, `expiredAt`, `expiredInMinutes` | `link` |
+| `forgotPassword` | `notification.forgot-password.template.hbs` | `Forgot Password` | `link`, `reference`, `expiredAt`, `expiresInMinutes` | `link` |
 | `resetPassword` | `notification.reset-password.template.hbs` | `Reset Password` | none | none |
 | `resetMfaByAdmin` | `notification.reset-mfa-by-admin.template.hbs` | `Reset Two Factor By Admin` | none | none |
 | `changeMfa` | `notification.change-mfa.template.hbs` | `Multi-factor Authentication Changed` | `actionLabel` | none |

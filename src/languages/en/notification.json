@@ -99,7 +99,7 @@
         }
     },
     "sms": {
-        "verificationMobileNumber": "Your verification code is {otp}. Reference {reference}. It expires in {expiredInMinutes} minutes."
+        "verificationMobileNumber": "Your verification code is {otp}. Reference {reference}. It expires in {expiresInMinutes} minutes."
     },
     "loginLockedMethod": {
         "password": "password",

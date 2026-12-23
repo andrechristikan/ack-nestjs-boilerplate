@@ -152,7 +152,7 @@ describe('NotificationQueue', () => {
                     verificationId: 'verification-id',
                     otp: '482913',
                     action: EnumUserReauthenticationAction.deleteSelf,
-                    expiredInMinutes: 5,
+                    expiresInMinutes: 5,
                 }
             );
 
@@ -167,7 +167,7 @@ describe('NotificationQueue', () => {
                         verificationId: 'verification-id',
                         encryptedOtp: expect.any(String),
                         action: EnumUserReauthenticationAction.deleteSelf,
-                        expiredInMinutes: 5,
+                        expiresInMinutes: 5,
                         snapshot: null,
                     },
                     recipient: null,
@@ -294,7 +294,7 @@ describe('NotificationQueue', () => {
                     verificationId: 'verification-id',
                     otp: '482913',
                     reference: 'VRF-abc',
-                    expiredInMinutes: 5,
+                    expiresInMinutes: 5,
                 }
             );
 
@@ -309,7 +309,7 @@ describe('NotificationQueue', () => {
                         verificationId: 'verification-id',
                         encryptedOtp: expect.any(String),
                         reference: 'VRF-abc',
-                        expiredInMinutes: 5,
+                        expiresInMinutes: 5,
                         snapshot: null,
                     },
                     recipient: null,
