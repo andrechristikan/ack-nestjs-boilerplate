@@ -1,15 +1,15 @@
 {
     "error": {
-        "required": "This field is required and cannot be left blank.",
-        "requiredExtractFirst": "Please extract the data before proceeding.",
-        "extensionInvalid": "The file extension is invalid.",
-        "exceedMaxDataImport": "The number of data rows exceeds the maximum allowed for import.",
-        "exceedMaxDataExport": "The number of data rows exceeds the maximum allowed for export. Please narrow the filter and try again.",
-        "exceedMaxSizeExport": "The exported file exceeds the maximum allowed size. Please narrow the filter and try again.",
-        "exceedMaxSizeUpload": "The uploaded file exceeds the maximum allowed size.",
-        "exceedMaxFiles": "The number of uploaded files exceeds the maximum allowed.",
-        "fieldUnexpected": "The uploaded file was sent to a field this endpoint does not accept.",
-        "multipartInvalid": "The multipart request body is malformed.",
-        "importInvalid": "The imported data failed validation."
+        "required": "Choose a file to upload.",
+        "requiredExtractFirst": "This file has no rows to import. Add rows and try again.",
+        "extensionInvalid": "This file type isn't supported. Choose a different file.",
+        "exceedMaxDataImport": "This file has too many rows to import. Split it into smaller files and try again.",
+        "exceedMaxDataExport": "There are too many rows to export. Narrow the filter and try again.",
+        "exceedMaxSizeExport": "The export is too large. Narrow the filter and try again.",
+        "exceedMaxSizeUpload": "This file is too large. Choose a smaller file.",
+        "exceedMaxFiles": "You've chosen too many files. Remove some and try again.",
+        "fieldUnexpected": "This upload couldn't be accepted. Check the file and try again.",
+        "multipartInvalid": "This upload couldn't be read. Try again.",
+        "importInvalid": "Some rows in your file aren't valid. Fix them and try again."
     }
 }

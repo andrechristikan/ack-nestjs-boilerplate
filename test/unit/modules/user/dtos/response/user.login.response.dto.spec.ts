@@ -8,7 +8,7 @@ describe('UserLoginResponseSchema', () => {
     const tokens = {
         tokenType: 'Bearer',
         roleType: EnumRoleType.user,
-        expiresIn: 3600,
+        expiresInSeconds: 3600,
         accessToken: 'access-token-value',
         refreshToken: 'refresh-token-value',
     };
@@ -61,5 +61,42 @@ describe('UserLoginResponseSchema', () => {
         });
 
         expect(result).toEqual(row);
+    });
+
+    it('strips the stale expiresIn key inside tokens', () => {
+        const result = UserLoginResponseSchema.parse({
+            ...row,
+            tokens: { ...tokens, expiresIn: 3600 },
+        });
+
+        expect(result).toEqual(row);
+    });
+
+    it('declares the description and example of every field', () => {
+        const { shape } = UserLoginResponseSchema;
+
+        expect(shape.isMfaRequired.meta()).toEqual({
+            description:
+                'Indicates whether an additional MFA verification step is required',
+            example: false,
+        });
+        expect(shape.lastWorkspaceId.meta()).toEqual({
+            description:
+                'Id of the workspace the user last switched to; null when never set',
+            example: expect.any(String),
+        });
+        expect(shape.lastWorkspaceChangedAt.meta()).toEqual({
+            description:
+                'When lastWorkspaceId last changed; null when never set',
+            example: expect.any(Date),
+        });
+        expect(shape.tokens.meta()).toEqual({
+            description:
+                'Provides access and refresh tokens upon successful login',
+        });
+        expect(shape.mfa.meta()).toEqual({
+            description:
+                'Provides details for completing the MFA verification step',
+        });
     });
 });

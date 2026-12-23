@@ -522,7 +522,7 @@ describe('UserAuthService', () => {
         const tokens: IAuthToken = {
             tokenType: 'Bearer',
             roleType: EnumRoleType.user,
-            expiresIn: 3600,
+            expiresInSeconds: 3600,
             accessToken: 'access-token',
             refreshToken: 'refresh-token',
         };

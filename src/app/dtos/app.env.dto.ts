@@ -134,7 +134,7 @@ export const AppEnvSchema = z
                 'AUTH_SOCIAL_GITHUB_CLIENT_ID',
                 'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
             ],
-            'a GitHub sign-in key is set'
+            'a GitHub login key is set'
         );
 
         requireAll(
@@ -144,7 +144,7 @@ export const AppEnvSchema = z
                 'AUTH_SOCIAL_GOOGLE_CLIENT_ID',
                 'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET',
             ],
-            'a Google sign-in key is set'
+            'a Google login key is set'
         );
 
         if (

@@ -26,7 +26,7 @@ export const FeatureFlagResponseSchema = DatabaseResponseSchema.omit({
     }),
     description: z.string().meta({
         description: 'Feature flag description',
-        example: 'Allows sign-in with Google',
+        example: 'Allows login with Google',
     }),
     metadata: z
         .custom<IFeatureFlagMetadata>()

@@ -206,7 +206,7 @@ export class NotificationTemplateService {
                 };
             case EnumNotificationKind.workspaceInvite:
                 return {
-                    subject: 'Workspace Invitation',
+                    subject: 'Workspace Invite',
                     htmlBody: readFileSync(
                         join(
                             templateDir,

@@ -42,8 +42,7 @@ describe('ResponseErrorSchema', () => {
                 {
                     key: 'tooSmall',
                     property: 'email',
-                    message:
-                        'email is shorter than the minimum length allowed.',
+                    message: 'email is below the minimum allowed.',
                 },
             ],
         };
@@ -63,8 +62,7 @@ describe('ResponseErrorSchema', () => {
                         {
                             key: 'tooSmall',
                             property: 'email',
-                            message:
-                                'email is shorter than the minimum length allowed.',
+                            message: 'email is below the minimum allowed.',
                         },
                     ],
                 },

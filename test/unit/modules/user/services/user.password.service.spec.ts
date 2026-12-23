@@ -191,7 +191,7 @@ describe('UserPasswordService', () => {
     });
 
     describe('assertPasswordNotLocked', () => {
-        it('throws UserPasswordAttemptMaxException when the counted failure locked sign-in', () => {
+        it('throws UserPasswordAttemptMaxException when the counted failure locked login', () => {
             expect(() => service.assertPasswordNotLocked(true)).toThrow(
                 expect.objectContaining({
                     module: 'user',

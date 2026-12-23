@@ -14,7 +14,7 @@ describe('FeatureFlagResponseSchema', () => {
         isEnable: true,
         targetUserIds: ['507f1f77bcf86cd799439013'],
         rolloutPercent: 50,
-        description: 'Allows sign-in with Google',
+        description: 'Allows login with Google',
         metadata: { newFeature: true },
     };
 
@@ -68,7 +68,7 @@ describe('FeatureFlagResponseSchema', () => {
         const result = FeatureFlagResponseSchema.parse(row);
 
         expect(result.rolloutPercent).toBe(50);
-        expect(result.description).toBe('Allows sign-in with Google');
+        expect(result.description).toBe('Allows login with Google');
     });
 
     it('rejects a rolloutPercent of 101', () => {

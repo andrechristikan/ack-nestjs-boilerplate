@@ -108,7 +108,7 @@ describe('NotificationTemplateService', () => {
         {
             name: EnumNotificationKind.workspaceInvite,
             file: 'notification.workspace-invite.template.hbs',
-            subject: 'Workspace Invitation',
+            subject: 'Workspace Invite',
         },
         {
             name: EnumNotificationKind.workspaceJoinRequest,

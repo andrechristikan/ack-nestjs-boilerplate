@@ -1,55 +1,55 @@
 {
     "error": {
-        "validation": "There are validation errors.",
-        "schemaMissing": "The request could not be validated. Please try again later.",
-        "contextMissing": "The request could not be processed. Please try again later.",
-        "payloadTooLarge": "The request body is larger than the allowed size.",
-        "unsupportedMediaType": "The request body uses an unsupported media type.",
-        "invalidType": "{property} is not of the expected type.",
-        "tooSmall": "{property} is shorter than the minimum allowed.",
-        "tooBig": "{property} is longer than the maximum allowed.",
-        "invalidFormat": "{property} does not match the expected format.",
-        "invalidValue": "{property} is not one of the allowed values.",
-        "notMultipleOf": "{property} is not a multiple of the required step.",
-        "unrecognizedKeys": "The request contains fields that are not allowed.",
-        "invalidUnion": "{property} does not match any of the allowed shapes.",
-        "invalidKey": "{property} contains a key that is not allowed.",
-        "invalidElement": "{property} contains an element that is not allowed.",
-        "custom": "{property} failed a validation rule.",
+        "validation": "Some of the information you entered isn't valid. Check it and try again.",
+        "schemaMissing": "Something went wrong. Please try again later.",
+        "contextMissing": "Something went wrong. Please try again later.",
+        "payloadTooLarge": "What you sent is too large. Reduce its size and try again.",
+        "unsupportedMediaType": "This type of content isn't supported. Use a supported format and try again.",
+        "invalidType": "{property} isn't the right type of value. Check it and try again.",
+        "tooSmall": "{property} is below the minimum allowed.",
+        "tooBig": "{property} is above the maximum allowed.",
+        "invalidFormat": "{property} isn't in the right format.",
+        "invalidValue": "{property} isn't one of the allowed options. Choose a different one.",
+        "notMultipleOf": "{property} doesn't fit the allowed step. Try a different value.",
+        "unrecognizedKeys": "Some of the information you sent isn't allowed. Remove it and try again.",
+        "invalidUnion": "{property} doesn't match any of the allowed options. Check it and try again.",
+        "invalidKey": "{property} has an entry that isn't allowed.",
+        "invalidElement": "{property} has an item that isn't allowed.",
+        "custom": "{property} isn't valid. Check it and try again.",
         "isAfterNow": {
-            "invalid": "{property} must be a future date."
+            "invalid": "Choose a date in the future for {property}."
         },
         "requiredWithOtherProperty": {
-            "invalid": "{property} is required together with the related property."
+            "invalid": "Fill in {property} together with the related field."
         },
         "greaterThanOtherProperty": {
-            "invalid": "{property} must be greater than the related property."
+            "invalid": "{property} must be greater than the related field."
         },
         "greaterThanEqualOtherProperty": {
-            "invalid": "{property} must be greater than or equal to the related property."
+            "invalid": "{property} must be greater than or equal to the related field."
         },
         "lessThanOtherProperty": {
-            "invalid": "{property} must be less than the related property."
+            "invalid": "{property} must be less than the related field."
         },
         "lessThanEqualOtherProperty": {
-            "invalid": "{property} must be less than or equal to the related property."
+            "invalid": "{property} must be less than or equal to the related field."
         },
         "email": {
-            "invalid": "{property} should be a valid email address.",
-            "multipleAtSymbols": "{property} should not contain multiple '@' symbols.",
-            "domainLength": "{property} domain length should be less than or equal to 253 characters.",
-            "localPartMaxLength": "{property} local part length should be less than or equal to 64 characters.",
-            "localPartDot": "{property} local part should not start or end with a dot.",
-            "consecutiveDots": "{property} local part should not contain consecutive dots.",
-            "invalidChars": "{property} local part should not contain invalid characters.",
-            "required": "{property} email is required.",
-            "domainDash": "{property} domain cannot start or end with a dash.",
-            "domainDot": "{property} domain cannot start or end with a dot.",
-            "domainConsecutiveDots": "{property} domain cannot contain consecutive dots.",
-            "domainLabelLength": "{property} domain label cannot exceed 63 characters.",
-            "domainLabelDash": "{property} domain label cannot start or end with a dash.",
-            "domainInvalidChars": "{property} domain label can only contain alphanumeric and dash characters.",
-            "invalidTld": "{property} TLD must be at least 2 characters and contain only letters."
+            "invalid": "{property} isn't a valid email address. Check it and try again.",
+            "multipleAtSymbols": "{property} can contain only one '@' symbol.",
+            "domainLength": "The domain in {property} is too long. It can have up to 253 characters.",
+            "localPartMaxLength": "The part of {property} before the '@' is too long. It can have up to 64 characters.",
+            "localPartDot": "The part of {property} before the '@' can't start or end with a dot.",
+            "consecutiveDots": "The part of {property} before the '@' can't contain two dots in a row.",
+            "invalidChars": "The part of {property} before the '@' contains characters that aren't allowed.",
+            "required": "{property} is required.",
+            "domainDash": "The domain in {property} can't start or end with a dash.",
+            "domainDot": "The domain in {property} can't start or end with a dot.",
+            "domainConsecutiveDots": "The domain in {property} can't contain two dots in a row.",
+            "domainLabelLength": "Each part of the domain in {property} can have up to 63 characters.",
+            "domainLabelDash": "Each part of the domain in {property} can't start or end with a dash.",
+            "domainInvalidChars": "Each part of the domain in {property} can contain only letters, numbers, and dashes.",
+            "invalidTld": "The last part of the domain in {property} must be at least 2 letters and contain only letters."
         }
     }
 }

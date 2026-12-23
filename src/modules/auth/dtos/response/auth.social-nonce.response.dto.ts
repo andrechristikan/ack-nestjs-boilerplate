@@ -5,7 +5,7 @@ import { faker } from '@faker-js/faker';
 export const AuthSocialNonceResponseSchema = z.object({
     nonce: z.string().meta({
         description:
-            'One-time value the client passes to the social provider when it starts a sign-in',
+            'One-time value the client passes to the social provider when it starts a login',
         example: faker.string.alphanumeric(32),
     }),
     expiredAt: z.date().meta({

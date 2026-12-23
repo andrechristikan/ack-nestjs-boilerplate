@@ -8,7 +8,7 @@ describe('HelloResponseSchema', () => {
             iso: '2022-08-10T07:22:17.231Z',
         },
         app: {
-            name: 'Ack NestJS Boilerplate',
+            name: 'ACK NestJs Boilerplate',
             env: EnumAppEnvironment.development,
             timezone: 'UTC',
         },
@@ -33,7 +33,7 @@ describe('HelloResponseSchema', () => {
         expect(result).toEqual(payload);
     });
 
-    it('rejects an invalid app environment', () => {
+    it('rejects an invalid application environment', () => {
         const result = HelloResponseSchema.safeParse({
             ...payload,
             app: { ...payload.app, env: 'invalid' },

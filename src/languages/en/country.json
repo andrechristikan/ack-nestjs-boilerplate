@@ -1,6 +1,6 @@
 {
-    "list": "Countries retrieved successfully.",
+    "list": "Here are the countries.",
     "error": {
-        "notFound": "Country not found."
+        "notFound": "That country couldn't be found."
     }
 }

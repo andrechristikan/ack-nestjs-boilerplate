@@ -5,7 +5,7 @@ import { RoleProtectedEmptyException } from '@modules/role/exceptions/role.prote
 
 describe('RoleProtectedEmptyException', () => {
     describe('constructor', () => {
-        it('declares the app unknown contract with its description as message', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const exception = new RoleProtectedEmptyException();
 
             expect(exception).toBeInstanceOf(AppUnknownException);

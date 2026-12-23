@@ -5,7 +5,7 @@ import { RequestThrottleResponseInvalidException } from '@common/request/excepti
 
 describe('RequestThrottleResponseInvalidException', () => {
     describe('constructor', () => {
-        it('declares the app unknown contract with its description as message', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const exception = new RequestThrottleResponseInvalidException([
                 1,
                 'x',

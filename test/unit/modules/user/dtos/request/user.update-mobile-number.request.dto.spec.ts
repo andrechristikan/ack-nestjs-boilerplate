@@ -14,7 +14,7 @@ describe('UserUpdateMobileNumberRequestSchema', () => {
         expect(result).toEqual(payload);
     });
 
-    it('parses the re-authentication fields beside the number', () => {
+    it('parses the reauthentication fields beside the number', () => {
         const full = {
             ...payload,
             password: 'Current-pass1',

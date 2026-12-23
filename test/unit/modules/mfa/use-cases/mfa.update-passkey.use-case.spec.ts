@@ -63,7 +63,7 @@ describe('MfaUpdatePasskeyUseCase', () => {
     });
 
     describe('execute', () => {
-        it('renames the passkey of the caller and adds the entry on one tx, asking no re-authentication', async () => {
+        it('renames the passkey of the caller and adds the entry on one tx, asking no reauthentication', async () => {
             await expect(
                 useCase.execute(
                     requestContext,

@@ -530,7 +530,7 @@ describe('UserSignUpUseCase', () => {
             );
         });
 
-        it('throws the disabled exception when invitations are closed', async () => {
+        it('throws the disabled exception when invites are closed', async () => {
             workspaceInviteService.getSignUpInvite.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );

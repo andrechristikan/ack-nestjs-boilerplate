@@ -442,7 +442,7 @@ describe('WorkspaceClaimInviteUseCase', () => {
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('opens no transaction when the invite validation answers the closed invitation flag', async () => {
+        it('opens no transaction when the invite validation answers the closed invite flag', async () => {
             workspaceInviteService.validateInviteForEmail.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );

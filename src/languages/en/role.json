@@ -1,17 +1,17 @@
 {
-    "list": "Roles retrieved successfully.",
-    "get": "Role details fetched successfully.",
-    "create": "New role created successfully.",
-    "update": "Role updated successfully.",
-    "delete": "Role deleted successfully.",
+    "list": "Here are the roles.",
+    "get": "Here are the role details.",
+    "create": "The role is created.",
+    "update": "The role is updated.",
+    "delete": "The role is deleted.",
     "error": {
-        "notFound": "Sorry, we couldn't find the requested role.",
-        "exist": "A role with this name already exists.",
-        "used": "This role is currently in use and cannot be deleted.",
-        "forbidden": "Sorry, your role doesn't grant access to this resource.",
-        "rankForbidden": "Sorry, your role doesn't outrank the role you are acting on.",
-        "selfForbidden": "Sorry, you cannot modify the role you hold.",
-        "immutable": "This role is protected: it cannot be deleted and its type cannot change.",
-        "hasPolicies": "This role still holds policies: remove them before changing its type to user."
+        "notFound": "That role couldn't be found.",
+        "exist": "A role with this name already exists. Choose a different name.",
+        "used": "This role is still in use, so you can't delete it.",
+        "forbidden": "Your role doesn't give you access to this.",
+        "rankForbidden": "Your role isn't high enough to act on this role.",
+        "selfForbidden": "You can't change your own role.",
+        "immutable": "This role is protected. You can't delete it or change its type.",
+        "hasPolicies": "This role still has policies. Remove them before you change its type to user."
     }
 }

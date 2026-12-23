@@ -450,7 +450,7 @@ describe('TermPolicyContentService', () => {
                 mime: 'text/plain',
                 extension: 'hbs',
                 presignUrl: 'https://s3.example.com/presign',
-                expiredInSeconds: 900,
+                expiresInSeconds: 900,
             };
             awsS3Service.presignPutItem.mockResolvedValue(presign);
 
@@ -492,7 +492,7 @@ describe('TermPolicyContentService', () => {
                 mime: 'text/plain',
                 extension: 'hbs',
                 presignUrl: 'https://s3.example.com/presign',
-                expiredInSeconds: 900,
+                expiresInSeconds: 900,
             };
             awsS3Service.presignPutItem.mockResolvedValue(presign);
 
@@ -1212,7 +1212,7 @@ describe('TermPolicyContentService', () => {
                 mime: existingContent.mime,
                 extension: existingContent.extension,
                 presignUrl: 'https://s3.example.com/get-presign',
-                expiredInSeconds: 900,
+                expiresInSeconds: 900,
             };
             awsS3Service.presignGetItem.mockResolvedValue(presign);
 

@@ -1,7 +1,7 @@
 {
-    "list": "Sessions retrieved successfully.",
-    "revoke": "Session revoked successfully.",
-    "revokeAll": "All sessions revoked successfully.",
+    "list": "Here are the sessions.",
+    "revoke": "The session is ended.",
+    "revokeAll": "All sessions are ended.",
     "queue": {
         "purgeExpired": "Purged expired sessions.",
         "purgeLogins": "Purged revoked session logins.",
@@ -10,7 +10,7 @@
         }
     },
     "error": {
-        "notFound": "Sorry, we couldn't find the session.",
-        "revoked": "Your session has expired or been revoked. Please sign in again."
+        "notFound": "That session couldn't be found.",
+        "revoked": "Your session has expired or was ended. Log in again."
     }
 }

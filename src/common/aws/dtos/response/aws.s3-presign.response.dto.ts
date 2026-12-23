@@ -20,7 +20,7 @@ export const AwsS3PresignResponseSchema = z.object({
         description: 'Presigned URL for uploading the object to S3',
         example: faker.internet.url(),
     }),
-    expiredInSeconds: z.number().meta({
+    expiresInSeconds: z.number().meta({
         description: 'Lifetime of the presigned URL in seconds',
         example: 1800,
     }),

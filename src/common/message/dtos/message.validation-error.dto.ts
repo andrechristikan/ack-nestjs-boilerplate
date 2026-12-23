@@ -13,7 +13,7 @@ export const MessageValidationErrorSchema = z.object({
     }),
     message: z.string().meta({
         description: 'Localized explanation of the failure',
-        example: 'email is shorter than the minimum length allowed.',
+        example: 'email is below the minimum allowed.',
     }),
 });
 

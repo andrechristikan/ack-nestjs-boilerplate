@@ -1,6 +1,6 @@
 {
-    "checkAws": "AWS health check completed.",
-    "checkDatabase": "Database health check completed.",
-    "checkInstance": "Instance health check completed.",
-    "checkThirdParty": "Third-party services health check completed."
+    "checkAws": "The AWS health check is complete.",
+    "checkDatabase": "The database health check is complete.",
+    "checkInstance": "The instance health check is complete.",
+    "checkThirdParty": "The third-party services health check is complete."
 }

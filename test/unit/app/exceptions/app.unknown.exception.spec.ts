@@ -5,7 +5,7 @@ import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 describe('AppUnknownException', () => {
     describe('constructor', () => {
-        it('declares the app module contract for an unknown failure', () => {
+        it('declares the `app` module contract for an unknown failure', () => {
             const exception = new AppUnknownException(new Error('boom'));
 
             expect(exception).toBeInstanceOf(AppBaseException);

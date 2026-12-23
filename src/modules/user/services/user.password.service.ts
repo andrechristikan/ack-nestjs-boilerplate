@@ -169,7 +169,7 @@ export class UserPasswordService {
         }
     }
 
-    /** Throws UserPasswordAttemptMaxException when the counted failure locked sign-in. */
+    /** Throws UserPasswordAttemptMaxException when the counted failure locked login. */
     assertPasswordNotLocked(isLocked: boolean): void {
         if (isLocked) {
             throw new UserPasswordAttemptMaxException();
@@ -221,7 +221,7 @@ export class UserPasswordService {
         return { maxAttempts, lockedUntil };
     }
 
-    /** Counts one failed password attempt on the caller's transaction; true when it reached the budget, which locks sign-in until the limit's end and adds the reach-max entry and the loginLocked effect on that transaction. */
+    /** Counts one failed password attempt on the caller's transaction; true when it reached the budget, which locks login until the limit's end and adds the reach-max entry and the loginLocked effect on that transaction. */
     async countFailedPasswordAttemptInTx(
         tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,

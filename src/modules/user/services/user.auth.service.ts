@@ -144,7 +144,7 @@ export class UserAuthService {
         }
     }
 
-    /** Checks the current password of a re-authentication and writes nothing; unchecked with no limit when the account holds no password, otherwise checked with the attempt limit on a mismatch, a missing password counting as one, and a lock or an expired password throws. */
+    /** Checks the current password of a reauthentication and writes nothing; unchecked with no limit when the account holds no password, otherwise checked with the attempt limit on a mismatch, a missing password counting as one, and a lock or an expired password throws. */
     async checkReauthenticationPassword(
         user: IUser,
         { password }: IUserReauthenticationInput
@@ -159,7 +159,7 @@ export class UserAuthService {
         return { isPasswordChecked: true, limit };
     }
 
-    /** Counts a failed password re-authentication on the caller's transaction and adds the userReauthenticationFailed entry; true when the count locked. */
+    /** Counts a failed password reauthentication on the caller's transaction and adds the userReauthenticationFailed entry; true when the count locked. */
     async countFailedReauthenticationInTx(
         tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,

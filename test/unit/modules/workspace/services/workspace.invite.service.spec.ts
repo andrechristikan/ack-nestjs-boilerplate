@@ -315,7 +315,7 @@ describe('WorkspaceInviteService', () => {
     });
 
     describe('validateInviteToken', () => {
-        it('starts the invite read while the invitation gate is still pending', async () => {
+        it('starts the invite read while the invite gate is still pending', async () => {
             const gate = buildDeferred<void>();
             featureFlagService.validateFeatureFlagMetadata.mockReturnValue(
                 gate.promise
@@ -340,7 +340,7 @@ describe('WorkspaceInviteService', () => {
             await expect(pending).resolves.toBe(previewInvite);
         });
 
-        it('throws FeatureFlagDisabledException when workspace invitations are off', async () => {
+        it('throws FeatureFlagDisabledException when workspace invites are off', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -419,7 +419,7 @@ describe('WorkspaceInviteService', () => {
     });
 
     describe('validateInviteForEmail', () => {
-        it('throws FeatureFlagDisabledException when workspace invitations are off', async () => {
+        it('throws FeatureFlagDisabledException when workspace invites are off', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -501,7 +501,7 @@ describe('WorkspaceInviteService', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('gates on the invitation flag and returns the pending invite of the sign-up email', async () => {
+        it('gates on the invite flag and returns the pending invite of the sign-up email', async () => {
             workspaceInviteRepository.findPendingByHashedToken.mockResolvedValue(
                 previewInvite
             );
@@ -642,7 +642,7 @@ describe('WorkspaceInviteService', () => {
             data: [],
         };
 
-        it('starts the page read while the invitation gate is still pending', async () => {
+        it('starts the page read while the invite gate is still pending', async () => {
             const gate = buildDeferred<void>();
             featureFlagService.validateFeatureFlagMetadata.mockReturnValue(
                 gate.promise
@@ -667,7 +667,7 @@ describe('WorkspaceInviteService', () => {
             await expect(pending).resolves.toBe(page);
         });
 
-        it('throws FeatureFlagDisabledException when workspace invitations are off', async () => {
+        it('throws FeatureFlagDisabledException when workspace invites are off', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -688,7 +688,7 @@ describe('WorkspaceInviteService', () => {
             );
         });
 
-        it('gates on the invitation flag and delegates to the repository with a null status filter', async () => {
+        it('gates on the invite flag and delegates to the repository with a null status filter', async () => {
             workspaceInviteRepository.findWithPaginationCursor.mockResolvedValue(
                 page
             );
@@ -730,7 +730,7 @@ describe('WorkspaceInviteService', () => {
     });
 
     describe('assertProjectRolePaired', () => {
-        it('throws FeatureFlagDisabledException before the pairing check when workspace invitations are off', async () => {
+        it('throws FeatureFlagDisabledException before the pairing check when workspace invites are off', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );
@@ -781,7 +781,7 @@ describe('WorkspaceInviteService', () => {
             });
         });
 
-        it('gates on the invitation flag and passes when both or neither are given', async () => {
+        it('gates on the invite flag and passes when both or neither are given', async () => {
             await expect(
                 service.assertProjectRolePaired(baseCreate)
             ).resolves.toBeUndefined();
@@ -1193,7 +1193,7 @@ describe('WorkspaceInviteService', () => {
     });
 
     describe('getPendingById', () => {
-        it('starts the invite read while the invitation gate is still pending', async () => {
+        it('starts the invite read while the invite gate is still pending', async () => {
             const gate = buildDeferred<void>();
             featureFlagService.validateFeatureFlagMetadata.mockReturnValue(
                 gate.promise
@@ -1218,7 +1218,7 @@ describe('WorkspaceInviteService', () => {
             await expect(pending).resolves.toBe(baseInvite);
         });
 
-        it('throws FeatureFlagDisabledException when workspace invitations are off', async () => {
+        it('throws FeatureFlagDisabledException when workspace invites are off', async () => {
             featureFlagService.validateFeatureFlagMetadata.mockRejectedValue(
                 new FeatureFlagDisabledException()
             );

@@ -104,7 +104,7 @@ export class UserProcessExportByAdminUseCase implements IAppUseCase<
 
         const presign = await this.awsS3Service.presignGetItem(key, {
             ...options,
-            expiredInSeconds: this.presignExpiresInSeconds,
+            expiresInSeconds: this.presignExpiresInSeconds,
         });
 
         const now = this.helperDateService.now();

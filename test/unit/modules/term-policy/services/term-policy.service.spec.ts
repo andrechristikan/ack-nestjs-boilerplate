@@ -430,7 +430,7 @@ describe('TermPolicyService', () => {
             expect(result).toEqual({ checks: [], readFailure: failure });
         });
 
-        it('returns an AppUnknownException as the read failure when checkContent rejects with a non-app error', async () => {
+        it('returns an AppUnknownException as the read failure when checkContent rejects with a non-`AppBaseException` error', async () => {
             const cause = new Error('socket hang up');
             termPolicyContentService.checkContent.mockRejectedValueOnce(cause);
 

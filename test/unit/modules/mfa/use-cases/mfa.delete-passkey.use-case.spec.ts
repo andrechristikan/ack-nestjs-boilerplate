@@ -268,7 +268,7 @@ describe('MfaDeletePasskeyUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('asserts the re-authentication before the transaction, then completes it first, deletes the passkey, clears the codes when no factor is left, revokes every other session, and adds the entry on one tx', async () => {
+        it('asserts the reauthentication before the transaction, then completes it first, deletes the passkey, clears the codes when no factor is left, revokes every other session, and adds the entry on one tx', async () => {
             const calls: string[] = [];
             userAuthService.checkReauthenticationPassword.mockImplementation(
                 async () => {
@@ -400,7 +400,7 @@ describe('MfaDeletePasskeyUseCase', () => {
             ]);
         });
 
-        it('passes a TOTP proof to the re-authentication', async () => {
+        it('passes a TOTP proof to the reauthentication', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,

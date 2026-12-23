@@ -5,7 +5,7 @@ import { AuthSocialGoogleNotConfiguredException } from '@modules/auth/exceptions
 
 describe('AuthSocialGoogleNotConfiguredException', () => {
     describe('constructor', () => {
-        it('declares the auth module contract for Google sign-in that is not configured', () => {
+        it('declares the auth module contract for Google login that is not configured', () => {
             const exception = new AuthSocialGoogleNotConfiguredException();
 
             expect(exception).toBeInstanceOf(AppBaseException);

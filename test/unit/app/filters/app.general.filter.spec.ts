@@ -164,7 +164,7 @@ describe('AppGeneralFilter', () => {
             message: 'Internal Server Error',
         };
 
-        it('responds 500 with the app unknown error envelope for an unmapped error', async () => {
+        it('responds 500 with the `app` unknown error envelope for an unmapped error', async () => {
             await filter.catch(new Error('boom'), argumentsHost);
 
             expect(response.status).toHaveBeenCalledWith(

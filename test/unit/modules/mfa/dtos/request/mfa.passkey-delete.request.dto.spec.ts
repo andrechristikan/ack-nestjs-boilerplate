@@ -10,7 +10,7 @@ describe('MfaPasskeyDeleteRequestSchema', () => {
         otp: '123456',
     };
 
-    it('parses the re-authentication fields into exactly the declared fields', () => {
+    it('parses the reauthentication fields into exactly the declared fields', () => {
         const result = MfaPasskeyDeleteRequestSchema.parse(payload);
 
         expect(result).toEqual(payload);

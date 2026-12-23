@@ -435,7 +435,7 @@ describe('doc.decorator', () => {
             expect(responses[HttpStatus.FORBIDDEN]).toBeDefined();
         });
 
-        it('documents no endpoint error when the errors option is absent', () => {
+        it('documents no route error when the errors option is absent', () => {
             const descriptor: IMethodDescriptor = { value: vi.fn() };
 
             Doc({ summary: 'test operation' })({}, 'exampleMethod', descriptor);

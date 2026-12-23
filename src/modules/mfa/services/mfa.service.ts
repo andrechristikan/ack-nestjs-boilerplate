@@ -486,7 +486,7 @@ export class MfaService {
         );
     }
 
-    /** Checks the MFA part of a re-authentication and writes nothing: while MFA is off it answers disabled with no check and no challenge read; while MFA is on it checks the one method given: a passkey assertion against the reauthentication challenge its token names, answering the token with the check, a TOTP code, or a backup code. A mismatch answers the failure; a passkey method with no token throws an invalid challenge, and a missing method, an unavailable method, and a lock throw as check does. */
+    /** Checks the MFA part of a reauthentication and writes nothing: while MFA is off it answers disabled with no check and no challenge read; while MFA is on it checks the one method given: a passkey assertion against the reauthentication challenge its token names, answering the token with the check, a TOTP code, or a backup code. A mismatch answers the failure; a passkey method with no token throws an invalid challenge, and a missing method, an unavailable method, and a lock throw as check does. */
     async checkReauthentication(
         userId: string,
         {
@@ -585,7 +585,7 @@ export class MfaService {
         }
     }
 
-    /** Checks a passkey assertion for the passkey sign-in against the given passkey without reading the mfa flag, reading the Mfa row once; the lock and the failure answer are those of check. */
+    /** Checks a passkey assertion for the passkey login against the given passkey without reading the mfa flag, reading the Mfa row once; the lock and the failure answer are those of check. */
     async checkPasskeyLogin(
         userId: string,
         passkey: MfaPasskey,

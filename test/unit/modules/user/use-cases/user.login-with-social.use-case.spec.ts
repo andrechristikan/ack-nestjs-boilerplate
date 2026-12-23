@@ -167,7 +167,7 @@ describe('UserLoginWithSocialUseCase', () => {
     const tokens: IAuthToken = {
         tokenType: 'Bearer',
         roleType: EnumRoleType.user,
-        expiresIn: 3600,
+        expiresInSeconds: 3600,
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
     };
@@ -975,7 +975,7 @@ describe('UserLoginWithSocialUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('checks the sign-up gate with the github provider for a github sign-in', async () => {
+        it('checks the sign-up gate with the github provider for a github login', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
