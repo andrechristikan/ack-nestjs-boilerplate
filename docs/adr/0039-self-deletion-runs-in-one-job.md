@@ -1,6 +1,6 @@
-# Self-delete validates in the request, and one job deletes
+# Self-deletion validates in the request, and one job deletes
 
-Self-delete validates in the request, refused while the user owns a workspace with other members, and queues one job. The job's one transaction deletes the account and what it owns, and the projects of its deleted workspaces are paged after that commit.
+Self-deletion validates in the request, refused while the user owns a workspace with other members, and queues one job. The job's one transaction deletes the account and what it owns, and the projects of its deleted workspaces are paged after that commit.
 
 ## Considered Options
 

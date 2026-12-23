@@ -55,7 +55,7 @@
         },
         "response_field": {
             "type": "noul",
-            "instructions": "Does `answer` change the shape of a request or response body, or how a field's value is formatted? A change inside the server that leaves every body the same answers no."
+            "instructions": "Does `answer` change the shape of a request or response body, or how a field's value is formatted? A change inside the application that leaves every body the same answers no."
         },
         "visibility": {
             "type": "noul",

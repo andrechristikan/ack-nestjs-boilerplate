@@ -25,7 +25,7 @@ The decorator nearest the method runs first. Keep this order, skipping what a ro
 @Get('/endpoint')                      // 16. HTTP method, last
 ```
 
-`@RequestThrottleProtected` takes `{ user: true, route? }` on a JWT route and `{ route }` only on `public` and `system`. A `@Post` that creates a row keeps 201. An admin-scope controller carries no `Workspace*` or `Project*` guard. An endpoint body is `return this.<module>[<Concern>]<Action>UseCase.execute(...);`: the use case builds every envelope, `{}` included.
+`@RequestThrottleProtected` takes `{ user: true, route? }` on a JWT route and `{ route }` only on `public` and `system`. A `@Post` that creates a row keeps 201. An admin-scope controller carries no `Workspace*` or `Project*` guard. A route's body is `return this.<module>[<Concern>]<Action>UseCase.execute(...);`: the use case builds every envelope, `{}` included.
 
 ## DTOs are zod
 
@@ -37,7 +37,7 @@ Independent calls run concurrently in `Promise.all([...])` or `Promise.allSettle
 
 ## Imports
 
-A class Nest injects is a value import, not `import type`. Rule: `.claude/rules/code-style.md`.
+A class NestJS injects is a value import, not `import type`. Rule: `.claude/rules/code-style.md`.
 
 ## Tests
 

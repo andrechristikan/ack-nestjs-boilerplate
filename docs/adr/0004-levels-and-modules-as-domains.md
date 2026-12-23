@@ -7,7 +7,7 @@ A level imports only the levels below it (the kit, the `@Global()` feature modul
 - A dependency order ranking every feature module, a service injecting any module below it: every new module renegotiates the list, and a service reaching a sibling's service couples two domains below the use case.
 - A side effect reached through the owning module's service: the caller then injects a sibling's service; the queue class is the module's side-effect entry.
 - A feature util exported to another module's service: the util's rule then changes under a caller its module does not own.
-- Two-factor kept in `user` and `auth`: the pieces in `auth` had no caller there, and one factor's logic sat in two modules.
+- MFA kept in `user` and `auth`: the pieces in `auth` had no caller there, and one factor's logic sat in two modules.
 - A `@Global()` module's service injecting another `@Global()` module's service: two domains of one level then couple below the use case.
 - No service injecting any other module's service, a lower level included: a shared piece then has no lower service to move down into.
 - A shared sequence in one participating module's service: it puts another domain's subject into that module's service, `WorkspaceService` creating users.

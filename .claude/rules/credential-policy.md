@@ -19,14 +19,14 @@ paths:
 
 # Credential policy
 
-MFA: `mfa.md`. Sessions: `session.md`. Sign-in: `login.md`. Hashing: `security.md`.
+MFA: `mfa.md`. Sessions: `session.md`. Login: `login.md`. Hashing: `security.md`.
 
 ## Passwords
 
 - A new password (sign-up, change, reset) is 8 to 64 characters of any composition and passes `AuthPasswordService.assertAllowed`: absent from the `CommonPassword` table (no breached-password API and no in-memory list), case-insensitive, and free of every context word of `auth.password.contextWordMinLength` characters or more (app name, email local part, username, name, each split on non-alphanumerics). An admin-generated password skips it.
 - Only an admin-issued temporary password expires, `auth.password.temporaryExpiresInMs` after issue; a password the user sets has no expiry. The password history and its reuse period apply to every new password.
 
-## Re-authentication
+## Reauthentication
 
 - Each flow of `EnumUserReauthenticationAction` sequences the proof in its use case before its work, over the `user` part (`UserAuthService`) and the `mfa` part (`MfaService`, `mfa.md`); each check writes nothing:
     1. the password check, `checkReauthenticationPassword`; a mismatch commits its count in a transaction of its own (`countFailedReauthenticationInTx`, adding `userReauthenticationFailed`, never `userLoginFailed`) and throws through `throwFailedReauthentication`;

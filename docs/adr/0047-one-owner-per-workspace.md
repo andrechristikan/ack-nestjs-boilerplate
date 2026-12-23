@@ -5,4 +5,4 @@ A workspace has exactly one owner, changed by a transfer and never by a role upd
 ## Considered Options
 
 - Refusing a block or deactivation while the user owns a workspace with members: an abusive account could not be stopped until its holder cooperated.
-- Several owners, or a promotion to owner by a role update: one owner gives a transfer, a self-delete, and a block a single row to check.
+- Several owners, or a promotion to owner by a role update: one owner gives a transfer, a self-deletion, and a block a single row to check.

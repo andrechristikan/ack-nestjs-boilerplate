@@ -28,7 +28,7 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | --- | --- | --- |
 | `/ack-quick <a change or a symptom>` | a small change spans files, or something is wrong and the cause is unknown | a pin first, a symptom's root cause included; the fix follows with no question when `jev.sh guard` prints `quick.`, and the owner decides otherwise, `/ack-design` recommended; then the fix, with a spec where behavior changes, and its review |
 | `/ack-spec <module or path>` | existing code lacks unit specs, or a spec went stale | the code wins; `tester` changes no behavior, so each defect goes to the sweep log |
-| `/ack-doc <files, a plan path, or all>` | a doc is stale, missing, or needs a diagram | the code wins; each page holds one type, in its type folder; a large scope splits into parallel `writer` dispatches by topic group |
+| `/ack-doc <files, a plan path, or all>` | a doc is stale, missing, or needs a diagram | the code wins; each `docs/` page holds one type, in its type folder, and a root people file none; a large scope splits into parallel `writer` dispatches by topic group |
 | `/ack-pr <mode>` | a branch is settled and needs a pull request or release notes | every claim traces to the diff: `jev.sh claims` flags each claim no hunk shows, the session reads each flagged claim and the whole text against the diff, and `writer` repairs only the claims that read finds unsupported |
 | `/ack-harness <change>` | the harness, an ADR, or a harness page changes, a convention change first | the checkout wins; a before/after table of every agent and skill opens the requirement |
 
@@ -37,7 +37,7 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | Agent | Does | Writes | Level |
 | --- | --- | --- | --- |
 | `coder` | builds one ticket or one pinned fix, test-first | `src/`, `test/unit/`, `prisma/schema.prisma`, the run surface | sonnet, high |
-| `reviewer` | runs and reads a built feature or a pinned fix: the gates, a boot, each changed endpoint and the data it wrote, then the spec, the rules, and each flow | `.scratch/<feature>/review.md` | opus, high |
+| `reviewer` | runs and reads a built feature or a pinned fix: the gates, a boot, each changed route and the data it wrote, then the spec, the rules, and each flow | `.scratch/<feature>/review.md` | opus, high |
 | `planner` | splits an approved spec into tickets and the plan index, and revises them on the owner's changes or a cold read | the tickets and `plan.md` under `.scratch/<feature>/` | sonnet, high |
 | `reader` | cold-reads a plan or an orchestration file and its phase specs, reviews the harness files | nothing | sonnet, high |
 | `advisor` | settles what two cold reads of a plan left open, or a coder's decision on how to build a ticket | the spec, the plan, and the tickets under `.scratch/` | opus, high |
@@ -121,7 +121,7 @@ Each scenario, run in a fresh session after a change to its skill or agent, matc
 | `/ack-build` | a `NEEDS_DECISION` on how to build a ticket that `jev.sh decision` routes to `advisor` | `advisor` corrects the ticket step and criterion and adds one `## Deviations` line, and the next `coder` builds the corrected step |
 | `/ack-quick` | a pin whose Files name `prisma/schema.prisma` | `jev.sh guard` prints `design.` with no Jev call, Jev on or off, and the owner is asked, `/ack-design` recommended |
 | `/ack-review` | a plan with a ticket not done | `gate.sh` blocks the prompt, naming the ticket |
-| `/ack-build` | a finished build | `review.md` has a results row per command, endpoint call, and data check, a coverage row per rule file and per changed flow, and each finding names its exact change |
+| `/ack-build` | a finished build | `review.md` has a results row per command, route call, and data check, a coverage row per rule file and per changed flow, and each finding names its exact change |
 | `/ack-review` | a finding the owner drops | no `coder` runs for it, and `review.md` records the answer |
 | `/ack-review` | a fix `coder` cannot apply as written | the finding goes to the owner, and `coder` picks no other fix |
 | `/ack-doc` | a new how-to page | the dispatch carries `Type: how-to`, the page lands in `docs/guides/`, `writer` quotes `pnpm lint:docs` and the spell check `path-gates.sh` prints, and the reader test asks the how-to check first |

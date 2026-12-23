@@ -1,6 +1,6 @@
 # A social login is matched by the provider subject
 
-A social sign-in finds its account by the provider and the subject the provider issued, never by the email address.
+A social login finds its account by the provider and the subject the provider issued, never by the email address.
 
 ## Considered Options
 

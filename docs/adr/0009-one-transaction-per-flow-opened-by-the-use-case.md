@@ -17,6 +17,6 @@ A flow whose writes span more than one table or include an outbox row commits in
 - The read alone, with no guard on the statement: a change between the read and the write passes unchecked.
 - Every gate first: the checks sit on one level, and the first to fail answers.
 - A job queuing another module's job for its cascade (`softDeleteByWorkspace` on the `project` queue): one deletion is read across two processors.
-- The account deletion queuing `softDelete` and a memberships job: a deleted account keeps live workspaces when a follow-up job fails (ADR-0039).
+- The self-deletion queuing `softDelete` and a memberships job: a deleted account keeps live workspaces when a follow-up job fails (ADR-0039).
 - Every project of a workspace in the one transaction: it is unbounded.
 - A service method holding the entry and the cascade: it hides the sequence below the use case.

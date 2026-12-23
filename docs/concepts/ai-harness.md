@@ -61,7 +61,7 @@ flowchart TB
 
 ## Flow
 
-- The session designs, plans, and orchestrates: it assigns, asks the owner, and reads hand-backs. Gates, boots, endpoint calls, and data reads are `reviewer`'s, and a symptom's are `debugger`'s.
+- The session designs, plans, and orchestrates: it assigns, asks the owner, and reads hand-backs. Gates, boots, route calls, and data reads are `reviewer`'s, and a symptom's are `debugger`'s.
 - An agent cannot ask the owner. It hands the question back, and the session asks.
 - `reviewer`, `harness`, and `writer` run the gates `.claude/hooks/path-gates.sh` prints for the paths they changed:
     - `src/` and `test/`: `pnpm typecheck`, `pnpm lint`, `pnpm deadcode`, `pnpm spell`, and the unit specs of each changed module.
@@ -111,14 +111,14 @@ flowchart TB
 - A check that still fails after two attempts goes to `debugger` for a root cause.
 - One `reviewer` checks the whole build and writes `.scratch/<feature>/review.md`:
     - It runs the gates of the changed paths ([Flow](#flow)) and coverage per changed file.
-    - When wiring changed, it boots the app, calls each changed endpoint, and reads through MCP the MongoDB rows, cache keys, and queue jobs the call wrote.
-    - It checks every acceptance criterion, every rule binding the changed files, and each changed endpoint and job beside the nearest flow of the same kind.
+    - When wiring changed, it boots the application, calls each changed route, and reads through MCP the MongoDB rows, cache keys, and queue jobs the call wrote.
+    - It checks every acceptance criterion, every rule binding the changed files, and each changed route and job beside the nearest flow of the same kind.
 - Each red result goes to `coder` as a pinned fix, and a `reviewer` checks it again. The findings wait in `review.md` for `/ack-review`.
 - An owner answer that rejected a named alternative is listed as a decision candidate for `/ack-harness`.
 
 ### Review
 
-- `/ack-review .scratch/<feature>/plan.md` runs once on every feature, from the `review.md` the build wrote: a results table with a row per command, endpoint call, and data check, a coverage table with a row per rule file, ADR, and flow, and one section per finding with the exact change to make.
+- `/ack-review .scratch/<feature>/plan.md` runs once on every feature, from the `review.md` the build wrote: a results table with a row per command, route call, and data check, a coverage table with a row per rule file, ADR, and flow, and one section per finding with the exact change to make.
 - The session puts each finding to the owner, one at a time, with a recommendation. The owner keeps it, drops it, or changes it, and approves the fix list the session writes into `review.md`.
 - `coder` applies each kept finding as written, a defect outside the feature that a pinned fix repairs included. A finding about the spec goes to `/ack-design`, one about a rule to `/ack-harness`, and a defect outside the feature that needs a design, an owner-only command, or held work to the sweep log.
 - A second `reviewer` runs the gates again and reads the fixed findings. A finding still open goes to the owner.

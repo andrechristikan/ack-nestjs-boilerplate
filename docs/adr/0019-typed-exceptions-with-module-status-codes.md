@@ -4,4 +4,4 @@ Each failure is its own exception class, carrying its module, a status code from
 
 ## Considered Options
 
-- Nest's built-in `HttpException` family with a message string: it carries an HTTP status and a string only, where a class per failure gives a client a stable `module` and `statusCode` pair and one i18n path.
+- NestJS's built-in `HttpException` family with a message string: it carries an HTTP status and a string only, where a class per failure gives a client a stable `module` and `statusCode` pair and one i18n path.

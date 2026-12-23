@@ -1,6 +1,6 @@
 # MongoDB and the cache Redis are required, and an outage answers 503 from the kit owning the client
 
-The app boots only with both dependencies reachable, and an outage answers 503 from the kit that owns the client, each kit owning one unavailable exception its clients share. `AppGeneralFilter` maps no dependency error, and the database kit raises its 503 with no catch in a repository read.
+The application boots only with both dependencies reachable, and an outage answers 503 from the kit that owns the client, each kit owning one unavailable exception its clients share. `AppGeneralFilter` maps no dependency error, and the database kit raises its 503 with no catch in a repository read.
 
 ## Considered Options
 
@@ -9,7 +9,7 @@ The app boots only with both dependencies reachable, and an outage answers 503 f
 - No rate limit while Redis is down: the API is unbounded for the whole outage.
 - Mongo-based rate limiting: it costs one write per request on every route, landing while MongoDB already carries the uncached reads.
 - Fail-open on a MongoDB outage: MongoDB is always on, so its outage answers an error, fast.
-- Booting while Redis or MongoDB is down: the half-booted app answers errors until restarted.
+- Booting while Redis or MongoDB is down: the half-booted application answers errors until restarted.
 - 500 for a MongoDB server-selection timeout: it is an outage the client can retry.
 - The driver's default server-selection timeout: a request waits 30 seconds before it fails.
 - Mapping a dependency error in `AppGeneralFilter`: the filter translates HTTP-level failures, and the kit owning the client knows its errors.

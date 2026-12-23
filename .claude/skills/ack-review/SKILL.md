@@ -22,7 +22,7 @@ Every feature takes this review, once. `reviewer` judges and decides, the owner 
 
 ## 1. Review
 
-Read `review.md` against `references/review-file.md`. A rule file `bash .claude/hooks/rules.sh <the changed paths>` prints with no coverage row, a changed endpoint or job with no flow row, or a finding that leaves `coder` a choice goes back to `reviewer` in one dispatch: the lines `.claude/skills/ack-build/SKILL.md`, Review, gives, with `Missing:` naming each.
+Read `review.md` against `references/review-file.md`. A rule file `bash .claude/hooks/rules.sh <the changed paths>` prints with no coverage row, a changed route or job with no flow row, or a finding that leaves `coder` a choice goes back to `reviewer` in one dispatch: the lines `.claude/skills/ack-build/SKILL.md`, Review, gives, with `Missing:` naming each.
 
 A red result still open in `review.md` takes `.claude/skills/ack-build/SKILL.md`, Review, steps 1 and 2, before Settle.
 

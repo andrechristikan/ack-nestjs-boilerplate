@@ -16,7 +16,7 @@ paths:
 
 # MFA
 
-Sessions: `session.md`. Credentials, cryptography, and the request store: `security.md`. Sign-in and accounts: `login.md`.
+Sessions: `session.md`. Credentials, cryptography, and the request store: `security.md`. Login and accounts: `login.md`.
 
 `MfaTotp.secret` holds only a confirmed authenticator, encrypted with the TOTP root (`mfa.totp.encryptionSecret`) and the user id. Setup writes `pendingSecret` and is refused while a confirmed secret exists; confirming moves it into `secret`; disable deletes the row. An undecryptable secret raises `MfaTotpSecretUnavailableException` (409); a user with no confirmed secret is a method not enrolled (below).
 
@@ -26,7 +26,7 @@ Sessions: `session.md`. Credentials, cryptography, and the request store: `secur
 - An attempt counts failures only: the flow asserts no lock (`UserPasswordService.assertPasswordAttemptAvailable`; `MfaService.checkProof` on `state.mfa`; `assertAttemptAvailable` in `checkTotpSetupCode`), checks the credential without writing, and on a mismatch the use case counts in a transaction of its own (`UserPasswordService.countFailedPasswordAttemptInTx`, `MfaService.countFailedAttemptInTx`), then throws. A match resets counter and lock inside the flow's transaction (`resetPasswordAttemptInTx`, `MfaService.completeInTx`).
 - A flow reads the user's factor rows once, before its transaction, through `MfaService.getFactorState`, and passes the `IMfaFactorState` to each pre-transaction check (`isEnabled`, `assertEnabled`, `getLoginMethods`, `check`, `checkReauthentication`), which reads no row the state holds; `checkPasskeyLogin` builds one from its passkey and one `Mfa` read.
 - One budget covers every MFA method: only `MfaService` counts, and `MfaTotpService` and `MfaPasskeyService` answer `null` on a mismatch. A missing method, a method the user has not enrolled, a method the flag switches off, and `backupCode` with no code left throw uncounted.
-- Every MFA mismatch, in a login, a password reset, or a re-authentication, adds the `userMfaVerificationFailed` entry in `MfaService.countFailedAttemptInTx`, on the use case's own transaction (ASVS 16.3.1).
+- Every MFA mismatch, in a login, a password reset, or a reauthentication, adds the `userMfaVerificationFailed` entry in `MfaService.countFailedAttemptInTx`, on the use case's own transaction (ASVS 16.3.1).
 - The failure reaching `passwordMaxAttempts` or `mfaMaxAttempts` (flag metadata, `feature-flag.md`) zeroes the counter, sets `passwordLockedUntil` or `Mfa.lockedUntil` its `…LockDurationInMinutes` ahead, and adds the `userReachMax…Attempt` entry and the mandatory `loginLocked` notification. A lock throws the max-attempt exception, touches no status, session, or device, and opens with the clock. A reactivation clears both locks, a password write the password lock, an admin MFA reset the MFA lock.
 - Enrolling a factor (TOTP setup and enable, passkey registration options and register) asserts a password (`UserPasswordService.assertPasswordSet`) before any read: MFA on implies one.
 - Each factor change (TOTP enable or disable, passkey register or delete, backup code regenerate) adds the mandatory `changeMfa` notification beside its activity entry.
@@ -34,5 +34,5 @@ Sessions: `session.md`. Credentials, cryptography, and the request store: `secur
 - `MfaTotp.lastUsedStep` accepts each TOTP step once. A passkey assertion whose counter did not increase is a mismatch, except a counter of 0 stored and asserted.
 - A challenge is an `MfaChallenge` row of one `EnumMfaChallengePurpose`, read and claimed for that purpose only; the login's is created in the login's transaction. The flow claims it with a guarded `updateMany` inside the transaction that completes the check, in `UserLoginVerifyMfaUseCase` the one that creates the session.
 - `UserLoginVerifyMfaUseCase` awaits `MfaService.getFactorState` beside `UserAuthService.getOneForMfaLogin`, which reads the user alone, in one `Promise.all`, then `MfaService.assertEnabled`.
-- A re-authentication's MFA part is `MfaService`'s (`credential-policy.md`, Re-authentication): `checkReauthentication` writes nothing and answers whether MFA is on, the check, or the failure; `completeReauthenticationInTx` claims a passkey's `reauthentication` challenge and completes the check through `completeInTx`.
+- A reauthentication's MFA part is `MfaService`'s (`credential-policy.md`, Reauthentication): `checkReauthentication` writes nothing and answers whether MFA is on, the check, or the failure; `completeReauthenticationInTx` claims a passkey's `reauthentication` challenge and completes the check through `completeInTx`.
 - An admin reset deletes every factor and empties the codes, the counter, and the lock: the next login asks no MFA.

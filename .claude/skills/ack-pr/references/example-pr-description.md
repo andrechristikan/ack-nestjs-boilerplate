@@ -10,7 +10,7 @@ New names in this example, not in the checkout: the `isActive` country field, th
 - `country`: a country carries an `isActive` flag, `true` by default, and the country response includes it.
 - `user`: these flows reject an inactive country with status code `50901` and HTTP 400:
     - sign-up
-    - social sign-in on first login
+    - the first social login
     - admin user create
     - profile update
     - mobile-number add
@@ -37,7 +37,7 @@ n/a
 
 ### Entry points
 
-- [x] HTTP / endpoint:
+- [x] HTTP / route:
     - `POST /api/v1/public/user/sign-up`
     - `POST /api/v1/public/user/login/social/google`
     - `POST /api/v1/public/user/login/social/github`
@@ -74,7 +74,7 @@ n/a
 - [x] `pnpm typecheck`
 - [x] Boot (`pnpm start:dev`)
 - [x] Database / seed: no change, or owner commands noted: `pnpm db:migrate` adds `isActive`; the country seed is unchanged.
-- [x] Config / env: no change, or keys noted (also `.env.example`): no change.
+- [x] Config / environment variables: no change, or keys noted (also `.env.example`): no change.
 - [x] Layering and HTTP/DTO rules followed for touched modules
 - [x] No secrets in logs or response DTOs
 - [x] New or changed status codes land in the module enum and use the enum member

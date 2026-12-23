@@ -1,4 +1,4 @@
-# ACK NestJS Boilerplate
+# ACK NestJs Boilerplate
 
 @../AGENTS.md
 
@@ -43,7 +43,7 @@ A platform issue needs the owner's word (`gh issue create` asks). The sweep log 
 
 ### Agents
 
-Skills dispatch the agents in `.claude/agents/`, `planner` for the tickets; the session locates code with `explore` and dispatches `researcher` for a fact outside the repository. In an `ack-*` skill the session assigns, asks the owner, and reads hand-backs; gates, boots, endpoint calls, and data reads are `reviewer`'s, a symptom's `debugger`'s.
+Skills dispatch the agents in `.claude/agents/`, `planner` for the tickets; the session locates code with `explore` and dispatches `researcher` for a fact outside the repository. In an `ack-*` skill the session assigns, asks the owner, and reads hand-backs; gates, boots, route calls, and data reads are `reviewer`'s, a symptom's `debugger`'s.
 
 ### Gotchas
 
@@ -61,7 +61,7 @@ Skills dispatch the agents in `.claude/agents/`, `planner` for the tickets; the 
 - Every commit in a series leaves `pre-commit` and `commit-msg` green (`AGENTS.md`, Commit gates); a red hook is fixed, not skipped.
 - Run every command and Agent call in the foreground, bounded: GNU `timeout` wraps the boot's endless log wait (its step 4; `brew install coreutils` on stock macOS). Start no process the call leaves behind (`&`, `nohup`), the compose containers a boot starts aside. Wait for a backgrounded call and each Agent hand-back, never poll.
 - Reply in the language of the owner's turn, English by default; artifacts stay English.
-- When something is wrong, say so with a recommendation. A technical objection is proven on the booted app, then put to the owner; an agent that cannot boot hands it back.
+- When something is wrong, say so with a recommendation. A technical objection is proven on the booted application, then put to the owner; an agent that cannot boot hands it back.
 - The session, with the owner:
     - Before an edit outside what the owner approved (a spec, a plan, a review's fix list, a pin, a settled requirement, the typed skill's scope), show the names, shape, wording, and files, and wait for a yes; a picked option approves the direction only.
     - Before each question to the owner and each hand-back's Next line, read `.claude/references/owner-questions.md`.

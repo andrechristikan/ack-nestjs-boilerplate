@@ -2,14 +2,14 @@
 
 An opinionated, production-shaped NestJS starter. It is a boilerplate: no external client depends on it, so replace an old shape with the best-practice shape directly and change every call site. No backward compatibility, compat flag, `v1`/`v2` pair, deprecated-but-kept field, backfill, data-migration note, or existing-rows consequence. Four domain groups:
 
-- identity and auth: JWT with JWKS, social sign-in, API keys, sessions, devices, MFA
+- identity and auth: JWT with JWKS, social login, API keys, sessions, devices, MFA
 - access control: roles, CASL policy abilities, term-policy gating, feature flags
 - workspace and project: mandatory multi-workspace, invites, join requests, workspace-scoped projects
 - platform: notifications, file upload and S3 presign, activity log, i18n, health, country data
 
 ## Stack
 
-NestJS, TypeScript strict, native ESM (`"type": "module"`, `module: nodenext`, `verbatimModuleSyntax`), SWC build, Vitest (unit). Node and pnpm versions are `engines` and `packageManager` in `package.json`; pnpm only: `engines` and the `preinstall` guard reject `npm` and `yarn`. Prisma with a MongoDB replica set (transactions need one) and no migration files: `prisma db push` applies the schema. Redis: cache (`REDIS_CACHE_URL`) and BullMQ (`REDIS_QUEUE_URL`) on separate instances. MongoDB is the source of truth and the cache a side resource. MongoDB and the cache Redis are required: an outage answers 503 from the kit that owns the client; a queue Redis outage leaves the outbox row `pending`. The application runs as several interchangeable `apis` instances, on one host or several, sharing MongoDB and both Redis instances. Every transport shape is a zod schema, validated by `RequestSchemaValidationPipe` on the way in and `ResponseInterceptor` on the way out; Swagger through `zod-openapi`; nestjs-i18n from `src/languages/`; Pino logging; Sentry (`src/instrument.ts`); nest-commander seeds (`src/migration.ts`); Vault for secrets.
+NestJS, TypeScript strict, native ESM (`"type": "module"`, `module: nodenext`, `verbatimModuleSyntax`), SWC build, Vitest (unit). Node.js and pnpm versions are `engines` and `packageManager` in `package.json`; pnpm only: `engines` and the `preinstall` guard reject `npm` and `yarn`. Prisma with a MongoDB replica set (transactions need one) and no migration files: `prisma db push` applies the schema. Redis: cache (`REDIS_CACHE_URL`) and BullMQ (`REDIS_QUEUE_URL`) on separate instances. MongoDB is the source of truth and the cache a side resource. MongoDB and the cache Redis are required: an outage answers 503 from the kit that owns the client; a queue Redis outage leaves the outbox row `pending`. The application runs as several interchangeable `apis` instances, on one host or several, sharing MongoDB and both Redis instances. Every transport shape is a zod schema, validated by `RequestSchemaValidationPipe` on the way in and `ResponseInterceptor` on the way out; Swagger through `zod-openapi`; nestjs-i18n from `src/languages/`; Pino logging; Sentry (`src/instrument.ts`); nest-commander seeds (`src/migration.ts`); Vault for secrets.
 
 ## Layout
 
@@ -63,7 +63,7 @@ Before an edit, read each rule `bash .claude/hooks/rules.sh <path>` prints. `.cl
 - `pnpm generate`: `db:generate` (`prisma generate`) then `generate:package`. Run after a fresh checkout or a `package.json` version bump. `db:generate`, `db:format` and `prisma validate` touch files only.
 - `pnpm typecheck` · `pnpm test` (unit) · `pnpm test <path-filter>` · `pnpm test:cov` (unit coverage)
 - `pnpm lint` · `pnpm lint:fix` · `pnpm format` · `pnpm deadcode` (knip) · `pnpm spell` · `pnpm lint:docs` (markdown)
-- `docker compose --env-file .env.docker --profile deps up -d`: the dependencies; adding `--profile apis` the app (with `migrate` in production). `-f ci/docker-compose.yml`: a deployed environment; `--profile vault` Vault. `package.json` holds no Docker script.
+- `docker compose --env-file .env.docker --profile deps up -d`: the dependencies; adding `--profile apis` the application (with `migrate` in production). `-f ci/docker-compose.yml`: a deployed environment; `--profile vault` Vault. `package.json` holds no Docker script.
 
 ## Prisma schema
 

@@ -21,7 +21,7 @@ New names in this example, not in the checkout: the `country-inactive` feature f
 | `pnpm spell` | exit 0, no output |
 | `pnpm test country` | exit 0, `Tests  12 passed (12)` |
 | `pnpm test:cov country` | exit 1 (global threshold), `Tests  12 passed (12)`, each changed file's row at 100 |
-| boot | `App name` line quoted |
+| boot | `Application name` line quoted |
 | `PATCH /admin/country/:id/inactive` | 200 |
 | MongoDB `Country` row | R1 |
 | queue job | held: the `redis-queue` MCP server does not answer |
@@ -63,10 +63,10 @@ New names in this example, not in the checkout: the `country-inactive` feature f
 
 ## Rules
 
-- Results has one row per command (its exit code and decisive line), per endpoint call (its status), and per data check (the row, key, or job read against its criterion). A held check reads `held:` and why.
+- Results has one row per command (its exit code and decisive line), per route call (its status), and per data check (the row, key, or job read against its criterion). A held check reads `held:` and why.
 - A red result is numbered `R<n>` and has its own section with **Where**, **Decisive line**, **Cause** at `file:line`, **Change**, and **First failing spec** where a spec can guard it, the last three in a finding's shape. A cause the output and the code do not show reads `**Cause:** unknown`, with no **Change** and no **First failing spec**. `Fixed:` names a red result as it names a finding.
 - Acceptance has one row per acceptance criterion of each ticket; its proof is the spec, the Results row, or the `file:line` that proves it. A criterion with no proof is a red result.
-- Coverage has one row per rule file the dispatch pasted, one per ADR it named, and one per endpoint and job the change adds or changes. A flow row names the sibling flow it was read beside.
+- Coverage has one row per rule file the dispatch pasted, one per ADR it named, and one per route and job the change adds or changes. A flow row names the sibling flow it was read beside.
 - An Acceptance status or a Coverage result reads `pass` or the finding and result numbers. A rule file that was not read whole has no `pass`.
 - A finding is numbered and labeled Critical, Important, or Minor. Its five lines are all present.
 - **Change** names files, classes, methods, and the shape of the result. Where two fixes would work, the reviewer picks one and says which; `coder` reads no option.
@@ -93,7 +93,7 @@ Each dispatch with `Fixed` appends its own section, headed with the findings and
 | `pnpm spell` | exit 0, no output |
 | `pnpm test country` | exit 0, `Tests  14 passed (14)` |
 | `pnpm test:cov country` | exit 1 (global threshold), `Tests  14 passed (14)`, each changed file's row at 100 |
-| boot | `App name` line quoted |
+| boot | `Application name` line quoted |
 | `PATCH /admin/country/:id/inactive` | 200 |
 | MongoDB `Country` row | `isActive: false`, as the criterion expects |
 
