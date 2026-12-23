@@ -31,7 +31,7 @@ This tutorial takes a newcomer from a fresh clone to a running application on a 
 ## Prerequisites
 
 - [Node.js][ref-nodejs] 26.13.x+.
-- [pnpm][ref-pnpm] 12.5.x+. `engines` and the `preinstall` guard reject npm and yarn.
+- [pnpm][ref-pnpm] 12.10.x+. `engines` and the `preinstall` guard reject npm and yarn.
 - [Git][ref-git] 2.39.x+.
 - [Docker][ref-docker] 28.5.x+ with Docker Compose 2.40.x+.
 - [curl][ref-curl] and a POSIX shell (macOS, Linux, or WSL): the steps use `touch` and `curl`.

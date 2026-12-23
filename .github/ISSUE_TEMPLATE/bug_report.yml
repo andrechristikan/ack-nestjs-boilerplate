@@ -82,11 +82,11 @@ body:
       id: environment
       attributes:
           label: Environment
-          description: Node, pnpm, Mongo setup, how you run the stack, and project version or commit. Engines are Node 26.13.x+ and pnpm 12.5.x+.
+          description: Node, pnpm, Mongo setup, how you run the stack, and project version or commit. Engines are Node 26.13.x+ and pnpm 12.10.x+.
           placeholder: |
               OS: macOS 14
               Node: v26.13.0
-              pnpm: 12.5.1
+              pnpm: 12.10.1
               Project: 9.1.0 / commit hash
               MongoDB: replica set (Compose) | standalone
               Running via: Docker Compose | manual

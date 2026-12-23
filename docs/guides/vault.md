@@ -28,7 +28,7 @@ This guide shows how to run the bundled HashiCorp Vault, and move an env file th
 
 ## Prerequisites
 
-- Docker with the Compose plugin, and Node.js 26.13.x+ and pnpm 12.5.x+ on the host: `vault:push` and `vault:pull` are pnpm scripts, and the helpers turn the env file into JSON with Node.js.
+- Docker with the Compose plugin, and Node.js 26.13.x+ and pnpm 12.10.x+ on the host: `vault:push` and `vault:pull` are pnpm scripts, and the helpers turn the env file into JSON with Node.js.
 - The repository root as the working directory.
 - A `.env.docker` file holding the eleven variables `ci/docker-compose.yml` requires. Compose interpolates the whole file, so a command that names only the Vault services still stops on an empty required variable: [Compose variables][ref-doc-reference-configuration-compose].
 - An env file to store, such as the `.env` that `pnpm generate:secret --direct-insert` wrote.

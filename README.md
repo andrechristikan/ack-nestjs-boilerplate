@@ -77,7 +77,7 @@ Versions this project expects:
 | -------------- | -------------------------------------------- |
 | NestJS         | 12.6.x+                                      |
 | Node.js        | 26.13.x+                                     |
-| pnpm           | 12.5.x+                                      |
+| pnpm           | 12.10.x+                                     |
 | TypeScript     | 6.0.x+                                       |
 | Prisma         | 6.19.x+                                      |
 | MongoDB        | 8.0.x+ replica set (compose: `mongo:latest`) |

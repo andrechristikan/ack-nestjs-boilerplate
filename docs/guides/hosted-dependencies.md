@@ -24,7 +24,7 @@ This guide shows how to run the application locally without Docker, against host
 
 ## Prerequisites
 
-- Node.js 26.13.x+, pnpm 12.5.x+, and Git.
+- Node.js 26.13.x+, pnpm 12.10.x+, and Git.
 - A MongoDB replica set on version 8.0.x+, such as a [MongoDB Atlas][ref-mongodb] cluster. Transactions need a replica set, and a single node without one breaks them.
 - Two Redis 6.2.x+ instances, one for the cache and one for the queue, such as [Amazon ElastiCache][ref-elasticache]. The local Compose file runs the cache with `allkeys-lru`, no persistence, and a 256 MB cap, and the queue with `noeviction` and append-only persistence.
 - A static host that serves two JSON files over HTTPS, such as an S3 bucket behind a CDN.
