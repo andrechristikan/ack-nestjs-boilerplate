@@ -44,7 +44,7 @@ Binds `docs/**/*.md`, the root people files, `.github/` markdown, and PR and ver
 - A fact or an obligation is indicative (`the keys match`, not `keys must match`); a procedure step is imperative.
 - Bullets first; one paragraph, one idea. An entry stating several separate facts is a list, one fact per item, numbered when order matters.
 - No working artifact (`.scratch/`, `generated/report-src-sweep.md`, `.claude/worktrees/`), no local-only git ref, absolute path, or branch-compare framing (`main`, `development`, `origin/*`, "against base"). `docs/*/ai-harness.md` and `docs/agents/` may name `.scratch/`. The released version, `generated/swagger.json`, and `generated/vault/` may appear. `CONTRIBUTING.md` names its branch flow (`development`, `main`) and the `upstream` remote.
-- A version is `major.minor.x+`, a pin included (Node.js `26.13.x+`, pnpm `12.5.x+`, Redis `6.2.x+`); the patch number is never written. The `SECURITY.md` supported-version line alone is `<major>.<minor>.x`, from `package.json` `version`.
+- A required version is `major.minor.x+`, a pin included (`1.4.2` is written `1.4.x+`); the patch number is never written. The `SECURITY.md` supported-version line alone is `<major>.<minor>.x`, from `package.json` `version`.
 - No em-dash (write a period, comma, colon, or parentheses), filler, rhetorical question, synonym stacking.
 - A colon joins a label to its description, never `-` or a semicolon; a link list item is `[Title][ref]: description`.
 - `docs/` explains using the project; `production.md` holds production (hosting, release, CI/CD, cloud setup, several instances) and links TLS (`guides/tls.md`) and networked Vault (`concepts/vault.md`, Vault as a network service).
