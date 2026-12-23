@@ -21,7 +21,7 @@ This page lists the facts of the database, for a developer who looks up a model,
 
 - [Database][ref-doc-concept-database]: the client, transactions, audit stamping, and soft delete
 - [Seed Guide][ref-doc-guide-seed]: run, add, and remove the seeds
-- [Commands][ref-doc-reference-commands]: the `db:*` and `migration*` scripts
+- [Commands Reference][ref-doc-reference-commands]: the `db:*` and `migration*` scripts
 - [Configuration Reference][ref-doc-reference-configuration-database]: the `database` keys
 
 ## Models
@@ -36,7 +36,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 | `AnalyticSnapshot` | `AnalyticSnapshots` | The last computed snapshot of each analytic signal |
 | `AnalyticSnapshotItem` | `AnalyticSnapshotItems` | The ranked items of one snapshot run |
 | `ApiKey` | `ApiKeys` | API key credentials: key, hash, type, active flag, and an optional start and end |
-| `AuthSocialNonce` | `AuthSocialNonces` | Hashed social sign-in nonces until they expire |
+| `AuthSocialNonce` | `AuthSocialNonces` | Hashed social login nonces until they expire |
 | `CommonPassword` | `CommonPasswords` | Common passwords the password policy rejects |
 | `Country` | `Countries` | Country reference data: names, codes, phone codes, continent, timezone |
 | `Device` | `Devices` | Devices identified by fingerprint |
@@ -57,7 +57,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 | `Project` | `Projects` | Projects inside a workspace |
 | `ProjectMember` | `ProjectMembers` | Project membership and role |
 | `Role` | `Roles` | A role with its type and an immutability flag |
-| `Session` | `Sessions` | Refresh sessions, each tied to the device ownership it signed in from, with its revocation state |
+| `Session` | `Sessions` | Refresh sessions, each tied to the device ownership it logged in from, with its revocation state |
 | `TermPolicy` | `TermPolicies` | Term policy documents and versions |
 | `TermPolicyRecipient` | `TermPolicyRecipients` | One marker per user and term policy for the publication email |
 | `TermPolicyUserAcceptance` | `TermPolicyUserAcceptances` | A user's acceptance of one policy version |
@@ -66,7 +66,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 | `UserSocial` | `UserSocials` | The social provider and subject linked to a user, with the sealed provider token and the client id it was issued to |
 | `Verification` | `Verifications` | Email, mobile number, and reauthentication verification tokens |
 | `Workspace` | `Workspaces` | Workspaces |
-| `WorkspaceInvite` | `WorkspaceInvites` | Workspace invitations |
+| `WorkspaceInvite` | `WorkspaceInvites` | Workspace invites |
 | `WorkspaceJoinRequest` | `WorkspaceJoinRequests` | Requests to join a public workspace |
 | `WorkspaceMember` | `WorkspaceMembers` | Workspace membership and role |
 
@@ -241,7 +241,7 @@ Every flag is enabled with a rollout of 100 in every environment.
 | `mfa` | `Enable multi-factor authentication, per method` | `totpAllowed`: `true`, `passkeyAllowed`: `true`, `passkeyMaxPerUser`: `10`, `mfaMaxAttempts`: `5`, `mfaLockDurationInMinutes`: `15` |
 | `signUp` | `Enable user sign up` | none |
 | `changePassword` | `Enable change password feature` | `forgotAllowed`: `true` |
-| `workspace` | `Enable the workspace and project router surface, including invitation and join request` | `invitationAllowed`: `true`, `joinRequestAllowed`: `true`, `maxWorkspacesPerUser`: `10`, `inviteExpiresInDays`: `7`, `joinRequestExpiresInDays`: `7` |
+| `workspace` | `Enable the workspace and project routes, including invite and join request` | `invitationAllowed`: `true`, `joinRequestAllowed`: `true`, `maxWorkspacesPerUser`: `10`, `inviteExpiresInDays`: `7`, `joinRequestExpiresInDays`: `7` |
 
 ### role
 

@@ -21,7 +21,7 @@ This page explains how a request is validated and how a validation failure becom
 - [Request Pipeline][ref-doc-request-pipeline]: where the pipe sits among the other stages of a request
 - [Response][ref-doc-response]: the stripping response schema that mirrors the strict request schema
 - [Error Handling][ref-doc-error-handling]: the filter that answers the `RequestValidationException` with a 422
-- [HTTP Contract][ref-doc-http-contract]: the error envelope whose `errors` array the mapping fills
+- [HTTP Contract Reference][ref-doc-http-contract]: the error envelope whose `errors` array the mapping fills
 - [I18n][ref-doc-i18n]: the message files and the language the mapping reads
 - [API Documentation][ref-doc-api-documentation]: the OpenAPI document built from the same schemas
 - [File Upload][ref-doc-concept-file-upload]: the CSV pipe chain whose row errors the import filter maps
@@ -72,10 +72,10 @@ The body parser also reports a malformed body as a `RequestValidationException` 
 
 A request schema is the contract of its route, and the kit holds every schema to the same shape.
 
-- A request schema is `z.strictObject` at the root, so an unknown key is a validation error, and a caller learns that a field was not accepted and never assumes it was saved. No request schema declares a nested object; one that does is a `z.strictObject` too. The only keys dropped without an error are the three prototype keys the framework pipe strips. A response schema is `z.object`, the lenient mirror that strips a key it does not declare, so a column added to a model never leaks ([Response][ref-doc-response]).
+- A request schema is `z.strictObject` at the root, so an unknown key is a validation error, and a caller learns that a field was not accepted and never assumes it was saved. A nested object is a `z.strictObject` too, as `DeviceRequestSchema` is inside the login request. The only keys dropped without an error are the three prototype keys the framework pipe strips. A response schema is `z.object`, the lenient mirror that strips a key it does not declare, so a column added to a model never leaks ([Response][ref-doc-response]).
 - A field carries its constraints: `.min()`, `.max()`, `.regex()`, or `z.enum()`. A bare `z.string()` is unvalidated wire input, and every string and array has an upper bound.
 - Free text a person types, such as a name, a description, or a message, is trimmed and lower-cased at the boundary with `.trim().toLowerCase()`, so a workspace typed `Acme Team` is stored as `acme team`. A value the application compares or matches without regard to case, such as a username, an email address, or a role name, takes the same two calls. A device name is client-reported and is only trimmed, so a device model keeps its case. A secret, a token, and a regex-bounded value are taken as sent.
-- Every field carries `.meta({ description, example })`, which is the source of the OpenAPI description.
+- Every field carries `.meta({ description, example })`, which is the source of the OpenAPI description. A field that holds an object takes no `example`, because its inner fields carry the examples.
 - `.optional()` marks an optional field. The request DTO is the one layer where `undefined` is legal.
 - An update body is a full replace. Every editable field is required, a nullable field takes `null` to clear it, and a field left out answers 422.
 - A check too detailed for a chained method is a zod schema constant in the `validations/` folder of the module that owns the value it checks, with its regex in that module's `<module>.constant.ts`. `src/common/request/validations/` keeps the shapes no other module owns. A validation file exports schema constants only, and custom logic sits inside the chain (`superRefine`, `transform`, `preprocess`, or a `pipe` callback).
@@ -124,11 +124,11 @@ The language is the request language ([I18n][ref-doc-i18n-resolution]). The look
 {
     "error": {
         // ...
-        "tooSmall": "{property} is shorter than the minimum allowed.",
-        "tooBig": "{property} is longer than the maximum allowed.",
-        "invalidFormat": "{property} does not match the expected format.",
+        "tooSmall": "{property} is below the minimum allowed.",
+        "tooBig": "{property} is above the maximum allowed.",
+        "invalidFormat": "{property} isn't in the right format.",
         // ...
-        "custom": "{property} failed a validation rule.",
+        "custom": "{property} isn't valid. Check it and try again.",
         // ...
     },
 }

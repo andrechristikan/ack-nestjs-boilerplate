@@ -41,7 +41,7 @@ This guide shows how to change the look or the subject of a transactional email 
     ```typescript
     case EnumNotificationKind.workspaceInvite:
         return {
-            subject: 'Workspace Invitation',
+            subject: 'Workspace Invite',
             htmlBody: readFileSync(
                 join(
                     templateDir,
@@ -61,7 +61,7 @@ This guide shows how to change the look or the subject of a transactional email 
     ```
 
 4. Sync the templates. The sync stores each subject and HTML in SES, and the running application sends by template name, so a change reaches the next send with no restart and no rebuild of the application.
-    - Run `seed` alone. It upserts every template the command manages (all 21 kinds, not only the edited one): SES updates a template it holds and creates one it lacks, and the command logs `<Label> Email template, upserting...` for each:
+    - Run the seed. It upserts every template the command manages (all 21 kinds, not only the edited one): SES updates a template it holds and creates one it lacks, and the command logs `<Label> Email template, upserting...` for each:
 
         ```bash
         pnpm migration templateEmailNotification --type seed
@@ -77,7 +77,7 @@ This guide shows how to change the look or the subject of a transactional email 
 
 1. The command logs `Emails seeded successfully.`, or `Emails removed successfully.` for `remove`.
 2. Open the SES console and read the template of the kind. Its subject matches the kind's case in `getTemplateEmail`, and its HTML matches the `.hbs` file.
-3. Trigger the action that sends the kind. Open BullBoard at `http://localhost:3010` ([Installation][ref-doc-installation]), where the `notificationEmail` queue shows the job completed, and the email arrives with the new content.
+3. Trigger the action that sends the kind. Open BullBoard at `http://localhost:3010` and log in with the credentials in [Installation][ref-doc-installation]. The `notificationEmail` queue shows the job completed, and the email arrives with the new content.
 
 ## Related tasks
 

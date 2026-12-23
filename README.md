@@ -1,10 +1,10 @@
 [![Contributors][ack-contributors-shield]][ref-ack-contributors] [![Forks][ack-forks-shield]][ref-ack-forks] [![Stargazers][ack-stars-shield]][ref-ack-stars] [![Issues][ack-issues-shield]][ref-ack-issues] [![MIT License][ack-license-shield]][ref-ack-license]
 
-[![NestJs][nestjs-shield]][ref-nestjs] [![NodeJs][nodejs-shield]][ref-nodejs] [![Typescript][typescript-shield]][ref-typescript] [![MongoDB][mongodb-shield]][ref-mongodb] [![JWT][jwt-shield]][ref-jwt] [![Vitest][vitest-shield]][ref-vitest] [![PNPM][pnpm-shield]][ref-pnpm] [![Docker][docker-shield]][ref-docker]
+[![NestJS][nestjs-shield]][ref-nestjs] [![Node.js][nodejs-shield]][ref-nodejs] [![TypeScript][typescript-shield]][ref-typescript] [![MongoDB][mongodb-shield]][ref-mongodb] [![JWT][jwt-shield]][ref-jwt] [![Vitest][vitest-shield]][ref-vitest] [![pnpm][pnpm-shield]][ref-pnpm] [![Docker][docker-shield]][ref-docker]
 
 # ACK NestJs Boilerplate
 
-[ACK NestJs][ref-ack] is a [NestJs v12.x][ref-nestjs] boilerplate with JWT, GitHub and Google sign-in, MFA (TOTP and passkeys), and RBAC. It runs Prisma on MongoDB (replica set required), uses native ESM, and stays modular with a repository layer for data access.
+[ACK NestJs Boilerplate][ref-ack] is built on [NestJS 12.6.x+][ref-nestjs] with JWT, GitHub and Google login, MFA (TOTP and passkeys), and RBAC. It runs Prisma on MongoDB (replica set required), uses native ESM, and stays modular with a repository layer for data access. You clone the repository and build your application in it.
 
 _[Request a feature][ref-ack-issues] or [report a bug][ref-ack-issues]._
 
@@ -13,7 +13,7 @@ _[Request a feature][ref-ack-issues] or [report a bug][ref-ack-issues]._
 A good fit when you are building:
 
 - Enterprise apps: auth with roles, CASL policies, and an activity log
-- Auth services: JWT, GitHub and Google sign-in, and MFA
+- Auth services: JWT, GitHub and Google login, and MFA
 - Mobile backends: a REST API with social login, device tracking, and push notifications
 - Multi-tenant SaaS: every user belongs to a workspace, and projects stay workspace-scoped, with invites and join requests
 - Startup MVPs: auth, workspaces, notifications, and file upload already wired
@@ -26,7 +26,7 @@ A good fit when you are building:
     - [Important](#important)
     - [TODO](#todo)
     - [Prerequisites](#prerequisites)
-    - [Build with](#build-with)
+    - [Built with](#built-with)
     - [Objective](#objective)
     - [Features](#features)
     - [Quick Start](#quick-start)
@@ -41,9 +41,12 @@ A good fit when you are building:
 ## Important
 
 - MongoDB runs as a replica set because Prisma transactions need one: [Dependencies][ref-doc-dependencies].
-- AWS S3 and AWS SES are required: a random value in each credential key boots the application, provided each bucket ARN has the S3 bucket ARN shape and each `EMAIL_*_ADDRESS` is an email address, and a template seed, an upload, and an email then fail until your own AWS dev account's keys are set. Firebase, GitHub and Google sign-in, and Sentry are optional, and a blank `.env` line leaves one unset: [Integration triggers][ref-doc-integration-triggers].
-- A route carries only the protection decorators it needs, in a fixed order: [Authorization][ref-doc-authorization].
-- Swagger and the settings of a deployed environment: [Production][ref-doc-production].
+- Two Redis instances, the cache and the queue, are required: [Dependencies][ref-doc-dependencies].
+- AWS S3 and AWS SES are required. The seeds, uploads, and emails need the keys and buckets of your own AWS dev account: [Cloud setup][ref-doc-cloud-setup].
+- A random value in each AWS credential key lets the application boot, with each bucket ARN in the S3 bucket ARN shape and each `EMAIL_*_ADDRESS` an email address. The seeds, uploads, and emails then fail.
+- Firebase, GitHub and Google login, and Sentry are optional, and an empty value leaves one off: [Integration triggers][ref-doc-integration-triggers].
+- A route carries only the protection decorators it needs, in a fixed order: [Decorator order][ref-doc-authorization].
+- Swagger is served at `/docs` outside production. The settings of a deployed environment: [Production][ref-doc-production].
 
 ## TODO
 
@@ -56,29 +59,30 @@ A good fit when you are building:
 
 You will get more out of this project if you already know:
 
-1. [NestJs Fundamentals][ref-nestjs]: decorators, modules, services, and dependency injection
+1. [NestJS Fundamentals][ref-nestjs]: decorators, modules, services, and dependency injection
 2. [TypeScript][ref-typescript]: strong typing, interfaces, and generics
 3. [Prisma ORM][ref-prisma]: schema design, `prisma db push`, and type-safe queries
 4. [MongoDB][ref-mongodb]: NoSQL basics, especially replica sets for transactions
-5. [Redis][ref-redis]: caching, session storage, and queues
+5. [Redis][ref-redis]: caching, the session login entry, and queues
 6. Repository Design Pattern: keeping data access behind a clear layer
 7. SOLID Principles: clean architecture and dependencies
 8. Queue Systems: background jobs with [BullMQ][ref-bullmq]
-9. [Docker][ref-docker] (optional): handy for running the local stack
+9. [Docker][ref-docker] (optional): runs the Compose dependencies locally, and the [Hosted Dependencies Guide][ref-doc-hosted-dependencies] runs without it
 
-## Build with
+## Built with
 
 Versions this project expects:
 
 | Name           | Version                                      |
 | -------------- | -------------------------------------------- |
-| NestJs         | v12.x                                        |
-| NodeJs         | 26.13.x+                                     |
-| PNPM           | 12.5.x+                                      |
+| NestJS         | 12.6.x+                                      |
+| Node.js        | 26.13.x+                                     |
+| pnpm           | 12.5.x+                                      |
 | TypeScript     | 6.0.x+                                       |
 | Prisma         | 6.19.x+                                      |
 | MongoDB        | 8.0.x+ replica set (compose: `mongo:latest`) |
 | Redis          | 6.2.x+ (compose: `redis:latest`)             |
+| Git            | 2.39.x+                                      |
 | Docker         | 28.5.x+                                      |
 | Docker Compose | 2.40.x+                                      |
 
@@ -88,7 +92,7 @@ See [package.json][ref-package-json] for the full list.
 
 - Modular, component-based folder structure
 - Modular monolith: one deployable split by domain, running as several instances
-- Stateful authentication and authorization
+- Stateful authentication and authorization: every JWT is checked against its session row ([Session][ref-doc-session])
 - Repository Design Pattern
 - Twelve-Factor App practices
 - Native ESM
@@ -98,7 +102,7 @@ See [package.json][ref-package-json] for the full list.
 
 - Identity and auth
     - JWT access and refresh tokens with JWKS
-    - GitHub and Google sign-in
+    - GitHub and Google login
     - Sessions and devices
     - MFA: TOTP, passkeys, and backup codes
     - API keys
@@ -119,21 +123,22 @@ See [package.json][ref-package-json] for the full list.
     - Health checks
     - Country data
 
-Every feature with its pages: [Features][ref-doc-features].
+Every feature with its pages: [Features][ref-doc-features]. Every page by folder: [Documentation][ref-doc-readme].
 
 ## Quick Start
 
 ```bash
 git clone https://github.com/andrechristikan/ack-nestjs-boilerplate && cd ack-nestjs-boilerplate
 pnpm install
+pnpm generate
 pnpm generate:secret --direct-insert
 ```
 
-The tutorial continues with the Docker dependencies, the schema push, the seeds, and the first run: [Installation][ref-doc-installation].
+The tutorial continues with the Compose dependencies, the schema push, the seeds, and the first run: [Installation][ref-doc-installation].
 
 ## Database
 
-This boilerplate uses MongoDB and applies the schema with `prisma db push`, with no migration files: [Commands][ref-doc-commands] and [Database][ref-doc-database]. PostgreSQL is on the [TODO](#todo).
+The boilerplate uses MongoDB and applies the schema with `prisma db push`, with no migration files: [Commands Reference][ref-doc-commands] and [Database][ref-doc-database]. PostgreSQL is on the [TODO](#todo).
 
 ## Release
 
@@ -227,7 +232,10 @@ PayPal works as well:
 
 <!-- DOCS LINKS -->
 
+[ref-doc-readme]: docs/readme.md
+[ref-doc-hosted-dependencies]: docs/guides/hosted-dependencies.md
 [ref-doc-features]: docs/features.md
+[ref-doc-session]: docs/concepts/session.md
 [ref-doc-installation]: docs/getting-started/installation.md
 [ref-doc-commands]: docs/reference/commands.md
 [ref-doc-database]: docs/concepts/database.md
@@ -235,5 +243,6 @@ PayPal works as well:
 [ref-doc-integration-triggers]: docs/reference/configuration.md#integration-triggers
 [ref-doc-authorization]: docs/reference/decorators-and-guards.md#decorator-order
 [ref-doc-production]: docs/production.md
+[ref-doc-cloud-setup]: docs/production.md#cloud-setup
 [ref-doc-contributors]: docs/contributors.md
 [ref-doc-contributing]: CONTRIBUTING.md

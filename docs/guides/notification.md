@@ -88,8 +88,8 @@ This guide shows how to add a notification kind that a use case or service produ
 
     ```json
     "workspaceInvite": {
-        "title": "Workspace Invitation",
-        "body": "Hi {username}, {inviterName} has invited you to join the workspace {workspaceName}."
+        "title": "Workspace invite",
+        "body": "Hi {username}, {inviterName} invited you to join the workspace {workspaceName}."
     },
     ```
 
@@ -127,7 +127,7 @@ This guide shows how to add a notification kind that a use case or service produ
         ```typescript
         case EnumNotificationKind.workspaceInvite:
             return {
-                subject: 'Workspace Invitation',
+                subject: 'Workspace Invite',
                 htmlBody: readFileSync(
                     join(
                         templateDir,
@@ -158,7 +158,7 @@ This guide shows how to add a notification kind that a use case or service produ
     A `notifyEffect` spec asserts the queue, the name, the data with every encrypted field, the key, and the priority for the kind. A channel use case spec asserts the template data or the push properties it picks from the context.
 
 2. Boot the application with `pnpm start:dev` and trigger the action.
-3. Open BullBoard at `http://localhost:3010`. The `notification` queue shows a `notify` job. A `notificationEmail` job follows, and a `notificationPush` job when the user has a device with a live session and a push token. The jobs complete.
+3. Open BullBoard at `http://localhost:3010` and log in with the credentials in [Installation][ref-doc-installation]. The `notification` queue shows a `notify` job. A `notificationEmail` job follows, and a `notificationPush` job when the user has a device with a live session and a push token. The jobs complete.
 4. The `Notifications` collection holds the row, `NotificationDeliveries` holds one row per resolved channel, and the `Outboxes` rows reach `completed`.
 
 ## Related tasks
@@ -179,3 +179,4 @@ This guide shows how to add a notification kind that a use case or service produ
 [ref-doc-guide-queue]: queue.md
 [ref-doc-guide-i18n]: i18n.md
 [ref-doc-guide-activity-log]: activity-log.md
+[ref-doc-installation]: ../getting-started/installation.md

@@ -22,8 +22,8 @@ This page explains how the application treats the services it depends on, for a 
 - [Configuration][ref-doc-concept-configuration]: how the keys of each dependency are validated
 - [Configuration Reference][ref-doc-reference-configuration]: the keys, and the integration triggers
 - [Production][ref-doc-production]: the Docker and Docker Compose ways, and cloud setup
-- [Hosted Dependencies][ref-doc-guide-hosted-dependencies]: running the host application against hosted MongoDB and Redis
-- [Status Codes][ref-doc-status-codes]: the numeric code of each exception named here
+- [Hosted Dependencies Guide][ref-doc-guide-hosted-dependencies]: running the host application against hosted MongoDB and Redis
+- [Status Codes Reference][ref-doc-status-codes]: the status code of each exception named here
 - [Cache][ref-doc-concept-cache]: the cache Redis client and its entries
 - [Queue][ref-doc-concept-queue]: the queue Redis client, the outbox, and BullBoard
 
@@ -48,7 +48,7 @@ flowchart TB
 ```
 
 - Boot needs MongoDB and both Redis instances. A request needs MongoDB and the cache Redis while the application runs, and a queue Redis outage after boot delays background work only.
-- AWS S3 and AWS SES are required: `AppEnvSchema` fails the boot while one of their required keys is missing or empty. Four integrations are optional: Firebase, Sentry, GitHub sign-in, and Google sign-in.
+- AWS S3 and AWS SES are required: `AppEnvSchema` fails the boot while one of their required keys is missing or empty. Four integrations are optional: Firebase, Sentry, GitHub login, and Google login.
 - Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS fetch and the GitHub and Google calls and throws its own unavailable exception.
 - A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration or kit whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
 
@@ -97,7 +97,7 @@ Uploads and presigned URLs, term-policy content, and every email (notifications,
 The auth module, a feature module and no kit, fetches the keys that verify a token:
 
 - The access and refresh JWKS URIs verify the application's own tokens. The two JWKS endpoints are also in the third-party health check.
-- GitHub sign-in calls GitHub's token, user, and grant endpoints. Google sign-in calls Google's token and revoke endpoints and fetches Google's certificates. Both are optional integrations and answer 501 while unset.
+- GitHub login calls GitHub's token, user, and grant endpoints. Google login calls Google's token and revoke endpoints and fetches Google's certificates. Both are optional integrations and answer 501 while unset.
 - A JWKS fetch, a GitHub or Google call, or a Google certificate fetch that fails on the network, times out, or answers 5xx or a rate limit throws `AuthProviderUnavailableException` (HTTP 503). `AuthService.toProviderUnavailableException` maps the JWKS case and each social adapter maps its own provider. A code or token that fails verification answers 401.
 
 ## Optional adapters
@@ -105,7 +105,7 @@ The auth module, a feature module and no kit, fetches the keys that verify a tok
 An adapter whose credentials are unset logs one `warn` in `onModuleInit` and stays uninitialized. `isInitialized()` reports its state. Every later call logs its own `warn` and returns an empty result.
 
 - Firebase (`FirebaseService`): `sendPush` returns `false` and `sendMulticast` returns a failure count equal to the token count and no token lists. The push send step checks `isInitialized()` first and skips the job without a failure or a retry.
-- GitHub and Google sign-in: the sign-in route throws `AuthSocialGithubNotConfiguredException` or `AuthSocialGoogleNotConfiguredException` (HTTP 501).
+- GitHub and Google login: the login route throws `AuthSocialGithubNotConfiguredException` or `AuthSocialGoogleNotConfiguredException` (HTTP 501).
 - Sentry: `src/instrument.ts` initializes Sentry only when `SENTRY_DSN` is set, and `SentryService` calls send nothing without it.
 
 `sendPush` in `src/common/firebase/services/firebase.service.ts` shows the empty result of an uninitialized adapter:

@@ -64,7 +64,7 @@ body:
       attributes:
           label: Entry point
           options:
-              - HTTP / endpoint
+              - HTTP / route
               - Queue / job
               - CLI
               - Other / unknown

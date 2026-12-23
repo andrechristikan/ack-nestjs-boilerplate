@@ -19,7 +19,7 @@ This guide shows how to write the request and response schemas of a route and bi
 
 - [Request Validation][ref-doc-concept-request-validation]: how the pipe checks a schema and maps its issues
 - [Response][ref-doc-concept-response]: how the interceptor validates and strips the payload
-- [HTTP Contract][ref-doc-reference-http-contract]: the envelope the route answers
+- [HTTP Contract Reference][ref-doc-reference-http-contract]: the envelope the route answers
 - [Pagination Guide][ref-doc-guide-pagination]: the list query schema that step 9 points to
 - [I18n Guide][ref-doc-guide-i18n]: the message path of the Prerequisites
 
@@ -251,8 +251,59 @@ This guide shows how to write the request and response schemas of a route and bi
     ```
 
 2. Start the API with `pnpm start:dev`, open the Swagger UI at `/docs`, and read the route. Every field of both schemas shows its description and example, and the `data` of the success response lists only the response fields.
-3. Send a body with an extra key. The route answers HTTP 422. The body carries the `statusCode` `50300`, the `statusCodeKey` `validation`, the module `request`, the message `There are validation errors.`, and an `errors` array. The unknown key is one entry with the key `unrecognizedKeys` and the property `body`, because a root issue on a whole-body binding takes the argument kind as its property ([Request Validation][ref-doc-concept-request-validation]).
-4. Send a path param that is not a 24-character hex id. The route answers 422 with the same envelope, and the `errors` entry names the parameter in `property`, such as `roleId`.
+3. Send a body with an extra key. The route answers HTTP 422. The unknown key is one entry with the key `unrecognizedKeys` and the property `body`, because a root issue on a whole-body binding takes the argument kind as its property ([Request Validation][ref-doc-concept-request-validation]):
+
+    ```json
+    {
+        "statusCode": 50300,
+        "statusCodeKey": "validation",
+        "module": "request",
+        "message": "Some of the information you entered isn't valid. Check it and try again.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        },
+        "errors": [
+            {
+                "key": "unrecognizedKeys",
+                "property": "body",
+                "message": "Some of the information you sent isn't allowed. Remove it and try again."
+            }
+        ]
+    }
+    ```
+
+4. Send a path param that is a 24-character string with a non-hex character, such as `zzzzzzzzzzzzzzzzzzzzzzzz`. The route answers 422 with the same envelope, and the `errors` entry names the parameter in `property`, here `roleId`:
+
+    ```json
+    {
+        "statusCode": 50300,
+        "statusCodeKey": "validation",
+        "module": "request",
+        "message": "Some of the information you entered isn't valid. Check it and try again.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        },
+        "errors": [
+            {
+                "key": "invalidFormat",
+                "property": "roleId",
+                "message": "roleId isn't in the right format."
+            }
+        ]
+    }
+    ```
 
 ## Related tasks
 

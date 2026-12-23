@@ -11,7 +11,7 @@ This page explains how the application reports errors and logs to Sentry, for a 
 
 - [Related Documents](#related-documents)
 - [Overview](#overview)
-- [Logs and Issues](#logs-and-issues)
+- [Logs and issues](#logs-and-issues)
 - [Sentry user](#sentry-user)
 - [What gets reported](#what-gets-reported)
 - [Scrubbing](#scrubbing)
@@ -45,13 +45,13 @@ flowchart TB
 ```
 
 - Sentry is an optional integration. `SENTRY_DSN` turns it on, and with no DSN the application never calls `Sentry.init`, so every `SentryService` call sends nothing.
-- `src/instrument.ts` is the first import of `src/main.ts` and `src/migration.ts`. It reads the app, logger, and Sentry config, builds the scrubbing utilities, and initializes Sentry before any application code loads.
-- `SentryModule.forRoot()` is a global kit module that provides and exports `SentryService`, the one way to report from code inside the Nest container. `bootstrapFailed` runs outside the container and reports on its own.
+- `src/instrument.ts` is the first import of `src/main.ts` and `src/migration.ts`. It reads the `app`, `logger`, and `sentry` configs, builds the scrubbing utilities, and initializes Sentry before any application code loads.
+- `SentryModule.forRoot()` is a global kit module that provides and exports `SentryService`, the one way to report from code inside the NestJS container. `bootstrapFailed` runs outside the container and reports on its own.
 - `Sentry.init` runs with the environment (`app.env`), the release (`app.version`), and stack traces attached. `dataCollection` sets `userInfo` and `cookies` to `false` and `httpBodies` to `['incomingRequest']`, so no response or outgoing body reaches Sentry. The keys `sentry.tracesSampleRate` and `sentry.profileSessionSampleRate` set sampling, the profile sessions follow the trace lifecycle (`profileLifecycle: 'trace'`), and `sentry.maxBreadcrumbs`, `sentry.normalizeDepth`, and `sentry.maxValueLength` bound what an event carries.
 - `Sentry.init` adds Node profiling and the Pino integration to Sentry's default integrations.
 - The third-party health check reports Sentry `down` while `SENTRY_DSN` is unset or the client is not initialized: [Health checks][ref-doc-dependencies-health].
 
-## Logs and Issues
+## Logs and issues
 
 Sentry receives two kinds of data from the application:
 
@@ -69,10 +69,10 @@ The id ties an issue, a span, or a log to the account it failed for. The JWT acc
 
 `setUser` has two callers, the JWT access and refresh guards ([Sentry user](#sentry-user)). These are every caller of the reporting methods; no file calls `SentryService.captureMessage` or `SentryService.log`, so every caller below uses `captureException`:
 
-- `AppGeneralFilter` and `AppHttpFilter` report an exception whose HTTP status is 500 or higher. A 4xx answer is a refusal that leaves one `warn` log, and it is not reported.
+- `AppGeneralFilter` and `AppHttpFilter` report an exception whose HTTP status is 500 or higher. A 4xx answer is not reported. A 401, 403, 413, 415, 422, or 429 leaves one `warn` log ([Error Handling][ref-doc-concept-error-handling]).
 - `QueueProcessorBase.onFailed` reports a failed job once, on its last attempt (an `UnrecoverableError` counts as one), tagged with `job.name` and carrying the job id, name, attempts made, and the attempt limit as context. It skips a `QueueException` whose `isFatal` is `false`. A failure that carries no job is reported with no tag or context.
 - `MfaTotpService.readSecret` reports a TOTP secret that fails to decrypt, an operator fault the client sees as a non-5xx answer.
-- `bootstrapFailed` calls `Sentry.captureException` and `Sentry.flush` itself, because it runs outside the Nest container ([Logging][ref-doc-concept-logging-boot]).
+- `bootstrapFailed` calls `Sentry.captureException` and `Sentry.flush` itself, because it runs outside the NestJS container ([Logging][ref-doc-concept-logging-boot]).
 
 `beforeSend` then returns `null` for each event below, and Sentry does not send it:
 

@@ -26,7 +26,7 @@ This page explains how the application reads and writes MongoDB, for a developer
 - [Queue][ref-doc-concept-queue]: the outbox row that joins a transaction
 - [Dependencies][ref-doc-dependencies]: how a MongoDB outage answers
 - [Error Handling][ref-doc-concept-error-handling]: how the filter chain renders the database exceptions
-- [Commands][ref-doc-reference-commands]: the `db:*` scripts
+- [Commands Reference][ref-doc-reference-commands]: the `db:*` scripts
 - [Configuration Reference][ref-doc-reference-configuration-database]: the `database` keys
 
 ## Overview
@@ -53,7 +53,6 @@ flowchart TB
 
 - `DatabaseClientFactory` extends `PrismaClient`. Its constructor passes `datasourceUrl` from `DatabaseUtil.buildClientUrl(database.url)`, which appends `serverSelectionTimeoutMS` and `connectTimeoutMS` from `database.serverSelectionTimeoutInMs` and `database.connectTimeoutInMs`.
 - `DatabaseClientFactory.create()` returns the extended client, typed `IDatabaseClient`: the one client the application uses. It chains two extensions on the base client, the audit extension first and the unavailable extension second. The module provides the result once, under the `DatabaseClient` token.
-
 - `DatabaseService` holds that client as `client` and exposes `withTransaction`, `beforeCommit`, and `afterCommit`. It does not extend `PrismaClient` and exposes no model delegate.
 - At boot `onModuleInit` registers the query log handlers, then runs `$connect()` and `$runCommandRaw({ ping: 1 })`. A `DatabaseUnavailableException` from either passes through, and any other failure throws `AppUnknownException`, so the application does not boot while MongoDB is unreachable. A failed `$disconnect` at shutdown is logged and the shutdown continues.
 - A query that takes `database.slowQueryThresholdInMs` or longer logs one `warn` with its model, action, and duration, and never the query text or parameters. A faster query logs at `verbose` only while `database.debugEnabled` is on, and the Prisma `error`, `warn`, and `info` events log only then too. The handlers attach to `DatabaseClientFactory`, the base client, because the extended client has no `$on`.
@@ -145,12 +144,12 @@ The `audit-actor` extension registers a query hook on every model for `create`, 
 
 The extension adds `softDelete` and `restore` to every model at runtime. Their types exist only on a model with a `deletedAt` column, `User`, `Workspace`, `Project`, `ApiKey`, and `UserMobileNumber`, so a call on another model does not compile. A live row is one whose `deletedAt` is `null`.
 
-- `softDelete({ where, data? })` sets `deletedAt` to now, and `deletedBy` and `updatedBy` to the actor, or to `null` when there is no actor. It merges `data` into the same update, and an explicit `deletedAt`, `deletedBy`, or `updatedBy` in `data` wins.
+- `softDelete({ where, data? })` sets `deletedAt` to now, and `deletedBy` and `updatedBy` to the actor, or to `null` when there is no actor. It merges `data` into the same update, and a non-null `deletedAt`, `deletedBy`, or `updatedBy` in `data` wins.
 - `restore({ where, data? })` clears `deletedAt` and `deletedBy`, sets `updatedBy` to the actor, or to `null` when there is no actor, unless `data` names one, and merges `data`.
 - A soft delete with a guard is a live-row `update()` or `updateMany` that carries `deletedAt` and `deletedBy` in `data`: `update()` for one row named by its id, whose miss is P2025, and `updateMany` for many rows or a one-row write whose count the flow branches on.
 - A hard `delete` or `deleteMany` writes no audit field.
 - The repository, not the extension, rewrites the slug when it soft-deletes a `Workspace` or a `Project`: the slug becomes `deleted-<id>` (`workspace.deletedSlugPattern`, `project.deletedSlugPattern`), one statement per row. The slug is unique on `Workspace` and unique per workspace on `Project`, so the original slug is free for a new row.
-- A `User` self-delete passes the rewrite as `data`: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, photo, and last-login fields are cleared. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is the one caller of `softDelete` on a user:
+- A user's self-deletion passes the rewrite as `data`: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, photo, and last-login fields are cleared. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is the one caller of `softDelete` on a user:
 
     ```typescript
     async deleteSelfInTx(

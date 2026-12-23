@@ -46,7 +46,7 @@ body:
       attributes:
           label: Entry point
           options:
-              - HTTP / endpoint
+              - HTTP / route
               - Queue / job
               - CLI
               - Other / unknown
@@ -66,11 +66,11 @@ body:
       id: technical
       attributes:
           label: Technical notes (optional)
-          description: API shape, Prisma/seed impact, `.env` keys, alternatives, or other design notes.
+          description: API shape, Prisma/seed impact, environment variables, alternatives, or other design notes.
           placeholder: |
               API: METHOD /api/v1/path …
               Schema / seed: …
-              Env: FOO_BAR=… (and `.env.example`)
+              Environment variables: FOO_BAR=… (and `.env.example`)
               Alternatives: …
       validations:
           required: false

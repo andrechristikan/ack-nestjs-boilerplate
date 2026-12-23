@@ -1,6 +1,6 @@
 ---
 title: Device
-description: How a client becomes a device owned by a user, why a device holds one signed-in user at a time, what removing an ownership revokes, and where the push token lives.
+description: How a client becomes a device owned by a user, why a device holds one logged-in user at a time, what removing an ownership revokes, and where the push token lives.
 ---
 
 # Device
@@ -12,7 +12,7 @@ This page explains devices and device ownership, for a developer who changes a l
 - [Related Documents](#related-documents)
 - [Overview](#overview)
 - [Device and ownership](#device-and-ownership)
-- [One signed-in user per device](#one-signed-in-user-per-device)
+- [One logged-in user per device](#one-logged-in-user-per-device)
 - [Removing an ownership](#removing-an-ownership)
 - [Self-deletion](#self-deletion)
 
@@ -21,10 +21,10 @@ This page explains devices and device ownership, for a developer who changes a l
 - [Authentication][ref-doc-concept-authentication]: the login transaction that upserts the device
 - [Session][ref-doc-concept-session]: the sessions that belong to an ownership and the purge that ends them
 - [User][ref-doc-concept-user]: the deletion job that revokes every ownership
-- [MFA][ref-doc-concept-mfa]: the re-authentication a device removal asks for
+- [MFA][ref-doc-concept-mfa]: the reauthentication a device removal asks for
 - [Notification][ref-doc-notification]: how the push job reads and sends to the tokens
 - [Activity Log Reference][ref-doc-activity-log]: the entries a removal and a device login write
-- [Status Codes][ref-doc-reference-status-codes-device]: `DeviceNotFoundException`
+- [Status Codes Reference][ref-doc-reference-status-codes-device]: `DeviceNotFoundException`
 
 ## Overview
 
@@ -39,13 +39,13 @@ sequenceDiagram
     C->>A: Log in with a device fingerprint
     A->>DB: One transaction: upsert the Device<br/>and the user's DeviceOwnership,<br/>revoke other users' sessions on the device,<br/>create the session
     A-->>C: Access token and refresh token
-    C->>A: Remove a device ownership, with a re-authentication
+    C->>A: Remove a device ownership, with a reauthentication
     A->>DB: One transaction: revoke the<br/>ownership's sessions, mark the<br/>ownership revoked, clear its push token
     A-->>C: 200
 ```
 
 - A `Device` is a client, identified by a fingerprint the client generates. A `DeviceOwnership` joins a user to a device and carries that user's sessions and push token.
-- A device can have several owners over time, and holds one signed-in user at a time. A login signs other users out so that a refresh token an earlier user left on the device stops working once another user signs in.
+- A device can have several owners over time, and holds one logged-in user at a time. A login revokes the other users' sessions on the device so that a refresh token an earlier user left on the device stops working once another user logs in.
 - The `device` module owns both models. `DeviceRepository` writes `Device`, and `DeviceOwnershipRepository` writes `DeviceOwnership`. A use case of another module reaches them through `DeviceService` inside its own transaction.
 
 ## Device and ownership
@@ -73,7 +73,7 @@ The push token belongs to the ownership, so two users of one device hold separat
 - The notification job reads the tokens of the user's non-revoked ownerships that hold a live session, seals them, and the push channel opens them to send ([Notification][ref-doc-notification]).
 - A token is cleared by logout, by a device refresh that sends `null`, by a device refresh or a login that carries the token (from every other user's ownership), by removing the ownership, by self-deletion, by the daily stale-token cleanup (`notification.push.cleanupStaleTokensCron`, for tokens idle past `notification.push.staleTokenThresholdInMs`), and by the cleanup that follows a push provider rejecting a token.
 
-## One signed-in user per device
+## One logged-in user per device
 
 Every login (password, passkey, social, and a verified MFA challenge) runs in one transaction. The use case upserts the device (`DeviceService.upsertForLoginInTx`), then `UserAuthService.createTokenAndSessionInTx` writes the session. Inside that transaction the login:
 
@@ -126,7 +126,7 @@ The credential login in `src/modules/user/use-cases/user.login-credential.use-ca
 
 ## Removing an ownership
 
-A user removes one of their own ownerships after a re-authentication. An admin removes the ownership of a user the admin outranks and asks no re-authentication. One transaction opened by the use case does the writes:
+A user removes one of their own ownerships after a reauthentication. An admin removes the ownership of a user the admin outranks and asks no reauthentication. One transaction opened by the use case does the writes:
 
 1. It revokes the unrevoked sessions of that ownership and adds the purge row.
 2. It marks the ownership revoked with the acting user as `revokedById`, and clears its push token and provider. The row stays for the audit trail, with `lastActiveAt` at its last real activity.
@@ -139,7 +139,7 @@ A user removes one of their own ownerships after a re-authentication. An admin r
 
 ## Self-deletion
 
-The account deletion job calls `DeviceService.revokeAllByUserInTx` in its transaction. It marks every non-revoked ownership of the user revoked and clears each push token and provider. Other users' ownerships of the same device keep their tokens, and the path writes no device activity entry. The rest of the job is in [Self-deletion and purge][ref-doc-concept-user-delete].
+The self-deletion job calls `DeviceService.revokeAllByUserInTx` in its transaction. It marks every non-revoked ownership of the user revoked and clears each push token and provider. Other users' ownerships of the same device keep their tokens, and the path writes no device activity entry. The rest of the job is in [Self-deletion and purge][ref-doc-concept-user-delete].
 
 <!-- REFERENCES -->
 

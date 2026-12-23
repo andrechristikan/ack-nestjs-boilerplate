@@ -5,13 +5,18 @@ description: Add a multipart upload route, a CSV import route, a CSV export job,
 
 # File Upload Guide
 
-This guide shows how to accept a file in a feature module, send one out as an export, and remove a stored one, for a developer who adds an upload route, an import, an export, or a removal. The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, `UserProfileService` for a presigned upload, `UserExportByAdminUseCase` for a CSV export, and `UserDeletePhotoProfileUseCase` for a removal.
+This guide shows how to accept a file in a feature module, send one out as an export, and remove a stored one, for a developer who adds an upload route, an import, an export, or a removal.
 
 ## Table of Contents
 
 - [Related Documents](#related-documents)
 - [Prerequisites](#prerequisites)
 - [Steps](#steps)
+    - [Add a multipart upload](#add-a-multipart-upload)
+    - [Add a CSV import](#add-a-csv-import)
+    - [Add a CSV export](#add-a-csv-export)
+    - [Add a presigned upload](#add-a-presigned-upload)
+    - [Add the removal of a stored object](#add-the-removal-of-a-stored-object)
 - [Check the result](#check-the-result)
 - [Related tasks](#related-tasks)
 
@@ -24,11 +29,13 @@ This guide shows how to accept a file in a feature module, send one out as an ex
 - [Notification][ref-doc-concept-notification]: the `processResult` kind that tells the admin an export finished
 - [Activity Log Reference][ref-doc-reference-activity-log]: the action a removal records
 - [Module Guide][ref-doc-guide-module]: the feature module the Prerequisites require
+- [HTTP Contract Reference][ref-doc-reference-http-contract]: the envelope and the metadata fields of the answers shown under Check the result
 
 ## Prerequisites
 
 - The feature module exists ([Module Guide][ref-doc-guide-module]).
-- For a presigned upload or a stored object, the S3 keys and both buckets hold the values of a real AWS account: the application boots with any value, and an upload fails until the keys are real ([Dependencies][ref-doc-dependencies-aws]).
+- The reference implementations are `UserSharedController.uploadPhotoProfile` for a multipart upload, `UserAdminController.import` for a CSV import, `UserProfileService` for a presigned upload, `UserExportByAdminUseCase` for a CSV export, and `UserDeletePhotoProfileUseCase` for a removal.
+- For a presigned upload or a stored object, the S3 keys and both buckets hold the values of a real AWS account: the application boots with any key value and a bucket ARN of the right shape, and an upload fails until the keys are real ([Dependencies][ref-doc-dependencies-aws]).
 - For a stored object, the module's queue class builds the delete effect and its processor deletes the object: `UserQueue.deletePhotoEffect` and the `deletePhoto` job ([Queue Guide][ref-doc-guide-queue]).
 - The uploadable extension is in `EnumFileExtension` (`src/common/file/enums/file.enum.ts`), the union of the per-kind enums such as `EnumFileExtensionImage` and `EnumFileExtensionDocument`. A new extension adds its member to the per-kind enum and its row to `FileExtensionContract` (`src/common/file/contracts/file.extension.contract.ts`), where the row lists the signatures `file-type` reports for it, or `[]` for a text type.
 
@@ -144,7 +151,7 @@ An export of many rows is a job the route queues, so the response carries no fil
 
     const presign = await this.awsS3Service.presignGetItem(key, {
         ...options,
-        expiredInSeconds: this.presignExpiresInSeconds,
+        expiresInSeconds: this.presignExpiresInSeconds,
     });
     ```
 
@@ -190,16 +197,83 @@ A small export a route answers inline returns an `IResponseFileReturn` under `@R
 
 ## Check the result
 
-1. For an upload, call the route from Swagger at `http://localhost:3000/docs`, with a valid file. The route answers 200.
+1. For an upload, call the route with a valid file, from Swagger at `http://localhost:3000/docs` or with `curl`. The route answers 200. This command calls the profile photo upload route as a logged-in user, with the seeded API key of `docs/reference/database.md`:
+
+    ```bash
+    curl -i -X POST http://localhost:3000/api/v1/shared/user/profile/photo/upload \
+      -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' \
+      -H 'authorization: Bearer <accessToken>' \
+      -F 'file=@photo.png'
+    ```
+
+    The route declares no response schema, so the body carries no `data`:
+
+    ```json
+    {
+        "statusCode": 200,
+        "message": "Your profile photo is uploaded.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        }
+    }
+    ```
+
 2. For an upload, repeat with a wrong file and compare:
-    - A file of another extension, or a renamed file whose bytes do not match, answers 415.
+    - A file of another extension, or a renamed file whose bytes do not match, answers 415 with `FileExtensionInvalidException`:
+
+        ```json
+        {
+            "statusCode": 50101,
+            "statusCodeKey": "extensionInvalid",
+            "module": "file",
+            "message": "This file type isn't supported. Choose a different file.",
+            "metadata": {
+                "language": "en",
+                "timestamp": "2022-08-10T14:22:17.231+07:00",
+                "timezone": "Asia/Jakarta",
+                "version": "1",
+                "repoVersion": "1.0.0",
+                "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+                "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+            }
+        }
+        ```
+
     - A file over the size limit answers 413.
     - A call with no file answers 422.
     - A CSV with an invalid row answers 422 with one entry per failing row, each with its row index.
-3. For a presigned upload, call the presign route, PUT a file with `content-type` set to the returned `mime`, and call the confirm route with the key. A valid file answers 200. A key outside the owner's path, a key with no object, and an object over the size limit answer 400, and a file whose bytes do not match its extension answers 415. A refused object disappears from the bucket when the module's delete job completes.
-4. For a CSV export, call the export route and read the `outboxId`. When the job completes, the admin's `processResult` notification carries the download link, and the object sits under the temporary path of the private bucket.
+3. For a presigned upload, call the presign route, PUT a file with `content-type` set to the returned `mime`, and call the confirm route with the key. A valid file answers 200, and the profile photo confirm route answers it with the message `Your profile photo is updated.`. A key outside the owner's path, a key with no object, and an object over the size limit answer 400, and a file whose bytes do not match its extension answers 415. A refused object disappears from the bucket when the module's delete job completes.
+4. For a CSV export, call the export route and read the `outboxId`. The route answers 200 with this body, and the id is the one of your own export:
+
+    ```json
+    {
+        "statusCode": 200,
+        "message": "The users are being exported. This can take a moment.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        },
+        "data": {
+            "outboxId": "676a4d6e8b3c2a5d4e6f70c3"
+        }
+    }
+    ```
+
+    When the job completes, the admin's `processResult` notification carries the download link, and the object sits under the temporary path of the private bucket.
+
 5. For a stored object, open the bucket and find the key. After a replacement or a removal, the replaced or removed key disappears when the module's own delete job completes, such as the user module's `deletePhoto`. A key disappears only under the owner's path, and a key outside it stays. Open the bucket of the photo's own access: `public` for the profile photo.
-6. For a removal, call the route for a user who holds a photo. The route answers 200, the profile read shows no photo, and the activity log holds one `userPhotoProfileDeleted` entry. A second call answers 200 and adds no entry.
+6. For a removal, call the route for a user who holds a photo. The route answers 200 with the message `Your profile photo is deleted.`, the profile read shows no photo, and the activity log holds one `userPhotoProfileDeleted` entry. A second call answers 200 and adds no entry.
 
 ## Related tasks
 
@@ -220,3 +294,4 @@ A small export a route answers inline returns an `IResponseFileReturn` under `@R
 [ref-doc-guide-module]: module.md
 [ref-doc-guide-status-code]: status-code.md
 [ref-doc-guide-api-documentation]: api-documentation.md
+[ref-doc-reference-http-contract]: ../reference/http-contract.md

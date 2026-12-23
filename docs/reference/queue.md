@@ -64,7 +64,6 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | `mfa` | `purgeExpired` | scheduler | low | `mfa.purgeExpiredCron`, in `app.timezone` |
 | `outbox` | `sweep` | scheduler | none | every `outbox.sweepIntervalInMs` |
 | `outbox` | `scrubExpired` | scheduler | none | `outbox.scrubExpiredCron`, in `app.timezone` |
-| `passwordHistory` | `purgeExpired` | scheduler | low | `passwordHistory.purgeExpiredCron`, in `app.timezone` |
 | `notification` | `notify` | effect | by kind | `NotificationQueue.notifyEffect` |
 | `notificationEmail` | `send` | effect | by kind | `NotificationEmailQueue.sendEffect` |
 | `notificationEmail` | `sendUnregistered` | effect | by kind | `NotificationEmailQueue.notifyUnregisteredInviteEffect` |
@@ -72,6 +71,7 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | `notificationPush` | `send` | effect | by kind | `NotificationPushQueue.sendEffect` |
 | `notificationPush` | `cleanupStaleTokens` | scheduler | low | `notification.push.cleanupStaleTokensCron`, in `app.timezone` |
 | `notificationSms` | `send` | effect | by kind | `NotificationSmsQueue.sendEffect` |
+| `passwordHistory` | `purgeExpired` | scheduler | low | `passwordHistory.purgeExpiredCron`, in `app.timezone` |
 | `session` | `purgeLogins` | effect | high | `SessionQueue.purgeLoginsEffect` |
 | `session` | `purgeExpired` | scheduler | low | `session.purgeExpiredCron`, in `app.timezone` |
 | `termPolicy` | `publish` | effect | medium | `TermPolicyQueue.publishEffect`, `resendPublishEffect` |
@@ -223,4 +223,4 @@ The `scrubExpired` job reads these keys:
 [ref-doc-concept-queue]: ../concepts/queue.md
 [ref-doc-guide-queue]: ../guides/queue.md
 [ref-doc-concept-cache]: ../concepts/cache.md
-[ref-doc-reference-configuration-queue]: configuration.md#queue
+[ref-doc-reference-configuration-queue]: configuration.md

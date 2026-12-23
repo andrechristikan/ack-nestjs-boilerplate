@@ -5,7 +5,7 @@ description: Allocate a status code, write the typed exception, add its message 
 
 # Status Code Guide
 
-This guide shows how to add a typed error to a module, for a developer whose flow needs a failure with its own code and message.
+This guide shows how to add a typed error to a module, for a developer who needs a failure with its own status code and message in a flow.
 
 ## Table of Contents
 
@@ -18,7 +18,7 @@ This guide shows how to add a typed error to a module, for a developer whose flo
 ## Related Documents
 
 - [Error Handling][ref-doc-concept-error-handling]: how an exception becomes a response
-- [Status Codes][ref-doc-reference-status-codes]: every block and member
+- [Status Codes Reference][ref-doc-reference-status-codes]: every block and member
 - [I18n][ref-doc-concept-i18n]: how the message path resolves
 - [I18n Guide][ref-doc-guide-i18n]: the message files in detail
 - [Dependencies][ref-doc-dependencies]: the unavailable and not-configured exceptions that already exist
@@ -69,7 +69,7 @@ This guide shows how to add a typed error to a module, for a developer whose flo
     }
     ```
 
-5. Choose the `httpStatus`. A new exception takes a 4xx from this list, which is the use the existing exceptions follow:
+5. Choose the `httpStatus`. A new exception takes one of these statuses, each used as the existing exceptions use it:
     - 400 for a request the server understood that breaks a business rule or conflicts with the subject's state, such as a role that still holds policies.
     - 401 for an identity that is missing, invalid, or expired.
     - 403 for a caller who is known and not allowed.
@@ -77,15 +77,17 @@ This guide shows how to add a typed error to a module, for a developer whose flo
     - 409 for a request that collides with existing data, such as a name that is already taken.
     - 413, 415, and 429 for a payload over its limit, a media type the route refuses, and a limit reached, as `UserPhotoContentInvalidException` (415) and `UserReauthenticationOtpResendLimitException` (429) do.
     - 422 for request validation, pagination, and file refusals. Only the request, pagination, and file kits use it.
-    - 500, 501, and 503 already have owners, so no new feature exception takes them. 500 is `AppUnknownException` and the bugs the code detects, 503 is the unavailable exception of a kit, and 501 is the not-configured exception of an optional integration ([Dependencies][ref-doc-dependencies]).
+    - 500, 501, and 503 each keep one meaning, and a new exception, a feature module's included, takes one only for that meaning: 500 for an unknown error or a bug the code detects, 503 for an unreachable dependency, and 501 for a request that needs an optional integration whose credentials are unset ([Dependencies][ref-doc-dependencies]). Every other failure takes a 4xx from the list above.
 6. Add the message under `error.<descriptor>` in `src/languages/<language>/<module>.json`, in every language directory. The file name is the module name in camelCase, so `term-policy` is `termPolicy.json`, and a module with no language file yet gets a new one holding `{ "error": { ... } }`. The path in `super(...)` is `<module>.error.<descriptor>`. A generic transport failure reuses an `http.*` path. These are the last two members of the `error` object in `src/languages/en/role.json`:
 
     ```json
-    "immutable": "This role is protected: it cannot be deleted and its type cannot change.",
-    "hasPolicies": "This role still holds policies: remove them before changing its type to user."
+    "immutable": "This role is protected. You can't delete it or change its type.",
+    "hasPolicies": "This role still has policies. Remove them before you change its type to user."
     ```
 
-7. For a message with a placeholder, take named constructor parameters and map them to `messageProperties`. The `{period}` of the message `New password must be different from previous passwords within the past {period} days.` is filled this way (`src/modules/password-history/exceptions/password-history.must-new.exception.ts`):
+    - The reader of a request message is the end user. Write it in the second person, saying what happened and what to do next, in one or two sentences. A queue message keeps its internal voice.
+
+7. For a message with a placeholder, take named constructor parameters and map them to `messageProperties`. The `{period}` of the message `Choose a password you haven't used in the last {period} days.` is filled this way (`src/modules/password-history/exceptions/password-history.must-new.exception.ts`):
 
     ```typescript
     constructor(readonly period: number) {
@@ -127,7 +129,7 @@ This guide shows how to add a typed error to a module, for a developer whose flo
     });
     ```
 
-10. Add the member to the module table of [Status Codes][ref-doc-reference-status-codes].
+10. Add the member to the module table of [Status Codes Reference][ref-doc-reference-status-codes].
 11. To remove a member, delete the enum member and its exception, renumber the later members so the block stays contiguous, and remove the message key from every language file. The integer is client-visible, so the renumber changes what a client reads.
 
 ## Check the result
@@ -151,7 +153,25 @@ This guide shows how to add a typed error to a module, for a developer whose flo
     grep -rn '<descriptor>' src/modules/<module>/ src/languages/
     ```
 
-4. Trigger the failure on a running API and read the error envelope: `statusCode`, `statusCodeKey`, `module`, and the localized `message` match the new member.
+4. Trigger the failure on a running API and read the error envelope: `statusCode`, `statusCodeKey`, `module`, and the localized `message` match the new member. For `RoleHasPoliciesException` the body reads as follows, its `metadata` values filled by the request (`ResponseErrorSchema`, `src/common/response/dtos/response.error.dto.ts`):
+
+    ```json
+    {
+        "statusCode": 50507,
+        "statusCodeKey": "hasPolicies",
+        "module": "role",
+        "message": "This role still has policies. Remove them before you change its type to user.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        }
+    }
+    ```
 
 ## Related tasks
 

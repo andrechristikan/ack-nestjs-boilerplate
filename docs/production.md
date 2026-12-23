@@ -5,7 +5,7 @@ description: How to deploy interchangeable apis instances in Docker with your ow
 
 # Production
 
-This page shows how to deploy the application and lists the values a deployed environment sets, for an operator who runs it on one or several hosts.
+This page shows how to deploy the application and lists the values a deployed environment sets, for a developer who runs it on one or several hosts.
 
 ## Table of Contents
 
@@ -38,13 +38,13 @@ This page shows how to deploy the application and lists the values a deployed en
 
 ## Related Documents
 
-- [Installation][ref-doc-installation]: the same stack on one machine, with the Docker dependencies that Docker Compose runs on a deployed host
+- [Installation][ref-doc-installation]: the same stack on one machine, with the Compose dependencies that a deployed host runs
 - [Configuration Reference][ref-doc-reference-configuration]: the keys and `DOCKER_*` variables that Variables set by hand and Docker Compose set
 - [Commands Reference][ref-doc-reference-commands]: the scripts and Compose commands the deployment runs
 - [Dependencies][ref-doc-dependencies]: how the application answers when MongoDB or Redis is down, which the deployment check reports as 503
 - [TLS Guide][ref-doc-guide-tls]: the proxy, the dependency URLs, and the local client that Production recommendations apply
-- [Vault Guide][ref-doc-guide-vault]: running Vault as a network service, which Production recommendations list for env files kept in Vault
-- [Vault][ref-doc-vault]: how the bundled Vault serves the single Compose host
+- [Vault Guide][ref-doc-guide-vault]: the bundled Vault that serves the single Compose host
+- [Vault][ref-doc-vault]: how the bundled Vault works and what a Vault that several hosts reach needs, which Production recommendations list for env files kept in Vault
 - [Sensitive Data Reference][ref-doc-reference-sensitive-data]: the personal level that the log sink of Observability applies
 - [Architecture][ref-doc-architecture]: the rule that keeps every instance interchangeable, which Topology relies on
 
@@ -178,7 +178,7 @@ docker build -f ci/dockerfile -t ack-nestjs-boilerplate-api .
 
 `ci/dockerfile` has four stages:
 
-- `base` starts from the Node 26.13.x+ alpine image and enables corepack, so pnpm comes from `packageManager`.
+- `base` starts from the Node.js 26.13.x+ alpine image and enables corepack, so pnpm comes from `packageManager`.
 - `builder` installs dependencies with `--frozen-lockfile`, runs `pnpm generate`, then `pnpm build`, whose closing `pnpm typecheck` is the only type check. It then runs `chmod -R a+rX dist prisma package.json`, so `apis` and `migrate`, which run as the host owner of `.env`, read every file whatever mode the checkout gave it.
 - `migrate` extends `builder` and runs `prisma db push --skip-generate` through `node`, with no data-loss flag. Build it with `--target migrate`.
 - `main` starts from `base`, sets `NODE_ENV=production`, installs production dependencies only, copies `dist/` and `package.json`, creates the user `ec2-user`, and starts as it.
@@ -188,7 +188,7 @@ Facts about the image:
 - It starts as `ec2-user`, a non-root user, with `node dist/main.js`. No `pnpm` or init wrapper runs.
 - `/app` is root-owned, and what the application reads there (`dist/`, `package.json`, `node_modules/`) is world-readable. `ci/docker-compose.yml` and `release.yml` start the container as the host owner of `.env`, which replaces the `ec2-user` default.
 - Both `pnpm install` steps keep the pnpm store and cache in BuildKit cache mounts, out of the image.
-- The workflows run Node `lts/*`, the root `dockerfile` floats on `node:lts-alpine`, and `ci/dockerfile` names one exact Node alpine tag from the 26.13.x+ line, which Dependabot bumps within the major. CI follows the LTS line, so CI reaches the next LTS before the `ci/` image does.
+- The workflows run Node.js `lts/*`, the root `dockerfile` floats on `node:lts-alpine`, and `ci/dockerfile` names one exact Node.js alpine tag from the 26.13.x+ line, which Dependabot bumps within the major. CI follows the LTS line, so CI reaches the next LTS before the `ci/` image does.
 - It exposes port 3000, and its health check calls `http://127.0.0.1:3000/api/public/hello`.
 - It carries no `keys/`. The build creates an empty `.env`.
 - It lacks the Prisma CLI and the Nest CLI, so the schema push runs from the `migrate` image.
@@ -207,7 +207,7 @@ Facts about the image:
       ack-nestjs-boilerplate-migrate
     ```
 
-- The seeds run in a one-off Node container with the checkout mounted. The seed process builds the same `CommonModule` as the API, validates the whole `.env`, and opens the same connections. This command runs as the invoking user and reads the checkout's `.env`. On a Compose host it joins `app-network`, as written. With Docker, run it on an application host's checkout, because the network rules admit only the application hosts, and drop the `--network` line, because any Docker bridge network reaches hosts outside Docker and no Compose network is needed:
+- The seeds run in a one-off Node.js container with the checkout mounted. The seed process builds the same `CommonModule` as the API, validates the whole `.env`, and opens the same connections. This command runs as the invoking user and reads the checkout's `.env`. On a Compose host it joins `app-network`, as written. With Docker, run it on an application host's checkout, because the network rules admit only the application hosts, and drop the `--network` line, because any Docker bridge network reaches hosts outside Docker and no Compose network is needed:
 
     ```bash
     docker run --rm \
@@ -223,7 +223,7 @@ Facts about the image:
 - A seed that throws ends `pnpm migration:seed` with exit code 1 and skips the seeds after it.
 - Seed data depends on `APP_ENV`:
     - The `apiKey` seed writes keys for `local` only, and `MigrationApiKeyData` (`src/migration/data/migration.api-key.data.ts`) holds an empty list for every other environment. Every public route but the liveness route needs `x-api-key`, so add the keys for your environment there before seeding. The data shape is in [Add a seed][ref-doc-guide-seed-add].
-    - The `user` seed writes the superadmin, admin, and user accounts, and outside `local` it gives each new account a random password (`src/migration/data/migration.user.data.ts` holds `password: null`). The seed prints `<email> <password>` for each new account once, under `Generated user passwords, shown once:`. The first administrator signs in as `superadmin@mail.com` with that password, so keep the seed output. A rerun prints nothing for an account that exists.
+    - The `user` seed writes the superadmin, admin, and user accounts, and outside `local` it gives each new account a random password (`src/migration/data/migration.user.data.ts` holds `password: null`). The seed prints `<email> <password>` for each new account once, under `Generated user passwords, shown once:`. The first administrator logs in as `superadmin@mail.com` with that password, so keep the seed output. A rerun prints nothing for an account that exists.
     - Edit the files in the checkout, seed, then restore them with `git checkout -- src/migration/data`. The edited values hold secrets and are never committed.
 - `awsS3Config` and `templateEmailNotification` are separate commands that run in the same container with the closing `pnpm migration:seed` replaced by the command, on a setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
 
@@ -438,7 +438,7 @@ Another CI system needs these steps:
 A production deployment applies these:
 
 - TLS on client traffic at a proxy and on every dependency connection that crosses a network (your own dependencies, and a local client to the Compose dependencies), while `apis` and the Compose dependencies stay plain on `app-network`: [TLS Guide][ref-doc-guide-tls].
-- Vault as a network service when env files are kept in Vault: [Vault as a network service][ref-doc-guide-vault-network].
+- Vault as a network service when env files are kept in Vault: [Vault as a network service][ref-doc-vault-network].
 - Backups of MongoDB and the queue Redis: the volumes `mongo_data` and `redis_queue_data` on Docker Compose, the provider's or yours with Docker.
 - A firewall: HTTPS and SSH to the host, HTTP only for an ACME HTTP-01 challenge or a redirect when the proxy uses one, the published dependency ports for the allowed client addresses only, and on a dependency only the application hosts. A rule for a published port goes in the `DOCKER-USER` chain or the cloud security group: [TLS Guide][ref-doc-guide-tls].
 - BullBoard, on a Compose host, behind the TLS proxy with its `DOCKER_BULLBOARD_*` login: [TLS Guide][ref-doc-guide-tls].
@@ -534,7 +534,7 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
 - Set `LOGGER_PRETTY_ENABLED` and `LOGGER_FILE_ENABLED` to `false` for JSON logs on standard output.
 - The containers log to standard output through Docker's log driver, and log shipping and log rotation are the deployment's.
 - Swagger is off in production.
-- The application logs the client IP and user agent on each request, so the log sink restricts who reads the logs and how long it keeps them ([Personal level][ref-doc-reference-sensitive-data-personal]).
+- The application logs the client IP and user agent on each request, so the log sink restricts who reads the logs and how long it keeps them ([Personal][ref-doc-reference-sensitive-data-personal]).
 - A failure while the application starts, such as an invalid `.env` value or an unreachable MongoDB, logs one `FATAL [Bootstrap]` line, reports to Sentry when `SENTRY_DSN` is set, and ends the process with exit code 1.
 
 ## Check the deployment
@@ -567,7 +567,7 @@ curl -i http://127.0.0.1:3000/api/public/hello
 [ref-doc-guide-tls]: guides/tls.md
 [ref-doc-guide-tls-proxy]: guides/tls.md#steps
 [ref-doc-guide-vault]: guides/vault.md
-[ref-doc-guide-vault-network]: guides/vault.md#vault-as-a-network-service
+[ref-doc-vault-network]: concepts/vault.md#vault-as-a-network-service
 [ref-doc-architecture]: concepts/architecture.md
 [ref-doc-reference-sensitive-data]: reference/sensitive-data.md
 [ref-doc-guide-seed-add]: guides/seed.md#add-a-seed

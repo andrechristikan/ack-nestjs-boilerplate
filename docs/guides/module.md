@@ -94,7 +94,7 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
     | Queue class, only for a module with side effects ([Queue Guide][ref-doc-guide-queue]) | `queues/<module>.queue.ts` | `src/modules/activity-log/queues/activity-log.queue.ts` |
     | Request schema | `dtos/request/<module>.<action>.request.dto.ts` | `src/modules/device/dtos/request/device.refresh.request.dto.ts` |
     | Response schema | `dtos/response/<module>.response.dto.ts` | `src/modules/device/dtos/response/device.response.dto.ts` |
-    | Use case, one per endpoint or job | `use-cases/<module>.<action>.use-case.ts` | `src/modules/device/use-cases/device.remove.use-case.ts` |
+    | Use case, one per route or job | `use-cases/<module>.<action>.use-case.ts` | `src/modules/device/use-cases/device.remove.use-case.ts` |
     | Controller, one per scope | `controllers/<module>.<scope>.controller.ts` | `src/modules/device/controllers/device.shared.controller.ts` |
     - A repository issues statements against its own model only, through `DatabaseService.client` or the `tx` of an `*InTx` method ([Transactions][ref-doc-concept-database-transactions]).
     - A service holds the module's operations. A use case holds one action: which services run, in which order, inside the one transaction it opens, when it opens one.
@@ -242,11 +242,11 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
 
     ```json
     {
-        "list": "List of devices",
-        "refresh": "Refresh device information",
-        "remove": "Successfully removed device information and revoke all sessions",
+        "list": "Here are the devices.",
+        "refresh": "Your device is refreshed.",
+        "remove": "The device is removed and its sessions are ended.",
         "error": {
-            "notFound": "Device information not found"
+            "notFound": "That device couldn't be found."
         }
     }
     ```
@@ -263,7 +263,7 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
     ```
 
 2. Start the application with `pnpm start:dev`. A wiring defect shows only at boot: a missing provider aborts it with `UnknownDependenciesException`, and a module import cycle throws `ReferenceError`. The log prints no such line when the wiring is correct.
-3. Open Swagger at `http://localhost:3000/docs`. The new routes appear under the tag the controller declares with `@ApiTags('modules.<scope>.<module>')` (`DeviceSharedController` declares `modules.shared.user.device`), as the [API Documentation Guide][ref-doc-guide-api-documentation] describes.
+3. Open Swagger at `http://localhost:3000/docs`. The new routes appear under the tag the controller declares with `@ApiTags('modules.<scope>[.<parent>].<moduleCamel>')` (`DeviceSharedController` declares `modules.shared.user.device`), as the [API Documentation Guide][ref-doc-guide-api-documentation] describes.
 
 ## Related tasks
 

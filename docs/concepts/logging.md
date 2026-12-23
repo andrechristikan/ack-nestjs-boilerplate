@@ -1,6 +1,6 @@
 ---
 title: Logging
-description: How Pino takes over from the Nest logger, what each request log carries, how sensitive values are redacted, and how a boot or seed failure ends the process.
+description: How Pino takes over from the NestJS logger, what each request log carries, how sensitive values are redacted, and how a boot or seed failure ends the process.
 ---
 
 # Logging
@@ -20,7 +20,7 @@ This page explains how the application writes logs, for a developer who adds a l
 
 - [Logging Reference][ref-doc-reference-logging]: the fields of a log record and the redacted keys this page's redaction applies
 - [Sentry][ref-doc-concept-sentry]: the event scrub that shares the redaction constants, and the reports a boot failure sends
-- [Middleware][ref-doc-reference-middleware]: the request id middleware that sets the `requestId` and `correlationId` every line carries
+- [Middleware Reference][ref-doc-reference-middleware]: the request id middleware that sets the `requestId` and `correlationId` every line carries
 - [Error Handling][ref-doc-concept-error-handling]: the filters that write the `warn` and `error` lines of a failed request
 - [Configuration Reference][ref-doc-reference-configuration-logger]: the values of the `logger` keys named here
 - [Production][ref-doc-production-observability]: the JSON output and Sentry sampling the production container sets
@@ -31,7 +31,7 @@ The diagram shows how a log line reaches the console and the file.
 
 ```mermaid
 flowchart TB
-    SRC["Application code<br/>Nest Logger"] --> PN["Pino<br/>nestjs-pino"]
+    SRC["Application code<br/>NestJS Logger"] --> PN["Pino<br/>nestjs-pino"]
     HTTP["Request<br/>pino-http completion line"] --> PN
     ST["Request store<br/>ids and actor"] -.->|mixin| PN
     PN --> RD["Redaction<br/>sensitive fields"]
@@ -39,7 +39,7 @@ flowchart TB
     RD --> FL["Rolling file"]
 ```
 
-- Application code logs through Nest's `Logger`, and `LoggerModule.forRoot()` puts Pino (`nestjs-pino`) behind it. `LoggerOptionService` builds the options once.
+- Application code logs through the NestJS `Logger`, and `LoggerModule.forRoot()` puts Pino (`nestjs-pino`) behind it. `LoggerOptionService` builds the options once.
 - `logger.enabled` switches logging on, and `logger.level` sets the threshold. With `LOGGER_ENABLED` off Pino's level is the string `silent`, which is not an `EnumLoggerLevel` member, and Pino drops every line, a `fatal` one included.
 - A level says who must act: `fatal` means the process cannot continue, `error` means someone must look, `warn` means degraded but handled, `info` is a lifecycle fact, and `debug` and `trace` are detail.
 - The output goes to a pretty console when `logger.prettyEnabled` is on, to a rolling file when `logger.fileEnabled` is on, and to standard output as JSON when neither is on. The file is `./logs/api.log` (`logger.filePath`), rotated daily or at 10 MB.
@@ -47,10 +47,10 @@ flowchart TB
 
 ## Logger handover
 
-The application creates its Pino logger while it boots, so Nest buffers what it logs until Pino is ready.
+The application creates its Pino logger while it boots, so NestJS buffers what it logs until Pino is ready.
 
-- `NestFactory.create` receives `ConfigureOptions` with `bufferLogs: true`, `logger: ['fatal']`, and `abortOnError: false`. `abortOnError: false` makes Nest throw a boot error, so it reaches `.catch(bootstrapFailed)`. With `true`, Nest ends the process itself.
-- With `bufferLogs`, Nest buffers every log call at every level. Before Pino takes over, the default logger prints only `fatal`, and the lines below `fatal` are dropped when the buffer is replayed through it.
+- `NestFactory.create` receives `ConfigureOptions` with `bufferLogs: true`, `logger: ['fatal']`, and `abortOnError: false`. `abortOnError: false` makes NestJS throw a boot error, so it reaches `.catch(bootstrapFailed)`. With `true`, NestJS ends the process itself.
+- With `bufferLogs`, NestJS buffers every log call at every level. Before Pino takes over, the default logger prints only `fatal`, and the lines below `fatal` are dropped when the buffer is replayed through it.
 - `configure(app)` calls `app.useLogger(app.get(Logger))`, where `Logger` is the class from `nestjs-pino`. From then on the buffered lines replay through Pino at `LOGGER_LEVEL`. A replay empties the buffer, so a line prints once.
 - The seed entry does the same: `CommandFactory.createWithoutRunning` receives the same three options, then `app.useLogger(app.get(Logger))` and `app.flushLogs()` run before the command, so the buffered lines print before the command starts.
 - A failure that happens before the handover still reaches the process output, because `bootstrapFailed` logs it ([Boot and seed failures](#boot-and-seed-failures)).
@@ -76,7 +76,7 @@ The exception filters add the failures. `AppGeneralFilter` and `AppHttpFilter` l
 `LoggerSensitiveFields` (`src/common/logger/constants/logger.constant.ts`) is the one list of sensitive keys, and every credential key the application adds joins it. Two mechanisms redact by that list:
 
 1. Pino's `redact` option takes each key under each container path (`req`, `res`, `request`, and `response`, each with `headers`, `query`, `params`, or `body` where it applies) and writes `[REDACTED]` in place. No serializer emits a body, query, or params, so those paths have nothing to match.
-2. `LoggerUtil.redactValue` redacts the same keys, case-insensitively, in the extra data of a record and in the request and response headers. It goes five levels deep (`logger.redactMaxDepth`), counting from the value handed to it. An object at the fifth level is replaced whole with `[REDACTED]`, an array is cut after ten items with a marker holding its length, and a `Buffer` becomes `{ buffer: '[BUFFER]' }`.
+2. `LoggerUtil.redactValue` redacts the same keys, case-insensitively, in the extra data of a record and in the request and response headers. It stops at depth 5 (`logger.redactMaxDepth`), where the value handed to it is depth 0: an object or array at depth 5 is replaced whole with `[REDACTED]`, an array is cut after ten items with a marker holding its length, and a `Buffer` becomes `{ buffer: '[BUFFER]' }`.
 
 This excerpt from `src/common/logger/services/logger.option.service.ts` builds the path list that Pino's `redact` option takes, writing a key with a dash as `container["key"]`:
 
@@ -108,7 +108,7 @@ bootstrapApplication().catch(bootstrapFailed);
 
 `src/migration.ts` is the same file with `bootstrapMigration`.
 
-- `bootstrapFailed` (`src/bootstrap.ts`) logs one `fatal` line under the `Bootstrap` context, flushes the logger, calls `Sentry.captureException` and `Sentry.flush` directly, and exits with code 1. It uses Sentry directly because it runs outside the Nest container. With `LOGGER_ENABLED` off and Pino in place, the `fatal` line is dropped, and the Sentry report and the exit code 1 still run.
+- `bootstrapFailed` (`src/bootstrap.ts`) logs one `fatal` line under the `Bootstrap` context, flushes the logger, calls `Sentry.captureException` and `Sentry.flush` directly, and exits with code 1. It uses Sentry directly because it runs outside the NestJS container. With `LOGGER_ENABLED` off and Pino in place, the `fatal` line is dropped, and the Sentry report and the exit code 1 still run.
 - An invalid environment value or an unreachable MongoDB, cache Redis, or queue Redis fails inside `bootstrapApplication` and takes this path. All three Redis clients connect before the application boots.
 - The seed runner sets nest-commander's `serviceErrorHandler`, whose default exits 0 on a failure. The handler rethrows an `AppBaseException` and wraps any other error in an `AppUnknownException` described `Running the migration command failed`, so a failed seed reaches `bootstrapFailed` and the process exits 1.
 

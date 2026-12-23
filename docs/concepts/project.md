@@ -28,7 +28,7 @@ This page explains the `project` module, for a developer who changes project acc
 - [Activity Log Reference][ref-doc-reference-activity-log]: the entries each project action writes, such as `projectDeleted`
 - [Database Reference][ref-doc-reference-database]: the `Project` and `ProjectMember` models
 - [Configuration Reference][ref-doc-reference-configuration-project]: the values of the `project` keys named here
-- [Status Codes][ref-doc-reference-status-codes-project]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes-project]: the status code and message of each exception named here
 
 ## Overview
 
@@ -83,6 +83,15 @@ if (projectMember === null) {
 }
 
 return { project, projectMember };
+```
+
+This request reads one project with the seeded default API key. The workspace comes from the header and the project from the path, and the guards answer `WorkspaceNotFoundException` or `ProjectNotFoundException` when either id is unknown:
+
+```bash
+curl -s 'http://localhost:3000/api/v1/user/project/get/<projectId>' \
+  -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' \
+  -H 'authorization: Bearer <accessToken>' \
+  -H 'x-workspace-id: <workspaceId>'
 ```
 
 Access by operation:

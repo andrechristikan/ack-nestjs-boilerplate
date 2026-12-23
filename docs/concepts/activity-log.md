@@ -22,13 +22,13 @@ This page explains the `activity-log` module, for a developer who records an act
 - [Queue][ref-doc-concept-queue]: the outbox row, the dispatch after the commit, the retries behind the `activityLog` queue, and the queue's daily purge
 - [API Key][ref-doc-concept-api-key]: the key an entry records and the soft delete that keeps its entries listable
 - [Analytic][ref-doc-concept-analytic]: the metrics that count and list entries
-- [User][ref-doc-concept-user]: the sign-up, lockout, and deletion flows that write entries
+- [User][ref-doc-concept-user]: the sign-up, lockout, and self-deletion flows that write entries
 - [Session][ref-doc-concept-session]: the revoke entries of a login on a shared device
 - [Workspace][ref-doc-concept-workspace]: the workspace actions that write entry pairs
 - [I18n][ref-doc-concept-i18n]: the `activityLog` message keys
 - [Activity Log Guide][ref-doc-guide-activity-log]: record a new action with its actor and target rows
 - [Activity Log Reference][ref-doc-reference-activity-log]: every action, its rows, and its metadata
-- [Status Codes][ref-doc-reference-status-codes-activity-log]: the code and message of `ActivityLogContractInvalidException`
+- [Status Codes Reference][ref-doc-reference-status-codes-activity-log]: the code and message of `ActivityLogContractInvalidException`
 
 ## Overview
 
@@ -63,7 +63,7 @@ sequenceDiagram
 - An action with no write adds its entry in a transaction that holds the add alone, committed before the use case throws. A write that must survive the request's failure, such as a failed-attempt count with its entry, commits in a transaction of its own before the use case throws, so what follows cannot undo it ([Failed logins](#failed-logins)).
 - The contract validates the entry. A missing required field, a field the contract does not take, or metadata that fails the schema throws `ActivityLogContractInvalidException`.
 - The `user` value of the contract decides where the owner comes from, and names no target row of a pair. With `payload`, the owner and `createdBy` are the `userId` of the JWT, taken from the context payload `toPayload` builds, the input carries neither, and a request with no JWT throws `ActivityLogContractInvalidException`. With `target`, the input carries the owner as `userId` and the acting user as `createdBy`.
-- A flow with no signed-in user (a login, a sign-up, a failed attempt, a job) records with `target`, and so do many actions of a signed-in user (`workspaceSwitched`, `userAllSessionsRevoked`). Other self actions use `payload` (`userSessionRevoked`).
+- A flow with no logged-in user (a login, a sign-up, a failed attempt, a job) records with `target`, and so do many actions of a logged-in user (`workspaceSwitched`, `userAllSessionsRevoked`). Other self actions use `payload` (`userSessionRevoked`).
 - The `workspace` value is `none` or `target`. The row's workspace is the input's `workspaceId`, never the workspace context's. With `target` the input carries the `workspaceId` and the row stores it, and a missing or empty one throws `ActivityLogContractInvalidException`. With `none` the input carries none and the row stores `null`. Every action with a workspace uses `target`.
 - Metadata is a strict zod object per action, so a key the schema does not declare fails. It holds no secret and no large object, and it is `null` when empty.
 - The description is rendered when the entry is recorded: `ActivityLogUtil.getDescription` resolves `activityLog.<action>` with the metadata as placeholders in the default language (`message.defaultLanguage`), not the caller's, and the text is stored on the row.
@@ -99,10 +99,10 @@ return {
 
 An action one user takes on another writes two rows:
 
-- The actor row uses the action the actor performed and belongs to the actor. Its metadata carries `targetUserId`. In a workspace or a project the action is the plain name, `<subject><PastVerb>` with no `By<Actor>` suffix. On the platform admin surface it is `admin<Subject><PastVerb>`.
-- The target row uses the paired `By<Actor>` action and belongs to the affected user, with `createdBy` set to the actor. Its metadata carries `actorUserId`. `<Actor>` is the acting role: `ByAdmin` for a platform admin on an admin-surface pair or a workspace or project owner or admin on a workspace or project pair, `ByOwner`, `ByInvitee`, or `ByDeviceLogin`.
+- The actor row uses the action the actor performed and belongs to the actor. Its metadata carries `targetUserId`. In a workspace or a project the action is the plain name, `<subject><PastVerb>` with no `By<Actor>` suffix. In the admin scope it is `admin<Subject><PastVerb>`.
+- The target row uses the paired `By<Actor>` action and belongs to the affected user, with `createdBy` set to the actor. Its metadata carries `actorUserId`. `<Actor>` is the acting role: `ByAdmin` for a platform admin on an admin-scope pair or a workspace or project owner or admin on a workspace or project pair, `ByOwner`, `ByInvitee`, or `ByDeviceLogin`.
 - When the affected user is the actor, the flow writes the actor row only. Each flow makes that comparison itself.
-- A sign-in on a device that other users hold writes target rows only. Each user whose live sessions the sign-in revoked gets one `userSessionRevokedByDeviceLogin` row, and a user with no live session gets none ([Session][ref-doc-concept-session]).
+- A login on a device that other users hold writes target rows only. Each user whose live sessions the login revoked gets one `userSessionRevokedByDeviceLogin` row, and a user with no live session gets none ([Session][ref-doc-concept-session]).
 - An admin ownership transfer writes three entries: one for the admin, one for the previous owner, and one for the new owner.
 
 The pair of every action is in [Activity Log Reference][ref-doc-reference-activity-log-pairs]. The workspace volume metrics leave out the target actions that `ActivityLogWorkspaceVolumeContract` lists ([Analytic][ref-doc-concept-analytic-activity]).
@@ -115,7 +115,7 @@ A refused login still leaves its entries, because the entry commits before the e
 - When the counted attempt reaches the budget, the same transaction records `userMaxPasswordAttemptReached` and adds the `loginLocked` notification, and the use case throws `UserPasswordAttemptMaxException` ([User][ref-doc-concept-user-lockout]).
 - The lock on MFA attempts records `userMaxMfaAttemptReached` the same way ([MFA][ref-doc-concept-mfa]).
 - The three actions take `user` as `target` and `workspace` as `none`, with empty metadata.
-- A wrong password on a re-authentication records `userReauthenticationFailed`, and every wrong MFA proof records `userMfaVerificationFailed`, both in the same way and beside the reach-max entry when the budget is reached.
+- A wrong password on a reauthentication records `userReauthenticationFailed`, and every wrong MFA proof records `userMfaVerificationFailed`, both in the same way and beside the reach-max entry when the budget is reached.
 
 `UserPasswordService.countFailedPasswordAttemptInTx` in `src/modules/user/services/user.password.service.ts` shows the budget branch: with no JWT yet, both context arguments of `recordEffect` are `null`, and the entry and the `loginLocked` notification join the failed attempt's transaction:
 
@@ -154,10 +154,10 @@ The analytic failed-login and lockout metrics count these three rows ([Analytic]
 
 ## Reading entries
 
-There are five lists: the caller's own entries and a workspace's entries, each for the signed-in user and for an admin, and an admin list of one API key's entries. The shared lists are cursor-paginated and the admin lists offset-paginated.
+There are five lists: the caller's own entries and a workspace's entries, each for the logged-in user and for an admin, and an admin list of one API key's entries. The shared lists are cursor-paginated and the admin lists offset-paginated.
 
 - A user-scoped list returns every row whose `userId` is that user, with or without a workspace: the actions the user performed and the target rows written when someone else acted on the user.
-- A workspace-scoped list returns the rows of one workspace. The shared one (the `/shared` routes the signed-in user calls) is narrowed to the caller's rows, the rows whose `userId` is the caller, and sits behind the `workspace` flag and the workspace guard. The admin one is narrowed only when a `userId` filter is passed, so a paired workspace action shows twice there, once for each party.
+- A workspace-scoped list returns the rows of one workspace. The shared one (the `/shared` routes the logged-in user calls) is narrowed to the caller's rows, the rows whose `userId` is the caller, and sits behind the `workspace` flag and the workspace guard. The admin one is narrowed only when a `userId` filter is passed, so a paired workspace action shows twice there, once for each party.
 - The admin list by API key returns the rows whose `apiKeyId` is that key, offset-paginated like the other admin lists. A soft-deleted key keeps its entries listable until the retention purges them, and an id no key holds answers an empty list ([API Key][ref-doc-concept-api-key-delete]).
 - An admin list needs `@RoleProtected()` for an admin role and the `activityLog` `read` policy beside the policy of the subject it lists: `user`, `workspace`, or `apiKey`.
 - The only order preset is `latest`, `createdAt` descending.

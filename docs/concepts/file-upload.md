@@ -53,7 +53,7 @@ flowchart TB
 ```
 
 - The kit has three parts: `FileService`, the decorators and pipes under `src/common/file/`, and `AwsS3Service` under `src/common/aws/`. A feature uses them and never builds an S3 client of its own.
-- A file reaches the application one of two ways. A multipart upload sends the bytes through the API, which validates them and a feature stores them in S3 through `AwsS3Service.putItem`. A presigned upload sends the bytes from the client straight to S3, and the API only signs the request and checks the result.
+- A file reaches the application one of two ways. A multipart upload sends the bytes through the API, which validates them, and a feature then stores them in S3 through `AwsS3Service.putItem`. A presigned upload sends the bytes from the client straight to S3, and the API only signs the request and checks the result.
 - A CSV import is a multipart upload whose parsed rows go through a validation pipe. It parses the file and stores nothing.
 
 ## Multipart transport
@@ -127,7 +127,7 @@ The validation pipe checks the file as a whole before the rows:
 - It collects every row failure before it throws. Every row that fails is collected with its zero-based row index and its issues, and one `FileImportException` carries the whole list. It answers 422 and `AppValidationImportFilter` renders it with the same issue-to-message mapping as a request body ([Issue to message mapping][ref-doc-concept-request-validation-mapping]).
 - The pipe takes config keys and not values, because a decorator runs before config resolves.
 
-`@FileImportSingle()` replaces `@FileUploadSingle()` on an import route and adds two errors to the Swagger document: `FileImportException` (`importInvalid`) and `FileExceedMaxDataImportException` (`exceedMaxDataImport`). `FileRequiredExtractFirstException` is one of the errors every upload decorator documents, `@FileImportSingle()` included.
+`@FileImportSingle()` replaces `@FileUploadSingle()` on an import route and adds two errors to the OpenAPI document: `FileImportException` (`importInvalid`) and `FileExceedMaxDataImportException` (`exceedMaxDataImport`). `FileRequiredExtractFirstException` is one of the errors every upload decorator documents, `@FileImportSingle()` included.
 
 ## CSV export
 
@@ -137,7 +137,7 @@ The user export is a job, so the request never carries the file:
 
 1. The export route's use case, `UserExportByAdminUseCase` in `src/modules/user/use-cases/user.export-by-admin.use-case.ts` (called by `UserAdminController` in `src/modules/user/controllers/user.admin.controller.ts`), counts the matching users and throws `FileExceedMaxDataExportException` (422) over `user.maxDataExport`. It then adds the export effect (`UserQueue.exportByAdminEffect`) in a transaction and answers the `outboxId`.
 2. The job's use case (`UserProcessExportByAdminUseCase`) reads the users, builds the CSV with `FileService.writeCsv`, and stores it in the private bucket with `AwsS3Service.putItem` under `user.export.pathPattern` (`{temporaryPath}/exports/users/{outboxId}.csv`, where `aws.s3.temporaryPath` fills `{temporaryPath}`).
-3. It signs a download with `AwsS3Service.presignGetItem`, passing `user.export.presignExpiresInSeconds` as `expiredInSeconds` in place of the default `aws.s3.presignExpiresInSeconds`. In one transaction it adds a `processResult` notification carrying the link and its expiry, and an `adminUserExported` activity log entry with the exported count ([Queue][ref-doc-concept-queue-outbox]). The notification reaches the admin who asked by email, and the link is a secret field of the kind, sealed in the job payload ([Notification][ref-doc-concept-notification]).
+3. It signs a download with `AwsS3Service.presignGetItem`, passing `user.export.presignExpiresInSeconds` as `expiresInSeconds` in place of the default `aws.s3.presignExpiresInSeconds`. In one transaction it adds a `processResult` notification carrying the link and its expiry, and an `adminUserExported` activity log entry with the exported count ([Queue][ref-doc-concept-queue-outbox]). The notification reaches the admin who asked by email, and the link is a secret field of the kind, sealed in the job payload ([Notification][ref-doc-concept-notification]).
 
 A route that returns a CSV in its own response carries `@ResponseFile`: `ResponseFileInterceptor` rejects a CSV over `file.maxDataExport` rows or `file.maxSizeExportInBytes` bytes, or the key the route passes as `maxDataExportConfigKey` ([Response][ref-doc-concept-response]).
 
@@ -174,11 +174,11 @@ The browser sends the bytes to S3 directly, so the API never proxies a large fil
 
 The term-policy content upload confirms the same way against the private bucket, in the create, update-content, and add-content flows. The confirm body is `{ language, key }`, and the stored size is the one S3 reports. `TermPolicyContentService.checkContent` reads, `TermPolicyUtil.isContentRejected` decides, and `deleteRejectedContentInTx` adds one delete row holding the refused keys only, so a create with several contents keeps the accepted ones. A key outside the policy path or with no uploaded object throws `TermPolicyContentKeyInvalidException`. The presign request carries `size`, which the service checks against `termPolicy.content.maxSizeInBytes` before it signs.
 
-A presign is a credential. It travels in the response and nowhere else, and it expires after `aws.s3.presignExpiresInSeconds`, the default a caller overrides with `expiredInSeconds`. `presignPutItem` returns an `IAwsS3Presign` and throws `AwsUnavailableException` (HTTP 503) when S3 does not answer.
+A presign is a credential. It travels in the response and nowhere else, and it expires after `aws.s3.presignExpiresInSeconds`, the default a caller overrides with `expiresInSeconds`. `presignPutItem` returns an `IAwsS3Presign` and throws `AwsUnavailableException` (HTTP 503) when S3 does not answer.
 
 ## Profile photo removal
 
-A signed-in user removes their profile photo through a route that takes no body and answers 200 with no data. `UserDeletePhotoProfileUseCase` takes the photo from the user the guard already loaded and reads no user row of its own.
+A logged-in user removes their profile photo through a route that takes no body and answers 200 with no data. `UserDeletePhotoProfileUseCase` takes the photo from the user the guard already loaded and reads no user row of its own.
 
 - A user with no photo gets 200 with no data and nothing is written, so a repeated call succeeds and changes nothing.
 - Otherwise one transaction runs two calls in one `Promise.all`: `UserProfileService.clearPhotoProfileInTx` clears the photo on the user and `UserProfileService.deleteOwnedPhotoInTx` adds the delete row of the stored object. The `userPhotoProfileDeleted` activity entry is added after both calls, in the same transaction.

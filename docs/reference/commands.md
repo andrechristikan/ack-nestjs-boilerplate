@@ -102,8 +102,8 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 
 | Script | Runs | When |
 | --- | --- | --- |
-| `pnpm vault:push <environment> <env-file>` | `sh ci/vault/push.sh` | Replaces an environment's path in Vault with an env file |
-| `pnpm vault:pull <environment> [out-file]` | `sh ci/vault/pull.sh` | Renders an environment's path to an env file, `.env` by default |
+| `pnpm vault:push <environment> <env-file>` | `sh ci/vault/push.sh` | Replaces an environment's path in Vault with an environment file |
+| `pnpm vault:pull <environment> [out-file]` | `sh ci/vault/pull.sh` | Renders an environment's path to an environment file, `.env` by default |
 
 Both run on the host Vault runs on, and neither defaults the environment: [Vault][ref-doc-concept-vault].
 

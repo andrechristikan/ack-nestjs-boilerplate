@@ -22,8 +22,8 @@ This page explains how the list routes page their results, for a developer who b
 - [Pagination Reference][ref-doc-reference-pagination]: the query parameters, limits, metadata fields, and service methods this page's mechanisms use
 - [Request Validation][ref-doc-request-validation]: the strict schema that answers 422 for a key a list query does not name
 - [Response][ref-doc-response]: the `ResponsePaginationInterceptor` that merges the page and the request store into the metadata
-- [HTTP Contract][ref-doc-http-contract]: the envelope and metadata fields a page rides in
-- [Status Codes][ref-doc-reference-status-codes]: the code and message of each pagination exception named here
+- [HTTP Contract Reference][ref-doc-http-contract]: the envelope and metadata fields a page rides in
+- [Status Codes Reference][ref-doc-reference-status-codes]: the status code and message of each pagination exception named here
 - [Database][ref-doc-concept-database]: the `where` that `PaginationService` counts with, which every soft-deletable read filters itself
 
 ## Overview
@@ -82,10 +82,10 @@ A list route binds its strict list schema, returns one use case's page, and name
 
 A cursor is an opaque token. A client sends back the `nextCursor` it received, unchanged.
 
-- The token holds exactly two things: the sort values of the last row of the page, and a fingerprint of the query it was issued for. `PaginationCursorUtil.seal` encrypts them with AES-256-GCM under the pagination purpose and the app encryption secret, so a client can neither read nor change it.
-- The fingerprint is the first 16 hex characters of a SHA-256 over the canonical form of the endpoint's cursor scope, every filled query field except `cursor`, `perPage`, and `orderBy`, and the resolved sort. Search and filter values count, and the server's own `where` (an owner id or a workspace) does not.
-- A cursor is therefore bound to its endpoint, its filters, its search, and its sort. The token holds the position of the last row inside one result set, and a changed filter, search, or sort is another result set, so the same position would skip or repeat rows. Changing any of them answers 422 with `PaginationInvalidCursorPaginationParamsException`. The client then sends no cursor and starts again from the first page, because the server never resets a cursor itself. `perPage` may change between pages.
-- Each cursor endpoint has its own `<Module><Endpoint>CursorScope` constant, so a token from one endpoint answers 422 at another.
+- The token holds exactly two things: the sort values of the last row of the page, and a fingerprint of the query it was issued for. `PaginationCursorUtil.seal` encrypts them with AES-256-GCM under the pagination purpose and the application encryption secret, so a client can neither read nor change it.
+- The fingerprint is the first 16 hex characters of a SHA-256 over the canonical form of the route's cursor scope, every filled query field except `cursor`, `perPage`, and `orderBy`, and the resolved sort. Search and filter values count, and the server's own `where` (an owner id or a workspace) does not.
+- A cursor is therefore bound to its route, its filters, its search, and its sort. The token holds the position of the last row inside one result set, and a changed filter, search, or sort is another result set, so the same position would skip or repeat rows. Changing any of them answers 422 with `PaginationInvalidCursorPaginationParamsException`. The client then sends no cursor and starts again from the first page, because the server never resets a cursor itself. `perPage` may change between pages.
+- Each cursor route has its own `<Module><Endpoint>CursorScope` constant, so a token from one route answers 422 at another.
 
 `PaginationCursorUtil.fingerprint` builds the hash from the scope, the filled query fields, and the resolved sort (`src/common/pagination/utils/pagination.cursor.util.ts`):
 

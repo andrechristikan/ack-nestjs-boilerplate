@@ -31,7 +31,7 @@ This page explains the `notification` module and its email, push, and SMS channe
 - [Notification Reference][ref-doc-reference-notification]: the kinds, types, channels, and templates that `NotificationKindContract` holds
 - [Queue Reference][ref-doc-reference-queue]: the channel queues, job names, job ids, and priorities this page names
 - [Configuration Reference][ref-doc-reference-configuration-notification]: the values of the `notification` and `email` keys named here
-- [Status Codes][ref-doc-reference-status-codes-notification]: the code and message of each notification request exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes-notification]: the code and message of each notification request exception named here
 
 ## Overview
 

@@ -1,11 +1,11 @@
 ---
-title: Status Codes
+title: Status Codes Reference
 description: The application status code, HTTP status, and message of every typed exception, grouped by owning module.
 ---
 
-# Status Codes
+# Status Codes Reference
 
-This page lists the `statusCode` of every typed exception with its HTTP status and message, for a developer who handles an error in a client or allocates a code.
+This page lists the `statusCode` of every typed exception with its HTTP status and message, for a developer who looks up the code of an error a client receives or the block a new code joins.
 
 ## Table of Contents
 
@@ -18,7 +18,7 @@ This page lists the `statusCode` of every typed exception with its HTTP status a
 
 - [Status Code Guide][ref-doc-guide-status-code]: the steps that allocate the next code of a block listed in the Block map and add its message
 - [Error Handling][ref-doc-error-handling]: how an exception listed here becomes the error envelope
-- [HTTP Contract][ref-doc-http-contract]: the error envelope fields that carry `statusCode` and `module`
+- [HTTP Contract Reference][ref-doc-http-contract]: the error envelope fields that carry `statusCode` and `module`
 - [Dependencies][ref-doc-dependencies]: the unavailable and not-configured conditions behind the 503 and 501 exceptions
 - [I18n][ref-doc-i18n]: how a message path listed here becomes the localized message
 
@@ -60,7 +60,7 @@ A hundred from `50000` up that no block's range touches is free: `51800`, `52300
 
 ## Reading an entry
 
-- `statusCode` is the five-digit application code of the exception. It is not the HTTP status, which the table gives in its own column.
+- `statusCode` is the five-digit status code of the exception. It is not the HTTP status, which the table gives in its own column.
 - `statusCodeKey` is the name of the enum member, shown in the first column. A client branches on `module` with `statusCodeKey`, which are more stable than the integer.
 - The message path is `<module>.error.<descriptor>`, or an `http.*` path for a generic transport failure. The message is the English text of that path.
 - A message with a placeholder shows it as `{name}`, and the exception fills it.
@@ -76,72 +76,72 @@ A hundred from `50000` up that no block's range touches is free: `51800`, `52300
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `unknown` | `50000` | `AppUnknownException` | 500 (`INTERNAL_SERVER_ERROR`) | `http.serverError.internalServerError` | Internal Server Error |
+| `unknown` | `50000` | `AppUnknownException` | 500 (`INTERNAL_SERVER_ERROR`) | `http.serverError.internalServerError` | Something went wrong. Please try again later. |
 
 ### `file`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `required` | `50100` | `FileRequiredException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.required` | This field is required and cannot be left blank. |
-| `extensionInvalid` | `50101` | `FileExtensionInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `file.error.extensionInvalid` | The file extension is invalid. |
-| `requiredExtractFirst` | `50102` | `FileRequiredExtractFirstException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.requiredExtractFirst` | Please extract the data before proceeding. |
-| `exceedMaxDataImport` | `50103` | `FileExceedMaxDataImportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxDataImport` | The number of data rows exceeds the maximum allowed for import. |
-| `exceedMaxDataExport` | `50104` | `FileExceedMaxDataExportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxDataExport` | The number of data rows exceeds the maximum allowed for export. Please narrow the filter and try again. |
-| `exceedMaxSizeExport` | `50105` | `FileExceedMaxSizeExportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxSizeExport` | The exported file exceeds the maximum allowed size. Please narrow the filter and try again. |
-| `exceedMaxSizeUpload` | `50106` | `FileExceedMaxSizeUploadException` | 413 (`PAYLOAD_TOO_LARGE`) | `file.error.exceedMaxSizeUpload` | The uploaded file exceeds the maximum allowed size. |
-| `exceedMaxFiles` | `50107` | `FileExceedMaxFilesException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxFiles` | The number of uploaded files exceeds the maximum allowed. |
-| `fieldUnexpected` | `50108` | `FileFieldUnexpectedException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.fieldUnexpected` | The uploaded file was sent to a field this endpoint does not accept. |
-| `multipartInvalid` | `50109` | `FileMultipartInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.multipartInvalid` | The multipart request body is malformed. |
-| `importInvalid` | `50110` | `FileImportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.importInvalid` | The imported data failed validation. |
+| `required` | `50100` | `FileRequiredException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.required` | Choose a file to upload. |
+| `extensionInvalid` | `50101` | `FileExtensionInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `file.error.extensionInvalid` | This file type isn't supported. Choose a different file. |
+| `requiredExtractFirst` | `50102` | `FileRequiredExtractFirstException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.requiredExtractFirst` | This file has no rows to import. Add rows and try again. |
+| `exceedMaxDataImport` | `50103` | `FileExceedMaxDataImportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxDataImport` | This file has too many rows to import. Split it into smaller files and try again. |
+| `exceedMaxDataExport` | `50104` | `FileExceedMaxDataExportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxDataExport` | There are too many rows to export. Narrow the filter and try again. |
+| `exceedMaxSizeExport` | `50105` | `FileExceedMaxSizeExportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxSizeExport` | The export is too large. Narrow the filter and try again. |
+| `exceedMaxSizeUpload` | `50106` | `FileExceedMaxSizeUploadException` | 413 (`PAYLOAD_TOO_LARGE`) | `file.error.exceedMaxSizeUpload` | This file is too large. Choose a smaller file. |
+| `exceedMaxFiles` | `50107` | `FileExceedMaxFilesException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxFiles` | You've chosen too many files. Remove some and try again. |
+| `fieldUnexpected` | `50108` | `FileFieldUnexpectedException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.fieldUnexpected` | This upload couldn't be accepted. Check the file and try again. |
+| `multipartInvalid` | `50109` | `FileMultipartInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.multipartInvalid` | This upload couldn't be read. Try again. |
+| `importInvalid` | `50110` | `FileImportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.importInvalid` | Some rows in your file aren't valid. Fix them and try again. |
 
 ### `pagination`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `filterInvalidValue` | `50200` | `PaginationFilterInvalidValueException`, `PaginationFilterInvalidValueEnumException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.filterInvalidValueEnum` or `pagination.error.filterInvalidValue` | '{property}' value provided is invalid. Allowed values are: {allowedValues}. / '{property}' value provided is invalid. |
-| `invalidPerPage` | `50201` | `PaginationInvalidPerPageException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidPerPage` | The 'perPage' parameter must be between 1 and {maxPerPage}. |
-| `invalidCursorPaginationParams` | `50202` | `PaginationInvalidCursorPaginationParamsException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidCursorPaginationParams` | Invalid cursor pagination parameters provided. |
-| `cursorTooLong` | `50203` | `PaginationCursorTooLongException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.cursorTooLong` | The cursor length must not exceed {maxCursorLength} characters. |
-| `invalidCursorFormat` | `50204` | `PaginationInvalidCursorFormatException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidCursorFormat` | The provided cursor is not in a valid format. |
-| `invalidPage` | `50205` | `PaginationInvalidPageException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidPage` | The 'page' parameter must be a positive integer and maximum {maxPage}. |
-| `pageExceedsMaximum` | `50206` | `PaginationPageExceedsMaximumException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.pageExceedsMaximum` | The 'page' parameter exceeds the maximum allowed value of {maxPage}. Received: {receivedPage}. |
-| `pageCannotBeLessThanOne` | `50207` | `PaginationPageCannotBeLessThanOneException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.pageCannotBeLessThanOne` | The 'page' parameter cannot be less than {minPage}. Received: {receivedPage}. |
-| `perPageExceedsMaximum` | `50208` | `PaginationPerPageExceedsMaximumException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.perPageExceedsMaximum` | The 'perPage' parameter exceeds the maximum allowed value of {maxPerPage}. Received: {receivedPerPage}. |
-| `perPageCannotBeLessThanOne` | `50209` | `PaginationPerPageCannotBeLessThanOneException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.perPageCannotBeLessThanOne` | The 'perPage' parameter cannot be less than {minPerPage}. Received: {receivedPerPage}. |
-| `invalidCursorData` | `50210` | `PaginationInvalidCursorDataException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidCursorData` | The provided cursor data is invalid. |
-| `failedToDecodeCursor` | `50211` | `PaginationFailedToDecodeCursorException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.failedToDecodeCursor` | Failed to decode cursor data. |
+| `filterInvalidValue` | `50200` | `PaginationFilterInvalidValueException`, `PaginationFilterInvalidValueEnumException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.filterInvalidValueEnum` or `pagination.error.filterInvalidValue` | The value for {property} isn't valid. Choose one of: {allowedValues}. / The value for {property} isn't valid. |
+| `invalidPerPage` | `50201` | `PaginationInvalidPerPageException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidPerPage` | The page size must be between 1 and {maxPerPage}. |
+| `invalidCursorPaginationParams` | `50202` | `PaginationInvalidCursorPaginationParamsException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidCursorPaginationParams` | These paging options aren't valid. Check them and try again. |
+| `cursorTooLong` | `50203` | `PaginationCursorTooLongException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.cursorTooLong` | The cursor can't be longer than {maxCursorLength} characters. |
+| `invalidCursorFormat` | `50204` | `PaginationInvalidCursorFormatException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidCursorFormat` | This cursor isn't valid. Start again from the first page. |
+| `invalidPage` | `50205` | `PaginationInvalidPageException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidPage` | The page must be a whole number from 1 to {maxPage}. |
+| `pageExceedsMaximum` | `50206` | `PaginationPageExceedsMaximumException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.pageExceedsMaximum` | The page can't be higher than {maxPage}. You asked for {receivedPage}. |
+| `pageCannotBeLessThanOne` | `50207` | `PaginationPageCannotBeLessThanOneException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.pageCannotBeLessThanOne` | The page can't be lower than {minPage}. You asked for {receivedPage}. |
+| `perPageExceedsMaximum` | `50208` | `PaginationPerPageExceedsMaximumException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.perPageExceedsMaximum` | The page size can't be higher than {maxPerPage}. You asked for {receivedPerPage}. |
+| `perPageCannotBeLessThanOne` | `50209` | `PaginationPerPageCannotBeLessThanOneException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.perPageCannotBeLessThanOne` | The page size can't be lower than {minPerPage}. You asked for {receivedPerPage}. |
+| `invalidCursorData` | `50210` | `PaginationInvalidCursorDataException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidCursorData` | This cursor isn't valid. Start again from the first page. |
+| `failedToDecodeCursor` | `50211` | `PaginationFailedToDecodeCursorException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.failedToDecodeCursor` | This cursor isn't valid. Start again from the first page. |
 
 ### `request`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `validation` | `50300` | `RequestValidationException` | 422 (`UNPROCESSABLE_ENTITY`) | `request.error.validation` | There are validation errors. |
-| `timeout` | `50301` | `RequestTimeoutException` | 408 (`REQUEST_TIMEOUT`) | `http.clientError.requestTimeOut` | Request Timeout |
-| `envNotAllowed` | `50302` | `RequestEnvNotAllowedException` | 404 (`NOT_FOUND`) | `http.clientError.notFound` | Not Found |
-| `schemaMissing` | `50303` | `RequestSchemaMissingException` | 500 (`INTERNAL_SERVER_ERROR`) | `request.error.schemaMissing` | The request could not be validated. Please try again later. |
-| `contextMissing` | `50304` | `RequestContextMissingException` | 500 (`INTERNAL_SERVER_ERROR`) | `request.error.contextMissing` | The request could not be processed. Please try again later. |
-| `payloadTooLarge` | `50305` | `RequestPayloadTooLargeException` | 413 (`PAYLOAD_TOO_LARGE`) | `request.error.payloadTooLarge` | The request body is larger than the allowed size. |
-| `unsupportedMediaType` | `50306` | `RequestUnsupportedMediaTypeException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `request.error.unsupportedMediaType` | The request body uses an unsupported media type. |
+| `validation` | `50300` | `RequestValidationException` | 422 (`UNPROCESSABLE_ENTITY`) | `request.error.validation` | Some of the information you entered isn't valid. Check it and try again. |
+| `timeout` | `50301` | `RequestTimeoutException` | 408 (`REQUEST_TIMEOUT`) | `http.clientError.requestTimeOut` | The request took too long. Please try again. |
+| `envNotAllowed` | `50302` | `RequestEnvNotAllowedException` | 404 (`NOT_FOUND`) | `http.clientError.notFound` | That couldn't be found. |
+| `schemaMissing` | `50303` | `RequestSchemaMissingException` | 500 (`INTERNAL_SERVER_ERROR`) | `request.error.schemaMissing` | Something went wrong. Please try again later. |
+| `contextMissing` | `50304` | `RequestContextMissingException` | 500 (`INTERNAL_SERVER_ERROR`) | `request.error.contextMissing` | Something went wrong. Please try again later. |
+| `payloadTooLarge` | `50305` | `RequestPayloadTooLargeException` | 413 (`PAYLOAD_TOO_LARGE`) | `request.error.payloadTooLarge` | What you sent is too large. Reduce its size and try again. |
+| `unsupportedMediaType` | `50306` | `RequestUnsupportedMediaTypeException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `request.error.unsupportedMediaType` | This type of content isn't supported. Use a supported format and try again. |
 
 ### `session`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `50400` | `SessionNotFoundException` | 404 (`NOT_FOUND`) | `session.error.notFound` | Sorry, we couldn't find the session. |
-| `revoked` | `50401` | `SessionRevokedException` | 401 (`UNAUTHORIZED`) | `session.error.revoked` | Your session has expired or been revoked. Please sign in again. |
+| `notFound` | `50400` | `SessionNotFoundException` | 404 (`NOT_FOUND`) | `session.error.notFound` | That session couldn't be found. |
+| `revoked` | `50401` | `SessionRevokedException` | 401 (`UNAUTHORIZED`) | `session.error.revoked` | Your session has expired or was ended. Log in again. |
 
 ### `role`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `50500` | `RoleNotFoundException` | 404 (`NOT_FOUND`) | `role.error.notFound` | Sorry, we couldn't find the requested role. |
-| `exist` | `50501` | `RoleExistException` | 409 (`CONFLICT`) | `role.error.exist` | A role with this name already exists. |
-| `forbidden` | `50502` | `RoleForbiddenException` | 403 (`FORBIDDEN`) | `role.error.forbidden` | Sorry, your role doesn't grant access to this resource. |
-| `used` | `50503` | `RoleUsedException` | 409 (`CONFLICT`) | `role.error.used` | This role is currently in use and cannot be deleted. |
-| `rankForbidden` | `50504` | `RoleRankForbiddenException` | 403 (`FORBIDDEN`) | `role.error.rankForbidden` | Sorry, your role doesn't outrank the role you are acting on. |
-| `selfForbidden` | `50505` | `RoleSelfForbiddenException` | 403 (`FORBIDDEN`) | `role.error.selfForbidden` | Sorry, you cannot modify the role you hold. |
-| `immutable` | `50506` | `RoleImmutableException` | 400 (`BAD_REQUEST`) | `role.error.immutable` | This role is protected: it cannot be deleted and its type cannot change. |
-| `hasPolicies` | `50507` | `RoleHasPoliciesException` | 400 (`BAD_REQUEST`) | `role.error.hasPolicies` | This role still holds policies: remove them before changing its type to user. |
+| `notFound` | `50500` | `RoleNotFoundException` | 404 (`NOT_FOUND`) | `role.error.notFound` | That role couldn't be found. |
+| `exist` | `50501` | `RoleExistException` | 409 (`CONFLICT`) | `role.error.exist` | A role with this name already exists. Choose a different name. |
+| `forbidden` | `50502` | `RoleForbiddenException` | 403 (`FORBIDDEN`) | `role.error.forbidden` | Your role doesn't give you access to this. |
+| `used` | `50503` | `RoleUsedException` | 409 (`CONFLICT`) | `role.error.used` | This role is still in use, so you can't delete it. |
+| `rankForbidden` | `50504` | `RoleRankForbiddenException` | 403 (`FORBIDDEN`) | `role.error.rankForbidden` | Your role isn't high enough to act on this role. |
+| `selfForbidden` | `50505` | `RoleSelfForbiddenException` | 403 (`FORBIDDEN`) | `role.error.selfForbidden` | You can't change your own role. |
+| `immutable` | `50506` | `RoleImmutableException` | 400 (`BAD_REQUEST`) | `role.error.immutable` | This role is protected. You can't delete it or change its type. |
+| `hasPolicies` | `50507` | `RoleHasPoliciesException` | 400 (`BAD_REQUEST`) | `role.error.hasPolicies` | This role still has policies. Remove them before you change its type to user. |
 
 ### `feature-flag`
 
@@ -149,10 +149,10 @@ The `module` field is `featureFlag`.
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `50600` | `FeatureFlagNotFoundException` | 404 (`NOT_FOUND`) | `featureFlag.error.notFound` | Feature flag not found. |
-| `disabled` | `50601` | `FeatureFlagDisabledException` | 404 (`NOT_FOUND`) | `featureFlag.error.disabled` | This feature is not available. |
-| `invalidMetadata` | `50602` | `FeatureFlagInvalidMetadataException` | 400 (`BAD_REQUEST`) | `featureFlag.error.invalidMetadata` | Feature flag metadata is invalid. |
-| `notConfigured` | `50603` | `FeatureFlagNotConfiguredException` | 500 (`INTERNAL_SERVER_ERROR`) | `featureFlag.error.notConfigured` | This feature is not configured. |
+| `notFound` | `50600` | `FeatureFlagNotFoundException` | 404 (`NOT_FOUND`) | `featureFlag.error.notFound` | That feature flag couldn't be found. |
+| `disabled` | `50601` | `FeatureFlagDisabledException` | 404 (`NOT_FOUND`) | `featureFlag.error.disabled` | This feature isn't available. |
+| `invalidMetadata` | `50602` | `FeatureFlagInvalidMetadataException` | 400 (`BAD_REQUEST`) | `featureFlag.error.invalidMetadata` | The feature flag details aren't valid. Check them and try again. |
+| `notConfigured` | `50603` | `FeatureFlagNotConfiguredException` | 500 (`INTERNAL_SERVER_ERROR`) | `featureFlag.error.notConfigured` | Something went wrong. Please try again later. |
 
 ### `api-key`
 
@@ -160,117 +160,117 @@ The `module` field is `apiKey`.
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `xApiKeyRequired` | `50700` | `ApiKeyXApiKeyRequiredException` | 401 (`UNAUTHORIZED`) | `apiKey.error.xApiKey.required` | Please provide your API key to continue. |
-| `xApiKeyInvalid` | `50701` | `ApiKeyXApiKeyInvalidException` | 401 (`UNAUTHORIZED`) | `apiKey.error.xApiKey.invalid` | Sorry, this API key appears to be invalid. |
+| `xApiKeyRequired` | `50700` | `ApiKeyXApiKeyRequiredException` | 401 (`UNAUTHORIZED`) | `apiKey.error.xApiKey.required` | An API key is required. Add yours and try again. |
+| `xApiKeyInvalid` | `50701` | `ApiKeyXApiKeyInvalidException` | 401 (`UNAUTHORIZED`) | `apiKey.error.xApiKey.invalid` | This API key isn't valid. Check it and try again. |
 | `xApiKeyForbidden` | `50702` | `ApiKeyXApiKeyForbiddenException` | 403 (`FORBIDDEN`) | `apiKey.error.xApiKey.forbidden` | You don't have permission to use this API key. |
-| `expired` | `50703` | `ApiKeyExpiredException` | 400 (`BAD_REQUEST`) | `apiKey.error.expired` | This API key has expired. Would you like to create a new one? |
-| `notFound` | `50704` | `ApiKeyNotFoundException` | 404 (`NOT_FOUND`) | `apiKey.error.notFound` | We couldn't locate this API key. Please check and try again. |
-| `inactive` | `50705` | `ApiKeyInactiveException` | 400 (`BAD_REQUEST`) | `apiKey.error.inactive` | This API key is currently inactive. |
+| `expired` | `50703` | `ApiKeyExpiredException` | 400 (`BAD_REQUEST`) | `apiKey.error.expired` | This API key has expired. Create a new one to continue. |
+| `notFound` | `50704` | `ApiKeyNotFoundException` | 404 (`NOT_FOUND`) | `apiKey.error.notFound` | That API key couldn't be found. Check it and try again. |
+| `inactive` | `50705` | `ApiKeyInactiveException` | 400 (`BAD_REQUEST`) | `apiKey.error.inactive` | This API key is inactive. Use an active key instead. |
 | `startAtNotFuture` | `50706` | `ApiKeyStartAtNotFutureException` | 400 (`BAD_REQUEST`) | `apiKey.error.startAtNotFuture` | The start date must be in the future. |
-| `guardMissing` | `50707` | `ApiKeyGuardMissingException` | 401 (`UNAUTHORIZED`) | `apiKey.error.guardMissing` | The API key could not be verified for this request. |
+| `guardMissing` | `50707` | `ApiKeyGuardMissingException` | 401 (`UNAUTHORIZED`) | `apiKey.error.guardMissing` | Your API key couldn't be verified. Please try again later. |
 | `endAtNotFuture` | `50708` | `ApiKeyEndAtNotFutureException` | 400 (`BAD_REQUEST`) | `apiKey.error.endAtNotFuture` | The end date must be in the future. |
 
 ### `auth`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `jwtAccessTokenInvalid` | `50800` | `AuthJwtAccessTokenInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.accessTokenUnauthorized` | The access token is unauthorized. |
-| `jwtRefreshTokenInvalid` | `50801` | `AuthJwtRefreshTokenInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.refreshTokenUnauthorized` | The refresh token is unauthorized. |
-| `socialGoogleRequired` | `50802` | `AuthSocialGoogleRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleRequired` | The Google sign-in body needs code, redirectUri, codeVerifier (43 to 128 characters), and nonce. |
-| `socialGoogleInvalid` | `50803` | `AuthSocialGoogleInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleInvalid` | There was an error with Google login. |
-| `socialGoogleNotConfigured` | `50804` | `AuthSocialGoogleNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGoogleNotConfigured` | Google login is not configured. |
-| `providerUnavailable` | `50805` | `AuthProviderUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `auth.error.providerUnavailable` | The sign-in provider is temporarily unavailable. Please try again shortly. |
-| `jwtGuardMissing` | `50806` | `AuthJwtGuardMissingException` | 401 (`UNAUTHORIZED`) | `auth.error.jwtGuardMissing` | Your session could not be verified. Please sign in again. |
-| `passwordContextWord` | `50807` | `AuthPasswordContextWordException` | 400 (`BAD_REQUEST`) | `auth.error.passwordContextWord` | The password must not contain the application name, your email name, username, or name. |
-| `passwordCommon` | `50808` | `AuthPasswordCommonException` | 400 (`BAD_REQUEST`) | `auth.error.passwordCommon` | The password is too common. Choose a different one. |
-| `socialNonceInvalid` | `50809` | `AuthSocialNonceInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialNonceInvalid` | The sign-in nonce is missing, expired, or already used. |
-| `socialGithubRequired` | `50810` | `AuthSocialGithubRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubRequired` | The GitHub sign-in body needs code, redirectUri, codeVerifier (43 to 128 characters), and nonce. |
-| `socialGithubInvalid` | `50811` | `AuthSocialGithubInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubInvalid` | There was an error with GitHub login. |
-| `socialGithubNotConfigured` | `50812` | `AuthSocialGithubNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGithubNotConfigured` | GitHub login is not configured. |
-| `socialGithubEmailUnverified` | `50813` | `AuthSocialGithubEmailUnverifiedException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubEmailUnverified` | Your GitHub primary email is not verified. Verify it at GitHub, then sign in again. |
+| `jwtAccessTokenInvalid` | `50800` | `AuthJwtAccessTokenInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.accessTokenUnauthorized` | You're not authorized. Log in and try again. |
+| `jwtRefreshTokenInvalid` | `50801` | `AuthJwtRefreshTokenInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.refreshTokenUnauthorized` | Your login has expired. Log in again. |
+| `socialGoogleRequired` | `50802` | `AuthSocialGoogleRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleRequired` | Your Google login couldn't be completed. Try again. |
+| `socialGoogleInvalid` | `50803` | `AuthSocialGoogleInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGoogleInvalid` | Your Google login couldn't be completed. Try again. |
+| `socialGoogleNotConfigured` | `50804` | `AuthSocialGoogleNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGoogleNotConfigured` | Google login isn't available right now. |
+| `providerUnavailable` | `50805` | `AuthProviderUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `auth.error.providerUnavailable` | The login provider is unavailable right now. Please try again shortly. |
+| `jwtGuardMissing` | `50806` | `AuthJwtGuardMissingException` | 401 (`UNAUTHORIZED`) | `auth.error.jwtGuardMissing` | Your login couldn't be verified. Please log in again. |
+| `passwordContextWord` | `50807` | `AuthPasswordContextWordException` | 400 (`BAD_REQUEST`) | `auth.error.passwordContextWord` | Your password can't contain the application name, your name, your username, or the name part of your email. |
+| `passwordCommon` | `50808` | `AuthPasswordCommonException` | 400 (`BAD_REQUEST`) | `auth.error.passwordCommon` | This password is too common. Choose a different one. |
+| `socialNonceInvalid` | `50809` | `AuthSocialNonceInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialNonceInvalid` | Your social login has expired or was already used. Start it again. |
+| `socialGithubRequired` | `50810` | `AuthSocialGithubRequiredException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubRequired` | Your GitHub login couldn't be completed. Try again. |
+| `socialGithubInvalid` | `50811` | `AuthSocialGithubInvalidException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubInvalid` | Your GitHub login couldn't be completed. Try again. |
+| `socialGithubNotConfigured` | `50812` | `AuthSocialGithubNotConfiguredException` | 501 (`NOT_IMPLEMENTED`) | `auth.error.socialGithubNotConfigured` | GitHub login isn't available right now. |
+| `socialGithubEmailUnverified` | `50813` | `AuthSocialGithubEmailUnverifiedException` | 401 (`UNAUTHORIZED`) | `auth.error.socialGithubEmailUnverified` | Your primary email on GitHub isn't verified. Verify it on GitHub, then log in again. |
 
 ### `country`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `50900` | `CountryNotFoundException` | 404 (`NOT_FOUND`) | `country.error.notFound` | Country not found. |
+| `notFound` | `50900` | `CountryNotFoundException` | 404 (`NOT_FOUND`) | `country.error.notFound` | That country couldn't be found. |
 
 ### `user`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `51000` | `UserNotFoundException` | 404 (`NOT_FOUND`) | `user.error.notFound` | Sorry, we couldn't find the user you requested. |
-| `notSelf` | `51001` | `UserNotSelfException` | 400 (`BAD_REQUEST`) | `user.error.notSelf` | You cannot perform this action on your own account. |
-| `emailExist` | `51002` | `UserEmailExistException` | 409 (`CONFLICT`) | `user.error.emailExist` | This email already exists. |
-| `usernameExist` | `51003` | `UserUsernameExistException` | 409 (`CONFLICT`) | `user.error.usernameExist` | This username has already been taken. |
-| `mobileNumberNotFound` | `51004` | `UserMobileNumberNotFoundException` | 404 (`NOT_FOUND`) | `user.error.mobileNumberNotFound` | Mobile number not found. |
-| `statusInvalid` | `51005` | `UserStatusInvalidException` | 400 (`BAD_REQUEST`) | `user.error.statusInvalid` | Invalid user status. |
-| `blockedInvalid` | `51006` | `UserBlockedInvalidException` | 400 (`BAD_REQUEST`) | `user.error.blockedInvalid` | This user account has been blocked. |
-| `inactiveForbidden` | `51007` | `UserInactiveForbiddenException` | 403 (`FORBIDDEN`) | `user.error.inactive` | This user is inactive. |
-| `blockedForbidden` | `51008` | `UserBlockedForbiddenException` | 403 (`FORBIDDEN`) | `user.error.blocked` | This user account has been blocked. |
-| `passwordNotMatch` | `51009` | `UserPasswordNotMatchException` | 400 (`BAD_REQUEST`) | `user.error.passwordNotMatch` | Passwords do not match. |
-| `passwordExpired` | `51010` | `UserPasswordExpiredException` | 403 (`FORBIDDEN`) | `user.error.passwordExpired` | Your password has expired. |
-| `passwordAttemptMax` | `51011` | `UserPasswordAttemptMaxException` | 403 (`FORBIDDEN`) | `user.error.passwordAttemptMax` | Maximum password attempts exceeded. |
-| `mobileNumberInvalid` | `51012` | `UserMobileNumberInvalidException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberInvalid` | This mobile number is invalid. |
-| `usernameNotAllowed` | `51013` | `UserUsernameNotAllowedException` | 400 (`BAD_REQUEST`) | `user.error.usernameNotAllowed` | This username is not allowed. |
-| `usernameContainBadWord` | `51014` | `UserUsernameContainBadWordException` | 400 (`BAD_REQUEST`) | `user.error.usernameContainBadWord` | Username contains inappropriate words. |
-| `emailNotVerified` | `51015` | `UserEmailNotVerifiedException` | 403 (`FORBIDDEN`) | `user.error.emailNotVerified` | Email not verified. |
-| `tokenInvalid` | `51016` | `UserTokenInvalidException` | 400 (`BAD_REQUEST`) | `user.error.verificationTokenInvalid` | Verification token is invalid or expired. |
-| `emailAlreadyVerified` | `51017` | `UserEmailAlreadyVerifiedException` | 400 (`BAD_REQUEST`) | `user.error.emailAlreadyVerified` | This email has already been verified. |
-| `mobileNumberExist` | `51018` | `UserMobileNumberExistException` | 409 (`CONFLICT`) | `user.error.mobileNumberExist` | This mobile number already exists. |
-| `accountNotFound` | `51019` | `UserAccountNotFoundException` | 401 (`UNAUTHORIZED`) | `user.error.accountNotFound` | The account of this session does not exist. |
-| `importEmailExist` | `51020` | `UserImportEmailExistException` | 409 (`CONFLICT`) | `user.error.importEmailExist` | There are existing users with the provided email addresses. Email: {emails} |
-| `importUsernameExist` | `51021` | `UserImportUsernameExistException` | 409 (`CONFLICT`) | `user.error.importUsernameExist` | There are existing users with the provided usernames. Username: {usernames} |
-| `guardMissing` | `51022` | `UserGuardMissingException` | 401 (`UNAUTHORIZED`) | `user.error.guardMissing` | Your account could not be verified. Please sign in again. |
-| `photoKeyInvalid` | `51023` | `UserPhotoKeyInvalidException` | 400 (`BAD_REQUEST`) | `user.error.photoKeyInvalid` | This photo does not belong to your profile. |
-| `photoSizeExceeded` | `51024` | `UserPhotoSizeExceededException` | 400 (`BAD_REQUEST`) | `user.error.photoSizeExceeded` | This photo is larger than the allowed size. |
+| `notFound` | `51000` | `UserNotFoundException` | 404 (`NOT_FOUND`) | `user.error.notFound` | That user couldn't be found. |
+| `notSelf` | `51001` | `UserNotSelfException` | 400 (`BAD_REQUEST`) | `user.error.notSelf` | You can't do this on your own account. |
+| `emailExist` | `51002` | `UserEmailExistException` | 409 (`CONFLICT`) | `user.error.emailExist` | An account with this email already exists. |
+| `usernameExist` | `51003` | `UserUsernameExistException` | 409 (`CONFLICT`) | `user.error.usernameExist` | This username is taken. Try another one. |
+| `mobileNumberNotFound` | `51004` | `UserMobileNumberNotFoundException` | 404 (`NOT_FOUND`) | `user.error.mobileNumberNotFound` | That mobile number couldn't be found. |
+| `statusInvalid` | `51005` | `UserStatusInvalidException` | 400 (`BAD_REQUEST`) | `user.error.statusInvalid` | That status isn't valid for this user. |
+| `blockedInvalid` | `51006` | `UserBlockedInvalidException` | 400 (`BAD_REQUEST`) | `user.error.blockedInvalid` | You can't do this because the account is blocked. |
+| `inactiveForbidden` | `51007` | `UserInactiveForbiddenException` | 403 (`FORBIDDEN`) | `user.error.inactive` | This account isn't active. |
+| `blockedForbidden` | `51008` | `UserBlockedForbiddenException` | 403 (`FORBIDDEN`) | `user.error.blocked` | Your account is blocked. Contact support if you think this is a mistake. |
+| `passwordNotMatch` | `51009` | `UserPasswordNotMatchException` | 400 (`BAD_REQUEST`) | `user.error.passwordNotMatch` | The passwords don't match. |
+| `passwordExpired` | `51010` | `UserPasswordExpiredException` | 403 (`FORBIDDEN`) | `user.error.passwordExpired` | Your password has expired. Reset it to continue. |
+| `passwordAttemptMax` | `51011` | `UserPasswordAttemptMaxException` | 403 (`FORBIDDEN`) | `user.error.passwordAttemptMax` | Too many failed attempts. Try again later. |
+| `mobileNumberInvalid` | `51012` | `UserMobileNumberInvalidException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberInvalid` | This mobile number isn't valid. |
+| `usernameNotAllowed` | `51013` | `UserUsernameNotAllowedException` | 400 (`BAD_REQUEST`) | `user.error.usernameNotAllowed` | You can't use this username. Try another one. |
+| `usernameContainBadWord` | `51014` | `UserUsernameContainBadWordException` | 400 (`BAD_REQUEST`) | `user.error.usernameContainBadWord` | This username contains words that aren't allowed. Try another one. |
+| `emailNotVerified` | `51015` | `UserEmailNotVerifiedException` | 403 (`FORBIDDEN`) | `user.error.emailNotVerified` | Verify your email first, then try again. |
+| `tokenInvalid` | `51016` | `UserTokenInvalidException` | 400 (`BAD_REQUEST`) | `user.error.verificationTokenInvalid` | This code or link is invalid or has expired. Request a new one. |
+| `emailAlreadyVerified` | `51017` | `UserEmailAlreadyVerifiedException` | 400 (`BAD_REQUEST`) | `user.error.emailAlreadyVerified` | This email is already verified. |
+| `mobileNumberExist` | `51018` | `UserMobileNumberExistException` | 409 (`CONFLICT`) | `user.error.mobileNumberExist` | This mobile number is already in use. |
+| `accountNotFound` | `51019` | `UserAccountNotFoundException` | 401 (`UNAUTHORIZED`) | `user.error.accountNotFound` | The account for this session couldn't be found. Log in again. |
+| `importEmailExist` | `51020` | `UserImportEmailExistException` | 409 (`CONFLICT`) | `user.error.importEmailExist` | Some of these emails already have accounts: {emails} |
+| `importUsernameExist` | `51021` | `UserImportUsernameExistException` | 409 (`CONFLICT`) | `user.error.importUsernameExist` | Some of these usernames are already taken: {usernames} |
+| `guardMissing` | `51022` | `UserGuardMissingException` | 401 (`UNAUTHORIZED`) | `user.error.guardMissing` | Your account couldn't be verified. Please log in again. |
+| `photoKeyInvalid` | `51023` | `UserPhotoKeyInvalidException` | 400 (`BAD_REQUEST`) | `user.error.photoKeyInvalid` | This photo isn't yours. Upload your own photo and try again. |
+| `photoSizeExceeded` | `51024` | `UserPhotoSizeExceededException` | 400 (`BAD_REQUEST`) | `user.error.photoSizeExceeded` | This photo is too large. Choose a smaller one. |
 | `credentialInvalid` | `51025` | `UserCredentialInvalidException` | 401 (`UNAUTHORIZED`) | `user.error.credentialInvalid` | The email or password is incorrect. |
-| `deleteSelfForbidden` | `51026` | `UserDeleteSelfForbiddenException` | 403 (`FORBIDDEN`) | `user.error.deleteSelfForbidden` | An administrator account cannot delete itself. |
-| `reauthenticationOtpNotAllowed` | `51027` | `UserReauthenticationOtpNotAllowedException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpNotAllowed` | A one-time code is not available for an account with multi-factor authentication. |
-| `reauthenticationOtpResendLimit` | `51028` | `UserReauthenticationOtpResendLimitException` | 429 (`TOO_MANY_REQUESTS`) | `user.error.reauthenticationOtpResendLimit` | A one-time code for this action was sent recently. Please wait before requesting another. |
-| `reauthenticationOtpRequired` | `51029` | `UserReauthenticationOtpRequiredException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpRequired` | A one-time code is required for this action. |
-| `reauthenticationOtpInvalid` | `51030` | `UserReauthenticationOtpInvalidException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpInvalid` | The one-time code is invalid or expired. |
-| `photoContentInvalid` | `51031` | `UserPhotoContentInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `user.error.photoContentInvalid` | This photo is not a valid image. |
-| `mobileNumberAlreadyVerified` | `51032` | `UserMobileNumberAlreadyVerifiedException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberAlreadyVerified` | This mobile number has already been verified. |
-| `passwordNotSet` | `51033` | `UserPasswordNotSetException` | 400 (`BAD_REQUEST`) | `user.error.passwordNotSet` | Set a password before you turn on multi-factor authentication. |
+| `deleteSelfForbidden` | `51026` | `UserDeleteSelfForbiddenException` | 403 (`FORBIDDEN`) | `user.error.deleteSelfForbidden` | An admin account can't delete itself. |
+| `reauthenticationOtpNotAllowed` | `51027` | `UserReauthenticationOtpNotAllowedException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpNotAllowed` | Accounts with MFA can't use a one-time code. Confirm with your MFA method instead. |
+| `reauthenticationOtpResendLimit` | `51028` | `UserReauthenticationOtpResendLimitException` | 429 (`TOO_MANY_REQUESTS`) | `user.error.reauthenticationOtpResendLimit` | A one-time code was sent a moment ago. Please wait before you ask for another. |
+| `reauthenticationOtpRequired` | `51029` | `UserReauthenticationOtpRequiredException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpRequired` | Enter the one-time code you received to continue. |
+| `reauthenticationOtpInvalid` | `51030` | `UserReauthenticationOtpInvalidException` | 400 (`BAD_REQUEST`) | `user.error.reauthenticationOtpInvalid` | This one-time code is invalid or has expired. Request a new one. |
+| `photoContentInvalid` | `51031` | `UserPhotoContentInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `user.error.photoContentInvalid` | This file isn't a valid image. Choose another photo. |
+| `mobileNumberAlreadyVerified` | `51032` | `UserMobileNumberAlreadyVerifiedException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberAlreadyVerified` | This mobile number is already verified. |
+| `passwordNotSet` | `51033` | `UserPasswordNotSetException` | 400 (`BAD_REQUEST`) | `user.error.passwordNotSet` | Set a password before you turn on MFA. |
 
 ### `policy`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `forbidden` | `51100` | `PolicyForbiddenException` | 403 (`FORBIDDEN`) | `policy.error.forbidden` | Sorry, you don't have the necessary permissions to perform this action. |
-| `notFound` | `51101` | `PolicyNotFoundException` | 404 (`NOT_FOUND`) | `policy.error.notFound` | Sorry, we couldn't find the requested policy. |
-| `exist` | `51102` | `PolicyExistException` | 409 (`CONFLICT`) | `policy.error.exist` | This role already grants a policy for that subject. |
-| `guardMissing` | `51103` | `PolicyGuardMissingException` | 403 (`FORBIDDEN`) | `policy.error.guardMissing` | Your permissions could not be verified for this request. |
-| `roleTypeInvalid` | `51104` | `PolicyRoleTypeInvalidException` | 400 (`BAD_REQUEST`) | `policy.error.roleTypeInvalid` | Policies can only be granted to admin-type roles. |
+| `forbidden` | `51100` | `PolicyForbiddenException` | 403 (`FORBIDDEN`) | `policy.error.forbidden` | You don't have permission to do this. |
+| `notFound` | `51101` | `PolicyNotFoundException` | 404 (`NOT_FOUND`) | `policy.error.notFound` | That policy couldn't be found. |
+| `exist` | `51102` | `PolicyExistException` | 409 (`CONFLICT`) | `policy.error.exist` | This role already has a policy for that subject. |
+| `guardMissing` | `51103` | `PolicyGuardMissingException` | 403 (`FORBIDDEN`) | `policy.error.guardMissing` | Your permissions couldn't be verified. Please try again later. |
+| `roleTypeInvalid` | `51104` | `PolicyRoleTypeInvalidException` | 400 (`BAD_REQUEST`) | `policy.error.roleTypeInvalid` | Policies can only be given to admin roles. |
 
 ### `notification`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `51200` | `NotificationNotFoundException` | 404 (`NOT_FOUND`) | `notification.error.notFound` | Notification not found. |
-| `alreadyRead` | `51201` | `NotificationAlreadyReadException` | 400 (`BAD_REQUEST`) | `notification.error.alreadyRead` | Notification is already marked as read. |
-| `invalidType` | `51202` | `NotificationInvalidTypeException` | 400 (`BAD_REQUEST`) | `notification.error.invalidType` | Invalid notification type. |
-| `invalidChannel` | `51203` | `NotificationInvalidChannelException` | 400 (`BAD_REQUEST`) | `notification.error.invalidChannel` | Invalid notification channel. |
-| `settingInvalid` | `51204` | `NotificationSettingInvalidException` | 400 (`BAD_REQUEST`) | `notification.error.settingInvalid` | Notification setting cannot be updated. |
+| `notFound` | `51200` | `NotificationNotFoundException` | 404 (`NOT_FOUND`) | `notification.error.notFound` | That notification couldn't be found. |
+| `alreadyRead` | `51201` | `NotificationAlreadyReadException` | 400 (`BAD_REQUEST`) | `notification.error.alreadyRead` | This notification is already marked as read. |
+| `invalidType` | `51202` | `NotificationInvalidTypeException` | 400 (`BAD_REQUEST`) | `notification.error.invalidType` | That notification type isn't valid. |
+| `invalidChannel` | `51203` | `NotificationInvalidChannelException` | 400 (`BAD_REQUEST`) | `notification.error.invalidChannel` | That notification channel isn't valid. |
+| `settingInvalid` | `51204` | `NotificationSettingInvalidException` | 400 (`BAD_REQUEST`) | `notification.error.settingInvalid` | That notification setting couldn't be updated. Check it and try again. |
 
 ### `device`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `51300` | `DeviceNotFoundException` | 404 (`NOT_FOUND`) | `device.error.notFound` | Device information not found |
+| `notFound` | `51300` | `DeviceNotFoundException` | 404 (`NOT_FOUND`) | `device.error.notFound` | That device couldn't be found. |
 
 ### `aws`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `s3KeyInvalid` | `51400` | `AwsS3KeyInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3KeyInvalid` | The storage key is invalid. |
-| `s3FileRequired` | `51401` | `AwsS3FileRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3FileRequired` | A file is required for this storage operation. |
-| `s3ObjectExist` | `51402` | `AwsS3ObjectExistException` | 409 (`CONFLICT`) | `aws.error.s3ObjectExist` | A file already exists at this location. |
-| `s3MaxPartNumberExceeded` | `51403` | `AwsS3MaxPartNumberExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3MaxPartNumberExceeded` | The multipart upload exceeds the maximum number of parts. |
-| `s3IterationLimitExceeded` | `51404` | `AwsS3IterationLimitExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3IterationLimitExceeded` | The storage operation exceeded its iteration limit. |
-| `sesTemplateBodyRequired` | `51405` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | An email template needs an HTML or plain-text body. |
-| `unavailable` | `51406` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | The service is temporarily unavailable. Please try again later. |
+| `s3KeyInvalid` | `51400` | `AwsS3KeyInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3KeyInvalid` | Something went wrong with your file. Please try again later. |
+| `s3FileRequired` | `51401` | `AwsS3FileRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3FileRequired` | Something went wrong with your file. Please try again later. |
+| `s3ObjectExist` | `51402` | `AwsS3ObjectExistException` | 409 (`CONFLICT`) | `aws.error.s3ObjectExist` | Your file couldn't be saved. Try again. |
+| `s3MaxPartNumberExceeded` | `51403` | `AwsS3MaxPartNumberExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3MaxPartNumberExceeded` | Something went wrong with your file. Please try again later. |
+| `s3IterationLimitExceeded` | `51404` | `AwsS3IterationLimitExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3IterationLimitExceeded` | Something went wrong with your files. Please try again later. |
+| `sesTemplateBodyRequired` | `51405` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | Something went wrong with an email. Please try again later. |
+| `unavailable` | `51406` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | Something went wrong. Please try again later. |
 
 ### `term-policy`
 
@@ -278,74 +278,74 @@ The `module` field is `termPolicy`.
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `51500` | `TermPolicyNotFoundException` | 404 (`NOT_FOUND`) | `termPolicy.error.notFound` | Term policy not found. |
-| `exist` | `51501` | `TermPolicyExistException` | 409 (`CONFLICT`) | `termPolicy.error.exist` | A term policy with this name already exists. |
-| `languageDuplicate` | `51502` | `TermPolicyLanguageDuplicateException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentsLanguageMustBeUnique` | Each language can only be used once in term policy contents. |
-| `alreadyAccepted` | `51503` | `TermPolicyAlreadyAcceptedException` | 400 (`BAD_REQUEST`) | `termPolicy.error.alreadyAccepted` | You have already accepted this term policy. |
-| `requiredInvalid` | `51504` | `TermPolicyRequiredInvalidException` | 403 (`FORBIDDEN`) | `termPolicy.error.requiredInvalid` | Accept the latest terms or policies to continue. |
-| `statusInvalid` | `51505` | `TermPolicyStatusInvalidException` | 400 (`BAD_REQUEST`) | `termPolicy.error.statusInvalid` | Term policy status is invalid. |
-| `contentNotFound` | `51506` | `TermPolicyContentNotFoundException` | 404 (`NOT_FOUND`) | `termPolicy.error.contentNotFound` | Term policy content not found. |
-| `contentExist` | `51507` | `TermPolicyContentExistException` | 409 (`CONFLICT`) | `termPolicy.error.contentExist` | This content already exists in the term policy. |
-| `contentEmpty` | `51508` | `TermPolicyContentEmptyException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentEmpty` | Term policy content cannot be empty. |
-| `contentInvalid` | `51509` | `TermPolicyContentInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `termPolicy.error.contentInvalid` | Term policy content is invalid. |
-| `requiredNotPublished` | `51510` | `TermPolicyRequiredNotPublishedException` | 500 (`INTERNAL_SERVER_ERROR`) | `termPolicy.error.requiredNotPublished` | A required term policy is not published yet. |
-| `contentSizeExceeded` | `51511` | `TermPolicyContentSizeExceededException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentSizeExceeded` | Term policy content is larger than the allowed size. |
-| `contentKeyInvalid` | `51512` | `TermPolicyContentKeyInvalidException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentKeyInvalid` | Term policy content key is outside the policy storage path or has no uploaded object. |
-| `contentTypeInvalid` | `51513` | `TermPolicyContentTypeInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `termPolicy.error.contentTypeInvalid` | Term policy content must be a text template. |
+| `notFound` | `51500` | `TermPolicyNotFoundException` | 404 (`NOT_FOUND`) | `termPolicy.error.notFound` | That term policy couldn't be found. |
+| `exist` | `51501` | `TermPolicyExistException` | 409 (`CONFLICT`) | `termPolicy.error.exist` | A term policy with this name already exists. Choose another name. |
+| `languageDuplicate` | `51502` | `TermPolicyLanguageDuplicateException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentsLanguageMustBeUnique` | Each language can be used only once in the term policy content. |
+| `alreadyAccepted` | `51503` | `TermPolicyAlreadyAcceptedException` | 400 (`BAD_REQUEST`) | `termPolicy.error.alreadyAccepted` | You've already accepted this term policy. |
+| `requiredInvalid` | `51504` | `TermPolicyRequiredInvalidException` | 403 (`FORBIDDEN`) | `termPolicy.error.requiredInvalid` | Accept the latest terms and policies to continue. |
+| `statusInvalid` | `51505` | `TermPolicyStatusInvalidException` | 400 (`BAD_REQUEST`) | `termPolicy.error.statusInvalid` | This term policy's status doesn't allow this action. |
+| `contentNotFound` | `51506` | `TermPolicyContentNotFoundException` | 404 (`NOT_FOUND`) | `termPolicy.error.contentNotFound` | That term policy content couldn't be found. |
+| `contentExist` | `51507` | `TermPolicyContentExistException` | 409 (`CONFLICT`) | `termPolicy.error.contentExist` | This content is already in the term policy. |
+| `contentEmpty` | `51508` | `TermPolicyContentEmptyException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentEmpty` | Add content to the term policy first. |
+| `contentInvalid` | `51509` | `TermPolicyContentInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `termPolicy.error.contentInvalid` | Something went wrong with the term policy. Please try again later. |
+| `requiredNotPublished` | `51510` | `TermPolicyRequiredNotPublishedException` | 500 (`INTERNAL_SERVER_ERROR`) | `termPolicy.error.requiredNotPublished` | A required term policy isn't published yet. Please try again later. |
+| `contentSizeExceeded` | `51511` | `TermPolicyContentSizeExceededException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentSizeExceeded` | The term policy content is too large. Upload a smaller file. |
+| `contentKeyInvalid` | `51512` | `TermPolicyContentKeyInvalidException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentKeyInvalid` | The uploaded file isn't in the right place or wasn't uploaded. Upload it again and try once more. |
+| `contentTypeInvalid` | `51513` | `TermPolicyContentTypeInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `termPolicy.error.contentTypeInvalid` | The term policy content must be a text template. |
 
 ### `workspace`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `51600` | `WorkspaceNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.notFound` | Sorry, we couldn't find the workspace. |
-| `memberForbidden` | `51601` | `WorkspaceMemberForbiddenException` | 403 (`FORBIDDEN`) | `workspace.error.memberForbidden` | You are not a member of this workspace. |
-| `roleForbidden` | `51602` | `WorkspaceRoleForbiddenException` | 403 (`FORBIDDEN`) | `workspace.error.roleForbidden` | You do not have the required role in this workspace. |
-| `inviteInvalid` | `51603` | `WorkspaceInviteInvalidException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteInvalid` | This workspace invite link is invalid or has expired. |
-| `capReached` | `51604` | `WorkspaceCapReachedException` | 400 (`BAD_REQUEST`) | `workspace.error.capReached` | You have reached the maximum number of workspaces you can own. |
-| `slugAlreadyExists` | `51605` | `WorkspaceSlugAlreadyExistsException` | 400 (`BAD_REQUEST`) | `workspace.error.slugAlreadyExists` | This workspace slug is already taken. |
-| `memberNotFound` | `51606` | `WorkspaceMemberNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.memberNotFound` | Sorry, we couldn't find that workspace member. |
-| `lastOwner` | `51607` | `WorkspaceLastOwnerException` | 400 (`BAD_REQUEST`) | `workspace.error.lastOwner` | You are the last owner; transfer ownership before leaving. |
-| `memberPeerForbidden` | `51608` | `WorkspaceMemberPeerForbiddenException` | 403 (`FORBIDDEN`) | `workspace.error.memberPeerForbidden` | You are not allowed to perform this action on this member. |
-| `inviteDuplicate` | `51609` | `WorkspaceInviteDuplicateException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteDuplicate` | There is already a pending invite for this email in this workspace. |
-| `inviteProjectMismatch` | `51610` | `WorkspaceInviteProjectMismatchException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteProjectMismatch` | This project does not belong to the current workspace. |
-| `inviteRoleRequired` | `51611` | `WorkspaceInviteRoleRequiredException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteRoleRequired` | projectMemberRole is required when projectId is set, and must be omitted otherwise. |
-| `inviteNotFound` | `51612` | `WorkspaceInviteNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.inviteNotFound` | Sorry, we couldn't find that workspace invite. |
-| `inviteAlreadyProcessed` | `51613` | `WorkspaceInviteAlreadyProcessedException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteAlreadyProcessed` | This workspace invite is not pending. |
-| `notPublic` | `51614` | `WorkspaceNotPublicException` | 400 (`BAD_REQUEST`) | `workspace.error.notPublic` | This workspace is not accepting public join requests. |
-| `joinRequestAlreadyMember` | `51615` | `WorkspaceJoinRequestAlreadyMemberException` | 400 (`BAD_REQUEST`) | `workspace.error.joinRequestAlreadyMember` | You are already a member of this workspace. |
-| `joinRequestDuplicate` | `51616` | `WorkspaceJoinRequestDuplicateException` | 400 (`BAD_REQUEST`) | `workspace.error.joinRequestDuplicate` | You already have a pending join request for this workspace. |
-| `joinRequestNotFound` | `51617` | `WorkspaceJoinRequestNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.joinRequestNotFound` | Sorry, we couldn't find that workspace join request. |
-| `joinRequestAlreadyProcessed` | `51618` | `WorkspaceJoinRequestAlreadyProcessedException` | 400 (`BAD_REQUEST`) | `workspace.error.joinRequestAlreadyProcessed` | This workspace join request is not pending. |
-| `selfTransfer` | `51619` | `WorkspaceSelfTransferException` | 400 (`BAD_REQUEST`) | `workspace.error.selfTransfer` | You cannot transfer ownership to yourself. |
-| `slugInvalid` | `51620` | `WorkspaceSlugInvalidException` | 400 (`BAD_REQUEST`) | `workspace.error.slugInvalid` | This workspace slug is not allowed; use lower-case letters, digits and hyphens only, within the allowed length. |
-| `headerMissing` | `51621` | `WorkspaceHeaderMissingException` | 400 (`BAD_REQUEST`) | `workspace.error.headerMissing` | The x-workspace-id header is required. |
-| `guardMissing` | `51622` | `WorkspaceGuardMissingException` | 403 (`FORBIDDEN`) | `workspace.error.guardMissing` | The workspace could not be verified for this request. |
+| `notFound` | `51600` | `WorkspaceNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.notFound` | That workspace couldn't be found. |
+| `memberForbidden` | `51601` | `WorkspaceMemberForbiddenException` | 403 (`FORBIDDEN`) | `workspace.error.memberForbidden` | You're not a member of this workspace. |
+| `roleForbidden` | `51602` | `WorkspaceRoleForbiddenException` | 403 (`FORBIDDEN`) | `workspace.error.roleForbidden` | Your role in this workspace doesn't allow this. |
+| `inviteInvalid` | `51603` | `WorkspaceInviteInvalidException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteInvalid` | This invite link isn't valid or has expired. Ask for a new invite. |
+| `capReached` | `51604` | `WorkspaceCapReachedException` | 400 (`BAD_REQUEST`) | `workspace.error.capReached` | You've reached the maximum number of workspaces you can own. |
+| `slugAlreadyExists` | `51605` | `WorkspaceSlugAlreadyExistsException` | 400 (`BAD_REQUEST`) | `workspace.error.slugAlreadyExists` | This workspace slug is taken. Choose another one. |
+| `memberNotFound` | `51606` | `WorkspaceMemberNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.memberNotFound` | That workspace member couldn't be found. |
+| `lastOwner` | `51607` | `WorkspaceLastOwnerException` | 400 (`BAD_REQUEST`) | `workspace.error.lastOwner` | You're the last owner. Transfer ownership before you leave. |
+| `memberPeerForbidden` | `51608` | `WorkspaceMemberPeerForbiddenException` | 403 (`FORBIDDEN`) | `workspace.error.memberPeerForbidden` | You can't do this to this member. |
+| `inviteDuplicate` | `51609` | `WorkspaceInviteDuplicateException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteDuplicate` | This email already has a pending invite to this workspace. |
+| `inviteProjectMismatch` | `51610` | `WorkspaceInviteProjectMismatchException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteProjectMismatch` | This project isn't part of the workspace. Choose a project from this workspace. |
+| `inviteRoleRequired` | `51611` | `WorkspaceInviteRoleRequiredException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteRoleRequired` | Choose a project role when you invite someone to a project, and leave it out when there's no project. |
+| `inviteNotFound` | `51612` | `WorkspaceInviteNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.inviteNotFound` | That invite couldn't be found. |
+| `inviteAlreadyProcessed` | `51613` | `WorkspaceInviteAlreadyProcessedException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteAlreadyProcessed` | This invite has already been handled. |
+| `notPublic` | `51614` | `WorkspaceNotPublicException` | 400 (`BAD_REQUEST`) | `workspace.error.notPublic` | This workspace doesn't accept requests to join. Ask a member for an invite. |
+| `joinRequestAlreadyMember` | `51615` | `WorkspaceJoinRequestAlreadyMemberException` | 400 (`BAD_REQUEST`) | `workspace.error.joinRequestAlreadyMember` | You're already a member of this workspace. |
+| `joinRequestDuplicate` | `51616` | `WorkspaceJoinRequestDuplicateException` | 400 (`BAD_REQUEST`) | `workspace.error.joinRequestDuplicate` | You already have a pending request to join this workspace. |
+| `joinRequestNotFound` | `51617` | `WorkspaceJoinRequestNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.joinRequestNotFound` | That join request couldn't be found. |
+| `joinRequestAlreadyProcessed` | `51618` | `WorkspaceJoinRequestAlreadyProcessedException` | 400 (`BAD_REQUEST`) | `workspace.error.joinRequestAlreadyProcessed` | This join request has already been handled. |
+| `selfTransfer` | `51619` | `WorkspaceSelfTransferException` | 400 (`BAD_REQUEST`) | `workspace.error.selfTransfer` | You can't transfer ownership to yourself. Choose another member. |
+| `slugInvalid` | `51620` | `WorkspaceSlugInvalidException` | 400 (`BAD_REQUEST`) | `workspace.error.slugInvalid` | This slug isn't allowed. Use lowercase letters, numbers, and hyphens, and keep it within the length limit. |
+| `headerMissing` | `51621` | `WorkspaceHeaderMissingException` | 400 (`BAD_REQUEST`) | `workspace.error.headerMissing` | Choose a workspace and try again. |
+| `guardMissing` | `51622` | `WorkspaceGuardMissingException` | 403 (`FORBIDDEN`) | `workspace.error.guardMissing` | Your workspace couldn't be verified. Please try again later. |
 | `memberAlreadyExists` | `51623` | `WorkspaceMemberAlreadyExistsException` | 400 (`BAD_REQUEST`) | `workspace.error.memberAlreadyExists` | This user is already a member of this workspace. |
-| `ownerTransferRequired` | `51624` | `WorkspaceOwnerTransferRequiredException` | 400 (`BAD_REQUEST`) | `workspace.error.ownerTransferRequired` | You own a workspace with other members; transfer ownership before deleting your account. |
-| `transferTargetInactive` | `51625` | `WorkspaceTransferTargetInactiveException` | 400 (`BAD_REQUEST`) | `workspace.error.transferTargetInactive` | Ownership can only be transferred to a member whose account is active. |
-| `inviteReferenceExist` | `51626` | `WorkspaceInviteReferenceExistException` | 409 (`CONFLICT`) | `workspace.error.inviteReferenceExist` | This invite reference is already in use. |
+| `ownerTransferRequired` | `51624` | `WorkspaceOwnerTransferRequiredException` | 400 (`BAD_REQUEST`) | `workspace.error.ownerTransferRequired` | You own a workspace that has other members. Transfer its ownership before you delete your own account. |
+| `transferTargetInactive` | `51625` | `WorkspaceTransferTargetInactiveException` | 400 (`BAD_REQUEST`) | `workspace.error.transferTargetInactive` | You can transfer ownership only to a member with an active account. |
+| `inviteReferenceExist` | `51626` | `WorkspaceInviteReferenceExistException` | 409 (`CONFLICT`) | `workspace.error.inviteReferenceExist` | Your invite couldn't be created. Please try again. |
 
 ### `project`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `notFound` | `51700` | `ProjectNotFoundException` | 404 (`NOT_FOUND`) | `project.error.notFound` | Sorry, we couldn't find the project. |
-| `memberForbidden` | `51701` | `ProjectMemberForbiddenException` | 403 (`FORBIDDEN`) | `project.error.memberForbidden` | You are not a member of this project. |
-| `roleForbidden` | `51702` | `ProjectRoleForbiddenException` | 403 (`FORBIDDEN`) | `project.error.roleForbidden` | You do not have the required role in this project. |
-| `memberPeerForbidden` | `51703` | `ProjectMemberPeerForbiddenException` | 403 (`FORBIDDEN`) | `project.error.memberPeerForbidden` | You are not allowed to perform this action on this member. |
-| `memberNotFound` | `51704` | `ProjectMemberNotFoundException` | 404 (`NOT_FOUND`) | `project.error.memberNotFound` | Sorry, we couldn't find that project member. |
+| `notFound` | `51700` | `ProjectNotFoundException` | 404 (`NOT_FOUND`) | `project.error.notFound` | That project couldn't be found. |
+| `memberForbidden` | `51701` | `ProjectMemberForbiddenException` | 403 (`FORBIDDEN`) | `project.error.memberForbidden` | You're not a member of this project. |
+| `roleForbidden` | `51702` | `ProjectRoleForbiddenException` | 403 (`FORBIDDEN`) | `project.error.roleForbidden` | Your role in this project doesn't allow this. |
+| `memberPeerForbidden` | `51703` | `ProjectMemberPeerForbiddenException` | 403 (`FORBIDDEN`) | `project.error.memberPeerForbidden` | You can't do this to this member. |
+| `memberNotFound` | `51704` | `ProjectMemberNotFoundException` | 404 (`NOT_FOUND`) | `project.error.memberNotFound` | That project member couldn't be found. |
 | `memberAlreadyAssigned` | `51705` | `ProjectMemberAlreadyAssignedException` | 400 (`BAD_REQUEST`) | `project.error.memberAlreadyAssigned` | This user is already assigned to the project. |
-| `slugAlreadyExists` | `51706` | `ProjectSlugAlreadyExistsException` | 400 (`BAD_REQUEST`) | `project.error.slugAlreadyExists` | This project slug is already taken in this workspace. |
-| `slugInvalid` | `51707` | `ProjectSlugInvalidException` | 400 (`BAD_REQUEST`) | `project.error.slugInvalid` | This project slug is not allowed; use lower-case letters, digits and hyphens only, within the allowed length. |
+| `slugAlreadyExists` | `51706` | `ProjectSlugAlreadyExistsException` | 400 (`BAD_REQUEST`) | `project.error.slugAlreadyExists` | This project slug is taken in this workspace. Choose another one. |
+| `slugInvalid` | `51707` | `ProjectSlugInvalidException` | 400 (`BAD_REQUEST`) | `project.error.slugInvalid` | This slug isn't allowed. Use lowercase letters, numbers, and hyphens, and keep it within the length limit. |
 
 ### `response`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `serialization` | `51900` | `ResponseSerializationException` | 500 (`INTERNAL_SERVER_ERROR`) | `response.error.serialization` | The server produced a response that does not match the schema it declares. |
-| `paginationShapeInvalid` | `51901` | `ResponsePaginationShapeInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `response.error.paginationShapeInvalid` | The server produced a paginated response with an invalid shape. |
-| `paginationTypeInvalid` | `51902` | `ResponsePaginationTypeInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `response.error.paginationTypeInvalid` | The server produced a paginated response with an unknown pagination type. |
-| `fileDataInvalid` | `51903` | `ResponseFileDataInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `response.error.fileDataInvalid` | The server produced a file response with missing or invalid data. |
+| `serialization` | `51900` | `ResponseSerializationException` | 500 (`INTERNAL_SERVER_ERROR`) | `response.error.serialization` | Something went wrong. Please try again later. |
+| `paginationShapeInvalid` | `51901` | `ResponsePaginationShapeInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `response.error.paginationShapeInvalid` | Something went wrong. Please try again later. |
+| `paginationTypeInvalid` | `51902` | `ResponsePaginationTypeInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `response.error.paginationTypeInvalid` | Something went wrong. Please try again later. |
+| `fileDataInvalid` | `51903` | `ResponseFileDataInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `response.error.fileDataInvalid` | Something went wrong. Please try again later. |
 
 ### `activity-log`
 
@@ -353,46 +353,46 @@ The `module` field is `activityLog`.
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `contractInvalid` | `52000` | `ActivityLogContractInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `activityLog.error.contractInvalid` | Activity log contract validation failed |
+| `contractInvalid` | `52000` | `ActivityLogContractInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `activityLog.error.contractInvalid` | Something went wrong. Please try again later. |
 
 ### `analytic`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `invalidDateRange` | `52100` | `AnalyticInvalidDateRangeException` | 400 (`BAD_REQUEST`) | `analytic.error.invalidDateRange` | The start date must be before the end date and the range cannot exceed the maximum window. |
+| `invalidDateRange` | `52100` | `AnalyticInvalidDateRangeException` | 400 (`BAD_REQUEST`) | `analytic.error.invalidDateRange` | The start date must be before the end date, and the range can't be longer than the maximum allowed. Adjust the dates and try again. |
 
 ### `helper`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `decryptFailed` | `52200` | `HelperDecryptFailedException` | 500 (`INTERNAL_SERVER_ERROR`) | `helper.error.decryptFailed` | We couldn't read protected data for this request. |
-| `encryptionSecretInvalid` | `52201` | `HelperEncryptionSecretInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `helper.error.encryptionSecretInvalid` | We couldn't process protected data for this request. |
-| `patternTokenMissing` | `52202` | `HelperPatternTokenMissingException` | 500 (`INTERNAL_SERVER_ERROR`) | `helper.error.patternTokenMissing` | We couldn't build a value for this request. Missing pattern token: {token} |
+| `decryptFailed` | `52200` | `HelperDecryptFailedException` | 500 (`INTERNAL_SERVER_ERROR`) | `helper.error.decryptFailed` | Something went wrong. Please try again later. |
+| `encryptionSecretInvalid` | `52201` | `HelperEncryptionSecretInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `helper.error.encryptionSecretInvalid` | Something went wrong. Please try again later. |
+| `patternTokenMissing` | `52202` | `HelperPatternTokenMissingException` | 500 (`INTERNAL_SERVER_ERROR`) | `helper.error.patternTokenMissing` | Something went wrong. Please try again later. |
 
 ### `redis`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `unavailable` | `52400` | `RedisUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `redis.error.unavailable` | The service is temporarily unavailable. Please try again later. |
+| `unavailable` | `52400` | `RedisUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `redis.error.unavailable` | Something went wrong. Please try again later. |
 
 ### `mfa`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `invalid` | `52600` | `MfaInvalidException` | 401 (`UNAUTHORIZED`) | `mfa.error.invalid` | The provided multi-factor authentication code is invalid. |
-| `challengeInvalid` | `52601` | `MfaChallengeInvalidException` | 401 (`UNAUTHORIZED`) | `mfa.error.challengeInvalid` | The multi-factor authentication challenge is invalid or has expired. |
-| `notEnabled` | `52602` | `MfaNotEnabledException` | 400 (`BAD_REQUEST`) | `mfa.error.notEnabled` | Multi-factor authentication is not enabled for this account. |
-| `attemptMax` | `52603` | `MfaAttemptMaxException` | 403 (`FORBIDDEN`) | `mfa.error.attemptMax` | Maximum multi-factor authentication attempts exceeded. |
-| `methodRequired` | `52604` | `MfaMethodRequiredException` | 400 (`BAD_REQUEST`) | `mfa.error.methodRequired` | A multi-factor authentication method is required. |
-| `methodUnavailable` | `52605` | `MfaMethodUnavailableException` | 400 (`BAD_REQUEST`) | `mfa.error.methodUnavailable` | The selected multi-factor authentication method is not available for this account. |
-| `totpAlreadyEnabled` | `52606` | `MfaTotpAlreadyEnabledException` | 400 (`BAD_REQUEST`) | `mfa.error.totpAlreadyEnabled` | An authenticator app is already enabled. |
-| `totpNotEnabled` | `52607` | `MfaTotpNotEnabledException` | 400 (`BAD_REQUEST`) | `mfa.error.totpNotEnabled` | No authenticator app is enabled for this account. |
-| `totpSetupRequired` | `52608` | `MfaTotpSetupRequiredException` | 400 (`BAD_REQUEST`) | `mfa.error.totpSetupRequired` | Start authenticator app setup before confirming the code. |
-| `totpSecretUnavailable` | `52609` | `MfaTotpSecretUnavailableException` | 409 (`CONFLICT`) | `mfa.error.totpSecretUnavailable` | Authenticator codes can't be checked for this account. Sign in with a backup code, then set up an authenticator app again using another backup code. |
-| `passkeyInvalid` | `52610` | `MfaPasskeyInvalidException` | 401 (`UNAUTHORIZED`) | `mfa.error.passkeyInvalid` | The passkey could not be verified. |
-| `passkeyLimit` | `52611` | `MfaPasskeyLimitException` | 400 (`BAD_REQUEST`) | `mfa.error.passkeyLimit` | The maximum number of passkeys has been reached. Delete a passkey before registering another. |
+| `invalid` | `52600` | `MfaInvalidException` | 401 (`UNAUTHORIZED`) | `mfa.error.invalid` | This code isn't valid. Check it and try again. |
+| `challengeInvalid` | `52601` | `MfaChallengeInvalidException` | 401 (`UNAUTHORIZED`) | `mfa.error.challengeInvalid` | Your MFA check has expired or isn't valid. Start again. |
+| `notEnabled` | `52602` | `MfaNotEnabledException` | 400 (`BAD_REQUEST`) | `mfa.error.notEnabled` | MFA isn't enabled for your account. |
+| `attemptMax` | `52603` | `MfaAttemptMaxException` | 403 (`FORBIDDEN`) | `mfa.error.attemptMax` | You've tried too many times. Please wait and try again later. |
+| `methodRequired` | `52604` | `MfaMethodRequiredException` | 400 (`BAD_REQUEST`) | `mfa.error.methodRequired` | Choose an MFA method to continue. |
+| `methodUnavailable` | `52605` | `MfaMethodUnavailableException` | 400 (`BAD_REQUEST`) | `mfa.error.methodUnavailable` | This MFA method isn't available for your account. Choose another one. |
+| `totpAlreadyEnabled` | `52606` | `MfaTotpAlreadyEnabledException` | 400 (`BAD_REQUEST`) | `mfa.error.totpAlreadyEnabled` | Your authenticator app is already enabled. |
+| `totpNotEnabled` | `52607` | `MfaTotpNotEnabledException` | 400 (`BAD_REQUEST`) | `mfa.error.totpNotEnabled` | Your account has no authenticator app enabled. |
+| `totpSetupRequired` | `52608` | `MfaTotpSetupRequiredException` | 400 (`BAD_REQUEST`) | `mfa.error.totpSetupRequired` | Start your authenticator app setup before you confirm the code. |
+| `totpSecretUnavailable` | `52609` | `MfaTotpSecretUnavailableException` | 409 (`CONFLICT`) | `mfa.error.totpSecretUnavailable` | Authenticator codes can't be checked for your account. Log in with a backup code, then set up your authenticator app again using another backup code. |
+| `passkeyInvalid` | `52610` | `MfaPasskeyInvalidException` | 401 (`UNAUTHORIZED`) | `mfa.error.passkeyInvalid` | Your passkey couldn't be verified. Try again. |
+| `passkeyLimit` | `52611` | `MfaPasskeyLimitException` | 400 (`BAD_REQUEST`) | `mfa.error.passkeyLimit` | You've reached the passkey limit. Delete one before you add another. |
 | `passkeyAlreadyRegistered` | `52612` | `MfaPasskeyAlreadyRegisteredException` | 409 (`CONFLICT`) | `mfa.error.passkeyAlreadyRegistered` | This passkey is already registered. |
-| `passkeyNotFound` | `52613` | `MfaPasskeyNotFoundException` | 404 (`NOT_FOUND`) | `mfa.error.passkeyNotFound` | The passkey was not found. |
+| `passkeyNotFound` | `52613` | `MfaPasskeyNotFoundException` | 404 (`NOT_FOUND`) | `mfa.error.passkeyNotFound` | That passkey couldn't be found. |
 
 ### `password-history`
 
@@ -400,19 +400,19 @@ The `module` field is `passwordHistory`.
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `mustNew` | `52700` | `PasswordHistoryMustNewException` | 400 (`BAD_REQUEST`) | `passwordHistory.error.mustNew` | New password must be different from previous passwords within the past {period} days. |
+| `mustNew` | `52700` | `PasswordHistoryMustNewException` | 400 (`BAD_REQUEST`) | `passwordHistory.error.mustNew` | Choose a password you haven't used in the last {period} days. |
 
 ### `database`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `unavailable` | `52800` | `DatabaseUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `database.error.unavailable` | The service is temporarily unavailable. Please try again later. |
+| `unavailable` | `52800` | `DatabaseUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `database.error.unavailable` | Something went wrong. Please try again later. |
 
 ### `firebase`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `unavailable` | `52900` | `FirebaseUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `firebase.error.unavailable` | The service is temporarily unavailable. Please try again later. |
+| `unavailable` | `52900` | `FirebaseUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `firebase.error.unavailable` | Something went wrong. Please try again later. |
 
 <!-- REFERENCES -->
 

@@ -29,7 +29,7 @@ This page lists the facts of the notification module, for a developer who looks 
 - [Email Template Guide][ref-doc-guide-email-template]: the steps that edit a template listed under Email templates and sync it to SES
 - [Queue Reference][ref-doc-reference-queue]: the queues, jobs, job ids, and priorities that carry each kind
 - [Configuration Reference][ref-doc-reference-configuration-notification]: the `notification` and `email` keys behind the settings named here
-- [Status Codes][ref-doc-reference-status-codes-notification]: the code and message of each request exception named here; the queue-side exceptions carry none
+- [Status Codes Reference][ref-doc-reference-status-codes-notification]: the code and message of each request exception named here; the queue-side exceptions carry none
 
 ## Types
 
@@ -37,7 +37,7 @@ This page lists the facts of the notification module, for a developer who looks 
 
 | Type | Holds |
 | --- | --- |
-| `userActivity` | Account and workspace events: welcome, verification, re-authentication code, workspace invite and join request |
+| `userActivity` | Account and workspace events: welcome, verification, reauthentication code, workspace invite and join request |
 | `securityAlert` | Security events: password, MFA change and reset, login locked, new device login |
 | `transactional` | System events: term policy published or accepted, process result |
 | `marketing` | Promotional messages. A setting can address the type, and no kind uses it |
@@ -123,7 +123,7 @@ A template file is `src/modules/notification/templates/notification.<kind-in-keb
 | `newDeviceLogin` | `notification.new-device-login.template.hbs` | `Device Login` | `loginFrom`, `loginWith`, `loginAt`, `browser`, `deviceDetail`, `os`, `ipAddress` | none |
 | `publishTermPolicy` | `notification.publish-term-policy.template.hbs` | `Publish Term Policy` | `type`, `version` | none |
 | `processResult` | `notification.process-result.template.hbs` | `{{title}}` | `status`, `statusColor`, `title`, `description`, `link`, `linkExpiredAt` | `link` |
-| `workspaceInvite` | `notification.workspace-invite.template.hbs` | `Workspace Invitation` | `workspaceName`, `inviterName`, `workspaceMemberRole`, `inviteAcceptLink`, `reference`, `expiredAt` | `inviteAcceptLink` |
+| `workspaceInvite` | `notification.workspace-invite.template.hbs` | `Workspace Invite` | `workspaceName`, `inviterName`, `workspaceMemberRole`, `inviteAcceptLink`, `reference`, `expiredAt` | `inviteAcceptLink` |
 | `workspaceJoinRequest` | `notification.workspace-join-request.template.hbs` | `New Workspace Join Request` | `workspaceName`, `requesterName`, `joinRequestReviewLink` | `joinRequestReviewLink` |
 | `workspaceJoinAccepted` | `notification.workspace-join-accepted.template.hbs` | `Workspace Join Request Accepted` | `workspaceName` | none |
 | `workspaceJoinRejected` | `notification.workspace-join-rejected.template.hbs` | `Workspace Join Request Rejected` | `workspaceName`, `rejectReasonLabel` | none |

@@ -21,9 +21,9 @@ This page explains the account lifecycle of the `user` module, for a developer w
 
 ## Related Documents
 
-- [Authentication][ref-doc-concept-authentication]: the sign-in flows and the password checks the account flows call
+- [Authentication][ref-doc-concept-authentication]: the login flows and the password checks the account flows call
 - [Session][ref-doc-concept-session]: the sessions a password change, a status change, and a deletion revoke
-- [MFA][ref-doc-concept-mfa]: the factors, the MFA lock, and the re-authentication proof the account actions require
+- [MFA][ref-doc-concept-mfa]: the factors, the MFA lock, and the reauthentication proof the account actions require
 - [Device][ref-doc-concept-device]: the ownerships a self-deletion revokes
 - [Authorization][ref-doc-concept-authorization]: the role a new user receives and the guard that checks the account
 - [Term Policy][ref-doc-concept-term-policy]: the acceptances a sign-up records
@@ -32,28 +32,32 @@ This page explains the account lifecycle of the `user` module, for a developer w
 - [Notification][ref-doc-notification]: the emails and notifications these flows send
 - [Activity Log][ref-doc-activity-log]: the entries these flows write
 - [Configuration Reference][ref-doc-reference-configuration-user]: the `user`, `verification`, and `forgotPassword` keys this page names
-- [Status Codes][ref-doc-reference-status-codes-user]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes-user]: the code and message of each exception named here
 
 ## Overview
 
-The diagram shows the account statuses and the events that move a user between them.
+The diagram shows the `user` module and the components its flows work with. A route reaches a use case through a controller, and the use case calls the services of the modules a flow spans inside one transaction.
 
 ```mermaid
-stateDiagram-v2
-    state "soft-deleted, status inactive" as softDeleted
-    [*] --> active: sign-up, social sign-up, admin create or import
-    active --> inactive: admin status change
-    inactive --> active: admin status change
-    active --> blocked: admin status change
-    inactive --> blocked: admin status change
-    active --> softDeleted: self-deletion job
-    blocked --> [*]
-    softDeleted --> [*]
+flowchart TB
+    RQ["Request<br/>five scopes"] --> CT["User controllers"]
+    CT --> UC["User use cases<br/>one transaction"]
+    UC --> US["User services<br/>and repositories"]
+    UC --> PM["Auth, session, MFA, device,<br/>password history, term policy,<br/>country, role"]
+    UC --> WP["Workspace and project<br/>services"]
+    US --> DB[("MongoDB")]
+    PM --> DB
+    WP --> DB
+    US --> S3["S3<br/>photo and export"]
+    UC --> S3
+    UC -.->|outbox rows| QU["User and user auth queues<br/>notification and activity log queues"]
+    QU --> PR["User processors"]
+    PR --> UC
 ```
 
-- A user has one status, `active`, `inactive`, or `blocked`, and the guard of every signed-in route reads it.
+- A user has one status, `active`, `inactive`, or `blocked`, and the guard of every logged-in route reads it. Sign-up, social sign-up, admin create, and import create the user `active`.
 - `blocked` is final: no admin action touches a blocked user. `inactive` is reversible.
-- The module groups its use cases by flow. Sign-in is in [Authentication][ref-doc-concept-authentication]. Sign-up, social sign-up, and admin create use the registration service, and import builds the same inputs in the import service.
+- The module groups its use cases by flow. Login is in [Authentication][ref-doc-concept-authentication]. Sign-up, social sign-up, and admin create use `UserRegistrationService`, and import builds the same inputs in `UserImportService`.
 - Passwords, factors, sessions, and devices are owned by their own modules. A use case of the `user` module calls their services in one transaction.
 - Contact values are censored in every response outside the `/admin` scope. The `/admin` scope answers the full value. A membership list is the exception for an email: [Workspace][ref-doc-concept-workspace-member-email] states who reads a member's or an invite's address whole.
 
@@ -61,7 +65,7 @@ stateDiagram-v2
 
 Sign-up (`UserSignUpUseCase`) is behind the `signUp` flag. It queues a verification email as an outbox row in its transaction.
 
-The body carries the email, the username, the password, the country, the client kind, the two optional consents `cookies` and `marketing`, an optional display name, and an optional invite token. Before the transaction opens, one parallel batch checks:
+The body carries the email, the username, the password, the country, the client kind, the two consent flags `cookies` and `marketing`, an optional display name, and an optional invite token. Before the transaction opens, one parallel batch checks:
 
 - the invite, when a token is present, and the email it names
 - the default role, `user.default.role`
@@ -80,6 +84,19 @@ One transaction, with the timeout `user.createTimeoutInMs`, then writes:
 
 Social sign-up writes the same rows without a password, a password history row, or a verification email, adds the `UserSocial` link, and sends the `welcomeSocial` notification. An admin create and an import also write a personal workspace, and the user is verified at create.
 
+The commands show a sign-up on a local application with the seeded default API key ([apiKey][ref-doc-reference-database-apikey]). The first reads a country id from the list route, whose `data` array holds one object per country with its `id`. The second posts the body: `email`, `username` (3 to 50 letters, digits, `-`, and `_`), `password` (8 to 64 characters), `countryId`, `cookies`, `marketing`, and `from` (`website` or `mobile`). The optional `name` and `inviteToken` are left out. It answers 201 with no data.
+
+```bash
+curl -s -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/v1/public/country/list
+curl -i -X POST -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' -H 'content-type: application/json' -d '{"email":"jane.doe@example.com","username":"jane_doe","password":"Orbit-Lantern-4821!","countryId":"<country id>","cookies":true,"marketing":false,"from":"website"}' http://localhost:3000/api/v1/public/user/sign-up
+```
+
+The verification email carries a link whose `token` query parameter is the token. The next command sends that token to the verify route and answers 200 with no data:
+
+```bash
+curl -i -X PATCH -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' -H 'content-type: application/json' -d '{"token":"<token from the email>"}' http://localhost:3000/api/v1/public/user/email/verify
+```
+
 ## Email and mobile verification
 
 - A verification is a `Verification` row. The token or code is stored as its SHA-256 hash, so reading the database yields no usable token, and the row expires after `verification.expiresInMinutes`.
@@ -87,7 +104,7 @@ Social sign-up writes the same rows without a password, a password history row, 
 - A verified email sets `isVerified`, adds the `verifiedEmail` notification, and writes the `userEmailVerified` entry in one transaction.
 - Resending the email answers 200 in every account state and sends only to an active, unverified account outside `verification.resendInMinutes`. The answer says nothing about whether an account exists. A credential login that matches an unverified account sends the same email and answers `UserEmailNotVerifiedException` (403, `51015`) whether or not the email went out.
 - An admin-created or imported user is verified at create. A social login verifies an unverified account in place.
-- A mobile number is added after a re-authentication. Its phone code belongs to the phone codes of the country the request names (`UserMobileNumberInvalidException`, 400, `51012`), and the user does not already hold the same number (`UserMobileNumberExistException`, 409, `51018`). Verification sends a code of `verification.otpLength` digits, and a send inside the resend window (`verification.resendInMinutes`) answers 200 and sends nothing. A wrong, expired, or used code answers `UserTokenInvalidException` (400, `51016`), a verified number `UserMobileNumberAlreadyVerifiedException` (400, `51032`), and an unknown number `UserMobileNumberNotFoundException` (404, `51004`). Updating the number or its phone code clears the verification and marks its unused codes used.
+- A mobile number is added after a reauthentication. Its phone code belongs to the phone codes of the country the request names (`UserMobileNumberInvalidException`, 400, `51012`), and the user does not already hold the same number (`UserMobileNumberExistException`, 409, `51018`). Verification sends a code of `verification.otpLength` digits, and a send inside the resend window (`verification.resendInMinutes`) answers 200 and sends nothing. A wrong, expired, or used code answers `UserTokenInvalidException` (400, `51016`), a verified number `UserMobileNumberAlreadyVerifiedException` (400, `51032`), and an unknown number `UserMobileNumberNotFoundException` (404, `51004`). Updating the number or its phone code clears the verification and marks its unused codes used.
 
 ## Profile
 
@@ -96,7 +113,7 @@ Social sign-up writes the same rows without a password, a password history row, 
 - The profile photo uses the presigned upload: the client asks for a presign, puts the bytes in S3, and confirms the key. The service reads the object's size and first bytes from S3, deletes an object it refuses, and queues the delete of a replaced photo ([Presigned upload][ref-doc-concept-file-upload-presign]). A multipart route also exists. A size above `user.photo.maxSizeInBytes` answers `UserPhotoSizeExceededException` (400, `51024`), a key that is not the caller's or names no object `UserPhotoKeyInvalidException` (400, `51023`), and bytes that do not match the extension `UserPhotoContentInvalidException` (415, `51031`).
 - Every response that carries a user's photo returns its `size` in bytes beside the key, the URLs, the MIME type, the extension, and the access.
 - Removing the photo clears it on the user and queues the delete of the stored object ([Profile photo removal][ref-doc-concept-file-upload-removal]).
-- Adding, changing, and deleting a mobile number are re-authenticated actions ([Reauthentication][ref-doc-concept-mfa-reauthentication]).
+- Adding, changing, and deleting a mobile number are reauthenticated actions ([Reauthentication][ref-doc-concept-mfa-reauthentication]).
 - Deleting a mobile number soft-deletes the row: `deletedAt` and `deletedBy` are set, `number` is rewritten to `user.deletedMobileNumberPattern` (`deleted-{id}`), and the number's unused verification codes are marked used. The unique key frees the old number, so the user can add it again. Every read of a number filters `deletedAt: null`. The route answers no data.
 - The email is not editable. The profile read returns the censored email and the account's own mobile numbers, censored too.
 
@@ -108,7 +125,7 @@ A password is hashed with Argon2id and checked by `AuthPasswordService` ([Passwo
 - A password the user sets never expires. Only a temporary password an admin issued expires, `auth.password.temporaryExpiresInMs` after issue. An expired password answers `UserPasswordExpiredException` (403, `51010`) on a credential login and at the user guard, until the user resets it. A social login skips the check.
 - Every password write marks the user's unused reset requests used, so an older reset link cannot overwrite the new password.
 
-Change password (`UserChangePasswordUseCase`) is a re-authenticated action. The new password passes the policy, and the history check when the account holds a password. The write adds a history row, every session but the caller's is revoked, and the `userPasswordChanged` entry and a notification join the transaction. An account with no password, such as a social sign-up, sets its first password through the same flow, with the email code and no current password, and so can enroll MFA afterward ([Reauthentication][ref-doc-concept-mfa-reauthentication]). An account that holds a password sends it once: the same `password` field is the re-authentication password and the current password.
+Change password (`UserChangePasswordUseCase`) is a reauthenticated action. The new password passes the policy, and the history check when the account holds a password. The write adds a history row, every session but the caller's is revoked, and the `userPasswordChanged` entry and a notification join the transaction. An account with no password, such as a social sign-up, sets its first password through the same flow, with the email code and no current password, and so can enroll MFA afterward ([Reauthentication][ref-doc-concept-mfa-reauthentication]). An account that holds a password sends it once: the same `password` field is the reauthentication password and the current password.
 
 Forgot and reset are public:
 
@@ -121,7 +138,7 @@ An admin issues a password in two places. A created or imported user gets a rand
 
 ## Status and lockout
 
-The guard of a signed-in route (`UserGuard`, mounted by `@UserProtected()`) re-reads the user on every request, never from a cache, so a status change applies on the next request:
+The guard of a logged-in route (`UserGuard`, mounted by `@UserProtected()`) re-reads the user on every request, never from a cache, so a status change applies on the next request:
 
 - A user row that is gone, which includes a soft-deleted user, answers `UserAccountNotFoundException` (401, `51019`).
 - A blocked user answers `UserBlockedForbiddenException` (403, `51008`). Any other status that is not `active` answers `UserInactiveForbiddenException` (403, `51007`).
@@ -161,19 +178,19 @@ An admin changes a status. The use case refuses the admin's own account, a targe
 
 Failed attempts lock a credential for a while without changing the status:
 
-- `User.passwordAttempt` counts failed password checks of a login and of a re-authentication. The failure that reaches `passwordMaxAttempts`, a metadata of the `loginWithCredential` flag, zeroes the counter and sets `passwordLockedUntil` to `passwordLockDurationInMinutes` ahead.
+- `User.passwordAttempt` counts failed password checks of a login and of a reauthentication. The failure that reaches `passwordMaxAttempts`, a metadata of the `loginWithCredential` flag, zeroes the counter and sets `passwordLockedUntil` to `passwordLockDurationInMinutes` ahead.
 - The same transaction adds the `userMaxPasswordAttemptReached` entry and the mandatory `loginLocked` notification.
 - While the lock runs, a password check answers `UserPasswordAttemptMaxException` (403, `51011`) before it compares anything. The password lock ends with the clock, a password write, or an admin status change from `inactive` to `active`. Once the lock has run out, a match resets the counter.
 - The lock touches no status, session, or device. The MFA budget has its own lock: [Attempts and lockout][ref-doc-concept-mfa-lockout].
 
 ## Self-deletion and purge
 
-A user deletes their own account through a re-authenticated action. An `admin` or `superAdmin` account answers `UserDeleteSelfForbiddenException` (403, `51026`), and a user who owns a workspace with other members answers `WorkspaceOwnerTransferRequiredException` (400, `51624`) until ownership is transferred.
+A user deletes their own account through a reauthenticated action. An `admin` or `superAdmin` account answers `UserDeleteSelfForbiddenException` (403, `51026`), and a user who owns a workspace with other members answers `WorkspaceOwnerTransferRequiredException` (400, `51624`) until ownership is transferred.
 
-1. The use case validates, then consumes the re-authentication proof and adds the `deleteSelf` outbox row in one transaction. It answers with no data, and the account and its sessions stay live until the job commits.
+1. The use case validates, then consumes the reauthentication proof and adds the `deleteSelf` outbox row in one transaction. It answers with no data, and the account and its sessions stay live until the job commits.
 2. The job runs one transaction. It soft-deletes the workspaces the user owns alone, cancels the user's join requests, revokes the invites addressed to the email, and removes the user's workspace and project memberships, social links, MFA rows, and password history, and soft-deletes the user's mobile numbers the same way as the delete route.
-3. The same transaction revokes every session, revokes every device ownership and clears its push token, and rewrites `email` and `username` to `deleted.<id>`, a value no sign-up accepts. That frees both for a new registration. It clears the credential and personal columns, sets the status `inactive`, and soft-deletes the row.
-4. It adds the photo delete row, one `revokeSocialToken` row on the `user` queue for each social link that holds a provider token ([Social sign-in][ref-doc-concept-authentication-social]), the `userAllSessionsRevoked`, `userSelfDeleted`, and `workspaceDeleted` entries. After the commit it soft-deletes the projects of the deleted workspaces in chunks, which is why self-deletion is a job.
+3. The same transaction revokes every session, revokes every device ownership and clears its push token, and rewrites `email` and `username` to `deleted.<id>`, a value no sign-up accepts. That frees both for a new sign-up. It clears the credential and personal columns, sets the status `inactive`, and soft-deletes the row.
+4. It adds the photo delete row, one `revokeSocialToken` row on the `user` queue for each social link that holds a provider token ([Social login and its nonce][ref-doc-concept-authentication-social]), the `userAllSessionsRevoked`, `userSelfDeleted`, and `workspaceDeleted` entries. After the commit it soft-deletes the projects of the deleted workspaces in chunks, which is why self-deletion is a job.
 
 A daily job, `purgeExpired` on the `userAuth` queue, deletes a verification row `verification.retentionInMs` after it expired and a forgot-password row `forgotPassword.retentionInMs` after it expired (`UserPasswordService.purgeExpiredForgotPasswords`). Its cron is `user.purgeExpiredCron`. The session, MFA challenge, and password history rows are purged by the `session`, `mfa`, and `passwordHistory` queues ([Lifecycle and revocation][ref-doc-concept-session-lifecycle]).
 
@@ -188,7 +205,7 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 <!-- REFERENCES -->
 
 [ref-doc-concept-authentication]: authentication.md
-[ref-doc-concept-authentication-social]: authentication.md#social-sign-in-and-its-nonce
+[ref-doc-concept-authentication-social]: authentication.md#social-login-and-its-nonce
 [ref-doc-concept-authentication-password]: authentication.md#password-checks
 [ref-doc-concept-session]: session.md
 [ref-doc-concept-session-lifecycle]: session.md#lifecycle-and-revocation
@@ -209,3 +226,4 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 [ref-doc-activity-log]: ../reference/activity-log.md
 [ref-doc-reference-configuration-user]: ../reference/configuration.md#user
 [ref-doc-reference-status-codes-user]: ../reference/status-codes.md#user
+[ref-doc-reference-database-apikey]: ../reference/database.md#apikey

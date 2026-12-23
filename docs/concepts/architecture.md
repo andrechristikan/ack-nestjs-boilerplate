@@ -16,7 +16,7 @@ This page explains how the application is organized, for a developer who reads t
 - [Levels](#levels)
 - [Modules and their domains](#modules-and-their-domains)
 - [Monolith and instances](#monolith-and-instances)
-- [Router surfaces](#router-surfaces)
+- [Router scopes](#router-scopes)
 - [Entry points](#entry-points)
 - [Twelve-Factor](#twelve-factor)
 
@@ -85,13 +85,13 @@ A feature module under `src/modules/<name>/` keeps only the folders its feature 
 
 - Always: `controllers`, `dtos`, `interfaces`, `services`, `use-cases`, and almost always `constants`, `enums`, `exceptions`, `repositories`, `utils`.
 - Where the feature needs them: `caches`, `contracts`, `decorators`, `factories`, `guards`, `indicators`, `middlewares`, `processors`, `queues`, `templates`, `validations`.
-- Two Nest module files sit at the root of the folder, and only a file with something to provide exists:
+- Two NestJS module files sit at the root of the folder, and only a file with something to provide exists:
     - `<name>.module.ts` provides the services, repositories, utils, caches, queue classes, and factories. It exports its services, utils, and queue classes, never a cache or a repository.
     - `<name>.use-case.module.ts` provides and exports the use cases. Only `src/router/` imports it.
 
 ## Layers
 
-- Controller (`controllers/`): one endpoint returning one use case's `execute`.
+- Controller (`controllers/`): one route returning one use case's `execute`.
 - Processor (`processors/`): one job case awaiting one use case's `execute`. A kit processor (`CacheProcessor`, `OutboxProcessor`) awaits its kit service.
 - Use case (`use-cases/`): the business logic of one action. It decides which operations run, in which order, across which modules, inside the transaction it alone opens.
 - Service (`services/`): one module's application logic, its operations and the invariants it keeps.
@@ -128,10 +128,10 @@ Lowest first:
 The platform has four domain groups. A module belongs to one.
 
 - Identity and auth:
-    - `auth`: JWT access and refresh tokens, JWKS, and the GitHub and Google sign-in adapters.
-    - `user`: accounts, sign-in, sign-up, and profile.
+    - `auth`: JWT access and refresh tokens, JWKS, and the GitHub and Google login adapters.
+    - `user`: accounts, login, sign-up, and profile.
     - `session`: sessions and their invalidation.
-    - `device`: the devices users sign in from.
+    - `device`: the devices users log in from.
     - `mfa`: TOTP, passkeys, and backup codes.
     - `api-key`: `x-api-key` credentials.
     - `password-history`: previous password hashes.
@@ -165,17 +165,17 @@ The platform has four domain groups. A module belongs to one.
     - both Redis instances
     - the `@Global()` modules that guards and other modules' services inject
 
-## Router surfaces
+## Router scopes
 
 `src/router/router.module.ts` mounts five scopes, each one module under `src/router/http/`:
 
-- `/public`: routes for callers who are not signed in, such as sign-in, sign-up, and public reads, behind an API key. The liveness route needs none.
+- `/public`: routes for callers who are not logged in, such as login, sign-up, and public reads, behind an API key. The liveness route needs none.
 - `/system`: routes for operators, such as the health checks, behind a system API key.
 - `/admin`: routes for platform administrators: API keys, roles, policies, users, sessions, devices, MFA, term policies, feature flags, workspaces, projects, activity logs, password history, and analytics.
-- `/user`: routes of the signed-in user, where a workspace-scoped route selects the active workspace with the `x-workspace-id` header.
-- `/shared`: the signed-in user's own account data: profile, sessions, devices, MFA, notifications, activity log, password history, and term-policy acceptance.
+- `/user`: routes of the logged-in user, where a workspace-scoped route selects the active workspace with the `x-workspace-id` header.
+- `/shared`: the logged-in user's own account data: profile, sessions, devices, MFA, notifications, activity log, password history, and term-policy acceptance.
 
-`src/router/router.module.ts` maps each scope module to its path through Nest's `RouterModule`:
+The same file maps each scope module to its path through the NestJS `RouterModule`:
 
 ```typescript
 NestJsRouterModule.register([
@@ -205,7 +205,7 @@ NestJsRouterModule.register([
 - Routes sit under the global prefix `/api` and the version segment `/v1`. The health and hello controllers are version neutral, so the liveness route is `/api/public/hello`.
 - A scope module declares its controllers and imports the `<Module>UseCaseModule` of each feature whose use cases they inject.
 - `src/router/processor/router.processor.module.ts` provides every processor, whose files live in the feature modules and the kit, and imports each `<Module>UseCaseModule` whose use cases they call, so the BullMQ workers boot with the HTTP application.
-- `/docs` serves Swagger, and the endpoint list is the Swagger document. `src/swagger.ts` builds it only outside production and writes `generated/swagger.json` at the same boot.
+- `/docs` serves Swagger, which lists every route. `src/swagger.ts` builds the OpenAPI document only outside production and writes `generated/swagger.json` at the same boot.
 
 ## Entry points
 
@@ -220,12 +220,12 @@ bootstrapApplication().catch(bootstrapFailed);
 ```
 
 - `src/migration.ts` does the same with `bootstrapMigration`. Each entry loads `@instrument` first and catches a failure with `bootstrapFailed`.
-- `src/instrument.ts` loads `.env` and initializes Sentry before Nest exists.
-- `src/bootstrap.ts` holds `bootstrapApplication` (create the Nest app, set `NODE_ENV` and `TZ` from the config, apply `configure`, build Swagger, listen), `bootstrapMigration` (nest-commander runs one seed command and exits), and `bootstrapFailed` (log one `fatal` line, report to Sentry, exit with code 1).
-- `src/configure.ts` holds the Nest factory options and `configure(app)`: the Pino logger, the global prefix, the trusted proxy setting, no `x-powered-by` header, and URI versioning.
+- `src/instrument.ts` loads `.env` and initializes Sentry before NestJS starts.
+- `src/bootstrap.ts` holds `bootstrapApplication` (create the NestJS application, set `NODE_ENV` and `TZ` from the config, apply `configure`, build Swagger, listen), `bootstrapMigration` (nest-commander runs one seed command and exits), and `bootstrapFailed` (log one `fatal` line, report to Sentry, exit with code 1).
+- `src/configure.ts` holds the NestJS factory options and `configure(app)`: the Pino logger, the global prefix, the trusted proxy setting, no `x-powered-by` header, and URI versioning.
 - `src/swagger.ts` builds the OpenAPI document outside production.
-- `src/app/app.module.ts` imports `CommonModule` and `RouterModule` and registers the `APP_FILTER` providers general, HTTP, validation, and validation-import. Nest runs them in reverse, most specific first.
-- The seeds in `src/migration/seeds/` run as `node dist/migration.js <command> --type seed` or `--type remove`: [Commands][ref-doc-reference-commands].
+- `src/app/app.module.ts` imports `CommonModule` and `RouterModule` and registers the `APP_FILTER` providers general, HTTP, validation, and validation-import. NestJS runs them in reverse, most specific first.
+- The seeds in `src/migration/seeds/` run as `node dist/migration.js <command> --type seed` or `--type remove`: [Commands Reference][ref-doc-reference-commands].
 
 ## Twelve-Factor
 
@@ -234,13 +234,13 @@ The project follows the [Twelve-Factor App][ref-12factor] methodology.
 - Codebase: one repository, with a deploy per environment.
 - Dependencies: declared in `package.json` and locked in `pnpm-lock.yaml`, installed with `--frozen-lockfile`.
 - Config: environment variables, validated at boot by `AppEnvSchema`.
-- Backing services: MongoDB, Redis, S3, SES, and Firebase attach through environment values.
+- Backing services: MongoDB, Redis, S3, SES, and Firebase attach through environment variables.
 - Build, release, run: `pnpm build` and the `ci/dockerfile` image are separate from `node dist/main.js`.
 - Processes: no state another instance needs lives in memory or on local disk.
-- Port binding: the Nest HTTP server binds `APP_HTTP_HOST` and `APP_HTTP_PORT`.
+- Port binding: the application binds `APP_HTTP_HOST` and `APP_HTTP_PORT`.
 - Concurrency: several `apis` instances share MongoDB and both Redis instances, and a recurring job is a BullMQ job scheduler, so one instance runs each tick.
 - Disposability: shutdown hooks are enabled, and a failed boot exits with code 1 so a supervisor restarts the process.
-- Dev and prod parity: the local and deployed Compose files run the same `deps` services (MongoDB, two Redis instances, the JWKS server, and BullBoard) and the `apis` service. The deployed file adds `migrate` to the `apis` profile and a `vault` profile.
+- Dev and prod parity: the local and deployed Compose files run the same Compose dependencies (MongoDB, two Redis instances, the JWKS server, and BullBoard, the `deps` profile) and the `apis` service. The deployed file adds `migrate` to the `apis` profile and a `vault` profile.
 - Logs: Pino writes one JSON record per line to standard output, unless `LOGGER_PRETTY_ENABLED` selects the pretty console or `LOGGER_FILE_ENABLED` selects the rolling file `./logs/api.log` ([Logging][ref-doc-concept-logging]).
 - Admin processes: seeds and the schema push run as one-off commands.
 

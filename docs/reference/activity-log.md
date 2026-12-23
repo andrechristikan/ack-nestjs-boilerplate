@@ -176,7 +176,7 @@ Every action has the same entry: the `user` value, the `workspace` value, and th
 
 ## Actor and target pairs
 
-An action one user takes on another writes the actor row and, when the affected user is someone else, the target row. The actor row carries the affected user as `targetUserId`. The target row belongs to the affected user and carries `actorUserId`. `ByAdmin` names a platform admin on an admin-surface pair, and the workspace or project owner or admin on a workspace or project pair. On `workspaceInviteAccepted` the `targetUserId` is the inviter, and on `workspaceOwnershipRemovedByAdmin` it is the new owner.
+An action one user takes on another writes the actor row and, when the affected user is someone else, the target row. The actor row carries the affected user as `targetUserId`. The target row belongs to the affected user and carries `actorUserId`. `ByAdmin` names a platform admin on an admin-scope pair, and the workspace or project owner or admin on a workspace or project pair. On `workspaceInviteAccepted` the `targetUserId` is the inviter, and on `workspaceOwnershipRemovedByAdmin` it is the new owner.
 
 | Actor action | Target action | Affected user |
 | --- | --- | --- |
@@ -203,7 +203,7 @@ An action one user takes on another writes the actor row and, when the affected 
 | `projectMemberRemoved` | `projectMemberRemovedByAdmin` | The removed member |
 
 - An action that appears in no row of the table writes one row: a self action such as `userDeviceRemoved` or `userLoginFailed`, or an admin action with no affected user such as `adminApiKeyCreated`.
-- A device sign-in writes `userSessionRevokedByDeviceLogin` as a target row with no actor row, one per user whose live sessions it revoked. Its `createdBy` and `actorUserId` are the user who signed in on the device.
+- A device login writes `userSessionRevokedByDeviceLogin` as a target row with no actor row, one per user whose live sessions it revoked. Its `createdBy` and `actorUserId` are the user who logged in on the device.
 - An invite actor row is written whether or not the email has an account, and the target row only when the email belongs to an active account other than the actor's.
 - An admin onboarding writes `userCreatedByAdmin` and `workspaceCreatedByAdmin` for each new user with `createdBy` set to the admin, and `adminUserCreated` or `adminUserImported` for the admin.
 - A sign-up writes `userSignedUp` and `userVerificationEmailSent`, and a social sign-up writes `userCreated`. Both write `workspaceCreated` for a personal workspace, or the `workspaceInviteAccepted` pair for an invite token, with the new user as `createdBy`.

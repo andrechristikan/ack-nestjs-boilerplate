@@ -40,7 +40,7 @@ flowchart TB
     SERVICE --> CONSUMER
 ```
 
-- The environment holds secrets and values that differ between deployments. `AppEnvSchema` validates every key before a Nest provider resolves a config value. The one exception is `src/instrument.ts`, which runs before Nest and calls the `app`, `logger`, and `sentry` factories on the raw environment: [Reading config](#reading-config).
+- The environment holds secrets and values that differ between deployments. `AppEnvSchema` validates every key before a NestJS provider resolves a config value. The one exception is `src/instrument.ts`, which runs before NestJS and calls the `app`, `logger`, and `sentry` factories on the raw environment: [Reading config](#reading-config).
 - One factory per concern turns the environment and the values the code fixes into a typed object. `src/configs/index.ts` registers every factory.
 - Consumers read the typed object through `ConfigService`.
 - A value has one layer:
@@ -66,7 +66,7 @@ ConfigModule.forRoot({
 
 - `.env` is the only file loaded. No `.env.<APP_ENV>` file exists.
 - `expandVariables` is `false`, so a `$` inside a value stays literal.
-- `src/instrument.ts` loads `.env` into `process.env` through `dotenv/config` before Nest starts. A variable the process environment already holds is not overwritten.
+- `src/instrument.ts` loads `.env` into `process.env` through `dotenv/config` before NestJS starts. A variable the process environment already holds is not overwritten.
 - `AppEnvSchema` lives in `src/app/dtos/app.env.dto.ts` and declares every key a factory reads.
 - A field takes one of these shapes:
     - A boolean is `RequestBooleanStringSchema`: exactly `true` or `false`.
@@ -95,7 +95,7 @@ export default registerAs('database', (): IConfigDatabase => {
 });
 ```
 
-- A factory reads `process.env` directly and parses no schema. The schema's role is validation: Nest does not write its parsed result back over a key `process.env` already holds, so a factory sees the raw string, and the optional-key read below turns a blank into `null` a second time.
+- A factory reads `process.env` directly and parses no schema. The schema's role is validation: NestJS does not write its parsed result back over a key `process.env` already holds, so a factory sees the raw string, and the optional-key read below turns a blank into `null` a second time.
 - The read shapes are fixed:
     - A required key is `process.env.KEY!`.
     - A boolean is `process.env.KEY === 'true'`.
@@ -117,7 +117,7 @@ this.keyPattern = this.configService.get<string>('featureFlag.keyPattern')!;
 ```
 
 - A module `useFactory`, a queue options factory, `bootstrap.ts`, `configure.ts`, and `swagger.ts` read where they build.
-- `src/instrument.ts` runs before Nest exists. It imports `dotenv/config` and calls the `app`, `logger`, and `sentry` factories on the unvalidated environment, so Sentry initializes from raw values.
+- `src/instrument.ts` runs before NestJS exists. It imports `dotenv/config` and calls the `app`, `logger`, and `sentry` factories on the unvalidated environment, so Sentry initializes from raw values.
 
 ## Pattern placeholders
 
@@ -125,7 +125,7 @@ A config value ending in `Pattern` is a template with `{token}` placeholders: ca
 
 - One placeholder: `String.prototype.replace('{name}', () => value)`. The function form stops a value containing `$&` or `$1` from being read as a replacement pattern.
 - Two or more placeholders: `HelperStringService.fillPattern(pattern, values)`. It scans the pattern once, so a substituted value is never read as a token again.
-- A token with no supplied value throws `HelperPatternTokenMissingException` (52202, HTTP 500) naming the token.
+- A token with no supplied value throws `HelperPatternTokenMissingException` (52202, HTTP 500). The 500 body reads "Something went wrong. Please try again later." and names no token. The missing token is the exception's `token` field, which neither the response body nor the `err` field of the log record carries.
 
 This method from `src/modules/feature-flag/caches/feature-flag.cache.ts` fills the one `{key}` placeholder of `featureFlag.leaseKeyPattern` with the function form:
 
@@ -137,7 +137,7 @@ private buildFeatureFlagLeaseKey(key: string): string {
 
 ## Optional integrations
 
-- AWS S3 and AWS SES are required: their keys must be set for the application to boot. Firebase, GitHub sign-in, Google sign-in, and Sentry are optional, and a blank or absent line leaves one unset.
+- AWS S3 and AWS SES are required: their keys must be set for the application to boot. Firebase, GitHub login, Google login, and Sentry are optional, and a blank or absent line leaves one unset.
 - The trigger table, and the keys a triggered integration then requires, is in [Integration triggers][ref-doc-reference-configuration-triggers].
 - What an unset integration does at runtime is in [Optional adapters][ref-doc-dependencies-optional-adapters].
 

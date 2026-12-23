@@ -17,7 +17,7 @@ This page explains how a handler's return value becomes the response, for a deve
 
 ## Related Documents
 
-- [HTTP Contract][ref-doc-http-contract]: the envelope, metadata block, and headers the interceptors write
+- [HTTP Contract Reference][ref-doc-http-contract]: the envelope, metadata block, and headers the interceptors write
 - [Schema Guide][ref-doc-guide-schema]: how to write and bind the response schema the interceptor validates against
 - [Request Validation][ref-doc-request-validation]: the strict request schema that mirrors the stripping response schema
 - [Request Pipeline][ref-doc-request-pipeline]: where the interceptors sit among the other stages of a request
@@ -46,7 +46,7 @@ flowchart TB
 - A controller returns what its use case returns. The use case wraps its payload in `IResponseReturn`, a page in `IResponsePaginationReturn`, and a file in `IResponseFileReturn`, and a route's decorator turns that into the response.
 - Three decorators select the interceptor: `@Response` for one payload, `@ResponsePagination` for a page of items, and `@ResponseFile` for a CSV or PDF download. The first two answer the envelope, and the file interceptor answers the file bytes.
 - The route's schema decides which fields leave the API, the route's message path decides the sentence, and `ResponseMetadataService` supplies the metadata and the headers.
-- Every JSON response, success or error, carries the same metadata block. Every response, a file download included, carries the same metadata headers ([HTTP Contract][ref-doc-http-contract]).
+- Every JSON response, success or error, carries the same metadata block. Every response, a file download included, carries the same metadata headers ([HTTP Contract Reference][ref-doc-http-contract]).
 
 ## Response schemas and fail-closed strip
 

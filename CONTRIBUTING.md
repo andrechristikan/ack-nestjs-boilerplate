@@ -1,4 +1,4 @@
-# Contributing to ACK NestJS Boilerplate
+# Contributing to ACK NestJs Boilerplate
 
 This document describes how to contribute: the workflow, the setup, the coding standards, the commit rules, and the pull request process.
 
@@ -110,7 +110,7 @@ This project uses TypeScript with `strict`, `exactOptionalPropertyTypes`, and `n
     ```
     - `pnpm test:cov` runs the unit suite under `test/unit/` with the coverage thresholds.
     - `pnpm lint:fix` applies the fixable lint rules, and `pnpm format` formats the code.
-- Claude Code and GitHub Copilot get these standards from the harness in `.claude/`: [AI Harness Documentation][ref-doc-ai-harness].
+- Claude Code and GitHub Copilot get these standards from the harness in `.claude/`: [AI Harness][ref-doc-ai-harness].
 
 ### Strict null convention
 
@@ -252,7 +252,7 @@ A PR is rejected if:
 Open an issue using the Bug Report template. Include:
 
 - Description, steps to reproduce, expected vs actual behavior
-- Environment (Node, pnpm, Mongo setup, Docker vs manual, project version or commit)
+- Environment (Node.js, pnpm, MongoDB setup, Docker vs manual, project version or commit)
 - Relevant logs, API request/response, or error identity when useful
 
 ## Requesting Features
@@ -262,7 +262,7 @@ Open an issue using the Feature Request template. Include:
 - Problem you are solving
 - Proposed solution
 - Acceptance criteria
-- Technical notes when useful (API shape, schema/seed, env keys, alternatives)
+- Technical notes when useful (API shape, schema/seed, environment variables, alternatives)
 
 A large feature is discussed in an issue before any implementation starts.
 

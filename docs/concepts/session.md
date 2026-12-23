@@ -23,9 +23,9 @@ This page explains what a session is and how the application ends one, for a dev
 - [Device][ref-doc-concept-device]: the ownership each session belongs to
 - [User][ref-doc-concept-user]: the account status the user guard checks beside the session
 - [MFA][ref-doc-concept-mfa]: the factor changes that revoke sessions
-- [Activity Log][ref-doc-activity-log]: the entries a revoke writes
+- [Activity Log Reference][ref-doc-activity-log]: the entries a revoke writes
 - [Configuration Reference][ref-doc-reference-configuration-session]: the `session` keys this page names
-- [Status Codes][ref-doc-reference-status-codes-session]: the codes of `SessionNotFoundException` and `SessionRevokedException`
+- [Status Codes Reference][ref-doc-reference-status-codes-session]: the codes of `SessionNotFoundException` and `SessionRevokedException`
 
 ## Overview
 
@@ -43,16 +43,16 @@ flowchart TB
     CE -->|miss| DB
 ```
 
-- A session is one sign-in of one user on one device. Its row in MongoDB is the source of truth.
+- A session is one login of one user on one device. Its row in MongoDB is the source of truth.
 - The cache Redis holds a login entry per session that the guard reads on every request, so the check does not read MongoDB each time.
 - A session ends by revocation, by its expiry, or by idling past the idle limit. A revoked session stops passing once the purge job deletes its entry.
-- A device ownership holds one unrevoked session, and a device holds one signed-in user: [Device][ref-doc-concept-device-one-user].
+- A device ownership holds one unrevoked session, and a device holds one logged-in user: [Device][ref-doc-concept-device-one-user].
 
 ## Two stores
 
-The `Session` row holds the facts of one sign-in:
+The `Session` row holds the facts of one login:
 
-- `userId` and `deviceOwnershipId`, the owner and the device the session signed in from.
+- `userId` and `deviceOwnershipId`, the owner and the device the session logged in from.
 - `jtiDigest`, the SHA-256 digest of the current token `jti`. The `jti` itself is never stored. The pair `(userId, jtiDigest)` is unique. The token digest and the constant-time compare are in [Cryptography used][ref-doc-concept-security-crypto].
 - `ipAddress`, `userAgent`, and `geoLocation`, resolved once from the login request.
 - `expiredAt`, the login time plus the refresh token lifetime. A refresh never moves it.
@@ -80,7 +80,7 @@ A session passes through four events:
 
 A revoke is one transaction owned by the use case of the flow that causes it:
 
-1. A `SessionService` `*InTx` method marks the rows revoked with a guarded write that carries `isRevoked: false`. It sets `revokedAt` and `revokedById`. `revokedById` is the user whose action caused the revoke: the caller or the admin; the session's own user for a replayed token or a self-deletion; the signing-in user for a login on a shared device.
+1. A `SessionService` `*InTx` method marks the rows revoked with a guarded write that carries `isRevoked: false`. It sets `revokedAt` and `revokedById`. `revokedById` is the user whose action caused the revoke: the caller or the admin; the session's own user for a replayed token or a self-deletion; the user who logs in for a login on a shared device.
 2. The same method adds the purge row, `SessionQueue.purgeLoginsEffect`, to the transaction. The activity entries of the flow join it too.
 3. After the commit the outbox enqueues a `purgeLogins` job at high priority on the `session` queue ([Queue][ref-doc-concept-queue-outbox]).
 4. The job carries the user id and the exact session refs the revoke returned. It invalidates those login keys and nothing else, never a key pattern, so a login made after the revoke keeps its key.
@@ -90,13 +90,13 @@ A revoke reaches the guard when the job runs. Until then the entry keeps passing
 These events revoke sessions:
 
 - A password change revokes every session but the caller's. A password reset and an admin-issued temporary password revoke every session.
-- Logout revokes the current session. A user revokes one of their own sessions after a re-authentication, and an admin revokes one session or every session of a user ranked below them.
+- Logout revokes the current session. A user revokes one of their own sessions after a reauthentication, and an admin revokes one session or every session of a user ranked below them.
 - An admin status change to `blocked` or `inactive` revokes every session of the user.
 - Self-deletion revokes every session in the deletion job's transaction.
 - Disabling TOTP and deleting a passkey revoke every session but the caller's. An admin MFA reset revokes every session.
 - A replayed refresh token revokes its session.
 - Removing a device ownership revokes the sessions of that ownership.
-- A login on an ownership revokes the user's earlier sessions on it, and a login on a device another user is signed in to revokes that user's unrevoked sessions. Each affected user gets one activity entry under its own action and no notification.
+- A login on an ownership revokes the user's earlier sessions on it, and a login on a device another user is logged in to revokes that user's unrevoked sessions. Each affected user gets one activity entry under its own action and no notification.
 
 Each admin session-revoke route refuses a target the admin does not outrank (`RoleRankForbiddenException`, 403, `50504`) and a blocked target (`UserBlockedInvalidException`, 400, `51006`). The revoke of every session of a user refuses the admin's own account (`UserNotSelfException`, 400, `51001`) and answers `SessionNotFoundException` (404, `50400`) when the user has no unrevoked session. The revoke of one session answers `50400` when no unrevoked session of that user matches.
 
@@ -128,7 +128,7 @@ Each admin session-revoke route refuses a target the admin does not outrank (`Ro
     }
 ```
 
-- A Redis error during the read answers `RedisUnavailableException` (503, `52400`): the cache Redis is a required dependency ([Dependencies][ref-doc-dependencies-required]).
+- A Redis error during the read answers `RedisUnavailableException` (503, `52400`): the cache Redis is a required dependency ([Required: MongoDB and Redis][ref-doc-dependencies-required]).
 - The check reads the session only. `@UserProtected()` re-reads the user on every request and rejects a blocked, inactive, or deleted account even while a session is live ([Decorators and Guards Reference][ref-doc-reference-decorators-user]).
 - A request carrying a refresh token reads no login entry at its guard. The refresh rotation is its only session check.
 
@@ -143,7 +143,7 @@ Each admin session-revoke route refuses a target the admin does not outrank (`Ro
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction
 [ref-doc-concept-queue-purge]: queue.md#queue-classes
 [ref-doc-concept-device]: device.md
-[ref-doc-concept-device-one-user]: device.md#one-signed-in-user-per-device
+[ref-doc-concept-device-one-user]: device.md#one-logged-in-user-per-device
 [ref-doc-concept-user]: user.md
 [ref-doc-concept-mfa]: mfa.md
 [ref-doc-activity-log]: ../reference/activity-log.md
