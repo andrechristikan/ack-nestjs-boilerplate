@@ -40,7 +40,7 @@ describe('AwsS3PresignResponseSchema', () => {
         });
         expect(AwsS3PresignResponseSchema.shape.mime.meta()).toEqual({
             description:
-                'MIME type the client sends, unchanged, as the Content-Type header of the PUT',
+                'MIME type of the object; an upload sends it, unchanged, as the Content-Type header of the PUT',
             example: 'image/jpeg',
         });
         expect(AwsS3PresignResponseSchema.shape.extension.meta()).toEqual({
@@ -48,7 +48,8 @@ describe('AwsS3PresignResponseSchema', () => {
             example: 'jpg',
         });
         expect(AwsS3PresignResponseSchema.shape.presignUrl.meta()).toEqual({
-            description: 'Presigned URL for uploading the object to S3',
+            description:
+                'Presigned URL of the object in S3: a PUT on an upload route, a GET on a read route',
             example: expect.any(String),
         });
         expect(

@@ -135,7 +135,7 @@ Each pipe is exported from `src/common/file/pipes/`.
 - `presignPutItemPart` signs one part of a multipart upload that `createMultiPart` started, and signs `host` only.
 - The multipart methods (`createMultiPart`, `putItemMultiPart`, `presignPutItemPart`, `completeMultipart`, `abortMultipart`) declare no checksum algorithm, so S3 attaches its default checksum: algorithm `CRC64NVME`, reported as the `ChecksumCRC64NVME` field with `ChecksumType` `FULL_OBJECT`. No feature calls them.
 
-`IAwsS3Presign` fields: `key`, `mime`, `extension`, `presignUrl`, and `expiresInSeconds`. `IAwsS3PresignPart` adds `partNumber` and `size`.
+`IAwsS3Presign` fields: `key`, `mime`, `extension`, `presignUrl`, and `expiresInSeconds`. `presignUrl` is a PUT URL from `presignPutItem` and a GET URL from `presignGetItem`; an upload sends `mime`, unchanged, as the `Content-Type` header of the PUT. `AwsS3PresignResponseSchema` (`src/common/aws/dtos/response/aws.s3-presign.response.dto.ts`) is the response shape of an upload presign and of a read presign; `AwsS3PresignPartResponseSchema` inherits its fields. `IAwsS3PresignPart` adds `partNumber` and `size`.
 
 `IAwsS3` fields: `bucket`, `key`, `mime`, `extension`, `access`, `size`, `completedUrl`, and `cdnUrl` (`null` for a bucket with no CDN). `IAwsS3Item` extends it with `data`, the object body as a `Buffer`.
 

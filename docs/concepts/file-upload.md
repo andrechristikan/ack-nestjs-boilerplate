@@ -174,7 +174,7 @@ The browser sends the bytes to S3 directly, so the API never proxies a large fil
 
 The term-policy content upload confirms the same way against the private bucket, in the create, update-content, and add-content flows. The confirm body is `{ language, key }`, and the stored size is the one S3 reports. `TermPolicyContentService.checkContent` reads, `TermPolicyUtil.isContentRejected` decides, and `deleteRejectedContentInTx` adds one delete row holding the refused keys only, so a create with several contents keeps the accepted ones. A key outside the policy path or with no uploaded object throws `TermPolicyContentKeyInvalidException`. The presign request carries `size`, which the service checks against `termPolicy.content.maxSizeInBytes` before it signs.
 
-A presign is a credential. It travels in the response and nowhere else, and it expires after `aws.s3.presignExpiresInSeconds`, the default a caller overrides with `expiresInSeconds`. `presignPutItem` returns an `IAwsS3Presign` and throws `AwsUnavailableException` (HTTP 503) when S3 does not answer.
+A presign is a credential. It travels in the response and nowhere else, and it expires after `aws.s3.presignExpiresInSeconds`, the default a caller overrides with `expiresInSeconds`. `presignPutItem` returns an `IAwsS3Presign` and throws `AwsUnavailableException` (HTTP 503) when S3 does not answer. The read route of a term-policy content answers with the same response shape, built by `presignGetItem`, whose `presignUrl` is a GET.
 
 ## Profile photo removal
 

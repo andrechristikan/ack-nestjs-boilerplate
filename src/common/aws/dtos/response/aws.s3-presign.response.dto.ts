@@ -9,7 +9,7 @@ export const AwsS3PresignResponseSchema = z.object({
     }),
     mime: z.string().meta({
         description:
-            'MIME type the client sends, unchanged, as the Content-Type header of the PUT',
+            'MIME type of the object; an upload sends it, unchanged, as the Content-Type header of the PUT',
         example: 'image/jpeg',
     }),
     extension: z.string().meta({
@@ -17,7 +17,8 @@ export const AwsS3PresignResponseSchema = z.object({
         example: 'jpg',
     }),
     presignUrl: z.string().meta({
-        description: 'Presigned URL for uploading the object to S3',
+        description:
+            'Presigned URL of the object in S3: a PUT on an upload route, a GET on a read route',
         example: faker.internet.url(),
     }),
     expiresInSeconds: z.number().meta({
