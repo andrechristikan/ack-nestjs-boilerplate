@@ -17,4 +17,11 @@ describe('AnalyticMetricCountResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticMetricCountResponseSchema.shape.count.meta()).toEqual({
+            description: 'Number of rows matching the metric window',
+            example: expect.any(Number),
+        });
+    });
 });

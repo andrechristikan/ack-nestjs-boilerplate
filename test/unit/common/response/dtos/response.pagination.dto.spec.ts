@@ -55,4 +55,43 @@ describe('ResponsePaginationSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ResponsePaginationSchema.shape.statusCode.meta()).toEqual({
+            description: 'return specific status code for every route',
+            example: 200,
+        });
+        expect(ResponsePaginationSchema.shape.message.meta()).toEqual({
+            description: 'Message base on language',
+            example: 'message route',
+        });
+        expect(ResponsePaginationSchema.shape.metadata.meta()).toEqual({
+            description: 'Contain metadata about API',
+            example: {
+                language: EnumMessageLanguage.en,
+                timestamp: '2022-08-10T14:22:17.231+07:00',
+                timezone: 'Asia/Jakarta',
+                version: '1',
+                repoVersion: '1.0.0',
+                requestId: '01966c9a-2b8d-7000-a957-4e1c1de0c8f7',
+                correlationId: '01966c9a-2b8d-7000-a957-4e1c1de0c8f7',
+                search: expect.any(String),
+                filters: {},
+                perPage: 20,
+                page: 1,
+                totalPage: 5,
+                count: 100,
+                nextPage: 2,
+                previousPage: 1,
+                nextCursor: expect.any(String),
+                previousCursor: expect.any(String),
+                hasNext: true,
+                hasPrevious: false,
+                orderBy: 'latest',
+                availableSearch: ['name'],
+                availableOrderBy: ['latest', 'name'],
+                type: EnumPaginationType.offset,
+            },
+        });
+    });
 });

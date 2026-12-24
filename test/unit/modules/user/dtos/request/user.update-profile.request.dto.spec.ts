@@ -103,4 +103,19 @@ describe('UserUpdateProfileRequestSchema', () => {
             expect.objectContaining({ path: ['name'], code: 'too_small' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserUpdateProfileRequestSchema.shape.countryId.meta()).toEqual({
+            description: 'Identifier of the user country',
+            example: expect.any(String),
+        });
+        expect(UserUpdateProfileRequestSchema.shape.name.meta()).toEqual({
+            description: 'Display name of the user; null clears it',
+            example: expect.any(String),
+        });
+        expect(UserUpdateProfileRequestSchema.shape.gender.meta()).toEqual({
+            description: 'Gender of the user',
+            example: 'male',
+        });
+    });
 });

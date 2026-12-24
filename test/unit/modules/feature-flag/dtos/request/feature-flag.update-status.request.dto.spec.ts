@@ -172,4 +172,26 @@ describe('FeatureFlagUpdateStatusRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            FeatureFlagUpdateStatusRequestSchema.shape.isEnable.meta()
+        ).toEqual({
+            description: 'Status of the feature flag',
+            example: true,
+        });
+        expect(
+            FeatureFlagUpdateStatusRequestSchema.shape.rolloutPercent.meta()
+        ).toEqual({
+            description: 'Feature flag rollout percentage (0-100)',
+            example: 50,
+        });
+        expect(
+            FeatureFlagUpdateStatusRequestSchema.shape.targetUserIds.meta()
+        ).toEqual({
+            description:
+                'Target user ids allow-list, at most 1000; [] clears it',
+            example: [expect.any(String)],
+        });
+    });
 });

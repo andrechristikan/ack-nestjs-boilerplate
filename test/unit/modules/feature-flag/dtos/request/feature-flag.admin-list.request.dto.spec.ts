@@ -92,4 +92,25 @@ describe('FeatureFlagAdminListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(FeatureFlagAdminListRequestSchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(FeatureFlagAdminListRequestSchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(FeatureFlagAdminListRequestSchema.shape.search.meta()).toEqual({
+            description:
+                'Search query, available fields: key. Search is case-insensitive and support partial match.',
+            example: '',
+        });
+        expect(FeatureFlagAdminListRequestSchema.shape.orderBy.meta()).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, key. An empty or absent value uses `latest`.',
+            example: EnumFeatureFlagOrderBy.latest,
+        });
+    });
 });

@@ -86,4 +86,130 @@ describe('RequestUserAgentResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(RequestUserAgentResponseSchema.shape.ua.meta()).toEqual({
+            description: 'Raw user-agent string from the request',
+            example: expect.any(String),
+        });
+        expect(RequestUserAgentResponseSchema.shape.browser.meta()).toEqual({
+            description: 'Browser details parsed from the user agent',
+            example: {
+                name: 'Chrome',
+                version: '112.0.5615.49',
+                major: '112',
+                type: 'mobile',
+            },
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.browser
+                .unwrap()
+                .shape.name.meta()
+        ).toEqual({
+            description: 'Browser name parsed from the user agent',
+            example: 'Chrome',
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.browser
+                .unwrap()
+                .shape.version.meta()
+        ).toEqual({
+            description: 'Full browser version parsed from the user agent',
+            example: '112.0.5615.49',
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.browser
+                .unwrap()
+                .shape.major.meta()
+        ).toEqual({
+            description: 'Major browser version parsed from the user agent',
+            example: '112',
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.browser
+                .unwrap()
+                .shape.type.meta()
+        ).toEqual({
+            description: 'Browser type parsed from the user agent',
+            example: 'mobile',
+        });
+        expect(RequestUserAgentResponseSchema.shape.cpu.meta()).toEqual({
+            description: 'CPU details parsed from the user agent',
+            example: { architecture: 'amd64' },
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.cpu
+                .unwrap()
+                .shape.architecture.meta()
+        ).toEqual({
+            description: 'CPU architecture parsed from the user agent',
+            example: 'amd64',
+        });
+        expect(RequestUserAgentResponseSchema.shape.device.meta()).toEqual({
+            description: 'Device details parsed from the user agent',
+            example: { type: 'mobile', vendor: 'Apple', model: 'iPhone' },
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.device
+                .unwrap()
+                .shape.type.meta()
+        ).toEqual({
+            description: 'Device type parsed from the user agent',
+            example: 'mobile',
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.device
+                .unwrap()
+                .shape.vendor.meta()
+        ).toEqual({
+            description: 'Device vendor parsed from the user agent',
+            example: 'Apple',
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.device
+                .unwrap()
+                .shape.model.meta()
+        ).toEqual({
+            description: 'Device model parsed from the user agent',
+            example: 'iPhone',
+        });
+        expect(RequestUserAgentResponseSchema.shape.engine.meta()).toEqual({
+            description: 'Rendering engine details parsed from the user agent',
+            example: { name: 'WebKit', version: '537.36' },
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.engine
+                .unwrap()
+                .shape.name.meta()
+        ).toEqual({
+            description: 'Rendering engine name parsed from the user agent',
+            example: 'WebKit',
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.engine
+                .unwrap()
+                .shape.version.meta()
+        ).toEqual({
+            description: 'Rendering engine version parsed from the user agent',
+            example: '537.36',
+        });
+        expect(RequestUserAgentResponseSchema.shape.os.meta()).toEqual({
+            description: 'Operating system details parsed from the user agent',
+            example: { name: 'iOS', version: '16.3.1' },
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.os.unwrap().shape.name.meta()
+        ).toEqual({
+            description: 'Operating system name parsed from the user agent',
+            example: 'iOS',
+        });
+        expect(
+            RequestUserAgentResponseSchema.shape.os
+                .unwrap()
+                .shape.version.meta()
+        ).toEqual({
+            description: 'Operating system version parsed from the user agent',
+            example: '16.3.1',
+        });
+    });
 });

@@ -100,4 +100,25 @@ describe('AwsS3PresignPartRequestSchema', () => {
             expect.objectContaining({ path: ['uploadId'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AwsS3PresignPartRequestSchema.shape.key.meta()).toEqual({
+            description: 'Object key to presign in S3, at most 1024 characters',
+            example:
+                'users/507f1f77bcf86cd799439011/profile/aB3xY9zQ1mN7pR2sT4vW.jpg',
+        });
+        expect(AwsS3PresignPartRequestSchema.shape.size.meta()).toEqual({
+            description: 'Object size in bytes',
+            example: expect.any(Number),
+        });
+        expect(AwsS3PresignPartRequestSchema.shape.partNumber.meta()).toEqual({
+            description: 'Part number for multipart upload',
+            example: 1,
+        });
+        expect(AwsS3PresignPartRequestSchema.shape.uploadId.meta()).toEqual({
+            description:
+                'Upload ID for multipart upload, at most 1024 characters',
+            example: '1',
+        });
+    });
 });

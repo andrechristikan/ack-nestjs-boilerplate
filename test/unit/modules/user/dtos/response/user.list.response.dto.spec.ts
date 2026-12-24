@@ -77,4 +77,73 @@ describe('UserListResponseSchema', () => {
         expect(result).not.toHaveProperty('password');
         expect(result).not.toHaveProperty('mfa');
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserListResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(UserListResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(UserListResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(UserListResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(UserListResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(UserListResponseSchema.shape.deletedAt.meta()).toEqual({
+            description: 'Date delete at',
+            example: expect.any(Date),
+        });
+        expect(UserListResponseSchema.shape.deletedBy.meta()).toEqual({
+            description: 'Delete by',
+            example: expect.any(String),
+        });
+        expect(UserListResponseSchema.shape.name.meta()).toEqual({
+            description: 'Display name of the user',
+            example: expect.any(String),
+        });
+        expect(UserListResponseSchema.shape.username.meta()).toEqual({
+            description: 'Unique username of the user',
+            example: expect.any(String),
+        });
+        expect(UserListResponseSchema.shape.isVerified.meta()).toEqual({
+            description: 'Whether the user email is verified',
+            example: true,
+        });
+        expect(UserListResponseSchema.shape.verifiedAt.meta()).toEqual({
+            description: 'When the user email was verified',
+            example: expect.any(Date),
+        });
+        expect(UserListResponseSchema.shape.email.meta()).toEqual({
+            description: 'Email address of the user',
+            example: expect.any(String),
+        });
+        expect(UserListResponseSchema.shape.roleId.meta()).toEqual({
+            description: 'Identifier of the role assigned to the user',
+            example: expect.any(String),
+        });
+        expect(UserListResponseSchema.shape.role.meta()).toEqual({
+            description: 'Role assigned to the user',
+        });
+        expect(UserListResponseSchema.shape.status.meta()).toEqual({
+            description: 'Account status of the user',
+            example: 'active',
+        });
+        expect(UserListResponseSchema.shape.countryId.meta()).toEqual({
+            description: 'Identifier of the user country',
+            example: expect.any(String),
+        });
+        expect(UserListResponseSchema.shape.photo.meta()).toEqual({
+            description: 'Profile photo stored in S3',
+        });
+    });
 });

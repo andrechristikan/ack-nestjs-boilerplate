@@ -1,4 +1,5 @@
 import {
+    EnumAwsS3Accessibility,
     EnumDeviceNotificationProvider,
     EnumDevicePlatform,
 } from '@generated/prisma-client/client';
@@ -79,6 +80,104 @@ describe('DeviceOwnershipResponseSchema', () => {
             isRevoked: true,
             revokedById: 'user-2',
             revokedBy,
+        });
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(DeviceOwnershipResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(DeviceOwnershipResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(DeviceOwnershipResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(DeviceOwnershipResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(DeviceOwnershipResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(DeviceOwnershipResponseSchema.shape.deviceId.meta()).toEqual({
+            description: 'Device ID',
+            example: expect.any(String),
+        });
+        expect(DeviceOwnershipResponseSchema.shape.device.meta()).toEqual({
+            description: 'Device information',
+            example: {
+                id: expect.any(String),
+                createdAt: expect.any(Date),
+                createdBy: expect.any(String),
+                updatedAt: expect.any(Date),
+                updatedBy: expect.any(String),
+                name: expect.any(String),
+                platform: EnumDevicePlatform.android,
+                lastActiveAt: expect.any(Date),
+            },
+        });
+        expect(
+            DeviceOwnershipResponseSchema.shape.notificationProvider.meta()
+        ).toEqual({
+            description: 'Notification provider of the ownership token',
+            example: EnumDeviceNotificationProvider.fcm,
+        });
+        expect(DeviceOwnershipResponseSchema.shape.userId.meta()).toEqual({
+            description: 'User ID who owns the device',
+            example: expect.any(String),
+        });
+        expect(DeviceOwnershipResponseSchema.shape.revokedAt.meta()).toEqual({
+            description: 'Date the device ownership was revoked',
+            example: expect.any(Date),
+        });
+        expect(DeviceOwnershipResponseSchema.shape.isRevoked.meta()).toEqual({
+            description: 'Indicates if the device ownership is revoked',
+            example: true,
+        });
+        expect(DeviceOwnershipResponseSchema.shape.revokedById.meta()).toEqual({
+            description: 'User ID who revoked the device ownership',
+            example: expect.any(String),
+        });
+        expect(DeviceOwnershipResponseSchema.shape.revokedBy.meta()).toEqual({
+            description: 'User who revoked the device ownership',
+            example: {
+                id: expect.any(String),
+                createdAt: expect.any(Date),
+                createdBy: expect.any(String),
+                updatedAt: expect.any(Date),
+                updatedBy: expect.any(String),
+                deletedAt: expect.any(Date),
+                deletedBy: expect.any(String),
+                name: expect.any(String),
+                username: expect.any(String),
+                photo: {
+                    bucket: expect.any(String),
+                    key: expect.any(String),
+                    cdnUrl: expect.any(String),
+                    completedUrl: expect.any(String),
+                    mime: 'image/jpeg',
+                    extension: 'jpg',
+                    access: EnumAwsS3Accessibility.public,
+                    size: 1024,
+                },
+            },
+        });
+        expect(
+            DeviceOwnershipResponseSchema.shape.activeSessionCount.meta()
+        ).toEqual({
+            description: 'Session count for the device',
+            example: 5,
+        });
+        expect(
+            DeviceOwnershipResponseSchema.shape.isCurrentDevice.meta()
+        ).toEqual({
+            description: 'Indicates if this is the current active device',
+            example: true,
         });
     });
 });

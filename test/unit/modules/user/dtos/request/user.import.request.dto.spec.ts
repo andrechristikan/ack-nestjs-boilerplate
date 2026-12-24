@@ -32,4 +32,19 @@ describe('UserImportRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserImportRequestSchema.shape.email.in.meta()).toEqual({
+            description: 'Email address of the user to create',
+            example: expect.any(String),
+        });
+        expect(UserImportRequestSchema.shape.name.meta()).toEqual({
+            description: 'Display name of the user to create',
+            example: expect.any(String),
+        });
+        expect(UserImportRequestSchema.shape.username.in.meta()).toEqual({
+            description: 'username to claim',
+            example: 'john_doe123',
+        });
+    });
 });

@@ -17,4 +17,17 @@ describe('AnalyticBlockedUsersResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticBlockedUsersResponseSchema.shape.trend.meta()).toEqual({
+            description: 'Users blocked inside the requested window',
+            example: expect.any(Number),
+        });
+        expect(AnalyticBlockedUsersResponseSchema.shape.current.meta()).toEqual(
+            {
+                description: 'Users blocked at the time of the request',
+                example: expect.any(Number),
+            }
+        );
+    });
 });

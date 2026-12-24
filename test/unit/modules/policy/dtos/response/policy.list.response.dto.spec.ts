@@ -36,4 +36,12 @@ describe('PolicyListResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(PolicyListResponseSchema.shape.policies.meta()).toEqual({
+            description: 'Policies granted by the role',
+            default: [],
+            example: [],
+        });
+    });
 });

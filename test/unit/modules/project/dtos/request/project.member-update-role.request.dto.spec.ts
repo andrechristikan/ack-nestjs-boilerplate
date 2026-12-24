@@ -38,4 +38,12 @@ describe('ProjectMemberUpdateRoleRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ProjectMemberUpdateRoleRequestSchema.shape.role.meta()).toEqual({
+            description:
+                'New project member role; setting or changing admin requires the caller to be workspace owner or admin',
+            example: EnumProjectMemberRole.member,
+        });
+    });
 });

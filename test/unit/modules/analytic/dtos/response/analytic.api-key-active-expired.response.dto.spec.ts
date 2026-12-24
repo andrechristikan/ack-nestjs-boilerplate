@@ -17,4 +17,25 @@ describe('AnalyticApiKeyActiveExpiredResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticApiKeyActiveExpiredResponseSchema.shape.active.meta()
+        ).toEqual({
+            description: 'API keys still usable',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticApiKeyActiveExpiredResponseSchema.shape.expired.meta()
+        ).toEqual({
+            description: 'Enabled API keys past their expiry',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticApiKeyActiveExpiredResponseSchema.shape.inactive.meta()
+        ).toEqual({
+            description: 'API keys switched off',
+            example: expect.any(Number),
+        });
+    });
 });

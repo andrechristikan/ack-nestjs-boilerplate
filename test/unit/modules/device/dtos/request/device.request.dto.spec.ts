@@ -226,4 +226,23 @@ describe('DeviceRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(DeviceRequestSchema.shape.fingerprint.meta()).toEqual({
+            description: 'Device fingerprint to uniquely identify the device',
+            example: 'abc123def456ghi789jkl012mno345pq',
+        });
+        expect(DeviceRequestSchema.shape.name.meta()).toEqual({
+            description: 'Device name',
+            example: "John's iPhone 12",
+        });
+        expect(DeviceRequestSchema.shape.platform.meta()).toEqual({
+            description: 'Device platform',
+            example: EnumDevicePlatform.ios,
+        });
+        expect(DeviceRequestSchema.shape.notificationToken.meta()).toEqual({
+            description: 'Notification token for push notifications',
+            example: 'fcm_token_1234567890abcdef',
+        });
+    });
 });

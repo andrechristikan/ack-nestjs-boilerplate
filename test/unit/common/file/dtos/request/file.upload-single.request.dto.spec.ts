@@ -38,4 +38,12 @@ describe('FileUploadSingleRequestSchema', () => {
             ]);
         });
     });
+
+    it('declares the description and example of every field', () => {
+        expect(FileUploadSingleRequestSchema.shape.file.meta()).toEqual({
+            type: 'string',
+            format: 'binary',
+            description: 'Single file',
+        });
+    });
 });

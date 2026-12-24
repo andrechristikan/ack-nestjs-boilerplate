@@ -17,4 +17,15 @@ describe('UserCheckEmailResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserCheckEmailResponseSchema.shape.badWord.meta()).toEqual({
+            description: 'Whether the value contains a blocked word',
+            example: false,
+        });
+        expect(UserCheckEmailResponseSchema.shape.exist.meta()).toEqual({
+            description: 'Whether the value already exists',
+            example: false,
+        });
+    });
 });

@@ -114,4 +114,20 @@ describe('AnalyticPasswordResetEnumerationListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticPasswordResetEnumerationListRequestSchema.shape.page.meta()
+        ).toEqual({ description: 'page number, max 20', example: 1 });
+        expect(
+            AnalyticPasswordResetEnumerationListRequestSchema.shape.perPage.meta()
+        ).toEqual({ description: 'Data per page, max 100', example: 20 });
+        expect(
+            AnalyticPasswordResetEnumerationListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: mostCount, key. An empty or absent value uses `mostCount`.',
+            example: 'mostCount',
+        });
+    });
 });

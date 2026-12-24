@@ -67,4 +67,34 @@ describe('AnalyticAnomalySummaryResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticAnomalySummaryResponseSchema.shape.count.meta()).toEqual(
+            {
+                description: 'Rows the detector flagged',
+                example: expect.any(Number),
+            }
+        );
+        expect(
+            AnalyticAnomalySummaryResponseSchema.shape.windowStart.meta()
+        ).toEqual({
+            description:
+                'Start of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalySummaryResponseSchema.shape.windowEnd.meta()
+        ).toEqual({
+            description:
+                'End of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalySummaryResponseSchema.shape.computedAt.meta()
+        ).toEqual({
+            description:
+                'When a scheduled job last computed the result; null for a result computed on request or not computed yet',
+            example: expect.any(Date),
+        });
+    });
 });

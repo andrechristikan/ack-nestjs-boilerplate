@@ -44,4 +44,55 @@ describe('ApiKeyCreateResponseSchema', () => {
         expect(result).toEqual(row);
         expect(result).not.toHaveProperty('hash');
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ApiKeyCreateResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(ApiKeyCreateResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyCreateResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(ApiKeyCreateResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyCreateResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(ApiKeyCreateResponseSchema.shape.isActive.meta()).toEqual({
+            description: 'Active flag of api key',
+            example: true,
+        });
+        expect(ApiKeyCreateResponseSchema.shape.startAt.meta()).toEqual({
+            description: 'Api Key start date',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyCreateResponseSchema.shape.endAt.meta()).toEqual({
+            description: 'Api Key end date',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyCreateResponseSchema.shape.name.meta()).toEqual({
+            description: 'Name of api key',
+            example: expect.any(String),
+        });
+        expect(ApiKeyCreateResponseSchema.shape.type.meta()).toEqual({
+            description: 'Type of api key',
+            example: EnumApiKeyType.default,
+        });
+        expect(ApiKeyCreateResponseSchema.shape.key.meta()).toEqual({
+            description: 'Unique key of api key',
+            example: expect.any(String),
+        });
+        expect(ApiKeyCreateResponseSchema.shape.secret.meta()).toEqual({
+            description: 'Secret key of ApiKey, only show at once',
+            example: expect.any(String),
+        });
+    });
 });

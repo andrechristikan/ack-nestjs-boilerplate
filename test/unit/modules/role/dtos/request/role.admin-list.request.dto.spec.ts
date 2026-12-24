@@ -105,4 +105,30 @@ describe('RoleAdminListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(RoleAdminListRequestSchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(RoleAdminListRequestSchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(RoleAdminListRequestSchema.shape.search.meta()).toEqual({
+            description:
+                'Search query, available fields: name. Search is case-insensitive and support partial match.',
+            example: '',
+        });
+        expect(RoleAdminListRequestSchema.shape.orderBy.meta()).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, name. An empty or absent value uses `latest`.',
+            example: EnumRoleOrderBy.latest,
+        });
+        expect(RoleAdminListRequestSchema.shape.type.meta()).toEqual({
+            description:
+                'Filter by type, comma-delimited, at most 256 characters',
+            example: '',
+        });
+    });
 });

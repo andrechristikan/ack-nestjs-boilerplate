@@ -102,4 +102,20 @@ describe('PaginationOffsetQuerySchema', () => {
             expect.objectContaining({ path: ['search'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(PaginationOffsetQuerySchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(PaginationOffsetQuerySchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(PaginationOffsetQuerySchema.shape.search.meta()).toEqual({
+            description:
+                'Search query, case-insensitive, partial match, max 100 characters',
+            example: '',
+        });
+    });
 });

@@ -110,4 +110,15 @@ describe('WorkspaceUpdateRequestSchema', () => {
             expect.objectContaining({ path: ['name'], code: 'too_small' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceUpdateRequestSchema.shape.name.meta()).toEqual({
+            description: 'Workspace name',
+            example: 'acme',
+        });
+        expect(WorkspaceUpdateRequestSchema.shape.description.meta()).toEqual({
+            description: 'Workspace description; null clears it',
+            example: 'our team workspace',
+        });
+    });
 });

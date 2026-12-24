@@ -86,4 +86,22 @@ describe('DeviceRefreshRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(DeviceRefreshRequestSchema.shape.name.meta()).toEqual({
+            description: 'Device name, null clears it',
+            example: "John's iPhone 12",
+        });
+        expect(DeviceRefreshRequestSchema.shape.platform.meta()).toEqual({
+            description: 'Device platform',
+            example: EnumDevicePlatform.ios,
+        });
+        expect(
+            DeviceRefreshRequestSchema.shape.notificationToken.meta()
+        ).toEqual({
+            description:
+                'Notification token for push notifications, null clears it',
+            example: 'fcm_token_1234567890abcdef',
+        });
+    });
 });

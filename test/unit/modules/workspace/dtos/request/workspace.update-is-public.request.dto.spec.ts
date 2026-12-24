@@ -32,4 +32,14 @@ describe('WorkspaceUpdateIsPublicRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceUpdateIsPublicRequestSchema.shape.isPublic.meta()
+        ).toEqual({
+            description:
+                'Whether the workspace is publicly discoverable for join requests',
+            example: false,
+        });
+    });
 });

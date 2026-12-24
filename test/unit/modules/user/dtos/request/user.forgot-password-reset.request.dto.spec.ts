@@ -192,4 +192,51 @@ describe('UserForgotPasswordResetRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            UserForgotPasswordResetRequestSchema.shape.newPassword.meta()
+        ).toEqual({
+            description:
+                "new string password, newPassword can't same with the current password",
+            example: expect.any(String),
+        });
+        expect(
+            UserForgotPasswordResetRequestSchema.shape.method.unwrap().meta()
+        ).toEqual({
+            description: 'Multi-factor authentication method',
+            example: 'totp',
+        });
+        expect(UserForgotPasswordResetRequestSchema.shape.code.meta()).toEqual({
+            description:
+                'digit code from authenticator app. required if method is "totp", at most 32 characters',
+            example: '654321',
+        });
+        expect(
+            UserForgotPasswordResetRequestSchema.shape.backupCode.meta()
+        ).toEqual({
+            description:
+                'One-time backup code (will be consumed on success), at most 32 characters',
+            example: 'ABCD1234EF',
+        });
+        expect(
+            UserForgotPasswordResetRequestSchema.shape.passkeyChallengeToken.meta()
+        ).toEqual({
+            description:
+                'Challenge token returned by the reset MFA generate route. required if method is "passkey", at most 128 characters',
+            example: 'c07c5f0d6d0c4c6db1f6a6d38f5ce8fa',
+        });
+        expect(
+            UserForgotPasswordResetRequestSchema.shape.passkeyResponse.meta()
+        ).toEqual({
+            description:
+                'Assertion the browser returned for the passkey options of the reset MFA generate answer. required if method is "passkey"',
+        });
+        expect(UserForgotPasswordResetRequestSchema.shape.token.meta()).toEqual(
+            {
+                description: 'Forgot password token, at most 200 characters',
+                example: expect.any(String),
+            }
+        );
+    });
 });

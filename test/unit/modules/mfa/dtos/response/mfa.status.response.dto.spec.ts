@@ -91,4 +91,49 @@ describe('MfaStatusResponseSchema', () => {
             expect.objectContaining({ path: ['totp'], code: 'invalid_type' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(MfaStatusResponseSchema.shape.isEnabled.meta()).toEqual({
+            description:
+                'Whether multi-factor authentication is enabled for the account, through a confirmed authenticator app or any passkey',
+            example: false,
+        });
+        expect(
+            MfaStatusResponseSchema.shape.backupCodesRemaining.meta()
+        ).toEqual({
+            description: 'Remaining backup codes count for the account',
+            example: 8,
+        });
+        expect(MfaStatusResponseSchema.shape.totp.meta()).toEqual({
+            description: 'Authenticator app state',
+        });
+        expect(
+            MfaStatusResponseSchema.shape.totp.shape.isEnabled.meta()
+        ).toEqual({
+            description: 'Whether an authenticator app is confirmed',
+            example: false,
+        });
+        expect(
+            MfaStatusResponseSchema.shape.totp.shape.isPendingConfirmation.meta()
+        ).toEqual({
+            description:
+                'True when authenticator app setup has been started but not yet confirmed',
+            example: false,
+        });
+        expect(
+            MfaStatusResponseSchema.shape.totp.shape.confirmedAt.meta()
+        ).toEqual({
+            description: 'When the authenticator app was confirmed',
+            example: expect.any(Date),
+        });
+        expect(
+            MfaStatusResponseSchema.shape.totp.shape.lastUsedAt.meta()
+        ).toEqual({
+            description: 'Last time the authenticator app was used',
+            example: expect.any(Date),
+        });
+        expect(MfaStatusResponseSchema.shape.passkeys.meta()).toEqual({
+            description: 'Registered passkeys, empty without one',
+        });
+    });
 });

@@ -121,4 +121,35 @@ describe('ResponseMetadataSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ResponseMetadataSchema.shape.language.meta()).toEqual({
+            description: 'Language of the response message',
+            example: EnumMessageLanguage.en,
+        });
+        expect(ResponseMetadataSchema.shape.timestamp.meta()).toEqual({
+            description: 'Timestamp of the response as an ISO-8601 string',
+            example: '2022-08-10T14:22:17.231+07:00',
+        });
+        expect(ResponseMetadataSchema.shape.timezone.meta()).toEqual({
+            description: 'Timezone of the response',
+            example: 'Asia/Jakarta',
+        });
+        expect(ResponseMetadataSchema.shape.version.meta()).toEqual({
+            description: 'Version of the API',
+            example: '1',
+        });
+        expect(ResponseMetadataSchema.shape.repoVersion.meta()).toEqual({
+            description: 'Repository version of the application',
+            example: '1.0.0',
+        });
+        expect(ResponseMetadataSchema.shape.requestId.meta()).toEqual({
+            description: 'Unique ID of this request',
+            example: '01966c9a-2b8d-7000-a957-4e1c1de0c8f7',
+        });
+        expect(ResponseMetadataSchema.shape.correlationId.meta()).toEqual({
+            description: 'Correlation ID for distributed tracing',
+            example: '01966c9a-2b8d-7000-a957-4e1c1de0c8f7',
+        });
+    });
 });

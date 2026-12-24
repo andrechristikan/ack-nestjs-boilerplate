@@ -21,4 +21,21 @@ describe('AwsS3MultipartPartResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AwsS3MultipartPartResponseSchema.shape.eTag.meta()).toEqual({
+            description: 'ETag from aws after init multipart',
+            example: expect.any(String),
+        });
+        expect(
+            AwsS3MultipartPartResponseSchema.shape.partNumber.meta()
+        ).toEqual({
+            description: 'Part number in the multipart upload',
+            example: 1,
+        });
+        expect(AwsS3MultipartPartResponseSchema.shape.size.meta()).toEqual({
+            description: 'Size of the part in bytes',
+            example: 1024,
+        });
+    });
 });

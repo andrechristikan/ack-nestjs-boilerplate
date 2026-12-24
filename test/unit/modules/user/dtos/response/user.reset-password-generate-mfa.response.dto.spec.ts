@@ -69,4 +69,34 @@ describe('UserResetPasswordGenerateMfaResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            UserResetPasswordGenerateMfaResponseSchema.shape.methods.meta()
+        ).toEqual({
+            description:
+                'Methods the user can prove the reset with; empty when the user has no MFA',
+            example: ['totp', 'backupCode'],
+        });
+        expect(
+            UserResetPasswordGenerateMfaResponseSchema.shape.challengeToken.meta()
+        ).toEqual({
+            description:
+                'Challenge token to send back as passkeyChallengeToken with the assertion; null when the user owns no passkey',
+            example: '2b5b8933f0a44a94b3e1a96f8d2e2f21',
+        });
+        expect(
+            UserResetPasswordGenerateMfaResponseSchema.shape.expiresInMs.meta()
+        ).toEqual({
+            description:
+                'Challenge token TTL in milliseconds; null when the user owns no passkey',
+            example: 300000,
+        });
+        expect(
+            UserResetPasswordGenerateMfaResponseSchema.shape.passkeyOptions.meta()
+        ).toEqual({
+            description:
+                'Options to pass to navigator.credentials.get as JSON; null when the user owns no passkey',
+        });
+    });
 });

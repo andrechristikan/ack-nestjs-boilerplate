@@ -76,4 +76,23 @@ describe('ApiKeyCreateRawRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ApiKeyCreateRawRequestSchema.shape.name.meta()).toEqual({
+            description: 'Api Key name',
+            example: expect.any(String),
+        });
+        expect(ApiKeyCreateRawRequestSchema.shape.type.meta()).toEqual({
+            description: 'Api Key type',
+            example: EnumApiKeyType.default,
+        });
+        expect(ApiKeyCreateRawRequestSchema.shape.key.meta()).toEqual({
+            description: 'Public key of the API key',
+            example: expect.any(String),
+        });
+        expect(ApiKeyCreateRawRequestSchema.shape.secret.meta()).toEqual({
+            description: 'Secret of the API key',
+            example: expect.any(String),
+        });
+    });
 });

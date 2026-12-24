@@ -23,4 +23,50 @@ describe('UserMemberResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserMemberResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(UserMemberResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(UserMemberResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(UserMemberResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(UserMemberResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(UserMemberResponseSchema.shape.deletedAt.meta()).toEqual({
+            description: 'Date delete at',
+            example: expect.any(Date),
+        });
+        expect(UserMemberResponseSchema.shape.deletedBy.meta()).toEqual({
+            description: 'Delete by',
+            example: expect.any(String),
+        });
+        expect(UserMemberResponseSchema.shape.name.meta()).toEqual({
+            description: 'Display name of the user',
+            example: expect.any(String),
+        });
+        expect(UserMemberResponseSchema.shape.username.meta()).toEqual({
+            description: 'Unique username of the user',
+            example: expect.any(String),
+        });
+        expect(UserMemberResponseSchema.shape.photo.meta()).toEqual({
+            description: 'Profile photo stored in S3',
+        });
+        expect(UserMemberResponseSchema.shape.email.meta()).toEqual({
+            description: 'Email address of the user',
+            example: expect.any(String),
+        });
+    });
 });

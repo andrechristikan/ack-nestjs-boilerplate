@@ -197,4 +197,21 @@ describe('FeatureFlagUpdateMetadataRequestSchema', () => {
             FeatureFlagUpdateMetadataRequestSchema.parse({ metadata })
         ).toEqual({ metadata });
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            FeatureFlagUpdateMetadataRequestSchema.shape.metadata.meta()
+        ).toEqual({
+            description:
+                'Feature flag metadata in JSON format: at most 50 keys of 64 characters, string values of 500 characters, arrays of 100 items',
+            example: {
+                newFeature: true,
+                betaUserAccess: false,
+                maxRetries: 3,
+                apiEndpoint: 'https://api.example.com',
+                allowedRegions: ['sg', 'id'],
+                rolloutWeights: [10, 20, 70],
+            },
+        });
+    });
 });

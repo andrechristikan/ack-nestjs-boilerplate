@@ -68,4 +68,21 @@ describe('WorkspaceJoinRequestCreateRequestSchema', () => {
 
         expect(result.message).toBe('please let me in');
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceJoinRequestCreateRequestSchema.shape.workspaceId.meta()
+        ).toEqual({
+            description:
+                'Workspace to request joining; must be isPublic and not soft-deleted',
+            example: expect.any(String),
+        });
+        expect(
+            WorkspaceJoinRequestCreateRequestSchema.shape.message.meta()
+        ).toEqual({
+            description:
+                'Optional note to the workspace owners/admins reviewing the request',
+            example: expect.any(String),
+        });
+    });
 });

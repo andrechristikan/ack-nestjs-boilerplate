@@ -64,4 +64,19 @@ describe('UserExportRequestSchema', () => {
             expect.objectContaining({ path: ['status'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserExportRequestSchema.shape.status.meta()).toEqual({
+            description: "value with ',' delimiter, at most 256 characters",
+            example: 'active,inactive,blocked',
+        });
+        expect(UserExportRequestSchema.shape.roleId.meta()).toEqual({
+            description: 'Filter by roleId',
+            example: expect.any(String),
+        });
+        expect(UserExportRequestSchema.shape.countryId.meta()).toEqual({
+            description: 'Filter by countryId',
+            example: expect.any(String),
+        });
+    });
 });

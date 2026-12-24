@@ -68,4 +68,26 @@ describe('MfaPasskeyReauthenticationGenerateResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            MfaPasskeyReauthenticationGenerateResponseSchema.shape.challengeToken.meta()
+        ).toEqual({
+            description:
+                'Challenge token to send back as passkeyChallengeToken with the assertion',
+            example: '2b5b8933f0a44a94b3e1a96f8d2e2f21',
+        });
+        expect(
+            MfaPasskeyReauthenticationGenerateResponseSchema.shape.expiresInMs.meta()
+        ).toEqual({
+            description: 'Challenge token TTL in milliseconds',
+            example: 300000,
+        });
+        expect(
+            MfaPasskeyReauthenticationGenerateResponseSchema.shape.passkeyOptions.meta()
+        ).toEqual({
+            description:
+                'Options to pass to navigator.credentials.get as JSON; allowCredentials lists the passkeys of the caller',
+        });
+    });
 });

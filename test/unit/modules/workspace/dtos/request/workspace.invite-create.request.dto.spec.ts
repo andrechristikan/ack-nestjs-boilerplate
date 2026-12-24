@@ -122,4 +122,41 @@ describe('WorkspaceInviteCreateRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceInviteCreateRequestSchema.shape.email.in.meta()
+        ).toEqual({
+            description: 'Email of the person being invited',
+            example: expect.any(String),
+        });
+        expect(
+            WorkspaceInviteCreateRequestSchema.shape.workspaceRole.meta()
+        ).toEqual({
+            description:
+                'Workspace role granted once the invite is accepted; owner can never be invited',
+            example: 'member',
+        });
+        expect(
+            WorkspaceInviteCreateRequestSchema.shape.projectId.meta()
+        ).toEqual({
+            description:
+                'Project to also join; must belong to the current workspace. Requires projectRole',
+            example: expect.any(String),
+        });
+        expect(
+            WorkspaceInviteCreateRequestSchema.shape.projectRole.meta()
+        ).toEqual({
+            description:
+                'Project role granted on accept; required when projectId is set, otherwise omitted',
+            example: 'member',
+        });
+        expect(
+            WorkspaceInviteCreateRequestSchema.shape.expiryDuration.meta()
+        ).toEqual({
+            description:
+                'Invite expiry duration in days; omitted falls back to the configured default (currently 7 days)',
+            example: 7,
+        });
+    });
 });

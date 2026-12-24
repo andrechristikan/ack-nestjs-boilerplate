@@ -126,4 +126,33 @@ describe('AnalyticWorkspaceActivityVolumeListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticWorkspaceActivityVolumeListRequestSchema.shape.page.meta()
+        ).toEqual({ description: 'page number, max 20', example: 1 });
+        expect(
+            AnalyticWorkspaceActivityVolumeListRequestSchema.shape.perPage.meta()
+        ).toEqual({ description: 'Data per page, max 100', example: 20 });
+        expect(
+            AnalyticWorkspaceActivityVolumeListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: mostCount. An empty or absent value uses `mostCount`.',
+            example: 'mostCount',
+        });
+        expect(
+            AnalyticWorkspaceActivityVolumeListRequestSchema.shape.startDate.meta()
+        ).toEqual({
+            description: 'Range start (inclusive)',
+            example: '2026-01-01T00:00:00.000Z',
+        });
+        expect(
+            AnalyticWorkspaceActivityVolumeListRequestSchema.shape.endDate.meta()
+        ).toEqual({
+            description:
+                'Range end (exclusive); the range cannot exceed the maximum window',
+            example: '2026-02-01T00:00:00.000Z',
+        });
+    });
 });

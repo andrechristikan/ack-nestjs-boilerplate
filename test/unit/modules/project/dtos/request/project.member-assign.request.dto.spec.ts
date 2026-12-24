@@ -61,4 +61,17 @@ describe('ProjectMemberAssignRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ProjectMemberAssignRequestSchema.shape.userId.meta()).toEqual({
+            description:
+                'User id to assign to the project; must already be a member of the parent workspace',
+            example: expect.any(String),
+        });
+        expect(ProjectMemberAssignRequestSchema.shape.role.meta()).toEqual({
+            description:
+                'Project member role; assigning admin requires the caller to be workspace owner or admin',
+            example: EnumProjectMemberRole.member,
+        });
+    });
 });

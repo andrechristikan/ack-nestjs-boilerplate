@@ -25,4 +25,12 @@ describe('MfaBackupCodesResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(MfaBackupCodesResponseSchema.shape.backupCodes.meta()).toEqual({
+            description:
+                'List of newly generated backup codes, null when the account already holds backup codes. Each code can be used once.',
+            example: ['ABCD1234EF', 'ZXCV5678GH'],
+        });
+    });
 });

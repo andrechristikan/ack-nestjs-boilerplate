@@ -138,4 +138,29 @@ describe('AuthSocialGithubRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AuthSocialGithubRequestSchema.shape.code.meta()).toEqual({
+            description:
+                'Authorization code GitHub returned to the redirect URI',
+            example: 'b8f3c1d2e4a5f6071829',
+        });
+        expect(AuthSocialGithubRequestSchema.shape.redirectUri.meta()).toEqual({
+            description:
+                'Redirect URI of the authorize request, the one registered on the GitHub OAuth app',
+            example: 'https://app.example.com/auth/github/callback',
+        });
+        expect(AuthSocialGithubRequestSchema.shape.codeVerifier.meta()).toEqual(
+            {
+                description:
+                    'PKCE code verifier whose S256 challenge the authorize request carried',
+                example: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+            }
+        );
+        expect(AuthSocialGithubRequestSchema.shape.nonce.meta()).toEqual({
+            description:
+                'Nonce from the social nonce route, sent to GitHub as the OAuth state',
+            example: 'qG3vN8xLk2mZpW9tYc4RfH7bJd5sAe1u',
+        });
+    });
 });

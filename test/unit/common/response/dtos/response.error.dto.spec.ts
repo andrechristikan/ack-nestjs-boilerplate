@@ -97,4 +97,39 @@ describe('ResponseErrorSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ResponseErrorSchema.shape.statusCode.meta()).toEqual({
+            description: 'return specific status code for every route',
+            example: 200,
+        });
+        expect(ResponseErrorSchema.shape.message.meta()).toEqual({
+            description: 'Message base on language',
+            example: 'message route',
+        });
+        expect(ResponseErrorSchema.shape.metadata.meta()).toEqual({
+            description: 'Contain metadata about API',
+            example: {
+                language: EnumMessageLanguage.en,
+                timestamp: '2022-08-10T14:22:17.231+07:00',
+                timezone: 'Asia/Jakarta',
+                version: '1',
+                repoVersion: '1.0.0',
+                requestId: '01966c9a-2b8d-7000-a957-4e1c1de0c8f7',
+                correlationId: '01966c9a-2b8d-7000-a957-4e1c1de0c8f7',
+            },
+        });
+        expect(ResponseErrorSchema.shape.module.meta()).toEqual({
+            description: 'Owning module of the error',
+            example: 'user',
+        });
+        expect(ResponseErrorSchema.shape.statusCodeKey.meta()).toEqual({
+            description: 'Status-code enum key of the error',
+            example: 'notFound',
+        });
+        expect(ResponseErrorSchema.shape.errors.meta()).toEqual({
+            description:
+                'Field errors of a request body, or row errors of an imported file',
+        });
+    });
 });

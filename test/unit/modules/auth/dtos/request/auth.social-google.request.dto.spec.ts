@@ -138,4 +138,29 @@ describe('AuthSocialGoogleRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AuthSocialGoogleRequestSchema.shape.code.meta()).toEqual({
+            description:
+                'Authorization code Google returned to the redirect URI',
+            example: '4/0AanRRrtJ3kQw8xLmZ2v7N',
+        });
+        expect(AuthSocialGoogleRequestSchema.shape.redirectUri.meta()).toEqual({
+            description:
+                'Redirect URI of the authorize request, one registered on the Google OAuth web client',
+            example: 'https://app.example.com/auth/google/callback',
+        });
+        expect(AuthSocialGoogleRequestSchema.shape.codeVerifier.meta()).toEqual(
+            {
+                description:
+                    'PKCE code verifier whose S256 challenge the authorize request carried',
+                example: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+            }
+        );
+        expect(AuthSocialGoogleRequestSchema.shape.nonce.meta()).toEqual({
+            description:
+                'Nonce from the social nonce route, sent to Google as the nonce of the authorize request',
+            example: 'qG3vN8xLk2mZpW9tYc4RfH7bJd5sAe1u',
+        });
+    });
 });

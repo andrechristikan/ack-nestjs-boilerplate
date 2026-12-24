@@ -143,4 +143,91 @@ describe('MfaPasskeyRegistrationResponseSchema', () => {
 
         expect(result.clientExtensionResults).toEqual({});
     });
+
+    it('declares the description and example of every field', () => {
+        expect(MfaPasskeyRegistrationResponseSchema.shape.id.meta()).toEqual({
+            description:
+                'Base64url credential id of the new passkey, at most 1364 characters',
+            example: 'AbC_-123',
+        });
+        expect(MfaPasskeyRegistrationResponseSchema.shape.rawId.meta()).toEqual(
+            {
+                description:
+                    'Base64url raw credential id of the new passkey, at most 1364 characters',
+                example: 'AbC_-123',
+            }
+        );
+        expect(
+            MfaPasskeyRegistrationResponseSchema.shape.response.meta()
+        ).toEqual({
+            description: 'Attestation response of the authenticator',
+        });
+        expect(
+            MfaPasskeyRegistrationResponseSchema.shape.response.shape.clientDataJSON.meta()
+        ).toEqual({
+            description:
+                'Base64url client data of the registration ceremony, at most 4096 characters',
+            example: 'clientDataQuartz',
+        });
+        expect(
+            MfaPasskeyRegistrationResponseSchema.shape.response.shape.attestationObject.meta()
+        ).toEqual({
+            description:
+                'Base64url attestation object of the authenticator, at most 16384 characters',
+            example: 'attestationQuartz',
+        });
+        expect(
+            MfaPasskeyRegistrationResponseSchema.shape.response.shape.authenticatorData
+                .unwrap()
+                .meta()
+        ).toEqual({
+            description:
+                'Base64url authenticator data, at most 4096 characters',
+            example: 'authenticatorDataQuartz',
+        });
+        expect(
+            MfaPasskeyRegistrationResponseSchema.shape.response.shape.publicKey
+                .unwrap()
+                .meta()
+        ).toEqual({
+            description:
+                'Base64url public key of the credential, at most 2048 characters',
+            example: 'MFkwEwYHKoZIzj0CAQ',
+        });
+        expect(
+            MfaPasskeyRegistrationResponseSchema.shape.response.shape.publicKeyAlgorithm
+                .unwrap()
+                .meta()
+        ).toEqual({
+            description: 'COSE algorithm identifier of the public key',
+            example: -7,
+        });
+        expect(
+            MfaPasskeyRegistrationResponseSchema.shape.response.shape.transports
+                .unwrap()
+                .meta()
+        ).toEqual({
+            description: 'Transports the authenticator reports, at most 7',
+            example: ['internal', 'hybrid'],
+        });
+        expect(
+            MfaPasskeyRegistrationResponseSchema.shape.authenticatorAttachment
+                .unwrap()
+                .meta()
+        ).toEqual({
+            description: 'Attachment of the authenticator',
+            example: 'platform',
+        });
+        expect(MfaPasskeyRegistrationResponseSchema.shape.type.meta()).toEqual({
+            description: 'Credential type',
+            example: 'public-key',
+        });
+        expect(
+            MfaPasskeyRegistrationResponseSchema.shape.clientExtensionResults.meta()
+        ).toEqual({
+            description:
+                'Client extension results; every key is dropped, none is read',
+            example: {},
+        });
+    });
 });

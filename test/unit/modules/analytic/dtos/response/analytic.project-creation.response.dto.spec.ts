@@ -20,4 +20,20 @@ describe('AnalyticProjectCreationResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticProjectCreationResponseSchema.shape.created.meta()
+        ).toEqual({
+            description: 'Projects created inside the window',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticProjectCreationResponseSchema.shape.perWorkspace.meta()
+        ).toEqual({
+            description:
+                'Projects created inside the window, split per workspace',
+            example: [{ workspaceId: expect.any(String), count: 3 }],
+        });
+    });
 });

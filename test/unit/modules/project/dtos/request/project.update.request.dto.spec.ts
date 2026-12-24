@@ -125,4 +125,15 @@ describe('ProjectUpdateRequestSchema', () => {
             expect.objectContaining({ path: ['name'], code: 'too_small' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ProjectUpdateRequestSchema.shape.name.meta()).toEqual({
+            description: 'Project name',
+            example: 'website revamp',
+        });
+        expect(ProjectUpdateRequestSchema.shape.description.meta()).toEqual({
+            description: 'Project description; null clears it',
+            example: 'marketing site redesign',
+        });
+    });
 });

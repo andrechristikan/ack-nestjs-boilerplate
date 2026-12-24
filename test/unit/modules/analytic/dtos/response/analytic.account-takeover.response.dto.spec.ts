@@ -55,4 +55,25 @@ describe('AnalyticAccountTakeoverResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticAccountTakeoverResponseSchema.shape.userId.meta()
+        ).toEqual({
+            description: 'Identifier of the taken over user',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticAccountTakeoverResponseSchema.shape.indicatorCodes.meta()
+        ).toEqual({
+            description: 'Indicator codes that raised the detection',
+            example: ['newDeviceAfterPasswordChange', 'nearLockout'],
+        });
+        expect(
+            AnalyticAccountTakeoverResponseSchema.shape.passwordChangedAt.meta()
+        ).toEqual({
+            description: 'When the password of the user was changed',
+            example: expect.any(Date),
+        });
+    });
 });

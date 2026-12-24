@@ -52,4 +52,41 @@ describe('AnalyticNotificationDeliveryResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticNotificationDeliveryResponseSchema.shape.channels.meta()
+        ).toEqual({
+            description: 'Delivery counts per channel, ordered by channel',
+        });
+        expect(
+            AnalyticNotificationDeliveryResponseSchema.shape.channels.element.shape.channel.meta()
+        ).toEqual({ description: 'Delivery channel', example: 'email' });
+        expect(
+            AnalyticNotificationDeliveryResponseSchema.shape.channels.element.shape.total.meta()
+        ).toEqual({
+            description:
+                'Deliveries created in the range: sent plus failed plus pending',
+            example: 6,
+        });
+        expect(
+            AnalyticNotificationDeliveryResponseSchema.shape.channels.element.shape.sent.meta()
+        ).toEqual({
+            description: 'Deliveries with sentAt set',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticNotificationDeliveryResponseSchema.shape.channels.element.shape.failed.meta()
+        ).toEqual({
+            description:
+                'Deliveries processed with sentAt still null, a send in progress or retried included',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticNotificationDeliveryResponseSchema.shape.channels.element.shape.pending.meta()
+        ).toEqual({
+            description: 'Deliveries neither processed nor sent',
+            example: expect.any(Number),
+        });
+    });
 });

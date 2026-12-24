@@ -97,4 +97,54 @@ describe('FeatureFlagResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(FeatureFlagResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(FeatureFlagResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(FeatureFlagResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(FeatureFlagResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(FeatureFlagResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(FeatureFlagResponseSchema.shape.key.meta()).toEqual({
+            description: 'Feature flag key',
+            example: 'loginWithGoogle',
+        });
+        expect(FeatureFlagResponseSchema.shape.isEnable.meta()).toEqual({
+            description: 'Feature flag status',
+            example: true,
+        });
+        expect(FeatureFlagResponseSchema.shape.targetUserIds.meta()).toEqual({
+            description: 'Target user ids allow-list that bypasses rollout',
+            example: [expect.any(String)],
+        });
+        expect(FeatureFlagResponseSchema.shape.rolloutPercent.meta()).toEqual({
+            description: 'Percentage of callers that receive the feature',
+            example: 50,
+        });
+        expect(FeatureFlagResponseSchema.shape.description.meta()).toEqual({
+            description: 'Feature flag description',
+            example: 'Allows login with Google',
+        });
+        expect(
+            FeatureFlagResponseSchema.shape.metadata.unwrap().meta()
+        ).toEqual({
+            type: 'object',
+            description: 'Feature flag metadata in JSON format',
+            example: { newFeature: true },
+        });
+    });
 });

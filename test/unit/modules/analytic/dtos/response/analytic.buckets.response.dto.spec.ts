@@ -17,4 +17,23 @@ describe('AnalyticBucketsResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticBucketsResponseSchema.shape.buckets.meta()).toEqual({
+            description: 'Counted buckets of the distribution',
+            example: [{ key: 'email', count: 42 }],
+        });
+        expect(
+            AnalyticBucketsResponseSchema.shape.buckets.element.shape.key.meta()
+        ).toEqual({
+            description: 'Label the bucket counts',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticBucketsResponseSchema.shape.buckets.element.shape.count.meta()
+        ).toEqual({
+            description: 'Number of rows in the bucket',
+            example: expect.any(Number),
+        });
+    });
 });

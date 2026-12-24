@@ -84,4 +84,16 @@ describe('AwsS3PresignRequestSchema', () => {
             expect.objectContaining({ path: ['key'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AwsS3PresignRequestSchema.shape.key.meta()).toEqual({
+            description: 'Object key to presign in S3, at most 1024 characters',
+            example:
+                'users/507f1f77bcf86cd799439011/profile/aB3xY9zQ1mN7pR2sT4vW.jpg',
+        });
+        expect(AwsS3PresignRequestSchema.shape.size.meta()).toEqual({
+            description: 'Object size in bytes',
+            example: expect.any(Number),
+        });
+    });
 });

@@ -66,4 +66,44 @@ describe('NotificationUserSettingSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(NotificationUserSettingSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(NotificationUserSettingSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(NotificationUserSettingSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(NotificationUserSettingSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(NotificationUserSettingSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(NotificationUserSettingSchema.shape.userId.meta()).toEqual({
+            description: 'User ID',
+            example: expect.any(String),
+        });
+        expect(NotificationUserSettingSchema.shape.type.meta()).toEqual({
+            description: 'Notification type',
+            example: EnumNotificationType.securityAlert,
+        });
+        expect(NotificationUserSettingSchema.shape.channel.meta()).toEqual({
+            description: 'Notification channel',
+            example: EnumNotificationChannel.email,
+        });
+        expect(NotificationUserSettingSchema.shape.isActive.meta()).toEqual({
+            description: 'Whether the notification is active',
+            example: true,
+            default: true,
+        });
+    });
 });

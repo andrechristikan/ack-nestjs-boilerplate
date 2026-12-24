@@ -95,4 +95,112 @@ describe('SessionResponseSchema', () => {
 
         expect(result).toEqual(session);
     });
+
+    it('declares the description and example of every field', () => {
+        const userExample = {
+            id: expect.any(String),
+            createdAt: expect.any(Date),
+            createdBy: expect.any(String),
+            updatedAt: expect.any(Date),
+            updatedBy: expect.any(String),
+            deletedAt: expect.any(Date),
+            deletedBy: expect.any(String),
+            name: expect.any(String),
+            username: expect.any(String),
+            photo: {
+                bucket: expect.any(String),
+                key: expect.any(String),
+                cdnUrl: expect.any(String),
+                completedUrl: expect.any(String),
+                mime: 'image/jpeg',
+                extension: 'jpg',
+                access: EnumAwsS3Accessibility.public,
+                size: 1024,
+            },
+        };
+
+        expect(SessionResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(SessionResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(SessionResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(SessionResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(SessionResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(SessionResponseSchema.shape.userId.meta()).toEqual({
+            description: 'Identifier of the user who owns the session',
+            example: expect.any(String),
+        });
+        expect(SessionResponseSchema.shape.user.meta()).toEqual({
+            description: 'Embedded user who owns the session',
+            example: userExample,
+        });
+        expect(SessionResponseSchema.shape.deviceOwnershipId.meta()).toEqual({
+            description:
+                'Identifier of the device ownership bound to the session',
+            example: expect.any(String),
+        });
+        expect(SessionResponseSchema.shape.ipAddress.meta()).toEqual({
+            description: 'IP address recorded for the session',
+            example: expect.any(String),
+        });
+        expect(SessionResponseSchema.shape.userAgent.meta()).toEqual({
+            description: 'Parsed user agent recorded for the session',
+            example: {
+                ua: expect.any(String),
+                browser: {
+                    name: 'Chrome',
+                    version: '112.0.5615.49',
+                    major: '112',
+                    type: 'mobile',
+                },
+                cpu: { architecture: 'amd64' },
+                device: { type: 'mobile', vendor: 'Apple', model: 'iPhone' },
+                engine: { name: 'WebKit', version: '537.36' },
+                os: { name: 'iOS', version: '16.3.1' },
+            },
+        });
+        expect(SessionResponseSchema.shape.geoLocation.meta()).toEqual({
+            description: 'Geo-location recorded for the session',
+            example: {
+                latitude: expect.any(Number),
+                longitude: expect.any(Number),
+                country: expect.any(String),
+                region: expect.any(String),
+                city: expect.any(String),
+            },
+        });
+        expect(SessionResponseSchema.shape.expiredAt.meta()).toEqual({
+            description: 'When the session expires',
+            example: expect.any(Date),
+        });
+        expect(SessionResponseSchema.shape.revokedAt.meta()).toEqual({
+            description: 'When the session was revoked',
+            example: expect.any(Date),
+        });
+        expect(SessionResponseSchema.shape.isRevoked.meta()).toEqual({
+            description: 'Whether the session has been revoked',
+            example: false,
+        });
+        expect(SessionResponseSchema.shape.revokedById.meta()).toEqual({
+            description: 'Identifier of the user who revoked the session',
+            example: expect.any(String),
+        });
+        expect(SessionResponseSchema.shape.revokedBy.meta()).toEqual({
+            description: 'Embedded user who revoked the session',
+            example: userExample,
+        });
+    });
 });

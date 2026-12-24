@@ -33,4 +33,12 @@ describe('UserUpdateStatusRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserUpdateStatusRequestSchema.shape.status.meta()).toEqual({
+            description: 'Account status to set on the user',
+            default: 'active',
+            example: 'active',
+        });
+    });
 });
