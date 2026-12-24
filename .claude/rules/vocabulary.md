@@ -6,6 +6,7 @@ paths:
     - 'CONTRIBUTING.md'
     - 'CODE_OF_CONDUCT.md'
     - '.github/**/*.md'
+    - '.github/ISSUE_TEMPLATE/**'
     - 'src/languages/**'
     - '.claude/**'
     - 'AGENTS.md'

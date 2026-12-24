@@ -38,7 +38,7 @@ A sentence that seems to belong in two files is two sentences. A rule may carry 
 
 ## Documentation prose
 
-Binds `docs/**/*.md`, the root people files, `.github/` markdown, and PR and version text, all public paste-ready prose. A small correction keeps the page's existing section structure.
+Binds `docs/**/*.md`, the root people files, `.github/` markdown and issue templates, and PR and version text: public paste-ready prose. A small correction keeps the page's section structure.
 
 - A paragraph, a list item, and a table row are each one line with no hard wrap.
 - A fact or an obligation is indicative (`the keys match`, not `keys must match`); a procedure step is imperative.
