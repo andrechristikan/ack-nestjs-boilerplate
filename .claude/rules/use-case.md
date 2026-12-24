@@ -10,7 +10,7 @@ Its place in the layer chain and what it injects: `layering.md`, Roles.
 
 ## Shape
 
-- The class `implements IAppUseCase<[<execute params>], <result>>` (`src/app/interfaces/app.use-case.interface.ts`); `execute` is `async`, its parameter types and result match the type arguments, and it takes its parameters positionally, never one input object.
+- The class `implements IAppUseCase<[<execute params>], <result>>` (`src/app/interfaces/app.use-case.interface.ts`); `execute` is `async`, its parameter types and result match the type arguments, and it takes one positional parameter per value its caller holds, each passed whole (a request DTO, a job payload, a context, a primitive) and destructured in the signature or not; never an object declared to group several of them: `execute(workspaceContext, query)`, never `execute({ workspaceContext, query })`.
 - A private method holds only this action's sequencing; a piece holding one module's statements is a service method.
 - On HTTP, it translates the request DTO into service calls and the result into the envelope (`dto.md`); a method with no data returns `{}` or `{ metadata }`.
 - On a job, it translates the payload into service calls and returns `IQueueResponse`; it is idempotent, since a failed job is retried: a retry repeats no committed chunk.
