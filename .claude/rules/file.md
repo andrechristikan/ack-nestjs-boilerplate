@@ -45,7 +45,7 @@ The browser PUTs straight to S3; the API signs and never proxies bytes.
 - A multipart upload declares no checksum algorithm: S3 attaches its full-object `CRC64NVME` checksum, and a presigned part signs `host` only.
 - The S3 client computes a request checksum only where S3 requires one (`requestChecksumCalculation: 'WHEN_REQUIRED'`, `AwsS3Service.onModuleInit`), and a presign URL carries no checksum claim.
 - `putItem` and the bucket policy write name `SHA256`; every other command sends only the checksum S3 requires.
-- The use case that saves a presigned key reads the uploaded object's size (`AwsS3Service.checkItem`) and its first bytes (`getItemBytes`, `FileSniffSizeInBytes`, `src/common/file/constants/file.constant.ts`: the head `file-type` reads) before any business write, never a size the request states, and checks the head with `FileService.isContentOfExtension`; a confirm body carries the key alone, with no `size` field.
+- The use case that saves a presigned key reads the uploaded object's size (`AwsS3Service.checkItem`) and its first bytes (`getItemBytes`, `FileSniffSizeInBytes`, `src/common/file/constants/file.constant.ts`: the head `file-type` reads) before any business write, never a size the request states, and checks the head with `FileService.isContentOfExtension`; a confirm body carries no `size` field.
 - An object refused for its size or its content, public or private, gets its delete row (S3 deletes), then the module's refusal throws (`UserProfileService.checkPhotoProfile`, then `deleteRejectedPhotoInTx` in `UserUpdatePhotoProfileUseCase`).
 - A confirm of several objects (`TermPolicyService.prepareCreateByAdmin` in `TermPolicyCreateByAdminUseCase`) reads every object before it throws, and deletes the refused objects only.
 
