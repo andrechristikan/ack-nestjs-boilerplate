@@ -80,6 +80,10 @@ n/a
 - [x] New or changed status codes land in the module enum and use the enum member
 - [x] New or changed i18n keys added to every language file (nested `module.error.key`)
 
+## Harness changes
+
+n/a
+
 ## Breaking Changes
 
 n/a: the country response gains one field, and every country is active by default.
