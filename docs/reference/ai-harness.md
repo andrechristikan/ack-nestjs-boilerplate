@@ -39,7 +39,7 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | `coder` | builds one ticket or one pinned fix, test-first | `src/`, `test/unit/`, `prisma/schema.prisma`, the run surface | sonnet, high |
 | `reviewer` | runs and reads a built feature or a pinned fix: the gates, a boot, each changed route and the data it wrote, then the spec, the rules, and each flow | `.scratch/<feature>/review.md` | opus, high |
 | `planner` | splits an approved spec into tickets and the plan index, and revises them on the owner's changes or a cold read | the tickets and `plan.md` under `.scratch/<feature>/` | sonnet, high |
-| `reader` | cold-reads a plan or an orchestration file and its phase specs, reviews the harness files | nothing | sonnet, high |
+| `reader` | cold-reads a plan or an orchestration file and its phase specs, reviews the harness files | nothing | opus, high |
 | `advisor` | settles what two cold reads of a plan left open, or a coder's decision on how to build a ticket | the spec, the plan, and the tickets under `.scratch/` | opus, high |
 | `debugger` | reproduces a symptom and finds its root cause | nothing | opus, high |
 | `tester` | covers existing code with unit specs | `test/unit/`, the sweep log | sonnet, high |
@@ -52,7 +52,7 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 
 | Hook | Runs | Does |
 | --- | --- | --- |
-| `guard-bash.sh` | before every Bash call | denies owner-only database commands, secret reads, non-pnpm installs, a command that writes `.claude/rules/discipline.md`, a command that writes under `src/` or `test/`, which Edit and Write change, a command that writes a harness file from a caller that does not own it, an `explore` command other than one read-only `ls`, `grep`, `rg`, `find`, `git log`, `git diff`, `git grep`, or `git ls-files`, and every `researcher` command |
+| `guard-bash.sh` | before every Bash call | denies owner-only database commands, `git stash`, secret reads, non-pnpm installs, a command that writes `.claude/rules/discipline.md`, a command that writes under `src/` or `test/`, which Edit and Write change, a command that writes a harness file from a caller that does not own it, an `explore` command other than one read-only `ls`, `grep`, `rg`, `find`, `git log`, `git diff`, `git grep`, or `git ls-files`, and every `researcher` command |
 | `guard-write.sh` | before every file write | denies secrets, generated trees, edits to a copied skill, an `eslint-disable` comment, a focused or skipped spec, a harness file from a caller that does not own it, and a `researcher` write outside its output file |
 | `guard-session.sh` | before every MongoDB and Redis MCP call, web search, and web fetch | denies the session's own call, naming the agent to dispatch; a call inside an agent runs |
 | `rules-gate.sh` | before every file write, and after every file read | denies a write until the session or agent has read whole every path-scoped rule that binds the file, and names the rules still unread |

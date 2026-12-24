@@ -15,6 +15,8 @@ Input: $ARGUMENTS
 
 `planner` writes the tickets and the plan index. One agent reads: `reader`, cold. One agent may edit them beside `planner`: `advisor`, as the last cold-read attempt. Write nothing under `src/`, `test/`, or `prisma/`.
 
+A `planner` or `reader` hand-back whose rule files read leave out, or read only in part, a path-scoped rule its `bash .claude/hooks/rules.sh` run printed goes back once to that same agent, resumed with the rules it skipped and inside the same step or attempt: it reads each whole and amends its hand-back. A rule still skipped goes to the owner.
+
 ## 1. Read
 
 Run steps 1 to 3 of `.claude/references/context-read.md` over the paths the spec names.

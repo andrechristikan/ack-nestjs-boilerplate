@@ -3,7 +3,8 @@
 # git ls-files; researcher runs none; pnpm only; owner-only database commands (migration and its :seed, :remove, and
 # :fresh; migration:build runs); no read of the root .env, .env.harness, .env.docker, keys/, or generated/vault/; no print
 # of the session environment; no write of .claude/rules/discipline.md; no write under src/ or test/; no write of a harness
-# file but from its owner (guard-write.sh); commits, staging, and discarding work ask; docker compose down with volumes asks.
+# file but from its owner (guard-write.sh); no git stash; commits, staging, and discarding work ask; docker compose down
+# with volumes asks.
 set -euo pipefail
 
 decide() {
@@ -23,6 +24,16 @@ cmd=$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')
 
 # agent_type is absent for the session.
 agent=$(printf '%s' "$payload" | jq -r '.agent_type // empty')
+
+# A command word: after a separator, `sudo`, `env`, and `NAME=value` prefixes. Matching command words only keeps a
+# quoted mention (`grep "db:migrate"`, `git log -S'add'`) out of the decisions below.
+at_command_start='(^|[;&|(]|\$\()[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
+word_end='([[:space:];&|)]|$)'
+
+git_stash="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+stash${word_end}"
+if printf '%s' "$cmd" | grep -qE "$git_stash"; then
+    decide deny "git stash sets the working tree aside and moves refs/stash. Compare with HEAD through git grep <pattern> HEAD -- <path> or git show HEAD:<path>."
+fi
 
 # explore runs one ls, grep, rg, find, git log, git diff, git grep, or git ls-files per call, judged on its shell words
 # (quotes and backslashes resolved as the shell resolves them): no second line, backtick, or $( anywhere; outside quotes
@@ -144,11 +155,6 @@ if [ "$agent" = researcher ]; then
     decide deny "researcher runs no Bash command: it writes only its Output, with the Write tool."
 fi
 
-# A command word: after a separator, `sudo`, `env`, and `NAME=value` prefixes. Matching command words only keeps a
-# quoted mention (`grep "db:migrate"`, `git log -S'add'`) out of the decisions below.
-at_command_start='(^|[;&|(]|\$\()[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
-word_end='([[:space:];&|)]|$)'
-
 if printf '%s' "$cmd" | grep -qE "${at_command_start}(npm|yarn)${word_end}"; then
     decide deny "pnpm only: package.json engines and the preinstall guard reject npm and yarn. Use pnpm install, pnpm add, pnpm run. npx is allowed."
 fi
@@ -191,13 +197,13 @@ if printf '%s' "$cmd" | grep -qE "${env_dump}|${key_print}"; then
 fi
 
 # .claude/rules/discipline.md changes through the Edit tool alone, which asks the owner: a command naming it beside a
-# write form (a redirect onto it, tee, sed -i, mv, cp, rm, truncate, dd, a git checkout/restore/apply/stash, an
+# write form (a redirect onto it, tee, sed -i, mv, cp, rm, truncate, dd, a git checkout/restore/apply, an
 # interpreter) is denied. A read (cat, grep, wc, git diff, git log, rules.sh) passes.
 if printf '%s' "$cmd" | grep -qE 'rules/discipline\.md'; then
     discipline_redirect=">>?[[:space:]]*[^[:space:];&|]*rules/discipline\.md"
     discipline_tool="${at_command_start}(tee|mv|cp|rm|truncate|dd|python3?|node|perl|ruby|awk)${word_end}"
     discipline_sed="${at_command_start}sed([[:space:]]+[^[:space:];&|]+)*[[:space:]]+(-[A-Za-z]*i|--in-place)"
-    discipline_git="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(checkout|restore|apply|stash)${word_end}"
+    discipline_git="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(checkout|restore|apply)${word_end}"
     if printf '%s' "$cmd" | grep -qE "${discipline_redirect}|${discipline_tool}|${discipline_sed}|${discipline_git}"; then
         decide deny ".claude/rules/discipline.md changes only on the owner's word: edit it with the Edit tool, which asks the owner. A Bash command that writes, moves, deletes, restores, or runs an interpreter on it is denied; cat, grep, wc, git diff, and git log read it."
     fi
@@ -231,7 +237,7 @@ fi
 # docs/agents/, and docs/adr/ are harness's, docs/*/ai-harness.md harness's and writer's. For any other caller, an owned path (relative, ./, or under
 # the project root; a .claude/worktrees/<name>/ prefix is judged as its in-tree path) written by a redirect, tee,
 # truncate, dd of=, cp as destination, sed -i or perl -i, an argument of mv, rm, or touch, a git
-# checkout|restore|apply|stash argument, or a python3, node, perl, or ruby write call naming it is denied. Reads pass.
+# checkout|restore|apply argument, or a python3, node, perl, or ruby write call naming it is denied. Reads pass.
 owned=()
 [ "$agent" = harness ] || owned+=('(\.claude|docs/agents|docs/adr)(/|[[:space:]]|$)|AGENTS\.md|\.github/(copilot-instructions\.md|CODEOWNERS)')
 [ "$agent" = harness ] || [ "$agent" = writer ] || owned+=('docs/[^/[:space:]]+/ai-harness\.md')
@@ -243,7 +249,7 @@ if [ "${#owned[@]}" -gt 0 ]; then
     owned_tool="${at_command_start}((tee|truncate|mv|rm|touch)(${owned_arg})*[[:space:]]+|dd(${owned_arg})*[[:space:]]+of=)${owned_path}"
     owned_cp="${at_command_start}cp(${owned_arg})*[[:space:]]+${owned_path}[^[:space:];&|)]*[[:space:]]*([;&|)]|$)"
     owned_inplace="${at_command_start}(sed|perl)(${owned_arg})*[[:space:]]+(-[A-Za-z0-9]*i|--in-place)([^;&|'\"]|'[^']*'|\"[^\"]*\")*[[:space:]]${owned_path}"
-    owned_git="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(checkout|restore|apply|stash)(${owned_arg})*[[:space:]]+${owned_path}"
+    owned_git="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(checkout|restore|apply)(${owned_arg})*[[:space:]]+${owned_path}"
     owned_in_call="[('\"[:space:]]${owned_path}"
     owned_call="open\([^)]*${owned_in_call}[^)]*,[[:space:]]*(mode[[:space:]]*=[[:space:]]*)?['\"][^'\"]*[wax]|${owned_in_call}[^'\"]*['\"]?\)\.write_text|(writeFile|appendFile|fs\.write)[A-Za-z]*\([^,)]*${owned_in_call}"
     if printf '%s' "$owned_cmd" | grep -qE "${owned_redirect}|${owned_tool}|${owned_cp}|${owned_inplace}|${owned_git}|${owned_call}"; then
@@ -251,7 +257,7 @@ if [ "${#owned[@]}" -gt 0 ]; then
     fi
 fi
 
-git_write="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+((commit|add|reset)${word_end}|stash(([[:space:]]+(push|pop|apply|drop|clear|save|branch|store)|[[:space:]]+-[^[:space:]]+)${word_end}|[[:space:]]*([;&|)]|$)))"
+git_write="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(commit|add|reset)${word_end}"
 if printf '%s' "$cmd" | grep -qE "$git_write"; then
     decide ask "Commits and staging are the owner's call"
 fi

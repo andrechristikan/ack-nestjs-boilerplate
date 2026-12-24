@@ -87,6 +87,7 @@ flowchart TB
 - `/ack-plan .scratch/<feature>/spec.md` has `planner` break the spec into tickets, one file each, with the tickets that block it, its seam, its first failing spec, and its acceptance criteria. The owner's changes to the breakdown go back to `planner`.
 - `plan.md` is the index a person reads: ticket order, harness changes, status, evidence.
 - A fresh `reader` reads the tickets cold and reports every guess a builder would have to make. A read with no question and no mismatch settles the tickets.
+- A `planner` or `reader` hand-back that names a rule it did not read whole goes back to that agent once.
 - After `planner` fixes the tickets, a second fresh `reader` reads them. A question or mismatch it still has goes to `advisor`, the third and last attempt, which edits the files itself.
 - `.claude/hooks/jev.sh answer` asks Jev whether each item `advisor` settled changes what the API consumer sees: a status code, a request or response body, which callers see a field, a message, or a limit. The approval question names first each item Jev flags or is unsure of.
 - The owner's approval of the plan opens the build.
@@ -166,7 +167,7 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 - Each hook, when it runs, and what it does is in [Hooks][ref-doc-ai-harness-reference-hooks].
 - `harness` alone writes `.claude/`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` and `guard-bash.sh` deny every other caller.
 - `.claude/settings.json` turns off the user-level plugins, `caveman` included: the project depends on none, and the `/ack-*` flow is the only workflow.
-- `.claude/settings.json` also asks before a git command that moves a ref, before `pnpm add`, `remove`, or `up`, before a `gh` command that writes, and before every edit of `.claude/rules/discipline.md`, which `guard-bash.sh` keeps out of Bash.
+- `.claude/settings.json` also denies `git stash`, asks before the git commands its `ask` list names (`git commit` and `git push` among them), before `pnpm add`, `remove`, or `up`, before a `gh` command that writes, and before every edit of `.claude/rules/discipline.md`, which `guard-bash.sh` keeps out of Bash.
 
 ## Permission Mode
 

@@ -52,6 +52,7 @@ Write `.scratch/<feature>/plan.md`. It is an index a person reads to see the ord
 - to-tickets' quiz questions, each with your answer and its reason.
 - Each spec gap and each question for the owner.
 - Each fact from outside the repository a ticket needs and no `Sources` file holds, as the question to research.
+- The rule files `rules.sh` printed, each marked read whole or not.
 - Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## Not this agent

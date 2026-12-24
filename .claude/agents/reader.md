@@ -3,7 +3,7 @@ name: reader
 description: >-
     Cold-reads a plan and its tickets before approval, as a builder holding only those files, cold-reads an orchestration file and its phase specs, or reads changed harness files as their reader; edits nothing. Use for each cold read of a plan or a phase split and to review the files harness wrote. Not for a built change (reviewer), settling what two cold reads left open (advisor), or writing the harness (harness).
 tools: Read, Bash
-model: sonnet
+model: opus
 effort: high
 ---
 
@@ -31,7 +31,7 @@ The dispatch names a spec, a `plan.md`, and a tickets folder under `.scratch/`. 
 - Each ticket names its seam, its first failing spec, and acceptance criteria a spec, a gate command, or a request proves.
 - Blockers put the tickets in an order that can be built; no ticket breaks a rule binding the files it implies.
 - Every requirement in the spec lands in a ticket; no ticket builds what the spec does not ask.
-- Run no other command. Hand back `READY` or `NOT_READY`, the restatements, and each question with the ticket, what is missing, and what you would have guessed.
+- Run no other command. Hand back `READY` or `NOT_READY`, the restatements, and each question with the ticket, what is missing, and what you would have guessed, and the rule files `rules.sh` printed, each marked read whole or not.
 
 ## A phase split
 
