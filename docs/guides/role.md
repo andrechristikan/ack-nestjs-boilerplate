@@ -5,7 +5,7 @@ description: Create a role, attach its policies one subject at a time, assign it
 
 # Role Guide
 
-This guide shows how to add a role with its own permissions, for a developer or an operator who needs an account type with narrower permissions than the seeded `admin`.
+This guide shows how to add a role with its own permissions, for a developer who needs an account type with narrower permissions than the seeded `admin`.
 
 ## Table of Contents
 
@@ -22,12 +22,13 @@ This guide shows how to add a role with its own permissions, for a developer or 
 - [User][ref-doc-concept-user]: the account a role is assigned to
 - [Seeded rows][ref-doc-reference-database-role]: the three roles and the admin policies a seed writes
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the role and policy guards
-- [Status Codes][ref-doc-reference-status-codes-role]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes-role]: the code and message of each exception named here
+- [HTTP Contract Reference][ref-doc-reference-http-contract]: the envelope and the metadata fields of the answers shown under Check the result
 
 ## Prerequisites
 
 - A running API, seeded ([Seed Guide][ref-doc-guide-seed]), and the seeded default API key, sent as `<key>:<secret>` ([Seeded rows][ref-doc-reference-database-apikey]).
-- An access token of an actor that outranks the role you create. Sign in as `superadmin@mail.com` with `POST /api/v1/public/user/login/credential`; its local password is in [Seeded rows][ref-doc-reference-database-user]. The seeded `superadmin` role (type `superAdmin`) outranks every type. An `admin` outranks only the `user` type, and a `user`-type role holds no policies.
+- An access token of an actor that outranks the role you create. Log in as `superadmin@mail.com` with `POST /api/v1/public/user/login/credential`; its local password is in [Seeded rows][ref-doc-reference-database-user]. The seeded `superadmin` role (type `superAdmin`) outranks every type. An `admin` outranks only the `user` type, and a `user`-type role holds no policies.
 - The actor's role holds the abilities the routes check. Every role and policy route checks the `role` subject: `read` and `create` to create a role or a policy, `read` and `update` to change one, and `read` and `delete` to delete one. Step 3 also needs `user: [read, create]`. The seeded `admin` and `superadmin` roles hold them.
 - SES keys of a real AWS account, because creating a user sends the account its temporary password. With a random value in each required SES key the application boots and the email fails ([Dependencies][ref-doc-concept-dependencies]).
 - The subjects and actions the new role needs. The subjects are `all`, `apiKey`, `role`, `user`, `session`, `activityLog`, `passwordHistory`, `termPolicy`, `featureFlag`, `device`, `workspace`, `project`, and `analytic`. The actions are `manage`, `read`, `create`, `update`, and `delete`.
@@ -100,12 +101,62 @@ This guide shows how to add a role with its own permissions, for a developer or 
       -H 'authorization: Bearer <accessToken>'
     ```
 
-2. Sign in as the new user with the emailed temporary password, which lasts `auth.password.temporaryExpiresInMs` (3 days). The user has no acceptance row, so accept `termsOfService` and `privacy` through `POST /api/v1/shared/user/term-policy/accept` with `{ "type": ... }`, or every guarded route answers `51504`. Then call a route that checks an ability the role holds. It answers 200.
-3. Call a route that checks an ability the role lacks. It answers `PolicyForbiddenException` (403, `51100`).
+    The answer holds `data.policies` with one entry per policy, here the `user` policy of step 2:
+
+    ```json
+    {
+        "statusCode": 200,
+        "message": "Here are the policies for this role.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        },
+        "data": {
+            "policies": [
+                {
+                    "id": "676a3c5d8b3c2a5d4e6f70b2",
+                    "createdAt": "2026-12-23T08:01:10.114Z",
+                    "createdBy": "676a0a1b8b3c2a5d4e6f7001",
+                    "updatedAt": "2026-12-23T08:01:10.114Z",
+                    "updatedBy": "676a0a1b8b3c2a5d4e6f7001",
+                    "subject": "user",
+                    "action": ["read", "update"]
+                }
+            ]
+        }
+    }
+    ```
+
+2. Log in as the new user with the emailed temporary password, which lasts `auth.password.temporaryExpiresInMs` (3 days). The user has no acceptance row, so accept `termsOfService` and `privacy` through `POST /api/v1/shared/user/term-policy/accept` with `{ "type": ... }`, or every guarded route answers `51504`. Then call a route that checks an ability the role holds. It answers 200.
+3. Call a route that checks an ability the role lacks. It answers `PolicyForbiddenException` (403, `51100`) with this body:
+
+    ```json
+    {
+        "statusCode": 51100,
+        "statusCodeKey": "forbidden",
+        "module": "policy",
+        "message": "You don't have permission to do this.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        }
+    }
+    ```
+
 4. Call a route whose `@RoleProtected()` list omits the user's role type. It answers `RoleForbiddenException` (403, `50502`).
 5. Delete the role while the user holds it. It answers `RoleUsedException` (409, `50503`).
 
-The rank and self rules apply to every write on the role, its policies, and the user create: the actor must outrank the role type (`RoleRankForbiddenException`, 403, `50504`), and no actor edits the role they hold (`RoleSelfForbiddenException`, 403, `50505`). A seeded role cannot be deleted and its type cannot change (`RoleImmutableException`, 400, `50506`); its description and policies stay editable under the rank gates. No role's name changes after create.
+The rank rule applies to every write on the role, its policies, and the user create: the actor must outrank the role type (`RoleRankForbiddenException`, 403, `50504`). The self rule applies to every write on the role and its policies: no actor edits the role they hold (`RoleSelfForbiddenException`, 403, `50505`). A seeded role cannot be deleted and its type cannot change (`RoleImmutableException`, 400, `50506`); its description and policies stay editable under the rank gates. No role's name changes after create.
 
 ## Related tasks
 
@@ -124,3 +175,4 @@ The rank and self rules apply to every write on the role, its policies, and the 
 [ref-doc-reference-database-role]: ../reference/database.md#role
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md
 [ref-doc-reference-status-codes-role]: ../reference/status-codes.md#role
+[ref-doc-reference-http-contract]: ../reference/http-contract.md

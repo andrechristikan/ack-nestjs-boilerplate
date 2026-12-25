@@ -129,7 +129,7 @@ describe('AnalyticFraudService', () => {
     });
 
     beforeEach(async () => {
-        analyticCache.buildFraudSummaryKey.mockImplementation(
+        analyticCache.buildAnalyticFraudSummaryKey.mockImplementation(
             (signal, window) => `${signal}:${window}`
         );
         cacheService.readThrough.mockImplementation(
@@ -179,7 +179,9 @@ describe('AnalyticFraudService', () => {
             const result = await service.getFraudCredentialStuffing();
 
             expect(result).toEqual(cached);
-            expect(analyticCache.buildFraudSummaryKey).toHaveBeenCalledWith(
+            expect(
+                analyticCache.buildAnalyticFraudSummaryKey
+            ).toHaveBeenCalledWith(
                 EnumAnalyticFraudSignal.credentialStuffing,
                 '86400000'
             );
@@ -240,7 +242,9 @@ describe('AnalyticFraudService', () => {
             const result = await service.getFraudAccountTakeover();
 
             expect(result).toEqual(cached);
-            expect(analyticCache.buildFraudSummaryKey).toHaveBeenCalledWith(
+            expect(
+                analyticCache.buildAnalyticFraudSummaryKey
+            ).toHaveBeenCalledWith(
                 EnumAnalyticFraudSignal.accountTakeover,
                 '3600000'
             );
@@ -295,7 +299,9 @@ describe('AnalyticFraudService', () => {
             const result = await service.getFraudSessionAfterAdmin();
 
             expect(result).toEqual(cached);
-            expect(analyticCache.buildFraudSummaryKey).toHaveBeenCalledWith(
+            expect(
+                analyticCache.buildAnalyticFraudSummaryKey
+            ).toHaveBeenCalledWith(
                 EnumAnalyticFraudSignal.sessionAfterAdmin,
                 '3600000'
             );
@@ -350,7 +356,9 @@ describe('AnalyticFraudService', () => {
             const result = await service.getFraudMassRegistration();
 
             expect(result).toEqual(cached);
-            expect(analyticCache.buildFraudSummaryKey).toHaveBeenCalledWith(
+            expect(
+                analyticCache.buildAnalyticFraudSummaryKey
+            ).toHaveBeenCalledWith(
                 EnumAnalyticFraudSignal.massRegistration,
                 '86400000'
             );
@@ -404,7 +412,9 @@ describe('AnalyticFraudService', () => {
             const result = await service.getFraudPasswordResetEnumeration();
 
             expect(result).toEqual(cached);
-            expect(analyticCache.buildFraudSummaryKey).toHaveBeenCalledWith(
+            expect(
+                analyticCache.buildAnalyticFraudSummaryKey
+            ).toHaveBeenCalledWith(
                 EnumAnalyticFraudSignal.passwordResetEnumeration,
                 '86400000'
             );
@@ -597,7 +607,9 @@ describe('AnalyticFraudService', () => {
             const result = await service.getFraudForgotPasswordTokenAbuse();
 
             expect(result).toEqual(cached);
-            expect(analyticCache.buildFraudSummaryKey).toHaveBeenCalledWith(
+            expect(
+                analyticCache.buildAnalyticFraudSummaryKey
+            ).toHaveBeenCalledWith(
                 EnumAnalyticFraudSignal.forgotPasswordTokenAbuse,
                 '86400000'
             );

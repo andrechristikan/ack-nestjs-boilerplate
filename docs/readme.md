@@ -5,7 +5,7 @@ description: The index of every page under docs, by folder and at the root.
 
 # Documentation
 
-This page indexes every documentation page, for a reader who looks for the page that covers a topic. Four folders group the pages by type, and the features page, the production page, and the contributors page sit at the root of `docs/`.
+This page lists every documentation page by folder, for a developer who looks up the page that covers a topic. Four folders group the pages by type, and the features page, the production page, and the contributors page sit at the root of `docs/`.
 
 ## Table of Contents
 
@@ -18,14 +18,14 @@ This page indexes every documentation page, for a reader who looks for the page 
 
 ## Getting started
 
-- [Installation][ref-doc-installation]: clone, start the Docker dependencies, seed, and run the API
+- [Installation][ref-doc-installation]: clone, start the Compose dependencies, seed, and run the API
 - [Features][ref-doc-features]: every feature in a few sentences, grouped by domain, with when you need it and its pages
 
 ## Concepts
 
 - [Architecture][ref-doc-architecture]: folder layout, layers, import levels, modules, router scopes, entry points, and Twelve-Factor
 - [Configuration][ref-doc-concept-configuration]: how `.env` becomes validated, typed config
-- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, and the optional adapters, and how each answers when down or unset
+- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, AWS S3 and SES, the token providers, and the optional adapters, and how each answers when down or unset
 - [Database][ref-doc-concept-database]: the Prisma client, transactions, audit stamping, soft delete, and unique-value retries
 - [Cache][ref-doc-concept-cache]: the cache Redis, read-through entries, invalidation through the outbox, and the session login entry
 - [Queue][ref-doc-concept-queue]: the outbox, enqueue after commit, queue classes, processors, job ids, retries, and the outbox scrub
@@ -44,15 +44,15 @@ This page indexes every documentation page, for a reader who looks for the page 
 - [Authentication][ref-doc-concept-authentication]: login methods, password checks, tokens and JWKS, refresh rotation, logout, and the social nonce
 - [Session][ref-doc-concept-session]: the session row, the login entry, revocation, and the per-request check
 - [API Key][ref-doc-concept-api-key]: default and system keys, the cached lookup, and the soft delete
-- [MFA][ref-doc-concept-mfa]: TOTP, passkeys, backup codes, the login challenge, re-authentication, and the attempt lock
-- [User][ref-doc-concept-user]: sign-up, verification, profile, password flows, status and lockout, deletion, and import and export
+- [MFA][ref-doc-concept-mfa]: TOTP, passkeys, backup codes, the login challenge, reauthentication, and the attempt lock
+- [User][ref-doc-concept-user]: sign-up, verification, profile, password flows, status and lockout, self-deletion, and import and export
 - [Authorization][ref-doc-concept-authorization]: the guard pipeline, roles, and policy abilities
-- [Device][ref-doc-concept-device]: device ownership, one signed-in user per device, and the push token
+- [Device][ref-doc-concept-device]: device ownership, one logged-in user per device, and the push token
 - [Term Policy][ref-doc-concept-term-policy]: versioned legal documents, publication, and the acceptance gate
 - [Feature Flag][ref-doc-concept-feature-flag]: the enable switch, the allow-list, the rollout bucket, sub-keys, and the cache
 - [Workspace][ref-doc-concept-workspace]: the active workspace, roles and ownership, invites, join requests, slugs, and soft delete
 - [Project][ref-doc-concept-project]: the project guard, the workspace bypass, membership, slugs, and soft delete
-- [Notification][ref-doc-concept-notification]: the recipient, orchestration and steps, the email and push channels, and payload encryption
+- [Notification][ref-doc-concept-notification]: the recipient, orchestration and steps, the email, push, and SMS channels, and payload encryption
 - [Activity Log][ref-doc-concept-activity-log]: entries recorded in the action's transaction, actor and target rows, masking, and retention
 - [Analytic][ref-doc-concept-analytic]: live metrics and snapshots, caching and thresholds, and the activity-log metrics
 - [AI Harness][ref-doc-concept-ai-harness]: how the Claude Code and Copilot configuration takes a feature from design to pull request
@@ -72,8 +72,8 @@ This page indexes every documentation page, for a reader who looks for the page 
 - [Pagination][ref-doc-guide-pagination]: build an offset or cursor list route
 - [Route Protection][ref-doc-guide-route-protection]: stack the key, JWT, role, policy, term-policy, workspace, and flag decorators
 - [Role][ref-doc-guide-role]: create a role and its policies and assign it
-- [Social Sign-In][ref-doc-guide-social-sign-in]: configure GitHub and Google and call the login routes
-- [Passkeys][ref-doc-guide-passkeys]: register a passkey and sign in with it
+- [Social Login][ref-doc-guide-social-login]: configure GitHub and Google and call the login routes
+- [Passkeys][ref-doc-guide-passkeys]: register a passkey and log in with it
 - [Status Code][ref-doc-guide-status-code]: allocate a code, write the exception, and add its message
 - [I18n][ref-doc-guide-i18n]: add a message or a language
 - [Notification][ref-doc-guide-notification]: add a notification kind with its template
@@ -151,7 +151,7 @@ This page indexes every documentation page, for a reader who looks for the page 
 [ref-doc-guide-ai-harness]: guides/ai-harness.md
 [ref-doc-guide-route-protection]: guides/route-protection.md
 [ref-doc-guide-role]: guides/role.md
-[ref-doc-guide-social-sign-in]: guides/social-sign-in.md
+[ref-doc-guide-social-login]: guides/social-login.md
 [ref-doc-guide-passkeys]: guides/passkeys.md
 [ref-doc-reference-configuration]: reference/configuration.md
 [ref-doc-reference-commands]: reference/commands.md

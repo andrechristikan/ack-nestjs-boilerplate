@@ -7,7 +7,7 @@ export class WorkspaceInviteAlreadyProcessedException extends AppBaseException {
     readonly module = 'workspace';
     readonly statusCode = EnumWorkspaceStatusCodeError.inviteAlreadyProcessed;
     readonly statusCodeKey = EnumWorkspaceStatusCodeError[this.statusCode];
-    readonly httpStatus = HttpStatus.BAD_REQUEST;
+    readonly httpStatus = HttpStatus.CONFLICT;
 
     constructor() {
         super('workspace.error.inviteAlreadyProcessed');

@@ -21,4 +21,26 @@ describe('AnalyticDeviceProliferationResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticDeviceProliferationResponseSchema.shape.userId.meta()
+        ).toEqual({
+            description: 'Identifier of the user holding the devices',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticDeviceProliferationResponseSchema.shape.deviceCount.meta()
+        ).toEqual({
+            description: 'Number of devices owned by the user',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticDeviceProliferationResponseSchema.shape.zScore.meta()
+        ).toEqual({
+            description:
+                'Standard deviations the device count sits above the mean',
+            example: expect.any(Number),
+        });
+    });
 });

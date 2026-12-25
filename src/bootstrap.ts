@@ -57,22 +57,30 @@ export async function bootstrapApplication(): Promise<void> {
     await app.listen(port, host);
 
     logger.log('=='.repeat(20), 'NestApplication');
-    logger.log({ env }, 'App environment', 'NestApplication');
-    logger.log({ appName }, 'App name', 'NestApplication');
-    logger.log({ globalPrefix }, 'App global prefix', 'NestApplication');
+    logger.log({ env }, 'Application environment', 'NestApplication');
+    logger.log({ appName }, 'Application name', 'NestApplication');
+    logger.log(
+        { globalPrefix },
+        'Application global prefix',
+        'NestApplication'
+    );
     logger.log(
         { prefix: `/${prefix}` },
-        'App versioning prefix',
+        'Application versioning prefix',
         'NestApplication'
     );
-    logger.log({ defaultVersion }, 'App version', 'NestApplication');
-    logger.log({ timezone }, 'App timezone', 'NestApplication');
+    logger.log({ defaultVersion }, 'Application version', 'NestApplication');
+    logger.log({ timezone }, 'Application timezone', 'NestApplication');
     logger.log(
         { url: `http://${host}:${port}${globalPrefix}` },
-        'App URL',
+        'Application URL',
         'NestApplication'
     );
-    logger.log({ trustedProxies }, 'App trusted proxy', 'NestApplication');
+    logger.log(
+        { trustedProxies },
+        'Application trusted proxy',
+        'NestApplication'
+    );
     logger.log(
         { databaseUrl: databaseUtil.censorUrl(databaseUrl) },
         'Database url',

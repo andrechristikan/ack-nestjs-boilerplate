@@ -217,6 +217,77 @@ describe('UserMobileNumberService', () => {
             phoneCode: '+1',
         };
 
+        it('starts the insert and the user touch before either settles', async () => {
+            const inserted = buildDeferred<IUserMobileNumber>();
+            const touched = buildDeferred<void>();
+            userMobileNumberRepository.addInTx.mockReturnValue(
+                inserted.promise
+            );
+            userService.touchUpdatedByInTx.mockReturnValue(touched.promise);
+
+            const running = service.addMobileNumberInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                input,
+                false
+            );
+            await setImmediate();
+
+            expect(userMobileNumberRepository.addInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marlin',
+                input
+            );
+            expect(userService.touchUpdatedByInTx).toHaveBeenCalledWith(
+                tx,
+                'user-marlin',
+                false
+            );
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+
+            inserted.resolve(mobileNumber);
+            touched.resolve();
+
+            await expect(running).resolves.toBe(mobileNumber);
+        });
+
+        it('rejects and adds no entry when the insert fails', async () => {
+            const failure = new Error('insert failed');
+            userMobileNumberRepository.addInTx.mockRejectedValue(failure);
+
+            await expect(
+                service.addMobileNumberInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    input,
+                    false
+                )
+            ).rejects.toBe(failure);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('rejects and adds no entry when the user touch fails', async () => {
+            const failure = new Error('touch failed');
+            userMobileNumberRepository.addInTx.mockResolvedValue(mobileNumber);
+            userService.touchUpdatedByInTx.mockRejectedValue(failure);
+
+            await expect(
+                service.addMobileNumberInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    input,
+                    false
+                )
+            ).rejects.toBe(failure);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
         it('adds the mobile number, touches the user, and adds the entry on the given tx', async () => {
             userMobileNumberRepository.addInTx.mockResolvedValue(mobileNumber);
 
@@ -442,7 +513,7 @@ describe('UserMobileNumberService', () => {
         });
 
         it('soft-deletes the mobile number at now, touches the user, expires its codes, and adds the entry on the given tx', async () => {
-            userMobileNumberRepository.softDeleteInTx.mockResolvedValue(true);
+            userMobileNumberRepository.softDeleteInTx.mockResolvedValue();
 
             await expect(
                 service.deleteMobileNumberInTx(
@@ -484,7 +555,7 @@ describe('UserMobileNumberService', () => {
 
         it('expires the number active codes while the user touch is pending', async () => {
             const touched = buildDeferred<void>();
-            userMobileNumberRepository.softDeleteInTx.mockResolvedValue(true);
+            userMobileNumberRepository.softDeleteInTx.mockResolvedValue();
             userService.touchUpdatedByInTx.mockReturnValue(touched.promise);
 
             const running = service.deleteMobileNumberInTx(
@@ -507,8 +578,11 @@ describe('UserMobileNumberService', () => {
             await expect(running).resolves.toBeUndefined();
         });
 
-        it('throws UserMobileNumberNotFoundException and expires nothing when the guarded soft delete matches no row', async () => {
-            userMobileNumberRepository.softDeleteInTx.mockResolvedValue(false);
+        it('passes a repository rejection through and expires nothing', async () => {
+            const failure = new Error('delete failed');
+            userMobileNumberRepository.softDeleteInTx.mockRejectedValue(
+                failure
+            );
 
             await expect(
                 service.deleteMobileNumberInTx(
@@ -519,7 +593,7 @@ describe('UserMobileNumberService', () => {
                     mobileNumber.id,
                     false
                 )
-            ).rejects.toBeInstanceOf(UserMobileNumberNotFoundException);
+            ).rejects.toBe(failure);
             expect(userService.touchUpdatedByInTx).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(
@@ -589,9 +663,11 @@ describe('UserMobileNumberService', () => {
         });
 
         it('marks the number verified at now on the given tx', async () => {
-            userMobileNumberRepository.markVerifiedInTx.mockResolvedValue(true);
+            userMobileNumberRepository.markVerifiedInTx.mockResolvedValue();
 
-            await service.markVerifiedInTx(tx, 'user-marlin', mobileNumber.id);
+            await expect(
+                service.markVerifiedInTx(tx, 'user-marlin', mobileNumber.id)
+            ).resolves.toBeUndefined();
 
             expect(
                 userMobileNumberRepository.markVerifiedInTx
@@ -603,17 +679,15 @@ describe('UserMobileNumberService', () => {
             );
         });
 
-        it('throws UserTokenInvalidException when the guard is lost', async () => {
-            userMobileNumberRepository.markVerifiedInTx.mockResolvedValue(
-                false
+        it('passes a repository rejection through', async () => {
+            const failure = new Error('verify failed');
+            userMobileNumberRepository.markVerifiedInTx.mockRejectedValue(
+                failure
             );
 
             await expect(
                 service.markVerifiedInTx(tx, 'user-marlin', mobileNumber.id)
-            ).rejects.toMatchObject({
-                module: 'user',
-                statusCode: EnumUserStatusCodeError.tokenInvalid,
-            });
+            ).rejects.toBe(failure);
         });
     });
 

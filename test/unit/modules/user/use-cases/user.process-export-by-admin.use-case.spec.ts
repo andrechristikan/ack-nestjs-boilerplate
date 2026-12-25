@@ -101,7 +101,7 @@ describe('UserProcessExportByAdminUseCase', () => {
         mime: 'text/csv',
         extension: 'csv',
         presignUrl: 'https://signed.example.com/export.csv',
-        expiredInSeconds: 86400,
+        expiresInSeconds: 86400,
     };
     const notifyEffect: INotificationNotifyEffect = {
         queue: EnumNotificationQueue.notification,
@@ -192,7 +192,7 @@ describe('UserProcessExportByAdminUseCase', () => {
 
             expect(awsS3Service.presignGetItem).toHaveBeenCalledWith(key, {
                 access: EnumAwsS3Accessibility.private,
-                expiredInSeconds: 86400,
+                expiresInSeconds: 86400,
             });
         });
 

@@ -35,7 +35,7 @@ The `mfa` flag is the one flag that switches a security control, and `MfaService
 
 ## Rollout and targeting
 
-- The allow-list is the flag's `FeatureFlagTarget` rows, exposed as `targetUserIds`; it bypasses rollout: a targeted user passes at `rolloutPercent: 0`. It applies to authenticated callers only.
+- The allow-list is the flag's `FeatureFlagTarget` rows alone, exposed as `targetUserIds`, and no `User` row carries a `featureFlagIds` list; it bypasses rollout: a targeted user passes at `rolloutPercent: 0`. It applies to authenticated callers only.
 - An admin update naming an id no user row holds answers `UserNotFoundException` before its transaction; a soft-deleted user's id is accepted, and its target row stays.
 - Rollout buckets stickily: `sha256Hash('<key>:<identifier>')`, the first 8 hex characters modulo 100 (`FeatureFlagService.isInRollout`, `src/modules/feature-flag/services/feature-flag.service.ts`), so one caller lands in the same bucket for a flag and not on the same side of every flag.
 - An authenticated caller is bucketed by `userId`; the `x-anonymous-id` header is ignored for them. With no user, `rolloutPercent: 100` passes without reading the header; anything lower buckets by `x-anonymous-id`, and a caller sending none or a malformed one is rejected. The header is `FeatureFlagAnonymousIdHeaderName`; the bounds come from `featureFlag.anonymous.*` config; an invalid value is treated as absent and never reaches the hash, a log, or a key.

@@ -27,7 +27,7 @@ The class shape, status codes, and `messagePath`: `exception-class.md`. The filt
 
 ## Who throws
 
-- A service throws the typed exception of the subject that failed, never a Nest `BadRequestException` / `NotFoundException`.
+- A service throws the typed exception of the subject that failed, never a NestJS `BadRequestException` / `NotFoundException`.
 - A repository's catch passes an `AppBaseException` (`DatabaseUnavailableException`) through and maps any other database error through its contract (`repository.md`, Writes). No use-case, service, or processor catch maps a database error. A catch stays where it does more: a retry loop, a job wrapping into `QueueException`, the import job answering a collision (`use-case.md`, Jobs).
 - One unavailable exception per kit, shared by its clients (`AwsUnavailableException` for S3 and SES): any module throws it or passes it on unchanged, unless it maps the outcome to its own subject (the term-policy bulk send's `NotificationEmailDeliveryUnknownException`).
 - A guard, a `*Protected` decorator, and a param decorator throw what `guards.md` states.

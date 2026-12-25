@@ -43,7 +43,3 @@ git rev-list --count <from>..<to>
 Zero means nothing to publish: say so and stop. The dispatch names both ends. Uncommitted work is out of scope for `version` unless the owner said the tip is `HEAD` on the current checkout.
 
 Slug: the tag without its `v`, filesystem-safe (`1.2.0`). Output `.scratch/pr/version-<slug>.md`.
-
-## What stays out of the document
-
-`.claude/rules/authoring.md`, Documentation prose, and any `.claude/` mention.

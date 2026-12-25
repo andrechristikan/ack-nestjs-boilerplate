@@ -24,15 +24,15 @@ This page lists the facts of the protection decorators, for a developer who look
 - [Request Pipeline][ref-doc-concept-request-pipeline]: where guards sit on a request, and the request store in context
 - [Security][ref-doc-concept-security]: the throttle tiers and their numbers
 - [Route Protection Guide][ref-doc-guide-route-protection]: stack the decorators on a route
-- [Status Codes][ref-doc-reference-status-codes]: the code and message of each exception named here
-- [HTTP Contract][ref-doc-reference-http-contract]: the throttle rejection
+- [Status Codes Reference][ref-doc-reference-status-codes]: the code and message of each exception named here
+- [HTTP Contract Reference][ref-doc-reference-http-contract]: the throttle rejection
 - [Workspace][ref-doc-workspace]: the workspace guard in full
 - [Project][ref-doc-project]: the project guard in full
 - [Feature Flag][ref-doc-feature-flag]: the flag guard in full
 
 ## Decorator order
 
-Nest runs the guards of a method bottom-up: the decorator nearest the method runs first. A route takes only the slots it needs, and the relative order of the slots it takes never changes. Slots 1 to 3 and 14 to 16 mount no guard.
+NestJS runs the guards of a method bottom-up: the decorator nearest the method runs first. A route takes only the slots it needs, and the relative order of the slots it takes never changes. Slots 1 to 3 and 14 to 16 mount no guard.
 
 | Slot | Decorator | Mounts |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 
 ### `@AuthSocialGithubProtected()` and `@AuthSocialGoogleProtected()`
 
-- Guards: `AuthSocialGithubGuard`, `AuthSocialGoogleGuard`.
+- Guard: `AuthSocialGithubGuard` for GitHub, `AuthSocialGoogleGuard` for Google.
 - Arguments: none.
 - Reads: the body fields `code`, `redirectUri`, `codeVerifier`, and `nonce`. The guard exchanges the code at the provider, then spends the nonce.
 - Writes: `AuthSocialContextStoreKey`, an `IAuthSocialContext` (`email`, `emailVerified`, `subject`, `token`, `tokenClientId`).
@@ -113,7 +113,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Arguments: `{ user?: boolean, route?: EnumRequestThrottleRoute }`.
 - Reads: `RequestActorStoreKey`, when `user` is set. A `{ route }` only decorator counts nothing in this guard.
 - Writes: nothing.
-- Rejects: `ThrottlerException` (429, `statusCode` `429`, key `tooManyRequests`), described in the [HTTP Contract][ref-doc-reference-http-contract].
+- Rejects: `ThrottlerException` (429, `statusCode` `429`, key `tooManyRequests`), described in the [HTTP Contract Reference][ref-doc-reference-http-contract].
 - Empty entry: a missing actor answers `RequestContextMissingException` (500, `50304`). It is the one guard whose empty entry is not a guard-only exception.
 
 ### `@FeatureFlagProtected(key)`
@@ -137,7 +137,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 ### `@WorkspaceProtected(...roles)`
 
 - Guard: `WorkspaceGuard`. It loads the workspace and the caller's member in one call.
-- Arguments: `EnumWorkspaceMemberRole` values. With none, a member row is required. With roles, the member's role must be listed, and an `owner` always passes.
+- Arguments: `EnumWorkspaceMemberRole` values. With none, a member row is required. With roles, the member's role is in the list, and an `owner` always passes.
 - Reads: `WorkspaceIdStoreKey`, the raw `x-workspace-id` header, and the user context.
 - Writes: `WorkspaceContextStoreKey`, an `IWorkspaceContext` (`workspaceId`, `workspace`, `workspaceMember`).
 - Rejects: `WorkspaceHeaderMissingException` (400, `51621`), `WorkspaceNotFoundException` (404, `51600`) for a malformed id or a workspace that is not active, `WorkspaceMemberForbiddenException` (403, `51601`), and `WorkspaceRoleForbiddenException` (403, `51602`). `WorkspaceIdMiddleware` always writes the key, the header or `null`, so a missing header is a client error, not a misordered stack.
@@ -241,7 +241,7 @@ Each guard checks, at request time, the entry a guard running earlier wrote. An 
 | `WorkspaceContextStoreKey` | `IWorkspaceContext` | `WorkspaceGuard` |
 | `ProjectContextStoreKey` | `IProjectContext` | `ProjectGuard` |
 
-- The actor id feeds the logger mixin, the audit stamping of the database client, the response metadata, the feature-flag guard, and the per-user throttle.
+- The actor id feeds the logger mixin, the audit stamping of the database client, the feature-flag guard, and the per-user throttle.
 - The raw refresh token lives in `IAuthJwtRefreshContext` only, never in a job payload or a log.
 - `IRequestContext.requestLog` is resolved once per request and never resolved again.
 

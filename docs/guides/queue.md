@@ -5,13 +5,15 @@ description: Add a queue, its queue class, a processor, and a use case, or add a
 
 # Queue Guide
 
-This guide shows how to add background work to a feature module, for a developer who knows how the outbox and BullMQ fit together. The `workspace` queue (two scheduled jobs and one effect, `softDelete`) and the `notificationEmail` queue (many jobs, encrypted fields, a rate limiter) are the references. An effect builder is named `<action>Effect` (`WorkspaceQueue.softDeleteEffect`).
+This guide shows how to add background work to a feature module, for a developer who knows how the outbox and BullMQ fit together.
 
 ## Table of Contents
 
 - [Related Documents](#related-documents)
 - [Prerequisites](#prerequisites)
 - [Steps](#steps)
+    - [Add a queue](#add-a-queue)
+    - [Add a job to an existing queue](#add-a-job-to-an-existing-queue)
 - [Check the result](#check-the-result)
 - [Related tasks](#related-tasks)
 
@@ -20,7 +22,7 @@ This guide shows how to add background work to a feature module, for a developer
 - [Queue][ref-doc-concept-queue]: the outbox, the dispatch after the commit, and retries
 - [Queue Reference][ref-doc-reference-queue]: the existing queues, jobs, id patterns, and options
 - [Module Guide][ref-doc-guide-module]: the module the queue belongs to
-- [I18n Guide][ref-doc-guide-i18n]: the queue messages of step 10
+- [I18n Guide][ref-doc-guide-i18n]: the queue messages of step 10 of Add a queue
 - [Configuration Reference][ref-doc-reference-configuration-queue]: the `queue` keys
 
 ## Prerequisites
@@ -28,6 +30,7 @@ This guide shows how to add background work to a feature module, for a developer
 - The feature module exists ([Module Guide][ref-doc-guide-module]).
 - The work is a side effect of a write, a recurring job, or a job a route hands its whole action to. A flow never leaves part of its own writes to a queued job.
 - The job's handler is idempotent, because a retry or an operator re-run repeats it.
+- The `workspace` queue (two scheduled jobs and one effect, `softDelete`) and the `notificationEmail` queue (many jobs, encrypted fields, a rate limiter) are the examples to read. An effect builder is named `<action>Effect` (`WorkspaceQueue.softDeleteEffect`).
 
 ## Steps
 
@@ -237,7 +240,7 @@ This guide shows how to add background work to a feature module, for a developer
 
     - A payload that holds a sensitive field encrypts it in the effect builder (`NotificationQueue.notifyEffect`, the builder of the `notification` queue).
 4. Add one `case` to the processor's `handle` that awaits the new use case.
-5. Write the use case as in step 7 above, and add its messages.
+5. Write the use case as in step 7 of Add a queue, and add its messages.
 6. Add the effect in the caller's transaction. The use case injects the owning queue class, `DatabaseService`, and `OutboxService`, and calls `addInTx` inside `withTransaction` (`src/modules/workspace/use-cases/workspace.soft-delete.use-case.ts`):
 
     ```typescript
@@ -251,7 +254,7 @@ This guide shows how to add background work to a feature module, for a developer
     );
     ```
 
-    The caller does nothing after the commit: the outbox dispatches the row ([Queue][ref-doc-concept-queue-outbox]). A caller in another module injects the owning module's queue class. A flow that adds several effects passes them to one `addManyInTx`.
+    The caller does nothing after the commit: the outbox dispatches the row ([Outbox row in the transaction][ref-doc-concept-queue-outbox]). A caller in another module injects the owning module's queue class. A flow that adds several effects passes them to one `addManyInTx`.
 
 ## Check the result
 
@@ -264,7 +267,7 @@ This guide shows how to add background work to a feature module, for a developer
 
     An effect builder spec asserts the queue, name, data, priority, and key. A job use case spec asserts the service calls it makes and the message it returns.
 
-2. Boot the application with `pnpm start:dev`. The boot log lists `<Module>UseCaseModule dependencies initialized`, and BullMQ logs nothing per worker.
+2. Boot the application with `pnpm start:dev`. The boot log lists `<Module>UseCaseModule dependencies initialized`.
 3. Trigger the action, or wait for the scheduler tick, and open BullBoard at `http://localhost:3010`. BullBoard starts with the compose `deps` profile, not with `pnpm start:dev`, and asks for `DOCKER_BULLBOARD_USERNAME` and `DOCKER_BULLBOARD_PASSWORD` (`admin` and `admin123` by default). The queue appears with its job, and the job completes.
 4. The `Outboxes` row of the effect reaches `completed`. A scheduled job has no outbox row, so this check does not apply to it.
 
@@ -283,4 +286,4 @@ This guide shows how to add background work to a feature module, for a developer
 [ref-doc-guide-i18n]: i18n.md
 [ref-doc-guide-status-code]: status-code.md
 [ref-doc-guide-file-upload]: file-upload.md
-[ref-doc-reference-configuration-queue]: ../reference/configuration.md#queue
+[ref-doc-reference-configuration-queue]: ../reference/configuration.md

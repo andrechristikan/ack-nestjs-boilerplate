@@ -26,18 +26,32 @@ This page explains the term-policy module, for a developer who publishes a legal
 - [Dependencies][ref-doc-concept-dependencies]: the required S3 and SES kits and the 503 an unreachable one answers
 - [Route Protection Guide][ref-doc-guide-route-protection]: how to put the acceptance gate on a route
 - [Configuration Reference][ref-doc-reference-configuration-term-policy]: the `termPolicy` keys this page names
-- [Status Codes][ref-doc-reference-status-codes-term-policy]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes-term-policy]: the code and message of each exception named here
 
 ## Overview
 
-The diagram shows the lifecycle of a term policy version.
+The diagram shows the term-policy module and the components it works with. Admin and user routes reach the term-policy services through use cases. The acceptance guard and the sign-up use cases read and write acceptances through `TermPolicyAcceptanceService`. Side effects leave as outbox rows, and the `termPolicy` queue runs the `publish` and `deleteContent` jobs after the commit.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> draft: admin creates a version
-    draft --> published: admin publishes
-    draft --> [*]: admin deletes
-    published --> archived: a higher version of the type publishes
+flowchart TB
+    CL["Client"] --> CT["Term-policy controllers<br/>admin, shared, public"]
+    CL --> GD["TermPolicyGuard<br/>@TermPolicyAcceptanceProtected()"]
+    CT --> UC["Term-policy use cases"]
+    SU["User use cases<br/>sign-up, social login"] --> AS
+    GD --> AS["TermPolicyAcceptanceService"]
+    UC --> AS
+    UC --> TS["TermPolicyService<br/>TermPolicyContentService<br/>TermPolicyRecipientService"]
+    AS --> RP["TermPolicyRepository<br/>TermPolicyRecipientRepository"]
+    TS --> RP
+    RP --> DB[("MongoDB")]
+    TS --> S3["AwsS3Service<br/>private and public buckets"]
+    TS -->|side effects in the transaction| OB["OutboxService"]
+    AS -->|side effects in the transaction| OB
+    OB -->|after the commit| TQ["TermPolicyQueue<br/>termPolicy queue"]
+    TQ --> PR["TermPolicyProcessor"]
+    PR --> PU["Process use cases<br/>publish, deleteContent"]
+    PU --> TS
+    PU --> EQ["NotificationEmailQueue<br/>email batch jobs"]
 ```
 
 - A term policy is a versioned legal document of one type. Its content is a Handlebars file per language, stored in S3.
@@ -71,7 +85,7 @@ Every route that touches content reads or writes S3, which the deployment requir
 
 A policy is `draft`, `published`, or `archived`.
 
-- A draft is visible to admins only. Its content can be added, replaced, and removed, and the whole draft can be deleted. The files sit in the private bucket.
+- An admin creates a version as a draft. A draft is visible to admins only. Its content can be added, replaced, and removed, and the whole draft can be deleted. The files sit in the private bucket.
 - A published policy cannot be edited or deleted. Its `contents` point at the public bucket, and it is visible to every user. It is the latest published version of its type.
 - Publishing archives the published lower versions of the same type. A version lower than an already published version of its type answers `51505` and stays a draft.
 - An archived policy is left out of the public list, the pending list, and the guard, which read only `published` rows. It cannot be edited, deleted, resent, or given a new presign. An admin list shows it with the `archived` filter.
@@ -104,7 +118,7 @@ Publish (`TermPolicyPublishByAdminUseCase`, `src/modules/term-policy/use-cases/t
     }
 ```
 
-1. `preparePublishByAdmin` runs before the transaction. The policy must exist (`TermPolicyNotFoundException`, 404, `51500`) and be a draft (`TermPolicyStatusInvalidException`, 400, `51505`), its stored contents must be valid and not empty (`TermPolicyContentEmptyException`, 400, `51508`), and no higher version of the type may be published. It then copies each content to the public bucket. The copy is S3 work kept out of the database transaction, and a failed copy leaves the draft a draft. A transaction that fails after the copy leaves the public objects under the version's public path, and the next publish writes the same keys.
+1. `preparePublishByAdmin` runs before the transaction. It checks that the policy exists (`TermPolicyNotFoundException`, 404, `51500`), is a draft (`TermPolicyStatusInvalidException`, 400, `51505`), holds valid contents (`TermPolicyContentInvalidException`, 500, `51509`) that are not empty (`TermPolicyContentEmptyException`, 400, `51508`), and that no higher version of the type is published. It then copies each content to the public bucket. The copy is S3 work kept out of the database transaction, and a failed copy leaves the draft a draft. A transaction that fails after the copy leaves the public objects under the version's public path, and the next publish writes the same keys.
 2. One transaction runs a guarded update that matches the policy only while it is a draft. It sets `status` to `published`, stamps `publishedAt`, and rewrites `contents` to the public items. It archives the lower published versions of the type, and adds the `publish` job row and the `adminTermPolicyPublished` entry.
 
 The guarded update lets one of two concurrent publishes commit. After the commit the outbox enqueues the job with the id `publish-{termPolicyId}`. The id keys the outbox row, so a publication has one job, and a resend adds its own job under a fresh nonce ([Job ids and dedupe][ref-doc-concept-queue-dedupe]).
@@ -156,9 +170,9 @@ The guard (`TermPolicyGuard`) reads the user the user guard stored and calls `Te
 
 Publishing a version writes no user field. The next guarded request of every user finds a new latest version without an acceptance, so a new version needs a new acceptance.
 
-A user accepts through a route that names only the type. The server resolves the latest published version of that type, and one transaction inserts the acceptance, the `userAcceptTermPolicy` notification row, and the `userTermPolicyAccepted` entry. Accepting a version twice answers `TermPolicyAlreadyAcceptedException` (400, `51503`), and a type with no published version answers `TermPolicyNotFoundException` (404, `51500`).
+A user accepts through a route that names only the type. The application resolves the latest published version of that type, and one transaction inserts the acceptance, the `userAcceptTermPolicy` notification row, and the `userTermPolicyAccepted` entry. Accepting a version twice answers `TermPolicyAlreadyAcceptedException` (400, `51503`), and a type with no published version answers `TermPolicyNotFoundException` (404, `51500`).
 
-Every signed-in route carries the acceptance guard except four, so a user with pending policies reaches them: the accept route, the pending list, refresh, and logout. The pending list always checks the default types and answers the `id`, `type`, and `version` of each policy still to accept.
+Every logged-in route carries the acceptance guard except four, so a user with pending policies reaches them: the accept route, the pending list, refresh, and logout. The pending list always checks the default types and answers the `id`, `type`, and `version` of each policy still to accept.
 
 <!-- REFERENCES -->
 

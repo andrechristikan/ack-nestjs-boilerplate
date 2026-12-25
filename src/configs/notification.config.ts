@@ -13,6 +13,7 @@ export interface IConfigNotification {
         termPolicyBatchPattern: string;
         termPolicyBatchResendPattern: string;
         userTermPolicyPattern: string;
+        userDayPattern: string;
         stepPattern: string;
     };
     queue: {
@@ -40,6 +41,7 @@ export default registerAs('notification', (): IConfigNotification => ({
         termPolicyBatchResendPattern:
             '{process}-{termPolicyId}-{batchId}-{resendNonce}',
         userTermPolicyPattern: '{process}-{userId}-{termPolicyId}',
+        userDayPattern: '{process}-{userId}-{day}',
         stepPattern: '{process}-{notificationId}',
     },
     queue: {

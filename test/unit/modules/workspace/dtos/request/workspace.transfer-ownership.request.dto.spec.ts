@@ -36,4 +36,14 @@ describe('WorkspaceTransferOwnershipRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceTransferOwnershipRequestSchema.shape.targetUserId.meta()
+        ).toEqual({
+            description:
+                'User to transfer ownership to; must already be a workspace member',
+            example: expect.any(String),
+        });
+    });
 });

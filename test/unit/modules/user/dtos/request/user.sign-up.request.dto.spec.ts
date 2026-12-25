@@ -114,4 +114,44 @@ describe('UserSignUpRequestSchema', () => {
             expect.objectContaining({ path: ['inviteToken'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserSignUpRequestSchema.shape.username.in.meta()).toEqual({
+            description: 'username to claim',
+            example: 'john_doe123',
+        });
+        expect(UserSignUpRequestSchema.shape.email.in.meta()).toEqual({
+            description: 'Email address of the user to create',
+            example: expect.any(String),
+        });
+        expect(UserSignUpRequestSchema.shape.name.meta()).toEqual({
+            description: 'Display name of the user to create',
+            example: expect.any(String),
+        });
+        expect(UserSignUpRequestSchema.shape.countryId.meta()).toEqual({
+            description: 'Identifier of the user country',
+            example: expect.any(String),
+        });
+        expect(UserSignUpRequestSchema.shape.password.meta()).toEqual({
+            description: 'string password',
+            example: expect.any(String),
+        });
+        expect(UserSignUpRequestSchema.shape.marketing.meta()).toEqual({
+            description: 'boolean marketing',
+            example: true,
+        });
+        expect(UserSignUpRequestSchema.shape.cookies.meta()).toEqual({
+            description: 'boolean cookies',
+            example: true,
+        });
+        expect(UserSignUpRequestSchema.shape.from.meta()).toEqual({
+            description: 'enum user sign up from',
+            example: 'mobile',
+        });
+        expect(UserSignUpRequestSchema.shape.inviteToken.meta()).toEqual({
+            description:
+                'Optional plain workspace invite token. When provided, the account joins the invited workspace instead of getting a personal one. At most 200 characters',
+            example: expect.any(String),
+        });
+    });
 });

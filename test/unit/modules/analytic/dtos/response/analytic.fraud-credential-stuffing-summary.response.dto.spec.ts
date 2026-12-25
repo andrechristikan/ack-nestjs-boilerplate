@@ -65,4 +65,46 @@ describe('AnalyticFraudCredentialStuffingSummaryResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticFraudCredentialStuffingSummaryResponseSchema.shape.count.meta()
+        ).toEqual({
+            description: 'Rows the detector flagged',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticFraudCredentialStuffingSummaryResponseSchema.shape.windowStart.meta()
+        ).toEqual({
+            description:
+                'Start of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticFraudCredentialStuffingSummaryResponseSchema.shape.windowEnd.meta()
+        ).toEqual({
+            description:
+                'End of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticFraudCredentialStuffingSummaryResponseSchema.shape.computedAt.meta()
+        ).toEqual({
+            description:
+                'When a scheduled job last computed the result; null for a result computed on request or not computed yet',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticFraudCredentialStuffingSummaryResponseSchema.shape.metadata.meta()
+        ).toEqual({
+            description: 'Thresholds the detector applied',
+            example: { minUniqueAccounts: 5 },
+        });
+        expect(
+            AnalyticFraudCredentialStuffingSummaryResponseSchema.shape.metadata.shape.minUniqueAccounts.meta()
+        ).toEqual({
+            description: 'Distinct accounts an address must touch',
+            example: 5,
+        });
+    });
 });

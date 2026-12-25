@@ -12,6 +12,11 @@ This guide shows how to push the Prisma schema to MongoDB and manage the seeds t
 - [Related Documents](#related-documents)
 - [Prerequisites](#prerequisites)
 - [Steps](#steps)
+    - [Seed a database](#seed-a-database)
+    - [Run one seed](#run-one-seed)
+    - [Reset a local database](#reset-a-local-database)
+    - [Add a seed](#add-a-seed)
+    - [Remove seeded data](#remove-seeded-data)
 - [Check the result](#check-the-result)
 - [Related tasks](#related-tasks)
 
@@ -19,7 +24,7 @@ This guide shows how to push the Prisma schema to MongoDB and manage the seeds t
 
 - [Database Reference][ref-doc-reference-database]: the seeded rows of every seed
 - [Database][ref-doc-concept-database]: the client, transactions, and audit stamping a seed uses
-- [Commands][ref-doc-reference-commands]: every `db:*` and `migration*` script
+- [Commands Reference][ref-doc-reference-commands]: every `db:*` and `migration*` script
 - [Production][ref-doc-production-seed]: seeding a deployed environment
 
 ## Prerequisites
@@ -210,10 +215,16 @@ What `remove()` deletes, per seed:
 ## Check the result
 
 1. Each seed logs `<things> seeded successfully.` and the run exits 0.
-2. Start the API and sign in. With `APP_ENV=local` the `user` seed writes `superadmin@mail.com`, `admin@mail.com`, and `user@mail.com`, each with the password `aaAA@123`. In every other environment each new account gets a random password that the seed prints once, under `Generated user passwords, shown once:`.
+2. Start the application and log in. With `APP_ENV=local` the `user` seed writes `superadmin@mail.com`, `admin@mail.com`, and `user@mail.com`, each with the password `aaAA@123`. In every other environment each new account gets a random password that the seed prints once, under `Generated user passwords, shown once:`.
 3. Each seeded user owns one personal workspace named `{username}'s workspace`, such as `superadmin's workspace`.
 4. A second `pnpm migration:seed` writes no new row.
-5. A new seed logs its success line and exits 0, and its rows exist in MongoDB.
+5. With the application running, the system API key from [Seeded rows][ref-doc-reference-database-api-key] reaches the database health check, which answers 200 with `database` as `up` in `data.details`, the body of [Check it works][ref-doc-installation-check]:
+
+    ```bash
+    curl -i -H 'x-api-key: local_UTDH0fuDMAbd1ZVnwnyrQJd8Q:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/system/health/database
+    ```
+
+6. A new seed logs its success line and exits 0, and its rows exist in MongoDB.
 
 ## Related tasks
 
@@ -223,11 +234,13 @@ What `remove()` deletes, per seed:
 <!-- REFERENCES -->
 
 [ref-doc-reference-database]: ../reference/database.md
+[ref-doc-reference-database-api-key]: ../reference/database.md#apikey
 [ref-doc-concept-database]: ../concepts/database.md
 [ref-doc-reference-commands]: ../reference/commands.md#database-and-seeds
 [ref-doc-production-seed]: ../production.md#schema-push-and-seed
 [ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-installation]: ../getting-started/installation.md
+[ref-doc-installation-check]: ../getting-started/installation.md#7-check-it-works
 [ref-doc-guide-docker]: docker.md
 [ref-doc-guide-module]: module.md
 [ref-doc-guide-hosted-dependencies]: hosted-dependencies.md

@@ -5,7 +5,7 @@ description: The log levels, output targets, fields of a log record, redacted ke
 
 # Logging Reference
 
-This page lists the facts of the log output, for a developer who reads a log record or adds a sensitive key.
+This page lists the facts of the log output, for a developer who looks up a log field, a redacted key, or an access-log exclusion.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ This page lists the facts of the log output, for a developer who reads a log rec
 
 - [Logging][ref-doc-concept-logging]: how the logger produces the records, request log, and redaction listed here
 - [Sentry][ref-doc-concept-sentry]: the event scrub that reads the same key list as Redacted keys
-- [Middleware][ref-doc-reference-middleware]: the request id and Pino HTTP middleware that fill `requestId` and the access-log line
+- [Middleware Reference][ref-doc-reference-middleware]: the request id and Pino HTTP middleware that fill `requestId` and the access-log line
 - [Configuration Reference][ref-doc-reference-configuration-logger]: the `logger` keys behind the switches and filters named here
 
 ## Levels
@@ -87,7 +87,7 @@ A record is one object with these fields, in this order:
 
 | Field | Holds |
 | --- | --- |
-| `httpCode` | The status code |
+| `httpCode` | The HTTP status |
 | `contentLength` | The `content-length` header |
 | `responseTime` | The `X-Response-Time` header, in milliseconds with the `ms` suffix |
 | `headers` | The response headers, redacted |
@@ -108,7 +108,7 @@ A record is one object with these fields, in this order:
 
 The segment counts of the path and the template are compared after one trailing slash is removed from each, and the slash is put back on the output. A query key is URL-decoded, then split at `[`, `]`, and `.`, and each segment is compared case-insensitively, so `user%5Bpassword%5D` matches.
 
-The template is the route Express matched, `request.baseUrl` plus `request.route.path`. A request that matched no route, or only Nest's wildcard not-found handler (a route path holding `*`), has no template.
+The template is the route Express matched, `request.baseUrl` plus `request.route.path`. A request that matched no route, or only the NestJS wildcard not-found handler (a route path holding `*`), has no template.
 
 `LoggerUrlUtil.redactQuery(query)` applies the query rule to a query string alone, and `extractPath(url)` returns the URL up to its first `?` or `#`.
 

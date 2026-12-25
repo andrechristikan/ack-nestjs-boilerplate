@@ -783,7 +783,7 @@ describe('AppEnvSchema', () => {
         });
     });
 
-    describe('social sign-in', () => {
+    describe('social login', () => {
         it('accepts a Google client id with its secret', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
@@ -806,7 +806,7 @@ describe('AppEnvSchema', () => {
                     path: ['AUTH_SOCIAL_GOOGLE_CLIENT_SECRET'],
                     code: 'custom',
                     message:
-                        'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET is required when a Google sign-in key is set',
+                        'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET is required when a Google login key is set',
                 }),
             ]);
         });
@@ -823,7 +823,7 @@ describe('AppEnvSchema', () => {
                     path: ['AUTH_SOCIAL_GOOGLE_CLIENT_ID'],
                     code: 'custom',
                     message:
-                        'AUTH_SOCIAL_GOOGLE_CLIENT_ID is required when a Google sign-in key is set',
+                        'AUTH_SOCIAL_GOOGLE_CLIENT_ID is required when a Google login key is set',
                 }),
             ]);
         });
@@ -859,7 +859,7 @@ describe('AppEnvSchema', () => {
                     path: ['AUTH_SOCIAL_GITHUB_CLIENT_SECRET'],
                     code: 'custom',
                     message:
-                        'AUTH_SOCIAL_GITHUB_CLIENT_SECRET is required when a GitHub sign-in key is set',
+                        'AUTH_SOCIAL_GITHUB_CLIENT_SECRET is required when a GitHub login key is set',
                 }),
             ]);
         });
@@ -875,7 +875,7 @@ describe('AppEnvSchema', () => {
                     path: ['AUTH_SOCIAL_GITHUB_CLIENT_ID'],
                     code: 'custom',
                     message:
-                        'AUTH_SOCIAL_GITHUB_CLIENT_ID is required when a GitHub sign-in key is set',
+                        'AUTH_SOCIAL_GITHUB_CLIENT_ID is required when a GitHub login key is set',
                 }),
             ]);
         });

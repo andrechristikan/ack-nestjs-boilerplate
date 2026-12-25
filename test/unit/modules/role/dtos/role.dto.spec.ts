@@ -72,4 +72,44 @@ describe('RoleSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(RoleSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(RoleSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(RoleSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(RoleSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(RoleSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(RoleSchema.shape.name.meta()).toEqual({
+            description: 'Name of role',
+            example: expect.any(String),
+        });
+        expect(RoleSchema.shape.description.meta()).toEqual({
+            description: 'Description of role',
+            example: expect.any(String),
+        });
+        expect(RoleSchema.shape.type.meta()).toEqual({
+            description: 'Representative for role type',
+            example: EnumRoleType.admin,
+        });
+        expect(RoleSchema.shape.policies.meta()).toEqual({
+            description: 'Policies granted by this role',
+            default: [],
+            example: [],
+        });
+    });
 });

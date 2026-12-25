@@ -49,4 +49,15 @@ describe('ApiKeyDateRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ApiKeyDateRequestSchema.shape.startAt.meta()).toEqual({
+            description: 'Api Key start date',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyDateRequestSchema.shape.endAt.meta()).toEqual({
+            description: 'Api Key end date',
+            example: expect.any(Date),
+        });
+    });
 });

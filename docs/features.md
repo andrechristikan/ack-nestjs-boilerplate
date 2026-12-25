@@ -5,7 +5,7 @@ description: Every feature of the boilerplate in a few sentences, grouped by dom
 
 # Features
 
-This page summarizes every feature and points to its pages, for a reader who decides what the boilerplate gives them or looks for where a feature is documented.
+This page explains what ACK NestJs Boilerplate gives a project and where each feature is documented, for a developer who decides whether to start from it or looks for the pages of a feature.
 
 ## Table of Contents
 
@@ -19,15 +19,15 @@ This page summarizes every feature and points to its pages, for a reader who dec
 
 ## Related Documents
 
-- [Architecture][ref-doc-architecture]: the Controller, Use case, Service, Repository shape and the module levels every feature on this page follows
+- [Architecture][ref-doc-architecture]: the Controller or Processor, Use case, Service, and Repository shape and the module levels every feature on this page follows
 
 ## Overview
 
-The diagram shows the four domain groups, each built on the kit.
+ACK NestJs Boilerplate is a NestJS starter with a working layer for identity and auth, access control, workspace and project, and platform. The diagram shows the four domain groups, each built on the kit.
 
 ```mermaid
 flowchart LR
-    IDENTITY["Identity and auth<br/>password and JWT, social sign-in,<br/>sessions, API keys, MFA,<br/>devices, users"]
+    IDENTITY["Identity and auth<br/>password and JWT, social login,<br/>sessions, API keys, MFA,<br/>devices, users"]
     ACCESS["Access control<br/>roles and policies, term policy,<br/>feature flags"]
     WORKSPACE["Workspace and project<br/>workspaces, projects"]
     PLATFORM["Platform<br/>notifications and email, file upload,<br/>activity log, analytic, i18n,<br/>health, hello, country data"]
@@ -45,39 +45,44 @@ flowchart LR
 
 Password and JWT:
 
-- A user signs in with email and password. The API issues an ES256 access token and an ES512 refresh token, verified against JWKS files, and rotates the refresh token on every refresh.
-- A password keeps a history, an admin-issued temporary password expires, and a budget of failed attempts locks password sign-in for a while.
-- Needed when clients sign in with credentials and call the API with bearer tokens.
+- A user logs in with email and password. The API issues an ES256 access token and an ES512 refresh token, verified against the JWKS endpoints that serve the JWKS files (`auth.jwt.accessToken.jwksUri` and `auth.jwt.refreshToken.jwksUri`), and rotates the refresh token on every refresh.
+- A password keeps a history, an admin-issued temporary password expires, and a budget of failed attempts locks the password login for `passwordLockDurationInMinutes`, a metadata key of the `loginWithCredential` flag. The password login and sign-up answer alike whether or not an account holds the email.
+- Needed when clients log in with credentials and call the API with bearer tokens.
 - Pages: [Authentication][ref-doc-concept-authentication], [Route Protection Guide][ref-doc-guide-route-protection].
 
-Social sign-in:
+Social login:
 
-- GitHub and Google sign a user in through an authorization-code exchange the API completes with PKCE and a nonce it issued. A user lists the linked providers, self-deletion revokes each stored provider token, and an unset provider answers 501.
-- Needed when users sign in with a GitHub or Google account.
-- Pages: [Authentication][ref-doc-concept-authentication], [Social Sign-In Guide][ref-doc-guide-social-sign-in].
+- GitHub and Google log a user in through an authorization-code exchange the API completes with PKCE and a nonce it issued. A user lists the linked providers, self-deletion revokes each stored provider token, and an unset provider answers 501.
+- Needed when users log in with a GitHub or Google account.
+- Pages: [Authentication][ref-doc-concept-authentication], [Social Login Guide][ref-doc-guide-social-login].
 
 Sessions:
 
-- Each login creates a session row in MongoDB and a login entry in Redis that the guard checks on every request. A password change, logout, device removal, status change, or refresh-token reuse revokes sessions.
-- Needed when you list or revoke signed-in clients, or decide what ends a login.
+- Each login creates a session row in MongoDB and a login entry in Redis. The access-token strategy of the access guard checks the entry on every request, and a revoked session fails the check.
+- A logout revokes the current session, and a refresh-token reuse revokes the reused session.
+- A password change, a TOTP disable, and a passkey delete revoke every session of the user but the caller's.
+- A password reset, a password change by an admin, an MFA reset by an admin, and self-deletion revoke every session of the user.
+- A status change by an admin to `inactive` or `blocked` revokes every session of the user.
+- A device removal revokes the sessions of that device ownership, and an admin revokes one session or all of them.
+- Needed when you list or revoke logged-in clients, or decide what ends a login.
 - Pages: [Session][ref-doc-concept-session].
 
 API keys:
 
-- A route that carries the API key guard checks the `x-api-key` header. A default key serves the public routes that carry the guard, such as country data, and a system key serves operator routes such as health. Some public routes, such as `hello`, carry no guard. An admin soft-deletes a key, and the activity log entries it caused stay listable.
+- Every route but `hello` checks the `x-api-key` header through an API key decorator. The default key serves the public, user, shared, and admin routes, and the system key serves the system routes such as health. An admin soft-deletes a key, and the activity log entries it caused stay listable.
 - Needed when a route must identify the calling application, or an operator calls a system route.
 - Pages: [API Key][ref-doc-concept-api-key].
 
 MFA:
 
-- A user with a password enrolls TOTP, passkeys, or both, and holds backup codes. A login challenge and a password reset each ask for one proof, a re-authentication asks for the password plus one proof, and failed attempts lock the factor for a while. Each factor change sends the owner a security alert.
-- A passkey alone can sign a user in when the `loginWithPasskey` flag allows it.
+- A user with a password enrolls TOTP, passkeys, or both, and holds backup codes. A login challenge and a password reset each ask for one proof, a reauthentication asks for the password plus one proof, and failed attempts lock the factor for `mfaLockDurationInMinutes`, a metadata key of the `mfa` flag. Each factor change sends the owner a security alert.
+- A passkey alone can log a user in when the `loginWithPasskey` flag allows it.
 - Needed when an account needs a second proof at login, at a password reset, or before a sensitive action.
 - Pages: [MFA][ref-doc-concept-mfa], [Passkeys Guide][ref-doc-guide-passkeys].
 
 Devices:
 
-- A device is a client identified by a fingerprint. Users own it through a device ownership, which carries the push token, and a device holds one signed-in user at a time.
+- A device is a client identified by a fingerprint. Users own it through a device ownership, which carries the push token, and a device holds one logged-in user at a time.
 - Needed when a push token or the one-user-per-device rule matters.
 - Pages: [Device][ref-doc-concept-device].
 
@@ -91,8 +96,8 @@ Users:
 
 Roles and policies:
 
-- Roles rank `superAdmin`, `admin`, then `user`. An admin role holds policies, and CASL turns them into abilities that a route checks with its subject and action.
-- Needed when a route needs a permission check beyond signing in.
+- Roles rank `superAdmin`, `admin`, then `user`. A role of type `admin` holds policies, and CASL turns them into abilities that a route checks with its subject and action. A `superAdmin` passes every role and policy check, and a role of type `user` holds no policies.
+- Needed when a route needs a permission check beyond a login.
 - Pages: [Authorization][ref-doc-concept-authorization], [Role Guide][ref-doc-guide-role], [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards].
 
 Term policy:
@@ -112,8 +117,9 @@ Feature flags:
 Workspaces:
 
 - Every user belongs to at least one workspace, personal by default. A request selects the active workspace with the `x-workspace-id` header.
-- Members hold roles, an invite adds an email address, and a join request asks to enter a public workspace. Ownership rules stop a workspace from ending with nobody in charge.
-- Needed when data belongs to a team or to a user's own space.
+- Members hold the roles `owner`, `admin`, or `member`. An invite is a pending invite sent to an email address, and a join request asks to enter a public workspace. Ownership rules stop a workspace from ending with nobody in charge.
+- The workspace layer is always on: every sign-up writes a personal workspace, and the `workspace` flag only gates the `/user` and `/public` routes of the module.
+- Needed when data belongs to a team or to a user's own space, which holds for every workspace-scoped route.
 - Pages: [Workspace][ref-doc-concept-workspace].
 
 Projects:
@@ -126,14 +132,16 @@ Projects:
 
 Notifications and email:
 
-- A notification goes out over email, push, in-app, and silent channels, filtered by each user's settings per type and channel, and the in-app list holds every kind the user has not muted. The silent channel records the notification and delivers nothing to the user. Email uses SES templates and push uses Firebase, and an SMS adapter is a stub with no provider wired.
+- A notification has a kind, such as `forgotPassword`, and a type: `userActivity`, `securityAlert`, `transactional`, or `marketing`. It goes out over the channels `email`, `push`, `sms`, `inApp`, and `silent`, filtered by each user's settings per type and channel where the contract lets the user switch the pair.
+- The in-app list holds every notification of a type the user has not disabled for `inApp`, a notification with a `silent` delivery included. The `silent` channel delivers nothing outside the application.
+- Email uses SES templates and push uses Firebase. `sms` is a channel whose adapter is a stub with no provider: it logs and sends nothing.
 - A notification is an outbox row written with the action that causes it, and BullMQ jobs deliver it step by step so a retry skips finished steps.
 - Needed when a user must hear about an event by email, push, or inside the app.
 - Pages: [Notification][ref-doc-concept-notification], [Notification Guide][ref-doc-guide-notification], [Email Template Guide][ref-doc-guide-email-template], [Notification Reference][ref-doc-reference-notification].
 
 File upload:
 
-- A file reaches S3 through a multipart request, with its extension and content signature checked, or through a presigned URL the client uses directly. A CSV import validates every row and reports all failures together.
+- A file reaches S3 through a multipart request, with its extension and content signature checked, or through a presigned URL the client uses directly. A presign request takes an allowed extension and a size, and the confirm request checks the stored object's size and its first bytes against the extension. A CSV import validates every row and reports all failures together.
 - Needed when users upload files or an admin imports a CSV.
 - Pages: [File Upload][ref-doc-concept-file-upload], [File Upload Guide][ref-doc-guide-file-upload], [File Upload Reference][ref-doc-reference-file-upload].
 
@@ -159,18 +167,18 @@ Health:
 
 - Four system routes, behind the system API key, report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
 - Needed when an operator checks that the dependencies and the instance are healthy.
-- Pages: [Health checks][ref-doc-dependencies-health].
+- Pages: [Dependencies: health checks][ref-doc-dependencies-health].
 
 Hello:
 
-- The public `hello` route is version neutral, needs no API key, and answers with the current time in ISO format, the application name, environment, and timezone, and the available and default languages. The `healthcheck` of the `apis` service in the Compose files calls it.
+- The public `hello` route is served without the `/v1` version segment (`/api/public/hello`), needs no API key, and answers with the current time in ISO format, the application name, environment, and timezone, and the available and default languages. The `healthcheck` of the `apis` service in the Compose files calls it.
 - Needed when a client, a load balancer, or a container check asks whether the API answers.
-- Pages: [Architecture: router surfaces][ref-doc-architecture-router].
+- Pages: [Architecture: router scopes][ref-doc-architecture-router].
 
 Country data:
 
-- A seeded country table serves one public route behind the default API key. It returns countries by cursor, ordered by creation time, name, or alpha-2 code, each with its id, name, alpha-2 and alpha-3 codes, continent, timezone, and phone codes.
-- Sign-up, social sign-in, profile, and mobile number flows check that the country id the client sends names a stored country. A mobile number's phone code belongs to the list of the country the request names.
+- A seeded country collection serves one public route behind the default API key. It returns countries by cursor, ordered by creation time, name, or alpha-2 code, each with its id, name, alpha-2 and alpha-3 codes, continent, timezone, and phone codes.
+- Sign-up, social login, profile, and mobile number flows check that the country id the client sends names a stored country. A mobile number's phone code belongs to the list of the country the request names.
 - A user import reads the `user.default.country` alpha-2 code, resolves it to a country id, and stores that country on every imported user.
 - Needed when a client offers a country or phone code picker, or a flow stores a user's country.
 - Pages: [Architecture: modules and their domains][ref-doc-architecture-modules].
@@ -179,7 +187,7 @@ Country data:
 
 Configuration and secrets:
 
-- `AppEnvSchema` validates every environment key at boot, and a missing or malformed key stops the boot with one fatal log line. One factory per concern in `src/configs/` turns the environment and the values set in code into a typed namespace that `ConfigService` serves.
+- `AppEnvSchema` validates every environment key at boot: a missing required key or a malformed value stops the boot with one fatal log line, and an optional key left empty leaves its integration off. One factory per concern in `src/configs/` turns the environment and the values set in code into a typed namespace that `ConfigService` serves.
 - Vault is optional. The `vault` profile of `ci/docker-compose.yml` runs it and stores one env file per environment. `pnpm vault:push` writes an env file into Vault and `pnpm vault:pull` renders it back to a file, and both run on the host Vault runs on.
 - The application never calls Vault. It reads the env file. Delivering that file to another host is the developer's or the deployment's job.
 - Needed when you add or read a setting, or keep the environment files of a deployment in Vault.
@@ -187,8 +195,8 @@ Configuration and secrets:
 
 Database:
 
-- Prisma runs on a MongoDB replica set. A use case opens the transaction of a flow, the client stamps audit fields, and a repository maps database errors to typed exceptions.
-- Needed when you write a flow that changes more than one table.
+- Prisma runs on a MongoDB replica set. A use case opens the transaction of a flow, the Prisma client stamps audit fields, and a repository maps database errors to typed exceptions.
+- Needed when you write a flow that writes more than one model or adds an outbox row.
 - Pages: [Database][ref-doc-concept-database], [Module Guide][ref-doc-guide-module], [Seed Guide][ref-doc-guide-seed], [Database Reference][ref-doc-reference-database].
 
 Cache:
@@ -199,7 +207,7 @@ Cache:
 
 Queue and outbox:
 
-- BullMQ runs background jobs on the queue Redis. A side effect is an outbox row committed with the action, the enqueue follows the commit, and a sweep re-dispatches rows that were never enqueued. A daily job scrubs the payload of old finished rows, and each module purges its own expired rows with a daily job on its own queue.
+- BullMQ runs background jobs on the queue Redis. A side effect is an outbox row committed with the action, the enqueue follows the commit, and a sweep re-dispatches rows that were never enqueued. A daily job scrubs the payload of old finished rows, and each module purges the expired rows of its own models with a daily job on its own queue.
 - Needed when work must run in the background after a write commits.
 - Pages: [Queue][ref-doc-concept-queue], [Queue Guide][ref-doc-guide-queue], [Queue Reference][ref-doc-reference-queue].
 
@@ -207,13 +215,13 @@ Request and response:
 
 - Every request and response shape is a zod schema. A global pipe validates what comes in and an interceptor serializes what goes out. The request kit also sets the security headers, rate limits every route, checks CORS origins, and enforces a time limit per handler.
 - Needed when you add a route and the shapes it takes and returns.
-- Pages: [Request Pipeline][ref-doc-concept-request-pipeline], [Request Validation][ref-doc-concept-request-validation], [Response][ref-doc-concept-response], [Security][ref-doc-concept-security], [Schema Guide][ref-doc-guide-schema], [HTTP Contract][ref-doc-reference-http-contract], [Middleware Reference][ref-doc-reference-middleware].
+- Pages: [Request Pipeline][ref-doc-concept-request-pipeline], [Request Validation][ref-doc-concept-request-validation], [Response][ref-doc-concept-response], [Security][ref-doc-concept-security], [Schema Guide][ref-doc-guide-schema], [HTTP Contract Reference][ref-doc-reference-http-contract], [Middleware Reference][ref-doc-reference-middleware].
 
 Errors:
 
 - Every failure is a typed exception with its own status code and message. A chain of exception filters turns it into one error body.
 - Needed when a failure needs its own status code and message.
-- Pages: [Error Handling][ref-doc-concept-error-handling], [Status Code Guide][ref-doc-guide-status-code], [Status Codes][ref-doc-reference-status-codes].
+- Pages: [Error Handling][ref-doc-concept-error-handling], [Status Code Guide][ref-doc-guide-status-code], [Status Codes Reference][ref-doc-reference-status-codes].
 
 Logging and Sentry:
 
@@ -223,7 +231,7 @@ Logging and Sentry:
 
 Pagination:
 
-- List routes page by offset for admins and by cursor elsewhere, with ordering presets and filters.
+- List routes page by offset on admin-scope routes and by cursor elsewhere, with ordering presets and filters.
 - Needed when a route returns a list.
 - Pages: [Pagination][ref-doc-concept-pagination], [Pagination Guide][ref-doc-guide-pagination], [Pagination Reference][ref-doc-reference-pagination].
 
@@ -235,7 +243,7 @@ Helpers:
 
 API docs:
 
-- Swagger and `generated/swagger.json` come from the route decorators and the same zod schemas. The document is the endpoint list.
+- Swagger and `generated/swagger.json` come from the route decorators and the same zod schemas. The document is the route list.
 - Needed when you document a route.
 - Pages: [API Documentation][ref-doc-concept-api-documentation], [API Documentation Guide][ref-doc-guide-api-documentation].
 
@@ -243,7 +251,7 @@ API docs:
 
 [ref-doc-architecture]: concepts/architecture.md
 [ref-doc-architecture-modules]: concepts/architecture.md#modules-and-their-domains
-[ref-doc-architecture-router]: concepts/architecture.md#router-surfaces
+[ref-doc-architecture-router]: concepts/architecture.md#router-scopes
 [ref-doc-concept-authentication]: concepts/authentication.md
 [ref-doc-concept-session]: concepts/session.md
 [ref-doc-concept-api-key]: concepts/api-key.md
@@ -251,7 +259,7 @@ API docs:
 [ref-doc-concept-user]: concepts/user.md
 [ref-doc-concept-device]: concepts/device.md
 [ref-doc-guide-route-protection]: guides/route-protection.md
-[ref-doc-guide-social-sign-in]: guides/social-sign-in.md
+[ref-doc-guide-social-login]: guides/social-login.md
 [ref-doc-guide-passkeys]: guides/passkeys.md
 [ref-doc-concept-file-upload]: concepts/file-upload.md
 [ref-doc-guide-file-upload]: guides/file-upload.md

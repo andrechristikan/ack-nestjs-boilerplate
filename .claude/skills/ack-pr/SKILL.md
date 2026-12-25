@@ -52,7 +52,7 @@ Report: the file path, and every open question the diff could not settle (hand-b
 
 ## 4. Read the document against the diff
 
-Before any `gh` command, read the document once against the diff at `Compare`. A claim the diff does not support goes back to `writer` in one repair dispatch.
+Before any `gh` command, in a mode with a `Compare`, run `bash .claude/hooks/jev.sh claims <the document path> <Compare>`, then read the document once against the diff at `Compare`. Each `unsupported:` line is a lead: read its claim against the diff, and drop it from the repair when the diff supports it. Each claim the reads find the diff does not support goes back to `writer` in one repair dispatch.
 
 ## 5. GitHub, in the session
 

@@ -146,7 +146,7 @@ export class UserPasswordService {
             expiredAt,
             token,
             hashedToken,
-            expiredInMinutes: this.expiresInMinutes,
+            expiresInMinutes: this.expiresInMinutes,
             resendInMinutes: this.resendInMinutes,
             link,
         };
@@ -162,15 +162,8 @@ export class UserPasswordService {
     }
 
     /** Throws UserPasswordAttemptMaxException while the lock of the user ends later than now. */
-    assertPasswordAttemptAvailable({ passwordLockedUntil }: IUser): void {
-        const now = this.helperDateService.now();
-        if (passwordLockedUntil !== null && passwordLockedUntil > now) {
-            throw new UserPasswordAttemptMaxException();
-        }
-    }
-
-    /** Throws UserPasswordAttemptMaxException when the counted failure locked sign-in. */
-    assertPasswordNotLocked(isLocked: boolean): void {
+    assertPasswordAttemptAvailable(user: IUser): void {
+        const isLocked = this.userUtil.isPasswordLocked(user);
         if (isLocked) {
             throw new UserPasswordAttemptMaxException();
         }
@@ -221,7 +214,7 @@ export class UserPasswordService {
         return { maxAttempts, lockedUntil };
     }
 
-    /** Counts one failed password attempt on the caller's transaction; true when it reached the budget, which locks sign-in until the limit's end and adds the reach-max entry and the loginLocked effect on that transaction. */
+    /** Counts one failed password attempt on the caller's transaction; true when it reached the budget, which locks login until the limit's end and adds the reach-max entry and the loginLocked effect on that transaction. */
     async countFailedPasswordAttemptInTx(
         tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
@@ -327,7 +320,7 @@ export class UserPasswordService {
                 link: forgot.link,
                 reference: forgot.reference,
                 expiredAt,
-                expiredInMinutes: forgot.expiredInMinutes,
+                expiresInMinutes: forgot.expiresInMinutes,
             }
         );
         const entry = this.activityLogQueue.recordEffect(

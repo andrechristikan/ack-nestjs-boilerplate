@@ -17,4 +17,15 @@ describe('AnalyticLockoutResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticLockoutResponseSchema.shape.failed.meta()).toEqual({
+            description: 'Failed login attempts inside the window',
+            example: expect.any(Number),
+        });
+        expect(AnalyticLockoutResponseSchema.shape.maxAttempt.meta()).toEqual({
+            description: 'Configured attempts before an account is locked out',
+            example: 5,
+        });
+    });
 });

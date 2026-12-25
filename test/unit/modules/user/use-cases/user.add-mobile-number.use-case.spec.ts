@@ -252,7 +252,7 @@ describe('UserAddMobileNumberUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('asserts the re-authentication first, then writes on one transaction after completing it', async () => {
+        it('asserts the reauthentication first, then writes on one transaction after completing it', async () => {
             await expect(
                 useCase.execute(
                     requestContext,
@@ -423,7 +423,7 @@ describe('UserAddMobileNumberUseCase', () => {
             });
         });
 
-        it('passes null for every re-authentication field the request omits', async () => {
+        it('passes null for every reauthentication field the request omits', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -446,7 +446,7 @@ describe('UserAddMobileNumberUseCase', () => {
             });
         });
 
-        it('leaves the work undone when the re-authentication fails', async () => {
+        it('leaves the work undone when the reauthentication fails', async () => {
             const failure = new UserPasswordNotMatchException();
             userAuthService.checkReauthenticationPassword.mockRejectedValue(
                 failure

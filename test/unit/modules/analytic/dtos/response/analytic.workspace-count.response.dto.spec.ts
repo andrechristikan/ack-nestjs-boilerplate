@@ -17,4 +17,19 @@ describe('AnalyticWorkspaceCountResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticWorkspaceCountResponseSchema.shape.workspaceId.meta()
+        ).toEqual({
+            description: 'Identifier of the counted workspace',
+            example: expect.any(String),
+        });
+        expect(AnalyticWorkspaceCountResponseSchema.shape.count.meta()).toEqual(
+            {
+                description: 'Number of rows belonging to the workspace',
+                example: expect.any(Number),
+            }
+        );
+    });
 });

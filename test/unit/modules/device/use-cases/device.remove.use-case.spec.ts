@@ -286,7 +286,7 @@ describe('DeviceRemoveUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('asserts the re-authentication, then completes it, removes the ownership, and adds the entry on one transaction', async () => {
+        it('asserts the reauthentication, then completes it, removes the ownership, and adds the entry on one transaction', async () => {
             const calls: string[] = [];
             userAuthService.checkReauthenticationPassword.mockImplementation(
                 async () => {
@@ -443,7 +443,7 @@ describe('DeviceRemoveUseCase', () => {
             });
         });
 
-        it('leaves the device alone when the re-authentication fails', async () => {
+        it('leaves the device alone when the reauthentication fails', async () => {
             const failure = new UserPasswordNotMatchException();
             userAuthService.checkReauthenticationPassword.mockRejectedValue(
                 failure

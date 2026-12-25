@@ -111,7 +111,7 @@ describe('UserPasswordService', () => {
         token: 'raw-token',
         hashedToken:
             '34d328009b123fbbb0dc93f18b3e6de1ecf7b1a5783c33dff7ffe1926f09e943',
-        expiredInMinutes: 15,
+        expiresInMinutes: 15,
         resendInMinutes: 5,
         link: 'https://example.com/forgot-password?token=raw-token',
     };
@@ -183,25 +183,19 @@ describe('UserPasswordService', () => {
             ).not.toThrow();
         });
 
+        it('returns when the lock ends now', () => {
+            expect(() =>
+                service.assertPasswordAttemptAvailable({
+                    ...baseUser,
+                    passwordLockedUntil: now,
+                })
+            ).not.toThrow();
+        });
+
         it('returns when the user holds no lock', () => {
             expect(() =>
                 service.assertPasswordAttemptAvailable(baseUser)
             ).not.toThrow();
-        });
-    });
-
-    describe('assertPasswordNotLocked', () => {
-        it('throws UserPasswordAttemptMaxException when the counted failure locked sign-in', () => {
-            expect(() => service.assertPasswordNotLocked(true)).toThrow(
-                expect.objectContaining({
-                    module: 'user',
-                    statusCode: EnumUserStatusCodeError.passwordAttemptMax,
-                })
-            );
-        });
-
-        it('returns when the counted failure did not lock', () => {
-            expect(() => service.assertPasswordNotLocked(false)).not.toThrow();
         });
     });
 
@@ -610,7 +604,7 @@ describe('UserPasswordService', () => {
                     link: 'https://example.com/forgot-password?token=raw-token',
                     reference: 'FGT-hollow',
                     expiredAt: '2026-03-01T00:15:00.000Z',
-                    expiredInMinutes: 15,
+                    expiresInMinutes: 15,
                 }
             );
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
@@ -878,7 +872,7 @@ describe('UserPasswordService', () => {
                 token: 'raw-token',
                 hashedToken:
                     '34d328009b123fbbb0dc93f18b3e6de1ecf7b1a5783c33dff7ffe1926f09e943',
-                expiredInMinutes: 15,
+                expiresInMinutes: 15,
                 resendInMinutes: 5,
                 link: 'https://example.com/forgot-password?token=raw-token',
             });

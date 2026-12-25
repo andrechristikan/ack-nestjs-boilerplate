@@ -55,7 +55,7 @@ describe('AuthJwtService', () => {
     const tokens: IAuthToken = {
         tokenType: 'Bearer',
         roleType: EnumRoleType.user,
-        expiresIn: 900,
+        expiresInSeconds: 900,
         accessToken: 'signed-access-token',
         refreshToken: 'signed-refresh-token',
     };
@@ -256,6 +256,8 @@ describe('AuthJwtService', () => {
             );
 
             expect(result).toEqual(tokens);
+            expect(result.expiresInSeconds).toBe(900);
+            expect(result).not.toHaveProperty('expiresIn');
             expect(jwtService.sign).toHaveBeenNthCalledWith(
                 1,
                 accessPayload,
@@ -340,6 +342,8 @@ describe('AuthJwtService', () => {
                 jti: 'new-jti',
                 sessionId: 'session-1',
             });
+            expect(result.tokens.expiresInSeconds).toBe(900);
+            expect(result.tokens).not.toHaveProperty('expiresIn');
             expect(jwtService.sign).toHaveBeenNthCalledWith(
                 1,
                 newAccessPayload,
@@ -509,7 +513,7 @@ describe('AuthJwtService', () => {
             expect(result).toEqual({
                 tokenType: 'Bearer',
                 roleType: EnumRoleType.user,
-                expiresIn: 900,
+                expiresInSeconds: 900,
                 accessToken: 'signed-access-token',
                 refreshToken: 'signed-refresh-token',
             });

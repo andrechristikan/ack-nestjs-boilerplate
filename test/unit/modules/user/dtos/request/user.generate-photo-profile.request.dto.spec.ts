@@ -48,4 +48,20 @@ describe('UserGeneratePhotoProfileRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserGeneratePhotoProfileRequestSchema.shape.size.meta()).toEqual(
+            {
+                description: 'Object size in bytes',
+                example: expect.any(Number),
+            }
+        );
+        expect(
+            UserGeneratePhotoProfileRequestSchema.shape.extension.meta()
+        ).toEqual({
+            description: 'Image file extension of the profile photo',
+            default: 'jpg',
+            example: 'jpg',
+        });
+    });
 });

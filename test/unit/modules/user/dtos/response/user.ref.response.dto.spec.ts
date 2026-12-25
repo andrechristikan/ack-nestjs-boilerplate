@@ -29,4 +29,46 @@ describe('UserRefResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserRefResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(UserRefResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(UserRefResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(UserRefResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(UserRefResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(UserRefResponseSchema.shape.deletedAt.meta()).toEqual({
+            description: 'Date delete at',
+            example: expect.any(Date),
+        });
+        expect(UserRefResponseSchema.shape.deletedBy.meta()).toEqual({
+            description: 'Delete by',
+            example: expect.any(String),
+        });
+        expect(UserRefResponseSchema.shape.name.meta()).toEqual({
+            description: 'Display name of the user',
+            example: expect.any(String),
+        });
+        expect(UserRefResponseSchema.shape.username.meta()).toEqual({
+            description: 'Unique username of the user',
+            example: expect.any(String),
+        });
+        expect(UserRefResponseSchema.shape.photo.meta()).toEqual({
+            description: 'Profile photo stored in S3',
+        });
+    });
 });

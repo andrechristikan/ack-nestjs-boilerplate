@@ -17,7 +17,7 @@ export class SessionCache {
         )!;
     }
 
-    buildLoginKey(userId: string, sessionId: string): string {
+    buildSessionLoginKey(userId: string, sessionId: string): string {
         return this.helperStringService.fillPattern(this.keyPattern, {
             userId,
             sessionId,

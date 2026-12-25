@@ -16,7 +16,7 @@ describe('TermPolicyGetContentByAdminUseCase', () => {
         mime: 'text/plain',
         extension: 'hbs',
         presignUrl: 'https://s3.example.com/presign',
-        expiredInSeconds: 900,
+        expiresInSeconds: 900,
     };
 
     let useCase: TermPolicyGetContentByAdminUseCase;

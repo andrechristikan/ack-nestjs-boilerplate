@@ -6,12 +6,12 @@ import type { ResponseMetadataDto } from '@common/response/dtos/response.metadat
 /** @public */
 export const ResponseSchema = z.object({
     statusCode: z.number().meta({
-        description: 'return specific status code for every endpoints',
+        description: 'return specific status code for every route',
         example: 200,
     }),
     message: z.string().meta({
         description: 'Message base on language',
-        example: 'message endpoint',
+        example: 'message route',
     }),
     metadata: ResponseMetadataSchema.meta({
         description: 'Contain metadata about API',

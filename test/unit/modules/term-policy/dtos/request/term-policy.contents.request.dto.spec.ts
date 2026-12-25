@@ -70,4 +70,12 @@ describe('TermPolicyContentsRequestSchema', () => {
             expect.objectContaining({ path: ['contents'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyContentsRequestSchema.shape.contents.meta()).toEqual({
+            description:
+                'Contents of the terms policy, one per language, at most the number of message languages',
+            example: [],
+        });
+    });
 });

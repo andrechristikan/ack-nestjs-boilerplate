@@ -25,7 +25,7 @@ This page explains how the application runs background work through the outbox a
 - [Queue Reference][ref-doc-reference-queue]: every queue, job, id pattern, and option behind the classes, ids, and dedupe described here
 - [Database][ref-doc-concept-database]: the transaction an outbox row joins and the `beforeCommit` and `afterCommit` callbacks it uses
 - [Cache][ref-doc-concept-cache]: the `cache` queue and the invalidation effect that deletes an entry after the commit
-- [Dependencies][ref-doc-dependencies-required]: how a queue Redis outage leaves an outbox row `pending` while the request answers normally
+- [Required: MongoDB and Redis][ref-doc-dependencies-required]: how a queue Redis outage leaves an outbox row `pending` while the request answers normally
 - [Architecture][ref-doc-architecture]: the layer order from processor to use case to service that the processor section follows
 - [Configuration Reference][ref-doc-reference-configuration-queue]: the values of the `queue` and `outbox` keys named here
 
@@ -47,7 +47,7 @@ flowchart TB
 ```
 
 - A MongoDB write and a Redis enqueue cannot commit together, so the effect rides the transaction as a row, and the enqueue waits for the commit. A job never runs against a write that is uncommitted or rolled back.
-- A side effect is one of a closed list: a notification, an activity entry, a cache invalidation or session purge, an S3 object delete, and a social provider token revoke. A route can also hand its whole action to a job.
+- A side effect is one of a closed list: a notification, an activity-log entry, a cache invalidation or session purge, an S3 object delete, and a social provider token revoke. A route can also hand its whole action to a job.
 - Every effect is an `Outbox` row written in the transaction of the write that causes it. After the commit the row is dispatched to its BullMQ queue, and a processor runs it through a use case. When the use case succeeds, the processor base stamps the row `completed`.
 - A flow never leaves part of its own writes to a queued job. What it queues is a side effect, and a job that pages an unbounded collection is one flow in its processor use case.
 - The outbox is the one mechanism for a job a write causes. A scheduler is the one job with no row, because a clock triggers it. Every `apis` instance serves HTTP and runs the workers, so any instance takes any job.
@@ -84,7 +84,7 @@ The caller builds an effect through the queue class of the module that owns the 
 - `dispatch` groups the rows by queue and resolves each queue class through `ModuleRef` from the row's `queue` name. Every queue class is provided under its queue's enum value, so the outbox imports no module's queue class.
 - `QueueBase.enqueue(rows)` adds one job per row in a single `addBulk`. The job carries `{ outboxId }` only, its `jobId` is the row's `idempotencyKey`, and its priority is the row's.
 - A successful enqueue stamps the rows `enqueued`.
-- Dispatch never throws and never changes the response. A failed enqueue leaves the row `pending` and logs one `warn` with the `OutboxDispatchWarnKey` key, a connection error included, and nothing goes to Sentry. The `warn` is enough because the sweep re-dispatches the row. The request answers as if the enqueue had worked ([Dependencies][ref-doc-dependencies-required]).
+- Dispatch never throws and never changes the response. A failed enqueue leaves the row `pending` and logs one `warn` with the `OutboxDispatchWarnKey` key, a connection error included, and nothing goes to Sentry. The `warn` is enough because the sweep re-dispatches the row. The request answers as if the enqueue had worked ([Required: MongoDB and Redis][ref-doc-dependencies-required]).
 
 `OutboxService.getBuffer` in `src/common/outbox/services/outbox.service.ts` registers both callbacks the first time a transaction receives an effect:
 
@@ -141,7 +141,7 @@ The module that owns a job owns its queue and its queue class.
     - It then removes every undeclared scheduler of the queue, one log line per removal.
     - A rejection fails the boot.
 - Each module purges its own expired rows with a daily `purgeExpired` job on its own queue (`<namespace>.purgeExpiredCron`): the `activityLog`, `session`, `mfa`, and `passwordHistory` queues, and the `userAuth` queue for verification and forgot-password rows. The `outbox` queue declares `scrubExpired` beside its sweep: it scrubs its rows and never purges them ([Scrubbing outbox rows](#scrubbing-outbox-rows)).
-- The BullMQ producer client is `RedisQueueClient` with `enableOfflineQueue: false`, so an enqueue against a down Redis rejects fast. Workers run on `RedisQueueWorkerClient`, which keeps the offline queue and sets `maxRetriesPerRequest: null`: during a queue Redis outage a worker command waits in memory and runs when the connection returns. The sweep is itself a scheduler on that Redis, so it resumes only after Redis returns, and a row left `pending` waits until then. BullBoard shows every queue ([Installation][ref-doc-installation]).
+- The BullMQ producer client is `RedisQueueClient` with `enableOfflineQueue: false`, so an enqueue against a down Redis rejects fast. Workers run on `RedisQueueWorkerClient`, which keeps the offline queue and sets `maxRetriesPerRequest: null`: during a queue Redis outage a worker command waits in memory and runs when the connection returns. The sweep is itself a scheduler on that Redis, so it resumes only after Redis returns, and a row left `pending` waits until then. BullBoard shows every queue ([7. Check it works][ref-doc-installation]).
 
 ## Processor to use case
 
@@ -185,14 +185,14 @@ protected async handle(
 }
 ```
 
-A job may run again after a retry, a BullBoard re-run, or an operator action, so every handler decides the same way on every attempt. A handler with no per-step state that commits once records its result on its outbox row in that transaction and, on a later run, returns the recorded result and writes nothing. A handler with step state patches the row with `OutboxService.replaceDataInTx` inside the step's transaction.
+A job may run again after a retry, a BullBoard re-run, or an operator action, so every handler decides the same way on every attempt. A handler with no per-step state that commits once records its result on its outbox row in that transaction and, on a later run, returns the recorded result and writes nothing. A handler with step state writes the whole payload back to the row with `OutboxService.replaceData`, or with `replaceDataInTx` inside the step's transaction. Both update the row by its id, so a missing row fails the job.
 
 ## Job ids and dedupe
 
 `idempotencyKey` on the row is also the BullMQ `jobId`, and `(queue, name, idempotencyKey)` is unique on the `Outbox` model.
 
 - Most effects pass `null`, and the row's own id becomes the key, so every effect is its own job.
-- An effect carries a business key only when a duplicate that the normal flow produces must collapse into one job. The key is a config pattern with the process in it, because the `jobId` space is per queue: `{process}-{notificationId}` for a notification channel step ([Queue Reference][ref-doc-reference-queue-ids]).
+- An effect carries a business key only when a duplicate that the normal flow produces must collapse into one job. The key is a config pattern with the process in it, because the `jobId` space is per queue: `{process}-{notificationId}` for a notification channel step ([Job ids][ref-doc-reference-queue-ids]).
 - `addInTx` is `addManyInTx` for one effect, so both dedupe alike. `addManyInTx` returns the id of an existing row for an effect whose key the transaction already buffered or whose stored row exists. It reads stored rows by key on the `tx` (`findManyByIdempotencyKeysInTx`), inserts nothing for that effect, and dispatches a stored row still `pending` from the data the stored row holds.
 - BullMQ ignores an add while a job with that id exists, until retention removes it. A job that retention removed looks missing, so the sweep dispatches its row again. That is safe because every handler gives the same result on every run.
 - No producer reads, retries, or removes a job. The sweep reads a job state, and `QueueBase.onModuleInit` removes a stale scheduler.
@@ -222,7 +222,7 @@ A job may run again after a retry, a BullBoard re-run, or an operator action, so
 
 ## Scrubbing outbox rows
 
-The payload of an `Outbox` row of any queue can hold personal data: the sealed fields of a notification, and an activity entry's request log (IP address, user agent, location) in plain. The row does not keep the payload for good.
+The payload of an `Outbox` row of any queue can hold personal data: the sealed fields of a notification, and an activity-log entry's request log (IP address, user agent, location) in plain. The row does not keep the payload for good.
 
 - The `outbox` queue's `scrubExpired` job runs daily (`outbox.scrubExpiredCron`, `0 4 * * *`, in the `app.timezone` zone). `OutboxProcessor` calls `OutboxService.scrubExpired`, which scrubs with one `updateMany` every row that is `completed` or `failed`, has no `scrubbedAt`, and has an `updatedAt` older than `outbox.retentionInMs` (30 days). The scrub itself moves `updatedAt`, and `scrubbedAt` keeps the row out of a second pass.
 - A scrubbed row has `data` `{}`, `lastError` `null`, and `scrubbedAt` set to the scrub time. The row is never deleted: its queue, name, key, status, attempts, and stamps stay, so its `idempotencyKey` keeps deduplicating. This matters for a row with a business key; a row whose key is its own id matches nothing else.
@@ -239,5 +239,5 @@ The payload of an `Outbox` row of any queue can hold personal data: the sealed f
 [ref-doc-dependencies-required]: dependencies.md#required-mongodb-and-redis
 [ref-doc-architecture]: architecture.md
 [ref-doc-installation]: ../getting-started/installation.md#7-check-it-works
-[ref-doc-reference-configuration-queue]: ../reference/configuration.md#queue
+[ref-doc-reference-configuration-queue]: ../reference/configuration.md
 [ref-doc-guide-queue]: ../guides/queue.md

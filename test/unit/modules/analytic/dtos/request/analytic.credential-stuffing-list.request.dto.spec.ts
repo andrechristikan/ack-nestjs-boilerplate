@@ -120,4 +120,20 @@ describe('AnalyticCredentialStuffingListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticCredentialStuffingListRequestSchema.shape.page.meta()
+        ).toEqual({ description: 'page number, max 20', example: 1 });
+        expect(
+            AnalyticCredentialStuffingListRequestSchema.shape.perPage.meta()
+        ).toEqual({ description: 'Data per page, max 100', example: 20 });
+        expect(
+            AnalyticCredentialStuffingListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: mostUsers, mostFailures, ipAddress. An empty or absent value uses `mostUsers`.',
+            example: 'mostUsers',
+        });
+    });
 });

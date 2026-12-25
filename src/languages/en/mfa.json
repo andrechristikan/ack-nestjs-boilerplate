@@ -1,21 +1,21 @@
 {
-    "status": "Multi-factor authentication status retrieved successfully.",
+    "status": "Here is your MFA status.",
     "totp": {
-        "setup": "Authenticator app setup initialized. Use the provided secret to configure your authenticator.",
-        "enable": "Authenticator app has been enabled.",
-        "disable": "Authenticator app has been disabled."
+        "setup": "Your authenticator app setup is ready. Use the secret to add it to your app.",
+        "enable": "Your authenticator app is enabled.",
+        "disable": "Your authenticator app is disabled."
     },
     "backupCode": {
-        "regenerate": "New backup codes generated successfully."
+        "regenerate": "Your new backup codes are ready."
     },
     "passkey": {
-        "registrationGenerate": "Passkey registration options generated.",
-        "reauthenticationGenerate": "Passkey re-authentication options generated.",
-        "register": "Passkey has been registered.",
-        "update": "Passkey has been renamed.",
-        "delete": "Passkey has been deleted."
+        "registrationGenerate": "Your passkey registration is ready.",
+        "reauthenticationGenerate": "Your passkey reauthentication is ready.",
+        "register": "Your passkey is registered.",
+        "update": "Your passkey is renamed.",
+        "delete": "Your passkey is deleted."
     },
-    "resetByAdmin": "Multi-factor authentication has been reset.",
+    "resetByAdmin": "The MFA is reset.",
     "queue": {
         "purgeExpired": "Purged expired MFA challenges.",
         "error": {
@@ -23,20 +23,20 @@
         }
     },
     "error": {
-        "invalid": "The provided multi-factor authentication code is invalid.",
-        "challengeInvalid": "The multi-factor authentication challenge is invalid or has expired.",
-        "notEnabled": "Multi-factor authentication is not enabled for this account.",
-        "attemptMax": "Maximum multi-factor authentication attempts exceeded.",
-        "methodRequired": "A multi-factor authentication method is required.",
-        "methodUnavailable": "The selected multi-factor authentication method is not available for this account.",
-        "totpAlreadyEnabled": "An authenticator app is already enabled.",
-        "totpNotEnabled": "No authenticator app is enabled for this account.",
-        "totpSetupRequired": "Start authenticator app setup before confirming the code.",
-        "totpSecretUnavailable": "Authenticator codes can't be checked for this account. Sign in with a backup code, then set up an authenticator app again using another backup code.",
-        "passkeyInvalid": "The passkey could not be verified.",
-        "passkeyLimit": "The maximum number of passkeys has been reached. Delete a passkey before registering another.",
+        "invalid": "This code isn't valid. Check it and try again.",
+        "challengeInvalid": "Your MFA check has expired or isn't valid. Start again.",
+        "notEnabled": "MFA isn't enabled for your account.",
+        "attemptMax": "You've tried too many times. Please wait and try again later.",
+        "methodRequired": "Choose an MFA method to continue.",
+        "methodUnavailable": "This MFA method isn't available for your account. Choose another one.",
+        "totpAlreadyEnabled": "Your authenticator app is already enabled.",
+        "totpNotEnabled": "Your account has no authenticator app enabled.",
+        "totpSetupRequired": "Start your authenticator app setup before you confirm the code.",
+        "totpSecretUnavailable": "Authenticator codes can't be checked for your account. Log in with a backup code, then set up your authenticator app again using another backup code.",
+        "passkeyInvalid": "Your passkey couldn't be verified. Try again.",
+        "passkeyLimit": "You've reached the passkey limit. Delete one before you add another.",
         "passkeyAlreadyRegistered": "This passkey is already registered.",
-        "passkeyNotFound": "The passkey was not found.",
-        "codeRequired": "A multi-factor authentication code is required."
+        "passkeyNotFound": "That passkey couldn't be found.",
+        "codeRequired": "Enter your MFA code to continue."
     }
 }

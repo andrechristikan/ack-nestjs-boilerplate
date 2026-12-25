@@ -17,14 +17,14 @@ This guide shows how to run the application locally without Docker, against host
 
 ## Related Documents
 
-- [Installation][ref-doc-installation]: the Docker path, the alternative to this guide
+- [Installation][ref-doc-installation]: the Compose path, the alternative to this guide
 - [Dependencies][ref-doc-dependencies]: what the application needs from MongoDB and Redis, which the Prerequisites list
 - [Configuration Reference][ref-doc-reference-configuration]: every variable `.env` takes, the connection values of step 4 among them
 - [Production][ref-doc-production]: hosted dependencies on a deployed host
 
 ## Prerequisites
 
-- Node.js 26.13.x+, pnpm 12.5.x+, and Git.
+- Node.js 26.13.x+, pnpm 12.10.x+, and Git.
 - A MongoDB replica set on version 8.0.x+, such as a [MongoDB Atlas][ref-mongodb] cluster. Transactions need a replica set, and a single node without one breaks them.
 - Two Redis 6.2.x+ instances, one for the cache and one for the queue, such as [Amazon ElastiCache][ref-elasticache]. The local Compose file runs the cache with `allkeys-lru`, no persistence, and a 256 MB cap, and the queue with `noeviction` and append-only persistence.
 - A static host that serves two JSON files over HTTPS, such as an S3 bucket behind a CDN.
@@ -44,7 +44,7 @@ This guide shows how to run the application locally without Docker, against host
     pnpm generate:secret --direct-insert
     ```
 
-    AWS S3 and SES are required, so set the six keys the script leaves empty (`AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`): [Required: AWS S3 and SES][ref-doc-dependencies-aws].
+    AWS S3 and SES are required, so set the six required keys the script leaves empty (`AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`): [Required: AWS S3 and SES][ref-doc-dependencies-aws].
 
 3. Set the eviction policy of each Redis instance in its configuration or parameter group:
     - Queue instance: the `noeviction` policy, because the instance holds BullMQ jobs that must never be evicted. Keep persistence on.
@@ -53,7 +53,7 @@ This guide shows how to run the application locally without Docker, against host
     - `DATABASE_URL`: the connection string of the replica set. A server that requires authentication takes `<user>:<password>@` before the host and `authSource=<database where the user lives>` in the query. An Atlas string starts with `mongodb+srv://`.
     - `REDIS_CACHE_URL`: `redis://:<password>@<cache host>:<port>/0`, with `rediss://` for TLS.
     - `REDIS_QUEUE_URL`: `redis://:<password>@<queue host>:<port>/0`, with `rediss://` for TLS.
-5. Publish the JWKS files. Upload `keys/access-jwks.json` and `keys/refresh-jwks.json` to the static host, then point `.env` at them. The `kid` of each file equals the matching `AUTH_JWT_ACCESS_TOKEN_KID` or `AUTH_JWT_REFRESH_TOKEN_KID` that step 2 wrote, and the API verifies tokens against these URIs:
+5. Publish the JWKS files. Upload `keys/access-jwks.json` and `keys/refresh-jwks.json` to the static host, then point `.env` at them. The `kid` of each file equals the matching `AUTH_JWT_ACCESS_TOKEN_KID` or `AUTH_JWT_REFRESH_TOKEN_KID` that step 2 wrote, and the application verifies tokens against these URIs:
 
     ```bash
     AUTH_JWT_ACCESS_TOKEN_JWKS_URI=https://<your host>/.well-known/access-jwks.json
@@ -68,7 +68,7 @@ This guide shows how to run the application locally without Docker, against host
     pnpm migration:seed
     ```
 
-7. Start the API on the host:
+7. Start the application on the host:
 
     ```bash
     pnpm start:dev
@@ -80,7 +80,7 @@ This guide shows how to run the application locally without Docker, against host
 - `http://localhost:3000/api/public/hello` answers 200 with the date, the application name, and a message.
 - `http://localhost:3000/docs` serves Swagger.
 - The database health check answers 200 once MongoDB, the cache Redis, and the queue are reachable. It needs a system API key: [Health checks][ref-doc-dependencies-health].
-- The third-party health check reports both JWKS endpoints `up` once the two files answer `GET` with a `keys` array. It needs the same system API key.
+- The third-party health check reports `jwksAccessToken` and `jwksRefreshToken` as `up` in `data.details` once the two files answer `GET` with a `keys` array. The body has the shape of [Check it works][ref-doc-installation-check], with the indicators `sentry`, `firebase`, `google`, `github`, `jwksAccessToken`, and `jwksRefreshToken`. It needs the same system API key.
 - With `APP_ENV=local`, the `apiKey` seed wrote the system key listed under [apiKey][ref-doc-reference-database-api-key], and both checks run with it:
 
     ```bash
@@ -90,7 +90,7 @@ This guide shows how to run the application locally without Docker, against host
 
 ## Related tasks
 
-- [Run the local Docker stack][ref-doc-installation]: the tutorial that is the alternative to this guide.
+- [Run the Compose dependencies and the application locally][ref-doc-installation]: the tutorial that is the alternative to this guide.
 - [Deploy against existing dependencies][ref-doc-production-own-dependencies]: the same services on a deployed host.
 
 <!-- REFERENCES -->
@@ -98,6 +98,7 @@ This guide shows how to run the application locally without Docker, against host
 [ref-mongodb]: https://www.mongodb.com/products/platform/atlas-database
 [ref-elasticache]: https://aws.amazon.com/elasticache/
 [ref-doc-installation]: ../getting-started/installation.md
+[ref-doc-installation-check]: ../getting-started/installation.md#7-check-it-works
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-health]: ../concepts/dependencies.md#health-checks
 [ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-aws-s3-and-ses

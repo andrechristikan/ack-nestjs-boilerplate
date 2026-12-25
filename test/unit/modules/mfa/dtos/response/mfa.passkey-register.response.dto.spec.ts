@@ -38,4 +38,17 @@ describe('MfaPasskeyRegisterResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            MfaPasskeyRegisterResponseSchema.shape.backupCodes.meta()
+        ).toEqual({
+            description:
+                'List of newly generated backup codes, null when the account already holds backup codes. Each code can be used once.',
+            example: ['ABCD1234EF', 'ZXCV5678GH'],
+        });
+        expect(MfaPasskeyRegisterResponseSchema.shape.passkey.meta()).toEqual({
+            description: 'The registered passkey',
+        });
+    });
 });

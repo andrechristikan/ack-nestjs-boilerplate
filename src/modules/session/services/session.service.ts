@@ -198,7 +198,7 @@ export class SessionService {
         sessionId: string,
         jti: string
     ): Promise<boolean> {
-        const key = this.sessionCache.buildLoginKey(userId, sessionId);
+        const key = this.sessionCache.buildSessionLoginKey(userId, sessionId);
         const jtiDigest = this.helperHashService.sha256Hash(jti);
         const login = await this.readLogin(userId, sessionId, key);
         if (login === null) {
@@ -238,7 +238,7 @@ export class SessionService {
     /** Invalidates the login key of each session; a Redis connection error throws. */
     async deleteLogins(userId: string, sessions: ISessionRef[]): Promise<void> {
         const keys = sessions.map(session =>
-            this.sessionCache.buildLoginKey(userId, session.id)
+            this.sessionCache.buildSessionLoginKey(userId, session.id)
         );
         await this.cacheService.invalidate(keys);
     }

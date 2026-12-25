@@ -916,15 +916,15 @@ export class AwsS3Service implements OnModuleInit {
             Bucket: config.bucket,
             Key: key,
         });
-        const expiresIn =
-            options.expiredInSeconds ?? this.presignExpiresInSeconds;
+        const expiresInSeconds =
+            options.expiresInSeconds ?? this.presignExpiresInSeconds;
 
         const presignUrl = await getSignedUrl(this.s3Client, command, {
-            expiresIn,
+            expiresIn: expiresInSeconds,
         });
 
         return {
-            expiredInSeconds: expiresIn,
+            expiresInSeconds,
             presignUrl: presignUrl,
             key,
             mime,
@@ -954,16 +954,16 @@ export class AwsS3Service implements OnModuleInit {
             ContentType: mime,
             ContentLength: size,
         });
-        const expiresIn =
-            options.expiredInSeconds ?? this.presignExpiresInSeconds;
+        const expiresInSeconds =
+            options.expiresInSeconds ?? this.presignExpiresInSeconds;
 
         const presignUrl = await getSignedUrl(this.s3Client, command, {
-            expiresIn,
+            expiresIn: expiresInSeconds,
             signableHeaders: new Set(['content-type']),
         });
 
         return {
-            expiredInSeconds: expiresIn,
+            expiresInSeconds,
             presignUrl: presignUrl,
             key,
             mime,
@@ -989,18 +989,18 @@ export class AwsS3Service implements OnModuleInit {
         });
 
         const { extension, mime } = this.getFileInfoFromKey(key);
-        const expiresIn =
-            options.expiredInSeconds ?? this.presignExpiresInSeconds;
+        const expiresInSeconds =
+            options.expiresInSeconds ?? this.presignExpiresInSeconds;
         const presignUrl = await getSignedUrl(
             this.s3Client,
             uploadPartCommand,
             {
-                expiresIn,
+                expiresIn: expiresInSeconds,
             }
         );
 
         return {
-            expiredInSeconds: expiresIn,
+            expiresInSeconds,
             presignUrl: presignUrl,
             key,
             partNumber,

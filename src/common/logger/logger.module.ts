@@ -10,6 +10,9 @@ export class LoggerModule {
     static forRoot(): DynamicModule {
         return {
             module: LoggerModule,
+            controllers: [],
+            providers: [],
+            exports: [],
             imports: [
                 PinoLoggerModule.forRootAsync({
                     providers: [LoggerOptionService, LoggerUtil, LoggerUrlUtil],

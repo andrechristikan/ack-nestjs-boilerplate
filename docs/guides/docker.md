@@ -1,11 +1,11 @@
 ---
 title: Docker Guide
-description: Run the API in the apis container beside the local Compose dependencies, with the .env values the container takes and the commands that run inside it.
+description: Run the application in the apis container beside the Compose dependencies, with the .env values the container takes and the commands that run inside it.
 ---
 
 # Docker Guide
 
-This guide shows how to run the API in the `apis` container, the other way to run it locally, for a developer who finished the first three steps of the installation tutorial.
+This guide shows how to run the application in the `apis` container, the other way to run it locally, for a developer who finished the first three steps of the installation tutorial.
 
 ## Table of Contents
 
@@ -26,12 +26,12 @@ This guide shows how to run the API in the `apis` container, the other way to ru
 
 - Steps 1 to 3 of the tutorial are done: [Clone and install][ref-doc-installation-clone], [Create .env.docker][ref-doc-installation-env-docker], and [Generate keys and .env][ref-doc-installation-keys].
 - `.env` holds the six AWS keys of step 3, because the container validates the same `.env` as a host run.
-- No API runs on the host, and host port `3000` is free. `DOCKER_APIS_PORT` in `.env.docker` moves the published port, and the check URLs and `MFA_PASSKEY_ORIGINS` then take that port.
+- No application runs on the host, and host port `3000` is free. `DOCKER_APIS_PORT` in `.env.docker` moves the published port, and the check URLs and `MFA_PASSKEY_ORIGINS` then take that port.
 
 ## Steps
 
 1. Write the container values into `.env`. The `apis` container reads `.env` as it is, and it reaches MongoDB, both Redis instances, and the JWKS server by service name over `app-network`, so six values differ from the host values of `.env.example`:
-    - `APP_HTTP_HOST`: `0.0.0.0`, so the published port reaches the server.
+    - `APP_HTTP_HOST`: `0.0.0.0`, so the published port reaches the application.
     - `DATABASE_URL`: `mongodb://mongo:27017/ACKNestJs?retryWrites=true&w=majority&replicaSet=rs0&authSource=admin`.
     - `REDIS_CACHE_URL`: `redis://redis-cache:6379/0`.
     - `REDIS_QUEUE_URL`: `redis://redis-queue:6379/0`.
@@ -40,7 +40,7 @@ This guide shows how to run the API in the `apis` container, the other way to ru
 
     `MFA_PASSKEY_RP_ID` and `MFA_PASSKEY_ORIGINS` stay `localhost` and `http://localhost:3000`, because the browser still opens `http://localhost:3000`.
 
-    With a `DOCKER_*` password set, the credentials stay in the URLs, in the form of [Troubleshooting][ref-doc-installation-troubleshooting] with the service name and the container port in place of `localhost` and the host port: `mongodb://<user>:<password>@mongo:27017/...` and `redis://:<password>@redis-cache:6379/0`.
+    With a `DOCKER_*` password set, the credentials stay in the URLs, in the form of [Push the schema and seed][ref-doc-installation-push] and [Run the application][ref-doc-installation-run] with the service name and the container port in place of `localhost` and the host port: `mongodb://<user>:<password>@mongo:27017/...` and `redis://:<password>@redis-cache:6379/0`.
 
 2. Start the dependencies and the `apis` container. The first start builds the image:
 
@@ -71,7 +71,7 @@ This guide shows how to run the API in the `apis` container, the other way to ru
         docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm db:migrate
         ```
 
-    - After an `.env` edit, restart the container: the app reads `.env` at boot and the watcher does not watch it:
+    - After an `.env` edit, restart the container: the application reads `.env` at boot and the watcher does not watch it:
 
         ```bash
         docker compose --env-file .env.docker --profile deps --profile apis restart apis
@@ -85,18 +85,19 @@ This guide shows how to run the API in the `apis` container, the other way to ru
 
 ## Check the result
 
-- The log of `apis` prints `App URL` as `http://0.0.0.0:3000/api`, the bound host of `APP_HTTP_HOST`. The host reaches the API at `http://localhost:3000/api`, or at the `DOCKER_APIS_PORT` port:
+- The log of `apis` prints `Application URL` as `http://0.0.0.0:3000/api`, the bound host of `APP_HTTP_HOST`. The host reaches the API at `http://localhost:3000/api`, or at the `DOCKER_APIS_PORT` port:
 
     ```bash
     docker compose --env-file .env.docker --profile deps --profile apis logs apis
     ```
 
-- `http://localhost:3000/api/public/hello` answers 200 with the date, the application name, and a message.
-- The database health check answers 200 and reports `database`, `redis`, and `queue` as `up`: [Check it works][ref-doc-installation-check].
+- `http://localhost:3000/api/public/hello` answers 200 with the body of [Check it works][ref-doc-installation-check]: the date, the application name, and the message `Hello! Welcome.`.
+- The database health check answers 200 and reports `database`, `redis`, and `queue` as `up` in the body of [Check it works][ref-doc-installation-check].
+- If `apis` resets connections on port 3000 or cannot reach MongoDB, Redis, or the JWKS server: the container reads the same `.env`, and `.env.example` holds the host values, where `localhost` inside the container is the container itself. Write the six values of step 1.
 
 ## Related tasks
 
-- [Run the API on the host][ref-doc-installation]: stop `apis` so host port `3000` is free (the dependencies keep running), set the six keys of step 1 back in `.env`, and run `pnpm start:dev`. A developer runs the API one way at a time.
+- [Run the application on the host][ref-doc-installation]: stop `apis` so host port `3000` is free (the dependencies keep running), set the six keys of step 1 back in `.env`, and run `pnpm start:dev`. A developer runs the application one way at a time.
 
     ```bash
     docker compose --env-file .env.docker --profile deps --profile apis stop apis
@@ -114,7 +115,8 @@ This guide shows how to run the API in the `apis` container, the other way to ru
 [ref-doc-installation-env-docker]: ../getting-started/installation.md#2-create-envdocker
 [ref-doc-installation-keys]: ../getting-started/installation.md#3-generate-keys-and-env
 [ref-doc-installation-check]: ../getting-started/installation.md#7-check-it-works
-[ref-doc-installation-troubleshooting]: ../getting-started/installation.md#troubleshooting
+[ref-doc-installation-push]: ../getting-started/installation.md#5-push-the-schema-and-seed
+[ref-doc-installation-run]: ../getting-started/installation.md#6-run-the-application
 [ref-doc-reference-commands]: ../reference/commands.md#docker-compose
 [ref-doc-reference-configuration]: ../reference/configuration.md#compose-variables
 [ref-doc-dependencies]: ../concepts/dependencies.md

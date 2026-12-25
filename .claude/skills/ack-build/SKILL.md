@@ -17,9 +17,7 @@ Who does what: `.claude/CLAUDE.md`, Agents; the session writes no file under `sr
 
 ## Start
 
-- A `plan.md` whose first line is not `**Approved:** yes`: stop and name `/ack-plan`.
-- A `- [ ]` line under the plan's `## Harness changes`: stop and name `/ack-harness <the plan path>`.
-- Tickets already `done`: name the first ticket that is not, and continue from it.
+Tickets already `done`: name the first ticket that is not, and continue from it.
 
 ## 1. Build
 
@@ -42,10 +40,12 @@ Decisions to honor: <the plan's line>
 
 `Position` counts the tickets `done` plus this one, over every ticket of the plan; a second dispatch on a ticket repeats its `Position`. Each time a ticket becomes `done`, tell the owner `<n>/<total>`.
 
-2. A `DONE <n>/<total>` hand-back that quotes each spec failing, then passing: record each deviation it names (step 3), tick the ticket's criteria, set its `**Status:**` to `done`, and set the plan row's `Status` to `done` and its `Evidence` to the command and its decisive line.
+2. A `DONE <n>/<total>` hand-back that quotes each spec failing, then passing: record each deviation it names (step 3), tick the ticket's criteria, set its first line to `Status: done`, and set the plan row's `Status` to `done` and its `Evidence` to the command and its decisive line.
 3. `NEEDS_CONTEXT`, `NEEDS_DECISION`, `BLOCKED`, `DONE_WITH_CONCERNS`, or a line that is not green: route each open item, the first match only.
-    - The spec, its `## Owner decisions`, or an entry `Decisions to honor` names answers it: answer it.
-    - Otherwise write the item as the coder gave it to `.scratch/<feature>/decision.txt` with the Write tool and run `bash .claude/hooks/jev.sh decision <the ticket path> < .scratch/<feature>/decision.txt`. A block that says `advisor`: dispatch `advisor` (below), and ask the owner each item it leaves for the owner (its status `NEEDS_OWNER` is the whole hand-back's). Any other block: ask the owner with `AskUserQuestion`; the owner may name `advisor`. An owner answer joins the spec's `## Owner decisions`.
+    - The spec, its `## Owner decisions`, or an ADR `Decisions to honor` names answers it: answer it.
+    - Otherwise write the item as the coder gave it to `.scratch/<feature>/decision.json`, `{ "question", "options": [], "recommendation" }`, with the Write tool and run `bash .claude/hooks/jev.sh decision <the ticket path> .scratch/<feature>/decision.json`. A block that says `advisor`: dispatch `advisor` (below), and ask the owner each item it leaves for the owner (its status `NEEDS_OWNER` is the whole hand-back's). Any other block: ask the owner with `AskUserQuestion`; the owner may name `advisor`. An owner answer joins the spec's `## Owner decisions`.
+
+    After an `advisor` hand-back, take each item it settled one at a time: write it to `.scratch/<feature>/answer.json`, `{ "question", "answer" }`, run `bash .claude/hooks/jev.sh answer <the ticket path> .scratch/<feature>/answer.json`, then the next item. `apply.`: record it as below. Any other block: ask the owner with `AskUserQuestion` before the next `coder` dispatch on the ticket; the owner's answer joins the spec's `## Owner decisions`.
 
     Then, before the next dispatch on the ticket and before it is set `done`, record each decision answered and each deviation a hand-back names, a rule-wins one included:
     - Correct the ticket step and the acceptance criterion it changes. The next coder builds them, and step 2 ticks them.

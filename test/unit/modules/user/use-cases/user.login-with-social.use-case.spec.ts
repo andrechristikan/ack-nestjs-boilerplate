@@ -167,7 +167,7 @@ describe('UserLoginWithSocialUseCase', () => {
     const tokens: IAuthToken = {
         tokenType: 'Bearer',
         roleType: EnumRoleType.user,
-        expiresIn: 3600,
+        expiresInSeconds: 3600,
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
     };
@@ -492,7 +492,7 @@ describe('UserLoginWithSocialUseCase', () => {
             userSocialService.getUserIdBySubject.mockResolvedValue(null);
             userRegistrationService.buildSocialCreate.mockReturnValue(input);
             userService.checkUsername.mockResolvedValue(clearUsername);
-            userAuthService.getOneByEmail.mockResolvedValue(null);
+            userService.getOneByEmail.mockResolvedValue(null);
             userAuthService.assertSocialLoginAllowed.mockReturnValue(baseUser);
         });
 
@@ -521,7 +521,7 @@ describe('UserLoginWithSocialUseCase', () => {
             expect(
                 userAuthService.getOneForSocialLoginById
             ).toHaveBeenCalledWith('user-bramble');
-            expect(userAuthService.getOneByEmail).not.toHaveBeenCalled();
+            expect(userService.getOneByEmail).not.toHaveBeenCalled();
             expect(
                 userRegistrationService.isSocialSignUpAllowed
             ).not.toHaveBeenCalled();
@@ -649,8 +649,8 @@ describe('UserLoginWithSocialUseCase', () => {
                 )
             ).resolves.toEqual({ data: tokenOutcome });
 
-            expect(userAuthService.getOneByEmail).toHaveBeenCalledTimes(1);
-            expect(userAuthService.getOneByEmail).toHaveBeenCalledWith(
+            expect(userService.getOneByEmail).toHaveBeenCalledTimes(1);
+            expect(userService.getOneByEmail).toHaveBeenCalledWith(
                 'bramble@example.com'
             );
             expect(
@@ -729,7 +729,7 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
 
             await expect(
                 useCase.execute(
@@ -742,8 +742,8 @@ describe('UserLoginWithSocialUseCase', () => {
             ).resolves.toEqual({ data: tokenOutcome });
 
             expect(roleService.getByName).not.toHaveBeenCalled();
-            expect(userAuthService.getOneByEmail).toHaveBeenCalledTimes(1);
-            expect(userAuthService.getOneByEmail).toHaveBeenCalledWith(
+            expect(userService.getOneByEmail).toHaveBeenCalledTimes(1);
+            expect(userService.getOneByEmail).toHaveBeenCalledWith(
                 'bramble@example.com'
             );
             expect(
@@ -823,7 +823,7 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
 
             await expect(
                 useCase.execute(
@@ -863,8 +863,8 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
-            userAuthService.getOneByEmail.mockResolvedValue(null);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(null);
             userAuthService.assertSocialLoginAllowed.mockImplementation(() => {
                 throw failure;
             });
@@ -890,7 +890,7 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
             userSocialService.assertLinkable.mockRejectedValue(failure);
 
             await expect(
@@ -914,8 +914,8 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
             userAuthService.assertSocialLoginAllowed.mockReturnValue(baseUser);
             mfaService.isEnabled.mockResolvedValue(true);
             mfaService.getLoginMethods.mockResolvedValue(mfaChallenge.methods);
@@ -975,7 +975,7 @@ describe('UserLoginWithSocialUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('checks the sign-up gate with the github provider for a github sign-in', async () => {
+        it('checks the sign-up gate with the github provider for a github login', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -1113,7 +1113,7 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
 
             await expect(
                 useCase.execute(
@@ -1182,7 +1182,7 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
 
             await useCase.execute(
                 requestContext,
@@ -1252,8 +1252,8 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
-            userAuthService.getOneByEmail.mockResolvedValue(unverified);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(unverified);
             userAuthService.assertSocialLoginAllowed.mockReturnValue(
                 unverified
             );
@@ -1308,8 +1308,8 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
-            userAuthService.getOneByEmail.mockResolvedValue(unverified);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(unverified);
             userAuthService.assertSocialLoginAllowed.mockReturnValue(
                 unverified
             );
@@ -1367,8 +1367,8 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
-            userAuthService.getOneByEmail.mockResolvedValue(mfaUser);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(mfaUser);
             userAuthService.assertSocialLoginAllowed.mockReturnValue(mfaUser);
             mfaService.isEnabled.mockResolvedValue(true);
             userAuthService.verifyEmailBySocialInTx.mockResolvedValue({
@@ -1409,8 +1409,8 @@ describe('UserLoginWithSocialUseCase', () => {
             userRegistrationService.isSocialSignUpAllowed.mockResolvedValue(
                 false
             );
-            userAuthService.getOneByEmail.mockResolvedValue(baseUser);
-            userAuthService.getOneByEmail.mockResolvedValue(null);
+            userService.getOneByEmail.mockResolvedValue(baseUser);
+            userService.getOneByEmail.mockResolvedValue(null);
             userAuthService.assertSocialLoginAllowed.mockImplementation(() => {
                 throw failure;
             });

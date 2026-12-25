@@ -56,7 +56,7 @@ describe('PaginationCursorUtil', () => {
     });
 
     describe('seal', () => {
-        it('encrypts the JSON token under the cursor purpose and context with the app secret', () => {
+        it('encrypts the JSON token under the cursor purpose and context with the application secret', () => {
             const sealed = util.seal(token);
 
             expect(
@@ -71,7 +71,7 @@ describe('PaginationCursorUtil', () => {
     });
 
     describe('encryptionSecret', () => {
-        it('reads the app secret once at construction, not per seal or open', () => {
+        it('reads the application secret once at construction, not per seal or open', () => {
             vi.mocked(configService.get).mockClear();
 
             util.open(util.seal(token));

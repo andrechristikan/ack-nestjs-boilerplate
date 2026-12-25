@@ -68,4 +68,51 @@ describe('ProjectResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ProjectResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(ProjectResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(ProjectResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(ProjectResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(ProjectResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(ProjectResponseSchema.shape.deletedAt.meta()).toEqual({
+            description: 'Date delete at',
+            example: expect.any(Date),
+        });
+        expect(ProjectResponseSchema.shape.deletedBy.meta()).toEqual({
+            description: 'Delete by',
+            example: expect.any(String),
+        });
+        expect(ProjectResponseSchema.shape.workspaceId.meta()).toEqual({
+            description: 'Identifier of the workspace the project belongs to',
+            example: expect.any(String),
+        });
+        expect(ProjectResponseSchema.shape.name.meta()).toEqual({
+            description: 'Project name',
+            example: 'Website Revamp',
+        });
+        expect(ProjectResponseSchema.shape.slug.meta()).toEqual({
+            description: 'Project slug',
+            example: 'website-revamp',
+        });
+        expect(ProjectResponseSchema.shape.description.meta()).toEqual({
+            description: 'Project description',
+            example: 'Marketing site redesign',
+        });
+    });
 });

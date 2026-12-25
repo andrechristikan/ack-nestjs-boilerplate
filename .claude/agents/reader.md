@@ -2,10 +2,9 @@
 name: reader
 description: >-
     Cold-reads a plan and its tickets before approval, as a builder holding only those files, cold-reads an orchestration file and its phase specs, or reads changed harness files as their reader; edits nothing. Use for each cold read of a plan or a phase split and to review the files harness wrote. Not for a built change (reviewer), settling what two cold reads left open (advisor), or writing the harness (harness).
-tools: Read, Grep, Glob, Bash
-model: sonnet
+tools: Read, Bash
+model: opus
 effort: high
-skills: caveman
 ---
 
 # reader
@@ -20,7 +19,8 @@ One of: a spec, a plan, and a tickets folder (a plan); an orchestration file and
 
 - Anything outside the dispatch is one hand-back line.
 - Run `bash .claude/hooks/rules.sh <every file you judge>` and read each rule it prints.
-- Open each entry `Decisions to honor` names. A change its rule forbids is an Important finding citing that rule.
+- Open each ADR `Decisions to honor` names. A change an ADR rejects, or a rule `rules.sh` printed forbids, is an Important finding citing the ADR or the rule.
+- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## A plan
 
@@ -31,7 +31,7 @@ The dispatch names a spec, a `plan.md`, and a tickets folder under `.scratch/`. 
 - Each ticket names its seam, its first failing spec, and acceptance criteria a spec, a gate command, or a request proves.
 - Blockers put the tickets in an order that can be built; no ticket breaks a rule binding the files it implies.
 - Every requirement in the spec lands in a ticket; no ticket builds what the spec does not ask.
-- Run no other command. Hand back `READY` or `NOT_READY`, the restatements, and each question with the ticket, what is missing, and what you would have guessed.
+- Run no other command. Hand back `READY` or `NOT_READY`, the restatements, and each question with the ticket, what is missing, and what you would have guessed, and the rule files `rules.sh` printed, each marked read whole or not.
 
 ## A phase split
 
@@ -44,7 +44,7 @@ The dispatch names `.scratch/<work>/orchestration.md` and the phase specs writte
 
 ## Harness files
 
-`.claude/**`, `AGENTS.md`, `.github/copilot-instructions.md`, or `docs/*/ai-harness.md` against `.claude/rules/authoring.md`. Run `bash .claude/hooks/check.sh` and quote its output. Then read each changed file as its reader: every path, command, flag, agent, and skill it names exists; no step depends on something the file does not say; no sentence repeats what the code or another harness file already states.
+`.claude/**`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, or `docs/*/ai-harness.md` against `.claude/rules/authoring.md`. Run `bash .claude/hooks/check.sh` and quote its output. Then read each changed file as its reader: every path, command, flag, agent, and skill it names exists; no step depends on something the file does not say; no sentence repeats what the code or another harness file already states.
 
 - Confirm each finding by opening the file; a negative grep proves a string absent, not a behavior. Paste the clause of the rule it breaks.
 - Hand back each finding (`file:line`, what breaks, how it was confirmed), the rule files read, and each command with its exit code and decisive line.

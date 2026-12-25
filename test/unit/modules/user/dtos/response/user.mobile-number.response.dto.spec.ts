@@ -41,4 +41,38 @@ describe('UserMobileNumberResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserMobileNumberResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(UserMobileNumberResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(UserMobileNumberResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(UserMobileNumberResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(UserMobileNumberResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(UserMobileNumberResponseSchema.shape.number.meta()).toEqual({
+            description: 'Mobile number without the country phone code',
+            example: expect.any(String),
+        });
+        expect(UserMobileNumberResponseSchema.shape.phoneCode.meta()).toEqual({
+            description: 'Country calling code of the mobile number',
+            example: expect.any(String),
+        });
+        expect(UserMobileNumberResponseSchema.shape.country.meta()).toEqual({
+            description: 'Country of the mobile number',
+        });
+    });
 });

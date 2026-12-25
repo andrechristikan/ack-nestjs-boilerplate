@@ -12,8 +12,8 @@ export const AuthTokenResponseSchema = z.object({
         description: 'Role type encoded in the issued tokens',
         example: EnumRoleType.user,
     }),
-    expiresIn: z.number().meta({
-        description: 'timestamp in minutes',
+    expiresInSeconds: z.number().meta({
+        description: 'access token lifetime in seconds',
         example: 3600,
     }),
     accessToken: z.string().meta({

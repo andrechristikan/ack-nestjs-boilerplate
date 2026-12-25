@@ -2,6 +2,21 @@
     "$schema": "https://json.schemastore.org/claude-code-settings.json",
     "attribution": { "commit": "", "pr": "", "sessionUrl": false },
     "plansDirectory": ".scratch/plans",
+    "fallbackModel": ["opus"],
+    "enabledPlugins": {
+        "caveman@caveman": false,
+        "humanizer@humanizer": false,
+        "diagram-design@diagram-design": false,
+        "impeccable@impeccable": false,
+        "ui-ux-pro-max@ui-ux-pro-max-skill": false,
+        "frontend-design@claude-plugins-official": false,
+        "taste-skill@taste-skill": false,
+        "example-skills@anthropic-agent-skills": false,
+        "document-skills@anthropic-agent-skills": false,
+        "andrej-karpathy-skills@karpathy-skills": false,
+        "skill-creator@claude-plugins-official": false,
+        "typesafe@typesafe-ai": false
+    },
     "statusLine": {
         "type": "command",
         "command": "npx -y ccstatusline@2.2.34",
@@ -13,8 +28,6 @@
             "Read",
             "Edit",
             "Write",
-            "Grep",
-            "Glob",
             "WebFetch",
             "WebSearch",
             "Agent(general-purpose)",
@@ -28,6 +41,7 @@
             "Agent(debugger)",
             "Agent(advisor)",
             "Agent(harness)",
+            "Agent(planner)",
             "Bash",
             "mcp__mongodb",
             "mcp__redis-cache",
@@ -59,7 +73,6 @@
             "Edit(/.claude/rules/discipline.md)",
             "Bash(git commit:*)",
             "Bash(git add:*)",
-            "Bash(git stash:*)",
             "Bash(git reset:*)",
             "Bash(git rm *)",
             "Bash(git mv *)",
@@ -136,6 +149,7 @@
             "Bash(mongosh:*)",
             "Bash(mongo:*)",
             "Bash(redis-cli:*)",
+            "Bash(git stash:*)",
             "Read(/.env)",
             "Read(/keys/**)",
             "Read(/generated/vault/**)",
@@ -270,6 +284,10 @@
                     {
                         "type": "command",
                         "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/context-hint.sh"
+                    },
+                    {
+                        "type": "command",
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/gate.sh"
                     }
                 ]
             }
@@ -301,6 +319,10 @@
                     {
                         "type": "command",
                         "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/verify.sh"
+                    },
+                    {
+                        "type": "command",
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/caveman.sh"
                     }
                 ]
             }

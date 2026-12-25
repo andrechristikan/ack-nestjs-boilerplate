@@ -99,4 +99,15 @@ describe('RoleUpdateRequestSchema', () => {
 
         expect(result.description).toBe('team lead role');
     });
+
+    it('declares the description and example of every field', () => {
+        expect(RoleUpdateRequestSchema.shape.description.meta()).toEqual({
+            description: 'Description of role; null clears it',
+            example: expect.any(String),
+        });
+        expect(RoleUpdateRequestSchema.shape.type.meta()).toEqual({
+            description: 'Representative for role type',
+            example: EnumRoleType.admin,
+        });
+    });
 });

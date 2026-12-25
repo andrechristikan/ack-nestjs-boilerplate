@@ -84,7 +84,7 @@ export class UserVerificationService {
             },
             otp,
             action,
-            expiredInMinutes: this.expiresInMinutes,
+            expiresInMinutes: this.expiresInMinutes,
         };
     }
 
@@ -110,7 +110,7 @@ export class UserVerificationService {
                 isUsed: false,
             },
             otp,
-            expiredInMinutes: this.expiresInMinutes,
+            expiresInMinutes: this.expiresInMinutes,
         };
     }
 
@@ -319,7 +319,7 @@ export class UserVerificationService {
                 verificationId: verification.id,
                 otp: created.otp,
                 action: created.action,
-                expiredInMinutes: created.expiredInMinutes,
+                expiresInMinutes: created.expiresInMinutes,
             }
         );
         await this.outboxService.addInTx(tx, effect);
@@ -417,7 +417,7 @@ export class UserVerificationService {
                 verificationId: verification.id,
                 otp: created.otp,
                 reference: created.verification.reference,
-                expiredInMinutes: created.expiredInMinutes,
+                expiresInMinutes: created.expiresInMinutes,
             }
         );
         await this.outboxService.addInTx(tx, effect);

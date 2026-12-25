@@ -5,7 +5,6 @@ import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queu
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { UserMobileNumberAlreadyVerifiedException } from '@modules/user/exceptions/user.mobile-number-already-verified.exception';
-import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
 import { UserMobileNumberExistException } from '@modules/user/exceptions/user.mobile-number-exist.exception';
 import { UserMobileNumberInvalidException } from '@modules/user/exceptions/user.mobile-number-invalid.exception';
 import { UserMobileNumberNotFoundException } from '@modules/user/exceptions/user.mobile-number-not-found.exception';
@@ -84,20 +83,14 @@ export class UserMobileNumberService {
         isPasswordChecked: boolean
     ): Promise<IUserMobileNumber> {
         const userId = authContext.userId;
-        const mobileNumber = await this.userMobileNumberRepository.addInTx(
-            tx,
-            userId,
-            {
+        const [mobileNumber] = await Promise.all([
+            this.userMobileNumberRepository.addInTx(tx, userId, {
                 number,
                 countryId,
                 phoneCode,
-            }
-        );
-        await this.userService.touchUpdatedByInTx(
-            tx,
-            userId,
-            isPasswordChecked
-        );
+            }),
+            this.userService.touchUpdatedByInTx(tx, userId, isPasswordChecked),
+        ]);
 
         const entry = this.activityLogQueue.recordEffect(
             requestContext,
@@ -145,22 +138,19 @@ export class UserMobileNumberService {
         return mobileNumber;
     }
 
-    /** Marks the number verified now on the caller's transaction; throws when it was verified or deleted first. */
+    /** Marks the number verified now on the caller's transaction. */
     async markVerifiedInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         mobileNumberId: string
     ): Promise<void> {
         const verifiedAt = this.helperDateService.now();
-        const isMarked = await this.userMobileNumberRepository.markVerifiedInTx(
+        await this.userMobileNumberRepository.markVerifiedInTx(
             tx,
             userId,
             mobileNumberId,
             verifiedAt
         );
-        if (!isMarked) {
-            throw new UserTokenInvalidException();
-        }
     }
 
     toDialableNumber({ phoneCode, number }: IUserMobileNumberSummary): string {
@@ -222,7 +212,7 @@ export class UserMobileNumberService {
         return mobileNumber;
     }
 
-    /** Soft-deletes the mobile number, touches the user (clearing the password attempt when its password was checked), marks the number's unused codes used, and adds the entry on the caller's transaction; a delete that matches no live row throws UserMobileNumberNotFoundException. */
+    /** Soft-deletes the mobile number, touches the user (clearing the password attempt when its password was checked), marks the number's unused codes used, and adds the entry on the caller's transaction. */
     async deleteMobileNumberInTx(
         tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
@@ -234,15 +224,12 @@ export class UserMobileNumberService {
         const userId = authContext.userId;
         const deletedAt = this.helperDateService.now();
         // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
-        const isDeleted = await this.userMobileNumberRepository.softDeleteInTx(
+        await this.userMobileNumberRepository.softDeleteInTx(
             tx,
             userId,
             mobileNumberId,
             deletedAt
         );
-        if (!isDeleted) {
-            throw new UserMobileNumberNotFoundException();
-        }
 
         await Promise.all([
             this.userService.touchUpdatedByInTx(tx, userId, isPasswordChecked),

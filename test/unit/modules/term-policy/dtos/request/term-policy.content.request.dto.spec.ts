@@ -46,4 +46,15 @@ describe('TermPolicyContentRequestSchema', () => {
             expect.objectContaining({ path: ['key'], code: 'invalid_format' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyContentRequestSchema.shape.language.meta()).toEqual({
+            description: 'Language of the term document',
+            example: 'en',
+        });
+        expect(TermPolicyContentRequestSchema.shape.key.meta()).toEqual({
+            description: 'Key of the term document in storage',
+            example: 'term-policies/privacy/v1/en.hbs',
+        });
+    });
 });

@@ -1,4 +1,7 @@
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
+import {
+    EnumActivityLogAction,
+    EnumAwsS3Accessibility,
+} from '@generated/prisma-client/client';
 import { ActivityLogResponseSchema } from '@modules/activity-log/dtos/response/activity-log.response.dto';
 
 describe('ActivityLogResponseSchema', () => {
@@ -86,5 +89,106 @@ describe('ActivityLogResponseSchema', () => {
                 code: 'invalid_value',
             }),
         ]);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(ActivityLogResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(ActivityLogResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(ActivityLogResponseSchema.shape.createdBy.meta()).toEqual({
+            description:
+                'Identifier of the user who performed the action; `null` on the shared scope for an entry another actor created.',
+            example: expect.any(String),
+        });
+        expect(ActivityLogResponseSchema.shape.userId.meta()).toEqual({
+            description:
+                'Identifier of the user this entry belongs to: the actor for payload actions, the affected user for target actions',
+            example: expect.any(String),
+        });
+        expect(ActivityLogResponseSchema.shape.apiKeyId.meta()).toEqual({
+            description:
+                'Identifier of the API key the request came with; `null` on the shared scope.',
+            example: expect.any(String),
+        });
+        expect(ActivityLogResponseSchema.shape.user.meta()).toEqual({
+            description:
+                'Embedded user this entry belongs to: the actor for payload actions, the affected user for target actions',
+            example: {
+                id: expect.any(String),
+                createdAt: expect.any(Date),
+                createdBy: expect.any(String),
+                updatedAt: expect.any(Date),
+                updatedBy: expect.any(String),
+                deletedAt: expect.any(Date),
+                deletedBy: expect.any(String),
+                name: expect.any(String),
+                username: expect.any(String),
+                photo: {
+                    bucket: expect.any(String),
+                    key: expect.any(String),
+                    cdnUrl: expect.any(String),
+                    completedUrl: expect.any(String),
+                    mime: 'image/jpeg',
+                    extension: 'jpg',
+                    access: EnumAwsS3Accessibility.public,
+                    size: 1024,
+                },
+            },
+        });
+        expect(ActivityLogResponseSchema.shape.action.meta()).toEqual({
+            description: 'Action recorded in the activity log',
+            example: EnumActivityLogAction.userLoggedInWithCredential,
+        });
+        expect(ActivityLogResponseSchema.shape.description.meta()).toEqual({
+            description: 'Description of the activity log',
+            example: 'User login with credential',
+        });
+        expect(ActivityLogResponseSchema.shape.ipAddress.meta()).toEqual({
+            description:
+                'The request IP address of the actor; `null` on the shared scope for an entry another actor created.',
+            example: expect.any(String),
+        });
+        expect(ActivityLogResponseSchema.shape.userAgent.meta()).toEqual({
+            description:
+                'Parsed user agent of the request that produced the log; `null` on the shared scope for an entry another actor created.',
+            example: {
+                ua: expect.any(String),
+                browser: {
+                    name: 'Chrome',
+                    version: '112.0.5615.49',
+                    major: '112',
+                    type: 'mobile',
+                },
+                cpu: { architecture: 'amd64' },
+                device: { type: 'mobile', vendor: 'Apple', model: 'iPhone' },
+                engine: { name: 'WebKit', version: '537.36' },
+                os: { name: 'iOS', version: '16.3.1' },
+            },
+        });
+        expect(ActivityLogResponseSchema.shape.geoLocation.meta()).toEqual({
+            description:
+                'Geo-location of the request that produced the log; `null` when unresolved, and on the shared scope for an entry another actor created.',
+            example: {
+                latitude: expect.any(Number),
+                longitude: expect.any(Number),
+                country: expect.any(String),
+                region: expect.any(String),
+                city: expect.any(String),
+            },
+        });
+        expect(ActivityLogResponseSchema.shape.metadata.meta()).toEqual({
+            description:
+                'Metadata recorded with the entry; the keys present depend on the action',
+            example: {
+                targetUserId: expect.any(String),
+                targetUsername: expect.any(String),
+                timestamp: expect.any(String),
+            },
+        });
     });
 });

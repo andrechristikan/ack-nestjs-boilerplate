@@ -66,7 +66,7 @@ export class AnalyticDeviceService {
     }
 
     async getDevicePlatform(): Promise<IAnalyticBucketsResult> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.devicePlatform,
             null,
             null
@@ -81,7 +81,7 @@ export class AnalyticDeviceService {
     }
 
     async getDevicePushToken(): Promise<IAnalyticMetricRate> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.devicePushToken,
             null,
             null
@@ -119,7 +119,7 @@ export class AnalyticDeviceService {
     }
 
     async getDeviceInactivity(): Promise<IAnalyticMetricCount> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.deviceInactivity,
             null,
             null

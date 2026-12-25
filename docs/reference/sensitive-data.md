@@ -61,7 +61,7 @@ Data:
 | Email verification link token and one-time code | `Verification.token` | SHA-256 digest |
 | Password reset token | `ForgotPassword.token` | SHA-256 digest |
 | Workspace invite token | `WorkspaceInvite.token` | SHA-256 digest |
-| Social sign-in nonce | `AuthSocialNonce.nonceHash` | SHA-256 digest |
+| Social login nonce | `AuthSocialNonce.nonceHash` | SHA-256 digest |
 | Social provider token | `UserSocial.encryptedToken`, and `encryptedToken` in the `revokeSocialToken` payload | sealed under `APP_ENCRYPTION_SECRET`, purpose `user.social.token`, context the user id |
 | MFA challenge token | `MfaChallenge.tokenHash` | SHA-256 digest |
 | API key secret | `ApiKey.hash`, the digest of `<key>:<secret>`, also in the API key cache entry | SHA-256 digest; `ApiKey.key` is stored plain |
@@ -86,9 +86,9 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
     - The names of a digest field (`jtiDigest`, `tokenHash`, `nonceHash`, `hash`) are not on the list.
 - In responses:
     - A credential is returned only in the response that issues it, and no response returns a stored digest or hash.
-    - `accessToken` and `refreshToken` (`AuthTokenResponseSchema`) are returned once, at sign-in and refresh.
+    - `accessToken` and `refreshToken` (`AuthTokenResponseSchema`) are returned once, at login and refresh.
     - `challengeToken` is returned once, at the MFA login, passkey login, reset-password challenge, passkey registration, and passkey reauthentication routes.
-    - `nonce` (`AuthSocialNonceResponseSchema`) is returned once, when a social sign-in starts.
+    - `nonce` (`AuthSocialNonceResponseSchema`) is returned once, when a social login starts.
     - `secret` and `otpauthUrl` (`MfaTotpSetupResponseSchema`) are returned once, at TOTP setup.
     - `backupCodes` (`MfaBackupCodesResponseSchema`) are returned at regeneration always. TOTP enable and passkey registration (`MfaPasskeyRegisterResponseSchema`) return them only when the user holds no code, and `null` otherwise.
     - `secret` (`ApiKeyCreateResponseSchema`) is returned when an admin creates or resets an API key.
@@ -125,7 +125,7 @@ Data:
 | Profile | `User.name`, `username`, `gender`, `photo`, `countryId` | plain |
 | Join request message | `WorkspaceJoinRequest.message`, free text a user writes to a workspace | plain |
 | Social identity | `UserSocial.subject` | plain |
-| Last sign-in address | `User.lastIpAddress` | plain |
+| Last login address | `User.lastIpAddress` | plain |
 | Request log of a row | `ipAddress`, `userAgent`, and `geoLocation` of `ActivityLog` and `Session` | plain |
 | Device | `Device.fingerprint` and `name` | plain |
 | Access token claims | `username` in the access token payload | signed, not encrypted ([Encoded-only data](#encoded-only-data)) |
@@ -150,7 +150,7 @@ Data:
     - `dataCollection` sets `userInfo` and `cookies` to `false` in Sentry, so Sentry attaches neither the user nor the client IP itself. The span header attributes the SDK copies from the request redact the client-IP headers (`x-forwarded-for`, `x-real-ip`, and the others in `LoggerSentryClientIpHeaders`), so the client IP stays out of spans too. The JWT access and refresh guards set the Sentry user to its id alone (`{ id }`); a public route, an API-key route, and a job set none ([Sentry][ref-doc-concept-sentry-user]).
 - In responses:
     - An email address and a mobile number are censored in every response body outside the `/admin` scope with `HelperStringService.censorEmail` and `censorMobileNumber`: the profile and the mobile number routes. The admin user routes answer them whole. A membership is the exception for an email: a workspace `owner` or `admin` reads it whole on the workspace member list and the invite routes, and a project `admin` or a workspace `owner` or `admin` reads it whole on the project member list. The member lists censor it for every other caller.
-    - The access token returned at sign-in and refresh carries no email and the `username` whole, because its payload is signed and not encrypted ([Encoded-only data](#encoded-only-data)).
+    - The access token returned at login and refresh carries no email and the `username` whole, because its payload is signed and not encrypted ([Encoded-only data](#encoded-only-data)).
     - A name, username, and photo are whole wherever `UserRefResponseSchema` embeds them, and that schema carries no email. `UserMemberResponseSchema` adds the email in the workspace and project member responses.
     - `lastIpAddress` is in the owner's profile and the admin user detail, and the admin list omits it.
     - `SessionResponseSchema` answers `ipAddress`, `userAgent`, and `geoLocation` whole to the owner and to an admin ([Session][ref-doc-reference-field-access-session]).
@@ -159,7 +159,7 @@ Data:
 - Retention:
     - Self-deletion rewrites `email` and `username` to `deleted.<id>`. It clears `password` and the password fields, `name`, `gender`, `photo`, `lastIpAddress`, and the last-login fields, and deletes the user's `PasswordHistory` rows. It soft-deletes the mobile numbers, rewriting each `number` to `deleted-{id}`, deletes the social links, queues a revoke of each stored provider token at its provider, and revokes every session and device ownership ([Self-deletion and purge][ref-doc-concept-user-deletion]).
     - The `activityLog` queue's daily `purgeExpired` job (`activityLog.purgeExpiredCron`) deletes `ActivityLog` rows `activityLog.retentionInMs` after `createdAt`, and the request log goes with them ([activityLog][ref-doc-reference-configuration-activity-log]).
-    - A push token is cleared (`notificationToken` and `notificationProvider` set to `null`) when its ownership is revoked by a device removal or self-deletion, at logout, when a sign-in or a device refresh registers the same token for another user, by a failed send's token cleanup, and by the daily `cleanupStaleTokens` job (`notification.push.cleanupStaleTokensCron`) on an ownership idle longer than `notification.push.staleTokenThresholdInMs` ([notification][ref-doc-reference-configuration-notification]). The `DeviceOwnership` row has no purge.
+    - A push token is cleared (`notificationToken` and `notificationProvider` set to `null`) when its ownership is revoked by a device removal or self-deletion, at logout, when a login or a device refresh registers the same token for another user, by a failed send's token cleanup, and by the daily `cleanupStaleTokens` job (`notification.push.cleanupStaleTokensCron`) on an ownership idle longer than `notification.push.staleTokenThresholdInMs` ([notification][ref-doc-reference-configuration-notification]). The `DeviceOwnership` row has no purge.
     - The export CSV is deleted by the bucket lifecycle rule that the `awsS3Config` seed sets through `AwsS3Service.settingBucketExpiredObjectLifecycle`: it deletes every object under `aws.s3.temporaryPath` after `aws.s3.temporaryExpiresInDays`, and the export lives there ([aws][ref-doc-reference-configuration-aws]).
     - `Session` rows follow the retention of the Credential level, and so do the `to` of `Verification` and `ForgotPassword`.
     - `Device`, `Notification`, `NotificationDelivery`, and `WorkspaceInvite` rows have no purge, and an `Outbox` row is never deleted.

@@ -1,8 +1,8 @@
 {
-    "list": "List of devices",
-    "refresh": "Refresh device information",
-    "remove": "Successfully removed device information and revoke all sessions",
+    "list": "Here are the devices.",
+    "refresh": "Your device is refreshed.",
+    "remove": "The device is removed and its sessions are ended.",
     "error": {
-        "notFound": "Device information not found"
+        "notFound": "That device couldn't be found."
     }
 }

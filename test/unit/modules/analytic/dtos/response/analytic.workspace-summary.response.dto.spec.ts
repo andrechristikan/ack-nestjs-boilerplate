@@ -17,4 +17,25 @@ describe('AnalyticWorkspaceSummaryResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticWorkspaceSummaryResponseSchema.shape.memberCount.meta()
+        ).toEqual({
+            description: 'Members of the workspace',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticWorkspaceSummaryResponseSchema.shape.projectCount.meta()
+        ).toEqual({
+            description: 'Projects of the workspace',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticWorkspaceSummaryResponseSchema.shape.activityCount.meta()
+        ).toEqual({
+            description: 'Activity rows recorded for the workspace',
+            example: expect.any(Number),
+        });
+    });
 });

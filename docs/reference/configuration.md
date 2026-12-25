@@ -5,7 +5,7 @@ description: Every config key under src/configs with its type, default, and envi
 
 # Configuration Reference
 
-This page lists every key of the 33 config namespaces in `src/configs/` with its environment variable, for a developer who looks up a value, and the variables only Docker Compose and the AI harness read.
+This page lists every key of the 33 config namespaces in `src/configs/` with its environment variable, plus the variables only Docker Compose and the AI harness read, for a developer who looks up a value.
 
 ## Table of Contents
 
@@ -64,7 +64,7 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
 - A duration default is written in the notation of the `ms` package (`500ms`, `30s`, `30m`, `7d`), and a size default in the notation of the `bytes` package (`2mb`). The config stores the number in the unit the key name ends in: `InMs`, `InSeconds`, `InMinutes`, `InDays`, `InBytes`.
 - Two other unit suffixes hold plain numbers: `Km` is kilometers (`analytic.anomaly.impossibleTravelMinDistanceKm`), and `Percent` is a fraction from 0 to 1 (`health.diskThresholdPercent` `0.75` is 75 percent).
 - A default holding `{token}` placeholders is a pattern: [Pattern placeholders][ref-doc-concept-configuration-patterns].
-- Env var: the variable `AppEnvSchema` (`src/app/dtos/app.env.dto.ts`) validates and the value comes from. Empty means the value is fixed in code or built from other keys the Default names.
+- Environment variable: the variable `AppEnvSchema` (`src/app/dtos/app.env.dto.ts`) validates and the value comes from. Empty means the value is fixed in code or built from other keys the Default names.
 - Variable formats:
     - A boolean variable is exactly `true` or `false`, lower case.
     - `APP_ENV` takes `production`, `staging`, `development`, or `local`.
@@ -81,7 +81,7 @@ This page lists every key of the 33 config namespaces in `src/configs/` with its
 
 Config file: `src/configs/activity-log.config.ts`, interface `IConfigActivityLog`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `activityLog.retentionInMs` | `number` | `365d` |  |
 | `activityLog.purgeExpiredCron` | `string` | `0 3 * * *` |  |
@@ -95,7 +95,7 @@ Config file: `src/configs/activity-log.config.ts`, interface `IConfigActivityLog
 
 Config file: `src/configs/analytic.config.ts`, interface `IConfigAnalytic`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `analytic.cache.dashboardTtlInMs` | `number` | `30m` |  |
 | `analytic.cache.anomalySummaryTtlInMs` | `number` | `15m` |  |
@@ -156,7 +156,7 @@ Config file: `src/configs/analytic.config.ts`, interface `IConfigAnalytic`.
 
 Config file: `src/configs/app.config.ts`, interface `IConfigApp`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `app.name` | `string` |  | `APP_NAME` |
 | `app.env` | `EnumAppEnvironment` |  | `APP_ENV` |
@@ -178,7 +178,7 @@ Config file: `src/configs/app.config.ts`, interface `IConfigApp`.
 
 Config file: `src/configs/auth.config.ts`, interface `IConfigAuth`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `auth.jwt.accessToken.jwksUri` | `string` |  | `AUTH_JWT_ACCESS_TOKEN_JWKS_URI` |
 | `auth.jwt.accessToken.kid` | `string` |  | `AUTH_JWT_ACCESS_TOKEN_KID` |
@@ -217,7 +217,7 @@ Config file: `src/configs/auth.config.ts`, interface `IConfigAuth`.
 
 Config file: `src/configs/aws.config.ts`, interface `IConfigAws`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `aws.s3.multipartExpiresInDays` | `number` | `3d` |  |
 | `aws.s3.temporaryPath` | `string` | `temporary` |  |
@@ -255,19 +255,19 @@ Config file: `src/configs/aws.config.ts`, interface `IConfigAws`.
 
 Config file: `src/configs/cache.config.ts`, interface `IConfigCache`.
 
-| Key                                        | Type     | Default | Env var |
-| ------------------------------------------ | -------- | ------- | ------- |
-| `cache.queue.maxAttempts`                  | `number` | `3`     |         |
-| `cache.queue.keepLogs`                     | `number` | `20`    |         |
-| `cache.queue.removeOnCompleteAgeInSeconds` | `number` | `7d`    |         |
-| `cache.queue.removeOnFailAgeInSeconds`     | `number` | `14d`   |         |
-| `cache.queue.backoffDelayInMs`             | `number` | `3s`    |         |
+| Key | Type | Default | Environment variable |
+| --- | --- | --- | --- |
+| `cache.queue.maxAttempts` | `number` | `3` |  |
+| `cache.queue.keepLogs` | `number` | `20` |  |
+| `cache.queue.removeOnCompleteAgeInSeconds` | `number` | `7d` |  |
+| `cache.queue.removeOnFailAgeInSeconds` | `number` | `14d` |  |
+| `cache.queue.backoffDelayInMs` | `number` | `3s` |  |
 
 ### database
 
 Config file: `src/configs/database.config.ts`, interface `IConfigDatabase`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `database.url` | `string` |  | `DATABASE_URL` |
 | `database.debugEnabled` | `boolean` |  | `DATABASE_DEBUG_ENABLED` |
@@ -281,7 +281,7 @@ Config file: `src/configs/database.config.ts`, interface `IConfigDatabase`.
 
 Config file: `src/configs/doc.config.ts`, interface `IConfigDoc`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `doc.name` | `string` | `<APP_NAME> APIs Specification` | `APP_NAME` |
 | `doc.prefix` | `string` | `/docs` |  |
@@ -292,7 +292,7 @@ Config file: `src/configs/doc.config.ts`, interface `IConfigDoc`.
 
 Config file: `src/configs/email.config.ts`, interface `IConfigEmail`.
 
-| Key                    | Type     | Default | Env var                  |
+| Key                    | Type     | Default | Environment variable     |
 | ---------------------- | -------- | ------- | ------------------------ |
 | `email.noReplyAddress` | `string` |         | `EMAIL_NO_REPLY_ADDRESS` |
 | `email.supportAddress` | `string` |         | `EMAIL_SUPPORT_ADDRESS`  |
@@ -302,7 +302,7 @@ Config file: `src/configs/email.config.ts`, interface `IConfigEmail`.
 
 Config file: `src/configs/feature-flag.config.ts`, interface `IConfigFeatureFlag`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `featureFlag.keyPattern` | `string` | `FeatureFlag:{key}` |  |
 | `featureFlag.cacheTtlInMs` | `number` | `1h` |  |
@@ -314,18 +314,18 @@ Config file: `src/configs/feature-flag.config.ts`, interface `IConfigFeatureFlag
 
 Config file: `src/configs/file.config.ts`, interface `IConfigFile`.
 
-| Key                                | Type     | Default | Env var |
-| ---------------------------------- | -------- | ------- | ------- |
-| `file.maxDataImport`               | `number` | `100`   |         |
-| `file.maxDataExport`               | `number` | `1000`  |         |
-| `file.maxSizeExportInBytes`        | `number` | `2mb`   |         |
-| `file.importValidationConcurrency` | `number` | `10`    |         |
+| Key | Type | Default | Environment variable |
+| --- | --- | --- | --- |
+| `file.maxDataImport` | `number` | `100` |  |
+| `file.maxDataExport` | `number` | `1000` |  |
+| `file.maxSizeExportInBytes` | `number` | `2mb` |  |
+| `file.importValidationConcurrency` | `number` | `10` |  |
 
 ### firebase
 
 Config file: `src/configs/firebase.config.ts`, interface `IConfigFirebase`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `firebase.projectId` | `string \| null` |  | `FIREBASE_PROJECT_ID` |
 | `firebase.clientEmailAddress` | `string \| null` |  | `FIREBASE_CLIENT_EMAIL_ADDRESS` |
@@ -335,7 +335,7 @@ Config file: `src/configs/firebase.config.ts`, interface `IConfigFirebase`.
 
 Config file: `src/configs/forgot-password.config.ts`, interface `IConfigForgotPassword`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `forgotPassword.expiresInMinutes` | `number` | `5m` |  |
 | `forgotPassword.tokenLength` | `number` | `100` |  |
@@ -349,41 +349,41 @@ Config file: `src/configs/forgot-password.config.ts`, interface `IConfigForgotPa
 
 Config file: `src/configs/frontend.config.ts`, interface `IConfigFrontend`.
 
-| Key                | Type     | Default | Env var             |
-| ------------------ | -------- | ------- | ------------------- |
-| `frontend.name`    | `string` |         | `FRONTEND_NAME`     |
-| `frontend.baseUrl` | `string` |         | `FRONTEND_BASE_URL` |
+| Key                | Type     | Default | Environment variable |
+| ------------------ | -------- | ------- | -------------------- |
+| `frontend.name`    | `string` |         | `FRONTEND_NAME`      |
+| `frontend.baseUrl` | `string` |         | `FRONTEND_BASE_URL`  |
 
 ### health
 
 Config file: `src/configs/health.config.ts`, interface `IConfigHealth`.
 
-| Key                                  | Type     | Default | Env var |
-| ------------------------------------ | -------- | ------- | ------- |
-| `health.memoryRssThresholdInBytes`   | `number` | `300mb` |         |
-| `health.memoryHeapThresholdInBytes`  | `number` | `300mb` |         |
-| `health.diskThresholdPercent`        | `number` | `0.75`  |         |
-| `health.diskPath`                    | `string` | `/`     |         |
-| `health.gracefulShutdownTimeoutInMs` | `number` | `30s`   |         |
-| `health.jwksTimeoutInMs`             | `number` | `3s`    |         |
+| Key | Type | Default | Environment variable |
+| --- | --- | --- | --- |
+| `health.memoryRssThresholdInBytes` | `number` | `300mb` |  |
+| `health.memoryHeapThresholdInBytes` | `number` | `300mb` |  |
+| `health.diskThresholdPercent` | `number` | `0.75` |  |
+| `health.diskPath` | `string` | `/` |  |
+| `health.gracefulShutdownTimeoutInMs` | `number` | `30s` |  |
+| `health.jwksTimeoutInMs` | `number` | `3s` |  |
 
 ### helper
 
 Config file: `src/configs/helper.config.ts`, interface `IConfigHelper`.
 
-| Key                           | Type     | Default | Env var |
-| ----------------------------- | -------- | ------- | ------- |
-| `helper.argon2.memoryInBytes` | `number` | `19mb`  |         |
-| `helper.argon2.passes`        | `number` | `2`     |         |
-| `helper.argon2.parallelism`   | `number` | `1`     |         |
-| `helper.argon2.saltLength`    | `number` | `16`    |         |
-| `helper.argon2.tagLength`     | `number` | `32`    |         |
+| Key                           | Type     | Default | Environment variable |
+| ----------------------------- | -------- | ------- | -------------------- |
+| `helper.argon2.memoryInBytes` | `number` | `19mb`  |                      |
+| `helper.argon2.passes`        | `number` | `2`     |                      |
+| `helper.argon2.parallelism`   | `number` | `1`     |                      |
+| `helper.argon2.saltLength`    | `number` | `16`    |                      |
+| `helper.argon2.tagLength`     | `number` | `32`    |                      |
 
 ### logger
 
 Config file: `src/configs/logger.config.ts`, interface `IConfigLogger`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `logger.enabled` | `boolean` |  | `LOGGER_ENABLED` |
 | `logger.level` | `EnumLoggerLevel` |  | `LOGGER_LEVEL` |
@@ -399,7 +399,7 @@ Config file: `src/configs/logger.config.ts`, interface `IConfigLogger`.
 
 Config file: `src/configs/message.config.ts`, interface `IConfigMessage`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `message.availableLanguages` | `string[]` | every `EnumMessageLanguage` value |  |
 | `message.defaultLanguage` | `EnumMessageLanguage` | `en` |  |
@@ -408,7 +408,7 @@ Config file: `src/configs/message.config.ts`, interface `IConfigMessage`.
 
 Config file: `src/configs/mfa.config.ts`, interface `IConfigMfa`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `mfa.totp.strategy` | `OTPStrategy` | `totp` |  |
 | `mfa.totp.algorithm` | `HashAlgorithm` | `sha1` |  |
@@ -436,7 +436,7 @@ Config file: `src/configs/mfa.config.ts`, interface `IConfigMfa`.
 
 Config file: `src/configs/notification.config.ts`, interface `IConfigNotification`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `notification.push.cleanupStaleTokensCron` | `string` | `0 0 * * *` |  |
 | `notification.push.staleTokenThresholdInMs` | `number` | `30d` |  |
@@ -446,6 +446,7 @@ Config file: `src/configs/notification.config.ts`, interface `IConfigNotificatio
 | `notification.idempotencyKey.termPolicyBatchPattern` | `string` | `{process}-{termPolicyId}-{batchId}` |  |
 | `notification.idempotencyKey.termPolicyBatchResendPattern` | `string` | `{process}-{termPolicyId}-{batchId}-{resendNonce}` |  |
 | `notification.idempotencyKey.userTermPolicyPattern` | `string` | `{process}-{userId}-{termPolicyId}` |  |
+| `notification.idempotencyKey.userDayPattern` | `string` | `{process}-{userId}-{day}` |  |
 | `notification.idempotencyKey.stepPattern` | `string` | `{process}-{notificationId}` |  |
 | `notification.queue.maxAttempts` | `number` | `3` |  |
 | `notification.queue.keepLogs` | `number` | `20` |  |
@@ -460,7 +461,7 @@ Config file: `src/configs/notification.config.ts`, interface `IConfigNotificatio
 
 Config file: `src/configs/outbox.config.ts`, interface `IConfigOutbox`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `outbox.sweepIntervalInMs` | `number` | `1m` |  |
 | `outbox.pendingAfterInMs` | `number` | `30s` |  |
@@ -479,7 +480,7 @@ Config file: `src/configs/outbox.config.ts`, interface `IConfigOutbox`.
 
 Config file: `src/configs/password-history.config.ts`, interface `IConfigPasswordHistory`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `passwordHistory.purgeExpiredCron` | `string` | `0 3 * * *` |  |
 | `passwordHistory.queue.maxAttempts` | `number` | `3` |  |
@@ -492,50 +493,50 @@ Config file: `src/configs/password-history.config.ts`, interface `IConfigPasswor
 
 Config file: `src/configs/project.config.ts`, interface `IConfigProject`.
 
-| Key                          | Type     | Default        | Env var |
-| ---------------------------- | -------- | -------------- | ------- |
-| `project.slugPrefix`         | `string` | `p-`           |         |
-| `project.slugMaxLength`      | `number` | `30`           |         |
-| `project.slugMaxAttempts`    | `number` | `5`            |         |
-| `project.deletedSlugPattern` | `string` | `deleted-{id}` |         |
-| `project.delete.chunkSize`   | `number` | `100`          |         |
+| Key | Type | Default | Environment variable |
+| --- | --- | --- | --- |
+| `project.slugPrefix` | `string` | `p-` |  |
+| `project.slugMaxLength` | `number` | `30` |  |
+| `project.slugMaxAttempts` | `number` | `5` |  |
+| `project.deletedSlugPattern` | `string` | `deleted-{id}` |  |
+| `project.delete.chunkSize` | `number` | `100` |  |
 
 ### queue
 
 Config file: `src/configs/queue.config.ts`, interface `IConfigQueue`. The keys are the shared defaults `QueueModule.forRoot()` sets for `BullModule.forRootAsync`. Each queue's own job options are the `queue` keys of its module's namespace.
 
-| Key                                      | Type     | Default | Env var |
-| ---------------------------------------- | -------- | ------- | ------- |
-| `queue.job.maxAttempts`                  | `number` | `3`     |         |
-| `queue.job.removeOnCompleteAgeInSeconds` | `number` | `7d`    |         |
-| `queue.job.removeOnFailAgeInSeconds`     | `number` | `14d`   |         |
-| `queue.job.defaultBackoffDelayInMs`      | `number` | `3s`    |         |
+| Key | Type | Default | Environment variable |
+| --- | --- | --- | --- |
+| `queue.job.maxAttempts` | `number` | `3` |  |
+| `queue.job.removeOnCompleteAgeInSeconds` | `number` | `7d` |  |
+| `queue.job.removeOnFailAgeInSeconds` | `number` | `14d` |  |
+| `queue.job.defaultBackoffDelayInMs` | `number` | `3s` |  |
 
 ### redis
 
 Config file: `src/configs/redis.config.ts`, interface `IConfigRedis`.
 
-| Key                                | Type     | Default | Env var           |
-| ---------------------------------- | -------- | ------- | ----------------- |
-| `redis.cache.url`                  | `string` |         | `REDIS_CACHE_URL` |
-| `redis.cache.namespace`            | `string` | `Cache` |                   |
-| `redis.queue.url`                  | `string` |         | `REDIS_QUEUE_URL` |
-| `redis.queue.namespace`            | `string` | `Queue` |                   |
-| `redis.queue.connectTimeoutInMs`   | `number` | `5s`    |                   |
-| `redis.queue.maxRetriesPerRequest` | `number` | `1`     |                   |
-| `redis.commandTimeoutInMs`         | `number` | `2s`    |                   |
-| `redis.connectTimeoutInMs`         | `number` | `5s`    |                   |
+| Key | Type | Default | Environment variable |
+| --- | --- | --- | --- |
+| `redis.cache.url` | `string` |  | `REDIS_CACHE_URL` |
+| `redis.cache.namespace` | `string` | `Cache` |  |
+| `redis.queue.url` | `string` |  | `REDIS_QUEUE_URL` |
+| `redis.queue.namespace` | `string` | `Queue` |  |
+| `redis.queue.connectTimeoutInMs` | `number` | `5s` |  |
+| `redis.queue.maxRetriesPerRequest` | `number` | `1` |  |
+| `redis.commandTimeoutInMs` | `number` | `2s` |  |
+| `redis.connectTimeoutInMs` | `number` | `5s` |  |
 
 ### request
 
 Config file: `src/configs/request.config.ts`, interface `IConfigRequest`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `request.body.json.limitInBytes` | `number` | `500kb` |  |
 | `request.body.text.limitInBytes` | `number` | `1mb` |  |
 | `request.body.urlencoded.limitInBytes` | `number` | `1mb` |  |
-| `request.body.applicationOctetStream.limitInBytes` | `number` | `FileSizeInBytes` (`src/common/file/constants/file.constant.ts`) |  |
+| `request.body.applicationOctetStream.limitInBytes` | `number` | `10mb`, the `FileSizeInBytes` constant in `src/common/file/constants/file.constant.ts` |  |
 | `request.timeoutInMs` | `number` | `30s` |  |
 | `request.cors.allowedMethods` | `string[]` | `GET`, `DELETE`, `PUT`, `PATCH`, `POST`, `HEAD`, `OPTIONS` |  |
 | `request.cors.allowedOrigins` | `string[]` |  | `REQUEST_CORS_ALLOWED_ORIGINS` |
@@ -568,7 +569,7 @@ Config file: `src/configs/request.config.ts`, interface `IConfigRequest`.
 
 Config file: `src/configs/response.config.ts`, interface `IConfigResponse`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `response.filenameExportPattern` | `string` | `export-{timestamp}.{extension}` |  |
 
@@ -576,7 +577,7 @@ Config file: `src/configs/response.config.ts`, interface `IConfigResponse`.
 
 Config file: `src/configs/sentry.config.ts`, interface `IConfigSentry`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `sentry.dsn` | `string \| null` |  | `SENTRY_DSN` |
 | `sentry.tracesSampleRate` | `number` |  | `SENTRY_TRACES_SAMPLE_RATE` |
@@ -589,7 +590,7 @@ Config file: `src/configs/sentry.config.ts`, interface `IConfigSentry`.
 
 Config file: `src/configs/session.config.ts`, interface `IConfigSession`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `session.keyPattern` | `string` | `User:{userId}:Session:{sessionId}` |  |
 | `session.loginCacheTtlInMs` | `number` | `15m` |  |
@@ -606,7 +607,7 @@ Config file: `src/configs/session.config.ts`, interface `IConfigSession`.
 
 Config file: `src/configs/term-policy.config.ts`, interface `IConfigTermPolicy`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `termPolicy.uploadContentPathPattern` | `string` | `term-policies/{type}/v{version}` |  |
 | `termPolicy.contentPublicPathPattern` | `string` | `term-policies/{type}/v{version}` |  |
@@ -624,7 +625,7 @@ Config file: `src/configs/term-policy.config.ts`, interface `IConfigTermPolicy`.
 
 Config file: `src/configs/user.config.ts`, interface `IConfigUser`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `user.uploadPhotoProfilePathPattern` | `string` | `users/{userId}/profile` |  |
 | `user.photo.maxSizeInBytes` | `number` | `2mb` |  |
@@ -653,7 +654,7 @@ Config file: `src/configs/user.config.ts`, interface `IConfigUser`.
 
 Config file: `src/configs/verification.config.ts`, interface `IConfigVerification`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `verification.expiresInMinutes` | `number` | `5m` |  |
 | `verification.otpLength` | `number` | `6` |  |
@@ -668,7 +669,7 @@ Config file: `src/configs/verification.config.ts`, interface `IConfigVerificatio
 
 Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 
-| Key | Type | Default | Env var |
+| Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
 | `workspace.personalNamePattern` | `string` | `{username}'s workspace` |  |
 | `workspace.slugPrefix` | `string` | `w-` |  |
@@ -710,8 +711,8 @@ Each optional integration turns on from the variables in the second column, and 
 | Integration | Turned on by | Then required |
 | --- | --- | --- |
 | Firebase | any `FIREBASE_*` key | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL_ADDRESS`, `FIREBASE_PRIVATE_KEY` |
-| GitHub sign-in | any `AUTH_SOCIAL_GITHUB_*` key | `AUTH_SOCIAL_GITHUB_CLIENT_ID`, `AUTH_SOCIAL_GITHUB_CLIENT_SECRET` |
-| Google sign-in | any `AUTH_SOCIAL_GOOGLE_*` key | `AUTH_SOCIAL_GOOGLE_CLIENT_ID`, `AUTH_SOCIAL_GOOGLE_CLIENT_SECRET` |
+| GitHub login | any `AUTH_SOCIAL_GITHUB_*` key | `AUTH_SOCIAL_GITHUB_CLIENT_ID`, `AUTH_SOCIAL_GITHUB_CLIENT_SECRET` |
+| Google login | any `AUTH_SOCIAL_GOOGLE_*` key | `AUTH_SOCIAL_GOOGLE_CLIENT_ID`, `AUTH_SOCIAL_GOOGLE_CLIENT_SECRET` |
 | Sentry | `SENTRY_DSN` | nothing else |
 
 - A missing member of a triggered group fails boot with `<KEY> is required when <reason>`.

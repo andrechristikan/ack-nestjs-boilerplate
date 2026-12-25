@@ -38,7 +38,6 @@ import type { UserLoginRequestDto } from '@modules/user/dtos/request/user.login.
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserCredentialInvalidException } from '@modules/user/exceptions/user.credential-invalid.exception';
 import { UserEmailNotVerifiedException } from '@modules/user/exceptions/user.email-not-verified.exception';
-import { UserPasswordAttemptMaxException } from '@modules/user/exceptions/user.password-attempt-max.exception';
 import { UserPasswordExpiredException } from '@modules/user/exceptions/user.password-expired.exception';
 import type {
     IUser,
@@ -92,7 +91,7 @@ describe('UserLoginCredentialUseCase', () => {
     const tokens: IAuthToken = {
         tokenType: 'Bearer',
         roleType: EnumRoleType.user,
-        expiresIn: 3600,
+        expiresInSeconds: 3600,
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
     };
@@ -217,6 +216,10 @@ describe('UserLoginCredentialUseCase', () => {
             lastWorkspaceChangedAt: new Date('2026-02-01T00:00:00.000Z'),
         };
         const unverifiedUser: IUser = { ...baseUser, isVerified: false };
+        const lockedUser: IUser = {
+            ...baseUser,
+            passwordLockedUntil: new Date('2026-03-01T00:10:00.000Z'),
+        };
         const attemptLimit: IUserPasswordAttemptLimit = {
             maxAttempts: 5,
             lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
@@ -248,10 +251,7 @@ describe('UserLoginCredentialUseCase', () => {
 
             expect(
                 userAuthService.getOneForCredentialLogin
-            ).toHaveBeenCalledWith(dto.email);
-            expect(
-                userPasswordService.assertPasswordAttemptAvailable
-            ).toHaveBeenCalledWith(baseUser);
+            ).toHaveBeenCalledWith(dto.email, dto.password);
             expect(userAuthService.isCredentialMatch).toHaveBeenCalledWith(
                 counted,
                 dto.password
@@ -371,7 +371,7 @@ describe('UserLoginCredentialUseCase', () => {
                 attemptLimit
             );
             expect(
-                userPasswordService.assertPasswordNotLocked
+                userAuthService.assertCredentialMatched
             ).toHaveBeenCalledWith(false);
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
@@ -400,54 +400,99 @@ describe('UserLoginCredentialUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('adds the failed-login entry and answers the attempt limit when the counted mismatch locked the account', async () => {
-            const failure = new UserPasswordAttemptMaxException();
+        it('counts the mismatch that locks the account, adds the failed-login entry on the same tx, and answers the credential error', async () => {
+            const failure = new UserCredentialInvalidException();
             userAuthService.isCredentialMatch.mockResolvedValue(false);
             userPasswordService.countFailedPasswordAttemptInTx.mockResolvedValue(
                 true
             );
-            userPasswordService.assertPasswordNotLocked.mockImplementation(
-                () => {
-                    throw failure;
-                }
-            );
+            userAuthService.assertCredentialMatched.mockImplementation(() => {
+                throw failure;
+            });
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toBe(failure);
 
             expect(
-                userPasswordService.assertPasswordNotLocked
-            ).toHaveBeenCalledWith(true);
+                userPasswordService.countFailedPasswordAttemptInTx
+            ).toHaveBeenCalledWith(
+                tx,
+                requestContext,
+                apiKeyContext,
+                'user-bramble',
+                attemptLimit
+            );
             expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
-            expect(outboxService.addInTx).toHaveBeenCalledBefore(
-                userPasswordService.assertPasswordNotLocked
-            );
             expect(
                 userAuthService.assertCredentialMatched
-            ).not.toHaveBeenCalled();
+            ).toHaveBeenCalledWith(false);
             expect(
                 userAuthService.createTokenAndSessionInTx
             ).not.toHaveBeenCalled();
         });
 
-        it('answers the attempt limit of a locked account without comparing, counting, or adding an entry', async () => {
-            const failure = new UserPasswordAttemptMaxException();
-            userPasswordService.assertPasswordAttemptAvailable.mockImplementation(
-                () => {
-                    throw failure;
-                }
-            );
+        it('compares the password of a locked account, opens no transaction, and answers the credential error on a mismatch', async () => {
+            const failure = new UserCredentialInvalidException();
+            userAuthService.getOneForCredentialLogin.mockResolvedValue({
+                ...counted,
+                user: lockedUser,
+            });
+            userAuthService.isCredentialMatch.mockResolvedValue(false);
+            userAuthService.assertCredentialMatched.mockImplementation(() => {
+                throw failure;
+            });
 
             await expect(
                 useCase.execute(requestContext, apiKeyContext, dto)
             ).rejects.toBe(failure);
 
-            expect(userAuthService.isCredentialMatch).not.toHaveBeenCalled();
+            expect(userAuthService.isCredentialMatch).toHaveBeenCalledWith(
+                { ...counted, user: lockedUser },
+                dto.password
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(
+                userAuthService.assertCredentialMatched
+            ).toHaveBeenCalledWith(false);
+            expect(
+                userPasswordService.assertPasswordAttemptAvailable
+            ).not.toHaveBeenCalled();
+            expect(
+                userPasswordService.getPasswordAttemptLimit
+            ).not.toHaveBeenCalled();
             expect(
                 userPasswordService.countFailedPasswordAttemptInTx
             ).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(
+                userAuthService.createTokenAndSessionInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('compares the password of a locked account, opens no transaction, and answers the credential error on a match', async () => {
+            const failure = new UserCredentialInvalidException();
+            userAuthService.getOneForCredentialLogin.mockResolvedValue({
+                ...counted,
+                user: lockedUser,
+            });
+            userAuthService.assertCredentialMatched.mockImplementation(() => {
+                throw failure;
+            });
+
+            await expect(
+                useCase.execute(requestContext, apiKeyContext, dto)
+            ).rejects.toBe(failure);
+
+            expect(userAuthService.isCredentialMatch).toHaveBeenCalledWith(
+                { ...counted, user: lockedUser },
+                dto.password
+            );
+            expect(
+                userAuthService.assertCredentialMatched
+            ).toHaveBeenCalledWith(false);
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(
                 userAuthService.createTokenAndSessionInTx

@@ -70,4 +70,85 @@ describe('TermPolicyUserAcceptanceResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyUserAcceptanceResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(
+            TermPolicyUserAcceptanceResponseSchema.shape.createdAt.meta()
+        ).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(
+            TermPolicyUserAcceptanceResponseSchema.shape.createdBy.meta()
+        ).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(
+            TermPolicyUserAcceptanceResponseSchema.shape.userId.meta()
+        ).toEqual({
+            description:
+                'Identifier of the user who accepted the terms or policy',
+            example: expect.any(String),
+        });
+        expect(
+            TermPolicyUserAcceptanceResponseSchema.shape.user.meta()
+        ).toEqual({
+            description: 'Embedded user who accepted the terms or policy',
+            example: {
+                id: expect.any(String),
+                createdAt: expect.any(Date),
+                createdBy: expect.any(String),
+                updatedAt: expect.any(Date),
+                updatedBy: expect.any(String),
+                deletedAt: expect.any(Date),
+                deletedBy: expect.any(String),
+                name: expect.any(String),
+                username: expect.any(String),
+                photo: {
+                    bucket: expect.any(String),
+                    key: expect.any(String),
+                    cdnUrl: expect.any(String),
+                    completedUrl: expect.any(String),
+                    mime: 'image/jpeg',
+                    extension: 'jpg',
+                    access: 'public',
+                    size: 1024,
+                },
+            },
+        });
+        expect(
+            TermPolicyUserAcceptanceResponseSchema.shape.termPolicyId.meta()
+        ).toEqual({
+            description: 'Identifier of the terms or policy accepted',
+            example: expect.any(String),
+        });
+        expect(
+            TermPolicyUserAcceptanceResponseSchema.shape.termPolicy.meta()
+        ).toEqual({
+            description: 'Embedded terms or policy that was accepted',
+            example: {
+                id: expect.any(String),
+                createdAt: expect.any(Date),
+                createdBy: expect.any(String),
+                updatedAt: expect.any(Date),
+                updatedBy: expect.any(String),
+                type: 'termsOfService',
+                status: 'draft',
+                contents: [],
+                version: 1,
+                publishedAt: '2023-01-01T00:00:00.000Z',
+            },
+        });
+        expect(
+            TermPolicyUserAcceptanceResponseSchema.shape.acceptedAt.meta()
+        ).toEqual({
+            description: 'Date when the terms or policy was accepted',
+            example: expect.any(Date),
+        });
+    });
 });

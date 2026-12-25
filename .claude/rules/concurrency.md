@@ -28,10 +28,11 @@ const [role, email] = await Promise.all([readRole, readEmail, gateCountry]);
 - Statements on one `tx` that use no other statement's result and are bound to no order run in one `Promise.all`.
 - One `Promise.all` holds reads only or writes only, and a write follows its checks. A method whose only read on `tx` serves its own write (the ids for its `updateMany`, its own row, a keyed outbox add's key) is a write; a method that reads another subject to build its write joins none.
 - Awaited alone, in turn:
-    - a statement whose failure is the answer: a guarded statement, `UserAuthService.completeReauthenticationInTx` and `MfaService.completeReauthenticationInTx` in turn, an insert whose unique collision is mapped or retried;
-    - a credential proof (the `UserAuthService` and `MfaService` re-authentication checks `checkReauthenticationPassword` and `checkReauthentication`, `MfaService.check`, `checkPasskeyLogin`, `checkTotpSetupCode`, the password compare), so a failed proof is always counted and recorded;
+    - a statement whose failure is the answer: a guarded write whose miss the flow reads as an answer, or that writes the request's own subject (the invite it revokes, the authenticator it enables), `UserAuthService.completeReauthenticationInTx` and `MfaService.completeReauthenticationInTx` in turn, an insert whose unique collision is mapped or retried;
+    - a credential proof (the `UserAuthService` and `MfaService` reauthentication checks `checkReauthenticationPassword` and `checkReauthentication`, `MfaService.check`, `checkPasskeyLogin`, `checkTotpSetupCode`, the password compare), so a failed proof is counted and recorded;
     - a statement another depends on;
     - a cheap check before the expensive or external work it guards (S3, an argon2 hash, a send).
+- Every other guarded one-row write (each row of a loop over rows its method just read, the pending row a method closes, the row a job read before its transaction) is off that list: the second bullet binds it.
 - argon2id hashes, and argon2id compares over several hashes, run under `Promise.all`.
 - Parallel is not the goal: where the order serves, the sequence stays.
 
@@ -45,7 +46,7 @@ A sequential `await` whose dependency is visible in the code carries no comment:
 - a write after its checks;
 - side effects whose order is part of the contract (a reset before a boot, seeds that read rows an earlier seed wrote);
 - a fan-out over an unbounded collection: bounded chunks in turn, each concurrent; the size is a config key (`injectable.md`, Config);
-- a provider rate limit: the kit service holding the client takes the whole collection in one method and sends its requests in turn, a pause before each but the first; the caller holds no loop or pause; the pause is a config key (`injectable.md`, Config).
+- a provider rate limit: the kit service holding the client takes the whole collection in one method and sends its requests in turn, a pause before each but the first; the caller holds no loop or pause; the pause is a config key (`injectable.md`, Config); neither a higher `aws.ses.maxAttempts` nor a queue the adapter keeps in process memory meets the SES rate limit.
 
 A method with one of these cases carries one `// Sequential by design: <case>` line, above its first ordered `await`, naming every case the method has (`cheap check before the external work it guards; write after its checks`, `provider rate limit`); the later `await`s of the same method, a loop body included, carry none.
 

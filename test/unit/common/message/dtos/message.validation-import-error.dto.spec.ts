@@ -7,7 +7,7 @@ describe('MessageValidationImportErrorSchema', () => {
             {
                 key: 'tooSmall',
                 property: 'email',
-                message: 'email is shorter than the minimum length allowed.',
+                message: 'email is below the minimum allowed.',
             },
         ],
     };
@@ -33,5 +33,22 @@ describe('MessageValidationImportErrorSchema', () => {
         expect(result.error?.issues).toEqual([
             expect.objectContaining({ path: ['errors'], code: 'invalid_type' }),
         ]);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(MessageValidationImportErrorSchema.shape.row.meta()).toEqual({
+            description: 'Row of the imported file the errors belong to',
+            example: 3,
+        });
+        expect(MessageValidationImportErrorSchema.shape.errors.meta()).toEqual({
+            description: 'Failed validation issues found on that row',
+            example: [
+                {
+                    key: 'tooSmall',
+                    property: 'email',
+                    message: 'email is below the minimum allowed.',
+                },
+            ],
+        });
     });
 });

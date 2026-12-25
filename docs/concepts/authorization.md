@@ -1,6 +1,6 @@
 ---
 title: Authorization
-description: How the guard pipeline decides what a signed-in caller may reach, from the role type and the CASL policy abilities to the term-policy and workspace gates.
+description: How the guard pipeline decides what a logged-in caller may reach, from the role type and the CASL policy abilities to the term-policy and workspace gates.
 ---
 
 # Authorization
@@ -39,7 +39,7 @@ The diagram shows the guards after the JWT guard: a workspace route takes the wo
 
 ```mermaid
 flowchart TB
-    RQ["Request past the API key, JWT,<br/>throttle, and feature flag guards"] --> UG["UserGuard<br/>loads user, role, policies"]
+    RQ["Request past the API key, JWT,<br/>throttle, and feature-flag guards"] --> UG["UserGuard<br/>loads user, role, policies"]
     UG -->|workspace route| WG["WorkspaceGuard<br/>workspace and member"]
     WG -->|project route| PJ["ProjectGuard<br/>project and project member"]
     UG -->|admin route| RG["RoleGuard<br/>role type check"]
@@ -59,13 +59,13 @@ flowchart TB
 
 ## Guard pipeline
 
-Nest runs the guards of a method bottom-up, so the decorator nearest the method runs first. The decorator order of a route therefore fixes the order of the gates:
+NestJS runs the guards of a method bottom-up, so the decorator nearest the method runs first. The decorator order of a route therefore fixes the order of the gates:
 
 1. The API key guard, then the JWT guard. The two global throttle guards run before the API key guard.
-2. The per-user throttle, mounted directly above the JWT decorator so it runs after it. It counts by the actor id the JWT guard writes and runs before every guard that reads the database.
-3. The feature flag guard. It reads only the actor id, so its decorator sits above the JWT decorator and a disabled feature answers before the user read.
+2. The per-user throttle, mounted directly above the JWT decorator so it runs after it. It counts by the actor id the JWT guard writes and runs before the feature-flag guard and every later guard.
+3. The feature-flag guard. It reads only the actor id, so its decorator sits above the JWT decorator and a disabled feature answers before the user read.
 4. The user guard, then the workspace guard and the project guard on a workspace route.
-5. The role guard, then the policy guard, on an admin route. The one `/user` route that limits by role type, account self-deletion, carries the role guard alone.
+5. The role guard, then the policy guard, on an admin route. The one `/user` route that limits by role type, the self-deletion route, carries the role guard alone.
 6. The term-policy guard.
 
 - A guard reads what a guard that ran before it wrote to the request store and never loads it a second time. `UserGuard` writes the user, `RoleGuard` writes the policies, and the later guards read them.
@@ -121,7 +121,7 @@ A role has a type, `superAdmin`, `admin`, or `user`, and the types rank in that 
 
 An admin-facing write on a role, its policies, or a user checks rank:
 
-- The actor must outrank the target: a role, a policy, or the user it acts on. An admin outranks `user` and never `admin`. A `superAdmin` outranks every type, a `superAdmin` target included. The failure is `RoleRankForbiddenException` (403, `50504`).
+- The actor outranks the target: a role, a policy, or the user it acts on. An admin outranks `user` and never `admin`. A `superAdmin` outranks every type, a `superAdmin` target included. The failure is `RoleRankForbiddenException` (403, `50504`).
 - No actor edits the role they hold or its policies (`RoleSelfForbiddenException`, 403, `50505`).
 - A role that users hold cannot be deleted (`RoleUsedException`, 409, `50503`).
 - A blocked user is never touched by an admin write: a status change, a password update, an MFA reset, a session revoke (one or all), and a device removal answer `UserBlockedInvalidException` (400, `51006`).
@@ -179,7 +179,7 @@ Policies belong to admin-type roles:
 
 `@WorkspaceProtected(...roles)` selects the active workspace from the `x-workspace-id` header and loads the caller's membership. `@ProjectProtected(...roles)` selects a project of that workspace from the `:projectId` route parameter and loads the caller's project membership.
 
-- With roles listed, the member's role must be in the list. A workspace member with the role `owner` always passes a workspace role list.
+- With roles listed, the member's role is in the list. A workspace member with the role `owner` always passes a workspace role list.
 - On `@ProjectProtected(...roles)` with roles listed, a workspace member with the role `owner` or `admin` (`EnumWorkspaceMemberRole`, not the role type `admin`) passes without a project membership row. With no roles, a project membership row is required.
 - The project check in `ProjectMemberService.validateProjectGuard` (`src/modules/project/services/project.member.service.ts`) applies the bypass and then the membership rules:
 

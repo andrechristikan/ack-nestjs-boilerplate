@@ -19,4 +19,13 @@ describe('UserCheckUsernameRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserCheckUsernameRequestSchema.shape.username.in.meta()).toEqual(
+            {
+                description: 'username to claim',
+                example: 'john_doe123',
+            }
+        );
+    });
 });

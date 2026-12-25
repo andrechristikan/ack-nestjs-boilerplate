@@ -1,4 +1,4 @@
-# ACK NestJS Boilerplate
+# ACK NestJs Boilerplate
 
 @../AGENTS.md
 
@@ -12,21 +12,23 @@ The owner types every `/ack-*` skill (`disable-model-invocation: true`), and no 
 
 - A request without a skill: a feature or cross-module change names `/ack-design`, a small change across files or something broken `/ack-quick`, a convention change (a constructor shape, type placement, i18n, a cache or queue shape) `/ack-harness` first, and the code follows the rule; wait. A question, a lookup, or an edit inside one file needs none.
 - A fork runs in a subagent, blind to the conversation and without `AskUserQuestion`: each question is a hand-back, and the owner re-runs it with the answer as argument.
+- The project depends on no user-level plugin: the `/ack-*` flow is the only workflow, with no plugin's brainstorming, plan, or execution skill.
 
 ### Copied skills
 
 The other folders under `.claude/skills/` are third-party, copied by the `skills` CLI and pinned in `skills-lock.json`. Editing and updating them: `.claude/rules/harness.md`.
 
 - Where a copied skill and a rule, an `ack-*` skill, or an agent file differ, the copied skill loses.
-- `caveman` shapes agent hand-backs only: the session and every file stay in full sentences.
+- The session speaks caveman lite (`.claude/hooks/caveman.sh`). An agent's hand-back follows `ultracave`; `harness` and `writer` follow `caveman` lite. A dispatch keeps its skill's template. Every file stays in full prose.
 - `documentation` shapes `writer`'s pages and the `/ack-doc` reader test.
 
 ### Work artifacts
 
-`.scratch/` is the local tracker, gitignored. One folder per feature, kebab-case, `pr`, `requirements`, `plans`, and `quick` reserved:
+`.scratch/` is the local tracker, gitignored; its conventions: `docs/agents/issue-tracker.md`. One folder per feature, kebab-case, `pr`, `requirements`, `research`, `plans`, and `quick` reserved:
 
 - `.scratch/<feature>/spec.md`: from `/ack-design`, and `.scratch/<work>/orchestration.md` for phased work.
-- `.scratch/<feature>/plan.md`, the plan index, and `issues/<NN>-<slug>.md`, one ticket per file: from `/ack-plan`. A ticket's `**Status:**` is `ready-for-agent`, then `done`.
+- `.scratch/<feature>/plan.md`, the plan index, and `issues/<NN>-<slug>.md`, one ticket per file: from `planner`.
+- `.scratch/<feature>/sources-<topic>.md`, or `.scratch/research/<topic>.md` outside a feature: from `researcher`.
 - `.scratch/<feature>/review.md`: from `/ack-build`.
 - `.scratch/quick/<slug>.md`: a `/ack-quick` pin.
 - `.scratch/requirements/`: a settled requirement awaiting `/ack-harness` or `/ack-doc`. `.scratch/pr/`: PR, comment, and version text.
@@ -41,7 +43,7 @@ A platform issue needs the owner's word (`gh issue create` asks). The sweep log 
 
 ### Agents
 
-Skills dispatch the agents in `.claude/agents/`; the session locates code with `explore` and dispatches `researcher` for a fact outside the repository. In an `ack-*` skill the session assigns, asks the owner, and reads hand-backs; gates, boots, endpoint calls, and data reads are `reviewer`'s, a symptom's `debugger`'s.
+Skills dispatch the agents in `.claude/agents/`, `planner` for the tickets; the session locates code with `explore` and dispatches `researcher` for a fact outside the repository. In an `ack-*` skill the session assigns, asks the owner, and reads hand-backs; gates, boots, route calls, and data reads are `reviewer`'s, a symptom's `debugger`'s.
 
 ### Gotchas
 
@@ -59,10 +61,10 @@ Skills dispatch the agents in `.claude/agents/`; the session locates code with `
 - Every commit in a series leaves `pre-commit` and `commit-msg` green (`AGENTS.md`, Commit gates); a red hook is fixed, not skipped.
 - Run every command and Agent call in the foreground, bounded: GNU `timeout` wraps the boot's endless log wait (its step 4; `brew install coreutils` on stock macOS). Start no process the call leaves behind (`&`, `nohup`), the compose containers a boot starts aside. Wait for a backgrounded call and each Agent hand-back, never poll.
 - Reply in the language of the owner's turn, English by default; artifacts stay English.
-- When something is wrong, say so with a recommendation. A technical objection is proven on the booted app, then put to the owner; an agent that cannot boot hands it back.
+- When something is wrong, say so with a recommendation. A technical objection is proven on the booted application, then put to the owner; an agent that cannot boot hands it back.
 - The session, with the owner:
     - Before an edit outside what the owner approved (a spec, a plan, a review's fix list, a pin, a settled requirement, the typed skill's scope), show the names, shape, wording, and files, and wait for a yes; a picked option approves the direction only.
-    - Ask through `AskUserQuestion`, one decision per question: the point in plain words, the code before and after, then options, the recommended first. Ask what is open and each `/ack-review` finding; apply and list a call a rule, a decision entry, or the spec settles. A question the owner asks back is answered in plain text and the turn ends: a same-turn dialog hides the text.
+    - Before each question to the owner and each hand-back's Next line, read `.claude/references/owner-questions.md`.
     - Read a full check (a whole scope, a whole standard) whole, or ask its split first.
     - In a plan the owner runs phase by phase: explain one phase, stop for the per-item reply, and announce each finished task as `N/total`. Settle every finding of a phase, a code bug and one outside its scope included, on a recommended fix before the next starts; then mark it done in the plan and update its sweep-log row in `## Next session order`, if any.
 - Fix in the run a finding fixable within its skill's boundaries; which others are sweep rows: `.claude/skills/ack-spec/references/sweep-log.md`.

@@ -5,7 +5,7 @@ import { AuthSocialGoogleRequiredException } from '@modules/auth/exceptions/auth
 
 describe('AuthSocialGoogleRequiredException', () => {
     describe('constructor', () => {
-        it('declares the auth module contract for a missing Google sign-in header', () => {
+        it('declares the auth module contract for a missing Google login header', () => {
             const exception = new AuthSocialGoogleRequiredException();
 
             expect(exception).toBeInstanceOf(AppBaseException);

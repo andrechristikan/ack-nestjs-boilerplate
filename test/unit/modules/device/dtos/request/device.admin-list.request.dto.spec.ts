@@ -113,4 +113,23 @@ describe('DeviceAdminListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(DeviceAdminListRequestSchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(DeviceAdminListRequestSchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(DeviceAdminListRequestSchema.shape.orderBy.meta()).toEqual({
+            description: `Sort preset name. Available presets: ${Object.values(EnumDeviceOrderBy).join(', ')}. An empty or absent value uses \`${EnumDeviceOrderBy.latest}\`.`,
+            example: EnumDeviceOrderBy.latest,
+        });
+        expect(DeviceAdminListRequestSchema.shape.isRevoked.meta()).toEqual({
+            description: "Filter by revoked ownership: 'true' or 'false'",
+            example: 'true',
+        });
+    });
 });

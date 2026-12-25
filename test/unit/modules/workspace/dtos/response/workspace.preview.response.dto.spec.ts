@@ -27,4 +27,37 @@ describe('WorkspacePreviewResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspacePreviewResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(WorkspacePreviewResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(WorkspacePreviewResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(WorkspacePreviewResponseSchema.shape.deletedAt.meta()).toEqual({
+            description: 'Date delete at',
+            example: expect.any(Date),
+        });
+        expect(WorkspacePreviewResponseSchema.shape.name.meta()).toEqual({
+            description: 'Workspace name',
+            example: 'Acme',
+        });
+        expect(WorkspacePreviewResponseSchema.shape.slug.meta()).toEqual({
+            description: 'Workspace slug',
+            example: 'acme-team',
+        });
+        expect(WorkspacePreviewResponseSchema.shape.description.meta()).toEqual(
+            {
+                description: 'Workspace description',
+                example: 'Our team workspace',
+            }
+        );
+    });
 });

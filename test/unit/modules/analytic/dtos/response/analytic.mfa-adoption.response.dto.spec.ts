@@ -50,4 +50,27 @@ describe('AnalyticMfaAdoptionResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticMfaAdoptionResponseSchema.shape.enabled.meta()).toEqual({
+            description: 'Users with mfa authentication enabled',
+            example: expect.any(Number),
+        });
+        expect(AnalyticMfaAdoptionResponseSchema.shape.total.meta()).toEqual({
+            description: 'Users measured',
+            example: expect.any(Number),
+        });
+        expect(AnalyticMfaAdoptionResponseSchema.shape.rate.meta()).toEqual({
+            description:
+                'Enabled divided by total, as a percentage between 0-100',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticMfaAdoptionResponseSchema.shape.computedAt.meta()
+        ).toEqual({
+            description:
+                'When the stored result was computed, null before the first run',
+            example: expect.any(Date),
+        });
+    });
 });

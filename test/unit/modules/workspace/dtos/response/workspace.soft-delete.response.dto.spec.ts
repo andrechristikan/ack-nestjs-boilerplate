@@ -28,4 +28,13 @@ describe('WorkspaceSoftDeleteResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceSoftDeleteResponseSchema.shape.outboxId.meta()).toEqual(
+            {
+                description: 'Id of the queued workspace delete job record',
+                example: '507f1f77bcf86cd799439011',
+            }
+        );
+    });
 });

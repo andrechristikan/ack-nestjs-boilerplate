@@ -472,8 +472,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         }
 
         const normalizedEmail = this.userUtil.normalizeEmail(authContext.email);
-        const existing =
-            await this.userAuthService.getOneByEmail(normalizedEmail);
+        const existing = await this.userService.getOneByEmail(normalizedEmail);
         const isSignUpAllowed =
             await this.userRegistrationService.isSocialSignUpAllowed(
                 existing,

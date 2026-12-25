@@ -422,7 +422,7 @@ describe('MfaEnableTotpUseCase', () => {
             ).toHaveBeenCalledBefore(mfaService.checkTotpSetupCode);
         });
 
-        it('completes the re-authentication first in the transaction, enables the TOTP, resets the budget, creates the backup codes, adds the entry, and returns the codes', async () => {
+        it('completes the reauthentication first in the transaction, enables the TOTP, resets the budget, creates the backup codes, adds the entry, and returns the codes', async () => {
             await expect(
                 useCase.execute(
                     requestContext,

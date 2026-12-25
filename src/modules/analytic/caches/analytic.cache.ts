@@ -64,7 +64,7 @@ export class AnalyticCache {
         return date ? date.toISOString() : AnalyticCacheEmptyToken;
     }
 
-    buildAnomalySummaryKey(
+    buildAnalyticAnomalySummaryKey(
         signal: EnumAnalyticAnomalySignal,
         window: string
     ): string {
@@ -77,7 +77,7 @@ export class AnalyticCache {
         );
     }
 
-    buildFraudSummaryKey(
+    buildAnalyticFraudSummaryKey(
         signal: EnumAnalyticFraudSignal,
         window: string
     ): string {
@@ -90,7 +90,7 @@ export class AnalyticCache {
         );
     }
 
-    buildDashboardKey(
+    buildAnalyticDashboardKey(
         metric: string,
         startDate: Date | null,
         endDate: Date | null
@@ -105,7 +105,7 @@ export class AnalyticCache {
         });
     }
 
-    buildDashboardPageKey(
+    buildAnalyticDashboardPageKey(
         metric: string,
         startDate: Date | null,
         endDate: Date | null,
@@ -127,7 +127,7 @@ export class AnalyticCache {
         );
     }
 
-    buildWorkspaceSummaryKey(
+    buildAnalyticWorkspaceSummaryKey(
         workspaceId: string,
         startDate: Date | null,
         endDate: Date | null
@@ -141,7 +141,7 @@ export class AnalyticCache {
         );
     }
 
-    buildWorkspaceInviteFunnelKey(
+    buildAnalyticWorkspaceInviteFunnelKey(
         workspaceId: string,
         startDate: Date,
         endDate: Date
@@ -155,7 +155,7 @@ export class AnalyticCache {
         );
     }
 
-    buildWorkspaceJoinOutcomesKey(
+    buildAnalyticWorkspaceJoinOutcomesKey(
         workspaceId: string,
         startDate: Date,
         endDate: Date
@@ -169,7 +169,7 @@ export class AnalyticCache {
         );
     }
 
-    buildWorkspaceMemberRolesKey(workspaceId: string): string {
+    buildAnalyticWorkspaceMemberRolesKey(workspaceId: string): string {
         return this.helperStringService.fillPattern(
             this.workspaceMemberRolesKeyPattern,
             { workspaceId }

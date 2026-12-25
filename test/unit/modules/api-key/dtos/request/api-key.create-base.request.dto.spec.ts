@@ -94,4 +94,27 @@ describe('ApiKeyCreateBaseRequestSchema', () => {
             expect.objectContaining({ path: ['name'], code: 'too_small' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            ApiKeyCreateBaseRequestSchema.shape.startAt.unwrap().meta()
+        ).toEqual({
+            description: 'Api Key start date',
+            example: expect.any(Date),
+        });
+        expect(
+            ApiKeyCreateBaseRequestSchema.shape.endAt.unwrap().meta()
+        ).toEqual({
+            description: 'Api Key end date',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyCreateBaseRequestSchema.shape.name.meta()).toEqual({
+            description: 'Api Key name',
+            example: expect.any(String),
+        });
+        expect(ApiKeyCreateBaseRequestSchema.shape.type.meta()).toEqual({
+            description: 'Api Key type',
+            example: EnumApiKeyType.default,
+        });
+    });
 });

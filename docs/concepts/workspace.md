@@ -34,7 +34,7 @@ This page explains the `workspace` module, for a developer who changes how a req
 - [Feature Flag Reference][ref-doc-reference-feature-flag]: the `workspace` sub-keys and their bounds
 - [Database Reference][ref-doc-reference-database]: the four workspace models
 - [Configuration Reference][ref-doc-reference-configuration-workspace]: the `workspace` keys this page names
-- [Status Codes][ref-doc-reference-status-codes-workspace]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes-workspace]: the status code and message of each exception named here
 
 ## Overview
 
@@ -99,6 +99,15 @@ if (isRoleChecked && !hasRole) {
 return { workspaceId, workspace, workspaceMember };
 ```
 
+This request reads the current workspace of the seeded account with the seeded default API key. The access token comes from the credential login ([Seeded rows][ref-doc-reference-database-api-key]), and the workspace id from the workspace list:
+
+```bash
+curl -s 'http://localhost:3000/api/v1/user/workspace/get' \
+  -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' \
+  -H 'authorization: Bearer <accessToken>' \
+  -H 'x-workspace-id: <workspaceId>'
+```
+
 Switching is a stored preference. `WorkspaceSwitchUseCase` runs the same membership check on the id in the body, then writes `lastWorkspaceId` and `lastWorkspaceChangedAt` on the user and a `workspaceSwitched` entry in one transaction. It does not change how a request is scoped: the client still sends the header on every workspace-scoped call. A login hands the client the stored id only while the user still holds a member row in a live workspace.
 
 Five `/user` routes carry no workspace guard, because they act across workspaces or before membership exists: the workspace list, create, switch, the invite claim, and the join request create.
@@ -121,11 +130,11 @@ A member has the role `owner`, `admin`, or `member` (`EnumWorkspaceMemberRole`).
 - A platform admin transfer (`WorkspaceTransferOwnershipByAdminUseCase`) makes the same checks (the target is not the current owner, is a member, is an active user, and is under the cap) and the same promote and demote: the previous owner becomes `admin`. It runs behind the `workspace` `update` policy and writes three entries: one for the platform admin, one for the previous owner, and one for the new owner.
 - Leave (`WorkspaceLeaveUseCase`) refuses an `owner` with `WorkspaceLastOwnerException` (400), so an `owner` transfers first and then leaves as an `admin`. Otherwise one transaction hard-deletes the member row and the caller's project memberships in that workspace, and sets the user's `lastWorkspaceId` to `null`, stamping `lastWorkspaceChangedAt`, when it names the workspace. A member removal runs the same cleanup for the removed member and also revokes the pending invite addressed to the removed member's email.
 - The cap is the `maxWorkspacesPerUser` sub-key of the `workspace` flag ([Feature Flag Reference][ref-doc-reference-feature-flag-workspace]). It counts the caller's `owner` memberships of live workspaces, and a create and the target of a transfer check it. A sign-up, an invite claim, and a join request accept do not.
-- Account deletion soft-deletes the workspaces the user owns when nobody else is a member. An owned workspace with another member answers `WorkspaceOwnerTransferRequiredException` (400), so the owner transfers first ([User][ref-doc-concept-user-deletion]).
+- Self-deletion soft-deletes the workspaces the user owns when nobody else is a member. An owned workspace with another member answers `WorkspaceOwnerTransferRequiredException` (400), so the owner transfers first ([User][ref-doc-concept-user-deletion]).
 
 ## Personal workspace
 
-A sign-up, a social sign-up, a platform admin create, and a platform admin import write a personal workspace in their creation transaction, named from `workspace.personalNamePattern`, with the user as its `owner`. A sign-up or a social sign-up that carries a valid invite token joins the inviting workspace and gets no personal one. The creation flow, its slug candidates, and the invite redemption are in [User][ref-doc-concept-user-signup].
+A sign-up, a social sign-up, a platform admin create, and a platform admin import write a personal workspace in their creation transaction, named from `workspace.personalNamePattern`, with the user as its `owner`. A sign-up or a social sign-up that carries a valid invite token joins the inviting workspace and gets no personal one. A sign-up whose email an account holds creates no user, so an invite it names stays pending, and the account owner claims it after a login. The creation flow, its slug candidates, and the invite redemption are in [User][ref-doc-concept-user-signup].
 
 ## Invites
 
@@ -148,11 +157,15 @@ Each invite delivers one token as two links: the claim link from `workspace.invi
 - An address with no active account (no account, or one that is not active) gets an email effect on the notification email queue, built by `NotificationEmailQueue.notifyUnregisteredInviteEffect`, with the sign-up link. The address and the link are encrypted with the invite reference as their context, and the effect writes no `Notification` row, since no user owns it ([Notification][ref-doc-concept-notification-email]).
 - Both are outbox rows in the create transaction, beside the activity entries, and both send the `workspaceInvite` template.
 
-Resending applies to a pending, unexpired invite. It rotates the token, the reference, and the expiry, and sends again. The lifetime comes from the body's `expiryDuration`, else from the flag. A resend whose invite is not pending answers `WorkspaceInviteAlreadyProcessedException`, an expired one `WorkspaceInviteInvalidException`, and an unknown id `WorkspaceInviteNotFoundException`. Revoking turns a pending invite into `revoked`.
+Resending applies to a pending, unexpired invite. It rotates the token, the reference, and the expiry, and sends again. The lifetime comes from the body's `expiryDuration`, else from the flag. A resend whose invite is not pending answers `WorkspaceInviteAlreadyProcessedException` (409), an expired one `WorkspaceInviteInvalidException`, and an unknown id `WorkspaceInviteNotFoundException`. Revoking turns a pending invite into `revoked`, and a revoke of an invite that is not pending answers the same `WorkspaceInviteAlreadyProcessedException`.
 
-Every write that ends the pending state matches `status: pending` in its statement. The single-invite writes (revoke, resend, claim, and the accept at sign-up) answer `WorkspaceInviteAlreadyProcessedException` when the statement matches nothing, because another request got there first. The bulk writes (a member removal, a join accept, a workspace delete, an account deletion, and the sweep) change only the rows still pending.
+A write that rotates an invite or ends its pending state matches `status: pending` in its statement.
 
-Claiming an invite (`WorkspaceClaimInviteUseCase`) is for a signed-in user.
+- The revoke, the resend, the claim, and the accept at sign-up each write one invite with one `update()` by id. A read in front of the transaction gives their business answers.
+- A workspace delete, a self-deletion, a member removal, and a join-request accept read the pending invites and write each one with an `update()`. A missed write fails the flow, and in a job the retry finishes it.
+- The expiry sweep writes conditionally and skips an invite that has left `pending`.
+
+Claiming an invite (`WorkspaceClaimInviteUseCase`) is for a logged-in user.
 
 - The token hashes to a pending, unexpired invite, and the invite email matches the caller's email case-insensitively. Any miss answers `WorkspaceInviteInvalidException`, so a caller learns nothing about the invite. An invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
 - A caller who is already a member answers `WorkspaceMemberAlreadyExistsException`.
@@ -160,7 +173,7 @@ Claiming an invite (`WorkspaceClaimInviteUseCase`) is for a signed-in user.
 
 Previewing an invite is a public route that takes the token and shows the workspace name, the inviter name, the offered role, and the expiry. An unknown, expired, or non-pending token answers the same `WorkspaceInviteInvalidException`, and an invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
 
-The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireStaleJoinRequests`, on the cron `workspace.invite.expirySweepCron`, which also run at boot. Each flips every `pending` row past its `expiredAt` to `expired`, in chunks of `workspace.invite.expireChunkSize` and `workspace.joinRequest.expireChunkSize` ([Queue Reference][ref-doc-reference-queue]).
+The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireStaleJoinRequests`, on the cron `workspace.invite.expirySweepCron`, and they also run at once when a boot creates or changes them. Each flips every `pending` row past its `expiredAt` to `expired`, in chunks of `workspace.invite.expireChunkSize` and `workspace.joinRequest.expireChunkSize` ([Queue Reference][ref-doc-reference-queue]).
 
 ## Join requests
 
@@ -171,7 +184,7 @@ A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` d
 - The create transaction adds one `workspaceJoinRequest` notification per reviewer, each carrying the review link from `workspace.joinRequest.reviewLinkPattern`, and the `workspaceJoinRequested` entry. The reviewers are the `owner` and `admin` members of the workspace.
 - Accept always creates a `member`. One transaction marks the request `accepted` with the reviewer and the time, creates the member, revokes the pending invite addressed to the requester's email in that workspace, and adds the `workspaceJoinAccepted` notification and the entry pair. It does not move the requester's `lastWorkspaceId`: the requester switches by choice.
 - Reject needs a `rejectReasonCode` from `EnumWorkspaceJoinRejectReason`. It marks the request `rejected` and adds the `workspaceJoinRejected` notification, which carries the code and its localized label, and the entry pair.
-- A request that is not pending answers `WorkspaceJoinRequestAlreadyProcessedException`. An id outside the workspace answers `WorkspaceJoinRequestNotFoundException`.
+- A request that is not pending answers `WorkspaceJoinRequestAlreadyProcessedException` (400). The accept and reject writes also require an `expiredAt` in the future and answer the same exception when they miss, so a pending request past `expiredAt` that the sweep has not reached answers it too. An id outside the workspace answers `WorkspaceJoinRequestNotFoundException`.
 - A pending request becomes `canceled` when the workspace is soft-deleted, when its requester claims an invite to that workspace, and when the requester's account is deleted. One already past `expiredAt` becomes `expired` on those paths.
 - A requester has no route to withdraw a request.
 
@@ -209,7 +222,7 @@ return { data: { outboxId } };
 `WorkspaceProcessSoftDeleteUseCase` runs the job:
 
 1. One transaction, with the timeout `workspace.delete.timeoutInMs`, sets `deletedAt` and `deletedBy` on the workspace and rewrites its slug, revokes its pending invites (`expired` for one already past its expiry), cancels its pending join requests, and adds the `workspaceDeleted` entry.
-2. Then it soft-deletes the workspace's live projects in chunks of `project.delete.chunkSize`, one write per chunk, until none is left ([Project][ref-doc-concept-project-soft-delete]).
+2. Then it soft-deletes the workspace's live projects in chunks of `project.delete.chunkSize`, one `update()` per project that matches `deletedAt: null`, until none is left. A missed write fails the job, and the retry finishes the projects left ([Project][ref-doc-concept-project-soft-delete]).
 
 Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to every guard and lookup, and no route restores it. Until the job's first transaction commits, the workspace stays live.
 
@@ -237,6 +250,7 @@ Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to ev
 [ref-doc-reference-feature-flag]: ../reference/feature-flag.md
 [ref-doc-reference-feature-flag-workspace]: ../reference/feature-flag.md#workspace
 [ref-doc-reference-database]: ../reference/database.md
+[ref-doc-reference-database-api-key]: ../reference/database.md#apikey
 [ref-doc-reference-queue]: ../reference/queue.md
 [ref-doc-reference-configuration-workspace]: ../reference/configuration.md#workspace
 [ref-doc-reference-status-codes-workspace]: ../reference/status-codes.md#workspace

@@ -63,4 +63,32 @@ describe('MfaPasskeyRegistrationGenerateResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            MfaPasskeyRegistrationGenerateResponseSchema.shape.challengeToken.meta()
+        ).toEqual({
+            description:
+                'Challenge token to send back with the registration response',
+            example: '2b5b8933f0a44a94b3e1a96f8d2e2f21',
+        });
+        expect(
+            MfaPasskeyRegistrationGenerateResponseSchema.shape.expiresInMs.meta()
+        ).toEqual({
+            description: 'Challenge token TTL in milliseconds',
+            example: 300000,
+        });
+        expect(
+            MfaPasskeyRegistrationGenerateResponseSchema.shape.passkeyOptions.meta()
+        ).toEqual({
+            description:
+                'Options to pass to navigator.credentials.create as JSON',
+        });
+        expect(
+            MfaPasskeyRegistrationGenerateResponseSchema.shape.passkeyOptions.shape.challenge.meta()
+        ).toEqual({
+            description: 'Base64url challenge the authenticator signs',
+            example: 'challengeQuartz',
+        });
+    });
 });

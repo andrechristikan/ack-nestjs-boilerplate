@@ -1,6 +1,6 @@
 {
     "model": "jev-1.14.0",
-    "timeout_seconds": 1,
+    "timeout_seconds": 10,
     "thresholds": {
         "yes": 0.7,
         "no": 0.3
@@ -16,18 +16,62 @@
             "instructions": "Does `question` ask how to write the code (which class, method, layer, or order of steps) while what the user or the API consumer sees stays the same?"
         }
     },
-    "guard_questions": {
+    "flow_questions": {
+        "steps": {
+            "type": "noul",
+            "instructions": "Does `change` add, remove, or reorder a step of a request or job flow, such as a check, a read, or a write in a `*UseCase` class's `execute`? A change outside every `*UseCase` class answers no."
+        },
+        "transaction": {
+            "type": "noul",
+            "instructions": "Does `change` change which writes commit together in one database transaction, or which class opens that transaction?"
+        },
+        "effect": {
+            "type": "noul",
+            "instructions": "Does `change` add or remove a side effect a use case writes as an outbox row in its transaction, such as a delete row, a notification, or a queued job?"
+        }
+    },
+    "phase_questions": {
         "schema": {
             "type": "noul",
-            "instructions": "Does `pin` ask for an edit to `prisma/schema.prisma`?"
+            "instructions": "Does `change` add, remove, or alter a Prisma model, field, index, or relation in `prisma/schema.prisma`?"
         },
         "wire": {
             "type": "noul",
-            "instructions": "Does `pin` ask for an edit to a request or response DTO schema?"
+            "instructions": "Does `change` need an edit to a request or response DTO schema?"
         },
         "cross": {
             "type": "noul",
-            "instructions": "Does `pin` name files to edit that belong to different feature modules?"
+            "instructions": "Does `change` need edits in more than one feature module under `src/modules/`?"
+        },
+        "kit": {
+            "type": "noul",
+            "instructions": "Does `change` alter a kit module under `src/common/`, the shared code every feature module builds on, or a compiler or lint setting every feature module is built under?"
         }
+    },
+    "answer_questions": {
+        "status_code": {
+            "type": "noul",
+            "instructions": "Does `answer` change a status code the API returns?"
+        },
+        "response_field": {
+            "type": "noul",
+            "instructions": "Does `answer` change the shape of a request or response body, or how a field's value is formatted? A change inside the application that leaves every body the same answers no."
+        },
+        "visibility": {
+            "type": "noul",
+            "instructions": "Does `answer` make what the API returns depend on who calls it, such as a field whole for one role and masked or absent for another?"
+        },
+        "message": {
+            "type": "noul",
+            "instructions": "Does `answer` change the text of an error or success message the API returns?"
+        },
+        "limit": {
+            "type": "noul",
+            "instructions": "Does `answer` set or change a maximum or minimum the API enforces on its consumer, such as a size, a count, a length, or a rate?"
+        }
+    },
+    "claim_question": {
+        "type": "noul",
+        "instructions": "Does `{hunk}` show a change that supports `claim`, in whole or in part?"
     }
 }

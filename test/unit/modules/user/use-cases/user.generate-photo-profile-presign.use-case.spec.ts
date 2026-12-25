@@ -44,7 +44,7 @@ describe('UserGeneratePhotoProfilePresignUseCase', () => {
                 mime: 'image/png',
                 extension: 'png',
                 presignUrl: 'https://s3.example.com/presign',
-                expiredInSeconds: 60,
+                expiresInSeconds: 60,
             };
             userProfileService.generatePhotoProfilePresign.mockResolvedValue(
                 presign

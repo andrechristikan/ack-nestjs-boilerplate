@@ -76,4 +76,27 @@ describe('UserCreateRequestSchema', () => {
             expect.objectContaining({ path: ['name'], code: 'too_small' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserCreateRequestSchema.shape.username.in.meta()).toEqual({
+            description: 'username to claim',
+            example: 'john_doe123',
+        });
+        expect(UserCreateRequestSchema.shape.email.in.meta()).toEqual({
+            description: 'Email address of the user to create',
+            example: expect.any(String),
+        });
+        expect(UserCreateRequestSchema.shape.roleId.meta()).toEqual({
+            description: 'Identifier of the role to assign',
+            example: expect.any(String),
+        });
+        expect(UserCreateRequestSchema.shape.name.meta()).toEqual({
+            description: 'Display name of the user to create',
+            example: expect.any(String),
+        });
+        expect(UserCreateRequestSchema.shape.countryId.meta()).toEqual({
+            description: 'Identifier of the user country',
+            example: expect.any(String),
+        });
+    });
 });

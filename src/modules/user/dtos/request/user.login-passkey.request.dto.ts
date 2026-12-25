@@ -9,7 +9,7 @@ export const UserLoginPasskeyRequestSchema = UserLoginRequestSchema.pick({
 }).extend({
     challengeToken: z.string().min(1).max(128).meta({
         description:
-            'Challenge token returned by the passkey generate endpoint, at most 128 characters',
+            'Challenge token returned by the passkey generate route, at most 128 characters',
         example: 'c07c5f0d6d0c4c6db1f6a6d38f5ce8fa',
     }),
     passkeyResponse: MfaPasskeyAuthenticationResponseSchema.meta({

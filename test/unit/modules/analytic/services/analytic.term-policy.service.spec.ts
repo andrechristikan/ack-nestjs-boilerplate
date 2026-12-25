@@ -33,7 +33,7 @@ describe('AnalyticTermPolicyService', () => {
     let service: AnalyticTermPolicyService;
 
     beforeEach(async () => {
-        analyticCache.buildDashboardKey.mockImplementation(
+        analyticCache.buildAnalyticDashboardKey.mockImplementation(
             (metric, start, end) =>
                 `${metric}:${start?.toISOString() ?? '_'}:${end?.toISOString() ?? '_'}`
         );

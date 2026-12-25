@@ -96,4 +96,21 @@ describe('AnalyticNearLockoutListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticNearLockoutListRequestSchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(
+            AnalyticNearLockoutListRequestSchema.shape.perPage.meta()
+        ).toEqual({ description: 'Data per page, max 100', example: 20 });
+        expect(
+            AnalyticNearLockoutListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, id. An empty or absent value uses `latest`.',
+            example: 'latest',
+        });
+    });
 });

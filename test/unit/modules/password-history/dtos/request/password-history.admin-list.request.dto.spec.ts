@@ -95,4 +95,25 @@ describe('PasswordHistoryAdminListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(PasswordHistoryAdminListRequestSchema.shape.page.meta()).toEqual(
+            {
+                description: 'page number, max 20',
+                example: 1,
+            }
+        );
+        expect(
+            PasswordHistoryAdminListRequestSchema.shape.perPage.meta()
+        ).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(
+            PasswordHistoryAdminListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description: `Sort preset name. Available presets: ${Object.values(EnumPasswordHistoryOrderBy).join(', ')}. An empty or absent value uses \`${EnumPasswordHistoryOrderBy.latest}\`.`,
+            example: EnumPasswordHistoryOrderBy.latest,
+        });
+    });
 });

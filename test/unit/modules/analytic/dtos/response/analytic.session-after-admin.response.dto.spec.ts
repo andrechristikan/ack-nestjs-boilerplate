@@ -38,4 +38,25 @@ describe('AnalyticSessionAfterAdminResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticSessionAfterAdminResponseSchema.shape.userId.meta()
+        ).toEqual({
+            description: 'Identifier of the user who logged back in',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticSessionAfterAdminResponseSchema.shape.revokedAt.meta()
+        ).toEqual({
+            description: 'When the admin revoked the session',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticSessionAfterAdminResponseSchema.shape.loginAt.meta()
+        ).toEqual({
+            description: 'When the user logged in after the revoke',
+            example: expect.any(Date),
+        });
+    });
 });

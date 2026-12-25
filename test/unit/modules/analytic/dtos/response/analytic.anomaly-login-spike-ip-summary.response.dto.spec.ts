@@ -64,4 +64,46 @@ describe('AnalyticAnomalyLoginSpikeIpSummaryResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticAnomalyLoginSpikeIpSummaryResponseSchema.shape.count.meta()
+        ).toEqual({
+            description: 'Rows the detector flagged',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticAnomalyLoginSpikeIpSummaryResponseSchema.shape.windowStart.meta()
+        ).toEqual({
+            description:
+                'Start of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalyLoginSpikeIpSummaryResponseSchema.shape.windowEnd.meta()
+        ).toEqual({
+            description:
+                'End of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalyLoginSpikeIpSummaryResponseSchema.shape.computedAt.meta()
+        ).toEqual({
+            description:
+                'When a scheduled job last computed the result; null for a result computed on request or not computed yet',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalyLoginSpikeIpSummaryResponseSchema.shape.metadata.meta()
+        ).toEqual({
+            description: 'Thresholds the detector applied',
+            example: { minUniqueAccounts: 5 },
+        });
+        expect(
+            AnalyticAnomalyLoginSpikeIpSummaryResponseSchema.shape.metadata.shape.minUniqueAccounts.meta()
+        ).toEqual({
+            description: 'Distinct accounts an address must touch',
+            example: 5,
+        });
+    });
 });

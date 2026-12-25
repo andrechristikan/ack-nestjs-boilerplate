@@ -31,7 +31,7 @@ This page lists every middleware and request or response interceptor of the HTTP
 - [Request Pipeline][ref-doc-request-pipeline]: the order of the stages that the middleware chain below is one part of
 - [Security][ref-doc-security]: the Helmet, CORS, rate-limit, and timeout behavior these entries configure
 - [Configuration Reference][ref-doc-reference-configuration-request]: the `request` keys each entry names, with their defaults
-- [HTTP Contract][ref-doc-http-contract]: the headers and metadata the entries below write
+- [HTTP Contract Reference][ref-doc-http-contract]: the headers and metadata the entries below write
 - [I18n][ref-doc-i18n]: the language the custom language middleware resolves
 
 Every entry has the same fields: its class, where it is mounted, the order, the config keys, and what it does. A field with no value reads `none`. The chain order is the array order in `src/common/request/request.middleware.module.ts`, and all nine middlewares of the chain apply to every route. Nest registers the middleware of global modules first and the other modules by distance from the root, so the two entries before the chain run first and `WorkspaceIdMiddleware` runs after it.
@@ -131,8 +131,10 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 - Class: `RequestTimeoutInterceptor`, an `APP_INTERCEPTOR` provided by `RequestModule.forRoot()`.
 - Order: the outermost interceptor. A global interceptor runs before the interceptors of a route and, on the way out, after them, so the limit covers the upload parsing, the handler, and the response interceptor.
 - Config keys: `request.timeoutInMs`.
-- Behavior: it fails a handler that runs past the limit with `RequestTimeoutException` (HTTP 408). `@RequestTimeout('1m')` sets another limit for one handler, in the [ms][ref-ms] format.
-- `RequestUploadTimeout` is the constant `'1m'` in `src/common/request/constants/request.constant.ts`. A route that accepts an upload passes it to `@RequestTimeout`.
+- Behavior:
+    - It fails a handler that runs past the limit with `RequestTimeoutException` (HTTP 408).
+    - `@RequestTimeout('1m')` sets another limit for one handler, in the [ms][ref-ms] format.
+    - `RequestUploadTimeout` is the constant `'1m'` in `src/common/request/constants/request.constant.ts`. A route that accepts an upload passes it to `@RequestTimeout`.
 
 ## Upload interceptors
 

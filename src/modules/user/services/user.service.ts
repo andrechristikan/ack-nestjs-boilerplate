@@ -178,6 +178,13 @@ export class UserService {
         return this.userRepository.findOneActiveByEmail(email);
     }
 
+    /** Trims and lowercases the email; null when no undeleted user holds it. */
+    async getOneByEmail(email: string): Promise<IUser | null> {
+        const normalizedEmail = this.userUtil.normalizeEmail(email);
+
+        return this.userRepository.findOneWithRoleByEmail(normalizedEmail);
+    }
+
     async createManyInTx(
         tx: IDatabaseTransactionClient,
         inputs: IUserCreateWithWorkspaceInput[]

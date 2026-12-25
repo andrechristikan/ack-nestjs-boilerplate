@@ -14,7 +14,7 @@ describe('HelloService', () => {
 
     beforeEach(async () => {
         configService = buildConfigService({
-            'app.name': 'Ack NestJS Boilerplate',
+            'app.name': 'ACK NestJs Boilerplate',
             'app.env': EnumAppEnvironment.development,
             'app.timezone': 'UTC',
             'message.availableLanguages': Object.values(EnumMessageLanguage),
@@ -32,9 +32,9 @@ describe('HelloService', () => {
     });
 
     describe('getApp', () => {
-        it('returns the app identity and environment read at construction', () => {
+        it('returns the application identity and environment read at construction', () => {
             expect(service.getApp()).toEqual({
-                name: 'Ack NestJS Boilerplate',
+                name: 'ACK NestJs Boilerplate',
                 env: EnumAppEnvironment.development,
                 timezone: 'UTC',
             });

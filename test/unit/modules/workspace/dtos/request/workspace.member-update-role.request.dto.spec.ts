@@ -30,4 +30,14 @@ describe('WorkspaceMemberUpdateRoleRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceMemberUpdateRoleRequestSchema.shape.role.meta()
+        ).toEqual({
+            description:
+                'New workspace member role; owner is never assignable through this route (use ownership/transfer)',
+            example: 'admin',
+        });
+    });
 });

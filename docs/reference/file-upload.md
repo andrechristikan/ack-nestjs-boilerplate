@@ -23,9 +23,9 @@ This page lists the facts of the file kit, for a developer who looks up a decora
 
 - [File Upload][ref-doc-concept-file-upload]: how the transports, pipes, and presign flow work
 - [File Upload Guide][ref-doc-guide-file-upload]: add an upload, an import, or a presigned upload
-- [Status Codes][ref-doc-reference-status-codes-file]: the numeric code and message of each file error
+- [Status Codes Reference][ref-doc-reference-status-codes-file]: the numeric code and message of each file error
 - [Configuration Reference][ref-doc-reference-configuration-file]: the `file` and `aws` keys
-- [Middleware][ref-doc-reference-middleware-upload]: the upload interceptors
+- [Middleware Reference][ref-doc-reference-middleware-upload]: the upload interceptors
 - [Activity Log Reference][ref-doc-reference-activity-log]: the `userPhotoProfileDeleted` action a removal of a held photo writes
 
 ## Decorators
@@ -121,13 +121,13 @@ Each pipe is exported from `src/common/file/pipes/`.
 
 | Method | Takes | Options | Result |
 | --- | --- | --- | --- |
-| `presignPutItem` | `{ key, size }` | `{ access, forceUpdate?, expiredInSeconds? }` | `IAwsS3Presign` |
-| `presignPutItemPart` | `{ key, size, uploadId, partNumber }` | `{ access, expiredInSeconds? }` | `IAwsS3PresignPart` |
-| `presignGetItem` | `key` | `{ access, expiredInSeconds? }` | `IAwsS3Presign` |
+| `presignPutItem` | `{ key, size }` | `{ access, forceUpdate?, expiresInSeconds? }` | `IAwsS3Presign` |
+| `presignPutItemPart` | `{ key, size, uploadId, partNumber }` | `{ access, expiresInSeconds? }` | `IAwsS3PresignPart` |
+| `presignGetItem` | `key` | `{ access, expiresInSeconds? }` | `IAwsS3Presign` |
 | `mapPresign` | `{ key, size }` | `{ access }` | `IAwsS3`, the stored-object shape, built with no S3 call |
 
 - `access` is a required `EnumAwsS3Accessibility`, `public` or `private`.
-- `expiredInSeconds` defaults to `aws.s3.presignExpiresInSeconds`.
+- `expiresInSeconds` defaults to `aws.s3.presignExpiresInSeconds`.
 - The signed content type is the MIME type of the key's extension, or `application/octet-stream` when the extension has none.
 - `presignPutItem` signs `content-type`, `content-length`, and `host`, so the client PUTs with `content-type` set to the returned `mime` and no other signed header. It throws `AwsS3ObjectExistException` when the object exists, unless `forceUpdate` is `true`.
 - Encryption at rest is the bucket default (SSE-S3). `AwsS3Service.putItem` stores the object with `ContentType` set to the mime of the key, `ServerSideEncryption` `AES256`, and `ChecksumAlgorithm` `SHA256`, and throws `AwsS3FileRequiredException` for a call with no file buffer.
@@ -135,7 +135,7 @@ Each pipe is exported from `src/common/file/pipes/`.
 - `presignPutItemPart` signs one part of a multipart upload that `createMultiPart` started, and signs `host` only.
 - The multipart methods (`createMultiPart`, `putItemMultiPart`, `presignPutItemPart`, `completeMultipart`, `abortMultipart`) declare no checksum algorithm, so S3 attaches its default checksum: algorithm `CRC64NVME`, reported as the `ChecksumCRC64NVME` field with `ChecksumType` `FULL_OBJECT`. No feature calls them.
 
-`IAwsS3Presign` fields: `key`, `mime`, `extension`, `presignUrl`, and `expiredInSeconds`. `IAwsS3PresignPart` adds `partNumber` and `size`.
+`IAwsS3Presign` fields: `key`, `mime`, `extension`, `presignUrl`, and `expiresInSeconds`. `presignUrl` is a PUT URL from `presignPutItem` and a GET URL from `presignGetItem`; an upload sends `mime`, unchanged, as the `Content-Type` header of the PUT. `AwsS3PresignResponseSchema` (`src/common/aws/dtos/response/aws.s3-presign.response.dto.ts`) is the response shape of an upload presign and of a read presign; `AwsS3PresignPartResponseSchema` inherits its fields. `IAwsS3PresignPart` adds `partNumber` and `size`.
 
 `IAwsS3` fields: `bucket`, `key`, `mime`, `extension`, `access`, `size`, `completedUrl`, and `cdnUrl` (`null` for a bucket with no CDN). `IAwsS3Item` extends it with `data`, the object body as a `Buffer`.
 
@@ -182,7 +182,7 @@ More `AwsS3Service` methods:
 
 ## Errors
 
-The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. The number and the message of each are in [Status Codes][ref-doc-reference-status-codes-file] for the `file` exceptions and [Status Codes][ref-doc-reference-status-codes-aws] for the `Aws*` ones.
+The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. The number and the message of each are in [Status Codes Reference][ref-doc-reference-status-codes-file] for the `file` exceptions and [Status Codes Reference][ref-doc-reference-status-codes-aws] for the `Aws*` ones.
 
 | Exception | HTTP status | Raised by |
 | --- | --- | --- |

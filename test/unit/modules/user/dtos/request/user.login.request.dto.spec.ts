@@ -118,4 +118,22 @@ describe('UserLoginRequestSchema', () => {
             expect.objectContaining({ path: ['password'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserLoginRequestSchema.shape.email.in.meta()).toEqual({
+            description: 'Email address used to log in',
+            example: expect.any(String),
+        });
+        expect(UserLoginRequestSchema.shape.password.meta()).toEqual({
+            description: 'string password, at most 64 characters',
+            example: expect.any(String),
+        });
+        expect(UserLoginRequestSchema.shape.from.meta()).toEqual({
+            description: 'from where the user is logging in',
+            example: 'website',
+        });
+        expect(UserLoginRequestSchema.shape.device.meta()).toEqual({
+            description: 'Device information',
+        });
+    });
 });

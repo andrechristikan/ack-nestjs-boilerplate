@@ -97,4 +97,56 @@ describe('PasswordHistoryResponseSchema', () => {
         expect(result).toEqual(row);
         expect(result).not.toHaveProperty('password');
     });
+
+    it('declares the description and example of every field', () => {
+        expect(PasswordHistoryResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(PasswordHistoryResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(PasswordHistoryResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(PasswordHistoryResponseSchema.shape.userId.meta()).toEqual({
+            description:
+                'Identifier of the user whose password history this is',
+            example: expect.any(String),
+        });
+        expect(PasswordHistoryResponseSchema.shape.user.meta()).toEqual({
+            description: 'Embedded user whose password history this is',
+            example: {
+                id: expect.any(String),
+                createdAt: expect.any(Date),
+                createdBy: expect.any(String),
+                updatedAt: expect.any(Date),
+                updatedBy: expect.any(String),
+                deletedAt: expect.any(Date),
+                deletedBy: expect.any(String),
+                name: expect.any(String),
+                username: expect.any(String),
+                photo: {
+                    bucket: expect.any(String),
+                    key: expect.any(String),
+                    cdnUrl: expect.any(String),
+                    completedUrl: expect.any(String),
+                    mime: 'image/jpeg',
+                    extension: 'jpg',
+                    access: EnumAwsS3Accessibility.public,
+                    size: 1024,
+                },
+            },
+        });
+        expect(PasswordHistoryResponseSchema.shape.type.meta()).toEqual({
+            description: 'How this password history entry was created',
+            example: EnumPasswordHistoryType.admin,
+        });
+        expect(PasswordHistoryResponseSchema.shape.expiredAt.meta()).toEqual({
+            description: 'When this password history entry expires',
+            example: expect.any(Date),
+        });
+    });
 });

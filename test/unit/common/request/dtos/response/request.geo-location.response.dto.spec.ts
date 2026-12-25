@@ -37,4 +37,29 @@ describe('RequestGeoLocationResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(RequestGeoLocationResponseSchema.shape.latitude.meta()).toEqual({
+            description: 'Latitude of the geo-location',
+            example: expect.any(Number),
+        });
+        expect(RequestGeoLocationResponseSchema.shape.longitude.meta()).toEqual(
+            {
+                description: 'Longitude of the geo-location',
+                example: expect.any(Number),
+            }
+        );
+        expect(RequestGeoLocationResponseSchema.shape.country.meta()).toEqual({
+            description: 'Country code of the geo-location',
+            example: expect.any(String),
+        });
+        expect(RequestGeoLocationResponseSchema.shape.region.meta()).toEqual({
+            description: 'Region code of the geo-location',
+            example: expect.any(String),
+        });
+        expect(RequestGeoLocationResponseSchema.shape.city.meta()).toEqual({
+            description: 'City name of the geo-location',
+            example: expect.any(String),
+        });
+    });
 });

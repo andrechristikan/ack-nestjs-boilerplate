@@ -1,5 +1,8 @@
 import { HealthDatabaseResponseSchema } from '@modules/health/dtos/response/health.database.response.dto';
-import { EnumHealthStatus } from '@modules/health/enums/health.enum';
+import {
+    EnumHealthIndicatorStatus,
+    EnumHealthStatus,
+} from '@modules/health/enums/health.enum';
 
 describe('HealthDatabaseResponseSchema', () => {
     const payload = {
@@ -65,5 +68,37 @@ describe('HealthDatabaseResponseSchema', () => {
                 code: 'invalid_type',
             }),
         ]);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(HealthDatabaseResponseSchema.shape.status.meta()).toEqual({
+            description:
+                'Overall health status of the checked database indicators',
+            examples: Object.values(EnumHealthStatus),
+        });
+        expect(HealthDatabaseResponseSchema.shape.info.meta()).toEqual({
+            description: 'Database indicators that reported up or degraded',
+            example: {
+                database: { status: EnumHealthIndicatorStatus.up },
+                redis: { status: EnumHealthIndicatorStatus.up },
+                queue: { status: EnumHealthIndicatorStatus.up },
+            },
+        });
+        expect(HealthDatabaseResponseSchema.shape.error.meta()).toEqual({
+            description: 'Database indicators that reported down',
+            example: {
+                database: { status: EnumHealthIndicatorStatus.down },
+                redis: { status: EnumHealthIndicatorStatus.down },
+                queue: { status: EnumHealthIndicatorStatus.down },
+            },
+        });
+        expect(HealthDatabaseResponseSchema.shape.details.meta()).toEqual({
+            description: 'Combined database indicator results for this check',
+            example: {
+                database: { status: EnumHealthIndicatorStatus.up },
+                redis: { status: EnumHealthIndicatorStatus.up },
+                queue: { status: EnumHealthIndicatorStatus.up },
+            },
+        });
     });
 });

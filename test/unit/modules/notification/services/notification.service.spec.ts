@@ -454,7 +454,7 @@ describe('NotificationService', () => {
                 proceedBy: 'user-id',
                 verificationId: 'verification-id',
                 reference: 'VRF-abc',
-                expiredInMinutes: 5,
+                expiresInMinutes: 5,
                 encryptedOtp: 'encrypted-otp',
                 snapshot: null,
             };
@@ -727,9 +727,11 @@ describe('NotificationService', () => {
                 id: 'notification-1',
                 isRead: false,
             });
-            notificationRepository.markAsRead.mockResolvedValue(true);
+            notificationRepository.markAsRead.mockResolvedValue();
 
-            await service.markAsRead('user-id', 'notification-id');
+            await expect(
+                service.markAsRead('user-id', 'notification-id')
+            ).resolves.toBeUndefined();
 
             expect(notificationRepository.findIsReadById).toHaveBeenCalledWith(
                 'user-id',
@@ -770,20 +772,17 @@ describe('NotificationService', () => {
             expect(notificationRepository.markAsRead).not.toHaveBeenCalled();
         });
 
-        it('throws NotificationAlreadyReadException when the guarded write misses after the read', async () => {
+        it('passes a repository rejection through', async () => {
             notificationRepository.findIsReadById.mockResolvedValue({
                 id: 'notification-1',
                 isRead: false,
             });
-            notificationRepository.markAsRead.mockResolvedValue(false);
+            const failure = new Error('mark failed');
+            notificationRepository.markAsRead.mockRejectedValue(failure);
 
             await expect(
                 service.markAsRead('user-id', 'notification-id')
-            ).rejects.toMatchObject({
-                constructor: NotificationAlreadyReadException,
-                module: 'notification',
-                statusCode: EnumNotificationStatusCodeError.alreadyRead,
-            });
+            ).rejects.toBe(failure);
         });
     });
 

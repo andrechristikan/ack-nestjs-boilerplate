@@ -88,4 +88,15 @@ describe('ProjectCreateRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ProjectCreateRequestSchema.shape.name.meta()).toEqual({
+            description: 'Project name',
+            example: 'website revamp',
+        });
+        expect(ProjectCreateRequestSchema.shape.description.meta()).toEqual({
+            description: 'Project description',
+            example: 'marketing site redesign',
+        });
+    });
 });

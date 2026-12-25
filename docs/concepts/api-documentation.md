@@ -5,7 +5,7 @@ description: How the OpenAPI document is built from the route decorators and the
 
 # API Documentation
 
-This page explains how the Swagger and OpenAPI document is assembled, for a developer who documents a route or consumes the document.
+This page explains how the OpenAPI document is assembled, for a developer who documents a route or consumes the document.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ This page explains how the Swagger and OpenAPI document is assembled, for a deve
 - [Request Validation][ref-doc-request-validation]: the request schemas the document reads
 - [Response][ref-doc-response]: the response decorators that publish the success envelope
 - [Pagination][ref-doc-pagination]: the list query schemas and the pagination error kit
-- [Status Codes][ref-doc-reference-status-codes]: the code behind each documented error
+- [Status Codes Reference][ref-doc-reference-status-codes]: the code behind each documented error
 - [Decorators and Guards Reference][ref-doc-authorization]: the `*Protected` decorators and their guards
 - [File Upload Reference][ref-doc-reference-file-upload-decorators]: the multipart decorators
 
@@ -46,8 +46,8 @@ flowchart TB
 
 - The document is built from metadata that the runtime decorators of a route already carry and from the zod schemas that validate and serialize the route.
 - A route that works documents itself: a decorator that mounts a guard, an interceptor, or a pipe also publishes the errors that component can raise.
-- The document is the endpoint list of the API. No page of these docs repeats it.
-- The document is built only when `app.env` is not `production`. In production the `/docs` UI, the JSON route, and `generated/swagger.json` do not exist.
+- The document is the route list of the API. No page of these docs repeats it.
+- The document is built only when `app.env` is not `production`. In production the `/docs` UI and the JSON route do not exist, and the boot writes no `generated/swagger.json`.
 
 ## Decorators co-located with routes
 
@@ -84,10 +84,10 @@ Each part of a route has one source.
 - The list query (page, cursor, `perPage`, `search`, `orderBy`, and filters) comes from the list schema on `@Query`, built from the pagination base schemas.
 - A multipart body comes from a `FileUpload*` decorator.
 - The authentication and guard errors come from the `*Protected` decorators.
-- The errors every request can raise come from `@Doc`, and the errors of one flow come from `DocErrors` through the `errors` option of `@Doc`.
+- The errors every request can raise come from `@Doc`. An error only one route's use case throws is not in the document.
 
 - A hand-written schema object beside a zod schema is a mirror that drifts, so the schema is the only source of a field.
-- The security schemes are `accessToken`, `refreshToken`, and `xApiKey`. Each name is a module constant shared by the decorator and `src/swagger.ts`, and the API key scheme reads the `x-api-key` header.
+- The security schemes are `accessToken`, `refreshToken`, and `xApiKey`. Each name is a module enum member or constant shared by the decorator and `src/swagger.ts`, and the API key scheme reads the `x-api-key` header.
 - `@ResponsePagination` publishes no query parameters. The list schema on `@Query` does.
 
 ## Error kits
@@ -97,7 +97,7 @@ One error has one source, decided by where its exception lives and what raises i
 - An error raised for any request from `src/common/` or `src/app/` belongs to `@Doc`, as `DocGlobalErrors`.
 - An error raised behind one runtime component of the kit belongs to that component: pagination errors to `@ResponsePagination`, upload errors to `FileUpload*`, export errors to `@ResponseFile`, and serialization errors to `@Response`.
 - An error raised by a guard or an auth strategy of a module belongs to the matching `*Protected` or auth decorator.
-- An error raised by one flow and required in the document belongs to `DocErrors`, through `@Doc({ errors })`.
+- `IDocOptions.errors` takes entries for a custom error a flow adds. No controller passes it, and a controller calls no `DocErrors`.
 
 - `DocGlobalErrors` holds the failures any route can answer: the unknown error, the request timeout, the validation error, the rate limit, the helper encryption errors, the missing schema and context errors, and the 503 answers of the kits (Redis, database, AWS) (`src/common/doc/constants/doc.constant.ts`).
 - A decorator that mounts a different guard per argument takes one constant per branch.
@@ -125,7 +125,7 @@ A DTO is a zod schema plus the type inferred from it, and [zod-openapi][ref-zod-
 
 ## Serving the document
 
-`src/swagger.ts` builds the document once at boot, after `configure(app)` and before the app listens, and serves it three ways.
+`src/swagger.ts` builds the document once at boot, after `configure(app)` and before the application listens, and serves it three ways.
 
 - The document title is `doc.name`, its OpenAPI version is `doc.version` (`3.1.0`), and its info version is `app.version`.
 - The Swagger UI answers at the `doc.prefix` path, `/docs`.

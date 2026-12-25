@@ -25,4 +25,26 @@ describe('AnalyticForgotPasswordConversionResponseSchema', () => {
                 ?.description
         ).toContain('0-100');
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticForgotPasswordConversionResponseSchema.shape.created.meta()
+        ).toEqual({
+            description: 'Forgot-password tokens issued inside the window',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticForgotPasswordConversionResponseSchema.shape.used.meta()
+        ).toEqual({
+            description: 'Forgot-password tokens used inside the window',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticForgotPasswordConversionResponseSchema.shape.rate.meta()
+        ).toEqual({
+            description:
+                'Used divided by created, as a percentage between 0-100',
+            example: expect.any(Number),
+        });
+    });
 });

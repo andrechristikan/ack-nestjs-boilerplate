@@ -356,29 +356,33 @@ export class UserRepository
         { email, username }: IUserDeletedIdentity,
         deletedAt: Date
     ): Promise<void> {
-        await tx.user.softDelete({
-            where: { id: userId, deletedAt: null },
-            data: {
-                email,
-                username,
-                deletedAt,
-                deletedBy: userId,
-                updatedBy: userId,
-                status: EnumUserStatus.inactive,
-                password: null,
-                passwordCreated: null,
-                passwordExpired: null,
-                passwordAttempt: 0,
-                passwordLockedUntil: null,
-                name: null,
-                gender: null,
-                photo: null,
-                lastIpAddress: null,
-                lastLoginAt: null,
-                lastLoginFrom: null,
-                lastLoginWith: null,
-            },
-        });
+        try {
+            await tx.user.update({
+                where: { id: userId, deletedAt: null },
+                data: {
+                    email,
+                    username,
+                    deletedAt,
+                    deletedBy: userId,
+                    updatedBy: userId,
+                    status: EnumUserStatus.inactive,
+                    password: null,
+                    passwordCreated: null,
+                    passwordExpired: null,
+                    passwordAttempt: 0,
+                    passwordLockedUntil: null,
+                    name: null,
+                    gender: null,
+                    photo: null,
+                    lastIpAddress: null,
+                    lastLoginAt: null,
+                    lastLoginFrom: null,
+                    lastLoginWith: null,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async claimUsernameInTx(

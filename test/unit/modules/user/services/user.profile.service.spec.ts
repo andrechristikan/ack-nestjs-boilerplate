@@ -221,7 +221,7 @@ describe('UserProfileService', () => {
             mime: 'image/png',
             extension: 'png',
             presignUrl: 'https://s3.example.com/presign',
-            expiredInSeconds: 60,
+            expiresInSeconds: 60,
         };
 
         it('returns the presign when S3 answers', async () => {

@@ -58,27 +58,27 @@ describe('AnalyticWorkspaceService', () => {
     let service: AnalyticWorkspaceService;
 
     beforeEach(async () => {
-        analyticCache.buildDashboardKey.mockImplementation(
+        analyticCache.buildAnalyticDashboardKey.mockImplementation(
             (metric, start, end) =>
                 `${metric}:${start?.toISOString() ?? '_'}:${end?.toISOString() ?? '_'}`
         );
-        analyticCache.buildDashboardPageKey.mockImplementation(
+        analyticCache.buildAnalyticDashboardPageKey.mockImplementation(
             (metric, start, end, page, perPage) =>
                 `${metric}:${start?.toISOString() ?? '_'}:${end?.toISOString() ?? '_'}:${page}:${perPage}`
         );
-        analyticCache.buildWorkspaceSummaryKey.mockImplementation(
+        analyticCache.buildAnalyticWorkspaceSummaryKey.mockImplementation(
             (workspaceId, start, end) =>
                 `Summary:${workspaceId}:${start?.toISOString() ?? '_'}:${end?.toISOString() ?? '_'}`
         );
-        analyticCache.buildWorkspaceInviteFunnelKey.mockImplementation(
+        analyticCache.buildAnalyticWorkspaceInviteFunnelKey.mockImplementation(
             (workspaceId, start, end) =>
                 `InviteFunnel:${workspaceId}:${start.toISOString()}:${end.toISOString()}`
         );
-        analyticCache.buildWorkspaceJoinOutcomesKey.mockImplementation(
+        analyticCache.buildAnalyticWorkspaceJoinOutcomesKey.mockImplementation(
             (workspaceId, start, end) =>
                 `JoinOutcomes:${workspaceId}:${start.toISOString()}:${end.toISOString()}`
         );
-        analyticCache.buildWorkspaceMemberRolesKey.mockImplementation(
+        analyticCache.buildAnalyticWorkspaceMemberRolesKey.mockImplementation(
             workspaceId => `MemberRoles:${workspaceId}`
         );
         cacheService.readThrough.mockImplementation(

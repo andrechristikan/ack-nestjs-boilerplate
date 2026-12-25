@@ -1,13 +1,13 @@
 {
-    "listByRole": "Role policies fetched successfully.",
-    "create": "New policy created successfully.",
-    "update": "Policy updated successfully.",
-    "delete": "Policy deleted successfully.",
+    "listByRole": "Here are the policies for this role.",
+    "create": "The policy is created.",
+    "update": "The policy is updated.",
+    "delete": "The policy is deleted.",
     "error": {
-        "forbidden": "Sorry, you don't have the necessary permissions to perform this action.",
-        "notFound": "Sorry, we couldn't find the requested policy.",
-        "exist": "This role already grants a policy for that subject.",
-        "guardMissing": "Your permissions could not be verified for this request.",
-        "roleTypeInvalid": "Policies can only be granted to admin-type roles."
+        "forbidden": "You don't have permission to do this.",
+        "notFound": "That policy couldn't be found.",
+        "exist": "This role already has a policy for that subject.",
+        "guardMissing": "Your permissions couldn't be verified. Please try again later.",
+        "roleTypeInvalid": "Policies can only be given to admin roles."
     }
 }

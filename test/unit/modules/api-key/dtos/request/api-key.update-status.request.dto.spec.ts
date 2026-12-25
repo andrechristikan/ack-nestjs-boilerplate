@@ -43,4 +43,11 @@ describe('ApiKeyUpdateStatusRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ApiKeyUpdateStatusRequestSchema.shape.isActive.meta()).toEqual({
+            description: 'API Key status',
+            example: true,
+        });
+    });
 });

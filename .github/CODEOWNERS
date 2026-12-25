@@ -4,3 +4,12 @@
 /.github/copilot-instructions.md @andrechristikan
 /.github/CODEOWNERS @andrechristikan
 /docs/*/ai-harness.md @andrechristikan
+/docs/adr/ @andrechristikan
+/docs/agents/ @andrechristikan
+/.github/workflows/ @andrechristikan
+/ci/ @andrechristikan
+/.husky/ @andrechristikan
+/.commitlintrc @andrechristikan
+/eslint.config.mjs @andrechristikan
+/package.json @andrechristikan
+/pnpm-lock.yaml @andrechristikan

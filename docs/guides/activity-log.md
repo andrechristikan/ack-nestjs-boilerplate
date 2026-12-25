@@ -25,8 +25,14 @@ This guide shows how to record a new audited action, for a developer who adds an
 
 ## Prerequisites
 
-- The audited write exists in a service or a use case. The use case opens `DatabaseService.withTransaction` around the write, because an entry is an outbox row and an action with an outbox row runs in a transaction ([Database][ref-doc-concept-database-transactions]).
-- The action has a name: `<subject><PastVerb>`, with `By<Actor>` on the affected user's row and `admin<Subject><PastVerb>` on the platform admin surface. `<Actor>` is the acting role: `ByAdmin` for a platform admin or a workspace or project owner or admin, `ByOwner`, or `ByInvitee`. The name is past tense because an entry records what happened (`userProfileUpdated`, `userBlockedByAdmin`, `adminApiKeyCreated`).
+- The Compose dependencies run, so step 1 can apply the schema, and the database holds the seeded accounts and API keys for the check ([Installation][ref-doc-installation]).
+- The audited write exists in a service or a use case. The use case opens `DatabaseService.withTransaction` around the write, because an entry is an outbox row and an action with an outbox row runs in a transaction ([Database][ref-doc-concept-database-transactions]). An action with no write is step 7.
+- The action has a name: `<subject><PastVerb>`, with `admin<Subject><PastVerb>` in the admin scope. The name is past tense because an entry records what happened (`userProfileUpdated`, `userBlockedByAdmin`, `adminApiKeyCreated`).
+- An action one user takes on another is a pair of two actions: the actor action and the affected user's `By<Actor>` action. When the affected user is the actor, the action is one action and writes the actor row only.
+- The `By<Actor>` suffix names who acts on the affected user:
+    - `ByAdmin`: a platform admin, or a workspace or project owner or admin, acts on a user (`userBlockedByAdmin`, `workspaceMemberRemovedByAdmin`).
+    - `ByOwner`: the workspace owner hands ownership over, and the new owner gets the row (`workspaceOwnershipTransferredByOwner`).
+    - `ByInvitee`: an invitee accepts an invite, and the inviter gets the row (`workspaceInviteAcceptedByInvitee`).
 
 ## Steps
 
@@ -52,7 +58,12 @@ This guide shows how to record a new audited action, for a developer who adds an
     >;
     ```
 
-3. Add the contract row to `ActivityLogActionContract` in `src/modules/activity-log/contracts/activity-log.action.contract.ts`. A pair adds two actions, the actor action and its `By<Actor>` action, each with an enum member, a contract row, and a message. The `user` value is where the owner comes from. With `payload`, the owner and `createdBy` come from the request's JWT, and the entry fails without one. With `target`, the owner and `createdBy` come from the input, and a flow with no signed-in user uses it. The `workspace` value is `target` for the `workspaceId` the input carries, which every existing workspace and project action uses, or `none`, which stores `null`. This is the row of the actor action `workspaceMemberRemoved`:
+3. Add the contract row to `ActivityLogActionContract` in `src/modules/activity-log/contracts/activity-log.action.contract.ts`. A pair adds two actions, each with an enum member, a contract row, and a message. The `user` value is where the row's owner comes from, and the choice depends on whose row it is:
+
+    - `payload`: the owner is the logged-in caller. The owner and `createdBy` come from the request's JWT, and `ActivityLogQueue.recordEffect` throws `ActivityLogContractInvalidException` when the input passes a `userId` or `createdBy`.
+    - `target`: the owner comes from the input, which passes `userId` and `createdBy`. It fits the affected user's row of a pair, a flow with no logged-in user, and every action that carries a workspace, such as `workspaceMemberRemoved` below, whose input passes the caller's own id.
+
+    The `workspace` value is `target` for the `workspaceId` the input carries, which every existing workspace and project action uses, or `none`, which stores `null`. This is the row of the actor action `workspaceMemberRemoved`, a logged-in flow on `target`:
 
     ```typescript
     [EnumActivityLogAction.workspaceMemberRemoved]: {
@@ -72,11 +83,11 @@ This guide shows how to record a new audited action, for a developer who adds an
     },
     ```
 
-    A `By<Actor>` row of a workspace or project pair that the workspace volume metrics leave out beside its actor row joins `ActivityLogWorkspaceVolumeContract` in `src/modules/activity-log/contracts/activity-log.workspace-volume.contract.ts` ([Analytic][ref-doc-concept-analytic-activity]).
+    Add the `By<Actor>` action of a workspace or project pair to `ActivityLogWorkspaceVolumeContract` in `src/modules/activity-log/contracts/activity-log.workspace-volume.contract.ts`. The workspace activity volume and summary metrics exclude every action it lists, so the pair counts once, through its actor row ([Analytic][ref-doc-concept-analytic-activity]).
 
-4. Add the message `<action>` to `src/languages/en/activityLog.json`, one per action of the pair, with placeholders written `{key}` that match the metadata keys (`"adminUserCreated": "Account of user {targetUsername} has been created"`). A target row uses fixed text, such as `You have been removed from a workspace`.
+4. Add the message `<action>` to `src/languages/<lang>/activityLog.json`, one per action of the pair, in each language file present (only `en` ships), with placeholders written `{key}` that match the metadata keys (`"adminUserCreated": "Account of user {targetUsername} created."`). The affected user's row uses fixed text, such as `Removed from a workspace.`.
 
-5. Write the unit spec first. It asserts the effect added on `tx` with the action, the owner, and the metadata, and it fails until the entry is recorded.
+5. Write the unit spec first, in the `test/unit/` mirror of the code's path (`test/unit/modules/<module>/use-cases/<module>.<action>.use-case.spec.ts`). `workspace.remove-member.use-case.spec.ts` in `test/unit/modules/workspace/use-cases/` shows the shape for a pair: it stubs `ActivityLogQueue.recordEffect` and asserts the entries passed to `outboxService.addManyInTx`. The spec asserts the effect added on `tx` with the action, the owner, and the metadata, and it fails until the entry is recorded.
 
 6. Record the entry in the transaction of the write. The code that runs the write builds the effect with `ActivityLogQueue.recordEffect` after the write, so the entry carries what the write returned, and adds it with `OutboxService.addInTx` or `addManyInTx`. A use case takes the four contexts from its controller (`@RequestContext()`, `@ApiKeyContext()`, `@AuthJwtAccessContext()`, `@WorkspaceContext()`), passing `null` for `authContext` or `workspaceContext` where the route has none, and a service takes them from the use case that calls it. The row's workspace is the `workspaceId` of the input, never the workspace context's. The remove-member use case in `src/modules/workspace/use-cases/workspace.remove-member.use-case.ts` writes a pair:
 
@@ -110,7 +121,6 @@ This guide shows how to record a new audited action, for a developer who adds an
     await this.outboxService.addManyInTx(tx, [actorEntry, targetEntry]);
     ```
 
-    - An action one user takes on another writes both rows. When the affected user is the actor, write the actor row only.
     - A `payload` action passes neither `userId` nor `createdBy`. With `none` as the workspace value, the input passes no `workspaceId`.
     - The caller enqueues nothing: the outbox dispatches the row to the `activityLog` queue after the commit. `OutboxService` is global, so it needs no import.
     - A caller in another module imports `ActivityLogModule` in its module file: `<module>.module.ts` when a service records the entry, `<module>.use-case.module.ts` when a use case does.
@@ -148,9 +158,108 @@ This guide shows how to record a new audited action, for a developer who adds an
 
     The spec asserts the effect added on the `tx`, with the action, the owner, and the metadata.
 
-2. Boot the application with `pnpm start:dev` and trigger the action.
-3. Open BullBoard at `http://localhost:3010` ([Installation][ref-doc-installation]). The `activityLog` queue shows a `createMany` job that completes, and the `ActivityLogs` collection holds the row with the localized description.
-4. Sign in as the affected user and call `GET /shared/user/activity-log/list`. The row the actor created shows no IP address, user agent, geo location, or `createdBy`, and no `actorUserId`.
+2. Boot the application with `pnpm start:dev` and trigger the action as one seeded account on another, such as `admin@mail.com` acting on `user@mail.com` (password `aaAA@123`, [Seeded rows][ref-doc-reference-database-user]).
+3. Open BullBoard at `http://localhost:3010` ([Installation][ref-doc-installation]). The `activityLog` queue shows one `createMany` job per entry that completes (a pair travels as two jobs, each holding one row), and the `ActivityLogs` collection holds the rows with their descriptions in the default language.
+4. Log in as the affected user (`user@mail.com`) with the seeded default API key ([Seeded rows][ref-doc-reference-database-api-key]). The request body takes `email`, `password`, `from` (`website` or `mobile`), and a `device` with a `fingerprint` of 32 to 128 characters and a `platform` (`ios`, `android`, or `web`):
+
+    ```bash
+    curl -s -X POST 'http://localhost:3000/api/v1/public/user/login/credential' \
+      -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' \
+      -H 'content-type: application/json' \
+      -d '{"email":"user@mail.com","password":"aaAA@123","from":"website","device":{"fingerprint":"abc123def456ghi789jkl012mno345pq","platform":"web"}}'
+    ```
+
+    The route answers 200 with the `user.loginCredential` message and the tokens:
+
+    ```json
+    {
+        "statusCode": 200,
+        "message": "You're logged in.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        },
+        "data": {
+            "isMfaRequired": false,
+            "lastWorkspaceId": "6a3f1c0b8d2e4f5a9b7c1d20",
+            "lastWorkspaceChangedAt": null,
+            "tokens": {
+                "tokenType": "Bearer",
+                "roleType": "user",
+                "expiresInSeconds": 3600,
+                "accessToken": "<accessToken>",
+                "refreshToken": "<refreshToken>"
+            }
+        }
+    }
+    ```
+
+    The access token is the `data.tokens.accessToken` field of the answer. List the user's entries with it:
+
+    ```bash
+    curl -s 'http://localhost:3000/api/v1/shared/user/activity-log/list' \
+      -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' \
+      -H 'Authorization: Bearer <accessToken>'
+    ```
+
+    The route answers 200 with the `activityLog.listSelf` message and a cursor page. The affected user's row of the pair in step 3 reads:
+
+    ```json
+    {
+        "statusCode": 200,
+        "message": "Here's your activity history.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "type": "cursor",
+            "hasNext": false,
+            "hasPrevious": false,
+            "perPage": 20,
+            "orderBy": "latest",
+            "availableSearch": [],
+            "availableOrderBy": ["latest"]
+        },
+        "data": [
+            {
+                "id": "6a3f2d7e8d2e4f5a9b7c1e41",
+                "createdAt": "2026-12-23T10:14:52.310Z",
+                "createdBy": null,
+                "userId": "6a3f1c0b8d2e4f5a9b7c1d11",
+                "apiKeyId": null,
+                "user": {
+                    "id": "6a3f1c0b8d2e4f5a9b7c1d11",
+                    "createdAt": "2026-12-20T08:00:00.000Z",
+                    "createdBy": "6aac171205d6fc2f45c6d616",
+                    "updatedAt": "2026-12-23T10:15:04.400Z",
+                    "updatedBy": "6a3f1c0b8d2e4f5a9b7c1d11",
+                    "deletedAt": null,
+                    "deletedBy": null,
+                    "name": "user",
+                    "username": "user",
+                    "photo": null
+                },
+                "action": "workspaceMemberRemovedByAdmin",
+                "description": "Removed from a workspace.",
+                "ipAddress": null,
+                "userAgent": null,
+                "geoLocation": null,
+                "metadata": {}
+            }
+        ]
+    }
+    ```
+
+    The affected user's `By<Actor>` row, which the actor created, shows no IP address, user agent, geo location, or `createdBy`, and no `actorUserId` ([Field Access Reference][ref-doc-reference-field-access-activity-log]).
 
 ## Related tasks
 
@@ -165,6 +274,9 @@ This guide shows how to record a new audited action, for a developer who adds an
 [ref-doc-reference-activity-log]: ../reference/activity-log.md
 [ref-doc-concept-database-transactions]: ../concepts/database.md#transactions
 [ref-doc-installation]: ../getting-started/installation.md
+[ref-doc-reference-database-user]: ../reference/database.md#user
+[ref-doc-reference-database-api-key]: ../reference/database.md#apikey
+[ref-doc-reference-field-access-activity-log]: ../reference/field-access.md#activity-log-entry
 [ref-doc-guide-i18n]: i18n.md
 [ref-doc-guide-schema]: schema.md
 [ref-doc-guide-notification]: notification.md

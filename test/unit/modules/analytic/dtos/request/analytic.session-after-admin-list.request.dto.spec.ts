@@ -120,4 +120,20 @@ describe('AnalyticSessionAfterAdminListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticSessionAfterAdminListRequestSchema.shape.page.meta()
+        ).toEqual({ description: 'page number, max 20', example: 1 });
+        expect(
+            AnalyticSessionAfterAdminListRequestSchema.shape.perPage.meta()
+        ).toEqual({ description: 'Data per page, max 100', example: 20 });
+        expect(
+            AnalyticSessionAfterAdminListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, recentLogin, userId. An empty or absent value uses `latest`.',
+            example: 'latest',
+        });
+    });
 });

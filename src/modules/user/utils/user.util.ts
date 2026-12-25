@@ -79,6 +79,13 @@ export class UserUtil {
         return today > passwordExpired;
     }
 
+    /** True while the lock ends later than now; false when no lock is set. */
+    isPasswordLocked({ passwordLockedUntil }: IUser): boolean {
+        const now = this.helperDateService.now();
+
+        return passwordLockedUntil !== null && passwordLockedUntil > now;
+    }
+
     isInsideResendWindow(
         lastCreatedAt: Date,
         resendInMinutes: number

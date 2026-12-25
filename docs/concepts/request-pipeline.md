@@ -26,7 +26,7 @@ This page explains the path every HTTP request takes and where each kit componen
 - [Request Validation][ref-doc-request-validation]: the strict schemas the validation pipe checks
 - [Response][ref-doc-response]: how the response interceptors build the envelope
 - [Error Handling][ref-doc-error-handling]: the filters every stage hands a failure to
-- [HTTP Contract][ref-doc-http-contract]: the envelope, metadata, and headers the interceptors and filters write
+- [HTTP Contract Reference][ref-doc-http-contract]: the envelope, metadata, and headers the interceptors and filters write
 - [Authorization][ref-doc-authorization]: what each guard a route stacks checks
 - [Architecture][ref-doc-architecture]: the controller, use case, service, and repository layers behind the handler
 
@@ -91,7 +91,7 @@ Two global guards run before any handler guard. Both come from `RequestMiddlewar
 - `RequestThrottleDefaultGuard` counts every request against the per-IP limit, with no opt-in.
 - `RequestThrottleRouteGuard` applies a route tier when the handler carries one.
 
-After them, the guards a route mounts through its `*Protected` decorators run: API key, JWT, social sign-in, feature flag, user, role, policy, term-policy acceptance, workspace, and project. Each one that loads a row stores it in the request store, so a later guard and the handler read it from there and never load it a second time.
+After them, the guards a route mounts through its `*Protected` decorators run: API key, JWT, social login, feature flag, user, role, policy, term-policy acceptance, workspace, and project. Each one that loads a row stores it in the request store, so a later guard and the handler read it from there and never load it a second time.
 
 - `@RequestEnvProtected(...envs)` mounts `RequestEnvGuard`, which answers `RequestEnvNotAllowedException` (404, the answer of an unknown route) when `app.env` is not in the list.
 - The user limiter is not global. `@RequestThrottleProtected({ user: true })` mounts `RequestThrottleUserGuard` on the handler, directly above the JWT decorator, so it runs right after the JWT guard. It reads the user id the JWT guard stored in the request store and counts by it.
@@ -176,7 +176,7 @@ export function RequestTimeout(seconds: ms.StringValue): MethodDecorator {
 Four exception filters are registered as `APP_FILTER` providers in `src/app/app.module.ts`. A thrown error reaches the most specific matching filter, and every filter builds the same error envelope.
 
 - The filters, their order, and the typed exceptions they render: [Error Handling][ref-doc-error-handling].
-- The envelope and its headers: [HTTP Contract][ref-doc-http-contract].
+- The envelope and its headers: [HTTP Contract Reference][ref-doc-http-contract].
 
 ## Request store
 

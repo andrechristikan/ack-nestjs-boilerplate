@@ -36,7 +36,7 @@ export interface IAwsS3Presign {
     mime: string;
     extension: string;
     presignUrl: string;
-    expiredInSeconds: number;
+    expiresInSeconds: number;
 }
 
 export interface IAwsS3PresignPart extends IAwsS3Presign {
@@ -59,15 +59,15 @@ export interface IAwsS3GetItemsOptions extends IAwsS3Options {
 export type IAwsS3DeleteDirOptions = IAwsS3GetItemsOptions;
 
 export interface IAwsS3PresignGetItemOptions extends IAwsS3Options {
-    expiredInSeconds?: number;
+    expiresInSeconds?: number;
 }
 
 export interface IAwsS3PresignPutItemOptions extends IAwsS3PutItemOptions {
-    expiredInSeconds?: number;
+    expiresInSeconds?: number;
 }
 
 export interface IAwsS3PresignPutItemPartOptions extends IAwsS3Options {
-    expiredInSeconds?: number;
+    expiresInSeconds?: number;
 }
 
 export interface IAwsS3CopyItemOptions {

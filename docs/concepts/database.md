@@ -26,7 +26,7 @@ This page explains how the application reads and writes MongoDB, for a developer
 - [Queue][ref-doc-concept-queue]: the outbox row that joins a transaction
 - [Dependencies][ref-doc-dependencies]: how a MongoDB outage answers
 - [Error Handling][ref-doc-concept-error-handling]: how the filter chain renders the database exceptions
-- [Commands][ref-doc-reference-commands]: the `db:*` scripts
+- [Commands Reference][ref-doc-reference-commands]: the `db:*` scripts
 - [Configuration Reference][ref-doc-reference-configuration-database]: the `database` keys
 
 ## Overview
@@ -53,7 +53,6 @@ flowchart TB
 
 - `DatabaseClientFactory` extends `PrismaClient`. Its constructor passes `datasourceUrl` from `DatabaseUtil.buildClientUrl(database.url)`, which appends `serverSelectionTimeoutMS` and `connectTimeoutMS` from `database.serverSelectionTimeoutInMs` and `database.connectTimeoutInMs`.
 - `DatabaseClientFactory.create()` returns the extended client, typed `IDatabaseClient`: the one client the application uses. It chains two extensions on the base client, the audit extension first and the unavailable extension second. The module provides the result once, under the `DatabaseClient` token.
-
 - `DatabaseService` holds that client as `client` and exposes `withTransaction`, `beforeCommit`, and `afterCommit`. It does not extend `PrismaClient` and exposes no model delegate.
 - At boot `onModuleInit` registers the query log handlers, then runs `$connect()` and `$runCommandRaw({ ping: 1 })`. A `DatabaseUnavailableException` from either passes through, and any other failure throws `AppUnknownException`, so the application does not boot while MongoDB is unreachable. A failed `$disconnect` at shutdown is logged and the shutdown continues.
 - A query that takes `database.slowQueryThresholdInMs` or longer logs one `warn` with its model, action, and duration, and never the query text or parameters. A faster query logs at `verbose` only while `database.debugEnabled` is on, and the Prisma `error`, `warn`, and `info` events log only then too. The handlers attach to `DatabaseClientFactory`, the base client, because the extended client has no `$on`.
@@ -119,6 +118,8 @@ async execute(
 
 - An action opens a transaction only when its writes span more than one table or include an outbox row. An action that writes one table and no outbox row goes from the service to the repository on the client with no transaction.
 - Validation runs before the transaction opens, so the transaction holds the writes and their guards.
+- A statement that writes one row named by its id or another unique key is `update()` or `delete()`, with its guard in `where`, and a miss is Prisma `P2025`.
+- `updateMany` and `deleteMany` are for a write over many rows, a one-row write whose row may rightly be absent, and a write whose count is the answer, such as a one-time claim or a write that no check before the transaction answers for.
 - `IDatabaseTransactionClient` derives from the extended client's `$transaction` parameter, because Prisma's own `TransactionClient` lacks the extensions.
 - `options` is Prisma's `transactionOptions` shape. A caller that passes one reads it from its own `*TimeoutInMs` key, and an omitted `options` keeps Prisma's defaults. Seeds pass `database.seedTransactionTimeoutInMs`.
 - A write conflict (Prisma `P2034`) is never retried. No contract names it, so it answers 500.
@@ -145,21 +146,16 @@ The `audit-actor` extension registers a query hook on every model for `create`, 
 
 The extension adds `softDelete` and `restore` to every model at runtime. Their types exist only on a model with a `deletedAt` column, `User`, `Workspace`, `Project`, `ApiKey`, and `UserMobileNumber`, so a call on another model does not compile. A live row is one whose `deletedAt` is `null`.
 
-- `softDelete({ where, data? })` sets `deletedAt` to now, and `deletedBy` and `updatedBy` to the actor, or to `null` when there is no actor. It merges `data` into the same update, and an explicit `deletedAt`, `deletedBy`, or `updatedBy` in `data` wins.
+- `softDelete({ where, data? })` sets `deletedAt` to now, and `deletedBy` and `updatedBy` to the actor, or to `null` when there is no actor. It merges `data` into the same update, and a non-null `deletedAt`, `deletedBy`, or `updatedBy` in `data` wins.
 - `restore({ where, data? })` clears `deletedAt` and `deletedBy`, sets `updatedBy` to the actor, or to `null` when there is no actor, unless `data` names one, and merges `data`.
-- A soft delete with a guard is a live-row `update()` or `updateMany` that carries `deletedAt` and `deletedBy` in `data`: `update()` for one row named by its id, whose miss is P2025, and `updateMany` for many rows or a one-row write whose count the flow branches on.
+- A soft delete with a guard is a live-row `update()` or `updateMany` that carries `deletedAt` and `deletedBy` in `data`, chosen as [Transactions](#transactions) describes.
 - A hard `delete` or `deleteMany` writes no audit field.
 - The repository, not the extension, rewrites the slug when it soft-deletes a `Workspace` or a `Project`: the slug becomes `deleted-<id>` (`workspace.deletedSlugPattern`, `project.deletedSlugPattern`), one statement per row. The slug is unique on `Workspace` and unique per workspace on `Project`, so the original slug is free for a new row.
-- A `User` self-delete passes the rewrite as `data`: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, photo, and last-login fields are cleared. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is the one caller of `softDelete` on a user:
+- A user's self-deletion rewrites the row in the same statement: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, photo, and last-login fields are cleared. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is one live-row `update()` that carries `deletedAt`, `deletedBy`, and `updatedBy` in `data`:
 
     ```typescript
-    async deleteSelfInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string,
-        { email, username }: IUserDeletedIdentity,
-        deletedAt: Date
-    ): Promise<void> {
-        await tx.user.softDelete({
+    try {
+        await tx.user.update({
             where: { id: userId, deletedAt: null },
             data: {
                 email,
@@ -169,19 +165,11 @@ The extension adds `softDelete` and `restore` to every model at runtime. Their t
                 updatedBy: userId,
                 status: EnumUserStatus.inactive,
                 password: null,
-                passwordCreated: null,
-                passwordExpired: null,
-                passwordAttempt: 0,
-                passwordLockedUntil: null,
-                name: null,
-                gender: null,
-                photo: null,
-                lastIpAddress: null,
-                lastLoginAt: null,
-                lastLoginFrom: null,
-                lastLoginWith: null,
+                // ...
             },
         });
+    } catch (error: unknown) {
+        throw this.toException(error);
     }
     ```
 
@@ -227,7 +215,7 @@ A repository whose write catches extends `DatabaseRepositoryBase` and declares a
 
 - The contract is a constant that `satisfies IDatabaseErrorContract`. It maps `EnumDatabasePrismaErrorCode.recordNotFound` (`P2025`) to an exception class, and `EnumDatabasePrismaErrorCode.uniqueConstraint` (`P2002`) to a map from a model field to an exception class.
 - `toException(error)` returns and never throws. It passes an `AppBaseException` through, then returns a new instance of the class the contract names for the error code or the collided field, and otherwise an `AppUnknownException` carrying the error.
-- A contract names a generated field that a retry loop acts on, or a business answer that no fail-fast read gives. Every other database error, a race included, answers 500.
+- A contract names a generated field that a retry loop acts on, or a business answer that no check before the transaction gives. Every other database error, a race included, answers 500.
 - A repository with nothing to name uses `DatabaseEmptyErrorContract`. `WorkspaceDatabaseErrorContract` (`src/modules/workspace/contracts/workspace.database-error.contract.ts`) maps a slug collision to `WorkspaceSlugAlreadyExistsException`:
 
     ```typescript

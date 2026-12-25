@@ -94,7 +94,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 - The commands: `apiKey`, `awsS3Config`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, `workspace`.
 - `awsS3Config` and `templateEmailNotification` sit outside `pnpm migration:seed`.
     - `awsS3Config` applies block public access, disabled ACLs, the bucket policy, CORS, and the lifecycle rule to the public and private buckets. It always runs, on an S3 setup key pair passed to the one-off seed container, and `--type remove` does nothing for it: [Setup keys for the seeds][ref-doc-production-setup-keys].
-    - `templateEmailNotification` upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none. It runs on an SES setup key pair passed to the one-off seed container.
+    - `templateEmailNotification` upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 22 templates, about 45 seconds when it holds none. It runs on an SES setup key pair passed to the one-off seed container.
 - The `apiKey` seed writes keys for `APP_ENV=local` only.
 - A seed that throws exits with code 1 after one `FATAL [Bootstrap]` line.
 
@@ -102,8 +102,8 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 
 | Script | Runs | When |
 | --- | --- | --- |
-| `pnpm vault:push <environment> <env-file>` | `sh ci/vault/push.sh` | Replaces an environment's path in Vault with an env file |
-| `pnpm vault:pull <environment> [out-file]` | `sh ci/vault/pull.sh` | Renders an environment's path to an env file, `.env` by default |
+| `pnpm vault:push <environment> <env-file>` | `sh ci/vault/push.sh` | Replaces an environment's path in Vault with an environment file |
+| `pnpm vault:pull <environment> [out-file]` | `sh ci/vault/pull.sh` | Renders an environment's path to an environment file, `.env` by default |
 
 Both run on the host Vault runs on, and neither defaults the environment: [Vault][ref-doc-concept-vault].
 

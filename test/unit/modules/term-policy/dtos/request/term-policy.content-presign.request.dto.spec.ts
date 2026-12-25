@@ -76,4 +76,31 @@ describe('TermPolicyContentPresignRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyContentPresignRequestSchema.shape.size.meta()).toEqual(
+            {
+                description: 'Object size in bytes',
+                example: expect.any(Number),
+            }
+        );
+        expect(TermPolicyContentPresignRequestSchema.shape.type.meta()).toEqual(
+            {
+                description: 'Type of the terms policy',
+                example: 'privacy',
+            }
+        );
+        expect(
+            TermPolicyContentPresignRequestSchema.shape.language.meta()
+        ).toEqual({
+            description: 'Language of the term document',
+            example: 'en',
+        });
+        expect(
+            TermPolicyContentPresignRequestSchema.shape.version.meta()
+        ).toEqual({
+            description: 'Version of the terms policy',
+            example: 1,
+        });
+    });
 });

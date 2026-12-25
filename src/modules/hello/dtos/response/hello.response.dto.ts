@@ -7,12 +7,12 @@ export const HelloResponseSchema = z.object({
     date: z
         .object({
             iso: z.string().meta({
-                description: 'Current server date as an ISO-8601 string',
+                description: 'Current application date as an ISO-8601 string',
                 example: '2022-08-10T07:22:17.231Z',
             }),
         })
         .meta({
-            description: 'Current server date in several representations',
+            description: 'Current application date in several representations',
             example: {
                 iso: '2022-08-10T07:22:17.231Z',
             },
@@ -21,7 +21,7 @@ export const HelloResponseSchema = z.object({
         .object({
             name: z.string().meta({
                 description: 'Application name',
-                example: 'Ack NestJS Boilerplate',
+                example: 'ACK NestJs Boilerplate',
             }),
             env: z.enum(EnumAppEnvironment).meta({
                 description: 'Runtime environment of the application',
@@ -35,7 +35,7 @@ export const HelloResponseSchema = z.object({
         .meta({
             description: 'Application identity and environment',
             example: {
-                name: 'Ack NestJS Boilerplate',
+                name: 'ACK NestJs Boilerplate',
                 env: EnumAppEnvironment.development,
                 timezone: 'UTC',
             },

@@ -1,7 +1,7 @@
 ---
 name: ack-doc
 description: >-
-    Checks docs/**/*.md, README.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, and .github/** except copilot-instructions.md against the checkout through writer and repairs what is stale; the code on disk wins. Use when the owner asks to update, verify, or extend the docs, or for an architecture diagram. Not for a PR description (ack-pr), src/ (ack-design), or .claude/**, decision entries, and docs/*/ai-harness.md (ack-harness).
+    Checks docs/**/*.md, README.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, and .github/** except copilot-instructions.md and CODEOWNERS against the checkout through writer and repairs what is stale; the code on disk wins. Use when the owner asks to update, verify, or extend the docs, or for an architecture diagram. Not for a PR description (ack-pr), src/ (ack-design), or .claude/**, docs/agents/, docs/adr/, and docs/*/ai-harness.md (ack-harness).
 blurb: 'docs, root people files, .github against the code; the code wins'
 disable-model-invocation: true
 argument-hint: "<named doc files, a .scratch/ plan or requirement path, or 'all'> [what changed recently] [diagram: <name and subject>]"
@@ -19,9 +19,9 @@ The session assigns the `writer` dispatches, then a reader test of what it added
 
 - The argument names the files, a `.scratch/<feature>/plan.md` whose build's changed modules are the scope, a `.scratch/requirements/doc-<slug>.md` naming its own scope, or `all` for every `docs/**/*.md`.
 - A `.scratch/requirements/doc-restructure-p<N>.md` scope file also names the pages to create, split, and delete; deleting a replaced page and repointing every link into it are in scope.
-- Every run also covers the root people files and `.github/**` except `copilot-instructions.md`.
-- `docs/*/ai-harness.md` belongs to `/ack-harness`; a link there into a page the run deletes goes to `writer` in the scope, path only.
-- Each `docs/**/*.md` page and root people file in scope takes a type (`.claude/rules/authoring.md`, Page types): an existing page the type it holds or Page types gives it, a page being created the type its folder or scope file names. A page with neither, or one holding two types, `production.md` aside, is a question to the owner with `AskUserQuestion` before the dispatch.
+- Every run also covers the root people files and `.github/**` except `copilot-instructions.md` and `CODEOWNERS`.
+- `docs/agents/`, `docs/adr/`, and `docs/*/ai-harness.md` belong to `/ack-harness`, outside `all` and the type check below; a link in `docs/*/ai-harness.md` into a page the run deletes goes to `writer` in the scope, path only.
+- Each `docs/**/*.md` page in scope takes a type (`.claude/rules/authoring.md`, Page types): an existing page the type it holds or Page types gives it, a page being created the type its folder or scope file names. A page with neither, or one holding two types, `production.md` aside, is a question to the owner with `AskUserQuestion` before the dispatch.
 - A missing or ambiguous file list, or a diagram without a clear subject, is a question to the owner with `AskUserQuestion` before the dispatch.
 
 | File | Checkable claims |
@@ -57,7 +57,7 @@ When the report lists a page created or a section added, dispatch one fresh agen
 ```
 Agent: general-purpose
 Read: <the one markdown file> and nothing else: no code, no other doc, no search
-Questions: <first, the check for the page's type from .claude/skills/documentation/SKILL.md, Step 4;
+Questions: <first, for a docs/**/*.md page, the check for its type from .claude/skills/documentation/SKILL.md, Step 4;
   then the reader questions writer predicted for that file>
 Task: answer each question from the file alone, citing the line that answers it.
 Report: per question, the answer with its line, or "not answered"; every assumption you

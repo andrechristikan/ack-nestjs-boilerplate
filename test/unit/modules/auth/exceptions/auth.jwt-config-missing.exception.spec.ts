@@ -5,7 +5,7 @@ import { AuthJwtConfigMissingException } from '@modules/auth/exceptions/auth.jwt
 
 describe('AuthJwtConfigMissingException', () => {
     describe('constructor', () => {
-        it('declares the app unknown contract with its description as message', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const exception = new AuthJwtConfigMissingException(
                 'auth.jwt.accessToken.privateKey'
             );

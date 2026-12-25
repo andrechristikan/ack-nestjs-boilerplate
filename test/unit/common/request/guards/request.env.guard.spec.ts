@@ -33,7 +33,7 @@ describe('RequestEnvGuard', () => {
     });
 
     describe('canActivate', () => {
-        it('reads the app environment from the config service once, in the constructor', () => {
+        it('reads the application environment from the config service once, in the constructor', () => {
             expect(configService.get).toHaveBeenCalledWith('app.env');
         });
 

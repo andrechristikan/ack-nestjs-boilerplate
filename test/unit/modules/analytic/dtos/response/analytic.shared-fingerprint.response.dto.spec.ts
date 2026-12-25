@@ -21,4 +21,25 @@ describe('AnalyticSharedFingerprintResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticSharedFingerprintResponseSchema.shape.fingerprint.meta()
+        ).toEqual({
+            description: 'Device fingerprint the users share',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticSharedFingerprintResponseSchema.shape.userCount.meta()
+        ).toEqual({
+            description: 'Number of users sharing the fingerprint',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticSharedFingerprintResponseSchema.shape.userIds.meta()
+        ).toEqual({
+            description: 'Identifiers of the users sharing the fingerprint',
+            example: [expect.any(String), expect.any(String)],
+        });
+    });
 });

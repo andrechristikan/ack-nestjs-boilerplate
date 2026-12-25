@@ -43,12 +43,16 @@ export class NotificationQueue extends QueueBase {
         const userTermPolicyPattern = this.configService.get<string>(
             'notification.idempotencyKey.userTermPolicyPattern'
         )!;
+        const userDayPattern = this.configService.get<string>(
+            'notification.idempotencyKey.userDayPattern'
+        )!;
         this.keyPatterns = {
             [EnumNotificationKeyPattern.userPattern]: userPattern,
             [EnumNotificationKeyPattern.referencePattern]: referencePattern,
             [EnumNotificationKeyPattern.joinRequestPattern]: joinRequestPattern,
             [EnumNotificationKeyPattern.userTermPolicyPattern]:
                 userTermPolicyPattern,
+            [EnumNotificationKeyPattern.userDayPattern]: userDayPattern,
         };
     }
 

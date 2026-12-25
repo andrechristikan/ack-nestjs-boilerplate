@@ -152,12 +152,12 @@ export class AuthJwtService {
         user: IUser,
         accessToken: string,
         refreshToken: string,
-        expiresIn: number
+        expiresInSeconds: number
     ): IAuthToken {
         return {
             tokenType: EnumAuthScheme.bearer,
             roleType: user.role.type,
-            expiresIn,
+            expiresInSeconds,
             accessToken,
             refreshToken,
         };
@@ -205,16 +205,16 @@ export class AuthJwtService {
         } as JwtSignOptions);
     }
 
-    /** `expiresIn` is in seconds and replaces the configured refresh lifetime; `null` takes the configured lifetime. */
+    /** `expiresInSeconds` replaces the configured refresh lifetime; `null` takes the configured lifetime. */
     createRefreshToken(
         subject: string,
         jti: string,
         payload: IAuthJwtRefreshTokenPayload,
-        expiresIn: number | null
+        expiresInSeconds: number | null
     ): string {
         return this.jwtService.sign(payload, {
             privateKey: this.refreshTokenPrivateKey,
-            expiresIn: expiresIn ?? this.refreshTokenExpiresInSeconds,
+            expiresIn: expiresInSeconds ?? this.refreshTokenExpiresInSeconds,
             audience: this.audience,
             issuer: this.issuer,
             subject,

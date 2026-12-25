@@ -10,7 +10,7 @@ Its place in the layer chain and what it injects: `layering.md`, Roles.
 
 ## Shape
 
-- The class `implements IAppUseCase<[<execute params>], <result>>` (`src/app/interfaces/app.use-case.interface.ts`); `execute` is `async`, its parameter types and result match the type arguments.
+- The class `implements IAppUseCase<[<execute params>], <result>>` (`src/app/interfaces/app.use-case.interface.ts`); `execute` is `async`, its parameter types and result match the type arguments, and it takes one positional parameter per value its caller holds, each passed whole (a request DTO, a job payload, a context, a primitive) and destructured in the signature or not; never an object declared to group several of them: `execute(workspaceContext, query)`, never `execute({ workspaceContext, query })`.
 - A private method holds only this action's sequencing; a piece holding one module's statements is a service method.
 - On HTTP, it translates the request DTO into service calls and the result into the envelope (`dto.md`); a method with no data returns `{}` or `{ metadata }`.
 - On a job, it translates the payload into service calls and returns `IQueueResponse`; it is idempotent, since a failed job is retried: a retry repeats no committed chunk.
@@ -32,9 +32,9 @@ Its place in the layer chain and what it injects: `layering.md`, Roles.
 ## Jobs
 
 - A job is one flow in its processor use case: it opens the transaction and calls each module's service inside it, as a route's use case does, and queues no job to finish its own work; what it adds is a side effect (`effects.md`).
-- A failed business outcome (the import's collision) adds its `error` `processResult` (`notify.md`) in a transaction holding the add alone, then throws `QueueUnrecoverableException`.
+- A failed business outcome (the import's collision) adds its `error` `processResult` (`notify.md`) in a transaction holding the add alone, then throws `QueueUnrecoverableException`; the import job re-runs no check its route made.
 - A part of the flow over an unbounded collection is paged by the same use case after the commit, the chunks in turn (`transaction.md`, Transactions; `concurrency.md`, Sequential by design).
-- An action that pages an unbounded collection is a job its route queues: the route's use case validates and adds the job's effect in the transaction of its own writes, or in one holding the add alone when it has none (`UserDeleteSelfUseCase`, `TermPolicyPublishByAdminUseCase`); a route that writes nothing else answers the effect's `outboxId` (`WorkspaceSoftDeleteUseCase`, `UserImportByAdminUseCase`).
+- An action that pages an unbounded collection is a job its route queues: the route's use case validates and adds the job's effect in the transaction of its own writes, or in one holding the add alone when it has none (`UserDeleteSelfUseCase`, `TermPolicyPublishByAdminUseCase`); a route that writes nothing else answers the effect's `outboxId` (`WorkspaceSoftDeleteUseCase`, `UserImportByAdminUseCase`). A bounded action, a project delete included, runs in its request and queues no job.
 
 ## Branches
 

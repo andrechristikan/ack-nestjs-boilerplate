@@ -19,8 +19,8 @@ This page explains how the application turns a failure into a response or a proc
 ## Related Documents
 
 - [Status Code Guide][ref-doc-guide-status-code]: the steps that allocate a code from a module's block, write the typed exception this page describes, and add its message
-- [Status Codes][ref-doc-reference-status-codes]: the block of codes each module owns, which every exception's `statusCode` comes from
-- [HTTP Contract][ref-doc-http-contract]: the envelope fields, metadata, and headers every filter writes
+- [Status Codes Reference][ref-doc-reference-status-codes]: the block of codes each module owns, which every exception's `statusCode` comes from
+- [HTTP Contract Reference][ref-doc-http-contract]: the envelope fields, metadata, and headers every filter writes
 - [Request Validation][ref-doc-request-validation]: the issues `AppValidationFilter` maps to the `errors` array
 - [I18n][ref-doc-i18n]: how `MessageService` turns an exception's message path into a sentence in the request language
 - [Dependencies][ref-doc-dependencies]: the unreachable-dependency and unset-integration cases that answer 503 and 501
@@ -69,7 +69,7 @@ Every filter resolves the message in the request language ([I18n][ref-doc-i18n])
 - A status of 500 or above logs the error and sends it to Sentry through `SentryService.captureException`, in `AppGeneralFilter` and `AppHttpFilter` only. The report carries the `rawError` when the exception holds one, and an `AppUnknownException` that carries a `description` is reported as itself. The two validation filters never report.
 - An exception's own `metadata` option adds keys beneath the standard metadata, and the standard keys win. Only `AppGeneralFilter` merges it.
 
-The envelope fields, the metadata, and the headers are in [HTTP Contract][ref-doc-http-contract].
+The envelope fields, the metadata, and the headers are in [HTTP Contract Reference][ref-doc-http-contract].
 
 ## Typed exceptions and status codes
 
@@ -88,8 +88,8 @@ export class RoleNotFoundException extends AppBaseException {
 }
 ```
 
-- `statusCode` is a five-digit application code from the owner's `Enum<Module>StatusCodeError`, and `statusCodeKey` is the reverse lookup of the same member. The code is not the HTTP status. `httpStatus` is the wire status.
-- Each owner holds one contiguous block of a hundred codes, and a block never has a gap ([Status Codes][ref-doc-reference-status-codes]).
+- `statusCode` is a five-digit status code from the owner's `Enum<Module>StatusCodeError`, and `statusCodeKey` is the reverse lookup of the same member. The code is not the HTTP status. `httpStatus` is the wire status.
+- Each owner holds one contiguous block of a hundred codes, and a block never has a gap ([Status Codes Reference][ref-doc-reference-status-codes]).
 - The message path is `<module>.error.<descriptor>`. A message with a placeholder takes named constructor parameters that the class maps to `messageProperties`.
 - A failure belongs to the subject that failed: a missing workspace throws `WorkspaceNotFoundException` wherever the check runs, and no module allocates a second code for another module's entity.
 - The `httpStatus` is the filter chain's Sentry switch. A 500 is an unknown error or a bug the code detects, a 503 is an unreachable dependency, and a 501 is a request that needs an optional integration whose credentials are unset ([Dependencies][ref-doc-dependencies]).

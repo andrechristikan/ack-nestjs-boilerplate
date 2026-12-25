@@ -92,4 +92,68 @@ describe('ProjectMemberResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ProjectMemberResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(ProjectMemberResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(ProjectMemberResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(ProjectMemberResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(ProjectMemberResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(ProjectMemberResponseSchema.shape.projectId.meta()).toEqual({
+            description: 'Identifier of the project the member belongs to',
+            example: expect.any(String),
+        });
+        expect(ProjectMemberResponseSchema.shape.userId.meta()).toEqual({
+            description: 'Identifier of the member user',
+            example: expect.any(String),
+        });
+        expect(ProjectMemberResponseSchema.shape.user.meta()).toEqual({
+            description: 'Embedded user of this project member',
+            example: {
+                id: expect.any(String),
+                email: expect.any(String),
+                createdAt: expect.any(Date),
+                createdBy: expect.any(String),
+                updatedAt: expect.any(Date),
+                updatedBy: expect.any(String),
+                deletedAt: expect.any(Date),
+                deletedBy: expect.any(String),
+                name: expect.any(String),
+                username: expect.any(String),
+                photo: {
+                    bucket: expect.any(String),
+                    key: expect.any(String),
+                    cdnUrl: expect.any(String),
+                    completedUrl: expect.any(String),
+                    mime: 'image/jpeg',
+                    extension: 'jpg',
+                    access: EnumAwsS3Accessibility.public,
+                    size: 1024,
+                },
+            },
+        });
+        expect(ProjectMemberResponseSchema.shape.role.meta()).toEqual({
+            description: 'Project role of the member',
+            example: EnumProjectMemberRole.member,
+        });
+        expect(ProjectMemberResponseSchema.shape.joinedAt.meta()).toEqual({
+            description: 'When the user joined the project',
+            example: expect.any(Date),
+        });
+    });
 });

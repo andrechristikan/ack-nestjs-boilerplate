@@ -1,17 +1,17 @@
 {
     "error": {
-        "invalidPerPage": "The 'perPage' parameter must be between 1 and {maxPerPage}.",
-        "invalidCursorPaginationParams": "Invalid cursor pagination parameters provided.",
-        "cursorTooLong": "The cursor length must not exceed {maxCursorLength} characters.",
-        "invalidCursorFormat": "The provided cursor is not in a valid format.",
-        "invalidPage": "The 'page' parameter must be a positive integer and maximum {maxPage}.",
-        "filterInvalidValueEnum": "'{property}' value provided is invalid. Allowed values are: {allowedValues}.",
-        "filterInvalidValue": "'{property}' value provided is invalid.",
-        "pageExceedsMaximum": "The 'page' parameter exceeds the maximum allowed value of {maxPage}. Received: {receivedPage}.",
-        "pageCannotBeLessThanOne": "The 'page' parameter cannot be less than {minPage}. Received: {receivedPage}.",
-        "perPageExceedsMaximum": "The 'perPage' parameter exceeds the maximum allowed value of {maxPerPage}. Received: {receivedPerPage}.",
-        "perPageCannotBeLessThanOne": "The 'perPage' parameter cannot be less than {minPerPage}. Received: {receivedPerPage}.",
-        "invalidCursorData": "The provided cursor data is invalid.",
-        "failedToDecodeCursor": "Failed to decode cursor data."
+        "invalidPerPage": "The page size must be between 1 and {maxPerPage}.",
+        "invalidCursorPaginationParams": "These paging options aren't valid. Check them and try again.",
+        "cursorTooLong": "The cursor can't be longer than {maxCursorLength} characters.",
+        "invalidCursorFormat": "This cursor isn't valid. Start again from the first page.",
+        "invalidPage": "The page must be a whole number from 1 to {maxPage}.",
+        "filterInvalidValueEnum": "The value for {property} isn't valid. Choose one of: {allowedValues}.",
+        "filterInvalidValue": "The value for {property} isn't valid.",
+        "pageExceedsMaximum": "The page can't be higher than {maxPage}. You asked for {receivedPage}.",
+        "pageCannotBeLessThanOne": "The page can't be lower than {minPage}. You asked for {receivedPage}.",
+        "perPageExceedsMaximum": "The page size can't be higher than {maxPerPage}. You asked for {receivedPerPage}.",
+        "perPageCannotBeLessThanOne": "The page size can't be lower than {minPerPage}. You asked for {receivedPerPage}.",
+        "invalidCursorData": "This cursor isn't valid. Start again from the first page.",
+        "failedToDecodeCursor": "This cursor isn't valid. Start again from the first page."
     }
 }

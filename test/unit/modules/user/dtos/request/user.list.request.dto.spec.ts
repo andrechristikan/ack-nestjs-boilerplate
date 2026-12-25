@@ -120,4 +120,37 @@ describe('UserListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserListRequestSchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(UserListRequestSchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(UserListRequestSchema.shape.search.meta()).toEqual({
+            description:
+                'Search query, available fields: name, username, email. Search is case-insensitive and support partial match.',
+            example: '',
+        });
+        expect(UserListRequestSchema.shape.orderBy.meta()).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, name. An empty or absent value uses `latest`.',
+            example: 'latest',
+        });
+        expect(UserListRequestSchema.shape.status.meta()).toEqual({
+            description: "value with ',' delimiter, at most 256 characters",
+            example: 'active,inactive,blocked',
+        });
+        expect(UserListRequestSchema.shape.roleId.meta()).toEqual({
+            description: 'Filter by roleId',
+            example: expect.any(String),
+        });
+        expect(UserListRequestSchema.shape.countryId.meta()).toEqual({
+            description: 'Filter by countryId',
+            example: expect.any(String),
+        });
+    });
 });

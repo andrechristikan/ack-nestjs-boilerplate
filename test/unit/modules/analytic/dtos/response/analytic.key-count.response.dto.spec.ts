@@ -20,4 +20,16 @@ describe('AnalyticKeyCountResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticKeyCountResponseSchema.shape.key.meta()).toEqual({
+            description:
+                'Value the detection groups on, such as an IP or a domain',
+            example: expect.any(String),
+        });
+        expect(AnalyticKeyCountResponseSchema.shape.count.meta()).toEqual({
+            description: 'Number of rows sharing the key',
+            example: expect.any(Number),
+        });
+    });
 });

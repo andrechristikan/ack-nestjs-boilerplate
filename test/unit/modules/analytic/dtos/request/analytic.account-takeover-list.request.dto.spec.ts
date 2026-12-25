@@ -116,4 +116,20 @@ describe('AnalyticAccountTakeoverListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticAccountTakeoverListRequestSchema.shape.page.meta()
+        ).toEqual({ description: 'page number, max 20', example: 1 });
+        expect(
+            AnalyticAccountTakeoverListRequestSchema.shape.perPage.meta()
+        ).toEqual({ description: 'Data per page, max 100', example: 20 });
+        expect(
+            AnalyticAccountTakeoverListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, userId. An empty or absent value uses `latest`.',
+            example: 'latest',
+        });
+    });
 });

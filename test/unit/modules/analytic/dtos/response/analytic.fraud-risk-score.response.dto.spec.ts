@@ -53,4 +53,29 @@ describe('AnalyticFraudRiskScoreResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticFraudRiskScoreResponseSchema.shape.userId.meta()
+        ).toEqual({
+            description: 'Identifier of the scored user',
+            example: expect.any(String),
+        });
+        expect(AnalyticFraudRiskScoreResponseSchema.shape.score.meta()).toEqual(
+            {
+                description: 'Weighted fraud score of the user',
+                example: expect.any(Number),
+            }
+        );
+        expect(AnalyticFraudRiskScoreResponseSchema.shape.band.meta()).toEqual({
+            description: 'Band the score falls into',
+            example: 'review',
+        });
+        expect(
+            AnalyticFraudRiskScoreResponseSchema.shape.contributingSignalCodes.meta()
+        ).toEqual({
+            description: 'Signal codes that contributed to the score',
+            example: ['nearLockout', 'sharedFingerprint'],
+        });
+    });
 });

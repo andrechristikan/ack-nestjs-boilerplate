@@ -97,4 +97,32 @@ describe('UserLoginMfaResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserLoginMfaResponseSchema.shape.challengeToken.meta()).toEqual({
+            description:
+                'Challenge token to be used for completing the MFA login',
+            example: '2b5b8933f0a44a94b3e1a96f8d2e2f21',
+        });
+        expect(UserLoginMfaResponseSchema.shape.expiresInMs.meta()).toEqual({
+            description: 'Challenge token TTL in milliseconds',
+            example: 300000,
+        });
+        expect(UserLoginMfaResponseSchema.shape.methods.meta()).toEqual({
+            description: 'Methods the user can finish the login with',
+            example: ['totp', 'backupCode'],
+        });
+        expect(UserLoginMfaResponseSchema.shape.passkeyOptions.meta()).toEqual({
+            description:
+                'Options to pass to navigator.credentials.get as JSON; null when the user owns no passkey',
+        });
+        expect(
+            UserLoginMfaResponseSchema.shape.passkeyOptions
+                .unwrap()
+                .shape.challenge.meta()
+        ).toEqual({
+            description: 'Base64url challenge the authenticator signs',
+            example: 'challengeQuartz',
+        });
+    });
 });

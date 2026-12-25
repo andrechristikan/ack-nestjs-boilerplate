@@ -72,7 +72,7 @@ describe('FeatureFlagService', () => {
     const baseFlag: IFeatureFlag = {
         id: '507f1f77bcf86cd799439011',
         key: EnumFeatureFlagKey.loginWithGoogle,
-        description: 'Enables Google sign-in',
+        description: 'Enables Google login',
         isEnable: true,
         rolloutPercent: 100,
         targetUserIds: [],

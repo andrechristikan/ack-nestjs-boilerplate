@@ -66,4 +66,75 @@ describe('UserCreateSocialGithubRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            UserCreateSocialGithubRequestSchema.shape.username.in.meta()
+        ).toEqual({
+            description: 'username to claim',
+            example: 'john_doe123',
+        });
+        expect(UserCreateSocialGithubRequestSchema.shape.name.meta()).toEqual({
+            description: 'Display name of the user to create',
+            example: expect.any(String),
+        });
+        expect(
+            UserCreateSocialGithubRequestSchema.shape.countryId.meta()
+        ).toEqual({
+            description: 'Identifier of the user country',
+            example: expect.any(String),
+        });
+        expect(
+            UserCreateSocialGithubRequestSchema.shape.marketing.meta()
+        ).toEqual({
+            description: 'boolean marketing',
+            example: true,
+        });
+        expect(
+            UserCreateSocialGithubRequestSchema.shape.cookies.meta()
+        ).toEqual({
+            description: 'boolean cookies',
+            example: true,
+        });
+        expect(
+            UserCreateSocialGithubRequestSchema.shape.inviteToken.meta()
+        ).toEqual({
+            description:
+                'Optional plain workspace invite token. When provided, the account joins the invited workspace instead of getting a personal one. At most 200 characters',
+            example: expect.any(String),
+        });
+        expect(UserCreateSocialGithubRequestSchema.shape.from.meta()).toEqual({
+            description: 'from where the user is logging in',
+            example: 'website',
+        });
+        expect(UserCreateSocialGithubRequestSchema.shape.device.meta()).toEqual(
+            {
+                description: 'Device information',
+            }
+        );
+        expect(UserCreateSocialGithubRequestSchema.shape.code.meta()).toEqual({
+            description:
+                'Authorization code GitHub returned to the redirect URI',
+            example: 'b8f3c1d2e4a5f6071829',
+        });
+        expect(
+            UserCreateSocialGithubRequestSchema.shape.redirectUri.meta()
+        ).toEqual({
+            description:
+                'Redirect URI of the authorize request, the one registered on the GitHub OAuth app',
+            example: 'https://app.example.com/auth/github/callback',
+        });
+        expect(
+            UserCreateSocialGithubRequestSchema.shape.codeVerifier.meta()
+        ).toEqual({
+            description:
+                'PKCE code verifier whose S256 challenge the authorize request carried',
+            example: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+        });
+        expect(UserCreateSocialGithubRequestSchema.shape.nonce.meta()).toEqual({
+            description:
+                'Nonce from the social nonce route, sent to GitHub as the OAuth state',
+            example: 'qG3vN8xLk2mZpW9tYc4RfH7bJd5sAe1u',
+        });
+    });
 });

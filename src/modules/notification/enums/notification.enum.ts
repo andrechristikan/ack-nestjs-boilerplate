@@ -46,6 +46,7 @@ export enum EnumNotificationKind {
     resetMfaByAdmin = 'resetMfaByAdmin',
     changeMfa = 'changeMfa',
     loginLocked = 'loginLocked',
+    existingAccountSignUp = 'existingAccountSignUp',
     newDeviceLogin = 'newDeviceLogin',
     publishTermPolicy = 'publishTermPolicy',
     userAcceptTermPolicy = 'userAcceptTermPolicy',
@@ -93,6 +94,7 @@ export enum EnumNotificationKeyPattern {
     referencePattern = 'referencePattern',
     joinRequestPattern = 'joinRequestPattern',
     userTermPolicyPattern = 'userTermPolicyPattern',
+    userDayPattern = 'userDayPattern',
 }
 
 /** @public */

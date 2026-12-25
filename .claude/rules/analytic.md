@@ -5,7 +5,7 @@ paths:
 
 # Analytic results
 
-Every result is on request or generated. An endpoint answers a question an operator acts on, never one activity-log action alone.
+Every result is on request or generated. A route answers a question an operator acts on, never one activity-log action alone.
 
 A metric carries one name in its route, enum member, i18n key, service read, and use case, its area singular: `/user/churn`, `userChurn`, `getUserChurn`, `AnalyticUserChurnUseCase`. A paged read adds `List` to its route (`/list`), i18n key, service read, and use case; its enum member names the metric alone (`workspaceActivityVolume` serves `getWorkspaceActivityVolumeList`).
 

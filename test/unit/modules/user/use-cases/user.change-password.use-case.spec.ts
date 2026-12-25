@@ -307,7 +307,7 @@ describe('UserChangePasswordUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('asserts the re-authentication, then the history, the allowed password, and the hash before the transaction', async () => {
+        it('asserts the reauthentication, then the history, the allowed password, and the hash before the transaction', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -360,7 +360,7 @@ describe('UserChangePasswordUseCase', () => {
             );
         });
 
-        it('completes the re-authentication first, then writes the change, its entry, and the notification on one transaction', async () => {
+        it('completes the reauthentication first, then writes the change, its entry, and the notification on one transaction', async () => {
             const calls: string[] = [];
             databaseService.withTransaction.mockImplementation(async fn => {
                 calls.push('begin');
@@ -559,7 +559,7 @@ describe('UserChangePasswordUseCase', () => {
             expect(userPasswordService.replaceInTx).toHaveBeenCalled();
         });
 
-        it('writes nothing and checks nothing further when the re-authentication fails', async () => {
+        it('writes nothing and checks nothing further when the reauthentication fails', async () => {
             const failure = new UserPasswordNotMatchException();
             userAuthService.checkReauthenticationPassword.mockRejectedValue(
                 failure

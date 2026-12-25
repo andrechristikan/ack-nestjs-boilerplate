@@ -297,7 +297,7 @@ describe('WorkspaceCreateInviteUseCase', () => {
             );
         });
 
-        it("puts the signed-in user's name in the notice and reads no user", async () => {
+        it("puts the logged-in user's name in the notice and reads no user", async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,

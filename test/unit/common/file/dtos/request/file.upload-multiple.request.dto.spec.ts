@@ -65,4 +65,10 @@ describe('FileUploadMultipleRequestSchema', () => {
             ]);
         });
     });
+
+    it('declares the description and example of every field', () => {
+        expect(FileUploadMultipleRequestSchema.shape.files.meta()).toEqual({
+            description: 'Files uploaded in this request',
+        });
+    });
 });

@@ -48,4 +48,34 @@ describe('AnalyticActiveUsersResponseSchema', () => {
             expect.objectContaining({ path: [_field], code: 'invalid_type' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticActiveUsersResponseSchema.shape.daily.meta()).toEqual({
+            description:
+                'Live users who logged in or refreshed within the last day',
+            example: expect.any(Number),
+        });
+        expect(AnalyticActiveUsersResponseSchema.shape.weekly.meta()).toEqual({
+            description:
+                'Live users who logged in or refreshed within the last 7 days',
+            example: expect.any(Number),
+        });
+        expect(AnalyticActiveUsersResponseSchema.shape.monthly.meta()).toEqual({
+            description:
+                'Live users who logged in or refreshed within the last 30 days',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticActiveUsersResponseSchema.shape.windowEnd.meta()
+        ).toEqual({
+            description: 'End of every window, the moment the counts were read',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticActiveUsersResponseSchema.shape.computedAt.meta()
+        ).toEqual({
+            description: 'Always null: the counts are read on request',
+            example: null,
+        });
+    });
 });

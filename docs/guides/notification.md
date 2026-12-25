@@ -81,24 +81,24 @@ This guide shows how to add a notification kind that a use case or service produ
     - `type` and `priority` are the Prisma enums, and `priority` is stored on the `Notification` row. `isMandatory: true` makes the kind ignore the user's settings.
     - `queuePriority` is the BullMQ priority of the kind's jobs (`EnumQueuePriority`), apart from `priority`, the notification's own priority.
     - `pendingChannels` are the channels a job sends. `deliveredChannels` are recorded at once and need no job.
-    - `secrets` lists the context fields that are encrypted in the job. `metadataFields` are the context fields the row's metadata and the push text use. `templateFields` are the fields the SES template uses besides `username`. `dateFields` are the fields that hold an ISO date, which render as RFC 2822.
-    - `keyPattern` is an `EnumNotificationKeyPattern` member (`userPattern`, `referencePattern`, `joinRequestPattern`, or `userTermPolicyPattern`) naming the business key of the job for a kind that sends once per subject: per user, per reference, per join request, or per term policy. A kind that may repeat for one subject sets `null`, and the outbox row's id becomes the key.
+    - `secrets` lists the context fields that are encrypted in the job. `metadataFields` are the context fields the row's metadata and the push text use. `templateFields` are the fields the SES template uses besides `username`. `dateFields` are the fields that hold an ISO date a message or a template shows, which render as RFC 2822.
+    - `keyPattern` is an `EnumNotificationKeyPattern` member (`userPattern`, `referencePattern`, `joinRequestPattern`, `userTermPolicyPattern`, or `userDayPattern`) naming the business key of the job for a kind that sends once per subject: per user, per reference, per join request and user, per user and term policy, or per user and day. A kind that may repeat for one subject sets `null`, and the outbox row's id becomes the key.
 
 4. Add the messages `notify.<kind>.title` and `notify.<kind>.body` to `src/languages/en/notification.json`. The title and body placeholders are `metadataFields` and `username`; the `processResult` title is `{title}`. A type a user may toggle is listed in `NotificationSettingContract` (`src/modules/notification/contracts/notification.setting.contract.ts`). The `workspaceInvite` pair sits under `notify` in `src/languages/en/notification.json`:
 
     ```json
     "workspaceInvite": {
-        "title": "Workspace Invitation",
-        "body": "Hi {username}, {inviterName} has invited you to join the workspace {workspaceName}."
+        "title": "Workspace invite",
+        "body": "Hi {username}, {inviterName} invited you to join the workspace {workspaceName}."
     },
     ```
 
-5. Add the context type. Declare `INotification<Kind>Context` in `src/modules/notification/interfaces/notification.interface.ts`, then map the kind in `INotificationContextMap`. The context holds `userId`, `proceedBy`, and the kind's metadata and template fields, dates as ISO strings. It names the recipient by `userId` and never carries the recipient's address or a device token, which the job resolves. A field that carries a token, such as `inviteAcceptLink`, is listed in `secrets`, and `notifyEffect` seals it. This is the `workspaceInvite` pair:
+5. Add the context type. Declare `INotification<Kind>Context` in `src/modules/notification/interfaces/notification.interface.ts`, then map the kind in `INotificationContextMap`. The context holds `userId`, `proceedBy`, and the kind's metadata and template fields, dates as ISO strings. A value that only fills the key pattern is a context field too, listed in none of `metadataFields`, `templateFields`, and `dateFields`: `existingAccountSignUp` carries `day` (`YYYY-MM-DD` in `app.timezone`) for `userDayPattern`. The context names the recipient by `userId` and never carries the recipient's address or a device token, which the job resolves. A field that carries a token, such as `inviteAcceptLink`, is listed in `secrets`, and `notifyEffect` seals it. This is the `workspaceInvite` pair:
 
     ```typescript
     export interface INotificationWorkspaceInviteContext
         extends INotificationContextBase, INotificationWorkspaceInviteFields {}
-
+    // ...
     [EnumNotificationKind.workspaceInvite]: INotificationWorkspaceInviteContext;
     ```
 
@@ -127,7 +127,7 @@ This guide shows how to add a notification kind that a use case or service produ
         ```typescript
         case EnumNotificationKind.workspaceInvite:
             return {
-                subject: 'Workspace Invitation',
+                subject: 'Workspace Invite',
                 htmlBody: readFileSync(
                     join(
                         templateDir,
@@ -158,7 +158,7 @@ This guide shows how to add a notification kind that a use case or service produ
     A `notifyEffect` spec asserts the queue, the name, the data with every encrypted field, the key, and the priority for the kind. A channel use case spec asserts the template data or the push properties it picks from the context.
 
 2. Boot the application with `pnpm start:dev` and trigger the action.
-3. Open BullBoard at `http://localhost:3010`. The `notification` queue shows a `notify` job. A `notificationEmail` job follows, and a `notificationPush` job when the user has a device with a live session and a push token. The jobs complete.
+3. Open BullBoard at `http://localhost:3010` and log in with the credentials in [Installation][ref-doc-installation]. The `notification` queue shows a `notify` job. A `notificationEmail` job follows, and a `notificationPush` job when the user has a device with a live session and a push token. The jobs complete.
 4. The `Notifications` collection holds the row, `NotificationDeliveries` holds one row per resolved channel, and the `Outboxes` rows reach `completed`.
 
 ## Related tasks
@@ -179,3 +179,4 @@ This guide shows how to add a notification kind that a use case or service produ
 [ref-doc-guide-queue]: queue.md
 [ref-doc-guide-i18n]: i18n.md
 [ref-doc-guide-activity-log]: activity-log.md
+[ref-doc-installation]: ../getting-started/installation.md

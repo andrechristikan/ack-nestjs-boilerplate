@@ -20,7 +20,7 @@ export const UserReauthenticationRequestSchema =
                 ])
                 .meta({
                     description:
-                        'MFA method of the re-authentication, required while multi-factor authentication is on',
+                        'MFA method of the reauthentication, required while multi-factor authentication is on',
                     example: EnumMfaMethod.totp,
                 })
                 .optional(),

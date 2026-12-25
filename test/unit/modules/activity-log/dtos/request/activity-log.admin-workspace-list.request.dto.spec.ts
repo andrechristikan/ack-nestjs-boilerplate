@@ -116,4 +116,32 @@ describe('ActivityLogAdminWorkspaceListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            ActivityLogAdminWorkspaceListRequestSchema.shape.page.meta()
+        ).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(
+            ActivityLogAdminWorkspaceListRequestSchema.shape.perPage.meta()
+        ).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(
+            ActivityLogAdminWorkspaceListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: latest. An empty or absent value uses `latest`.',
+            example: EnumActivityLogOrderBy.latest,
+        });
+        expect(
+            ActivityLogAdminWorkspaceListRequestSchema.shape.userId.meta()
+        ).toEqual({
+            description: 'Only the activity of this user',
+            example: expect.any(String),
+        });
+    });
 });

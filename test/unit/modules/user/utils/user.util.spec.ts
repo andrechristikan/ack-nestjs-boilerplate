@@ -253,6 +253,34 @@ describe('UserUtil', () => {
         });
     });
 
+    describe('isPasswordLocked', () => {
+        beforeAll(() => {
+            vi.useFakeTimers();
+            vi.setSystemTime(new Date('2026-03-01T00:00:00.000Z'));
+        });
+
+        afterAll(() => {
+            vi.useRealTimers();
+        });
+
+        it('returns false when no lock is set', () => {
+            expect(util.isPasswordLocked(iUser)).toBe(false);
+        });
+
+        it.each([
+            ['2026-02-28T23:50:00.000Z', false],
+            ['2026-03-01T00:00:00.000Z', false],
+            ['2026-03-01T00:10:00.000Z', true],
+        ])('returns for a lock ending at %s: %s', (lockedUntil, expected) => {
+            expect(
+                util.isPasswordLocked({
+                    ...iUser,
+                    passwordLockedUntil: new Date(lockedUntil),
+                })
+            ).toBe(expected);
+        });
+    });
+
     describe('mapActivityLogActorMetadata', () => {
         it('uses updatedAt as the timestamp', () => {
             expect(util.mapActivityLogActorMetadata(user)).toEqual({

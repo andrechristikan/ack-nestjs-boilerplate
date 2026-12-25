@@ -96,4 +96,26 @@ describe('WorkspaceAdminMemberListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceAdminMemberListRequestSchema.shape.page.meta()).toEqual(
+            {
+                description: 'page number, max 20',
+                example: 1,
+            }
+        );
+        expect(
+            WorkspaceAdminMemberListRequestSchema.shape.perPage.meta()
+        ).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(
+            WorkspaceAdminMemberListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, recentlyJoined. An empty or absent value uses `latest`.',
+            example: 'latest',
+        });
+    });
 });

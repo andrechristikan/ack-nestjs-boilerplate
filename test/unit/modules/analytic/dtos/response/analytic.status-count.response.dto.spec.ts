@@ -17,4 +17,19 @@ describe('AnalyticStatusCountResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticStatusCountResponseSchema.shape.statuses.meta()).toEqual(
+            { description: 'One counted row per status of a fixed status enum' }
+        );
+        expect(
+            AnalyticStatusCountResponseSchema.shape.statuses.element.shape.status.meta()
+        ).toEqual({ description: 'Status the row counts', example: 'pending' });
+        expect(
+            AnalyticStatusCountResponseSchema.shape.statuses.element.shape.count.meta()
+        ).toEqual({
+            description: 'Number of rows holding the status',
+            example: expect.any(Number),
+        });
+    });
 });

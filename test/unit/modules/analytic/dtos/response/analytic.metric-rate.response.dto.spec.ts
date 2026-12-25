@@ -23,4 +23,20 @@ describe('AnalyticMetricRateResponseSchema', () => {
             AnalyticMetricRateResponseSchema.shape.rate.meta()?.description
         ).toContain('0-100');
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticMetricRateResponseSchema.shape.count.meta()).toEqual({
+            description: 'Number of rows matching the metric window',
+            example: expect.any(Number),
+        });
+        expect(AnalyticMetricRateResponseSchema.shape.total.meta()).toEqual({
+            description: 'Number of rows the count is measured against',
+            example: expect.any(Number),
+        });
+        expect(AnalyticMetricRateResponseSchema.shape.rate.meta()).toEqual({
+            description:
+                'Count divided by total, as a percentage between 0-100',
+            example: expect.any(Number),
+        });
+    });
 });

@@ -340,13 +340,7 @@ export class NotificationService {
             throw new NotificationAlreadyReadException();
         }
 
-        const marked = await this.notificationRepository.markAsRead(
-            notificationId,
-            userId
-        );
-        if (!marked) {
-            throw new NotificationAlreadyReadException();
-        }
+        await this.notificationRepository.markAsRead(notificationId, userId);
     }
 
     async markAllAsRead(userId: string): Promise<number> {

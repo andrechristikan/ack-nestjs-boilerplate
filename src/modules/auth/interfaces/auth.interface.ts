@@ -8,7 +8,7 @@ import {
 export interface IAuthToken {
     tokenType: string;
     roleType: EnumRoleType;
-    expiresIn: number;
+    expiresInSeconds: number;
     accessToken: string;
     refreshToken: string;
 }

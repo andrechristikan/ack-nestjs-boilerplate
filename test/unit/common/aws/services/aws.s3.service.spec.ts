@@ -1544,12 +1544,17 @@ describe('AwsS3Service', () => {
                     access: EnumAwsS3Accessibility.public,
                 })
             ).resolves.toEqual({
-                expiredInSeconds: 1800,
+                expiresInSeconds: 1800,
                 presignUrl: 'https://presigned.example.com',
                 key: 'users/avatar.jpg',
                 mime: 'image/jpeg',
                 extension: 'jpg',
             });
+            expect(getSignedUrl).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                { expiresIn: 1800 }
+            );
         });
 
         it('uses the given expiry over the default', async () => {
@@ -1560,10 +1565,16 @@ describe('AwsS3Service', () => {
             );
             const result = await service.presignGetItem('users/avatar.jpg', {
                 access: EnumAwsS3Accessibility.public,
-                expiredInSeconds: 60,
+                expiresInSeconds: 60,
             });
 
-            expect(result?.expiredInSeconds).toBe(60);
+            expect(result.expiresInSeconds).toBe(60);
+            expect(result).not.toHaveProperty('expiredInSeconds');
+            expect(getSignedUrl).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                { expiresIn: 60 }
+            );
         });
     });
 
@@ -1614,7 +1625,7 @@ describe('AwsS3Service', () => {
             await service.presignPutItem(dto, {
                 access: EnumAwsS3Accessibility.public,
                 forceUpdate: true,
-                expiredInSeconds: 90,
+                expiresInSeconds: 90,
             });
 
             expect(getSignedUrl).toHaveBeenCalledWith(
@@ -1741,10 +1752,43 @@ describe('AwsS3Service', () => {
             const result = await service.presignPutItem(dto, {
                 access: EnumAwsS3Accessibility.public,
                 forceUpdate: true,
-                expiredInSeconds: 60,
+                expiresInSeconds: 60,
             });
 
-            expect(result?.expiredInSeconds).toBe(60);
+            expect(result.expiresInSeconds).toBe(60);
+            expect(result).not.toHaveProperty('expiredInSeconds');
+            expect(getSignedUrl).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                {
+                    expiresIn: 60,
+                    signableHeaders: new Set(['content-type']),
+                }
+            );
+        });
+
+        it('returns the configured expiry when none is given', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+
+            const result = await service.presignPutItem(dto, {
+                access: EnumAwsS3Accessibility.public,
+                forceUpdate: true,
+            });
+
+            expect(result.expiresInSeconds).toBe(1800);
+            expect(result).not.toHaveProperty('expiredInSeconds');
+            expect(getSignedUrl).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                {
+                    expiresIn: 1800,
+                    signableHeaders: new Set(['content-type']),
+                }
+            );
         });
     });
 
@@ -1787,7 +1831,7 @@ describe('AwsS3Service', () => {
                 partNumber: dto.partNumber,
                 size: dto.size,
                 presignUrl: 'https://presigned.example.com',
-                expiredInSeconds: 1800,
+                expiresInSeconds: 1800,
             });
         });
 
@@ -1800,10 +1844,36 @@ describe('AwsS3Service', () => {
 
             const result = await service.presignPutItemPart(dto, {
                 access: EnumAwsS3Accessibility.public,
-                expiredInSeconds: 60,
+                expiresInSeconds: 60,
             });
 
-            expect(result?.expiredInSeconds).toBe(60);
+            expect(result.expiresInSeconds).toBe(60);
+            expect(result).not.toHaveProperty('expiredInSeconds');
+            expect(getSignedUrl).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                { expiresIn: 60 }
+            );
+        });
+
+        it('returns the configured expiry when none is given', async () => {
+            const service = await createInitializedAwsS3Service(
+                configValues,
+                {},
+                s3Doubles
+            );
+
+            const result = await service.presignPutItemPart(dto, {
+                access: EnumAwsS3Accessibility.public,
+            });
+
+            expect(result.expiresInSeconds).toBe(1800);
+            expect(result).not.toHaveProperty('expiredInSeconds');
+            expect(getSignedUrl).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                { expiresIn: 1800 }
+            );
         });
     });
 

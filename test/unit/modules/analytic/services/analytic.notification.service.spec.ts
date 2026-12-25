@@ -33,7 +33,7 @@ describe('AnalyticNotificationService', () => {
     let service: AnalyticNotificationService;
 
     beforeEach(async () => {
-        analyticCache.buildDashboardKey.mockImplementation(
+        analyticCache.buildAnalyticDashboardKey.mockImplementation(
             (metric, start, end) =>
                 `${metric}:${start?.toISOString() ?? '_'}:${end?.toISOString() ?? '_'}`
         );
@@ -84,7 +84,9 @@ describe('AnalyticNotificationService', () => {
             );
 
             expect(result).toEqual({ channels: rows });
-            expect(analyticCache.buildDashboardKey).toHaveBeenCalledWith(
+            expect(
+                analyticCache.buildAnalyticDashboardKey
+            ).toHaveBeenCalledWith(
                 EnumAnalyticDashboardMetric.notificationDelivery,
                 startDate,
                 endDate

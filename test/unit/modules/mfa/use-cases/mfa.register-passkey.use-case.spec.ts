@@ -381,7 +381,7 @@ describe('MfaRegisterPasskeyUseCase', () => {
             );
         });
 
-        it('reads the registration challenge, then asserts the re-authentication', async () => {
+        it('reads the registration challenge, then asserts the reauthentication', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -416,7 +416,7 @@ describe('MfaRegisterPasskeyUseCase', () => {
             );
         });
 
-        it('passes the method, codes, and email code of the request to the re-authentication', async () => {
+        it('passes the method, codes, and email code of the request to the reauthentication', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -447,7 +447,7 @@ describe('MfaRegisterPasskeyUseCase', () => {
             });
         });
 
-        it('completes the re-authentication first on one tx, claims the challenge, registers the passkey, creates the codes, adds the entry, and answers the passkey with the codes', async () => {
+        it('completes the reauthentication first on one tx, claims the challenge, registers the passkey, creates the codes, adds the entry, and answers the passkey with the codes', async () => {
             const calls: string[] = [];
             userAuthService.completeReauthenticationInTx.mockImplementation(
                 async () => {
@@ -648,7 +648,7 @@ describe('MfaRegisterPasskeyUseCase', () => {
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('rethrows an app exception of the transaction unchanged, adding no entry', async () => {
+        it('rethrows an `AppBaseException` of the transaction unchanged, adding no entry', async () => {
             const failure = new MfaPasskeyInvalidException();
             mfaPasskeyService.registerInTx.mockRejectedValue(failure);
 

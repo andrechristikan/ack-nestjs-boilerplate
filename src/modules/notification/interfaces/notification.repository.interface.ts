@@ -43,7 +43,7 @@ export interface INotificationRepository {
         sentAt: Date,
         updatedBy: string
     ): Promise<void>;
-    markAsRead(notificationId: string, userId: string): Promise<boolean>;
+    markAsRead(notificationId: string, userId: string): Promise<void>;
     markAllAsRead(
         userId: string,
         excludedTypes: EnumNotificationType[]
@@ -60,7 +60,7 @@ export interface INotificationRepository {
         at: Date,
         failureTokenCount: number,
         updatedBy: string
-    ): Promise<boolean>;
+    ): Promise<void>;
     updateDeliverySentAtInTx(
         tx: IDatabaseTransactionClient,
         notificationId: string,
