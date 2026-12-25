@@ -24,7 +24,7 @@
     "forgotPassword": "If an account can use this email, reset instructions are on their way.",
     "resetPassword": "Your password is reset.",
     "resetPasswordGenerateMfa": "Choose how to verify your password reset.",
-    "signUp": "You're signed up.",
+    "signUp": "Check your email to finish signing up.",
     "loginCredential": "You're logged in.",
     "loginGeneratePasskey": "You can now log in with your passkey.",
     "loginWithPasskey": "You're logged in with your passkey.",

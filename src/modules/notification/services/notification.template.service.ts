@@ -171,6 +171,17 @@ export class NotificationTemplateService {
                         'utf8'
                     ),
                 };
+            case EnumNotificationKind.existingAccountSignUp:
+                return {
+                    subject: 'You Already Have an Account',
+                    htmlBody: readFileSync(
+                        join(
+                            templateDir,
+                            'notification.existing-account-sign-up.template.hbs'
+                        ),
+                        'utf8'
+                    ),
+                };
             case EnumNotificationKind.newDeviceLogin:
                 return {
                     subject: 'Device Login',

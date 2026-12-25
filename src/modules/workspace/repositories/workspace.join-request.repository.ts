@@ -90,25 +90,29 @@ export class WorkspaceJoinRequestRepository
             select: WorkspaceJoinRequestRefSelect,
         });
 
-        await Promise.all(
-            pending.map(({ id, expiredAt }) => {
-                const nonce = this.helperHashService.sha256Hash(id);
-                return tx.workspaceJoinRequest.updateMany({
-                    where: {
-                        id,
-                        status: EnumWorkspaceJoinRequestStatus.pending,
-                    },
-                    data: {
-                        status:
-                            expiredAt <= now
-                                ? EnumWorkspaceJoinRequestStatus.expired
-                                : EnumWorkspaceJoinRequestStatus.canceled,
-                        nonce,
-                        updatedBy,
-                    },
-                });
-            })
-        );
+        const cancellations = pending.map(({ id, expiredAt }) => {
+            const nonce = this.helperHashService.sha256Hash(id);
+
+            return tx.workspaceJoinRequest.update({
+                where: {
+                    id,
+                    status: EnumWorkspaceJoinRequestStatus.pending,
+                },
+                data: {
+                    status:
+                        expiredAt <= now
+                            ? EnumWorkspaceJoinRequestStatus.expired
+                            : EnumWorkspaceJoinRequestStatus.canceled,
+                    nonce,
+                    updatedBy,
+                },
+            });
+        });
+        try {
+            await Promise.all(cancellations);
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async expireStalePending(): Promise<number> {
@@ -191,21 +195,21 @@ export class WorkspaceJoinRequestRepository
             },
             select: WorkspaceJoinRequestRefSelect,
         });
-        if (stale) {
-            const staleNonce = this.helperHashService.sha256Hash(stale.id);
-            await tx.workspaceJoinRequest.updateMany({
-                where: {
-                    id: stale.id,
-                    status: EnumWorkspaceJoinRequestStatus.pending,
-                },
-                data: {
-                    status: EnumWorkspaceJoinRequestStatus.expired,
-                    nonce: staleNonce,
-                },
-            });
-        }
-
         try {
+            if (stale) {
+                const staleNonce = this.helperHashService.sha256Hash(stale.id);
+                await tx.workspaceJoinRequest.update({
+                    where: {
+                        id: stale.id,
+                        status: EnumWorkspaceJoinRequestStatus.pending,
+                    },
+                    data: {
+                        status: EnumWorkspaceJoinRequestStatus.expired,
+                        nonce: staleNonce,
+                    },
+                });
+            }
+
             return await tx.workspaceJoinRequest.create({
                 data: {
                     workspaceId,
@@ -299,7 +303,7 @@ export class WorkspaceJoinRequestRepository
         tx: IDatabaseTransactionClient,
         workspaceId: string,
         userId: string
-    ): Promise<number> {
+    ): Promise<void> {
         const now = this.helperDateService.now();
         const pending = await tx.workspaceJoinRequest.findFirst({
             where: {
@@ -310,24 +314,26 @@ export class WorkspaceJoinRequestRepository
             select: WorkspaceJoinRequestRefSelect,
         });
         if (!pending) {
-            return 0;
+            return;
         }
 
         const nonce = this.helperHashService.sha256Hash(pending.id);
-        const { count } = await tx.workspaceJoinRequest.updateMany({
-            where: {
-                id: pending.id,
-                status: EnumWorkspaceJoinRequestStatus.pending,
-            },
-            data: {
-                status:
-                    pending.expiredAt <= now
-                        ? EnumWorkspaceJoinRequestStatus.expired
-                        : EnumWorkspaceJoinRequestStatus.canceled,
-                nonce,
-            },
-        });
-
-        return count;
+        try {
+            await tx.workspaceJoinRequest.update({
+                where: {
+                    id: pending.id,
+                    status: EnumWorkspaceJoinRequestStatus.pending,
+                },
+                data: {
+                    status:
+                        pending.expiredAt <= now
+                            ? EnumWorkspaceJoinRequestStatus.expired
+                            : EnumWorkspaceJoinRequestStatus.canceled,
+                    nonce,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 }

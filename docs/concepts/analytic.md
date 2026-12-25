@@ -59,7 +59,7 @@ A result is either answered on request or generated in the background. Every res
 
 The generated signals are `impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, and `mfaAdoption` (`EnumAnalyticSnapshotSignal`).
 
-- `AnalyticQueue` declares one scheduler per signal. Each runs every `analytic.snapshot.refreshIntervalInMs` and at once on a start, and a tick is the `refreshSnapshot` job with the signal as its payload. A scheduler has no outbox row ([Queue][ref-doc-concept-queue]).
+- `AnalyticQueue` declares one scheduler per signal. Each runs every `analytic.snapshot.refreshIntervalInMs` and at once when a boot creates or changes its scheduler, and a tick is the `refreshSnapshot` job with the signal as its payload. A scheduler has no outbox row ([Queue][ref-doc-concept-queue]).
 - `AnalyticProcessRefreshSnapshotUseCase` switches on the signal, calls the owning analytic service to compute it, and hands the result to `AnalyticSnapshotService`.
 - A signal with items goes through `replace` (the five signals other than the three below): it writes the run's items in batches of `analytic.snapshot.writeBatchSize` under a new run id, swaps the signal's header to that run, and then deletes the items of earlier runs. A signal whose result is a fixed set of named values goes through `replaceHeader` and writes no item: `concurrentSessions`, `devicePerUser`, and `mfaAdoption`.
 - No transaction spans a run. A header write that fails rejects the job, and the retry heals it.
@@ -105,7 +105,9 @@ The generated signals are `impossibleTravel`, `deviceProliferation`, `sharedFing
 ```typescript
     async getMemberRoles(workspaceId: string): Promise<IAnalyticRoleCount[]> {
         const key =
-            this.analyticCache.buildWorkspaceMemberRolesKey(workspaceId);
+            this.analyticCache.buildAnalyticWorkspaceMemberRolesKey(
+                workspaceId
+            );
 
         return this.cacheService.readThrough(
             key,

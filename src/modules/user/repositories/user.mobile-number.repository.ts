@@ -123,9 +123,9 @@ export class UserMobileNumberRepository
         userId: string,
         mobileNumberId: string,
         verifiedAt: Date
-    ): Promise<boolean> {
+    ): Promise<void> {
         try {
-            const { count } = await tx.userMobileNumber.updateMany({
+            await tx.userMobileNumber.update({
                 where: {
                     id: mobileNumberId,
                     userId,
@@ -134,8 +134,6 @@ export class UserMobileNumberRepository
                 },
                 data: { isVerified: true, verifiedAt },
             });
-
-            return count > 0;
         } catch (error: unknown) {
             throw this.toException(error);
         }
@@ -146,10 +144,10 @@ export class UserMobileNumberRepository
         userId: string,
         mobileNumberId: string,
         deletedAt: Date
-    ): Promise<boolean> {
+    ): Promise<void> {
         const deletedMobileNumberPattern = this.deletedMobileNumberPattern;
         try {
-            const { count } = await tx.userMobileNumber.updateMany({
+            await tx.userMobileNumber.update({
                 where: { id: mobileNumberId, userId, deletedAt: null },
                 data: {
                     number: deletedMobileNumberPattern.replace(
@@ -160,8 +158,6 @@ export class UserMobileNumberRepository
                     deletedBy: userId,
                 },
             });
-
-            return count > 0;
         } catch (error: unknown) {
             throw this.toException(error);
         }
@@ -178,20 +174,24 @@ export class UserMobileNumberRepository
         });
 
         const deletedMobileNumberPattern = this.deletedMobileNumberPattern;
-        await Promise.all(
-            mobileNumbers.map(({ id }) =>
-                tx.userMobileNumber.updateMany({
-                    where: { id, deletedAt: null },
-                    data: {
-                        number: deletedMobileNumberPattern.replace(
-                            '{id}',
-                            () => id
-                        ),
-                        deletedAt,
-                        deletedBy: userId,
-                    },
-                })
-            )
-        );
+        try {
+            await Promise.all(
+                mobileNumbers.map(({ id }) =>
+                    tx.userMobileNumber.update({
+                        where: { id, deletedAt: null },
+                        data: {
+                            number: deletedMobileNumberPattern.replace(
+                                '{id}',
+                                () => id
+                            ),
+                            deletedAt,
+                            deletedBy: userId,
+                        },
+                    })
+                )
+            );
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 }

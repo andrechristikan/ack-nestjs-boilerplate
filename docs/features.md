@@ -46,7 +46,7 @@ flowchart LR
 Password and JWT:
 
 - A user logs in with email and password. The API issues an ES256 access token and an ES512 refresh token, verified against the JWKS endpoints that serve the JWKS files (`auth.jwt.accessToken.jwksUri` and `auth.jwt.refreshToken.jwksUri`), and rotates the refresh token on every refresh.
-- A password keeps a history, an admin-issued temporary password expires, and a budget of failed attempts locks the password login for `passwordLockDurationInMinutes`, a metadata key of the `loginWithCredential` flag.
+- A password keeps a history, an admin-issued temporary password expires, and a budget of failed attempts locks the password login for `passwordLockDurationInMinutes`, a metadata key of the `loginWithCredential` flag. The password login and sign-up answer alike whether or not an account holds the email.
 - Needed when clients log in with credentials and call the API with bearer tokens.
 - Pages: [Authentication][ref-doc-concept-authentication], [Route Protection Guide][ref-doc-guide-route-protection].
 

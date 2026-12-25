@@ -183,25 +183,19 @@ describe('UserPasswordService', () => {
             ).not.toThrow();
         });
 
+        it('returns when the lock ends now', () => {
+            expect(() =>
+                service.assertPasswordAttemptAvailable({
+                    ...baseUser,
+                    passwordLockedUntil: now,
+                })
+            ).not.toThrow();
+        });
+
         it('returns when the user holds no lock', () => {
             expect(() =>
                 service.assertPasswordAttemptAvailable(baseUser)
             ).not.toThrow();
-        });
-    });
-
-    describe('assertPasswordNotLocked', () => {
-        it('throws UserPasswordAttemptMaxException when the counted failure locked login', () => {
-            expect(() => service.assertPasswordNotLocked(true)).toThrow(
-                expect.objectContaining({
-                    module: 'user',
-                    statusCode: EnumUserStatusCodeError.passwordAttemptMax,
-                })
-            );
-        });
-
-        it('returns when the counted failure did not lock', () => {
-            expect(() => service.assertPasswordNotLocked(false)).not.toThrow();
         });
     });
 

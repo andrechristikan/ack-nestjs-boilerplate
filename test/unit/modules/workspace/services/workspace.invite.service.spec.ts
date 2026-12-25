@@ -1555,17 +1555,19 @@ describe('WorkspaceInviteService', () => {
 
     describe('revokeInviteInTx', () => {
         it('revokes the invite and adds the revoker entry and the invitee entry after the write on one tx', async () => {
-            workspaceInviteRepository.revokeInTx.mockResolvedValue(true);
+            workspaceInviteRepository.revokeInTx.mockResolvedValue();
 
-            await service.revokeInviteInTx(
-                tx,
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'invite-1',
-                'workspace-1',
-                'user-2'
-            );
+            await expect(
+                service.revokeInviteInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    'invite-1',
+                    'workspace-1',
+                    'user-2'
+                )
+            ).resolves.toBeUndefined();
 
             expect(workspaceInviteRepository.revokeInTx).toHaveBeenCalledWith(
                 tx,
@@ -1612,7 +1614,7 @@ describe('WorkspaceInviteService', () => {
         });
 
         it('adds only the revoker entry for an invitee with no account', async () => {
-            workspaceInviteRepository.revokeInTx.mockResolvedValue(true);
+            workspaceInviteRepository.revokeInTx.mockResolvedValue();
 
             await service.revokeInviteInTx(
                 tx,
@@ -1643,8 +1645,9 @@ describe('WorkspaceInviteService', () => {
             ]);
         });
 
-        it('throws WorkspaceInviteAlreadyProcessedException and adds no entry when the guarded revoke matches no pending invite', async () => {
-            workspaceInviteRepository.revokeInTx.mockResolvedValue(false);
+        it('passes a repository rejection through and adds no entry', async () => {
+            const failure = new Error('revoke failed');
+            workspaceInviteRepository.revokeInTx.mockRejectedValue(failure);
 
             await expect(
                 service.revokeInviteInTx(
@@ -1656,11 +1659,7 @@ describe('WorkspaceInviteService', () => {
                     'workspace-1',
                     null
                 )
-            ).rejects.toMatchObject({
-                constructor: WorkspaceInviteAlreadyProcessedException,
-                module: 'workspace',
-                statusCode: EnumWorkspaceStatusCodeError.inviteAlreadyProcessed,
-            });
+            ).rejects.toBe(failure);
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
     });

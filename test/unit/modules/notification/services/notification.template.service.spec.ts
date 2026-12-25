@@ -91,6 +91,11 @@ describe('NotificationTemplateService', () => {
             subject: 'Login Locked',
         },
         {
+            name: EnumNotificationKind.existingAccountSignUp,
+            file: 'notification.existing-account-sign-up.template.hbs',
+            subject: 'You Already Have an Account',
+        },
+        {
             name: EnumNotificationKind.newDeviceLogin,
             file: 'notification.new-device-login.template.hbs',
             subject: 'Device Login',
@@ -188,12 +193,14 @@ describe('NotificationTemplateService', () => {
                 service.emailDeleteAll([
                     EnumNotificationKind.welcome,
                     EnumNotificationKind.resetPassword,
+                    EnumNotificationKind.existingAccountSignUp,
                 ])
             ).resolves.toBeUndefined();
             expect(awsSesService.deleteTemplates).toHaveBeenCalledTimes(1);
             expect(awsSesService.deleteTemplates).toHaveBeenCalledWith([
                 { name: EnumNotificationKind.welcome },
                 { name: EnumNotificationKind.resetPassword },
+                { name: EnumNotificationKind.existingAccountSignUp },
             ]);
         });
 

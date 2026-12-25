@@ -185,7 +185,7 @@ protected async handle(
 }
 ```
 
-A job may run again after a retry, a BullBoard re-run, or an operator action, so every handler decides the same way on every attempt. A handler with no per-step state that commits once records its result on its outbox row in that transaction and, on a later run, returns the recorded result and writes nothing. A handler with step state patches the row with `OutboxService.replaceDataInTx` inside the step's transaction.
+A job may run again after a retry, a BullBoard re-run, or an operator action, so every handler decides the same way on every attempt. A handler with no per-step state that commits once records its result on its outbox row in that transaction and, on a later run, returns the recorded result and writes nothing. A handler with step state writes the whole payload back to the row with `OutboxService.replaceData`, or with `replaceDataInTx` inside the step's transaction. Both update the row by its id, so a missing row fails the job.
 
 ## Job ids and dedupe
 

@@ -59,7 +59,7 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | --- | --- | --- | --- | --- |
 | `activityLog` | `createMany` | effect | low | `ActivityLogQueue.recordEffect`, `recordEffectFromPayload` |
 | `activityLog` | `purgeExpired` | scheduler | low | `activityLog.purgeExpiredCron`, in `app.timezone` |
-| `analytic` | `refreshSnapshot` | scheduler | low | one scheduler per snapshot signal (`impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, `mfaAdoption`), every `analytic.snapshot.refreshIntervalInMs`, also at once on boot |
+| `analytic` | `refreshSnapshot` | scheduler | low | one scheduler per snapshot signal (`impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, `mfaAdoption`), every `analytic.snapshot.refreshIntervalInMs`, also at once when a boot creates or changes the scheduler |
 | `cache` | `invalidate` | effect | high | `CacheQueue.invalidateEffect` |
 | `mfa` | `purgeExpired` | scheduler | low | `mfa.purgeExpiredCron`, in `app.timezone` |
 | `outbox` | `sweep` | scheduler | none | every `outbox.sweepIntervalInMs` |
@@ -82,8 +82,8 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | `user` | `deleteSelf` | effect | high | `UserQueue.deleteSelfEffect` |
 | `user` | `revokeSocialToken` | effect | low | `UserQueue.revokeSocialTokenEffect` |
 | `userAuth` | `purgeExpired` | scheduler | low | `user.purgeExpiredCron`, in `app.timezone` |
-| `workspace` | `expireStaleInvites` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once on boot |
-| `workspace` | `expireStaleJoinRequests` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once on boot |
+| `workspace` | `expireStaleInvites` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once when a boot creates or changes the scheduler |
+| `workspace` | `expireStaleJoinRequests` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once when a boot creates or changes the scheduler |
 | `workspace` | `softDelete` | effect | high | `WorkspaceQueue.softDeleteEffect` |
 
 The priority `none` means the job template sets no priority. The priority `by kind` is the `queuePriority` of the notification kind in `NotificationKindContract`:
@@ -105,6 +105,7 @@ The priority `none` means the job template sets no priority. The priority `by ki
 | `resetMfaByAdmin` | high | none, the row id |
 | `changeMfa` | medium | none, the row id |
 | `loginLocked` | medium | none, the row id |
+| `existingAccountSignUp` | medium | `notification.idempotencyKey.userDayPattern` |
 | `newDeviceLogin` | high | none, the row id |
 | `publishTermPolicy` | medium | none, the row id |
 | `userAcceptTermPolicy` | low | `notification.idempotencyKey.userTermPolicyPattern` |
@@ -126,6 +127,7 @@ The placeholders:
 | --- | --- |
 | `{process}` | The process name of the job: the notification kind for `notify`, the job name for a channel step, `publish` or `publishTermPolicy` for a term policy |
 | `{userId}`, `{reference}`, `{joinRequestId}`, `{termPolicyId}`, `{notificationId}` | The string field of that name in the context the effect carries |
+| `{day}` | The string field of that name in the context: the date in `app.timezone` as `YYYY-MM-DD` |
 | `{batchId}` | The id of one batch of recipients of a term policy publication |
 | `{resendNonce}` | A fresh id drawn for each resend |
 
@@ -135,6 +137,7 @@ The placeholders:
 | `notification` / `notify`, kinds marked `referencePattern` | `notification.idempotencyKey.referencePattern` | `{process}-{reference}` |
 | `notification` / `notify`, kinds marked `joinRequestPattern` | `notification.idempotencyKey.joinRequestPattern` | `{process}-{joinRequestId}-{userId}` |
 | `notification` / `notify`, kinds marked `userTermPolicyPattern` | `notification.idempotencyKey.userTermPolicyPattern` | `{process}-{userId}-{termPolicyId}` |
+| `notification` / `notify`, kinds marked `userDayPattern` | `notification.idempotencyKey.userDayPattern` | `{process}-{userId}-{day}` |
 | a notification channel step (`send` on the email, push, and SMS queues) | `notification.idempotencyKey.stepPattern` | `{process}-{notificationId}` |
 | `notificationEmail` / `sendUnregistered` | `notification.idempotencyKey.referencePattern` | `{process}-{reference}` |
 | `notificationEmail` / `publishTermPolicy` | `notification.idempotencyKey.termPolicyBatchPattern` | `{process}-{termPolicyId}-{batchId}` |

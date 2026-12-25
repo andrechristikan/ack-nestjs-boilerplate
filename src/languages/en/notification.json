@@ -61,6 +61,10 @@
             "title": "Login locked",
             "body": "Hi {username}, {methodLabel} login to your account is locked until {lockedUntil}."
         },
+        "existingAccountSignUp": {
+            "title": "You already have an account",
+            "body": "Hi {username}, someone tried to sign up with your email, but you already have an account. If this was you, log in, or reset your password if you forgot it."
+        },
         "newDeviceLogin": {
             "title": "New device login",
             "body": "Hi {username}, we saw a login from a new device, {device}, in {city} at {loginAt}."

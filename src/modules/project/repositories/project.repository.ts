@@ -228,18 +228,22 @@ export class ProjectRepository
         });
 
         const deletedSlugPattern = this.deletedSlugPattern;
-        await Promise.all(
-            projects.map(({ id }) =>
-                client.project.updateMany({
-                    where: { id, deletedAt: null },
-                    data: {
-                        slug: deletedSlugPattern.replace('{id}', () => id),
-                        deletedAt,
-                        deletedBy,
-                    },
-                })
-            )
-        );
+        try {
+            await Promise.all(
+                projects.map(({ id }) =>
+                    client.project.update({
+                        where: { id, deletedAt: null },
+                        data: {
+                            slug: deletedSlugPattern.replace('{id}', () => id),
+                            deletedAt,
+                            deletedBy,
+                        },
+                    })
+                )
+            );
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
 
         return projects.length;
     }

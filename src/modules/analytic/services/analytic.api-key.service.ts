@@ -23,7 +23,7 @@ export class AnalyticApiKeyService {
     }
 
     async getApiKeyActiveExpired(): Promise<IAnalyticApiKeyActiveExpired> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.apiKeyActiveExpired,
             null,
             null

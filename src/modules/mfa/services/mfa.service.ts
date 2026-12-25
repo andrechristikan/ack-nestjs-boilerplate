@@ -627,7 +627,7 @@ export class MfaService {
         return { totpStep, pendingSecret, failure: null };
     }
 
-    /** Stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes, then resets the counter and the lock; a missing passkey throws MfaPasskeyInvalidException, and an absent backup-code hash, a missing row, a backup-code guard miss, or a replayed TOTP step throws MfaInvalidException, before the reset. */
+    /** Stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes, then resets the counter and the lock; an absent backup-code hash, a missing row, a backup-code guard miss, or a replayed TOTP step throws MfaInvalidException, before the reset. */
     async completeInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
@@ -712,21 +712,17 @@ export class MfaService {
         return isCreated ? backupCodes.codes : null;
     }
 
-    /** Replaces the backup codes and answers the plain ones; a guarded write that misses throws MfaNotEnabledException. */
+    /** Replaces the backup codes and answers the plain ones. */
     async regenerateBackupCodesInTx(
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<string[]> {
         const backupCodes = await this.generateBackupCodes();
-        const isRegenerated =
-            await this.mfaRepository.regenerateBackupCodesInTx(
-                tx,
-                userId,
-                backupCodes.hashes
-            );
-        if (!isRegenerated) {
-            throw new MfaNotEnabledException();
-        }
+        await this.mfaRepository.regenerateBackupCodesInTx(
+            tx,
+            userId,
+            backupCodes.hashes
+        );
 
         return backupCodes.codes;
     }

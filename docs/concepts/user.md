@@ -63,18 +63,25 @@ flowchart TB
 
 ## Sign-up and personal workspace
 
-Sign-up (`UserSignUpUseCase`) is behind the `signUp` flag. It queues a verification email as an outbox row in its transaction.
+Sign-up (`UserSignUpUseCase`) is behind the `signUp` flag. It answers 201 with the message "Check your email to finish signing up." and no data, whether or not an account holds the email.
 
 The body carries the email, the username, the password, the country, the client kind, the two consent flags `cookies` and `marketing`, an optional display name, and an optional invite token. Before the transaction opens, one parallel batch checks:
 
 - the invite, when a token is present, and the email it names
 - the default role, `user.default.role`
-- that the email and the username are free. A taken email answers `UserEmailExistException` (409, `51002`). A username passes its pattern (`UserUsernameNotAllowedException`, 400, `51013`), a whole-word bad-word list (`UserUsernameContainBadWordException`, 400, `51014`), and the unique check (`UserUsernameExistException`, 409, `51003`).
+- whether an account holds the email
+- the username: its pattern, a whole-word bad-word list, and whether it is free
 - the latest published term policies of `termsOfService` and `privacy`, plus `cookies` and `marketing` when accepted
 - the country
 - the password policy ([Password checks][ref-doc-concept-authentication-password])
 
-One transaction, with the timeout `user.createTimeoutInMs`, then writes:
+After the batch, the flow runs in this order:
+
+1. The username is asserted, so a refused username answers the same whatever the email is: `UserUsernameNotAllowedException` (400, `51013`), `UserUsernameContainBadWordException` (400, `51014`), or `UserUsernameExistException` (409, `51003`).
+2. The password is hashed, for a free email and for a held one alike (`UserRegistrationService.prepareSignUp`).
+3. The flow branches on whether an account holds the email.
+
+A free email creates the account. One transaction, with the timeout `user.createTimeoutInMs`, writes:
 
 1. The user row, unverified, with the default role.
 2. An empty `Mfa` row, a password history row of type `signUp`, and the default notification settings.
@@ -82,9 +89,16 @@ One transaction, with the timeout `user.createTimeoutInMs`, then writes:
 4. The term-policy acceptances of the types above.
 5. The outbox rows: the welcome notification, the verification email, and the activity entries.
 
+An email that an account holds creates no account:
+
+- No user, workspace, term-policy acceptance, verification, or activity-log entry is written, and an invite the request names stays pending.
+- One transaction adds the `existingAccountSignUp` notification alone, which tells the owner of an active account that the account exists, at most once a day ([Kinds][ref-doc-reference-notification-kinds]). An account that is not active gets no message.
+
+The admin create answers a held email with `UserEmailExistException` (409, `51002`).
+
 Social sign-up writes the same rows without a password, a password history row, or a verification email, adds the `UserSocial` link, and sends the `welcomeSocial` notification. An admin create and an import also write a personal workspace, and the user is verified at create.
 
-The commands show a sign-up on a local application with the seeded default API key ([apiKey][ref-doc-reference-database-apikey]). The first reads a country id from the list route, whose `data` array holds one object per country with its `id`. The second posts the body: `email`, `username` (3 to 50 letters, digits, `-`, and `_`), `password` (8 to 64 characters), `countryId`, `cookies`, `marketing`, and `from` (`website` or `mobile`). The optional `name` and `inviteToken` are left out. It answers 201 with no data.
+The commands show a sign-up with a free email on a local application with the seeded default API key ([apiKey][ref-doc-reference-database-apikey]). The first reads a country id from the list route, whose `data` array holds one object per country with its `id`. The second posts the body: `email`, `username` (3 to 50 letters, digits, `-`, and `_`), `password` (8 to 64 characters), `countryId`, `cookies`, `marketing`, and `from` (`website` or `mobile`). The optional `name` and `inviteToken` are left out. It answers 201 with no data.
 
 ```bash
 curl -s -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/v1/public/country/list
@@ -102,7 +116,7 @@ curl -i -X PATCH -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKv
 - A verification is a `Verification` row. The token or code is stored as its SHA-256 hash, so reading the database yields no usable token, and the row expires after `verification.expiresInMinutes`.
 - The email link carries a `verification.tokenLength` token, and `verification.linkPattern` builds it. A used, expired, or unknown token answers `UserTokenInvalidException` (400, `51016`). An already verified user answers `UserEmailAlreadyVerifiedException` (400, `51017`).
 - A verified email sets `isVerified`, adds the `verifiedEmail` notification, and writes the `userEmailVerified` entry in one transaction.
-- Resending the email answers 200 in every account state and sends only to an active, unverified account outside `verification.resendInMinutes`. The answer says nothing about whether an account exists. A credential login that matches an unverified account sends the same email and answers `UserEmailNotVerifiedException` (403, `51015`) whether or not the email went out.
+- Resending the email answers 200 in every account state and sends only to an active, unverified account outside `verification.resendInMinutes`. The answer says nothing about whether an account exists. A credential login whose password matches an active, unverified account that is not locked sends the same email and answers `UserEmailNotVerifiedException` (403, `51015`) whether or not the email went out.
 - An admin-created or imported user is verified at create. A social login verifies an unverified account in place.
 - A mobile number is added after a reauthentication. Its phone code belongs to the phone codes of the country the request names (`UserMobileNumberInvalidException`, 400, `51012`), and the user does not already hold the same number (`UserMobileNumberExistException`, 409, `51018`). Verification sends a code of `verification.otpLength` digits, and a send inside the resend window (`verification.resendInMinutes`) answers 200 and sends nothing. A wrong, expired, or used code answers `UserTokenInvalidException` (400, `51016`), a verified number `UserMobileNumberAlreadyVerifiedException` (400, `51032`), and an unknown number `UserMobileNumberNotFoundException` (404, `51004`). Updating the number or its phone code clears the verification and marks its unused codes used.
 
@@ -142,7 +156,7 @@ The guard of a logged-in route (`UserGuard`, mounted by `@UserProtected()`) re-r
 
 - A user row that is gone, which includes a soft-deleted user, answers `UserAccountNotFoundException` (401, `51019`).
 - A blocked user answers `UserBlockedForbiddenException` (403, `51008`). Any other status that is not `active` answers `UserInactiveForbiddenException` (403, `51007`).
-- The guard answers `UserEmailNotVerifiedException` (403, `51015`) on every `@UserProtected()` route, because the decorator's `isVerified` defaults to `true` and no route passes `false`. It answers `51010` only for a token whose `loginWith` is `credential`. The credential login answers `51015` too, after the password matched.
+- The guard answers `UserEmailNotVerifiedException` (403, `51015`) on every `@UserProtected()` route, because the decorator's `isVerified` defaults to `true` and no route passes `false`. It answers `51010` only for a token whose `loginWith` is `credential`. The credential login answers `51015` too, after the password matched on an account that is not locked.
 
 `UserService.validateUserGuard` in `src/modules/user/services/user.service.ts` runs these checks in order, the password expiry run abridged:
 
@@ -178,9 +192,10 @@ An admin changes a status. The use case refuses the admin's own account, a targe
 
 Failed attempts lock a credential for a while without changing the status:
 
-- `User.passwordAttempt` counts failed password checks of a login and of a reauthentication. The failure that reaches `passwordMaxAttempts`, a metadata of the `loginWithCredential` flag, zeroes the counter and sets `passwordLockedUntil` to `passwordLockDurationInMinutes` ahead.
+- `User.passwordAttempt` counts wrong passwords of a login on an active account that is not locked, and failed password checks of a reauthentication. The failure that reaches `passwordMaxAttempts`, a metadata of the `loginWithCredential` flag, zeroes the counter and sets `passwordLockedUntil` to `passwordLockDurationInMinutes` ahead.
 - The same transaction adds the `userMaxPasswordAttemptReached` entry and the mandatory `loginLocked` notification.
-- While the lock runs, a password check answers `UserPasswordAttemptMaxException` (403, `51011`) before it compares anything. The password lock ends with the clock, a password write, or an admin status change from `inactive` to `active`. Once the lock has run out, a match resets the counter.
+- While the lock runs, a reauthentication answers `UserPasswordAttemptMaxException` (403, `51011`) before it compares anything, and the failure that reaches the budget on a reauthentication answers `51011` too. A login answers its one 401 ([Login methods][ref-doc-concept-authentication-login]).
+- The password lock ends with the clock, a password write, or an admin status change from `inactive` to `active`. Once the lock has run out, a match resets the counter.
 - The lock touches no status, session, or device. The MFA budget has its own lock: [Attempts and lockout][ref-doc-concept-mfa-lockout].
 
 ## Self-deletion and purge
@@ -205,6 +220,7 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 <!-- REFERENCES -->
 
 [ref-doc-concept-authentication]: authentication.md
+[ref-doc-concept-authentication-login]: authentication.md#login-methods
 [ref-doc-concept-authentication-social]: authentication.md#social-login-and-its-nonce
 [ref-doc-concept-authentication-password]: authentication.md#password-checks
 [ref-doc-concept-session]: session.md
@@ -223,6 +239,7 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 [ref-doc-workspace]: workspace.md
 [ref-doc-concept-workspace-member-email]: workspace.md#roles-and-ownership
 [ref-doc-notification]: notification.md
+[ref-doc-reference-notification-kinds]: ../reference/notification.md#kinds
 [ref-doc-activity-log]: ../reference/activity-log.md
 [ref-doc-reference-configuration-user]: ../reference/configuration.md#user
 [ref-doc-reference-status-codes-user]: ../reference/status-codes.md#user

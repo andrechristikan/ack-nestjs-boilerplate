@@ -321,13 +321,13 @@ export class OutboxService implements OnApplicationBootstrap {
         );
     }
 
-    /** Writes the whole payload as the row's data: the data the job received with the step's changes spread over it; reads no row, writes nothing when the row does not exist. */
+    /** Writes the whole payload as the row's data: the data the job received with the step's changes spread over it; reads no row. */
     async replaceData(outboxId: string, data: object): Promise<void> {
         const plain = this.databaseUtil.toPlainObject(data);
         await this.outboxRepository.replaceData(outboxId, plain);
     }
 
-    /** Writes the whole payload as the row's data on the given transaction; reads no row, writes nothing when the row does not exist. */
+    /** Writes the whole payload as the row's data on the given transaction; reads no row. */
     async replaceDataInTx(
         tx: IDatabaseTransactionClient,
         outboxId: string,

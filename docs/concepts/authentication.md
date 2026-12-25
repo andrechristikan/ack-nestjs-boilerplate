@@ -73,20 +73,23 @@ Each method has its own route and its own seeded feature flag. A disabled flag a
 
 Every first-factor login route also takes the request's device (a fingerprint, a platform, an optional name and push token) and the client kind (`website` or `mobile`).
 
-Password login (`UserLoginCredentialUseCase`) runs its checks in a fixed order. Each check throws before the next one runs:
+Password login (`UserLoginCredentialUseCase`) gives one answer, `UserCredentialInvalidException` (401, `51025`), for an unknown email, an account whose status is not `active`, an account with no password, a wrong password, the failure that locks the account, and a locked account with the right or the wrong password. Each of those refusals costs one Argon2id hash, so the hashing work does not depend on whether an account holds the email. The checks run in a fixed order:
 
-1. An unknown email, an account whose status is not `active`, and an account with no password all answer `UserCredentialInvalidException` (401, `51025`), so the answer never says which case failed.
-2. A password lock that has not ended answers `UserPasswordAttemptMaxException` (403, `51011`) before the password is compared, so a guess made during a lock is never compared and learns nothing.
-3. The password is compared with its Argon2id hash. A mismatch is counted in a transaction of its own that also writes the `userLoginFailed` entry. The count commits before the request throws, so the failed attempt survives the failure. The failure that reaches the budget locks password login and answers `51011`. Any other mismatch answers `51025`.
-4. An unverified email sends a verification email when the account is outside its resend window, then answers `UserEmailNotVerifiedException` (403, `51015`) whether or not it sent one.
-5. An expired password answers `UserPasswordExpiredException` (403, `51010`). Only a temporary password an admin issued expires: [Password, reset, and history][ref-doc-concept-user-password].
+1. For an unknown email, an account that is not active, and an account with no password, the given password is hashed once, the hash is dropped, and the request answers `51025`.
+2. For any other account, the password is compared with its Argon2id hash, whether or not a lock is running. The compare is the one hash of the request.
+3. A wrong password on an account that is not locked is counted in a transaction of its own that also writes the `userLoginFailed` entry. The count commits before the request throws `51025`, so the failed attempt survives the failure. The failure that reaches the budget also locks the password login in that transaction, and the `loginLocked` email tells the owner about the lock and when it ends ([Status and lockout][ref-doc-concept-user-lockout]).
+4. A locked account answers `51025` whether the password matches or not, and nothing is counted, recorded, or sent.
+5. An unverified email sends a verification email when the account is outside its resend window, then answers `UserEmailNotVerifiedException` (403, `51015`) whether or not it sent one.
+6. An expired password answers `UserPasswordExpiredException` (403, `51010`). Only a temporary password an admin issued expires: [Password, reset, and history][ref-doc-concept-user-password].
 
-The budget and the lock duration are the `passwordMaxAttempts` and `passwordLockDurationInMinutes` metadata of the `loginWithCredential` flag. A matching password resets the counter and the lock in the transaction that issues the session, the MFA challenge, or the verification email. A matching password that ends in `51010`, or in `51015` with no email sent, resets nothing. The lock touches no status, session, or device: [Status and lockout][ref-doc-concept-user-lockout].
+Only a password that matches on an account that is not locked reaches the `51015` and `51010` checks. A login never answers `UserPasswordAttemptMaxException` (403, `51011`), which belongs to a reauthentication.
+
+The budget and the lock duration are the `passwordMaxAttempts` and `passwordLockDurationInMinutes` metadata of the `loginWithCredential` flag. A matching password on an account that is not locked resets the counter and the lock in the transaction that issues the session, the MFA challenge, or the verification email. A matching password that ends in `51010`, or in `51015` with no email sent, resets nothing. The lock touches no status, session, or device.
 
 Passkey login (`UserLoginWithPasskeyUseCase`) is two calls:
 
 1. The first call is public. It creates an `MfaChallenge` row with the purpose `passwordless` and no user, and answers the `challengeToken` with the WebAuthn request options. The challenge has no user because the passkey is a discoverable credential (a resident key is required): the assertion names the credential id, and the credential names the user.
-2. The second call sends the challenge token and the assertion. The use case finds the passkey by the credential id the assertion names, loads its user, and applies the account checks of a password login.
+2. The second call sends the challenge token and the assertion. The use case finds the passkey by the credential id the assertion names, loads its user, and checks that the account is active and verified.
 
 The second call ends in one of these ways:
 

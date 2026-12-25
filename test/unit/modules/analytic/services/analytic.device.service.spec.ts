@@ -56,7 +56,7 @@ describe('AnalyticDeviceService', () => {
             'analytic.device.inactivityInMs': deviceInactivityInMs,
             'session.idleTimeoutInMs': idleTimeoutInMs,
         });
-        analyticCache.buildDashboardKey.mockImplementation(
+        analyticCache.buildAnalyticDashboardKey.mockImplementation(
             (metric, start, end) =>
                 `${metric}:${start?.toISOString() ?? '_'}:${end?.toISOString() ?? '_'}`
         );

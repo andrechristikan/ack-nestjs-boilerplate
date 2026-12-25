@@ -38,7 +38,7 @@ This page lists the facts of the notification module, for a developer who looks 
 | Type | Holds |
 | --- | --- |
 | `userActivity` | Account and workspace events: welcome, verification, reauthentication code, workspace invite and join request |
-| `securityAlert` | Security events: password, MFA change and reset, login locked, new device login |
+| `securityAlert` | Security events: password, MFA change and reset, login locked, sign-up with the email of an existing account, new device login |
 | `transactional` | System events: term policy published or accepted, process result |
 | `marketing` | Promotional messages. A setting can address the type, and no kind uses it |
 
@@ -88,6 +88,7 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 | `resetMfaByAdmin` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
 | `changeMfa` | `securityAlert` | `critical` | email, push | silent, inApp | yes |
 | `loginLocked` | `securityAlert` | `critical` | email | silent, inApp | yes |
+| `existingAccountSignUp` | `securityAlert` | `critical` | email | silent, inApp | yes |
 | `newDeviceLogin` | `securityAlert` | `critical` | email, push | silent, inApp | no |
 | `publishTermPolicy` | `transactional` | `normal` | email | silent, inApp | no |
 | `userAcceptTermPolicy` | `transactional` | `normal` | none | silent, inApp | no |
@@ -98,6 +99,8 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 | `workspaceJoinRejected` | `userActivity` | `normal` | email, push | silent, inApp | no |
 
 - A kind whose channels hold `email` sends the SES template of its name. `verificationMobileNumber` sends SMS and has no template. `userAcceptTermPolicy` has no pending channel and no template.
+- `existingAccountSignUp` tells the owner of an account that somebody tried to sign up with its email: the account exists, and the owner logs in or resets the password. It carries no verification link and no reset link ([User][ref-doc-concept-user-sign-up]).
+- `existingAccountSignUp` is sent at most once per user and day: its job id is `notification.idempotencyKey.userDayPattern` (`{process}-{userId}-{day}`, the day in `app.timezone`), and a second sign-up on the same day finds the stored outbox row and adds no notification.
 - The invite to an address with no account is not a kind of its own: it sends the `workspaceInvite` template through `NotificationEmailQueue.notifyUnregisteredInviteEffect`.
 
 ## Email templates
@@ -120,6 +123,7 @@ A template file is `src/modules/notification/templates/notification.<kind-in-keb
 | `resetMfaByAdmin` | `notification.reset-mfa-by-admin.template.hbs` | `Reset Two Factor By Admin` | none | none |
 | `changeMfa` | `notification.change-mfa.template.hbs` | `Multi-factor Authentication Changed` | `actionLabel` | none |
 | `loginLocked` | `notification.login-locked.template.hbs` | `Login Locked` | `methodLabel`, `lockedUntil` | none |
+| `existingAccountSignUp` | `notification.existing-account-sign-up.template.hbs` | `You Already Have an Account` | none | none |
 | `newDeviceLogin` | `notification.new-device-login.template.hbs` | `Device Login` | `loginFrom`, `loginWith`, `loginAt`, `browser`, `deviceDetail`, `os`, `ipAddress` | none |
 | `publishTermPolicy` | `notification.publish-term-policy.template.hbs` | `Publish Term Policy` | `type`, `version` | none |
 | `processResult` | `notification.process-result.template.hbs` | `{{title}}` | `status`, `statusColor`, `title`, `description`, `link`, `linkExpiredAt` | `link` |
@@ -209,6 +213,7 @@ A job carries `{ outboxId }` and the outbox row keeps the payload. Every field n
 
 [ref-doc-concept-notification]: ../concepts/notification.md
 [ref-doc-concept-notification-encryption]: ../concepts/notification.md#payload-encryption
+[ref-doc-concept-user-sign-up]: ../concepts/user.md#sign-up-and-personal-workspace
 [ref-doc-guide-notification]: ../guides/notification.md
 [ref-doc-guide-email-template]: ../guides/email-template.md
 [ref-doc-reference-queue]: queue.md

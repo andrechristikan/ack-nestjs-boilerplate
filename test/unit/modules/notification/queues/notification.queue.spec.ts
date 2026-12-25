@@ -60,6 +60,8 @@ describe('NotificationQueue', () => {
                             '{process}-{joinRequestId}-{userId}',
                         'notification.idempotencyKey.userTermPolicyPattern':
                             '{process}-{userId}-{termPolicyId}',
+                        'notification.idempotencyKey.userDayPattern':
+                            '{process}-{userId}-{day}',
                     }),
                 },
                 NotificationUtil,
@@ -245,6 +247,69 @@ describe('NotificationQueue', () => {
                 priority: EnumQueuePriority.medium,
                 idempotencyKey: null,
             });
+        });
+
+        it('returns the existing-account sign-up effect keyed by the kind, the user, and the day', () => {
+            const context = {
+                userId: 'user-id',
+                proceedBy: 'user-id',
+                day: '2026-01-01',
+            };
+
+            const result = queue.notifyEffect(
+                EnumNotificationKind.existingAccountSignUp,
+                context
+            );
+
+            expect(result).toEqual({
+                queue: EnumNotificationQueue.notification,
+                name: EnumNotificationProcess.notify,
+                data: {
+                    kind: EnumNotificationKind.existingAccountSignUp,
+                    context: {
+                        ...context,
+                        snapshot: null,
+                        verificationId: null,
+                    },
+                    recipient: null,
+                    notificationId: null,
+                },
+                priority: EnumQueuePriority.medium,
+                idempotencyKey: 'existingAccountSignUp-user-id-2026-01-01',
+            });
+        });
+
+        it('keys the existing-account sign-up effect the same within a day and apart on the next day and for another user', () => {
+            const context = {
+                userId: 'user-id',
+                proceedBy: 'user-id',
+                day: '2026-01-01',
+            };
+
+            const first = queue.notifyEffect(
+                EnumNotificationKind.existingAccountSignUp,
+                context
+            );
+            const sameDay = queue.notifyEffect(
+                EnumNotificationKind.existingAccountSignUp,
+                context
+            );
+            const nextDay = queue.notifyEffect(
+                EnumNotificationKind.existingAccountSignUp,
+                { ...context, day: '2026-01-02' }
+            );
+            const otherUser = queue.notifyEffect(
+                EnumNotificationKind.existingAccountSignUp,
+                { ...context, userId: 'other-id', proceedBy: 'other-id' }
+            );
+
+            expect(sameDay.idempotencyKey).toBe(first.idempotencyKey);
+            expect(nextDay.idempotencyKey).toBe(
+                'existingAccountSignUp-user-id-2026-01-02'
+            );
+            expect(otherUser.idempotencyKey).toBe(
+                'existingAccountSignUp-other-id-2026-01-01'
+            );
         });
 
         it('returns the notify effect with the link sealed against the recipient and the reference key', () => {

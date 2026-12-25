@@ -31,7 +31,7 @@ export class AnalyticNotificationService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticNotificationDeliveryResult> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.notificationDelivery,
             startDate,
             endDate

@@ -16,7 +16,7 @@ describe('NotificationAlreadyReadException', () => {
                     EnumNotificationStatusCodeError[
                         EnumNotificationStatusCodeError.alreadyRead
                     ],
-                httpStatus: HttpStatus.BAD_REQUEST,
+                httpStatus: HttpStatus.CONFLICT,
                 messagePath: 'notification.error.alreadyRead',
             });
         });

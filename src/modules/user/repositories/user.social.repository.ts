@@ -73,8 +73,8 @@ export class UserSocialRepository implements IUserSocialRepository {
         tokenClientId: string,
         updatedBy: string
     ): Promise<void> {
-        await tx.userSocial.updateMany({
-            where: { userId, provider },
+        await tx.userSocial.update({
+            where: { userId_provider: { userId, provider } },
             data: { encryptedToken, tokenClientId, updatedBy },
         });
     }

@@ -191,8 +191,6 @@ describe('WorkspaceClaimInviteUseCase', () => {
             workspaceJoinRequestService.cancelPendingByUserInTx.mockImplementation(
                 async () => {
                     callOrder.push('cancelJoinRequest');
-
-                    return 1;
                 }
             );
             userService.setLastWorkspaceInTx.mockImplementation(async () => {
@@ -313,8 +311,6 @@ describe('WorkspaceClaimInviteUseCase', () => {
                     events.push('start:cancel');
                     await Promise.resolve();
                     events.push('end:cancel');
-
-                    return 1;
                 }
             );
             userService.setLastWorkspaceInTx.mockImplementation(async () => {

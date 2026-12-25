@@ -168,6 +168,10 @@ export interface INotificationChangeMfaContext extends INotificationContextBase 
     actionLabel: string;
 }
 
+export interface INotificationExistingAccountSignUpContext extends INotificationContextBase {
+    day: string;
+}
+
 export interface INotificationContextMap {
     [EnumNotificationKind.welcome]: INotificationContextBase;
     [EnumNotificationKind.welcomeSocial]: INotificationContextBase;
@@ -184,6 +188,7 @@ export interface INotificationContextMap {
     [EnumNotificationKind.resetMfaByAdmin]: INotificationSnapshotContext;
     [EnumNotificationKind.changeMfa]: INotificationChangeMfaContext;
     [EnumNotificationKind.loginLocked]: INotificationLoginLockedContext;
+    [EnumNotificationKind.existingAccountSignUp]: INotificationExistingAccountSignUpContext;
     [EnumNotificationKind.newDeviceLogin]: INotificationNewDeviceLoginContext;
     [EnumNotificationKind.publishTermPolicy]: INotificationTermPolicyContext;
     [EnumNotificationKind.userAcceptTermPolicy]: INotificationTermPolicyContext;

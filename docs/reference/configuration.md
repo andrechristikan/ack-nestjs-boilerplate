@@ -446,6 +446,7 @@ Config file: `src/configs/notification.config.ts`, interface `IConfigNotificatio
 | `notification.idempotencyKey.termPolicyBatchPattern` | `string` | `{process}-{termPolicyId}-{batchId}` |  |
 | `notification.idempotencyKey.termPolicyBatchResendPattern` | `string` | `{process}-{termPolicyId}-{batchId}-{resendNonce}` |  |
 | `notification.idempotencyKey.userTermPolicyPattern` | `string` | `{process}-{userId}-{termPolicyId}` |  |
+| `notification.idempotencyKey.userDayPattern` | `string` | `{process}-{userId}-{day}` |  |
 | `notification.idempotencyKey.stepPattern` | `string` | `{process}-{notificationId}` |  |
 | `notification.queue.maxAttempts` | `number` | `3` |  |
 | `notification.queue.keepLogs` | `number` | `20` |  |

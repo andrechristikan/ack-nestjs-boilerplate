@@ -109,10 +109,10 @@ The pair of every action is in [Activity Log Reference][ref-doc-reference-activi
 
 ## Failed logins
 
-A refused login still leaves its entries, because the entry commits before the exception is thrown.
+A counted wrong password leaves its entries although the login is refused, because they commit before the exception is thrown. A refusal that counts nothing records none of them: an unknown email, an account that is not active or has no password, and any attempt on a locked account.
 
-- A wrong password runs one transaction that counts the attempt and records `userLoginFailed`. The failed user is both `userId` and `createdBy`. The use case then throws `UserCredentialInvalidException`.
-- When the counted attempt reaches the budget, the same transaction records `userMaxPasswordAttemptReached` and adds the `loginLocked` notification, and the use case throws `UserPasswordAttemptMaxException` ([User][ref-doc-concept-user-lockout]).
+- A wrong password on an active account that is not locked runs one transaction that counts the attempt and records `userLoginFailed`. The failed user is both `userId` and `createdBy`. The use case then throws `UserCredentialInvalidException`.
+- When the counted attempt reaches the budget, the same transaction records `userMaxPasswordAttemptReached` and adds the `loginLocked` notification, and the login throws the same `UserCredentialInvalidException` ([User][ref-doc-concept-user-lockout]).
 - The lock on MFA attempts records `userMaxMfaAttemptReached` the same way ([MFA][ref-doc-concept-mfa]).
 - The three actions take `user` as `target` and `workspace` as `none`, with empty metadata.
 - A wrong password on a reauthentication records `userReauthenticationFailed`, and every wrong MFA proof records `userMfaVerificationFailed`, both in the same way and beside the reach-max entry when the budget is reached.

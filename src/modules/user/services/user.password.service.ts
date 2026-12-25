@@ -162,15 +162,8 @@ export class UserPasswordService {
     }
 
     /** Throws UserPasswordAttemptMaxException while the lock of the user ends later than now. */
-    assertPasswordAttemptAvailable({ passwordLockedUntil }: IUser): void {
-        const now = this.helperDateService.now();
-        if (passwordLockedUntil !== null && passwordLockedUntil > now) {
-            throw new UserPasswordAttemptMaxException();
-        }
-    }
-
-    /** Throws UserPasswordAttemptMaxException when the counted failure locked login. */
-    assertPasswordNotLocked(isLocked: boolean): void {
+    assertPasswordAttemptAvailable(user: IUser): void {
+        const isLocked = this.userUtil.isPasswordLocked(user);
         if (isLocked) {
             throw new UserPasswordAttemptMaxException();
         }

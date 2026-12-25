@@ -59,5 +59,5 @@ export interface IWorkspaceJoinRequestRepository {
         tx: IDatabaseTransactionClient,
         workspaceId: string,
         userId: string
-    ): Promise<number>;
+    ): Promise<void>;
 }

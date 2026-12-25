@@ -107,19 +107,21 @@ export class UserAuthService {
         return null;
     }
 
-    /** Resolves the active credential user of an email, counting nothing; an unknown, inactive, or passwordless account throws the credential error. */
-    async getOneForCredentialLogin(email: string): Promise<IUserCredential> {
+    /** Resolves the active credential user of an email, counting nothing; an unknown, inactive, or passwordless account hashes the password once, drops the hash, and throws the credential error, while a resolved account hashes nothing. */
+    async getOneForCredentialLogin(
+        email: string,
+        password: string
+    ): Promise<IUserCredential> {
         const user = await this.userRepository.findOneWithRoleByEmail(email);
-        if (!user || user.status !== EnumUserStatus.active) {
-            throw new UserCredentialInvalidException();
+        if (user?.status === EnumUserStatus.active) {
+            const credential = this.userPasswordService.getCredential(user);
+            if (credential !== null) {
+                return credential;
+            }
         }
+        await this.helperHashService.argon2Hash(password);
 
-        const credential = this.userPasswordService.getCredential(user);
-        if (!credential) {
-            throw new UserCredentialInvalidException();
-        }
-
-        return credential;
+        throw new UserCredentialInvalidException();
     }
 
     /** Compares the password with the credential and writes nothing; false on a mismatch or a null password. */
@@ -265,13 +267,6 @@ export class UserAuthService {
         if (!isMatch) {
             throw new UserCredentialInvalidException();
         }
-    }
-
-    /** Trims and lowercases the email; null when no undeleted user holds it. */
-    async getOneByEmail(email: string): Promise<IUser | null> {
-        const normalizedEmail = this.userUtil.normalizeEmail(email);
-
-        return this.userRepository.findOneWithRoleByEmail(normalizedEmail);
     }
 
     assertSocialLoginAllowed(user: IUser | null): IUser {

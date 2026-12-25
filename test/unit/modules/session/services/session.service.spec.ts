@@ -207,7 +207,7 @@ describe('SessionService', () => {
         const differing = { jtiDigest: OtherDigest };
 
         beforeEach(() => {
-            sessionCache.buildLoginKey.mockReturnValue(loginKey);
+            sessionCache.buildSessionLoginKey.mockReturnValue(loginKey);
         });
 
         it('returns false and invalidates the login key when the cached digest differs and the reloaded row differs too', async () => {
@@ -295,7 +295,7 @@ describe('SessionService', () => {
 
             await service.isLoginActive('user-1', 'session-1', 'jti');
 
-            expect(sessionCache.buildLoginKey).toHaveBeenCalledWith(
+            expect(sessionCache.buildSessionLoginKey).toHaveBeenCalledWith(
                 'user-1',
                 'session-1'
             );
@@ -372,7 +372,7 @@ describe('SessionService', () => {
 
     describe('deleteLogins', () => {
         it('invalidates the login key of each given session', async () => {
-            sessionCache.buildLoginKey
+            sessionCache.buildSessionLoginKey
                 .mockReturnValueOnce('key-1')
                 .mockReturnValueOnce('key-2');
 
@@ -381,12 +381,12 @@ describe('SessionService', () => {
                 { id: 'session-2', userId: 'user-1' },
             ]);
 
-            expect(sessionCache.buildLoginKey).toHaveBeenNthCalledWith(
+            expect(sessionCache.buildSessionLoginKey).toHaveBeenNthCalledWith(
                 1,
                 'user-1',
                 'session-1'
             );
-            expect(sessionCache.buildLoginKey).toHaveBeenNthCalledWith(
+            expect(sessionCache.buildSessionLoginKey).toHaveBeenNthCalledWith(
                 2,
                 'user-1',
                 'session-2'
@@ -399,7 +399,7 @@ describe('SessionService', () => {
 
         it('rethrows the cache failure', async () => {
             const failure = new RedisUnavailableException();
-            sessionCache.buildLoginKey.mockReturnValue('key-1');
+            sessionCache.buildSessionLoginKey.mockReturnValue('key-1');
             cacheService.invalidate.mockRejectedValue(failure);
 
             const rejection = service.deleteLogins('user-1', [

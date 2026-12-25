@@ -327,12 +327,12 @@ The seed sets the policies of the public and the private bucket and writes no da
 
 ### templateEmailNotification
 
-The seed upserts the SES email template of each notification kind and writes no database row.
+The seed upserts the SES email template of each notification kind that has one and writes no database row.
 
 - The seed updates every template and creates the ones SES lacks, so a changed template syncs with `node dist/migration.js templateEmailNotification --type seed` alone.
-- The seed sends the requests of all 21 kinds in turn, `aws.ses.templateIntervalInMs` apart, under the SES limit of one template request per second.
+- The seed sends the requests of those 22 kinds in turn, `aws.ses.templateIntervalInMs` apart, under the SES limit of one template request per second.
 - The seed always runs against SES and fails while the SES keys are not those of a real AWS account.
-- Its `remove()` deletes the SES template of each notification kind, the requests in turn.
+- Its `remove()` deletes the SES template of each of those kinds, the requests in turn.
 
 ## Rows removed by `remove`
 
@@ -349,7 +349,7 @@ The seed upserts the SES email template of each notification kind and writes no 
 | `commonPassword` | every `CommonPassword` row |
 | `user` | every user and every row that depends on one: `NotificationDelivery`, `TermPolicyRecipient`, `Notification`, `NotificationUserSetting`, `ProjectMember`, `WorkspaceJoinRequest`, `WorkspaceInvite`, `WorkspaceMember`, `MfaChallenge`, `MfaTotp`, `Mfa`, `Session`, `DeviceOwnership`, `Verification`, `UserMobileNumber`, `PasswordHistory`, `ForgotPassword`, `ActivityLog`, `TermPolicyUserAcceptance`, `FeatureFlagTarget`, `UserSocial`, `MfaPasskey`, and `User`, in one transaction. `Device` rows stay, and so do `Workspace` and `Project` rows, whose audit fields (`createdBy`, `updatedBy`, `deletedBy`) carry no relation to `User` |
 | `workspace` | only the seeded workspaces, found by the name `{username}'s workspace` with an owner membership of that user, and their project members, invites, join requests, projects, activity logs, and members, in one transaction |
-| `templateEmailNotification` | the SES email template of each notification kind |
+| `templateEmailNotification` | the SES email template of each notification kind that has one |
 | `awsS3Config` | nothing |
 
 <!-- REFERENCES -->

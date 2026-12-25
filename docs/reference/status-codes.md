@@ -249,7 +249,7 @@ The `module` field is `apiKey`.
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
 | `notFound` | `51200` | `NotificationNotFoundException` | 404 (`NOT_FOUND`) | `notification.error.notFound` | That notification couldn't be found. |
-| `alreadyRead` | `51201` | `NotificationAlreadyReadException` | 400 (`BAD_REQUEST`) | `notification.error.alreadyRead` | This notification is already marked as read. |
+| `alreadyRead` | `51201` | `NotificationAlreadyReadException` | 409 (`CONFLICT`) | `notification.error.alreadyRead` | This notification is already marked as read. |
 | `invalidType` | `51202` | `NotificationInvalidTypeException` | 400 (`BAD_REQUEST`) | `notification.error.invalidType` | That notification type isn't valid. |
 | `invalidChannel` | `51203` | `NotificationInvalidChannelException` | 400 (`BAD_REQUEST`) | `notification.error.invalidChannel` | That notification channel isn't valid. |
 | `settingInvalid` | `51204` | `NotificationSettingInvalidException` | 400 (`BAD_REQUEST`) | `notification.error.settingInvalid` | That notification setting couldn't be updated. Check it and try again. |
@@ -310,7 +310,7 @@ The `module` field is `termPolicy`.
 | `inviteProjectMismatch` | `51610` | `WorkspaceInviteProjectMismatchException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteProjectMismatch` | This project isn't part of the workspace. Choose a project from this workspace. |
 | `inviteRoleRequired` | `51611` | `WorkspaceInviteRoleRequiredException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteRoleRequired` | Choose a project role when you invite someone to a project, and leave it out when there's no project. |
 | `inviteNotFound` | `51612` | `WorkspaceInviteNotFoundException` | 404 (`NOT_FOUND`) | `workspace.error.inviteNotFound` | That invite couldn't be found. |
-| `inviteAlreadyProcessed` | `51613` | `WorkspaceInviteAlreadyProcessedException` | 400 (`BAD_REQUEST`) | `workspace.error.inviteAlreadyProcessed` | This invite has already been handled. |
+| `inviteAlreadyProcessed` | `51613` | `WorkspaceInviteAlreadyProcessedException` | 409 (`CONFLICT`) | `workspace.error.inviteAlreadyProcessed` | This invite has already been handled. |
 | `notPublic` | `51614` | `WorkspaceNotPublicException` | 400 (`BAD_REQUEST`) | `workspace.error.notPublic` | This workspace doesn't accept requests to join. Ask a member for an invite. |
 | `joinRequestAlreadyMember` | `51615` | `WorkspaceJoinRequestAlreadyMemberException` | 400 (`BAD_REQUEST`) | `workspace.error.joinRequestAlreadyMember` | You're already a member of this workspace. |
 | `joinRequestDuplicate` | `51616` | `WorkspaceJoinRequestDuplicateException` | 400 (`BAD_REQUEST`) | `workspace.error.joinRequestDuplicate` | You already have a pending request to join this workspace. |

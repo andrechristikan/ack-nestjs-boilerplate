@@ -152,7 +152,7 @@ export class AnalyticUserService {
     }
 
     async getUserActive(): Promise<IAnalyticActiveUsers> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.userActive,
             null,
             null
@@ -170,7 +170,7 @@ export class AnalyticUserService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticMetricCount> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.userRegistrations,
             startDate,
             endDate
@@ -188,7 +188,7 @@ export class AnalyticUserService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticMetricRate> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.userChurn,
             startDate,
             endDate
@@ -206,7 +206,7 @@ export class AnalyticUserService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticBlockedUsers> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.userBlocked,
             startDate,
             endDate
@@ -228,7 +228,7 @@ export class AnalyticUserService {
         startDate: Date | null,
         endDate: Date | null
     ): Promise<IAnalyticBucketsResult> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.userSignUpWith,
             startDate,
             endDate
@@ -246,7 +246,7 @@ export class AnalyticUserService {
         startDate: Date | null,
         endDate: Date | null
     ): Promise<IAnalyticMetricRate> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.userEmailVerification,
             startDate,
             endDate
@@ -261,7 +261,7 @@ export class AnalyticUserService {
     }
 
     async getUserStatusDistribution(): Promise<IAnalyticBucketsResult> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.userStatusDistribution,
             null,
             null
@@ -276,7 +276,7 @@ export class AnalyticUserService {
     }
 
     async getUserCountryDistribution(): Promise<IAnalyticBucketsResult> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.userCountryDistribution,
             null,
             null
@@ -291,7 +291,7 @@ export class AnalyticUserService {
     }
 
     async getUserRoleDistribution(): Promise<IAnalyticBucketsResult> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.userRoleDistribution,
             null,
             null

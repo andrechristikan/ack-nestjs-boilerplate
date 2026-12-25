@@ -39,7 +39,7 @@ export class AnalyticWorkspaceService {
         skip: number,
         limit: number
     ): string {
-        return this.analyticCache.buildDashboardPageKey(
+        return this.analyticCache.buildAnalyticDashboardPageKey(
             metric,
             startDate,
             endDate,
@@ -94,7 +94,7 @@ export class AnalyticWorkspaceService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticMetricCount> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.workspaceCreation,
             startDate,
             endDate
@@ -112,7 +112,7 @@ export class AnalyticWorkspaceService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticStatusCount[]> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.workspaceInviteFunnel,
             startDate,
             endDate
@@ -135,7 +135,7 @@ export class AnalyticWorkspaceService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticStatusCount[]> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.workspaceJoinOutcomes,
             startDate,
             endDate
@@ -208,7 +208,7 @@ export class AnalyticWorkspaceService {
         startDate: Date | null,
         endDate: Date | null
     ): Promise<IAnalyticWorkspaceSummary> {
-        const key = this.analyticCache.buildWorkspaceSummaryKey(
+        const key = this.analyticCache.buildAnalyticWorkspaceSummaryKey(
             workspaceId,
             startDate,
             endDate
@@ -233,7 +233,7 @@ export class AnalyticWorkspaceService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticStatusCount[]> {
-        const key = this.analyticCache.buildWorkspaceInviteFunnelKey(
+        const key = this.analyticCache.buildAnalyticWorkspaceInviteFunnelKey(
             workspaceId,
             startDate,
             endDate
@@ -252,7 +252,7 @@ export class AnalyticWorkspaceService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticStatusCount[]> {
-        const key = this.analyticCache.buildWorkspaceJoinOutcomesKey(
+        const key = this.analyticCache.buildAnalyticWorkspaceJoinOutcomesKey(
             workspaceId,
             startDate,
             endDate
@@ -268,7 +268,9 @@ export class AnalyticWorkspaceService {
 
     async getMemberRoles(workspaceId: string): Promise<IAnalyticRoleCount[]> {
         const key =
-            this.analyticCache.buildWorkspaceMemberRolesKey(workspaceId);
+            this.analyticCache.buildAnalyticWorkspaceMemberRolesKey(
+                workspaceId
+            );
 
         return this.cacheService.readThrough(
             key,

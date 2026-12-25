@@ -100,13 +100,11 @@ export class MfaPasskeyRepository
         counter: number,
         now: Date,
         updatedBy: string
-    ): Promise<boolean> {
-        const { count } = await tx.mfaPasskey.updateMany({
+    ): Promise<void> {
+        await tx.mfaPasskey.update({
             where: { id: passkeyId },
             data: { counter, lastUsedAt: now, updatedBy },
         });
-
-        return count > 0;
     }
 
     async updateNameInTx(
