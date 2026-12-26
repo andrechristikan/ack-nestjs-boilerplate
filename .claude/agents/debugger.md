@@ -45,7 +45,7 @@ Quote the decisive line.
 
 Boot: the application runs in the Docker `apis` container through the steps in `.claude/skills/ack-build/references/boot.md`, which give `<port>` and `<start>`. Starting those containers and leaving them up is the one side effect this agent makes.
 
-The local `.env` carries live third-party credentials: trigger no email, push, or S3 write. A symptom that does not reproduce is a hand-back listing every command tried.
+The local `.env` carries live third-party credentials: trigger no email, push, or storage write. A symptom that does not reproduce is a hand-back listing every command tried.
 
 ## Trace
 

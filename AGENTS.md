@@ -5,7 +5,7 @@ An opinionated, production-shaped NestJS starter. It is a boilerplate: no extern
 - identity and auth: JWT with JWKS, social login, API keys, sessions, devices, MFA
 - access control: roles, CASL policy abilities, term-policy gating, feature flags
 - workspace and project: mandatory multi-workspace, invites, join requests, workspace-scoped projects
-- platform: notifications, file upload and S3 presign, activity log, i18n, health, country data
+- platform: notifications, file upload through signed links, activity log, i18n, health, country data
 
 ## Stack
 
@@ -21,7 +21,7 @@ src/migration.ts        seed entry: instrument, then bootstrapMigration
 src/instrument.ts       Sentry init and event scrubbing
 src/swagger.ts          OpenAPI document builder
 src/app/                app.module and the APP_FILTER chain
-src/common/             shared module: database, cache, redis, pagination, request, response, logger, message, helper, file, doc, aws, firebase, sentry, queue, outbox
+src/common/             shared module: database, cache, redis, pagination, request, response, logger, message, helper, file, storage, doc, aws, firebase, sentry, queue, outbox
 src/configs/            registerAs config files and the index barrel
 src/generated/          prisma-client/ and package/, gitignored, from pnpm generate
 src/languages/          nestjs-i18n JSON, one file per module prefix

@@ -10,7 +10,7 @@ Every side effect is an `Outbox` row that commits with its action's write, inser
 - The payload copied into the job: BullMQ is the worker and the database holds the data.
 - `@nestjs/event-emitter`: in-memory events add a second, non-durable mechanism whose `suppressErrors` default swallows listener failures.
 - `@nestjs/cqrs`: it adds the same second, non-durable in-memory mechanism.
-- Only `notification` and kit jobs in a job's flow: it forbids an activity entry and an S3 delete from a job.
+- Only `notification` and kit jobs in a job's flow: it forbids an activity entry and a stored-object delete from a job.
 - Any module's job called a side effect: a domain write hides in a queued job.
 - A lint list of queue class names: every new kit queue edits it.
 - The reviewer alone enforcing the closed list: a breach waits for a review where the lint fails it at once.

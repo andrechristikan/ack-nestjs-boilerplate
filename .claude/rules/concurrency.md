@@ -31,7 +31,7 @@ const [role, email] = await Promise.all([readRole, readEmail, gateCountry]);
     - a statement whose failure is the answer: a guarded write whose miss the flow reads as an answer, or that writes the request's own subject (the invite it revokes, the authenticator it enables), `UserAuthService.completeReauthenticationInTx` and `MfaService.completeReauthenticationInTx` in turn, an insert whose unique collision is mapped or retried;
     - a credential proof (the `UserAuthService` and `MfaService` reauthentication checks `checkReauthenticationPassword` and `checkReauthentication`, `MfaService.check`, `checkPasskeyLogin`, `checkTotpSetupCode`, the password compare), so a failed proof is counted and recorded;
     - a statement another depends on;
-    - a cheap check before the expensive or external work it guards (S3, an argon2 hash, a send).
+    - a cheap check before the expensive or external work it guards (a storage call, an argon2 hash, a send).
 - Every other guarded one-row write (each row of a loop over rows its method just read, the pending row a method closes, the row a job read before its transaction) is off that list: the second bullet binds it.
 - argon2id hashes, and argon2id compares over several hashes, run under `Promise.all`.
 - Parallel is not the goal: where the order serves, the sequence stays.

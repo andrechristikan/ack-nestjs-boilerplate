@@ -28,7 +28,7 @@ Prose writes one term per concept, the Write column. A code name in backticks ke
 | proving identity again before a sensitive action | reauthentication (noun), reauthenticate (verb), reauthenticated (adjective) | re-authentication, re-authenticate |
 | a user deleting their own account | self-deletion (noun), delete their own account (verb phrase), the self-deletion job | account deletion, self-delete as a noun |
 | `/public`, `/system`, `/admin`, `/user`, `/shared` | scope: a route's scope, the five scopes, router scopes | surface, router surface |
-| a path the API serves | route; a URL of another service (the JWKS URL, an S3 or SES endpoint) stays an endpoint | endpoint, for an API route |
+| a path the API serves | route; a URL of another service (the JWKS URL, a storage or SES endpoint) stays an endpoint | endpoint, for an API route |
 | the running NestJS process | the application (it boots, reads `.env`, connects, logs) | the app; the server, for the application |
 | the numeric code of an exception (`50501`) | status code, the `statusCode` field | error code |
 | the HTTP response status (`409`) | HTTP status | HTTP code |

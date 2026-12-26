@@ -17,5 +17,5 @@ The application boots only with both dependencies reachable, and an outage answe
 - A catch in every repository read: a new read forgetting it answers 500, and reads and writes would answer two ways.
 - Every database error no contract names answering 503: a bug answers "try again later", and clients retry a request that cannot pass.
 - The P1001, P1002, P1008, P1017, and P2024 codes as the outage signal: a probe on Prisma 6.19.x raised none of them for an outage.
-- One unavailable exception per client: S3 and SES share the `aws` kit, so two classes would carry two status codes and two messages for one answer.
+- One unavailable exception per client: the public and private disks share the `storage` kit, so two classes would carry two status codes and two messages for one answer.
 - One application-wide unavailable exception: the response stops naming the dependency.

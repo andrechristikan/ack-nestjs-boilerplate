@@ -28,9 +28,8 @@ NestJS runs guards bottom-up: the decorator nearest the method executes first, s
 @RequestThrottleProtected({ user: true }) // 11. Per-user throttle guard; runs after JWT
 @AuthJwtAccessProtected()              // 12. JWT; a social login guard sits above 10, so the flag runs first
 @ApiKeyProtected()                     // 13. API key; @ApiKeySystemProtected() on every system route
-@FileUploadSingle() @RequestTimeout(RequestUploadTimeout) // 14. Upload routes: multipart interceptor, then timeout
-@HttpCode(HttpStatus.OK)               // 15. @Post only
-@Get('/endpoint')                      // 16. HTTP method, always last
+@HttpCode(HttpStatus.OK)               // 14. @Post only
+@Get('/endpoint')                      // 15. HTTP method, always last
 ```
 
 - `@RequestThrottleProtected` (`src/common/request/decorators/request.decorator.ts`) mounts the per-user throttle guard directly above `@AuthJwtAccessProtected()`, so it runs after the JWT guard and before every guard that reads the database; a route with no JWT guard keeps the slot, directly above `@ApiKeyProtected()`. It takes `{ user: true, route? }` when JWT-protected and `{ route }` only on `public` and `system` (`EnumRequestThrottleRoute`).
