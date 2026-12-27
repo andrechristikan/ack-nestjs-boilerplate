@@ -71,6 +71,7 @@ flowchart TB
     - Any other path, `package.json` and `prisma/` included: every gate. CI and the commit gates run every gate whatever the paths.
 - The session answers first and skips ceremony, in full sentences: `.claude/hooks/caveman.sh` sets this voice, caveman lite, at every session start.
 - An agent hands back in `ultracave`, the copied skill's tersest voice, and keeps every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim. `harness` and `writer` hand back in caveman lite.
+- Every hand-back ends with a `Skills:` section: one line per skill the agent loads, saying what the skill was applied to and the result. `.claude/hooks/skills-gate.sh` sends an agent back once when a line is missing, when `writer` has not read a markdown file whole after its last edit of it, or when `writer` wrote one and reports the `humanizer` pass as not run.
 - A dispatch, a file, a commit, a ticket, and a spec stay in full prose.
 - Each agent, what it writes, and its level are in [Agents][ref-doc-ai-harness-reference-agents].
 
@@ -114,7 +115,7 @@ flowchart TB
     - It runs the gates of the changed paths ([Flow](#flow)) and coverage per changed file.
     - When wiring changed, it boots the application, calls each changed route, and reads through MCP the MongoDB rows, cache keys, and queue jobs the call wrote.
     - It checks every acceptance criterion, every rule binding the changed files, and each changed route and job beside the nearest flow of the same kind.
-- Each red result goes to `coder` as a pinned fix, and a `reviewer` checks it again. The findings wait in `review.md` for `/ack-review`.
+- Each red result goes to `coder` as a pinned fix, and a `reviewer` checks it again. A red result whose fix is a file `/ack-doc` owns gets no dispatch: it stays open in `review.md`, where `/ack-doc` reads it. The findings wait in `review.md` for `/ack-review`.
 - An owner answer that rejected a named alternative is listed as a decision candidate for `/ack-harness`.
 
 ### Review
@@ -166,6 +167,7 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 - `bash .claude/hooks/rules.sh <path>...` prints the rules that bind a path.
 - Each hook, when it runs, and what it does is in [Hooks][ref-doc-ai-harness-reference-hooks].
 - `harness` alone writes `.claude/`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` and `guard-bash.sh` deny every other caller.
+- `writer` changes markdown with Edit and Write, which `skills-gate.sh` follows: `guard-bash.sh` denies it a Bash command that writes the content of a `.md` file in the repository. `rm`, `mv`, and reads stay in Bash.
 - `.claude/settings.json` turns off the user-level plugins, `caveman` included: the project depends on none, and the `/ack-*` flow is the only workflow.
 - `.claude/settings.json` also denies `git stash`, asks before the git commands its `ask` list names (`git commit` and `git push` among them), before `pnpm add`, `remove`, or `up`, before a `gh` command that writes, and before every edit of `.claude/rules/discipline.md`, which `guard-bash.sh` keeps out of Bash.
 

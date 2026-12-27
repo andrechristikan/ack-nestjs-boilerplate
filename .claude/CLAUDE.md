@@ -55,7 +55,7 @@ Skills dispatch the agents in `.claude/agents/`, `planner` for the tickets; the 
 ### Etiquette
 
 - A commit message is one conventional subject line, `<type>: <description>`, no scope, no body, no footer. `.commitlintrc` holds the types, the subject case, and the empty scope.
-- Commits and staging go through `ask`. Propose a subject only when the owner asks for a commit or the running skill's Hand back lists one. Run no `git add`, `git restore --staged`, or `git reset` the owner did not name: a staged set is the owner's review. Branch before committing on `main`.
+- Propose a subject only when the owner asks for a commit or the running skill's Hand back lists one. Run no `git add`, `git mv`, `git rm`, `git restore --staged`, or `git reset` the owner did not name: a staged set is the owner's review. Move or delete with plain `mv` or `rm`. Branch before committing on `main`.
 - The working tree on disk is the source, unstaged and untracked files included.
 - Diff with no second ref: `git diff <base>` includes uncommitted and staged work; `<base>..HEAD` omits it. Only `/ack-pr` fetches, pulls, or moves refs.
 - Every commit in a series leaves `pre-commit` and `commit-msg` green (`AGENTS.md`, Commit gates); a red hook is fixed, not skipped.

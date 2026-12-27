@@ -17,7 +17,7 @@ The session assigns the `writer` dispatches, then a reader test of what it added
 
 ## 1. Scope
 
-- The argument names the files, a `.scratch/<feature>/plan.md` whose build's changed modules are the scope, a `.scratch/requirements/doc-<slug>.md` naming its own scope, or `all` for every `docs/**/*.md`.
+- The argument names the files, a `.scratch/<feature>/plan.md` whose build's changed modules are the scope, with each red result still open in that folder's `review.md` whose fix is a file this skill owns, a `.scratch/requirements/doc-<slug>.md` naming its own scope, or `all` for every `docs/**/*.md`.
 - A `.scratch/requirements/doc-restructure-p<N>.md` scope file also names the pages to create, split, and delete; deleting a replaced page and repointing every link into it are in scope.
 - Every run also covers the root people files and `.github/**` except `copilot-instructions.md` and `CODEOWNERS`.
 - `docs/agents/`, `docs/adr/`, and `docs/*/ai-harness.md` belong to `/ack-harness`, outside `all` and the type check below; a link in `docs/*/ai-harness.md` into a page the run deletes goes to `writer` in the scope, path only.

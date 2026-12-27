@@ -59,4 +59,6 @@ The `termPolicy` seed publishes version 1 of every `EnumTermPolicyType`, `publis
 
 ## Off-limits
 
-`migration:fresh` resets the database before it seeds. `migration:build` compiles `dist/migration.js` and the other scripts build nothing: a host run builds first, and the `apis` container runs them on the `dist/` its watcher compiled.
+`migration:fresh` resets the database before it seeds. `migration:build` compiles `dist/migration.js` and the other scripts build nothing: a host run builds first. While the schema is unchanged, the `apis` container runs `migration` and `migration:seed` on the `dist/` its watcher compiled.
+
+`prisma db push`, which `migration:fresh` always runs, regenerates the client under `src/generated/`, and the watcher recompiles `dist/` while the first seed loads it (`ERR_MODULE_NOT_FOUND` on `dist/generated/prisma-client/internal/class.js`), so `migration:fresh` as one command fails in the running container. The order there, each its own command: the schema push (`pnpm db:migrate`, or `pnpm prisma db push --force-reset` for a reset), `pnpm migration:build`, `pnpm migration:seed`.

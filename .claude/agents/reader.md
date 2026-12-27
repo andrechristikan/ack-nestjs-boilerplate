@@ -5,6 +5,7 @@ description: >-
 tools: Read, Bash
 model: opus
 effort: high
+skills: ponytail, caveman
 ---
 
 # reader
@@ -20,7 +21,8 @@ One of: a spec, a plan, and a tickets folder (a plan); an orchestration file and
 - Anything outside the dispatch is one hand-back line.
 - Run `bash .claude/hooks/rules.sh <every file you judge>` and read each rule it prints.
 - Open each ADR `Decisions to honor` names. A change an ADR rejects, or a rule `rules.sh` printed forbids, is an Important finding citing the ADR or the rule.
-- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+- `ponytail`: an abstraction, an option, or a step nothing asks for is a finding.
+- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## A plan
 

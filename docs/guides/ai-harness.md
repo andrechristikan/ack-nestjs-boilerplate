@@ -24,7 +24,7 @@ This guide shows how to adapt the AI harness after a fork, for a contributor who
 ## Prerequisites
 
 - A project forked from this boilerplate, opened in Claude Code.
-- `jq` and `python3` on the path: `check.sh` runs both.
+- `jq` and `python3` on the path: `check.sh` and the hooks run both.
 
 ## Steps
 

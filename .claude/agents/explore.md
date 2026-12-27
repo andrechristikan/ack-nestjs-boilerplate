@@ -7,6 +7,7 @@ model: haiku
 effort: medium
 maxTurns: 25
 omitClaudeMd: true
+skills: ponytail, caveman
 ---
 
 # explore
@@ -25,4 +26,5 @@ You locate code. Judging and reviewing what you find belong to other agents.
 - One line per pointer: `file:line`, then what is there.
 - Then what was searched and not found.
 - Pointers only: no file dump, no recommendation.
-- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+- `ponytail`: only the pointers that answer the question.
+- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.

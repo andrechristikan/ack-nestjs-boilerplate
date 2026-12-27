@@ -52,7 +52,7 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 
 | Hook | Runs | Does |
 | --- | --- | --- |
-| `guard-bash.sh` | before every Bash call | denies owner-only database commands, `git stash`, secret reads, non-pnpm installs, a command that writes `.claude/rules/discipline.md`, a command that writes under `src/` or `test/`, which Edit and Write change, a command that writes a harness file from a caller that does not own it, an `explore` command other than one read-only `ls`, `grep`, `rg`, `find`, `git log`, `git diff`, `git grep`, or `git ls-files`, and every `researcher` command |
+| `guard-bash.sh` | before every Bash call | denies owner-only database commands, `git stash`, secret reads, non-pnpm installs, a command that writes `.claude/rules/discipline.md`, a command that writes under `src/` or `test/`, which Edit and Write change, a command that writes a harness file from a caller that does not own it, a `writer` command that writes the content of a `.md` file in the repository, an `explore` command other than one read-only `ls`, `grep`, `rg`, `find`, `git log`, `git diff`, `git grep`, or `git ls-files`, and every `researcher` command |
 | `guard-write.sh` | before every file write | denies secrets, generated trees, edits to a copied skill, an `eslint-disable` comment, a focused or skipped spec, a harness file from a caller that does not own it, and a `researcher` write outside its output file |
 | `guard-session.sh` | before every MongoDB and Redis MCP call, web search, and web fetch | denies the session's own call, naming the agent to dispatch; a call inside an agent runs |
 | `rules-gate.sh` | before every file write, and after every file read | denies a write until the session or agent has read whole every path-scoped rule that binds the file, and names the rules still unread |
@@ -60,6 +60,7 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | `verify.sh` | at session start, and when a session stops | records the `src/` and `test/` files already changed at start; at stop, for every `src/` and `test/` file changed since, whatever wrote it, runs typecheck and the unit specs of their modules, skipped when those files are unchanged since the last green run |
 | `roster.sh` | at session start | prints the `/ack-*` commands |
 | `caveman.sh` | at session start, resume, clear, and compaction | sets the session's voice to caveman lite: the answer first, no ceremony, full sentences |
+| `skills-gate.sh` | when an agent of `.claude/agents/` starts, and when it stops | at start, gives the agent the text of each copied skill its file cites that `skills:` cannot preload, and asks for a closing `Skills:` section; at stop, sends the agent back once when the section or a skill's line is missing, when `writer` has not read a markdown file whole after its last edit of it, or when `writer` wrote one and its `humanizer` line says the pass was not run |
 | `context-hint.sh` | when the owner sends a prompt | on an `/ack-*` command with the context at 600k tokens or more, suggests `/compact` first; it never blocks |
 | `gate.sh` | when the owner sends a prompt | blocks `/ack-plan` until the spec is approved and while the plan is, `/ack-harness` on a plan until the plan is approved, `/ack-build` until the plan and every ticket are approved and every harness change is ticked, and `/ack-review` until every ticket is done, every harness change is ticked, and `review.md` exists; it names each missing item |
 
@@ -86,9 +87,9 @@ Each skill below is copied unchanged from its repository by the [`skills` CLI][r
 | `code-review` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `reviewer` |
 | `diagnosing-bugs` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `debugger` |
 | `writing-for-agents` | [mattpocock/skills][ref-mattpocock-skills] | MIT | `harness` |
-| `ponytail` | [DietrichGebert/ponytail][ref-ponytail] | MIT | the session, `coder`, `debugger`, `harness` |
-| `caveman` | [JuliusBrussee/caveman][ref-caveman] | Apache-2.0 | the session, and the `harness` and `writer` hand-backs, at lite |
-| `ultracave` | [JuliusBrussee/caveman][ref-caveman] | Apache-2.0 | every other agent's hand-back |
+| `ponytail` | [DietrichGebert/ponytail][ref-ponytail] | MIT | the session, and every agent but `researcher`, `reviewer`, and `writer` |
+| `caveman` | [JuliusBrussee/caveman][ref-caveman] | Apache-2.0 | the session, and the `harness` and `writer` hand-backs, at lite; `advisor`, `explore`, `reader`, and `tester`, whose hand-back `ultracave` governs |
+| `ultracave` | [JuliusBrussee/caveman][ref-caveman] | Apache-2.0 | every agent's hand-back but `harness` and `writer` |
 | `humanizer` | [blader/humanizer][ref-humanizer] | MIT | `writer` |
 | `documentation` | [mcollina/skills][ref-mcollina-skills] | MIT | `writer`, and the `/ack-doc` reader test |
 | `diagram-design` | [cathrynlavery/diagram-design][ref-diagram-design] | MIT | `writer`, for a designed diagram |

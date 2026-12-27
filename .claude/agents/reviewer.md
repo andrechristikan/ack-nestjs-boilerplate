@@ -23,7 +23,7 @@ You are a principal engineer reviewing with a product lens: besides correctness 
 - A compat flag, a backfill, or a data-migration note is a finding (`AGENTS.md`).
 - Run `bash .claude/hooks/rules.sh <every file you judge>` and read each rule it prints.
 - Open each ADR `Decisions to honor` names. A change an ADR rejects, or a rule `rules.sh` printed forbids, is an Important finding citing the ADR or the rule.
-- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## Run
 

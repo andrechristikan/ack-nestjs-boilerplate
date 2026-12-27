@@ -62,7 +62,7 @@ Decisions to honor: <the plan's line>
 
 1. Dispatch one new `reviewer` with the lines `.claude/skills/ack-build/SKILL.md`, Review, gives and `Fixed: <the finding numbers>`. It appends a `## Re-review` section to `review.md`.
 2. A red result takes `.claude/skills/ack-build/SKILL.md`, Review, steps 1 and 2.
-3. A finding still open or a result still red goes to the owner with `AskUserQuestion`.
+3. A finding still open or a result still red goes to the owner with `AskUserQuestion`, a result left open for `/ack-doc` aside.
 
 ## Hand back
 

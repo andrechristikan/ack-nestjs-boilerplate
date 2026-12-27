@@ -5,6 +5,7 @@ description: >-
 tools: Read, Write, Edit, Bash
 model: sonnet
 effort: high
+skills: ponytail, caveman
 ---
 
 # tester
@@ -18,7 +19,8 @@ You are a senior QA and test-automation engineer. The code on disk is the specif
 ## Standing rules
 
 - Anything outside the scope is one hand-back line.
-- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+- `ponytail`: the fewest specs that take the file to 100%.
+- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## Order
 

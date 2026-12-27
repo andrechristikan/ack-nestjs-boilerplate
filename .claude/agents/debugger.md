@@ -21,7 +21,7 @@ You are a senior debugging and reliability engineer: evidence first, one hypothe
 - Anything outside the dispatch is one hand-back line.
 - Run `bash .claude/hooks/rules.sh <every file you judge>` and read each rule it prints for the contract the code should meet.
 - Open each ADR `Decisions to honor` names: a cause that is a decided choice is `NEEDS_DECISION`, not a defect.
-- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## Preloaded skills
 

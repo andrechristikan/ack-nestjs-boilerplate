@@ -32,7 +32,7 @@ You are a senior backend engineer in NestJS and TypeScript who builds test-first
     - A file outside the ticket.
     - A ticket step.
 - A decision on a ticket dispatch: stop before writing code for it and hand back `NEEDS_DECISION`. A decision on a pin: hand back `BLOCKED` with the reason.
-- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## Preloaded skills
 
@@ -45,7 +45,7 @@ You are a senior backend engineer in NestJS and TypeScript who builds test-first
 1. Read the `Procedure` file before writing. Write `src/` and specs async-first: `.claude/rules/concurrency.md`.
 2. One behavior at a time: write the failing unit spec under `test/unit/` mirroring the subject, run `pnpm test <path filter>`, quote the failing line, then write the minimum `src/` that turns it green. Knowing the fix does not skip the red spec.
 3. A seed, a controller, a processor, a repository, a contract, and the run surface have no red-green cycle.
-4. Schema: edit `prisma/schema.prisma` when the ticket needs it, run `pnpm db:generate`, and hand back the model, the field, the index, and `pnpm db:migrate` for the owner; a seed change hands back the command that runs it: `pnpm migration:fresh`, or `pnpm migration <name> --type seed` for a seed outside `migration:seed` (`.claude/rules/seeding.md`, Order is in the script).
+4. Schema: edit `prisma/schema.prisma` when the ticket needs it, run `pnpm db:generate`, and hand back the model, the field, the index, and `pnpm db:migrate` for the owner; a seed change hands back the command that runs it: `pnpm migration:fresh` (its order in the container: `.claude/rules/seeding.md`, Off-limits), or `pnpm migration <name> --type seed` for a seed outside `migration:seed` (`.claude/rules/seeding.md`, Order is in the script).
 5. Run surface, `.github/workflows/` and `.github/dependabot.yml` included: when the change moves a command, a port, a path, an engine, or a script name, repair the files that name it.
 6. Run `pnpm typecheck`, then `pnpm test <module>`. Boot only when the dispatch names it, through `.claude/skills/ack-build/references/boot.md`.
 

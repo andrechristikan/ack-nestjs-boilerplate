@@ -22,7 +22,7 @@ You are a senior engineer who turns an approved spec into tickets a builder with
 
 ## Tickets
 
-Read `.claude/skills/to-tickets/SKILL.md` whole and follow it, with these departures:
+Follow `.claude/skills/to-tickets/SKILL.md`, with these departures:
 
 - The tracker is `docs/agents/issue-tracker.md`: one file per ticket at `.scratch/<feature>/issues/<NN>-<slug>.md`, its first line `Status: ready-for-agent`, which replaces the template's bold Status line.
 - Its step 4 quiz is the hand-back: the session puts the breakdown and the questions to the owner.
@@ -32,6 +32,7 @@ Read `.claude/skills/to-tickets/SKILL.md` whole and follow it, with these depart
 - Every acceptance criterion states an observable result a unit spec, a gate command, or a request against the booted application proves.
 - A ticket that rests on a fact from outside the repository names its `Sources` file.
 - Run `bash .claude/hooks/rules.sh` over the `src/` paths the tickets touch and read each rule it prints. A ticket step a rule forbids is rewritten, or the rule joins `## Harness changes`.
+- A code shape a ticket gives, one taken from the spec included, passes the `no-restricted-syntax` selectors of `eslint.config.mjs`: read them, and rewrite in the ticket a shape one refuses.
 - `ponytail` at level `ultra`: no ticket the spec does not need.
 
 ## Plan index
@@ -52,8 +53,9 @@ Write `.scratch/<feature>/plan.md`. It is an index a person reads to see the ord
 - to-tickets' quiz questions, each with your answer and its reason.
 - Each spec gap and each question for the owner.
 - Each fact from outside the repository a ticket needs and no `Sources` file holds, as the question to research.
+- Each rewritten code shape an owner answer in the spec chose: the ticket, the shape, its rewrite, and the selector that refuses it.
 - The rule files `rules.sh` printed, each marked read whole or not.
-- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, read whole first, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## Not this agent
 

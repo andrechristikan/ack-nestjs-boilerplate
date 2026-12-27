@@ -23,6 +23,7 @@ Budgets are words, measured by `wc -w` on the whole file, frontmatter included: 
 ## Copied skills
 
 - They are never edited. An `ack-*` skill or an agent follows one by path or preloads it, and states its departures.
+- `skills:` cannot preload a skill whose frontmatter sets `disable-model-invocation: true`: the agent file cites its path, and `.claude/hooks/skills-gate.sh` injects its body at the agent's start. The hand-back's closing `Skills:` section, one line per preloaded or injected skill, proves use.
 - `pnpm skills:update` updates them; `/ack-harness` then re-reads each departure.
 
 ## Levels

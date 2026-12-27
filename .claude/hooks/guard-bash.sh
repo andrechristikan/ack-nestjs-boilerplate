@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # PreToolUse Bash: foreground only; explore runs one read-only ls, grep, rg, find, git log, git diff, git grep, or
-# git ls-files; researcher runs none; pnpm only; owner-only database commands (migration and its :seed, :remove, and
-# :fresh; migration:build runs); no read of the root .env, .env.harness, .env.docker, keys/, or generated/vault/; no print
-# of the session environment; no write of .claude/rules/discipline.md; no write under src/ or test/; no write of a harness
-# file but from its owner (guard-write.sh); no git stash; commits, staging, and discarding work ask; docker compose down
-# with volumes asks.
+# git ls-files; researcher runs none; pnpm only; owner-only database commands, on the host or in a container (migration
+# and its :seed, :remove, and :fresh; migration:build runs); no read of the root .env, .env.harness, .env.docker, keys/,
+# or generated/vault/; no print of the session environment; no write of .claude/rules/discipline.md; no write under src/
+# or test/; no write of a harness file but from its owner (guard-write.sh); no write of a repository .md file from
+# writer; no git stash; commits, staging, and discarding work ask; docker compose down with volumes asks.
 set -euo pipefail
 
 decide() {
@@ -25,9 +25,12 @@ cmd=$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')
 # agent_type is absent for the session.
 agent=$(printf '%s' "$payload" | jq -r '.agent_type // empty')
 
-# A command word: after a separator, `sudo`, `env`, and `NAME=value` prefixes. Matching command words only keeps a
-# quoted mention (`grep "db:migrate"`, `git log -S'add'`) out of the decisions below.
-at_command_start='(^|[;&|(]|\$\()[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
+# A command word: after a separator, then any run of `sudo`, `env`, `NAME=value`, and `timeout` with its options and
+# duration. Matching command words only keeps a quoted mention (`grep "db:migrate"`, `git log -S'add'`) out of the
+# decisions below.
+timeout_prefix='timeout([[:space:]]+(-[ks]|--kill-after|--signal)[[:space:]]+[^[:space:];&|]+|[[:space:]]+-[^[:space:];&|]+)*[[:space:]]+[0-9.]+[smhd]?'
+command_prefix="((sudo|env|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|${timeout_prefix})[[:space:]]+)*"
+at_command_start='(^|[;&|(]|\$\()[[:space:]]*'"$command_prefix"
 word_end='([[:space:];&|)]|$)'
 
 git_stash="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+stash${word_end}"
@@ -159,12 +162,22 @@ if printf '%s' "$cmd" | grep -qE "${at_command_start}(npm|yarn)${word_end}"; the
     decide deny "pnpm only: package.json engines and the preinstall guard reject npm and yarn. Use pnpm install, pnpm add, pnpm run. npx is allowed."
 fi
 
-owner_prisma="${at_command_start}((npx|pnpm([[:space:]]+(exec|dlx))?)[[:space:]]+)?(([^[:space:];&|()]*/)?node_modules/\.bin/)?prisma[[:space:]]+(db|migrate|studio)${word_end}"
-owner_script="${at_command_start}pnpm([[:space:]]+-[^[:space:]]+)*([[:space:]]+run)?[[:space:]]+(db:migrate|db:studio|migration(:seed|:remove|:fresh)?)${word_end}"
-owner_node="${at_command_start}node([[:space:]]+[^[:space:];&|]+)*[[:space:]]+(\./)?dist/migration\.js${word_end}"
-owner_shell="${at_command_start}(mongosh?|redis-cli)${word_end}"
-if printf '%s' "$cmd" | grep -qE "${owner_prisma}|${owner_script}|${owner_node}|${owner_shell}"; then
-    decide deny "Owner-only: db:migrate, db:studio, migration, migration:seed, migration:remove, migration:fresh, prisma db/migrate/studio (bare, npx, pnpm, pnpm exec, pnpm dlx, node_modules/.bin/prisma), node dist/migration.js, mongosh, redis-cli. Edit prisma/schema.prisma and hand back the commands the owner runs."
+owner_prisma="((npx|pnpm([[:space:]]+(exec|dlx))?)[[:space:]]+)?(([^[:space:];&|()]*/)?node_modules/\.bin/)?prisma[[:space:]]+(db|migrate|studio)"
+owner_script="pnpm([[:space:]]+-[^[:space:]]+)*([[:space:]]+run)?[[:space:]]+(db:migrate|db:studio|migration(:seed|:remove|:fresh)?)"
+owner_node="node([[:space:]]+[^[:space:];&|]+)*[[:space:]]+(\./)?dist/migration\.js"
+owner_command="(${owner_prisma}|${owner_script}|${owner_node}|mongosh?|redis-cli)"
+# In a container the command follows the service, container, or image of a docker exec or run, bare or as a command word
+# of its sh -c string. A listed option takes the next word as its value, so that word is not the service.
+container_word="([^[:space:];&|'\"]|'[^']*'|\"[^\"]*\")+"
+container_name="([^-[:space:];&|'\"]|'[^']*'|\"[^\"]*\")(${container_word})?"
+container_value_option="(-[A-Za-z]*[euwvplm]|--(env|env-file|env-from-file|user|workdir|index|detach-keys|volume|publish|name|network|label|mount|entrypoint|platform|pull|hostname|add-host|memory|cpus))"
+container_run="docker(-compose|[[:space:]]+(compose|container))?([[:space:]]+-${container_word}([[:space:]]+${container_name})?)*[[:space:]]+(exec|run)([[:space:]]+${container_value_option}[[:space:]]+${container_word}|[[:space:]]+-${container_word})*[[:space:]]+${container_name}[[:space:]]+"
+container_shell="([^[:space:];&|]*/)?(ba|a)?sh([[:space:]]+-[^[:space:];&|]+)*[[:space:]]+-[A-Za-z]*c[[:space:]]+('([^']*[;&|(])?|\"([^\"]*[;&|(])?)[[:space:]]*"
+owner_host="${at_command_start}${owner_command}${word_end}"
+owner_container="${at_command_start}${container_run}(${container_shell})?${command_prefix}${owner_command}([[:space:];&|)'\"]|$)"
+# The shell joins a line ending in a backslash with the next.
+if printf '%s' "${cmd//$'\\\n'/ }" | grep -qE "${owner_host}|${owner_container}"; then
+    decide deny "Owner-only, on the host or in a container: db:migrate, db:studio, migration, migration:seed, migration:remove, migration:fresh, prisma db/migrate/studio (bare, npx, pnpm, pnpm exec, pnpm dlx, node_modules/.bin/prisma), node dist/migration.js, mongosh, redis-cli. Edit prisma/schema.prisma and hand back the commands the owner runs."
 fi
 
 # The root `.env` holds live credentials, `.env.harness` the harness keys (TYPESAFE_API_KEY, the MCP URLs), and
@@ -229,7 +242,7 @@ if printf '%s' "$cmd" | grep -qE "(^|[[:space:]'\"=>])(\./|${root_re}/)?(src|tes
     source_write_call="open\([^)]*,[[:space:]]*(mode[[:space:]]*=[[:space:]]*)?['\"][^'\"]*[wax]|write_text|writeFile|appendFile|fs\.write"
     if printf '%s' "$cmd" | grep -qE "${source_redirect}|${source_tool}|${source_cp}|${source_inplace}|${source_bulk}" ||
         { printf '%s' "$cmd" | grep -qE "$source_inline" && printf '%s' "$cmd" | grep -qE "$source_write_call"; }; then
-        decide deny "Write src/ and test/ through Edit or Write: a Bash write skips the rules gate, the write guard, the formatter, and the Stop check. rm, mv, and git mv stay in Bash."
+        decide deny "Write src/ and test/ through Edit or Write: a Bash write skips the rules gate, the write guard, the formatter, and the Stop check. rm and mv stay in Bash."
     fi
 fi
 
@@ -254,6 +267,133 @@ if [ "${#owned[@]}" -gt 0 ]; then
     owned_call="open\([^)]*${owned_in_call}[^)]*,[[:space:]]*(mode[[:space:]]*=[[:space:]]*)?['\"][^'\"]*[wax]|${owned_in_call}[^'\"]*['\"]?\)\.write_text|(writeFile|appendFile|fs\.write)[A-Za-z]*\([^,)]*${owned_in_call}"
     if printf '%s' "$owned_cmd" | grep -qE "${owned_redirect}|${owned_tool}|${owned_cp}|${owned_inplace}|${owned_git}|${owned_call}"; then
         decide deny "A harness file (.claude/, AGENTS.md, .github/copilot-instructions.md, .github/CODEOWNERS, docs/agents/, docs/adr/) is written by harness alone, and docs/*/ai-harness.md by harness and writer: dispatch harness through /ack-harness, or hand the change back (.claude/rules/harness.md). A command that only reads it passes."
+    fi
+fi
+
+# writer changes a .md file of the repository through Edit and Write, which skills-gate.sh follows. A redirect, tee,
+# truncate, dd of=, cp as destination, sed -i or perl -i, or a python3, node, perl, or ruby write call onto one is denied:
+# a simple variable, a for list, cd, bash -c, and a script file the command runs are followed. rm, mv, the formatters,
+# reads, and a path outside the repository pass.
+# shortcut: a target built inside a script is judged by the .md paths the script names, until one is misjudged.
+if [ "$agent" = writer ]; then
+    code=0
+    printf '%s' "$cmd" | python3 /dev/fd/3 "${CLAUDE_PROJECT_DIR:-$PWD}" 3<<'PY' || code=$?
+import os, re, sys
+
+root = sys.argv[1]
+command = sys.stdin.read()
+HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n(.*?)(?:^[ \t]*\2[ \t]*$|\Z)", re.S | re.M)
+TOKEN = re.compile(r"""(?P<skip>\#[^\n]*|\d*>&[\d-])|(?P<redirect>&?>>?[|&]?|<+)|(?P<end>[\n;&|()])
+    |(?P<word>(?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^\s;&|()<>'"\\])+)""", re.S | re.X)
+PIECE = re.compile(r"""'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)|([^'"\\]+)""", re.S)
+PREFIX = re.compile(r'sudo|env|do|then|else|if|while|!|\{|\w+=.*|timeout|-.*|[\d.]+[smhd]?', re.S)
+WRITE = re.compile(r"""open\(\s*((?:[^,()]|\([^()]*\))+),\s*(?:mode\s*=\s*)?['"][rbt]*[wax+]
+    |([\w.]+|\([^()]*\))\.(?:write_text\(|open\(\s*['"][wax])
+    |(?:writeFile|appendFile)(?:Sync)?\(\s*([^,]+),""", re.X)
+bodies, files, known = [], {}, {'CLAUDE_PROJECT_DIR': root}
+
+
+def markdown(path, cwd):
+    full = os.path.normpath(os.path.join(cwd, path))
+    return path.endswith('.md') and path[0] not in '$~{' and full.startswith(root + '/')
+
+
+def judge(paths, cwd):
+    if any(markdown(path, cwd) for path in paths):
+        sys.exit(3)
+
+
+def plain(word):
+    out = ''
+    for single, double, escaped, bare in PIECE.findall(word):
+        text = re.sub(r'\$(?:(\w+)|\{(\w+)\})', lambda m: known.get(m[1] or m[2], m[0]), double + bare)
+        out += single + escaped + (re.sub(r'\\([$`"\\])', r'\1', text) if double else text)
+    return out
+
+
+def script(text, cwd):
+    for call in WRITE.finditer(text):
+        target = next(g for g in call.groups() if g).strip()
+        assigned = re.findall(rf'\b{target}\s*=(?!=)\s*([^\n;]+)', text) if re.fullmatch(r'\w+', target) else []
+        literal = re.findall(r"""['"]([^'"]*\.\w+|/[^'"]+)['"]""", assigned[-1] if assigned else target)
+        judge(literal[-1:] if literal and literal[-1][0] != '{' else re.findall(r"""[^\s'"`(){},=]*\.md\b""", text), cwd)
+
+
+def run(words, targets, cwd):
+    body = '\n'.join(bodies[int(w[1:])] for w in words if w[0] == '\0')
+    words = [w for w in words if w[0] != '\0']
+    judge(targets, cwd)
+    files.update({os.path.join(cwd, target): body for target in targets})
+    if words[:1] == ['for'] and len(words) > 3:
+        known[words[1]] = next((w for w in words[3:] if markdown(w, cwd)), words[3])
+        return cwd
+    while words and PREFIX.fullmatch(words[0]):
+        name, assigns, value = words.pop(0).partition('=')
+        if assigns:
+            known[name] = value
+    if not words:
+        return cwd
+    name, args = os.path.basename(words[0]), words[1:]
+    if name == 'cd':
+        return os.path.join(cwd, os.path.expanduser(args[0])) if args else '~'
+    if name in ('bash', 'sh', 'zsh'):
+        walk(args[args.index('-c') + 1] if '-c' in args[:-1] else body, cwd)
+    elif name in ('tee', 'truncate'):
+        judge(args, cwd)
+    elif name == 'dd':
+        judge([a[3:] for a in args if a.startswith('of=')], cwd)
+    elif name == 'cp' and args:
+        folder = args[-1].endswith('/') or os.path.isdir(os.path.join(cwd, args[-1]))
+        judge([os.path.join(args[-1], os.path.basename(a)) for a in args[:-1]] if folder else args[-1:], cwd)
+    editor = next((i for i, w in enumerate(words) if w in ('sed', 'perl')), len(words))
+    flags = words[editor + 1:]
+    if (editor == 0 or name in ('xargs', 'find')) and any(re.match(r'-[A-Za-z0-9]*i|--in-place', f) for f in flags):
+        judge(flags, cwd)
+        # The files of xargs, find -exec, or an unresolved variable are named elsewhere in the command.
+        if (editor or any(re.fullmatch(r'\$\w*|\$\{\w+\}', f) for f in flags)) and re.search(r'\.md\b|\bdocs\b', command):
+            sys.exit(3)
+    elif re.fullmatch(r'python[\d.]*|node|perl|ruby', name):
+        text = '\n'.join([*args, body])
+        path = os.path.join(cwd, next((a for a in args if a[0] != '-'), ''))
+        if path in files:
+            text += '\n' + files[path]
+        elif os.path.isfile(path):
+            with open(path, encoding='utf-8', errors='replace') as f:
+                text += '\n' + f.read()
+        script(text, cwd)
+    return cwd
+
+
+def walk(text, cwd):
+    words, targets, outer, redirect = [], [], [], ''
+    for token in [*TOKEN.finditer(text), None]:
+        kind = token.lastgroup if token else 'end'
+        if kind == 'word':
+            word = plain(token[0])
+            if word and not redirect:
+                words.append(word)
+            elif word and '>' in redirect:
+                targets.append(word)
+            redirect = ''
+        elif kind == 'redirect':
+            redirect = token[0]
+        elif kind == 'end':
+            cwd, words, targets, redirect = run(words, targets, cwd), [], [], ''
+            if token and token[0] == '(':
+                outer.append(cwd)
+            elif token and token[0] == ')' and outer:
+                cwd = outer.pop()
+
+
+def heredoc(match):
+    bodies.append(match[4])
+    return f' \0{len(bodies) - 1} {match[3]}\n'
+
+
+walk(HEREDOC.sub(heredoc, command), root)
+PY
+    if [ "$code" = 3 ]; then
+        decide deny "writer changes a .md file of the repository through Edit or Write: a Bash write skips the write guard and the reread check of skills-gate.sh. rm, mv, and a command that only reads it stay in Bash."
     fi
 fi
 
