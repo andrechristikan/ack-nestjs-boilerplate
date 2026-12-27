@@ -91,7 +91,7 @@ export class AnalyticAuthService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticMetricCount> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             metric,
             startDate,
             endDate
@@ -125,7 +125,7 @@ export class AnalyticAuthService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticMetricCount> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             metric,
             startDate,
             endDate
@@ -309,7 +309,7 @@ export class AnalyticAuthService {
         startDate: Date | null,
         endDate: Date | null
     ): Promise<IAnalyticBucketsResult> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.authLoginMethod,
             startDate,
             endDate
@@ -327,7 +327,7 @@ export class AnalyticAuthService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticLockoutMetrics> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.authLockout,
             startDate,
             endDate
@@ -374,7 +374,7 @@ export class AnalyticAuthService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticBucketsResult> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.authSessionsGeo,
             startDate,
             endDate
@@ -392,7 +392,7 @@ export class AnalyticAuthService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticBucketsResult> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.authSessionsUserAgent,
             startDate,
             endDate
@@ -410,7 +410,7 @@ export class AnalyticAuthService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticVerificationFunnels> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.authVerificationFunnel,
             startDate,
             endDate
@@ -440,7 +440,7 @@ export class AnalyticAuthService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticForgotPasswordConversion> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.authForgotPasswordConversion,
             startDate,
             endDate

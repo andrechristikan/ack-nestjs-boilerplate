@@ -43,7 +43,7 @@ import { TermPolicyAcceptanceProtected } from '@modules/term-policy/decorators/t
 import { TermPolicyPendingResponseSchema } from '@modules/term-policy/dtos/response/term-policy.pending.response.dto';
 import type {
     ITermPolicyPending,
-    ITermPolicyUserAcceptance,
+    ITermPolicyUserAcceptanceView,
 } from '@modules/term-policy/interfaces/term-policy.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
@@ -77,7 +77,7 @@ export class TermPolicySharedController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @Query({ schema: TermPolicyAcceptedListRequestSchema })
         query: TermPolicyAcceptedListRequestDto
-    ): Promise<IResponsePaginationReturn<ITermPolicyUserAcceptance>> {
+    ): Promise<IResponsePaginationReturn<ITermPolicyUserAcceptanceView>> {
         return this.termPolicyGetListUserAcceptedUseCase.execute(
             authContext,
             query

@@ -10,8 +10,6 @@ export class HelperPatternTokenMissingException extends AppBaseException {
     readonly httpStatus = HttpStatus.INTERNAL_SERVER_ERROR;
 
     constructor(readonly token: string) {
-        super('helper.error.patternTokenMissing', {
-            messageProperties: { token },
-        });
+        super('helper.error.patternTokenMissing');
     }
 }

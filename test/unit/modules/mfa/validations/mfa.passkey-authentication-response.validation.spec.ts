@@ -143,4 +143,75 @@ describe('MfaPasskeyAuthenticationResponseSchema', () => {
 
         expect(result.clientExtensionResults).toEqual({});
     });
+
+    it('declares the description and example of every field', () => {
+        expect(MfaPasskeyAuthenticationResponseSchema.shape.id.meta()).toEqual({
+            description:
+                'Base64url credential id of the passkey, at most 1364 characters',
+            example: 'AbC_-123',
+        });
+        expect(
+            MfaPasskeyAuthenticationResponseSchema.shape.rawId.meta()
+        ).toEqual({
+            description:
+                'Base64url raw credential id of the passkey, at most 1364 characters',
+            example: 'AbC_-123',
+        });
+        expect(
+            MfaPasskeyAuthenticationResponseSchema.shape.response.meta()
+        ).toEqual({
+            description: 'Assertion response of the authenticator',
+        });
+        expect(
+            MfaPasskeyAuthenticationResponseSchema.shape.response.shape.clientDataJSON.meta()
+        ).toEqual({
+            description:
+                'Base64url client data of the authentication ceremony, at most 4096 characters',
+            example: 'clientDataQuartz',
+        });
+        expect(
+            MfaPasskeyAuthenticationResponseSchema.shape.response.shape.authenticatorData.meta()
+        ).toEqual({
+            description:
+                'Base64url authenticator data, at most 1024 characters',
+            example: 'authenticatorDataQuartz',
+        });
+        expect(
+            MfaPasskeyAuthenticationResponseSchema.shape.response.shape.signature.meta()
+        ).toEqual({
+            description:
+                'Base64url signature of the authenticator, at most 1024 characters',
+            example: 'signatureQuartz',
+        });
+        expect(
+            MfaPasskeyAuthenticationResponseSchema.shape.response.shape.userHandle
+                .unwrap()
+                .meta()
+        ).toEqual({
+            description:
+                'Base64url user handle of the credential, at most 86 characters',
+            example: 'userHandleQuartz',
+        });
+        expect(
+            MfaPasskeyAuthenticationResponseSchema.shape.authenticatorAttachment
+                .unwrap()
+                .meta()
+        ).toEqual({
+            description: 'Attachment of the authenticator',
+            example: 'platform',
+        });
+        expect(
+            MfaPasskeyAuthenticationResponseSchema.shape.type.meta()
+        ).toEqual({
+            description: 'Credential type',
+            example: 'public-key',
+        });
+        expect(
+            MfaPasskeyAuthenticationResponseSchema.shape.clientExtensionResults.meta()
+        ).toEqual({
+            description:
+                'Client extension results; every key is dropped, none is read',
+            example: {},
+        });
+    });
 });

@@ -26,7 +26,7 @@ export class AnalyticProjectService {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticProjectCreation> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.projectCreation,
             startDate,
             endDate

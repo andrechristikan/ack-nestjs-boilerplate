@@ -473,14 +473,16 @@ describe('MfaTotpService', () => {
 
     describe('enableInTx', () => {
         it('moves the given pending secret into the confirmed one with the step, reading no row', async () => {
-            mfaTotpRepository.enableInTx.mockResolvedValue(true);
+            mfaTotpRepository.enableInTx.mockResolvedValue();
 
-            await service.enableInTx(
-                tx,
-                'user-quartz',
-                pendingTotp.pendingSecret!,
-                7
-            );
+            await expect(
+                service.enableInTx(
+                    tx,
+                    'user-quartz',
+                    pendingTotp.pendingSecret!,
+                    7
+                )
+            ).resolves.toBeUndefined();
 
             expect(mfaTotpRepository.enableInTx).toHaveBeenCalledWith(
                 tx,
@@ -492,8 +494,9 @@ describe('MfaTotpService', () => {
             expect(mfaTotpRepository.findOneByUserId).not.toHaveBeenCalled();
         });
 
-        it('throws MfaTotpSetupRequiredException when the pending secret changed', async () => {
-            mfaTotpRepository.enableInTx.mockResolvedValue(false);
+        it('passes a repository rejection through', async () => {
+            const failure = new Error('enable failed');
+            mfaTotpRepository.enableInTx.mockRejectedValue(failure);
 
             await expect(
                 service.enableInTx(
@@ -502,19 +505,17 @@ describe('MfaTotpService', () => {
                     pendingTotp.pendingSecret!,
                     7
                 )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.totpSetupRequired,
-            });
+            ).rejects.toBe(failure);
         });
     });
 
     describe('disableInTx', () => {
         it('deletes the confirmed row', async () => {
-            mfaTotpRepository.disableInTx.mockResolvedValue(true);
+            mfaTotpRepository.disableInTx.mockResolvedValue();
 
-            await service.disableInTx(tx, 'user-quartz');
+            await expect(
+                service.disableInTx(tx, 'user-quartz')
+            ).resolves.toBeUndefined();
 
             expect(mfaTotpRepository.disableInTx).toHaveBeenCalledWith(
                 tx,
@@ -522,16 +523,13 @@ describe('MfaTotpService', () => {
             );
         });
 
-        it('throws MfaTotpNotEnabledException for a user without one', async () => {
-            mfaTotpRepository.disableInTx.mockResolvedValue(false);
+        it('passes a repository rejection through', async () => {
+            const failure = new Error('disable failed');
+            mfaTotpRepository.disableInTx.mockRejectedValue(failure);
 
-            await expect(
-                service.disableInTx(tx, 'user-quartz')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.totpNotEnabled,
-            });
+            await expect(service.disableInTx(tx, 'user-quartz')).rejects.toBe(
+                failure
+            );
         });
     });
 });

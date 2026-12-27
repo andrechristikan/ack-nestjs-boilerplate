@@ -33,13 +33,13 @@ export interface IUserMobileNumberRepository {
         userId: string,
         mobileNumberId: string,
         verifiedAt: Date
-    ): Promise<boolean>;
+    ): Promise<void>;
     softDeleteInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         mobileNumberId: string,
         deletedAt: Date
-    ): Promise<boolean>;
+    ): Promise<void>;
     softDeleteByUserInTx(
         tx: IDatabaseTransactionClient,
         userId: string,

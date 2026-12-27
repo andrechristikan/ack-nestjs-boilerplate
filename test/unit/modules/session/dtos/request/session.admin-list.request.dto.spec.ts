@@ -102,4 +102,23 @@ describe('SessionAdminListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(SessionAdminListRequestSchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(SessionAdminListRequestSchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(SessionAdminListRequestSchema.shape.orderBy.meta()).toEqual({
+            description: `Sort preset name. Available presets: ${Object.values(EnumSessionOrderBy).join(', ')}. An empty or absent value uses \`${EnumSessionOrderBy.latest}\`.`,
+            example: EnumSessionOrderBy.latest,
+        });
+        expect(SessionAdminListRequestSchema.shape.isRevoked.meta()).toEqual({
+            description: "Filter by revoked session: 'true' or 'false'",
+            example: 'true',
+        });
+    });
 });

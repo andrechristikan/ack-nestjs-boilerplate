@@ -15,11 +15,11 @@ Only the latest minor release line receives security updates. Please upgrade bef
 
 Report privately through GitHub Security Advisories:
 
-👉 [Report a vulnerability](https://github.com/andrechristikan/ack-nestjs-boilerplate/security/advisories/new)
+[Report a vulnerability](https://github.com/andrechristikan/ack-nestjs-boilerplate/security/advisories/new)
 
 If you cannot use the advisory flow, email the maintainer directly:
 
-📧 **<andrechristikan@gmail.com>**
+<andrechristikan@gmail.com>
 
 Please include:
 

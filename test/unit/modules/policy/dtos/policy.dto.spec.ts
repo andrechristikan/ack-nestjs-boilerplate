@@ -68,4 +68,37 @@ describe('PolicySchema', () => {
             expect.objectContaining({ path: ['action'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(PolicySchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(PolicySchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(PolicySchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(PolicySchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(PolicySchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(PolicySchema.shape.subject.meta()).toEqual({
+            description: 'Policy subject',
+            example: EnumPolicySubject.user,
+        });
+        expect(PolicySchema.shape.action.meta()).toEqual({
+            description:
+                'Policy action base on subject, at most one per policy action',
+            default: [EnumPolicyAction.manage],
+            example: [EnumPolicyAction.manage],
+        });
+    });
 });

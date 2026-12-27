@@ -18,14 +18,14 @@ This page explains how the API identifies the application that calls it, for a d
 ## Related Documents
 
 - [Activity Log][ref-doc-concept-activity-log]: the `apiKeyId` of each entry and the admin list by key
-- [Authentication][ref-doc-concept-authentication]: the signed-in user, which is separate from the calling application
+- [Authentication][ref-doc-concept-authentication]: the logged-in user, which is separate from the calling application
 - [Cache][ref-doc-concept-cache]: `readThrough`, the lease, and the invalidation through the outbox
-- [Dependencies][ref-doc-dependencies-required]: how a cache Redis outage answers
+- [Required: MongoDB and Redis][ref-doc-dependencies-required]: how a cache Redis outage answers
 - [Route Protection Guide][ref-doc-guide-route-protection]: where the key decorator sits in the stack
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the key decorators, the context, and the missing-entry exception
 - [Configuration Reference][ref-doc-reference-configuration-auth]: the `auth.xApiKey` keys
 - [Seeded rows][ref-doc-reference-database-apikey]: the keys a local seed writes
-- [Status Codes][ref-doc-reference-status-codes-api-key]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes-api-key]: the code and message of each exception named here
 
 ## Overview
 
@@ -49,7 +49,7 @@ flowchart TB
 
 `EnumApiKeyType` has two members. A key of the wrong type for a route answers `ApiKeyXApiKeyForbiddenException` (403, `50702`).
 
-- `default`: `@ApiKeyProtected()`. It serves the application routes: sign-in, sign-up, and everything a signed-in client calls.
+- `default`: `@ApiKeyProtected()`. It serves the application routes: login, sign-up, and everything a logged-in client calls.
 - `system`: `@ApiKeySystemProtected()`. It serves the `/system` routes, such as the health checks and the system lists.
 
 `ApiKeyProtected` in `src/modules/api-key/decorators/api-key.decorator.ts` mounts the two guards in order and stores the allowed type for the type guard to read:

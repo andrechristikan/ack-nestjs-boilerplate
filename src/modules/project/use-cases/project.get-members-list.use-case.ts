@@ -9,7 +9,7 @@ import {
 import type { ProjectMemberListRequestDto } from '@modules/project/dtos/request/project.member-list.request.dto';
 import type {
     IProjectContext,
-    IProjectMember,
+    IProjectMemberView,
 } from '@modules/project/interfaces/project.interface';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
 import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.interface';
@@ -21,7 +21,7 @@ import { ProjectUtil } from '@modules/project/utils/project.util';
 @Injectable()
 export class ProjectGetMembersListUseCase implements IAppUseCase<
     [IWorkspaceContext, IProjectContext, ProjectMemberListRequestDto],
-    IResponsePaginationReturn<IProjectMember>
+    IResponsePaginationReturn<IProjectMemberView>
 > {
     constructor(
         private readonly projectMemberService: ProjectMemberService,
@@ -34,7 +34,7 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
         workspaceContext: IWorkspaceContext,
         projectContext: IProjectContext,
         query: ProjectMemberListRequestDto
-    ): Promise<IResponsePaginationReturn<IProjectMember>> {
+    ): Promise<IResponsePaginationReturn<IProjectMemberView>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: ProjectMemberUserListCursorScope,
             orderBy: ProjectMemberOrderBy,
@@ -53,11 +53,14 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
             projectContext.projectMember
         );
 
-        return {
-            data: managesMembers
-                ? data
-                : data.map(member => this.projectUtil.toCensoredMember(member)),
-            ...others,
-        };
+        const members = data.map(member => {
+            if (managesMembers) {
+                return this.projectMemberService.toMemberView(member);
+            }
+
+            const censored = this.projectUtil.toCensoredMember(member);
+            return this.projectMemberService.toMemberView(censored);
+        });
+        return { data: members, ...others };
     }
 }

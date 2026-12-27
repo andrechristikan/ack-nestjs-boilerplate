@@ -217,7 +217,7 @@ describe('UserRegistrationService', () => {
         const emailVerification: IUserVerificationEmailCreate = {
             type: 'email',
             expiredAt: new Date('2026-03-01T00:15:00.000Z'),
-            expiredInMinutes: 15,
+            expiresInMinutes: 15,
             resendInMinutes: 5,
             reference: 'VRF-halcyon',
             token: 'raw-token',

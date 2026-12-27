@@ -1,167 +1,173 @@
 ---
 title: File Upload Reference
-description: The upload decorators, validation pipes, allowed extensions, limits, presign options, profile photo removal members, and file errors.
+description: The allowed extensions, size limits and link lifetimes, FileService and StorageObjectService methods, the wire shapes of a signed upload and a stored asset, the profile photo removal members, and the file and storage errors.
 ---
 
 # File Upload Reference
 
-This page lists the facts of the file kit, for a developer who looks up a decorator, a pipe, an extension, a limit, a presign option, a profile photo removal member, or an error.
+This page lists the facts of the file and storage kits, for a developer who looks up an extension, a limit, a link lifetime, a kit method, a wire shape, or an error.
 
 ## Table of Contents
 
 - [Related Documents](#related-documents)
-- [Decorators](#decorators)
-- [Pipes](#pipes)
 - [Extensions](#extensions)
 - [Limits](#limits)
+- [Link lifetimes and key patterns](#link-lifetimes-and-key-patterns)
 - [FileService](#fileservice)
-- [Presign](#presign)
+- [StorageObjectService](#storageobjectservice)
+- [Wire shapes](#wire-shapes)
 - [Profile photo removal](#profile-photo-removal)
 - [Errors](#errors)
 
 ## Related Documents
 
-- [File Upload][ref-doc-concept-file-upload]: how the transports, pipes, and presign flow work
-- [File Upload Guide][ref-doc-guide-file-upload]: add an upload, an import, or a presigned upload
-- [Status Codes][ref-doc-reference-status-codes-file]: the numeric code and message of each file error
-- [Configuration Reference][ref-doc-reference-configuration-file]: the `file` and `aws` keys
-- [Middleware][ref-doc-reference-middleware-upload]: the upload interceptors
+- [File Upload][ref-doc-concept-file-upload]: how the presigned flow, the confirm, the import, the export, and the cleanup use these members
+- [File Upload Guide][ref-doc-guide-file-upload]: add a presigned upload, an import, an export, or a removal
+- [Status Codes Reference][ref-doc-reference-status-codes-file]: the status code and message of each file error
+- [Configuration Reference][ref-doc-reference-configuration-file]: the `file`, `storage`, `user`, and `termPolicy` keys
 - [Activity Log Reference][ref-doc-reference-activity-log]: the `userPhotoProfileDeleted` action a removal of a held photo writes
-
-## Decorators
-
-Every decorator applies `ApiConsumes('multipart/form-data')`, a Swagger `ApiBody`, `DocErrors(...FileUploadDocErrors)`, `FileUploadErrorInterceptor`, and a multer interceptor with the limits below. Each is exported from `src/common/file/decorators/file.decorator.ts`. `FileUploadDocErrors` holds seven entries: `extensionInvalid` (415), `required`, `requiredExtractFirst`, `exceedMaxFiles`, `fieldUnexpected`, and `multipartInvalid` (422), and `exceedMaxSizeUpload` (413).
-
-| Decorator | Options | Default field | File limit |
-| --- | --- | --- | --- |
-| `FileUploadSingle` | `{ field, fileSize }` | `file` | 1 |
-| `FileImportSingle` | `{ field, fileSize }`, passed to `FileUploadSingle` | `file` | 1 |
-| `FileUploadMultiple` | `{ field, fileSize, maxFiles }` | `files` | `maxFiles`, default `FileMaxMultiple` |
-| `FileUploadMultipleFields` | `fields: { field, maxFiles }[]`, then `{ fileSize }` | each field | the sum of the `maxFiles` of every field |
-
-- `fileSize` defaults to `FileSizeInBytes` in every decorator, `FileImportSingle` included: it has no size default of its own.
-- `maxFiles` of a `FileUploadMultipleFields` entry is required and has no default.
-- `FileImportSingle` adds `FileImportDocErrors`, the entries of `FileImportException` and `FileExceedMaxDataImportException`.
-- `FileUploadErrorInterceptor` maps these multer and busboy errors: a file over the size limit becomes `FileExceedMaxSizeUploadException`, a file count over the limit becomes `FileExceedMaxFilesException`, an unexpected field becomes `FileFieldUnexpectedException`, and every other multipart limit or malformed-body error becomes `FileMultipartInvalidException`.
-- The request schemas `FileUploadSingleRequestSchema` and `FileUploadMultipleRequestSchema` describe the body for Swagger.
-
-## Pipes
-
-Each pipe is exported from `src/common/file/pipes/`.
-
-| Pipe | Form | Takes | Throws |
-| --- | --- | --- | --- |
-| `FileRequiredPipe` | `FileRequiredPipe()` | nothing | `FileRequiredException` on an empty value, an empty object, or an empty array |
-| `FileExtensionPipe` | `FileExtensionPipe(allowed)` | an `EnumFileExtension[]` | `FileExtensionInvalidException` on a missing name, an extension outside the list, or content that does not match the extension |
-| `FileCsvParsePipe` | the class itself | nothing | `FileRequiredException` on an empty buffer, `FileExtensionInvalidException` on a name that is not `.csv` |
-| `FileCsvValidationPipe` | `FileCsvValidationPipe(schema, { maxDataImportConfigKey })` | a standard-schema zod schema and an optional config key | `FileRequiredExtractFirstException` with no rows, `FileExceedMaxDataImportException` over the cap, `FileImportException` with every failing row |
-
-- `FileRequiredPipe` and `FileExtensionPipe` share `FileUtil.isEmptyInput` (`src/common/file/utils/file.util.ts`), which `FileModule` provides and exports.
-- `FileExtensionPipe` validates every file of a single file, an array, or a `FileUploadMultipleFields` field map (`IFileFieldMap`), and one rejected file rejects the request.
-- `FileCsvParsePipe` returns the parsed rows. `FileService.readCsv` reads a `;` delimiter and a header row, skips empty lines, and turns an empty cell into `null`.
-- `FileCsvValidationPipe` reads its row cap from `maxDataImportConfigKey`, else `file.maxDataImport`, and validates the rows in batches of `file.importValidationConcurrency`: the batches run in turn and the rows of one batch run concurrently.
-- `FileImportException` carries `errors`, a list of `{ row, errors }`: `row` is the zero-based index among the data rows, so the first row under the header is `0`, and `errors` holds the row's issues.
 
 ## Extensions
 
-`EnumFileExtension` is the union of five per-kind enums. `FileExtensionContract` (`src/common/file/contracts/file.extension.contract.ts`) lists the signatures `file-type` reports for each extension. A sniffed type passes only when it is in the list, and an empty list means no signature. `FileService.isContentOfExtension` answers `true` when the sniffed type is in the list, or when nothing is sniffed and the list is empty. It answers `false` for a sniffed type outside the list, for nothing sniffed against a non-empty list, and for an extension with no row.
+`EnumFileExtension` is the union of five per-kind enums. `FileExtensionContract` (`src/common/file/contracts/file.extension.contract.ts`) holds one row per extension: the `mediaType` a signed upload locks, the `signatures` `file-type` may report for the bytes, and `isText`.
 
-| Extension | Kind enum                   | Accepted signatures |
-| --------- | --------------------------- | ------------------- |
-| `jpg`     | `EnumFileExtensionImage`    | `jpg`               |
-| `jpeg`    | `EnumFileExtensionImage`    | `jpg`               |
-| `png`     | `EnumFileExtensionImage`    | `png`               |
-| `pdf`     | `EnumFileExtensionDocument` | `pdf`               |
-| `csv`     | `EnumFileExtensionDocument` | none                |
-| `mpeg`    | `EnumFileExtensionAudio`    | `mp3`               |
-| `m4a`     | `EnumFileExtensionAudio`    | `m4a`               |
-| `mp3`     | `EnumFileExtensionAudio`    | `mp3`               |
-| `mp4`     | `EnumFileExtensionVideo`    | `mp4`               |
-| `hbs`     | `EnumFileExtensionTemplate` | none                |
+| Extension | Kind enum | Media type | Accepted signatures | Text |
+| --- | --- | --- | --- | --- |
+| `jpg` | `EnumFileExtensionImage` | `image/jpeg` | `jpg` | no |
+| `jpeg` | `EnumFileExtensionImage` | `image/jpeg` | `jpg` | no |
+| `png` | `EnumFileExtensionImage` | `image/png` | `png` | no |
+| `pdf` | `EnumFileExtensionDocument` | `application/pdf` | `pdf` | no |
+| `csv` | `EnumFileExtensionDocument` | `text/csv` | none | yes |
+| `mpeg` | `EnumFileExtensionAudio` | `audio/mpeg` | `mp3` | no |
+| `m4a` | `EnumFileExtensionAudio` | `audio/mp4` | `m4a` | no |
+| `mp3` | `EnumFileExtensionAudio` | `audio/mpeg` | `mp3` | no |
+| `mp4` | `EnumFileExtensionVideo` | `video/mp4` | `mp4` | no |
+| `hbs` | `EnumFileExtensionTemplate` | `text/x-handlebars-template` | none | yes |
+
+- A binary extension passes `FileService.isContentOfExtension` only when the sniffed type is in its signature list, and an object that sniffs no type is refused.
+- A text extension passes only when nothing is sniffed and the whole body is valid UTF-8 with no NUL byte.
+- An extension with no row cannot be signed, so an uploadable extension needs its member in a kind enum and its row in the contract.
 
 ## Limits
 
+The byte values come from `bytes('<n>mb')`, which counts 1024 × 1024 bytes per unit, so `2mb` is 2 MiB.
+
 | Limit | Value | Source | Kind | Applied by |
 | --- | --- | --- | --- | --- |
-| Size of one uploaded file | 10 MB | `FileSizeInBytes` | constant | the multer interceptor of each upload decorator |
-| Files in one multiple upload | 3 | `FileMaxMultiple` | constant | `FileUploadMultiple`, unless the route passes `maxFiles` |
-| Bytes read to sniff a type | 4100 | `FileSniffSizeInBytes` | constant | the `getItemBytes` read of a presigned confirm step |
-| Upload request timeout | `1m` | `RequestUploadTimeout` | constant | `@RequestTimeout(RequestUploadTimeout)` on the route |
-| Rows in one CSV import | 100 | `file.maxDataImport` | config key | `FileCsvValidationPipe`, or the key the route passes as `maxDataImportConfigKey` |
-| Rows in one CSV export | 1000 | `file.maxDataExport` | config key | `ResponseFileInterceptor`, or the key the route passes to `ResponseFile` as `maxDataExportConfigKey` |
-| Size of an export response | 2 MB | `file.maxSizeExportInBytes` | config key | `ResponseFileInterceptor` |
-| Rows validated per batch, concurrently | 10 | `file.importValidationConcurrency` | config key | `FileCsvValidationPipe` |
-| Rows in a user import | 50 | `user.maxDataImport` | config key | `FileCsvValidationPipe` on the user import route |
-| Rows in a user export | 5000 | `user.maxDataExport` | config key | `UserImportService` |
-| Size of a profile photo | 2 MB | `user.photo.maxSizeInBytes` | config key | `UserProfileService` |
-| Size of a term-policy content file | 10 MB | `termPolicy.content.maxSizeInBytes` | config key | `TermPolicyUtil.isContentSizeAllowed` |
-| Lifetime of the user export download link | 24 hours | `user.export.presignExpiresInSeconds` | config key | `UserProcessExportByAdminUseCase` |
-| Presign lifetime | 30 minutes | `aws.s3.presignExpiresInSeconds` | config key | `AwsS3Service` presign methods |
-| Export object lifetime under `temporary/` | 1 day | `aws.s3.temporaryExpiresInDays` | config key | the bucket lifecycle rule |
+| Bytes read to sniff a binary object | 4100 | `FileSniffSizeInBytes` | constant | `StorageObjectService.confirm` |
+| Length of an object key | 1024 characters | `StorageObjectKeyMaxLength` | constant | `StorageObjectKeySchema` |
+| Smallest part of a multipart upload but the last | 5 MiB | `StorageMultipartMinPartSizeInBytes` | constant | the multipart methods of `StorageObjectService` |
+| Parts in one multipart upload | 10000 | `StorageMultipartMaxPartCount` | constant | the multipart methods of `StorageObjectService` |
+| Timeout of one bucket request | 30 seconds | `storage.requestTimeoutInMs` | config key | the bucket clients |
+| Attempts of one bucket request | 3 | `storage.maxAttempts` | config key | the bucket clients |
+| Timeout of the health probe | 3 seconds | `storage.probeTimeoutInMs` | config key | `StorageObjectService.probe` |
+| Rows in one CSV import | 100 | `file.maxDataImport` | config key | `FileService.validateCsvRows`, when the caller passes no cap |
+| Rows in one CSV export response | 1000 | `file.maxDataExport` | config key | `ResponseFileInterceptor` of a `@ResponseFile` response only, or the key the route passes as `maxDataExportConfigKey` |
+| Size of an export response | 2 MiB | `file.maxSizeExportInBytes` | config key | `ResponseFileInterceptor` of a `@ResponseFile` response only |
+| Rows validated per batch, concurrently | 10 | `file.importValidationConcurrency` | config key | `FileService.validateCsvRows` |
+| Rows in a user import | 50 | `user.maxDataImport` | config key | `UserImportService.readImportRowsByAdmin` |
+| Size of a user import file | 10 MiB | `user.importMaxSizeInBytes` | config key | the import presign and the import confirm |
+| Rows in a user export | 5000 | `user.maxDataExport` | config key | the user export job: `UserImportService.assertExportByAdminWithinCap` for the request and `UserImportService.exportByAdmin` for the rows it reads |
+| Size of a profile photo | 2 MiB | `user.photoMaxSizeInBytes` | config key | `UserProfileService` presign and confirm |
+| Size of a term-policy content file | 10 MiB | `termPolicy.content.maxSizeInBytes` | config key | `TermPolicyUtil.isContentSizeAllowed` and the content confirm |
+
+## Link lifetimes and key patterns
+
+The kit holds no lifetime of its own. Each flow's config key holds the lifetime listed below, and the flow passes it as `expiresInMs` on every signature.
+
+| Value | Default | Key | Used by |
+| --- | --- | --- | --- |
+| Signed upload of a profile photo | 2 minutes | `user.photoSignedUploadExpiresInMs` | `UserProfileService.generatePhotoProfilePresign` |
+| Signed upload of a user import file | 2 minutes | `user.importSignedUploadExpiresInMs` | `UserImportService.generateImportPresignByAdmin` |
+| Signed upload of a term-policy content file | 2 minutes | `termPolicy.content.signedUploadExpiresInMs` | `TermPolicyContentService.generateContentPresignByAdmin` |
+| Download link of a user export | 24 hours | `user.export.signedDownloadExpiresInMs` | `UserProcessExportByAdminUseCase` |
+| Download link of a term-policy content file | 5 minutes | `termPolicy.content.signedDownloadExpiresInMs` | `TermPolicyContentService.getContentByAdmin` |
+
+| Pattern | Default | Key |
+| --- | --- | --- |
+| Profile photo prefix | `users/{userId}/profile/` | `user.photoScopePrefixPattern` |
+| User import prefix | `{temporaryPath}/imports/users/{userId}/` | `user.importScopePrefixPattern` |
+| User export object | `{temporaryPath}/exports/users/{outboxId}.csv` | `user.export.pathPattern` |
+| User export download name | `users.csv` | `user.export.filename` |
+| Term-policy content path | `term-policies/{type}/v{version}` is the config value, and the service appends `/{language}/` | `termPolicy.uploadContentPathPattern` |
+| Temporary path | `temporary` | `storage.temporaryPath` |
 
 ## FileService
 
-`FileModule.forRoot()` is `@Global()` and exports `FileService` and `FileUtil`, so a feature injects them with no import.
+`FileModule.forRoot()` is `@Global()` and exports `FileService`, so a feature injects it with no import.
 
 | Method | Takes | Returns |
 | --- | --- | --- |
-| `readCsv(file)` | `file`, the CSV text as a string | the rows as objects, with `;` as delimiter and the first line as header |
-| `writeCsv(rows)` | an array of objects | the CSV text with `;` as delimiter and formula cells escaped |
-| `createRandomFilename({ prefix?, path?, extension, randomLength? })` | the parts of a name | `<path>/<prefix>-<random>.<extension>` with no leading slash, the extension lower-cased, the random part 10 characters by default. A part left out drops its segment: with no `path` and no `prefix` the result is `<random>.<extension>` |
+| `readCsv(file)` | the CSV text as a string | the rows as objects, with `;` as the delimiter and the first line as the header. Empty lines are skipped and an empty cell is `null` |
+| `writeCsv(rows)` | an array of objects | the CSV text with `;` as the delimiter and formula cells escaped |
+| `validateCsvRows(rows, schema, maxRows)` | the parsed rows, a standard-schema zod schema, and a row cap or `null` | the validated rows. A `null` cap reads `file.maxDataImport`. It throws `FileRequiredExtractFirstException` for no rows, `FileExceedMaxDataImportException` over the cap, and one `FileImportException` that holds every failing row |
 | `extractExtensionFromFilename(filename)` | a file name | the lower-case text after the last dot |
-| `extractMimeFromFilename(filename)` | a file name | the lower-case MIME type, or `null` with no dot |
 | `extractFilenameFromPath(filePath)` | a path | the last segment |
 | `sanitizeFilename(filename)` | a file name | the trimmed name without non-printable characters (`FileNonPrintableRegex`), double quotes, slashes, and backslashes (`FileUnsafeFilenameCharRegex`) |
 | `sniffExtensionFromBuffer(buffer)` | the bytes | the extension `file-type` detects, or `null` |
-| `isContentOfExtension(buffer, extension)` | the bytes and a declared extension | `true` when the sniffed type is in the extension's signature list in `FileExtensionContract`, or when nothing is sniffed and the list is empty; otherwise `false` |
+| `isContentOfExtension(body, extension)` | the bytes and a declared extension | `true` for a text extension whose body sniffs no type, holds no NUL byte, and is valid UTF-8, and for a binary extension whose sniffed type is in its signature list; otherwise `false` |
 
-## Presign
+`FileImportException` carries `errors`, a list of `{ row, errors }`: `row` is the zero-based index among the data rows, so the first row under the header is `0`, and `errors` holds the row's issues.
 
-`presignPutItem`, `presignPutItemPart`, and `presignGetItem` return their presign shape, and `mapPresign` makes no S3 call. Every method below throws `AwsS3KeyInvalidException` for a key that starts with `/`.
+## StorageObjectService
 
-| Method | Takes | Options | Result |
-| --- | --- | --- | --- |
-| `presignPutItem` | `{ key, size }` | `{ access, forceUpdate?, expiredInSeconds? }` | `IAwsS3Presign` |
-| `presignPutItemPart` | `{ key, size, uploadId, partNumber }` | `{ access, expiredInSeconds? }` | `IAwsS3PresignPart` |
-| `presignGetItem` | `key` | `{ access, expiredInSeconds? }` | `IAwsS3Presign` |
-| `mapPresign` | `{ key, size }` | `{ access }` | `IAwsS3`, the stored-object shape, built with no S3 call |
-
-- `access` is a required `EnumAwsS3Accessibility`, `public` or `private`.
-- `expiredInSeconds` defaults to `aws.s3.presignExpiresInSeconds`.
-- The signed content type is the MIME type of the key's extension, or `application/octet-stream` when the extension has none.
-- `presignPutItem` signs `content-type`, `content-length`, and `host`, so the client PUTs with `content-type` set to the returned `mime` and no other signed header. It throws `AwsS3ObjectExistException` when the object exists, unless `forceUpdate` is `true`.
-- Encryption at rest is the bucket default (SSE-S3). `AwsS3Service.putItem` stores the object with `ContentType` set to the mime of the key, `ServerSideEncryption` `AES256`, and `ChecksumAlgorithm` `SHA256`, and throws `AwsS3FileRequiredException` for a call with no file buffer.
-- The `S3Client` takes `requestChecksumCalculation: 'WHEN_REQUIRED'`, so a presigned PUT carries no checksum.
-- `presignPutItemPart` signs one part of a multipart upload that `createMultiPart` started, and signs `host` only.
-- The multipart methods (`createMultiPart`, `putItemMultiPart`, `presignPutItemPart`, `completeMultipart`, `abortMultipart`) declare no checksum algorithm, so S3 attaches its default checksum: algorithm `CRC64NVME`, reported as the `ChecksumCRC64NVME` field with `ChecksumType` `FULL_OBJECT`. No feature calls them.
-
-`IAwsS3Presign` fields: `key`, `mime`, `extension`, `presignUrl`, and `expiredInSeconds`. `IAwsS3PresignPart` adds `partNumber` and `size`.
-
-`IAwsS3` fields: `bucket`, `key`, `mime`, `extension`, `access`, `size`, `completedUrl`, and `cdnUrl` (`null` for a bucket with no CDN). `IAwsS3Item` extends it with `data`, the object body as a `Buffer`.
-
-The request schemas are in `src/common/aws/dtos/request/`:
-
-| Schema | Field | Rule |
-| --- | --- | --- |
-| `AwsS3PresignRequestSchema` | `key` | 1 to 1024 characters matching `AwsS3ObjectKeyRegex`: letters, digits, `.`, `_`, `/`, `-`, no leading `/`, no `//`, no `..` |
-| `AwsS3PresignRequestSchema` | `size` | an integer of at least 1, in bytes: the size of the whole object for `presignPutItem`, the signed `ContentLength` |
-| `AwsS3PresignPartRequestSchema` | `key`, `size` | the same rule, with `size` the size of the part |
-| `AwsS3PresignPartRequestSchema` | `partNumber` | an integer from 1 to `AwsS3MaxPartNumber` (10000) |
-| `AwsS3PresignPartRequestSchema` | `uploadId` | 1 to 1024 characters |
-
-Other `AwsS3Service` methods a flow uses: `putItem({ key, size, file }, { access, forceUpdate? })`, `checkItem(key, { access })`, which returns the `IAwsS3` of the object (`size` is its `ContentLength`) or `null` when the object is missing, `getItem(key, { access })`, which returns an `IAwsS3Item` or `null`, `getItemBytes(key, bytes, { access })`, which returns the first bytes as a `Buffer` or `null`, `checkBucket({ access })`, which returns `false` for a missing bucket, `deleteItem(key, { access })`, `copyItem(source, destination, { accessFrom, accessTo })`, which returns the `IAwsS3` of the copy, and the multipart methods `createMultiPart`, `putItemMultiPart`, `completeMultipart`, and `abortMultipart`.
-
-More `AwsS3Service` methods:
+`StorageModule.forRoot()` is `@Global()` and exports `StorageObjectService` and `StorageErrorUtil`. A bucket method takes an `EnumStorageDisk`, `public` or `private`, in an asset reference `{ disk, key }` or a target `{ disk, scopePrefix }`. `probe(disk)` takes a disk alone, and `copy(asset, disk)` takes a second disk, the one it copies to. A failure of the bucket client becomes a storage exception through `StorageErrorUtil.translate` ([Errors](#errors)).
 
 | Method | Takes | Returns |
 | --- | --- | --- |
-| `getItems(path, { access, continuationToken? })` | a path prefix | the `IAwsS3[]` under it |
-| `deleteItems(keys, { access })` | the keys | nothing |
-| `deleteDir(path, { access, continuationToken? })` | a path prefix | nothing. It lists and deletes `aws.s3.listMaxKeys` keys per round and throws `AwsS3IterationLimitExceededException` after `aws.s3.deleteDirMaxIterations` rounds |
-| `copyItems(sources, destination, { access })` | the `IAwsS3[]` to copy and a destination path | the `IAwsS3[]` of the copies, each read from its source's own `access` |
-| `checkConnection()` | nothing | `true` when listing the buckets succeeds, otherwise `false` |
+| `createSignedUpload(target, { extension, size, expiresInMs })` | a target and the upload options | an `IStorageSignedUpload`: the key is `<scopePrefix><objectId>.<extension>`, and the signed `PUT` locks the media type of the extension and the content length `size` |
+| `confirm(asset, extension, maxSizeInBytes)` | an asset reference, the declared extension, a size cap | an `IStorageConfirm` verdict ([Confirm verdicts](#confirm-verdicts)) |
+| `signedDownload(asset, { expiresInMs, filename? })` | an asset reference and the options | an `IStorageSignedDownload`. A `filename` sets the download name |
+| `write(asset, body, contentType)` | an asset reference, a buffer, a media type | the `IStorageAsset` written |
+| `store(target, body, extension)` | a target, a buffer, an extension | the `IStorageAsset` written under a generated key in the prefix |
+| `stat(asset)` | an asset reference | the `IStorageAsset`, or `null` when no object exists |
+| `readBytes(asset, length)` | an asset reference and a byte count | the first `length` bytes as a `Buffer`, or `null` when no object exists |
+| `copy(asset, disk)` | an `IStorageAsset` and a target disk | the `IStorageAsset` of the copy at the same key on `disk`, which overwrites any object there, or `null` when the source is missing. The source stays |
+| `delete(asset)` | an asset reference | nothing |
+| `toAssetView(asset)` | an `IStorageAsset` or `null` | an `IStorageAssetView`, or `null` for `null`. The `url` of a public asset is `STORAGE_PUBLIC_BASE_URL` joined with the key, and `null` for a private asset |
+| `probe(disk)` | a disk | nothing. It lists one key within `storage.probeTimeoutInMs` and throws `StorageUnavailableException` when the timeout passes |
 
-`settingBlockPublicAccessConfiguration`, `settingDisableAclConfiguration`, `settingBucketPolicy`, `settingCorsConfiguration`, and `settingBucketExpiredObjectLifecycle` each take `{ access }` and apply one bucket setting. The `awsS3Config` seed calls them.
+The multipart methods exist on `StorageObjectService`, and no route calls them. A declaration is `{ extension, totalSize, partSize }`.
+
+| Method | Takes | Returns |
+| --- | --- | --- |
+| `startMultipartUpload(target, declaration)` | a target and a declaration | `{ key, uploadId }` |
+| `signMultipartPart(asset, uploadId, partNumber, declaration, expiresInMs)` | the upload and the part | an `IStorageSignedUpload` for the part, with the part's exact content length |
+| `listMultipartParts(asset, uploadId)` | the upload | the `{ partNumber, etag, size }` list, or `null` when the upload is gone |
+| `completeMultipartUpload(asset, uploadId, declaration, maxSizeInBytes)` | the upload, the declaration, a size cap | the `IStorageConfirm` of the completed object, or `missing` when the upload is gone |
+| `abortMultipartUpload(asset, uploadId)` | the upload | nothing |
+
+- A declaration needs a `totalSize` that is a positive integer, a `partSize` that is an integer of at least `StorageMultipartMinPartSizeInBytes`, and at most `StorageMultipartMaxPartCount` parts.
+- `completeMultipartUpload` lists the parts and requires every part, in order, at the size the declaration implies, or it throws `StorageMultipartPartsInvalidException`.
+
+### Confirm verdicts
+
+`EnumStorageConfirmStatus` holds the verdicts of `confirm`, in the order the checks run:
+
+| Verdict | Meaning |
+| --- | --- |
+| `missing` | the bucket holds no object at the key, or the multipart upload `completeMultipartUpload` completes is gone |
+| `empty` | the object has zero bytes |
+| `tooLarge` | the object is larger than `maxSizeInBytes` |
+| `invalidContent` | the bytes fail `FileService.isContentOfExtension` |
+| `confirmed` | every check passed. The verdict carries `asset` and `body`, the whole object for a text extension and `null` for a binary one |
+
+## Wire shapes
+
+The schemas are in `src/common/storage/dtos/`.
+
+| Schema | Direction | Fields |
+| --- | --- | --- |
+| `StorageSignedUploadRequestSchema` | request | `size`: an integer of at least 1, the exact size in bytes of the file the client uploads |
+| `StorageSignedUploadCompleteRequestSchema` | request | `key`: the key the signed upload returned |
+| `StorageSignedUploadResponseSchema` | response | `key`, `url`, `method` (`PUT`), `headers` (a string map the upload request sends unchanged), and `expiresInMs` |
+| `StorageSignedDownloadResponseSchema` | response | `url` and `expiresInMs` |
+| `StorageAssetResponseSchema` | response | `key`, `contentType`, `size` in bytes, and `url`, which is `null` for a private asset |
+
+- `StorageObjectKeySchema` validates a `key`: 1 to `StorageObjectKeyMaxLength` characters from letters, digits, `.`, `_`, `/`, and `-`, with no leading or trailing `/`, no `//`, and no `.` or `..` segment.
+- A stored asset row holds `key`, `disk`, `contentType`, `size`, and `etag` (`IStorageAsset`) and no URL.
+- `IStorageSignedUpload` is the shape `StorageSignedUploadResponseSchema` answers, `IStorageSignedDownload` the shape `StorageSignedDownloadResponseSchema` answers, and `IStorageAssetView` the shape `StorageAssetResponseSchema` answers.
+- The lifetime of a link is `expiresInMs` on the wire.
 
 ## Profile photo removal
 
@@ -169,49 +175,51 @@ More `AwsS3Service` methods:
 | --- | --- | --- | --- |
 | `UserDeletePhotoProfileUseCase.execute` | the request, API key, JWT, and user contexts | `{}` with HTTP 200 | for a held photo, runs the one transaction; for no photo, nothing |
 | `UserProfileService.clearPhotoProfileInTx` | `tx`, the user id | nothing | sets `photo` to `null` on the user row with `deletedAt: null` |
-| `UserProfileService.deleteOwnedPhotoInTx` | `tx`, the user id, a `UserPhoto` or `null` | nothing | adds the `deletePhoto` outbox row when the photo is not `null` and its key starts with the path of `user.uploadPhotoProfilePathPattern`, else adds nothing |
-| `UserQueue.deletePhotoEffect` | the user id, a `UserPhoto` | the effect on the `user` queue | job `deletePhoto`, priority low, no business key, data `{ userId, key, access }` |
-| `UserProcessDeletePhotoUseCase.execute` | the job payload | the job message and the key | deletes the object with `AwsS3Service.deleteItem(key, { access })` through `UserProfileService.deletePhotoObject` |
+| `UserProfileService.deleteOwnedPhotoInTx` | `tx`, the user id, a `UserPhoto` or `null` | nothing | adds the `deletePhoto` outbox row when the photo is not `null` and its key sits under the user's `user.photoScopePrefixPattern` prefix, else adds nothing |
+| `UserQueue.deletePhotoEffect` | the user id, an asset reference | the effect on the `user` queue | job `deletePhoto`, priority low, no business key, data `{ userId, disk, key }` |
+| `UserProcessDeletePhotoUseCase.execute` | the job payload | the job message and the key | deletes the object with `StorageObjectService.delete` through `UserProfileService.deletePhotoObject` |
 
-- `user.uploadPhotoProfilePathPattern` is a config key with the value `users/{userId}/profile` ([Configuration Reference][ref-doc-reference-configuration-user]).
 - A user with a held photo: `UserDeletePhotoProfileUseCase.execute` opens the one transaction that `clearPhotoProfileInTx` and `deleteOwnedPhotoInTx` join. The same transaction adds the activity action `userPhotoProfileDeleted` as an outbox row, built by `ActivityLogQueue.recordEffect` and added through `OutboxService.addInTx` ([Activity Log Reference][ref-doc-reference-activity-log]).
 - A user whose `photo` is `null`: `UserDeletePhotoProfileUseCase.execute` returns before the transaction, so no photo write, no delete row, and no activity entry exist.
 - Both cases answer the message `user.deletePhotoProfile`.
 - `deleteOwnedPhotoInTx` also serves the photo replacement, through `UserProfileService.replacePhotoProfileInTx` and its `deletePreviousPhotoInTx`, and the self-deletion, through `UserProcessDeleteSelfUseCase`.
-- The removal request throws no exception of its own. The S3 delete of the job can raise the AWS errors the Errors section lists.
+- The removal request throws no exception of its own. The bucket delete of the job can raise the storage errors the Errors section lists.
 
 ## Errors
 
-The file kit's and the S3 adapter's exceptions all extend `AppBaseException`. The number and the message of each are in [Status Codes][ref-doc-reference-status-codes-file] for the `file` exceptions and [Status Codes][ref-doc-reference-status-codes-aws] for the `Aws*` ones.
+Every exception extends `AppBaseException`. The status code and the message of each are in the [Status Codes Reference][ref-doc-reference-status-codes-file] under its module.
 
 | Exception | HTTP status | Raised by |
 | --- | --- | --- |
-| `FileRequiredException` | 422 | `FileRequiredPipe`, `FileCsvParsePipe` |
-| `FileExtensionInvalidException` | 415 | `FileExtensionPipe`, `FileCsvParsePipe` |
-| `FileRequiredExtractFirstException` | 422 | `FileCsvValidationPipe` with no rows |
-| `FileExceedMaxDataImportException` | 422 | `FileCsvValidationPipe` over its cap |
-| `FileImportException` | 422 | `FileCsvValidationPipe`, rendered by `AppValidationImportFilter` |
-| `FileExceedMaxSizeUploadException` | 413 | `FileUploadErrorInterceptor` |
-| `FileExceedMaxFilesException` | 422 | `FileUploadErrorInterceptor` |
-| `FileFieldUnexpectedException` | 422 | `FileUploadErrorInterceptor` |
-| `FileMultipartInvalidException` | 422 | `FileUploadErrorInterceptor` |
+| `FileRequiredExtractFirstException` | 422 | `FileService.validateCsvRows` with no rows |
+| `FileExceedMaxDataImportException` | 422 | `FileService.validateCsvRows` over its cap |
+| `FileImportException` | 422 | `FileService.validateCsvRows`, rendered by `AppValidationImportFilter` |
 | `FileExceedMaxDataExportException` | 422 | `ResponseFileInterceptor` for a CSV over its cap, and an export request over the module's cap |
 | `FileExceedMaxSizeExportException` | 422 | `ResponseFileInterceptor` for a response over `file.maxSizeExportInBytes` |
-| `AwsS3ObjectExistException` | 409 | `presignPutItem`, `putItem`, or `createMultiPart` without `forceUpdate` |
-| `AwsS3KeyInvalidException` | 500 | an `AwsS3Service` method given a key with a leading `/`, or `putItem` given a key holding `..` or `//` |
-| `AwsS3FileRequiredException` | 500 | `putItem` given no file buffer |
-| `AwsS3MaxPartNumberExceededException` | 500 | `createMultiPart` given a `maxPartNumber` above 10000 |
-| `AwsS3IterationLimitExceededException` | 500 | `deleteDir` past `aws.s3.deleteDirMaxIterations` rounds |
-| `AwsUnavailableException` | 503 | an S3 or SES server or network fault |
-| `AppUnknownException` | 500 | an S3 or SES client fault (`$fault: 'client'`) that is not a method's not-found answer |
+| `StorageUnavailableException` | 503 | a bucket server or network fault, and a probe past its timeout. A throttling answer (`SlowDown`, `Throttling`, `TooManyRequests`) is no outage: it becomes `AppUnknownException` (500) |
+| `StorageKeyInvalidException` | 400 | a key the bucket client refuses |
+| `StorageSizeInvalidException` | 422 | a body streamed to a bucket whose length differs from the declared content length, which `copy` raises when the source stream's length differs from the size the source reports (`write` declares the buffer's own length), and a multipart `totalSize` that is not a positive integer |
+| `StorageMultipartPartSizeInvalidException` | 422 | a declaration whose `partSize` is not an integer or is below the minimum |
+| `StorageMultipartPartCountExceededException` | 422 | a declaration that needs more than the maximum parts |
+| `StorageMultipartPartNumberInvalidException` | 422 | `signMultipartPart` with a part number outside the declaration |
+| `StorageMultipartPartsInvalidException` | 422 | `completeMultipartUpload` with a part layout that differs from the declaration |
+| `StorageInitializationFailedException` | none | the boot, when the disk factory cannot build a disk. It extends `AppUnknownException` and carries the raw error |
+| `UserPhotoKeyInvalidException` | 400 | the photo confirm for a key outside the user's prefix or with no object |
+| `UserPhotoSizeExceededException` | 400 | the photo presign over the cap, and the confirm for a `tooLarge` object |
+| `UserPhotoContentInvalidException` | 415 | the photo confirm for an `empty` or `invalidContent` object |
+| `UserImportKeyInvalidException` | 400 | the import confirm for a key outside the admin's prefix or with no object |
+| `UserImportSizeExceededException` | 400 | the import presign over the cap, and the confirm for a `tooLarge` object |
+| `UserImportContentInvalidException` | 415 | the import confirm for an `empty` or `invalidContent` object |
+| `TermPolicyContentKeyInvalidException` | 400 | the content confirm for a key outside the policy path or with no object |
+| `TermPolicyContentSizeExceededException` | 400 | the content presign over the cap, and the confirm for a `tooLarge` object |
+| `TermPolicyContentEmptyException` | 400 | the content confirm for an `empty` object |
+| `TermPolicyContentTypeInvalidException` | 415 | the content confirm for an `invalidContent` object |
+| `AppUnknownException` | 500 | a bucket client failure that no storage exception covers |
 
 <!-- REFERENCES -->
 
 [ref-doc-concept-file-upload]: ../concepts/file-upload.md
 [ref-doc-guide-file-upload]: ../guides/file-upload.md
 [ref-doc-reference-status-codes-file]: status-codes.md#file
-[ref-doc-reference-status-codes-aws]: status-codes.md#aws
 [ref-doc-reference-configuration-file]: configuration.md#file
-[ref-doc-reference-configuration-user]: configuration.md#user
-[ref-doc-reference-middleware-upload]: middleware.md#upload-interceptors
 [ref-doc-reference-activity-log]: activity-log.md

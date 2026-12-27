@@ -1,4 +1,7 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
@@ -22,12 +25,20 @@ import {
 import type { Notification } from '@generated/prisma-client/client';
 
 @Injectable()
-export class NotificationRepository implements INotificationRepository {
+export class NotificationRepository
+    extends DatabaseRepositoryBase
+    implements INotificationRepository
+{
+    protected override readonly errorContract = DatabaseEmptyErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
+        protected override readonly databaseUtil: DatabaseUtil,
         private readonly paginationService: PaginationService,
         private readonly helperDateService: HelperDateService
-    ) {}
+    ) {
+        super();
+    }
 
     private buildNotificationRow(
         kind: EnumNotificationKind,
@@ -198,10 +209,10 @@ export class NotificationRepository implements INotificationRepository {
         });
     }
 
-    async markAsRead(notificationId: string, userId: string): Promise<boolean> {
+    async markAsRead(notificationId: string, userId: string): Promise<void> {
         const readAt = this.helperDateService.now();
-        const { count } =
-            await this.databaseService.client.notification.updateMany({
+        try {
+            await this.databaseService.client.notification.update({
                 where: {
                     id: notificationId,
                     userId,
@@ -212,8 +223,9 @@ export class NotificationRepository implements INotificationRepository {
                     readAt,
                 },
             });
-
-        return count > 0;
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async markAllAsRead(
@@ -258,14 +270,13 @@ export class NotificationRepository implements INotificationRepository {
         at: Date,
         failureTokenCount: number,
         updatedBy: string
-    ): Promise<boolean> {
-        const { count } =
-            await this.databaseService.client.notificationDelivery.updateMany({
-                where: { notificationId, channel },
-                data: { failureTokenCount, sentAt: at, updatedBy },
-            });
-
-        return count > 0;
+    ): Promise<void> {
+        await this.databaseService.client.notificationDelivery.update({
+            where: {
+                notificationId_channel: { notificationId, channel },
+            },
+            data: { failureTokenCount, sentAt: at, updatedBy },
+        });
     }
 
     async updateDeliverySentAtInTx(

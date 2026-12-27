@@ -5,17 +5,17 @@ import { faker } from '@faker-js/faker';
 export const AnalyticActiveUsersResponseSchema = z.object({
     daily: z.number().meta({
         description:
-            'Live users who signed in or refreshed within the last day',
+            'Live users who logged in or refreshed within the last day',
         example: faker.number.int({ min: 0, max: 500 }),
     }),
     weekly: z.number().meta({
         description:
-            'Live users who signed in or refreshed within the last 7 days',
+            'Live users who logged in or refreshed within the last 7 days',
         example: faker.number.int({ min: 0, max: 2000 }),
     }),
     monthly: z.number().meta({
         description:
-            'Live users who signed in or refreshed within the last 30 days',
+            'Live users who logged in or refreshed within the last 30 days',
         example: faker.number.int({ min: 0, max: 5000 }),
     }),
     windowEnd: z.date().meta({

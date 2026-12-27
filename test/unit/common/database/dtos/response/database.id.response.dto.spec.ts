@@ -30,4 +30,11 @@ describe('DatabaseIdResponseSchema', () => {
             expect.objectContaining({ path: ['id'], code: 'invalid_type' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(DatabaseIdResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+    });
 });

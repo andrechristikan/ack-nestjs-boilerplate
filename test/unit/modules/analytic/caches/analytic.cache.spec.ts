@@ -76,9 +76,9 @@ describe('AnalyticCache', () => {
         });
     });
 
-    describe('buildDashboardKey', () => {
+    describe('buildAnalyticDashboardKey', () => {
         it('builds the dashboard key with the ISO string of a date and the empty token for null', () => {
-            const result = cache.buildDashboardKey(
+            const result = cache.buildAnalyticDashboardKey(
                 'users.registrations',
                 new Date('2025-01-01T00:00:00.000Z'),
                 null
@@ -90,9 +90,9 @@ describe('AnalyticCache', () => {
         });
     });
 
-    describe('buildDashboardPageKey', () => {
+    describe('buildAnalyticDashboardPageKey', () => {
         it('builds the paged dashboard key from its own pattern', () => {
-            const result = cache.buildDashboardPageKey(
+            const result = cache.buildAnalyticDashboardPageKey(
                 'workspaces.membership',
                 new Date('2025-01-01T00:00:00.000Z'),
                 null,
@@ -106,9 +106,9 @@ describe('AnalyticCache', () => {
         });
     });
 
-    describe('buildWorkspaceSummaryKey', () => {
+    describe('buildAnalyticWorkspaceSummaryKey', () => {
         it('builds the workspace summary key from its own pattern', () => {
-            const result = cache.buildWorkspaceSummaryKey(
+            const result = cache.buildAnalyticWorkspaceSummaryKey(
                 'ws-1',
                 null,
                 new Date('2025-02-01T00:00:00.000Z')
@@ -120,52 +120,56 @@ describe('AnalyticCache', () => {
         });
     });
 
-    describe('buildWorkspaceInviteFunnelKey', () => {
+    describe('buildAnalyticWorkspaceInviteFunnelKey', () => {
         it('fills the pattern and separates two workspaces', () => {
             const start = new Date('2025-01-01T00:00:00.000Z');
             const end = new Date('2025-02-01T00:00:00.000Z');
 
             expect(
-                cache.buildWorkspaceInviteFunnelKey('ws-1', start, end)
+                cache.buildAnalyticWorkspaceInviteFunnelKey('ws-1', start, end)
             ).toBe(
                 'Workspace:ws-1:InviteFunnel:2025-01-01T00:00:00.000Z:2025-02-01T00:00:00.000Z'
             );
             expect(
-                cache.buildWorkspaceInviteFunnelKey('ws-2', start, end)
-            ).not.toBe(cache.buildWorkspaceInviteFunnelKey('ws-1', start, end));
+                cache.buildAnalyticWorkspaceInviteFunnelKey('ws-2', start, end)
+            ).not.toBe(
+                cache.buildAnalyticWorkspaceInviteFunnelKey('ws-1', start, end)
+            );
         });
     });
 
-    describe('buildWorkspaceJoinOutcomesKey', () => {
+    describe('buildAnalyticWorkspaceJoinOutcomesKey', () => {
         it('fills the pattern and separates two workspaces', () => {
             const start = new Date('2025-01-01T00:00:00.000Z');
             const end = new Date('2025-02-01T00:00:00.000Z');
 
             expect(
-                cache.buildWorkspaceJoinOutcomesKey('ws-1', start, end)
+                cache.buildAnalyticWorkspaceJoinOutcomesKey('ws-1', start, end)
             ).toBe(
                 'Workspace:ws-1:JoinOutcomes:2025-01-01T00:00:00.000Z:2025-02-01T00:00:00.000Z'
             );
             expect(
-                cache.buildWorkspaceJoinOutcomesKey('ws-2', start, end)
-            ).not.toBe(cache.buildWorkspaceJoinOutcomesKey('ws-1', start, end));
+                cache.buildAnalyticWorkspaceJoinOutcomesKey('ws-2', start, end)
+            ).not.toBe(
+                cache.buildAnalyticWorkspaceJoinOutcomesKey('ws-1', start, end)
+            );
         });
     });
 
-    describe('buildWorkspaceMemberRolesKey', () => {
+    describe('buildAnalyticWorkspaceMemberRolesKey', () => {
         it('fills the pattern with the workspace id and no date', () => {
-            expect(cache.buildWorkspaceMemberRolesKey('ws-1')).toBe(
+            expect(cache.buildAnalyticWorkspaceMemberRolesKey('ws-1')).toBe(
                 'Workspace:ws-1:MemberRoles'
             );
-            expect(cache.buildWorkspaceMemberRolesKey('ws-2')).toBe(
+            expect(cache.buildAnalyticWorkspaceMemberRolesKey('ws-2')).toBe(
                 'Workspace:ws-2:MemberRoles'
             );
         });
     });
 
-    describe('buildAnomalySummaryKey', () => {
+    describe('buildAnalyticAnomalySummaryKey', () => {
         it('builds the anomaly summary key from the pattern', () => {
-            const result = cache.buildAnomalySummaryKey(
+            const result = cache.buildAnalyticAnomalySummaryKey(
                 EnumAnalyticAnomalySignal.failedLoginSpike,
                 '3600000'
             );
@@ -174,9 +178,9 @@ describe('AnalyticCache', () => {
         });
     });
 
-    describe('buildFraudSummaryKey', () => {
+    describe('buildAnalyticFraudSummaryKey', () => {
         it('builds the fraud summary key from the pattern', () => {
-            const result = cache.buildFraudSummaryKey(
+            const result = cache.buildAnalyticFraudSummaryKey(
                 EnumAnalyticFraudSignal.massRegistration,
                 '86400000'
             );

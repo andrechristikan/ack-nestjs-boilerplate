@@ -31,4 +31,67 @@ describe('AnalyticVerificationFunnelResponseSchema', () => {
                 ?.description
         ).toContain('0-100');
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.email.meta()
+        ).toEqual({
+            description: 'Email verification funnel of the window',
+            example: { used: 80, unused: 20, total: 100, rate: 80 },
+        });
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.email.shape.used.meta()
+        ).toEqual({
+            description: 'Verification tokens used',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.email.shape.unused.meta()
+        ).toEqual({
+            description: 'Verification tokens never used',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.email.shape.total.meta()
+        ).toEqual({
+            description: 'Verification tokens issued',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.email.shape.rate.meta()
+        ).toEqual({
+            description: 'Used divided by total, as a percentage between 0-100',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.mobile.meta()
+        ).toEqual({
+            description: 'Mobile verification funnel of the window',
+            example: { used: 40, unused: 60, total: 100, rate: 40 },
+        });
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.mobile.shape.used.meta()
+        ).toEqual({
+            description: 'Verification tokens used',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.mobile.shape.unused.meta()
+        ).toEqual({
+            description: 'Verification tokens never used',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.mobile.shape.total.meta()
+        ).toEqual({
+            description: 'Verification tokens issued',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticVerificationFunnelResponseSchema.shape.mobile.shape.rate.meta()
+        ).toEqual({
+            description: 'Used divided by total, as a percentage between 0-100',
+            example: expect.any(Number),
+        });
+    });
 });

@@ -135,4 +135,27 @@ describe('UserLoginPasskeyRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserLoginPasskeyRequestSchema.shape.from.meta()).toEqual({
+            description: 'from where the user is logging in',
+            example: 'website',
+        });
+        expect(UserLoginPasskeyRequestSchema.shape.device.meta()).toEqual({
+            description: 'Device information',
+        });
+        expect(
+            UserLoginPasskeyRequestSchema.shape.challengeToken.meta()
+        ).toEqual({
+            description:
+                'Challenge token returned by the passkey generate route, at most 128 characters',
+            example: 'c07c5f0d6d0c4c6db1f6a6d38f5ce8fa',
+        });
+        expect(
+            UserLoginPasskeyRequestSchema.shape.passkeyResponse.meta()
+        ).toEqual({
+            description:
+                'Assertion the browser returned for the passkey options of the generate answer',
+        });
+    });
 });

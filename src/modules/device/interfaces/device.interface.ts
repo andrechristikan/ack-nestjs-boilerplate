@@ -1,6 +1,9 @@
 import { EnumDevicePlatform } from '@generated/prisma-client/client';
 import type { Device, DeviceOwnership } from '@generated/prisma-client/client';
-import type { IUserRef } from '@modules/user/interfaces/user.interface';
+import type {
+    IUserRef,
+    IUserRefView,
+} from '@modules/user/interfaces/user.interface';
 
 export interface IDeviceIdentity {
     fingerprint: string;
@@ -30,17 +33,22 @@ export interface IDeviceOwnership extends DeviceOwnership {
     };
 }
 
+export interface IDeviceOwnershipView extends Omit<
+    IDeviceOwnership,
+    'user' | 'revokedBy'
+> {
+    user: IUserRefView;
+    revokedBy: IUserRefView | null;
+    activeSessionCount: number;
+    isCurrentDevice: boolean;
+}
+
 export interface IDeviceOwnershipSessionRef {
     id: string;
 }
 
 export interface IDeviceOwnershipWithSession extends IDeviceOwnership {
     sessions: IDeviceOwnershipSessionRef[];
-}
-
-export interface IDeviceOwnershipDetail extends IDeviceOwnership {
-    activeSessionCount: number;
-    isCurrentDevice: boolean;
 }
 
 export interface IDeviceRefresh {

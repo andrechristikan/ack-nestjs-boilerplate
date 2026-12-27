@@ -4,7 +4,10 @@ import type {
     ProjectMember,
 } from '@generated/prisma-client/client';
 import type { ProjectRefSelect } from '@modules/project/constants/project.constant';
-import type { IUserMember } from '@modules/user/interfaces/user.interface';
+import type {
+    IUserMember,
+    IUserMemberView,
+} from '@modules/user/interfaces/user.interface';
 import type { IRequestStorePatch } from '@common/request/interfaces/request.interface';
 
 export type IProjectRef = Prisma.ProjectGetPayload<{
@@ -24,6 +27,10 @@ export type IProjectContextPatch = IRequestStorePatch<IProjectContext>;
 
 export interface IProjectMember extends ProjectMember {
     user: IUserMember;
+}
+
+export interface IProjectMemberView extends ProjectMember {
+    user: IUserMemberView;
 }
 
 export interface IProjectMemberActor {

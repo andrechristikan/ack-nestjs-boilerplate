@@ -28,7 +28,7 @@ This page lists the helper kit in `src/common/helper/`: the module, the six serv
 - [Architecture][ref-doc-architecture]: the kit level the helpers sit on
 - [Cache][ref-doc-concept-cache]: `fillPattern` builds every cache key
 - [Security][ref-doc-concept-security]: where the hash and encryption helpers are used
-- [Status Codes][ref-doc-reference-status-codes-helper]: the numeric code and message of each helper exception
+- [Status Codes Reference][ref-doc-reference-status-codes-helper]: the status code and message of each helper exception
 - [Configuration Reference][ref-doc-reference-configuration-helper]: the `helper` keys
 
 ## Injecting the helpers
@@ -135,7 +135,7 @@ The random methods use `node:crypto`.
 | `censorMobileNumber(mobileNumber)` | a string | the first 4 and the last 2 characters kept, `*` in between, and all `*` up to 6 characters |
 | `censorEmail(email)` | an email address | the local part masked as `censorMobileNumber` does, then `@`, the first character of the domain, and `*` for each remaining character of the domain, dots included |
 
-`fillPattern` scans the pattern once, so a substituted value is never read as a token. A token with no entry in `values` throws `HelperPatternTokenMissingException`.
+`fillPattern` scans the pattern once, so a substituted value is never read as a token. A token with no entry in `values` throws `HelperPatternTokenMissingException`, whose 500 body reads "Something went wrong. Please try again later." The exception passes no `messageProperties`, so the response body never names the token. The token stays on the exception's `token` field, and the logged error carries its type, message, status codes, and stack only.
 
 ## Helper exceptions
 

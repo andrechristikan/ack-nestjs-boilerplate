@@ -13,7 +13,7 @@ find src -name '*.status-code.enum.ts' | sort | while read -r f; do
 done
 ```
 
-The output lists each owner's low and high member; a number printed twice is a one-member block. Owners are feature modules under `src/modules/` and the `src/common/` sub-trees with an enum (`src/app`, `aws`, `database`, `file`, `firebase`, `helper`, `pagination`, `redis`, `request`, `response`). The free hundreds are the hundreds from `50000` up that no owner's low-to-high range touches; the next free hundred is the lowest of them.
+The output lists each owner's low and high member; a number printed twice is a one-member block. Owners are feature modules under `src/modules/` and the `src/common/` sub-trees with an enum. The free hundreds are the hundreds from `50000` up that no owner's low-to-high range touches; the next free hundred is the lowest of them.
 
 ## 2. Reuse before adding
 

@@ -26,6 +26,7 @@ This guide shows how to change the look or the subject of a transactional email 
 ## Prerequisites
 
 - The SES keys of a real AWS account: `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`, with `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` ([Configuration Reference][ref-doc-reference-configuration-integrations]). A random value in each key boots the application, and the sync fails.
+- On a deployed host the sync runs in the one-off seed container on a setup key pair that holds `ses:CreateTemplate` and `ses:UpdateTemplate` ([Setup keys for the seeds][ref-doc-production-setup-keys]).
 - The seed commands are built: `pnpm migration:build`.
 - The template belongs to an existing kind. A new kind brings its own template ([Notification Guide][ref-doc-guide-notification]).
 
@@ -41,7 +42,7 @@ This guide shows how to change the look or the subject of a transactional email 
     ```typescript
     case EnumNotificationKind.workspaceInvite:
         return {
-            subject: 'Workspace Invitation',
+            subject: 'Workspace Invite',
             htmlBody: readFileSync(
                 join(
                     templateDir,
@@ -61,13 +62,13 @@ This guide shows how to change the look or the subject of a transactional email 
     ```
 
 4. Sync the templates. The sync stores each subject and HTML in SES, and the running application sends by template name, so a change reaches the next send with no restart and no rebuild of the application.
-    - Run `seed` alone. It upserts every template the command manages (all 21 kinds, not only the edited one): SES updates a template it holds and creates one it lacks, and the command logs `<Label> Email template, upserting...` for each:
+    - Run the seed. It upserts every template the command manages (all 22 kinds, not only the edited one): SES updates a template it holds and creates one it lacks, and the command logs `<Label> Email template, upserting...` for each:
 
         ```bash
         pnpm migration templateEmailNotification --type seed
         ```
 
-    - SES allows one template request per second, so the command sends them in turn, one second apart. A run takes about 20 seconds when SES holds all 21 templates and about 40 seconds when it holds none, because each template then needs an update request and a create request.
+    - SES allows one template request per second, so the command sends them in turn, one second apart. A run takes about 20 seconds when SES holds all 22 templates and about 45 seconds when it holds none, because each template then needs an update request and a create request.
     - A template is never missing between runs, so no send fails while the sync runs. If `seed` fails, run it again.
     - To delete every template the command manages, run `pnpm migration templateEmailNotification --type remove`. No sync needs it.
 
@@ -77,7 +78,7 @@ This guide shows how to change the look or the subject of a transactional email 
 
 1. The command logs `Emails seeded successfully.`, or `Emails removed successfully.` for `remove`.
 2. Open the SES console and read the template of the kind. Its subject matches the kind's case in `getTemplateEmail`, and its HTML matches the `.hbs` file.
-3. Trigger the action that sends the kind. Open BullBoard at `http://localhost:3010` ([Installation][ref-doc-installation]), where the `notificationEmail` queue shows the job completed, and the email arrives with the new content.
+3. Trigger the action that sends the kind. Open BullBoard at `http://localhost:3010` and log in with the credentials in [Installation][ref-doc-installation]. The `notificationEmail` queue shows the job completed, and the email arrives with the new content.
 
 ## Related tasks
 
@@ -87,9 +88,10 @@ This guide shows how to change the look or the subject of a transactional email 
 <!-- REFERENCES -->
 
 [ref-doc-concept-notification-email]: ../concepts/notification.md#email-channel
-[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-reference-notification-templates]: ../reference/notification.md#email-templates
 [ref-doc-reference-configuration-integrations]: ../reference/configuration.md#integration-triggers
 [ref-doc-guide-notification]: notification.md
 [ref-doc-guide-seed]: seed.md#run-one-seed
+[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-installation]: ../getting-started/installation.md

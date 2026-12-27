@@ -39,10 +39,10 @@ export class TermPolicyUpdateContentByAdminUseCase implements IAppUseCase<
                 body
             );
 
-        const isRejected = this.termPolicyUtil.isContentRejected(
+        const hasRefused = this.termPolicyUtil.hasRefusedContent(
             prepared.checks
         );
-        if (isRejected) {
+        if (hasRefused) {
             await this.databaseService.withTransaction(async tx =>
                 this.termPolicyContentService.deleteRejectedContentInTx(
                     tx,
@@ -50,8 +50,9 @@ export class TermPolicyUpdateContentByAdminUseCase implements IAppUseCase<
                 )
             );
         }
-        this.termPolicyContentService.assertContentSizeAllowed(prepared.checks);
-        this.termPolicyContentService.assertContentTypeValid(prepared.checks);
+        const content = this.termPolicyContentService.assertContentConfirmed(
+            prepared.checks[0]
+        );
 
         await this.databaseService.withTransaction(async tx =>
             this.termPolicyContentService.updateContentByAdminInTx(
@@ -59,7 +60,8 @@ export class TermPolicyUpdateContentByAdminUseCase implements IAppUseCase<
                 requestContext,
                 apiKeyContext,
                 authContext,
-                prepared
+                prepared,
+                content
             )
         );
 

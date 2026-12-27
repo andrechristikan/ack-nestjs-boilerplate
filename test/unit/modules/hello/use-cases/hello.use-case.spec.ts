@@ -44,9 +44,9 @@ describe('HelloUseCase', () => {
     });
 
     describe('execute', () => {
-        it('wraps the current date, app identity, and message language in the response envelope', async () => {
+        it('wraps the current date, application identity, and message language in the response envelope', async () => {
             helloService.getApp.mockReturnValue({
-                name: 'Ack NestJS Boilerplate',
+                name: 'ACK NestJs Boilerplate',
                 env: EnumAppEnvironment.development,
                 timezone: 'UTC',
             });
@@ -63,7 +63,7 @@ describe('HelloUseCase', () => {
                         iso: '2026-01-01T00:00:00.000Z',
                     },
                     app: {
-                        name: 'Ack NestJS Boilerplate',
+                        name: 'ACK NestJs Boilerplate',
                         env: EnumAppEnvironment.development,
                         timezone: 'UTC',
                     },

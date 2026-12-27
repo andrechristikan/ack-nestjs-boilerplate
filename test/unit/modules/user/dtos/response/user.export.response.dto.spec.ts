@@ -28,4 +28,11 @@ describe('UserExportResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserExportResponseSchema.shape.outboxId.meta()).toEqual({
+            description: 'Id of the queued export job record',
+            example: '507f1f77bcf86cd799439011',
+        });
+    });
 });

@@ -24,4 +24,31 @@ describe('WorkspaceInvitePreviewResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceInvitePreviewResponseSchema.shape.workspaceName.meta()
+        ).toEqual({
+            description: 'Name of the workspace the invite is for',
+            example: 'Acme',
+        });
+        expect(
+            WorkspaceInvitePreviewResponseSchema.shape.inviterName.meta()
+        ).toEqual({
+            description: 'Display name of the person who sent the invite',
+            example: expect.any(String),
+        });
+        expect(
+            WorkspaceInvitePreviewResponseSchema.shape.workspaceRole.meta()
+        ).toEqual({
+            description: 'Workspace role the invite grants',
+            example: 'member',
+        });
+        expect(
+            WorkspaceInvitePreviewResponseSchema.shape.expiredAt.meta()
+        ).toEqual({
+            description: 'When the invite expires',
+            example: expect.any(Date),
+        });
+    });
 });

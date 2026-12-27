@@ -86,25 +86,29 @@ export class WorkspaceInviteRepository
             select: WorkspaceInviteRefSelect,
         });
 
-        await Promise.all(
-            pending.map(({ id, expiredAt }) => {
-                const nonce = this.helperHashService.sha256Hash(id);
-                return tx.workspaceInvite.updateMany({
-                    where: {
-                        id,
-                        status: EnumWorkspaceInviteStatus.pending,
-                    },
-                    data: {
-                        status:
-                            expiredAt <= now
-                                ? EnumWorkspaceInviteStatus.expired
-                                : EnumWorkspaceInviteStatus.revoked,
-                        nonce,
-                        updatedBy,
-                    },
-                });
-            })
-        );
+        const revocations = pending.map(({ id, expiredAt }) => {
+            const nonce = this.helperHashService.sha256Hash(id);
+
+            return tx.workspaceInvite.update({
+                where: {
+                    id,
+                    status: EnumWorkspaceInviteStatus.pending,
+                },
+                data: {
+                    status:
+                        expiredAt <= now
+                            ? EnumWorkspaceInviteStatus.expired
+                            : EnumWorkspaceInviteStatus.revoked,
+                    nonce,
+                    updatedBy,
+                },
+            });
+        });
+        try {
+            await Promise.all(revocations);
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async expireStalePending(): Promise<number> {
@@ -166,19 +170,23 @@ export class WorkspaceInviteRepository
         }
 
         const nonce = this.helperHashService.sha256Hash(pending.id);
-        await tx.workspaceInvite.updateMany({
-            where: {
-                id: pending.id,
-                status: EnumWorkspaceInviteStatus.pending,
-            },
-            data: {
-                status:
-                    pending.expiredAt <= now
-                        ? EnumWorkspaceInviteStatus.expired
-                        : EnumWorkspaceInviteStatus.revoked,
-                nonce,
-            },
-        });
+        try {
+            await tx.workspaceInvite.update({
+                where: {
+                    id: pending.id,
+                    status: EnumWorkspaceInviteStatus.pending,
+                },
+                data: {
+                    status:
+                        pending.expiredAt <= now
+                            ? EnumWorkspaceInviteStatus.expired
+                            : EnumWorkspaceInviteStatus.revoked,
+                    nonce,
+                },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async revokeAllPendingByEmailInTx(
@@ -278,21 +286,21 @@ export class WorkspaceInviteRepository
             },
             select: WorkspaceInviteRefSelect,
         });
-        if (stale) {
-            const staleNonce = this.helperHashService.sha256Hash(stale.id);
-            await tx.workspaceInvite.updateMany({
-                where: {
-                    id: stale.id,
-                    status: EnumWorkspaceInviteStatus.pending,
-                },
-                data: {
-                    status: EnumWorkspaceInviteStatus.expired,
-                    nonce: staleNonce,
-                },
-            });
-        }
-
         try {
+            if (stale) {
+                const staleNonce = this.helperHashService.sha256Hash(stale.id);
+                await tx.workspaceInvite.update({
+                    where: {
+                        id: stale.id,
+                        status: EnumWorkspaceInviteStatus.pending,
+                    },
+                    data: {
+                        status: EnumWorkspaceInviteStatus.expired,
+                        nonce: staleNonce,
+                    },
+                });
+            }
+
             return await tx.workspaceInvite.create({
                 data: {
                     id: workspaceInviteId,
@@ -346,10 +354,10 @@ export class WorkspaceInviteRepository
     async revokeInTx(
         tx: IDatabaseTransactionClient,
         workspaceInviteId: string
-    ): Promise<boolean> {
+    ): Promise<void> {
         const nonce = this.helperHashService.sha256Hash(workspaceInviteId);
         try {
-            const { count } = await tx.workspaceInvite.updateMany({
+            await tx.workspaceInvite.update({
                 where: {
                     id: workspaceInviteId,
                     status: EnumWorkspaceInviteStatus.pending,
@@ -359,8 +367,6 @@ export class WorkspaceInviteRepository
                     nonce,
                 },
             });
-
-            return count > 0;
         } catch (error: unknown) {
             throw this.toException(error);
         }

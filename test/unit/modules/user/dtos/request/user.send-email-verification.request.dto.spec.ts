@@ -19,4 +19,13 @@ describe('UserSendEmailVerificationRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            UserSendEmailVerificationRequestSchema.shape.email.in.meta()
+        ).toEqual({
+            description: 'Email address used to log in',
+            example: expect.any(String),
+        });
+    });
 });

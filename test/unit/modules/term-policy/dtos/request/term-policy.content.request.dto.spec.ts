@@ -4,7 +4,7 @@ import { TermPolicyContentRequestSchema } from '@modules/term-policy/dtos/reques
 describe('TermPolicyContentRequestSchema', () => {
     const payload = {
         language: EnumMessageLanguage.en,
-        key: 'term-policies/privacy/v1/en.hbs',
+        key: 'term-policies/privacy/v1/en/asset.hbs',
     };
 
     it('parses a payload into exactly the declared fields', () => {
@@ -45,5 +45,17 @@ describe('TermPolicyContentRequestSchema', () => {
             expect.objectContaining({ path: ['key'], code: 'too_small' }),
             expect.objectContaining({ path: ['key'], code: 'invalid_format' }),
         ]);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyContentRequestSchema.shape.language.meta()).toEqual({
+            description: 'Language of the term document',
+            example: 'en',
+        });
+        expect(TermPolicyContentRequestSchema.shape.key.meta()).toEqual({
+            description: 'Key of the term document in storage',
+            example:
+                'term-policies/privacy/v1/en/0199a7a4-8f2d-7a10-b3c5-1d2e3f4a5b6c.hbs',
+        });
     });
 });

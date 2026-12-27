@@ -71,7 +71,7 @@ export interface IWorkspaceInviteRepository {
     revokeInTx(
         tx: IDatabaseTransactionClient,
         workspaceInviteId: string
-    ): Promise<boolean>;
+    ): Promise<void>;
     acceptInTx(
         tx: IDatabaseTransactionClient,
         workspaceInviteId: string,

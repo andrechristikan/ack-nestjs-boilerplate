@@ -281,7 +281,7 @@ export class AnalyticFraudService {
     }
 
     async getFraudCredentialStuffing(): Promise<IAnalyticFraudCredentialStuffingSummary> {
-        const key = this.analyticCache.buildFraudSummaryKey(
+        const key = this.analyticCache.buildAnalyticFraudSummaryKey(
             EnumAnalyticFraudSignal.credentialStuffing,
             String(this.credentialStuffingWindowInMs)
         );
@@ -309,7 +309,7 @@ export class AnalyticFraudService {
     }
 
     async getFraudAccountTakeover(): Promise<IAnalyticFraudSummary> {
-        const key = this.analyticCache.buildFraudSummaryKey(
+        const key = this.analyticCache.buildAnalyticFraudSummaryKey(
             EnumAnalyticFraudSignal.accountTakeover,
             String(this.riskScoreLookbackInMs)
         );
@@ -337,7 +337,7 @@ export class AnalyticFraudService {
     }
 
     async getFraudMassRegistration(): Promise<IAnalyticFraudSummary> {
-        const key = this.analyticCache.buildFraudSummaryKey(
+        const key = this.analyticCache.buildAnalyticFraudSummaryKey(
             EnumAnalyticFraudSignal.massRegistration,
             String(this.massRegistrationWindowInMs)
         );
@@ -365,7 +365,7 @@ export class AnalyticFraudService {
     }
 
     async getFraudPasswordResetEnumeration(): Promise<IAnalyticFraudSummary> {
-        const key = this.analyticCache.buildFraudSummaryKey(
+        const key = this.analyticCache.buildAnalyticFraudSummaryKey(
             EnumAnalyticFraudSignal.passwordResetEnumeration,
             String(this.passwordResetEnumerationWindowInMs)
         );
@@ -434,7 +434,7 @@ export class AnalyticFraudService {
     }
 
     async getFraudSessionAfterAdmin(): Promise<IAnalyticFraudSummary> {
-        const key = this.analyticCache.buildFraudSummaryKey(
+        const key = this.analyticCache.buildAnalyticFraudSummaryKey(
             EnumAnalyticFraudSignal.sessionAfterAdmin,
             String(this.riskScoreLookbackInMs)
         );
@@ -462,7 +462,7 @@ export class AnalyticFraudService {
     }
 
     async getFraudForgotPasswordTokenAbuse(): Promise<IAnalyticFraudSummary> {
-        const key = this.analyticCache.buildFraudSummaryKey(
+        const key = this.analyticCache.buildAnalyticFraudSummaryKey(
             EnumAnalyticFraudSignal.forgotPasswordTokenAbuse,
             String(this.forgotPasswordTokenAbuseWindowInMs)
         );

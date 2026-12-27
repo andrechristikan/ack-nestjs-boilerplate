@@ -5,7 +5,7 @@ import { FirebaseCredentialMismatchException } from '@common/firebase/exceptions
 
 describe('FirebaseCredentialMismatchException', () => {
     describe('constructor', () => {
-        it('declares the app unknown contract with its description as message', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const cause = { code: 'messaging/mismatched-credential' };
 
             const exception = new FirebaseCredentialMismatchException(cause);

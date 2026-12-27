@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -33,8 +34,8 @@ describe('HealthAwsSesIndicator', () => {
     });
 
     describe('isHealthy', () => {
-        it('reports up when the connection check resolves true', async () => {
-            awsSesService.checkConnection.mockResolvedValue(true);
+        it('reports up when the connection check resolves', async () => {
+            awsSesService.checkConnection.mockResolvedValue(undefined);
             session.up.mockReturnValue({ ses: { status: 'up' } });
 
             const result = await indicator.isHealthy(
@@ -46,8 +47,10 @@ describe('HealthAwsSesIndicator', () => {
             expect(session.up).toHaveBeenCalledWith();
         });
 
-        it('reports down when the connection check resolves false', async () => {
-            awsSesService.checkConnection.mockResolvedValue(false);
+        it('reports down with a fixed message and logs the cause once when the connection check throws an Error', async () => {
+            const cause = new Error('SES unreachable');
+            const logError = vi.spyOn(Logger.prototype, 'error');
+            awsSesService.checkConnection.mockRejectedValue(cause);
             session.down.mockReturnValue({ ses: { status: 'down' } });
 
             const result = await indicator.isHealthy(
@@ -58,25 +61,15 @@ describe('HealthAwsSesIndicator', () => {
             expect(session.down).toHaveBeenCalledWith(
                 'AWS SES connection failed'
             );
-        });
-
-        it('reports down with a fixed message when the connection check throws an Error', async () => {
-            awsSesService.checkConnection.mockRejectedValue(
-                new Error('SES unreachable')
-            );
-            session.down.mockReturnValue({ ses: { status: 'down' } });
-
-            const result = await indicator.isHealthy(
-                EnumHealthIndicatorKey.ses
-            );
-
-            expect(result).toEqual({ ses: { status: 'down' } });
-            expect(session.down).toHaveBeenCalledWith(
-                'AWS SES connection failed'
+            expect(logError).toHaveBeenCalledTimes(1);
+            expect(logError).toHaveBeenCalledWith(
+                cause,
+                'AWS SES health check failed'
             );
         });
 
-        it('reports down with the same fixed message when a non-Error is thrown', async () => {
+        it('reports down with the same fixed message and logs the cause once when a non-Error is thrown', async () => {
+            const logError = vi.spyOn(Logger.prototype, 'error');
             awsSesService.checkConnection.mockRejectedValue('not-an-error');
             session.down.mockReturnValue({ ses: { status: 'down' } });
 
@@ -87,6 +80,11 @@ describe('HealthAwsSesIndicator', () => {
             expect(result).toEqual({ ses: { status: 'down' } });
             expect(session.down).toHaveBeenCalledWith(
                 'AWS SES connection failed'
+            );
+            expect(logError).toHaveBeenCalledTimes(1);
+            expect(logError).toHaveBeenCalledWith(
+                'not-an-error',
+                'AWS SES health check failed'
             );
         });
     });

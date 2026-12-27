@@ -54,7 +54,7 @@ export class MfaRepository
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        await tx.mfa.deleteMany({ where: { userId } });
+        await tx.mfa.delete({ where: { userId } });
     }
 
     async incrementAttemptInTx(
@@ -86,7 +86,7 @@ export class MfaRepository
         userId: string,
         updatedBy: string | null
     ): Promise<void> {
-        await tx.mfa.updateMany({
+        await tx.mfa.update({
             where: { userId },
             data: { attempt: 0, lockedUntil: null, updatedBy },
         });
@@ -113,20 +113,18 @@ export class MfaRepository
         tx: IDatabaseTransactionClient,
         userId: string,
         backupCodesHashed: string[]
-    ): Promise<boolean> {
-        const { count } = await tx.mfa.updateMany({
+    ): Promise<void> {
+        await tx.mfa.update({
             where: { userId },
             data: { backupCodes: backupCodesHashed },
         });
-
-        return count > 0;
     }
 
     async clearBackupCodesInTx(
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        await tx.mfa.updateMany({
+        await tx.mfa.update({
             where: { userId },
             data: { backupCodes: [] },
         });
@@ -155,7 +153,7 @@ export class MfaRepository
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        await tx.mfa.updateMany({
+        await tx.mfa.update({
             where: { userId },
             data: { backupCodes: [], attempt: 0, lockedUntil: null },
         });

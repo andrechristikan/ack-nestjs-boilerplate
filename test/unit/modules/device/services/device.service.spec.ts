@@ -26,8 +26,10 @@ import {
     EnumActivityLogAction,
     EnumDeviceNotificationProvider,
     EnumDevicePlatform,
+    EnumStorageDisk,
 } from '@generated/prisma-client/client';
 import type { Device, DeviceOwnership } from '@generated/prisma-client/client';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { DeviceService } from '@modules/device/services/device.service';
 import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
 import type {
@@ -50,6 +52,8 @@ describe('DeviceService', () => {
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
+    const storageObjectService: MockProxy<StorageObjectService> =
+        mock<StorageObjectService>();
     const idleTimeoutInMs = 604800000;
 
     const now: Date = new Date('2026-01-01T00:00:00.000Z');
@@ -129,6 +133,10 @@ describe('DeviceService', () => {
                 { provide: DeviceRepository, useValue: deviceRepository },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
+                {
+                    provide: StorageObjectService,
+                    useValue: storageObjectService,
+                },
                 ...TestUnitKitProviders,
             ],
         }).compile();
@@ -234,6 +242,88 @@ describe('DeviceService', () => {
                 pagination,
                 idleSince
             );
+        });
+    });
+
+    describe('toOwnershipView', () => {
+        const photo = {
+            key: 'users/photo.png',
+            disk: EnumStorageDisk.public,
+            contentType: 'image/png',
+            size: 64,
+            etag: null,
+        };
+        const revokerPhoto = { ...photo, key: 'users/revoker.png' };
+        const view = {
+            key: photo.key,
+            contentType: photo.contentType,
+            size: photo.size,
+            url: 'https://cdn.example.com/users/photo.png',
+        };
+        const revokerView = {
+            ...view,
+            key: revokerPhoto.key,
+            url: 'https://cdn.example.com/users/revoker.png',
+        };
+
+        it('replaces the user and revoker photos with their asset views and adds the flags', () => {
+            const revoker = {
+                ...deviceOwnershipDetail.user,
+                id: 'admin-1',
+                photo: revokerPhoto,
+            };
+            const row: IDeviceOwnership = {
+                ...deviceOwnershipDetail,
+                user: { ...deviceOwnershipDetail.user, photo },
+                revokedBy: revoker,
+            };
+            storageObjectService.toAssetView
+                .mockReturnValueOnce(view)
+                .mockReturnValueOnce(revokerView);
+
+            const result = service.toOwnershipView(row, true);
+
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                1,
+                photo
+            );
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                2,
+                revokerPhoto
+            );
+            expect(result).toEqual({
+                ...row,
+                user: { ...row.user, photo: view },
+                revokedBy: { ...revoker, photo: revokerView },
+                isCurrentDevice: true,
+                activeSessionCount: 2,
+            });
+        });
+
+        it('keeps revokedBy null and maps a null photo', () => {
+            storageObjectService.toAssetView.mockReturnValue(null);
+
+            const result = service.toOwnershipView(
+                deviceOwnershipDetail,
+                false
+            );
+
+            expect(storageObjectService.toAssetView).toHaveBeenCalledTimes(2);
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                1,
+                null
+            );
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                2,
+                null
+            );
+            expect(result).toEqual({
+                ...deviceOwnershipDetail,
+                user: { ...deviceOwnershipDetail.user, photo: null },
+                revokedBy: null,
+                isCurrentDevice: false,
+                activeSessionCount: 2,
+            });
         });
     });
 

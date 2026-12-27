@@ -5,7 +5,7 @@ import { FeatureFlagKeyNestedException } from '@modules/feature-flag/exceptions/
 
 describe('FeatureFlagKeyNestedException', () => {
     describe('constructor', () => {
-        it('declares the app unknown contract with its description as message', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const exception = new FeatureFlagKeyNestedException();
 
             expect(exception).toBeInstanceOf(AppUnknownException);

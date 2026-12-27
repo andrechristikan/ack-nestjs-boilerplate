@@ -28,7 +28,7 @@ This page explains the `project` module, for a developer who changes project acc
 - [Activity Log Reference][ref-doc-reference-activity-log]: the entries each project action writes, such as `projectDeleted`
 - [Database Reference][ref-doc-reference-database]: the `Project` and `ProjectMember` models
 - [Configuration Reference][ref-doc-reference-configuration-project]: the values of the `project` keys named here
-- [Status Codes][ref-doc-reference-status-codes-project]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes-project]: the status code and message of each exception named here
 
 ## Overview
 
@@ -85,6 +85,15 @@ if (projectMember === null) {
 return { project, projectMember };
 ```
 
+This request reads one project with the seeded default API key. The workspace comes from the header and the project from the path, and the guards answer `WorkspaceNotFoundException` or `ProjectNotFoundException` when either id is unknown:
+
+```bash
+curl -s 'http://localhost:3000/api/v1/user/project/get/<projectId>' \
+  -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' \
+  -H 'authorization: Bearer <accessToken>' \
+  -H 'x-workspace-id: <workspaceId>'
+```
+
 Access by operation:
 
 - The project list is open to any workspace member and returns live projects only. A workspace `owner` or `admin` sees every project, and anyone else sees only the projects they belong to.
@@ -100,6 +109,8 @@ The `/admin` scope is read-only and carries no flag, no workspace guard, and no 
 Every project member is already a workspace member. Assigning a user resolves their `WorkspaceMember` row in the project's workspace and answers `WorkspaceMemberNotFoundException` (404) when there is none. The check runs at assign time only, and a user already on the project answers `ProjectMemberAlreadyAssignedException`.
 
 The member list answers each member's email whole to a project `admin` and to a workspace `owner` or `admin`, with any project role or none (`ProjectUtil.managesMembers`), and censored to a project `member` or `viewer` who is a workspace `member`. The assign response carries the created member's email whole.
+
+A member's nested user answers its photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `ProjectMemberService.toMemberView`, and `null` when the user has none.
 
 The peer rule answers `ProjectMemberPeerForbiddenException` (403) when the caller's workspace role is neither `owner` nor `admin` and any role involved in the operation is `admin`:
 

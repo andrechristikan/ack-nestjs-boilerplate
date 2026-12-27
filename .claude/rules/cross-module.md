@@ -41,6 +41,6 @@ A missing workspace throws `WorkspaceNotFoundException` wherever the check runs:
 
 Registration: `module-files.md`, Module files. A kit processor file lives in its kit module's `processors/` (`src/common/cache/processors/`).
 
-## Workspace scoping follows the surface
+## Workspace scoping follows the scope
 
 A workspace-scoped route in `user`, `shared`, or `public`, in any module, carries the workspace guards and flag: `guards.md`, Decorator order.

@@ -18,7 +18,8 @@ describe('HelperPatternTokenMissingException', () => {
                     ],
                 httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
                 messagePath: 'helper.error.patternTokenMissing',
-                messageProperties: { token: 'name' },
+                messageProperties: null,
+                token: 'name',
             });
         });
     });

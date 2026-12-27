@@ -72,7 +72,7 @@ const FeatureFlagData: Prisma.FeatureFlagCreateInput[] = [
     {
         key: EnumFeatureFlagKey.workspace,
         description:
-            'Enable the workspace and project router surface, including invitation and join request',
+            'Enable the workspace and project routes, including invite and join request',
         rolloutPercent: 100,
         isEnable: true,
         metadata: {

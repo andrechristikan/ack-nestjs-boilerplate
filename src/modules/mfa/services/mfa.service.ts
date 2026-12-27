@@ -486,7 +486,7 @@ export class MfaService {
         );
     }
 
-    /** Checks the MFA part of a re-authentication and writes nothing: while MFA is off it answers disabled with no check and no challenge read; while MFA is on it checks the one method given: a passkey assertion against the reauthentication challenge its token names, answering the token with the check, a TOTP code, or a backup code. A mismatch answers the failure; a passkey method with no token throws an invalid challenge, and a missing method, an unavailable method, and a lock throw as check does. */
+    /** Checks the MFA part of a reauthentication and writes nothing: while MFA is off it answers disabled with no check and no challenge read; while MFA is on it checks the one method given: a passkey assertion against the reauthentication challenge its token names, answering the token with the check, a TOTP code, or a backup code. A mismatch answers the failure; a passkey method with no token throws an invalid challenge, and a missing method, an unavailable method, and a lock throw as check does. */
     async checkReauthentication(
         userId: string,
         {
@@ -585,7 +585,7 @@ export class MfaService {
         }
     }
 
-    /** Checks a passkey assertion for the passkey sign-in against the given passkey without reading the mfa flag, reading the Mfa row once; the lock and the failure answer are those of check. */
+    /** Checks a passkey assertion for the passkey login against the given passkey without reading the mfa flag, reading the Mfa row once; the lock and the failure answer are those of check. */
     async checkPasskeyLogin(
         userId: string,
         passkey: MfaPasskey,
@@ -627,7 +627,7 @@ export class MfaService {
         return { totpStep, pendingSecret, failure: null };
     }
 
-    /** Stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes, then resets the counter and the lock; a missing passkey throws MfaPasskeyInvalidException, and an absent backup-code hash, a missing row, a backup-code guard miss, or a replayed TOTP step throws MfaInvalidException, before the reset. */
+    /** Stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes, then resets the counter and the lock; an absent backup-code hash, a missing row, a backup-code guard miss, or a replayed TOTP step throws MfaInvalidException, before the reset. */
     async completeInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
@@ -712,21 +712,17 @@ export class MfaService {
         return isCreated ? backupCodes.codes : null;
     }
 
-    /** Replaces the backup codes and answers the plain ones; a guarded write that misses throws MfaNotEnabledException. */
+    /** Replaces the backup codes and answers the plain ones. */
     async regenerateBackupCodesInTx(
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<string[]> {
         const backupCodes = await this.generateBackupCodes();
-        const isRegenerated =
-            await this.mfaRepository.regenerateBackupCodesInTx(
-                tx,
-                userId,
-                backupCodes.hashes
-            );
-        if (!isRegenerated) {
-            throw new MfaNotEnabledException();
-        }
+        await this.mfaRepository.regenerateBackupCodesInTx(
+            tx,
+            userId,
+            backupCodes.hashes
+        );
 
         return backupCodes.codes;
     }

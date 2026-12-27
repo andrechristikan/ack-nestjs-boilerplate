@@ -5,7 +5,7 @@ import { FirebasePrivateKeyInvalidException } from '@common/firebase/exceptions/
 
 describe('FirebasePrivateKeyInvalidException', () => {
     describe('constructor', () => {
-        it('declares the app unknown contract with its description as message', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const exception = new FirebasePrivateKeyInvalidException();
 
             expect(exception).toBeInstanceOf(AppUnknownException);

@@ -36,4 +36,31 @@ describe('TermPolicyPendingResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            TermPolicyPendingResponseSchema.shape.termPolicies.meta()
+        ).toEqual({
+            description:
+                'Latest published required terms or policies the user has not accepted',
+        });
+        expect(
+            TermPolicyPendingResponseSchema.shape.termPolicies.element.shape.id.meta()
+        ).toEqual({
+            description: 'Identifier of the terms or policy',
+            example: expect.any(String),
+        });
+        expect(
+            TermPolicyPendingResponseSchema.shape.termPolicies.element.shape.type.meta()
+        ).toEqual({
+            description: 'Type of the terms or policy',
+            example: 'privacy',
+        });
+        expect(
+            TermPolicyPendingResponseSchema.shape.termPolicies.element.shape.version.meta()
+        ).toEqual({
+            description: 'Version of the terms or policy',
+            example: 1,
+        });
+    });
 });

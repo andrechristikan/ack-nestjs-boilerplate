@@ -12,6 +12,10 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
 - [Related Documents](#related-documents)
 - [Prerequisites](#prerequisites)
 - [Steps](#steps)
+    - [Gate a route](#gate-a-route)
+    - [Read a sub-key](#read-a-sub-key)
+    - [Add a flag](#add-a-flag)
+    - [Add a sub-key](#add-a-sub-key)
 - [Check the result](#check-the-result)
 - [Related tasks](#related-tasks)
 
@@ -20,8 +24,8 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
 - [Feature Flag][ref-doc-concept-feature-flag]: how a flag is evaluated, targeted, rolled out, and cached
 - [Feature Flag Reference][ref-doc-reference-feature-flag]: every seeded flag, its sub-keys, and the update rules
 - [Route Protection Guide][ref-doc-guide-route-protection]: where the flag decorator sits in the stack
-- [Seed Guide][ref-doc-guide-seed]: the seed command that Add a flag runs
-- [Status Codes][ref-doc-reference-status-codes-feature-flag]: the codes of the exceptions this guide names, such as `FeatureFlagNotConfiguredException` and `FeatureFlagDisabledException`
+- [Seed Guide][ref-doc-guide-seed]: the seed command the Add a flag steps run
+- [Status Codes Reference][ref-doc-reference-status-codes-feature-flag]: the status codes of the exceptions this guide names, such as `FeatureFlagNotConfiguredException` and `FeatureFlagDisabledException`
 
 ## Prerequisites
 
@@ -32,7 +36,7 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
 
 ### Gate a route
 
-1. Add `@FeatureFlagProtected(EnumFeatureFlagKey.<member>)` below `@UserProtected()` and above `@RequestThrottleProtected` and `@AuthJwtAccessProtected()`. Decorators run bottom-up: the API key guard runs first, then the JWT guard, which writes the actor id the flag guard reads, so the flag guard sees the signed-in user, and a disabled feature answers before the user guard loads the user. The full order is in the [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards-order]. Import `FeatureFlagProtected` from `@modules/feature-flag/decorators/feature-flag.decorator` and `EnumFeatureFlagKey` from `@modules/feature-flag/enums/feature-flag.enum`. This is the workspace list in `src/modules/workspace/controllers/workspace.user.controller.ts`:
+1. Add `@FeatureFlagProtected(EnumFeatureFlagKey.<member>)` below `@UserProtected()` and above `@RequestThrottleProtected` and `@AuthJwtAccessProtected()`. Decorators run bottom-up: the API key guard runs first, then the JWT guard, which writes the actor id the flag guard reads, so the flag guard sees the logged-in user, and a disabled feature answers before the user guard loads the user. The full order is in the [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards-order]. Import `FeatureFlagProtected` from `@modules/feature-flag/decorators/feature-flag.decorator` and `EnumFeatureFlagKey` from `@modules/feature-flag/enums/feature-flag.enum`. This is the workspace list in `src/modules/workspace/controllers/workspace.user.controller.ts`:
 
     ```typescript
     @TermPolicyAcceptanceProtected()
@@ -111,10 +115,129 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
     pnpm test <module>
     ```
 
-2. Boot the application with `pnpm start:dev` and call the route with the flag enabled. It answers normally.
-3. Disable the flag through the admin status update. BullBoard shows the `invalidate` job of the `cache` queue completed, and the route then answers 404 with the `featureFlag.error.disabled` message. A route whose flag row is missing answers 500 instead.
-4. For a sub-key gate, set the sub-key to `false` through the admin metadata update. The gated action answers 404.
-5. For an added flag, its row appears in the admin flag list after the seed.
+2. With the Compose dependencies running and the database seeded, boot the application with `pnpm start:dev`. Read the stored flag through the system list, which takes the seeded system API key and no JWT ([Seeded rows][ref-doc-reference-database-api-key]). The search matches on `key`:
+
+    ```bash
+    curl -s 'http://localhost:3000/api/v1/system/feature-flag/list?search=loginWithCredential' \
+      -H 'x-api-key: local_UTDH0fuDMAbd1ZVnwnyrQJd8Q:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP'
+    ```
+
+    The route answers 200 with the `featureFlag.list` message and a cursor page that holds the stored row:
+
+    ```json
+    {
+        "statusCode": 200,
+        "message": "Here are the feature flags.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "type": "cursor",
+            "hasNext": false,
+            "hasPrevious": false,
+            "perPage": 20,
+            "search": "loginWithCredential",
+            "orderBy": "latest",
+            "availableSearch": ["key"],
+            "availableOrderBy": ["latest", "key"]
+        },
+        "data": [
+            {
+                "id": "6a3f1c0b8d2e4f5a9b7c1d30",
+                "createdAt": "2026-12-20T08:00:00.000Z",
+                "createdBy": "6aac171205d6fc2f45c6d616",
+                "updatedAt": "2026-12-20T08:00:00.000Z",
+                "updatedBy": "6aac171205d6fc2f45c6d616",
+                "key": "loginWithCredential",
+                "isEnable": true,
+                "targetUserIds": [],
+                "rolloutPercent": 100,
+                "description": "Enable login with Credential",
+                "metadata": {
+                    "passwordMaxAttempts": 5,
+                    "passwordLockDurationInMinutes": 15
+                }
+            }
+        ]
+    }
+    ```
+
+3. Call the gated route with the flag enabled. The flag guard runs before the request body is validated, so an empty body to the credential login route answers 422 while the flag is on:
+
+    ```bash
+    curl -s -X POST -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' -H 'content-type: application/json' -d '{}' http://localhost:3000/api/v1/public/user/login/credential
+    ```
+
+    The body is the validation failure, one entry per missing field:
+
+    ```json
+    {
+        "statusCode": 50300,
+        "statusCodeKey": "validation",
+        "module": "request",
+        "message": "Some of the information you entered isn't valid. Check it and try again.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        },
+        "errors": [
+            {
+                "key": "invalidType",
+                "property": "email",
+                "message": "email isn't the right type of value. Check it and try again."
+            },
+            {
+                "key": "invalidType",
+                "property": "password",
+                "message": "password isn't the right type of value. Check it and try again."
+            },
+            {
+                "key": "invalidValue",
+                "property": "from",
+                "message": "from isn't one of the allowed options. Choose a different one."
+            },
+            {
+                "key": "invalidType",
+                "property": "device",
+                "message": "device isn't the right type of value. Check it and try again."
+            }
+        ]
+    }
+    ```
+
+4. Disable the flag through the admin status update in Swagger. BullBoard shows the `invalidate` job of the `cache` queue completed, and the same request then answers 404 with the `featureFlag.error.disabled` message. A route whose flag row is missing answers 500 instead.
+
+    The 404 body reads:
+
+    ```json
+    {
+        "statusCode": 50601,
+        "statusCodeKey": "disabled",
+        "module": "featureFlag",
+        "message": "This feature isn't available.",
+        "metadata": {
+            "language": "en",
+            "timestamp": "2022-08-10T14:22:17.231+07:00",
+            "timezone": "Asia/Jakarta",
+            "version": "1",
+            "repoVersion": "1.0.0",
+            "requestId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7",
+            "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
+        }
+    }
+    ```
+
+5. For a sub-key gate, set the sub-key to `false` through the admin metadata update. The gated action answers 404.
+6. For an added flag, its row appears in the admin flag list after the seed.
 
 ## Related tasks
 
@@ -130,3 +253,4 @@ This guide shows how to gate a route or a sub-feature behind a flag and how to a
 [ref-doc-guide-route-protection]: route-protection.md
 [ref-doc-guide-seed]: seed.md#run-one-seed
 [ref-doc-reference-status-codes-feature-flag]: ../reference/status-codes.md#feature-flag
+[ref-doc-reference-database-api-key]: ../reference/database.md#apikey

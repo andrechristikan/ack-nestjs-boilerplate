@@ -41,4 +41,39 @@ describe('DeviceResponseSchema', () => {
             name: null,
         });
     });
+
+    it('declares the description and example of every field', () => {
+        expect(DeviceResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(DeviceResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(DeviceResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(DeviceResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(DeviceResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(DeviceResponseSchema.shape.name.meta()).toEqual({
+            description: 'Device name',
+            example: expect.any(String),
+        });
+        expect(DeviceResponseSchema.shape.platform.meta()).toEqual({
+            description: 'Device platform',
+            example: EnumDevicePlatform.android,
+        });
+        expect(DeviceResponseSchema.shape.lastActiveAt.meta()).toEqual({
+            description: 'Last active date',
+            example: expect.any(Date),
+        });
+    });
 });

@@ -57,4 +57,39 @@ describe('UserCreateSocialRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserCreateSocialRequestSchema.shape.username.in.meta()).toEqual({
+            description: 'username to claim',
+            example: 'john_doe123',
+        });
+        expect(UserCreateSocialRequestSchema.shape.name.meta()).toEqual({
+            description: 'Display name of the user to create',
+            example: expect.any(String),
+        });
+        expect(UserCreateSocialRequestSchema.shape.countryId.meta()).toEqual({
+            description: 'Identifier of the user country',
+            example: expect.any(String),
+        });
+        expect(UserCreateSocialRequestSchema.shape.marketing.meta()).toEqual({
+            description: 'boolean marketing',
+            example: true,
+        });
+        expect(UserCreateSocialRequestSchema.shape.cookies.meta()).toEqual({
+            description: 'boolean cookies',
+            example: true,
+        });
+        expect(UserCreateSocialRequestSchema.shape.inviteToken.meta()).toEqual({
+            description:
+                'Optional plain workspace invite token. When provided, the account joins the invited workspace instead of getting a personal one. At most 200 characters',
+            example: expect.any(String),
+        });
+        expect(UserCreateSocialRequestSchema.shape.from.meta()).toEqual({
+            description: 'from where the user is logging in',
+            example: 'website',
+        });
+        expect(UserCreateSocialRequestSchema.shape.device.meta()).toEqual({
+            description: 'Device information',
+        });
+    });
 });

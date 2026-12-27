@@ -45,6 +45,12 @@ Exit 0. No output.
 ## Noticed outside the scope
 
 - `docs/concepts/pagination.md:<line>`: the cursor token is described as AES-256-GCM over the last row's sort values and a query fingerprint; outside this scope, unchecked.
+
+## Skills:
+
+- `humanizer`: read `docs/reference/status-codes.md` and `docs/reference/database.md` whole after the last content edit; cut one closing line that repeated its paragraph in `Country availability`, nothing to rewrite in `status-codes.md`.
+- `documentation`: `Country availability` drafted as reference, structure first; both pages keep their type.
+- `caveman`: this hand-back, answer first and no ceremony.
 ```
 
 Step 3 of `SKILL.md` sends the six reader questions to a fresh reader with `docs/reference/database.md` alone; step 4 puts the CONFLICT to the owner.

@@ -82,7 +82,7 @@ export class UserVerificationUtil {
             type: EnumVerificationType.email,
             token,
             hashedToken,
-            expiredInMinutes: this.expiresInMinutes,
+            expiresInMinutes: this.expiresInMinutes,
             link,
             resendInMinutes: this.resendInMinutes,
         };
@@ -101,7 +101,7 @@ export class UserVerificationUtil {
             proceedBy: userId,
             link: verification.link,
             expiredAt,
-            expiredInMinutes: verification.expiredInMinutes,
+            expiresInMinutes: verification.expiresInMinutes,
             reference: verification.reference,
         };
     }

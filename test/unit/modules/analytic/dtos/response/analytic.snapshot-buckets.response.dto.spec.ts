@@ -35,4 +35,32 @@ describe('AnalyticSnapshotBucketsResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticSnapshotBucketsResponseSchema.shape.buckets.meta()
+        ).toEqual({
+            description: 'Counted buckets of the distribution',
+            example: [{ key: 'email', count: 42 }],
+        });
+        expect(
+            AnalyticSnapshotBucketsResponseSchema.shape.buckets.element.shape.key.meta()
+        ).toEqual({
+            description: 'Label the bucket counts',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticSnapshotBucketsResponseSchema.shape.buckets.element.shape.count.meta()
+        ).toEqual({
+            description: 'Number of rows in the bucket',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticSnapshotBucketsResponseSchema.shape.computedAt.meta()
+        ).toEqual({
+            description:
+                'When the stored buckets were computed; null before the first run',
+            example: expect.any(Date),
+        });
+    });
 });

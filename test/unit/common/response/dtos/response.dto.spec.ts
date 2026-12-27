@@ -41,4 +41,27 @@ describe('ResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ResponseSchema.shape.statusCode.meta()).toEqual({
+            description: 'return specific status code for every route',
+            example: 200,
+        });
+        expect(ResponseSchema.shape.message.meta()).toEqual({
+            description: 'Message base on language',
+            example: 'message route',
+        });
+        expect(ResponseSchema.shape.metadata.meta()).toEqual({
+            description: 'Contain metadata about API',
+            example: {
+                language: EnumMessageLanguage.en,
+                timestamp: '2022-08-10T14:22:17.231+07:00',
+                timezone: 'Asia/Jakarta',
+                version: '1',
+                repoVersion: '1.0.0',
+                requestId: '01966c9a-2b8d-7000-a957-4e1c1de0c8f7',
+                correlationId: '01966c9a-2b8d-7000-a957-4e1c1de0c8f7',
+            },
+        });
+    });
 });

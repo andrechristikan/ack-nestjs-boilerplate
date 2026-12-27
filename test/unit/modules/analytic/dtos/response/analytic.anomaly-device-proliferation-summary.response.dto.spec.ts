@@ -65,4 +65,58 @@ describe('AnalyticAnomalyDeviceProliferationSummaryResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticAnomalyDeviceProliferationSummaryResponseSchema.shape.count.meta()
+        ).toEqual({
+            description: 'Rows the detector flagged',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticAnomalyDeviceProliferationSummaryResponseSchema.shape.windowStart.meta()
+        ).toEqual({
+            description:
+                'Start of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalyDeviceProliferationSummaryResponseSchema.shape.windowEnd.meta()
+        ).toEqual({
+            description:
+                'End of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalyDeviceProliferationSummaryResponseSchema.shape.computedAt.meta()
+        ).toEqual({
+            description:
+                'When a scheduled job last computed the result; null for a result computed on request or not computed yet',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalyDeviceProliferationSummaryResponseSchema.shape.metadata.meta()
+        ).toEqual({
+            description: 'Thresholds and statistics the detector applied',
+            example: { avg: 2.5, stdDev: 0.5, zScoreThreshold: 3 },
+        });
+        expect(
+            AnalyticAnomalyDeviceProliferationSummaryResponseSchema.shape.metadata.shape.avg.meta()
+        ).toEqual({
+            description: 'Mean of the scored buckets',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticAnomalyDeviceProliferationSummaryResponseSchema.shape.metadata.shape.stdDev.meta()
+        ).toEqual({
+            description: 'Standard deviation of the scored buckets',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticAnomalyDeviceProliferationSummaryResponseSchema.shape.metadata.shape.zScoreThreshold.meta()
+        ).toEqual({
+            description: 'Z-score above which a bucket is flagged',
+            example: 3,
+        });
+    });
 });

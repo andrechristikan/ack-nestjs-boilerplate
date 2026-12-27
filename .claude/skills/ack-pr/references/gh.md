@@ -6,7 +6,7 @@ Every write runs in the session, after `writer` has returned the document and th
 
 ```bash
 gh auth status
-git push -u origin <branch>        # under ask; only when the branch is not on origin yet
+git push -u origin <branch>        # under ask; before gh pr create and gh pr edit, a no-op when origin holds every commit
 ```
 
 ## Mode `create`

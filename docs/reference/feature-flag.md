@@ -20,7 +20,7 @@ This page lists the seeded flags and the rules of their values, for a developer 
 - [Feature Flag Guide][ref-doc-guide-feature-flag]: gate a route, read a sub-key, and add a flag
 - [Database Reference][ref-doc-reference-database-feature-flag]: the seeded rows per environment
 - [Configuration Reference][ref-doc-reference-configuration-feature-flag]: the `featureFlag` keys
-- [Status Codes][ref-doc-reference-status-codes-feature-flag]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes-feature-flag]: the status code and message of each exception named here
 
 ## Seeded flags
 
@@ -29,13 +29,23 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 ### `loginWithGoogle`
 
 - Description: `Enable login with Google`.
-- Sub-keys: `signUpAllowed` (boolean, `true`): whether Google sign-in may create a user. It is read by `UserRegistrationService`.
+- Sub-keys:
+
+    | Sub-key | Seeded | Bounds | Meaning | Read by |
+    | --- | --- | --- | --- | --- |
+    | `signUpAllowed` | `true` | boolean | Whether Google login may create a user | `UserRegistrationService` |
+
 - Gates: the Google login route of the public scope.
 
 ### `loginWithGithub`
 
 - Description: `Enable login with GitHub`.
-- Sub-keys: `signUpAllowed` (boolean, `true`): whether GitHub sign-in may create a user. It is read by `UserRegistrationService`.
+- Sub-keys:
+
+    | Sub-key | Seeded | Bounds | Meaning | Read by |
+    | --- | --- | --- | --- | --- |
+    | `signUpAllowed` | `true` | boolean | Whether GitHub login may create a user | `UserRegistrationService` |
+
 - Gates: the GitHub login route of the public scope.
 
 ### `loginWithCredential`
@@ -46,7 +56,7 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
     | Sub-key | Seeded | Bounds | Meaning | Read by |
     | --- | --- | --- | --- | --- |
     | `passwordMaxAttempts` | `5` | integer 3 to 10 | Failed passwords before the account locks | `UserPasswordService`, `AnalyticFraudService`, `AnalyticAnomalyService` |
-    | `passwordLockDurationInMinutes` | `15` | integer 5 to 1440 | Minutes the sign-in stays locked | `UserPasswordService` |
+    | `passwordLockDurationInMinutes` | `15` | integer 5 to 1440 | Minutes the login stays locked | `UserPasswordService` |
 
 - Gates: the credential login route of the public scope.
 
@@ -55,7 +65,7 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 - Description: `Enable login with passkey`.
 - Sub-keys: none.
 - Gates: the two passkey login routes of the public scope, the challenge and the login.
-- Rule: passkey sign-in reads `loginWithPasskey` alone. Registering a passkey reads `mfa` and its `passkeyAllowed`, never `loginWithPasskey`.
+- Rule: passkey login reads `loginWithPasskey` alone. Registering a passkey reads `mfa` and its `passkeyAllowed`, never `loginWithPasskey`.
 
 ### `mfa`
 
@@ -71,7 +81,7 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
     | `mfaLockDurationInMinutes` | `15` | integer 5 to 1440 | Minutes the MFA lock lasts | `MfaService` |
 
 - Gates: every `/shared/mfa/*` route. Off, each answers `disabled`.
-- Rule: the one flag that switches a security control. Off, or with a method's sub-key off, a stored factor is neither offered nor accepted, and a user with no factor left that applies signs in with no MFA challenge, as an account with MFA off. Stored factors and backup codes stay, and the admin reset acts on them whatever the flag says ([MFA][ref-doc-concept-mfa]).
+- Rule: the one flag that switches a security control. Off, or with a method's sub-key off, a stored factor is neither offered nor accepted, and a user with no factor left that applies logs in with no MFA challenge, as an account with MFA off. Stored factors and backup codes stay, and the admin reset acts on them whatever the flag says ([MFA][ref-doc-concept-mfa]).
 
 ### `signUp`
 
@@ -82,12 +92,17 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 ### `changePassword`
 
 - Description: `Enable change password feature`.
-- Sub-keys: `forgotAllowed` (boolean, `true`): whether a forgot-password request, the reset-password MFA options, and a reset are accepted. It is read by `UserPasswordService`.
+- Sub-keys:
+
+    | Sub-key | Seeded | Bounds | Meaning | Read by |
+    | --- | --- | --- | --- | --- |
+    | `forgotAllowed` | `true` | boolean | Whether a forgot-password request, the reset-password MFA options, and a reset are accepted | `UserPasswordService` |
+
 - Gates: the forgot-password, reset-password, and reset-password MFA options routes of the public scope, and the change-password route of the shared scope.
 
 ### `workspace`
 
-- Description: `Enable the workspace and project router surface, including invitation and join request`.
+- Description: `Enable the workspace and project routes, including invite and join request`.
 - Sub-keys:
 
     | Sub-key | Seeded | Bounds | Meaning | Read by |
@@ -115,7 +130,7 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 - The status update replaces three values together: `isEnable`, `rolloutPercent` (integer 0 to 100), and `targetUserIds` (at most 1000 Mongo ids, `[]` clears the list). An id that no user row holds answers `UserNotFoundException` before the transaction opens, and a duplicate id is stored once.
 - The metadata update replaces the values of the stored keys and runs two checks in order:
     - The request schema checks the metadata rules above, a numeric sub-key's bounds, and its number type. A value that fails answers `RequestValidationException` (422).
-    - The service compares the keys and the value types with the stored metadata: the request must carry the same keys and the same value types, and an array cannot change its element type. A request that breaks that match, or targets a flag with no stored metadata, answers `FeatureFlagInvalidMetadataException` (400).
+    - The service compares the keys and the value types with the stored metadata: the request carries the same keys and the same value types, and an array cannot change its element type. A request that breaks that match, or targets a flag with no stored metadata, answers `FeatureFlagInvalidMetadataException` (400).
 - A flag id no row holds answers `FeatureFlagNotFoundException` (404).
 - Each update commits with an invalidation row for the flag's cache entry and lease ([Caching][ref-doc-concept-feature-flag-caching]).
 - The admin routes need the `featureFlag` policy: `read` for the list, and `read` and `update` for both updates. Both lists take `search` on `key` and an `orderBy` of `latest` or `key`. The admin list pages by offset. The system list pages by cursor and takes a system API key and no JWT.

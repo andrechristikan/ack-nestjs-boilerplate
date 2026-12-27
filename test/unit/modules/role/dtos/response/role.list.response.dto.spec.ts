@@ -43,4 +43,39 @@ describe('RoleListResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(RoleListResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(RoleListResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(RoleListResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(RoleListResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(RoleListResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(RoleListResponseSchema.shape.name.meta()).toEqual({
+            description: 'Name of role',
+            example: expect.any(String),
+        });
+        expect(RoleListResponseSchema.shape.type.meta()).toEqual({
+            description: 'Representative for role type',
+            example: EnumRoleType.admin,
+        });
+        expect(RoleListResponseSchema.shape.policies.meta()).toEqual({
+            description: 'count of policies',
+            example: 3,
+        });
+    });
 });

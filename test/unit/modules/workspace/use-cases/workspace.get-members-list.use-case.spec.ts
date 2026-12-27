@@ -15,7 +15,10 @@ import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import { WorkspaceMemberOrderBy } from '@modules/workspace/constants/workspace.list.constant';
 import type { WorkspaceMemberListRequestDto } from '@modules/workspace/dtos/request/workspace.member-list.request.dto';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
-import type { IWorkspaceMember } from '@modules/workspace/interfaces/workspace.interface';
+import type {
+    IWorkspaceMember,
+    IWorkspaceMemberView,
+} from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceGetMembersListUseCase } from '@modules/workspace/use-cases/workspace.get-members-list.use-case';
 import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import {
@@ -60,9 +63,15 @@ describe('WorkspaceGetMembersListUseCase', () => {
             deletedBy: null,
         },
     };
+    const memberView: IWorkspaceMemberView = {
+        ...workspaceMemberRow,
+        user: { ...workspaceMemberRow.user, photo: null },
+    };
     let useCase: WorkspaceGetMembersListUseCase;
+    let workspaceUtil: WorkspaceUtil;
 
     beforeEach(async () => {
+        workspaceMemberService.toMemberView.mockReturnValue(memberView);
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 WorkspaceGetMembersListUseCase,
@@ -81,6 +90,7 @@ describe('WorkspaceGetMembersListUseCase', () => {
         }).compile();
 
         useCase = module.get(WorkspaceGetMembersListUseCase);
+        workspaceUtil = module.get(WorkspaceUtil);
     });
 
     describe('execute', () => {
@@ -146,6 +156,10 @@ describe('WorkspaceGetMembersListUseCase', () => {
                     data: [workspaceMemberRow],
                 };
                 workspaceMemberService.getMembersList.mockResolvedValue(page);
+                const toCensoredMember = vi.spyOn(
+                    workspaceUtil,
+                    'toCensoredMember'
+                );
 
                 const result = await useCase.execute(
                     buildWorkspaceContext(
@@ -155,11 +169,15 @@ describe('WorkspaceGetMembersListUseCase', () => {
                     {}
                 );
 
-                expect(result).toEqual(page);
+                expect(toCensoredMember).not.toHaveBeenCalled();
+                expect(
+                    workspaceMemberService.toMemberView
+                ).toHaveBeenCalledExactlyOnceWith(workspaceMemberRow);
+                expect(result).toEqual({ ...page, data: [memberView] });
             }
         );
 
-        it('censors member emails for a workspace member', async () => {
+        it('censors member emails for a workspace member before mapping the view', async () => {
             const page: IResponsePaginationReturn<IWorkspaceMember> = {
                 type: EnumPaginationType.cursor,
                 perPage: 20,
@@ -167,6 +185,10 @@ describe('WorkspaceGetMembersListUseCase', () => {
                 data: [workspaceMemberRow],
             };
             workspaceMemberService.getMembersList.mockResolvedValue(page);
+            const toCensoredMember = vi.spyOn(
+                workspaceUtil,
+                'toCensoredMember'
+            );
 
             const result = await useCase.execute(
                 buildWorkspaceContext(
@@ -179,18 +201,19 @@ describe('WorkspaceGetMembersListUseCase', () => {
                 {}
             );
 
-            expect(result).toEqual({
-                ...page,
-                data: [
-                    {
-                        ...workspaceMemberRow,
-                        user: {
-                            ...workspaceMemberRow.user,
-                            email: '****@e**********',
-                        },
-                    },
-                ],
+            expect(toCensoredMember).toHaveBeenCalledExactlyOnceWith(
+                workspaceMemberRow
+            );
+            expect(
+                workspaceMemberService.toMemberView
+            ).toHaveBeenCalledExactlyOnceWith({
+                ...workspaceMemberRow,
+                user: {
+                    ...workspaceMemberRow.user,
+                    email: '****@e**********',
+                },
             });
+            expect(result).toEqual({ ...page, data: [memberView] });
         });
     });
 });

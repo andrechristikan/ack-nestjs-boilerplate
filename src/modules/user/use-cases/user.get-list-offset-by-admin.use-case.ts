@@ -9,8 +9,9 @@ import {
 } from '@modules/user/constants/user.list.constant';
 import type { UserListRequestDto } from '@modules/user/dtos/request/user.list.request.dto';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { Prisma } from '@generated/prisma-client/client';
-import type { IUserList } from '@modules/user/interfaces/user.interface';
+import type { IUserListView } from '@modules/user/interfaces/user.interface';
 import { UserService } from '@modules/user/services/user.service';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -19,9 +20,10 @@ import { EnumUserOrderBy } from '@modules/user/enums/user.enum';
 @Injectable()
 export class UserGetListOffsetByAdminUseCase implements IAppUseCase<
     [UserListRequestDto],
-    IResponsePaginationReturn<IUserList>
+    IResponsePaginationReturn<IUserListView>
 > {
     constructor(
+        private readonly storageObjectService: StorageObjectService,
         private readonly userService: UserService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
         private readonly paginationFilterUtil: PaginationFilterUtil,
@@ -30,7 +32,7 @@ export class UserGetListOffsetByAdminUseCase implements IAppUseCase<
 
     async execute(
         query: UserListRequestDto
-    ): Promise<IResponsePaginationReturn<IUserList>> {
+    ): Promise<IResponsePaginationReturn<IUserListView>> {
         const { params, storePatch } = this.paginationQueryUtil.offset(query, {
             availableSearch: UserDefaultAvailableSearch,
             orderBy: UserOrderBy,
@@ -59,11 +61,16 @@ export class UserGetListOffsetByAdminUseCase implements IAppUseCase<
             },
         });
 
-        return this.userService.getListOffsetByAdmin(
+        const { data, ...others } = await this.userService.getListOffsetByAdmin(
             params,
             status?.where,
             roleId?.where,
             countryId?.where
         );
+        const users = data.map(user => {
+            const photo = this.storageObjectService.toAssetView(user.photo);
+            return { ...user, photo };
+        });
+        return { data: users, ...others };
     }
 }

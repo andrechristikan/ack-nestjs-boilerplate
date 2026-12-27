@@ -70,21 +70,21 @@ export interface INotificationVerificationLinkContext extends INotificationConte
     link: string;
     reference: string;
     expiredAt: string;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export interface INotificationVerificationMobileNumberContext extends INotificationContextBase {
     verificationId: string;
     otp: string;
     reference: string;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export interface INotificationReauthenticationOtpContext extends INotificationContextBase {
     verificationId: string;
     otp: string;
     action: EnumUserReauthenticationAction;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export interface INotificationReferenceContext extends INotificationContextBase {
@@ -168,6 +168,10 @@ export interface INotificationChangeMfaContext extends INotificationContextBase 
     actionLabel: string;
 }
 
+export interface INotificationExistingAccountSignUpContext extends INotificationContextBase {
+    day: string;
+}
+
 export interface INotificationContextMap {
     [EnumNotificationKind.welcome]: INotificationContextBase;
     [EnumNotificationKind.welcomeSocial]: INotificationContextBase;
@@ -184,6 +188,7 @@ export interface INotificationContextMap {
     [EnumNotificationKind.resetMfaByAdmin]: INotificationSnapshotContext;
     [EnumNotificationKind.changeMfa]: INotificationChangeMfaContext;
     [EnumNotificationKind.loginLocked]: INotificationLoginLockedContext;
+    [EnumNotificationKind.existingAccountSignUp]: INotificationExistingAccountSignUpContext;
     [EnumNotificationKind.newDeviceLogin]: INotificationNewDeviceLoginContext;
     [EnumNotificationKind.publishTermPolicy]: INotificationTermPolicyContext;
     [EnumNotificationKind.userAcceptTermPolicy]: INotificationTermPolicyContext;

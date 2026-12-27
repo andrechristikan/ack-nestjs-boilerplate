@@ -66,4 +66,24 @@ describe('NotificationUserSettingRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            NotificationUserSettingRequestSchema.shape.channel.meta()
+        ).toEqual({
+            description: 'Notification channel to update',
+            example: EnumNotificationChannel.email,
+        });
+        expect(NotificationUserSettingRequestSchema.shape.type.meta()).toEqual({
+            description: 'Notification type to update',
+            example: EnumNotificationType.userActivity,
+        });
+        expect(
+            NotificationUserSettingRequestSchema.shape.isActive.meta()
+        ).toEqual({
+            description:
+                'Whether notifications of this type and channel are active',
+            example: true,
+        });
+    });
 });

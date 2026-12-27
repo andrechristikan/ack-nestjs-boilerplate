@@ -8,7 +8,7 @@ import { MfaPasskeyAuthenticationResponseSchema } from '@modules/mfa/validations
 export const UserLoginVerifyMfaRequestSchema = z.strictObject({
     challengeToken: z.string().min(1).max(128).meta({
         description:
-            'Challenge token returned by the login endpoint when MFA is required, at most 128 characters',
+            'Challenge token returned by the login route when MFA is required, at most 128 characters',
         example: 'c07c5f0d6d0c4c6db1f6a6d38f5ce8fa',
     }),
     method: z.enum(EnumMfaMethod).meta({

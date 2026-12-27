@@ -1,3 +1,9 @@
+import { EnumPasswordHistoryType } from '@generated/prisma-client/client';
+import type {
+    IPasswordHistoryList,
+    IPasswordHistoryView,
+} from '@modules/password-history/interfaces/password-history.interface';
+import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
@@ -75,10 +81,44 @@ describe('PasswordHistoryGetListOffsetByAdminUseCase', () => {
             perPage: 20,
         };
 
+        it('hands the rows to toViewList and returns its views with the pagination', async () => {
+            const row: IPasswordHistoryList = {
+                id: 'history-id',
+                userId: 'user-id',
+                type: EnumPasswordHistoryType.admin,
+                expiredAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdBy: 'user-id',
+                user: { ...buildUser('user-id', 'user-id@example.com') },
+            };
+            const view: IPasswordHistoryView = {
+                ...row,
+                user: { ...row.user, photo: null },
+            };
+            passwordHistoryService.getListOffsetByAdmin.mockResolvedValue({
+                ...offsetPage,
+                count: 1,
+                data: [row],
+            });
+            passwordHistoryService.toViewList.mockReturnValue([view]);
+
+            const result = await useCase.execute('user-id', query);
+
+            expect(passwordHistoryService.toViewList).toHaveBeenCalledWith([
+                row,
+            ]);
+            expect(result).toEqual({
+                ...offsetPage,
+                count: 1,
+                data: [view],
+            });
+        });
+
         it('merges the pagination store patch and returns the domain page', async () => {
             passwordHistoryService.getListOffsetByAdmin.mockResolvedValue(
                 offsetPage
             );
+            passwordHistoryService.toViewList.mockReturnValue([]);
 
             const result = await useCase.execute('user-id', query);
 

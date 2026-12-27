@@ -107,19 +107,21 @@ export class UserAuthService {
         return null;
     }
 
-    /** Resolves the active credential user of an email, counting nothing; an unknown, inactive, or passwordless account throws the credential error. */
-    async getOneForCredentialLogin(email: string): Promise<IUserCredential> {
+    /** Resolves the active credential user of an email, counting nothing; an unknown, inactive, or passwordless account hashes the password once, drops the hash, and throws the credential error, while a resolved account hashes nothing. */
+    async getOneForCredentialLogin(
+        email: string,
+        password: string
+    ): Promise<IUserCredential> {
         const user = await this.userRepository.findOneWithRoleByEmail(email);
-        if (!user || user.status !== EnumUserStatus.active) {
-            throw new UserCredentialInvalidException();
+        if (user?.status === EnumUserStatus.active) {
+            const credential = this.userPasswordService.getCredential(user);
+            if (credential !== null) {
+                return credential;
+            }
         }
+        await this.helperHashService.argon2Hash(password);
 
-        const credential = this.userPasswordService.getCredential(user);
-        if (!credential) {
-            throw new UserCredentialInvalidException();
-        }
-
-        return credential;
+        throw new UserCredentialInvalidException();
     }
 
     /** Compares the password with the credential and writes nothing; false on a mismatch or a null password. */
@@ -144,7 +146,7 @@ export class UserAuthService {
         }
     }
 
-    /** Checks the current password of a re-authentication and writes nothing; unchecked with no limit when the account holds no password, otherwise checked with the attempt limit on a mismatch, a missing password counting as one, and a lock or an expired password throws. */
+    /** Checks the current password of a reauthentication and writes nothing; unchecked with no limit when the account holds no password, otherwise checked with the attempt limit on a mismatch, a missing password counting as one, and a lock or an expired password throws. */
     async checkReauthenticationPassword(
         user: IUser,
         { password }: IUserReauthenticationInput
@@ -159,7 +161,7 @@ export class UserAuthService {
         return { isPasswordChecked: true, limit };
     }
 
-    /** Counts a failed password re-authentication on the caller's transaction and adds the userReauthenticationFailed entry; true when the count locked. */
+    /** Counts a failed password reauthentication on the caller's transaction and adds the userReauthenticationFailed entry; true when the count locked. */
     async countFailedReauthenticationInTx(
         tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
@@ -265,13 +267,6 @@ export class UserAuthService {
         if (!isMatch) {
             throw new UserCredentialInvalidException();
         }
-    }
-
-    /** Trims and lowercases the email; null when no undeleted user holds it. */
-    async getOneByEmail(email: string): Promise<IUser | null> {
-        const normalizedEmail = this.userUtil.normalizeEmail(email);
-
-        return this.userRepository.findOneWithRoleByEmail(normalizedEmail);
     }
 
     assertSocialLoginAllowed(user: IUser | null): IUser {

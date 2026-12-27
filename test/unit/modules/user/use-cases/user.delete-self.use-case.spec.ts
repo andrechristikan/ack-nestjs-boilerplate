@@ -142,7 +142,7 @@ describe('UserDeleteSelfUseCase', () => {
             ]);
         });
 
-        it('completes the re-authentication then adds exactly one deleteSelf effect on its transaction and writes nothing else', async () => {
+        it('completes the reauthentication then adds exactly one deleteSelf effect on its transaction and writes nothing else', async () => {
             const calls: string[] = [];
             userAuthService.completeReauthenticationInTx.mockImplementation(
                 async () => {

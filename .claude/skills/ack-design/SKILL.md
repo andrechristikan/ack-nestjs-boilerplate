@@ -13,27 +13,23 @@ Request: $ARGUMENTS
 
 The session writes the spec itself. Write nothing under `src/`, `test/`, or `prisma/`.
 
-Work too large for one spec takes one orchestration file, `.scratch/<work>/orchestration.md`: the phases in order, each with its feature folder `.scratch/<work>-p<N>/` and the phases it waits on. A phase's spec and plan are written in its folder once the phase before it is done, from the tree at that time. Dispatch `reader` with the orchestration file and the phase specs written so far.
+Work too large for one spec takes one orchestration file, `.scratch/<work>/orchestration.md`: a table, one row per phase in order, its first cell the phase number `<N>`, then its scope, its feature folder `.scratch/<work>-p<N>/`, the phases it waits on, and its Next, what `bash .claude/hooks/jev.sh phase .scratch/<work>/orchestration.md <N>` prints: write the row with its Next cell empty, run that command, then fill the cell with what it prints. A `/ack-quick` row names the pin `.scratch/quick/<work>-p<N>.md` in place of a folder. A `/ack-design` phase's spec and plan are written in its folder once the phase before it is done, from the tree at that time. Dispatch `reader` with the orchestration file and the phase specs written so far.
 
 ## 1. Read first
 
-- Read the code the request touches and the module closest to it in shape.
-- Run `bash .claude/hooks/rules.sh` over the `src/` paths in scope and read each rule it prints.
-- Read the `docs/concepts/` pages on the scope for how it works (`docs/readme.md` indexes them); where a page and the code differ, the code is right.
-- Name the entries in `.claude/decisions/` (`README.md` there lists each file's scope) that touch the scope before offering any option.
-- Follow `.claude/skills/ponytail/SKILL.md` at level `ultra`: challenge each part of the request the need does not justify, before any design.
+Run `.claude/references/context-read.md` whole, and read the module closest to the request in shape, before offering any option.
 
 ## 2. Question rounds
 
 Follow `.claude/skills/grilling/SKILL.md`, with these departures:
 
 - Ask each round with `AskUserQuestion`, the recommended answer first. A frontier larger than four questions takes several calls.
-- A fact the code, a rule, or a decision entry answers is yours to find: read it, or dispatch the `explore` agent. A fact from outside the repository comes from the `researcher` agent. Never ask the owner for either.
+- A fact the code, a rule, or an ADR answers is yours to find: read it, or dispatch the `explore` agent. A fact from outside the repository comes from the `researcher` agent, dispatched with `Output: .scratch/<feature>/sources-<topic>.md`. Never ask the owner for either.
 - When the owner says "you decide", decide and record it as an assumption.
 
 The frontier covers what the owner has not named:
 
-- Surface: the route scope (`/public`, `/system`, `/admin`, `/user`, `/shared`), workspace scoping, who may call it (role, policy ability, term-policy, API key, feature flag).
+- Router scope: the route scope (`/public`, `/system`, `/admin`, `/user`, `/shared`), workspace scoping, who may call it (role, policy ability, term-policy, API key, feature flag).
 - Shape: request and response fields, which are optional and which are nullable. For a list: pagination type, the search allow-list, the sort presets and the default one, filter defaults.
 - Failures: each new failure, the module that owns its status code, its message key.
 - Data: the Prisma delta (model, field, index, relation, soft delete), a seed and its remove pair, config keys.
@@ -54,9 +50,9 @@ Every behavior is built test-first, so each one needs its seam before the spec i
 
 Follow `.claude/skills/to-spec/SKILL.md`, with these departures:
 
-- The tracker is local markdown (`.claude/CLAUDE.md`, Work artifacts). Write `.scratch/<feature>/spec.md`, the feature slug kebab-case from the request, with `Status: ready-for-agent` as its first line.
+- The tracker is `docs/agents/issue-tracker.md`. Write `.scratch/<feature>/spec.md`, the feature slug kebab-case from the request, with `Status: ready-for-agent` as its first line.
 - Its step 2 is step 3 of this file: the seams are already agreed.
-- Add `## Decisions to honor` (each binding decision entry, by title) and `## Owner decisions` (every owner answer, verbatim, one per line) before `## Implementation Decisions`.
+- Add `## Decisions to honor` (each ADR step 1 named that binds the design, by number and title) and `## Owner decisions` (every owner answer, verbatim, one per line) before `## Implementation Decisions`.
 - `## Testing Decisions` lists each agreed seam and the behaviors asserted at it.
 - Name every class, method, DTO field, status code, message key, and config key the change introduces.
 - `## Harness changes` lists each rule the design needs changed or added and each decision candidate (an architecture choice closed with a named alternative rejected), one per line, or `none`.
@@ -64,7 +60,7 @@ Follow `.claude/skills/to-spec/SKILL.md`, with these departures:
 
 ## 5. Approval
 
-Ask the owner to approve the spec with `AskUserQuestion`. A change request revises the file and asks again.
+Ask the owner to approve the spec with `AskUserQuestion`. On the yes, set its first line to `Status: approved`. A change request revises the file and asks again.
 
 ## Hand back
 

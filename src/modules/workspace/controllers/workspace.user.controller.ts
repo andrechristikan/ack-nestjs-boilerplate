@@ -74,7 +74,7 @@ import type { WorkspaceSoftDeleteResponseDto } from '@modules/workspace/dtos/res
 import type {
     IWorkspaceContext,
     IWorkspaceInviteList,
-    IWorkspaceMember,
+    IWorkspaceMemberView,
 } from '@modules/workspace/interfaces/workspace.interface';
 import {
     WorkspaceContext,
@@ -435,7 +435,7 @@ export class WorkspaceUserController {
         @WorkspaceContext() workspaceContext: IWorkspaceContext,
         @Query({ schema: WorkspaceMemberListRequestSchema })
         query: WorkspaceMemberListRequestDto
-    ): Promise<IResponsePaginationReturn<IWorkspaceMember>> {
+    ): Promise<IResponsePaginationReturn<IWorkspaceMemberView>> {
         return this.workspaceGetMembersListUseCase.execute(
             workspaceContext,
             query

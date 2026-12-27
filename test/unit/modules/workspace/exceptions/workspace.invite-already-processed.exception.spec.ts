@@ -16,7 +16,7 @@ describe('WorkspaceInviteAlreadyProcessedException', () => {
                     EnumWorkspaceStatusCodeError[
                         EnumWorkspaceStatusCodeError.inviteAlreadyProcessed
                     ],
-                httpStatus: HttpStatus.BAD_REQUEST,
+                httpStatus: HttpStatus.CONFLICT,
                 messagePath: 'workspace.error.inviteAlreadyProcessed',
             });
         });

@@ -193,14 +193,8 @@ export class AwsSesService implements OnModuleInit {
         });
     }
 
-    async checkConnection(): Promise<boolean> {
-        try {
-            await this.sendCommand(new GetSendQuotaCommand({}));
-
-            return true;
-        } catch {
-            return false;
-        }
+    async checkConnection(): Promise<void> {
+        await this.sendCommand(new GetSendQuotaCommand({}));
     }
 
     /** Lists one page of template names; `nextToken` is `null` on the last page. */

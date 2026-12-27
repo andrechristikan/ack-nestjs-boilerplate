@@ -17,13 +17,15 @@ The session pins the request with the owner and assigns. `debugger` finds a symp
 
 ## 1. Pin
 
-The pin is `.scratch/quick/<slug>.md`, the slug kebab-case from the request. Its parts:
+Before the first question to the owner, run `.claude/references/context-read.md` whole over the request's scope.
+
+The pin is `.scratch/quick/<slug>.md`, the slug kebab-case from the request, or `<work>-p<N>` for a request naming an `orchestration.md` phase. Its parts, each written as the bullet below (`- Files: ...`):
 
 - Files: the files the change edits.
 - Cause: the debugger's root cause at `file:line` for a symptom; the owner's request for a stated change.
 - Change: the change in one sentence.
 - First failing spec: the behavior the change asserts, or `none` for a change that alters no behavior (a rename).
-- Decisions to honor: the entries of `.claude/decisions/` the pin's files touch (`README.md` there lists each file's scope), or none.
+- Decisions to honor: the ADRs the pin's files touch (`docs/agents/domain.md`), by number and title, or none.
 
 A change the owner states: write the pin, and ask the owner for a missing part with `AskUserQuestion`. A symptom whose cause is unknown: settle it and diagnose it as below, then write the `debugger` pin to the same path.
 
@@ -41,7 +43,7 @@ Agent: debugger
 Symptom: <input, observed result, expected result, where it surfaces>
 Scope: <the modules or paths the symptom names>
 Decision: <the owner's answer to a previous NEEDS_DECISION, or none>
-Decisions to honor: <the entries of .claude/decisions/ the scope touches (README.md there lists each file's scope), or none>
+Decisions to honor: <the ADRs the scope touches (docs/agents/domain.md), by number and title, or none>
 Rules to read: <the output of bash .claude/hooks/rules.sh over the scope, pasted>
 ```
 
@@ -52,9 +54,9 @@ Rules to read: <the output of bash .claude/hooks/rules.sh over the scope, pasted
 
 ## 2. Guard
 
-1. Run `bash .claude/hooks/jev.sh guard .scratch/quick/<slug>.md`.
-2. Show the owner the pin and the `<jev_guard>` block with `AskUserQuestion`: build it here, or stop and name `/ack-design`. Recommend `/ack-design` when the pin changes a flow, a transport shape, the schema, or more than one module. A block with no signals: ask without them.
-3. The owner's answer decides, whatever the signals say.
+1. Run `bash .claude/hooks/jev.sh guard .scratch/quick/<slug>.md` and show the owner the `<jev_guard>` block.
+2. `quick.`: go on to step 3 with no question.
+3. Any other route: show the owner the pin with `AskUserQuestion`: build it here, or stop and name `/ack-design`, recommended. The owner's answer decides.
 
 ## 3. Fix
 
@@ -86,6 +88,7 @@ Decisions to honor: <the pin's line>
 
 1. A red result takes `.claude/skills/ack-build/SKILL.md`, Review, steps 1 and 2, its pin copied from the hand-back.
 2. A finding the reviewer hands back goes to one `coder` dispatch, its files, cause, and change as the pin, then to one `reviewer` dispatch with the same lines and `Fixed: <the finding>`. One still open goes to the owner with `AskUserQuestion`.
+3. A green review of a `<work>-p<N>` pin: mark its `orchestration.md` row done.
 
 ## Hand back
 

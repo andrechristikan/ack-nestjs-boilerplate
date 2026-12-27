@@ -6,8 +6,8 @@ import type {
     EnumUserQueue,
 } from '@modules/user/enums/user.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
+import type { IStorageAssetView } from '@common/storage/interfaces/storage.interface';
 import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
@@ -28,7 +28,7 @@ import type { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import type { IMfaReauthenticationInput } from '@modules/mfa/interfaces/mfa.interface';
 import type {
     Country,
-    EnumAwsS3Accessibility,
+    EnumStorageDisk,
     EnumUserReauthenticationAction,
     Prisma,
     User,
@@ -102,6 +102,14 @@ export interface IUserMember extends IUserRef {
     email: string;
 }
 
+export interface IUserRefView extends Omit<IUserRef, 'photo'> {
+    photo: IStorageAssetView | null;
+}
+
+export interface IUserMemberView extends IUserRefView {
+    email: string;
+}
+
 export interface IUserMobileNumber extends UserMobileNumber {
     country: Country;
 }
@@ -111,9 +119,17 @@ export interface IUserProfile extends IUser {
     country: Country;
 }
 
+export interface IUserProfileView extends Omit<IUserProfile, 'photo'> {
+    photo: IStorageAssetView | null;
+}
+
+export interface IUserListView extends Omit<IUserList, 'photo'> {
+    photo: IStorageAssetView | null;
+}
+
 export interface IUserForgotPasswordCreate {
     expiredAt: Date;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
     resendInMinutes: number;
     reference: string;
     token: string;
@@ -129,7 +145,7 @@ export interface IUserRegistrationPrepared {
 export interface IUserVerificationEmailCreate {
     type: typeof EnumVerificationType.email;
     expiredAt: Date;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
     resendInMinutes: number;
     reference: string;
     token: string;
@@ -141,13 +157,13 @@ export interface IUserVerificationReauthenticationCreate {
     verification: IUserCreateVerification;
     otp: string;
     action: EnumUserReauthenticationAction;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export interface IUserVerificationMobileCreate {
     verification: IUserCreateVerification;
     otp: string;
-    expiredInMinutes: number;
+    expiresInMinutes: number;
 }
 
 export type IUserVerificationWithUser = Prisma.VerificationGetPayload<{
@@ -296,10 +312,12 @@ export interface IUserUpdatePhotoProfile {
     key: string;
 }
 
-export interface IUserPhotoProfileCheck {
-    isSizeAllowed: boolean;
-    isContentValid: boolean;
-    photo: IAwsS3;
+export interface IUserGenerateImport {
+    size: number;
+}
+
+export interface IUserImportByAdminKey {
+    key: string;
 }
 
 export type IUserMobileNumberSummary = Prisma.UserMobileNumberGetPayload<{
@@ -398,8 +416,14 @@ export type IUserAuthOutcome = IUserAuthTokenOutcome | IUserAuthMfaOutcome;
 
 export interface IUserDeletePhotoPayload {
     userId: string;
+    disk: EnumStorageDisk;
     key: string;
-    access: EnumAwsS3Accessibility;
+}
+
+export interface IUserDeleteImportPayload {
+    userId: string;
+    disk: EnumStorageDisk;
+    key: string;
 }
 
 export interface IUserImportByAdminEncryptedPayload {
@@ -498,6 +522,12 @@ export interface IUserDeletePhotoEffect extends IOutboxEffect {
     data: IUserDeletePhotoPayload;
 }
 
+export interface IUserDeleteImportEffect extends IOutboxEffect {
+    queue: EnumUserQueue.user;
+    name: EnumUserProcess.deleteImport;
+    data: IUserDeleteImportPayload;
+}
+
 export interface IUserImportByAdminEffect extends IOutboxEffect {
     queue: EnumUserQueue.user;
     name: EnumUserProcess.importByAdmin;
@@ -523,6 +553,10 @@ export interface IUserRevokeSocialTokenEffect extends IOutboxEffect {
 }
 
 export interface IUserDeletePhotoQueueResponse extends IQueueResponse {
+    key: string;
+}
+
+export interface IUserDeleteImportQueueResponse extends IQueueResponse {
     key: string;
 }
 

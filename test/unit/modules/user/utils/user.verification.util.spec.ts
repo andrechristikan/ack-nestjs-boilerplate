@@ -71,7 +71,7 @@ describe('UserVerificationUtil', () => {
                 type: EnumVerificationType.email,
                 token: 'random-token',
                 hashedToken,
-                expiredInMinutes: 15,
+                expiresInMinutes: 15,
                 link: 'https://example.com/verify-email?token=random-token',
                 resendInMinutes: 5,
             });
@@ -79,12 +79,12 @@ describe('UserVerificationUtil', () => {
     });
 
     describe('mapEmailContext', () => {
-        it('maps the verification into the notification context with an RFC 2822 expiry', () => {
+        it('maps the verification into the notification context with an ISO 8601 expiry', () => {
             const verification: IUserVerificationEmailCreate = {
                 type: EnumVerificationType.email,
                 reference: 'VRF-random-token',
                 expiredAt,
-                expiredInMinutes: 15,
+                expiresInMinutes: 15,
                 resendInMinutes: 5,
                 token: 'random-token',
                 hashedToken,
@@ -96,7 +96,7 @@ describe('UserVerificationUtil', () => {
                 proceedBy: 'user-flint',
                 link: 'https://example.com/verify-email?token=random-token',
                 expiredAt: '2026-03-01T00:15:00.000Z',
-                expiredInMinutes: 15,
+                expiresInMinutes: 15,
                 reference: 'VRF-random-token',
             });
         });

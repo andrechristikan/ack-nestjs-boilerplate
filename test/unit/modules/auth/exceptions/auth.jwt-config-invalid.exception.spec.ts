@@ -5,7 +5,7 @@ import { AuthJwtConfigInvalidException } from '@modules/auth/exceptions/auth.jwt
 
 describe('AuthJwtConfigInvalidException', () => {
     describe('constructor', () => {
-        it('declares the app unknown contract with its description as message', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const cause = new Error('boom');
 
             const exception = new AuthJwtConfigInvalidException(

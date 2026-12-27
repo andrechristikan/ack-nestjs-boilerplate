@@ -54,4 +54,25 @@ describe('UserLoginPasskeyGenerateResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            UserLoginPasskeyGenerateResponseSchema.shape.challengeToken.meta()
+        ).toEqual({
+            description: 'Challenge token to send back with the passkey login',
+            example: '2b5b8933f0a44a94b3e1a96f8d2e2f21',
+        });
+        expect(
+            UserLoginPasskeyGenerateResponseSchema.shape.expiresInMs.meta()
+        ).toEqual({
+            description: 'Challenge token TTL in milliseconds',
+            example: 300000,
+        });
+        expect(
+            UserLoginPasskeyGenerateResponseSchema.shape.passkeyOptions.meta()
+        ).toEqual({
+            description:
+                'Options to pass to navigator.credentials.get as JSON; allowCredentials is empty so the authenticator offers its discoverable passkeys',
+        });
+    });
 });

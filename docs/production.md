@@ -5,7 +5,7 @@ description: How to deploy interchangeable apis instances in Docker with your ow
 
 # Production
 
-This page shows how to deploy the application and lists the values a deployed environment sets, for an operator who runs it on one or several hosts.
+This page shows how to deploy the application and lists the values a deployed environment sets, for a developer who runs it on one or several hosts.
 
 ## Table of Contents
 
@@ -29,6 +29,7 @@ This page shows how to deploy the application and lists the values a deployed en
     - [Another CI system](#another-ci-system)
 - [Production recommendations](#production-recommendations)
 - [Cloud setup](#cloud-setup)
+    - [Object storage](#object-storage)
     - [S3 buckets](#s3-buckets)
     - [SES identity and templates](#ses-identity-and-templates)
     - [Runtime IAM policies](#runtime-iam-policies)
@@ -38,13 +39,13 @@ This page shows how to deploy the application and lists the values a deployed en
 
 ## Related Documents
 
-- [Installation][ref-doc-installation]: the same stack on one machine, with the Docker dependencies that Docker Compose runs on a deployed host
+- [Installation][ref-doc-installation]: the same stack on one machine, with the Compose dependencies that a deployed host runs
 - [Configuration Reference][ref-doc-reference-configuration]: the keys and `DOCKER_*` variables that Variables set by hand and Docker Compose set
 - [Commands Reference][ref-doc-reference-commands]: the scripts and Compose commands the deployment runs
 - [Dependencies][ref-doc-dependencies]: how the application answers when MongoDB or Redis is down, which the deployment check reports as 503
 - [TLS Guide][ref-doc-guide-tls]: the proxy, the dependency URLs, and the local client that Production recommendations apply
-- [Vault Guide][ref-doc-guide-vault]: running Vault as a network service, which Production recommendations list for env files kept in Vault
-- [Vault][ref-doc-vault]: how the bundled Vault serves the single Compose host
+- [Vault Guide][ref-doc-guide-vault]: the bundled Vault that serves the single Compose host
+- [Vault][ref-doc-vault]: how the bundled Vault works and what a Vault that several hosts reach needs, which Production recommendations list for env files kept in Vault
 - [Sensitive Data Reference][ref-doc-reference-sensitive-data]: the personal level that the log sink of Observability applies
 - [Architecture][ref-doc-architecture]: the rule that keeps every instance interchangeable, which Topology relies on
 
@@ -129,7 +130,7 @@ One script writes the first three. Run it once per environment before the first 
 
 ## Variables set by hand
 
-The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the S3 and SES credentials, buckets, bucket ARNs, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
+The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the storage and SES settings, buckets, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
 
 - `APP_ENV`: `production`, `staging`, or `development`.
 - `APP_HTTP_HOST`: `0.0.0.0` in a container. With `localhost` the application listens on the container's loopback and the published port resets connections.
@@ -144,6 +145,7 @@ The script leaves these for the operator. The list holds the variables every dep
 - `MFA_TOTP_ISSUER`, `MFA_PASSKEY_RP_ID`, and `MFA_PASSKEY_ORIGINS`: the passkey origins list exact origins, `https://*.<domain>` under the RP id, or `android:apk-key-hash:<hash>`. A `*` entry is refused in production.
 - `FRONTEND_NAME`, `FRONTEND_BASE_URL`, `AUTH_JWT_ISSUER`, and `AUTH_JWT_AUDIENCE`: the values of your deployment.
 - `DATABASE_URL`, `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, and the two JWKS URIs: their values depend on whether the dependencies are your own or the Compose services.
+- `STORAGE_PUBLIC_BASE_URL`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `STORAGE_PUBLIC_BUCKET`, and `STORAGE_PRIVATE_BUCKET`: [Object storage](#object-storage).
 
 The fixed values of the list, for a proxy on the same host:
 
@@ -178,7 +180,7 @@ docker build -f ci/dockerfile -t ack-nestjs-boilerplate-api .
 
 `ci/dockerfile` has four stages:
 
-- `base` starts from the Node 26.13.x+ alpine image and enables corepack, so pnpm comes from `packageManager`.
+- `base` starts from the Node.js 26.13.x+ alpine image and enables corepack, so pnpm comes from `packageManager`.
 - `builder` installs dependencies with `--frozen-lockfile`, runs `pnpm generate`, then `pnpm build`, whose closing `pnpm typecheck` is the only type check. It then runs `chmod -R a+rX dist prisma package.json`, so `apis` and `migrate`, which run as the host owner of `.env`, read every file whatever mode the checkout gave it.
 - `migrate` extends `builder` and runs `prisma db push --skip-generate` through `node`, with no data-loss flag. Build it with `--target migrate`.
 - `main` starts from `base`, sets `NODE_ENV=production`, installs production dependencies only, copies `dist/` and `package.json`, creates the user `ec2-user`, and starts as it.
@@ -188,7 +190,7 @@ Facts about the image:
 - It starts as `ec2-user`, a non-root user, with `node dist/main.js`. No `pnpm` or init wrapper runs.
 - `/app` is root-owned, and what the application reads there (`dist/`, `package.json`, `node_modules/`) is world-readable. `ci/docker-compose.yml` and `release.yml` start the container as the host owner of `.env`, which replaces the `ec2-user` default.
 - Both `pnpm install` steps keep the pnpm store and cache in BuildKit cache mounts, out of the image.
-- The workflows run Node `lts/*`, the root `dockerfile` floats on `node:lts-alpine`, and `ci/dockerfile` names one exact Node alpine tag from the 26.13.x+ line, which Dependabot bumps within the major. CI follows the LTS line, so CI reaches the next LTS before the `ci/` image does.
+- The workflows run Node.js `lts/*`, the root `dockerfile` floats on `node:lts-alpine`, and `ci/dockerfile` names one exact Node.js alpine tag from the 26.13.x+ line, which Dependabot bumps within the major. CI follows the LTS line, so CI reaches the next LTS before the `ci/` image does.
 - It exposes port 3000, and its health check calls `http://127.0.0.1:3000/api/public/hello`.
 - It carries no `keys/`. The build creates an empty `.env`.
 - It lacks the Prisma CLI and the Nest CLI, so the schema push runs from the `migrate` image.
@@ -207,7 +209,7 @@ Facts about the image:
       ack-nestjs-boilerplate-migrate
     ```
 
-- The seeds run in a one-off Node container with the checkout mounted. The seed process builds the same `CommonModule` as the API, validates the whole `.env`, and opens the same connections. This command runs as the invoking user and reads the checkout's `.env`. On a Compose host it joins `app-network`, as written. With Docker, run it on an application host's checkout, because the network rules admit only the application hosts, and drop the `--network` line, because any Docker bridge network reaches hosts outside Docker and no Compose network is needed:
+- The seeds run in a one-off Node.js container with the checkout mounted. The seed process builds the same `CommonModule` as the API, validates the whole `.env`, and opens the same connections. This command runs as the invoking user and reads the checkout's `.env`. On a Compose host it joins `app-network`, as written. With Docker, run it on an application host's checkout, because the network rules admit only the application hosts, and drop the `--network` line, because any Docker bridge network reaches hosts outside Docker and no Compose network is needed:
 
     ```bash
     docker run --rm \
@@ -220,12 +222,13 @@ Facts about the image:
       sh -c 'npm install -g --prefix /tmp corepack && corepack enable --install-directory /tmp/bin && pnpm install --frozen-lockfile --ignore-scripts && pnpm generate && pnpm migration:build && pnpm migration:seed'
     ```
 
+- The order is the schema push, then `pnpm migration:build`, then `pnpm migration:seed`, each its own command. `pnpm migration:fresh` runs the push and the seeds as one command, and it fails in a container whose watcher rebuilds `dist/` (the `apis` container of the local Compose stack): [Seed Guide][ref-doc-guide-seed-reset].
 - A seed that throws ends `pnpm migration:seed` with exit code 1 and skips the seeds after it.
 - Seed data depends on `APP_ENV`:
     - The `apiKey` seed writes keys for `local` only, and `MigrationApiKeyData` (`src/migration/data/migration.api-key.data.ts`) holds an empty list for every other environment. Every public route but the liveness route needs `x-api-key`, so add the keys for your environment there before seeding. The data shape is in [Add a seed][ref-doc-guide-seed-add].
-    - The `user` seed writes the superadmin, admin, and user accounts, and outside `local` it gives each new account a random password (`src/migration/data/migration.user.data.ts` holds `password: null`). The seed prints `<email> <password>` for each new account once, under `Generated user passwords, shown once:`. The first administrator signs in as `superadmin@mail.com` with that password, so keep the seed output. A rerun prints nothing for an account that exists.
+    - The `user` seed writes the superadmin, admin, and user accounts, and outside `local` it gives each new account a random password (`src/migration/data/migration.user.data.ts` holds `password: null`). The seed prints `<email> <password>` for each new account once, under `Generated user passwords, shown once:`. The first administrator logs in as `superadmin@mail.com` with that password, so keep the seed output. A rerun prints nothing for an account that exists.
     - Edit the files in the checkout, seed, then restore them with `git checkout -- src/migration/data`. The edited values hold secrets and are never committed.
-- `awsS3Config` and `templateEmailNotification` are separate commands that run in the same container with the closing `pnpm migration:seed` replaced by the command, on a setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
+- `templateEmailNotification` is a separate command. It runs in the same container with the closing `pnpm migration:seed` replaced by the command, on a setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
 
 ## Deploy the application
 
@@ -438,7 +441,7 @@ Another CI system needs these steps:
 A production deployment applies these:
 
 - TLS on client traffic at a proxy and on every dependency connection that crosses a network (your own dependencies, and a local client to the Compose dependencies), while `apis` and the Compose dependencies stay plain on `app-network`: [TLS Guide][ref-doc-guide-tls].
-- Vault as a network service when env files are kept in Vault: [Vault as a network service][ref-doc-guide-vault-network].
+- Vault as a network service when env files are kept in Vault: [Vault as a network service][ref-doc-vault-network].
 - Backups of MongoDB and the queue Redis: the volumes `mongo_data` and `redis_queue_data` on Docker Compose, the provider's or yours with Docker.
 - A firewall: HTTPS and SSH to the host, HTTP only for an ACME HTTP-01 challenge or a redirect when the proxy uses one, the published dependency ports for the allowed client addresses only, and on a dependency only the application hosts. A rule for a published port goes in the `DOCKER-USER` chain or the cloud security group: [TLS Guide][ref-doc-guide-tls].
 - BullBoard, on a Compose host, behind the TLS proxy with its `DOCKER_BULLBOARD_*` login: [TLS Guide][ref-doc-guide-tls].
@@ -447,41 +450,226 @@ A production deployment applies these:
 
 ## Cloud setup
 
-Each AWS service runs on its own key pair with the permissions the running application needs, and the two AWS seeds run on a setup key pair that only the one-off seed container reads. The application's env holds no setup key.
+Object storage and SES each run on their own key pair with the permissions the running application needs, and the `templateEmailNotification` seed runs on a setup key pair that only the one-off seed container reads. The application's env holds no setup key.
+
+### Object storage
+
+Storage is two S3-compatible buckets, the disks `public` and `private`, on one provider. The application starts only with both.
+
+- `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `STORAGE_PUBLIC_BUCKET`, `STORAGE_PRIVATE_BUCKET`, and `STORAGE_PUBLIC_BASE_URL` are required.
+- `STORAGE_ENDPOINT` is the one optional key. Blank, the application talks to AWS S3. A set value points it at another S3-compatible provider, such as MinIO, and turns on path-style addressing, so a request goes to `<endpoint>/<bucket>/<key>`.
+- `STORAGE_PUBLIC_BASE_URL` is the public bucket's base URL or its CDN base. The application joins it with the key, so a public object URL is `<base>/<key>`.
+- Both disks share one key pair, so `STORAGE_ACCESS_KEY_ID` holds the permissions of both buckets: [Runtime IAM policies](#runtime-iam-policies).
+- [S3 buckets](#s3-buckets) holds the bucket setup.
 
 ### S3 buckets
 
-- `AWS_S3_REGION` is the buckets' region, and `AWS_S3_PUBLIC_BUCKET` and `AWS_S3_PRIVATE_BUCKET` are their names.
-- `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` are the buckets' ARNs, such as `arn:aws:s3:::example-public-bucket`, set by hand and never derived from the bucket names.
-- `pnpm migration awsS3Config --type seed` applies five settings to the public and the private bucket: block public access, disabled ACLs, the bucket policy, CORS, and a lifecycle rule that deletes incomplete multipart uploads and the objects under the temporary path. It has no skip condition and runs on the setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
-- On the public bucket, block public access finishes before the bucket policy applies. It sets `BlockPublicAcls` and `IgnorePublicAcls` to `true` and `BlockPublicPolicy` and `RestrictPublicBuckets` to `false`, so the public policy can apply. The bucket policy has two statements:
-    - `PublicRead` allows `s3:GetObject` to every principal on the objects of `AWS_S3_PUBLIC_ARN`.
-    - `DenyInsecureTransport` denies `s3:*` to every principal on the bucket and its objects while `aws:SecureTransport` is `false`.
-- On the public bucket, CORS allows `GET` and `HEAD` from any origin and `PUT`, `POST`, and `DELETE` from `REQUEST_CORS_ALLOWED_ORIGINS`.
-- On the private bucket, block public access sets all four flags (`BlockPublicAcls`, `IgnorePublicAcls`, `BlockPublicPolicy`, `RestrictPublicBuckets`) to `true`, and the bucket policy holds `DenyInsecureTransport` alone, on `AWS_S3_PRIVATE_ARN` and its objects. CORS allows its methods from `REQUEST_CORS_ALLOWED_ORIGINS` only.
-- `PublicRead` lets every principal, the running application included, read public objects. Every other access of the application comes from its identity policy, because no bucket policy grants it anything: [Runtime IAM policies](#runtime-iam-policies).
-- `--type remove` does nothing for this command.
+The buckets are unversioned, and `STORAGE_ACCESS_KEY_ID` holds the object actions and `s3:ListBucket`, and no bucket-configuration action: [Runtime IAM policies](#runtime-iam-policies). The policy, CORS, lifecycle, and public access block below are applied by your deployment tooling with its own credentials. No seed applies them. The policies and commands are AWS examples, and an S3-compatible provider needs its own equivalent.
+
+- The public bucket serves photos and published term-policy content to anyone. Block public access leaves the policy free to apply, the policy allows public reads, and every request over plain HTTP is denied.
+- The private bucket holds everything else. Block public access sets all four flags, and the policy denies every request over plain HTTP.
+- A browser uploads straight to the provider with a signed `PUT` that carries the `Content-Type` and `Content-Length` headers it signed, so each bucket needs a CORS rule that allows `PUT` from the client origins with the `Content-Type` request header. The browser sets `Content-Length` itself. The client origins are the comma-separated entries of `REQUEST_CORS_ALLOWED_ORIGINS`, one `AllowedOrigins` value each. The rule exposes `ETag`, which a client reads from a part's response in a multipart upload.
+- A server write over 8 MiB goes up as a multipart upload of 8 MiB parts, and the kit aborts a failed one on a best-effort basis. Parts of an upload that never completes stay billed until a lifecycle rule aborts them, so both buckets abort incomplete multipart uploads after 3 days.
+- Exports and import CSVs live under `temporary/` (`storage.temporaryPath`) on the private bucket. A lifecycle rule scoped to that prefix expires them after 1 day. The rule prefix follows `storage.temporaryPath`: change both together.
+- Warning: an expiration rule on the whole private bucket deletes draft term-policy content, so scope the expiration to the `temporary/` prefix.
+
+Disable ACLs on both buckets with Object Ownership set to `BucketOwnerEnforced`:
+
+```bash
+aws s3api put-bucket-ownership-controls --bucket <public bucket> --ownership-controls 'Rules=[{ObjectOwnership=BucketOwnerEnforced}]'
+aws s3api put-bucket-ownership-controls --bucket <private bucket> --ownership-controls 'Rules=[{ObjectOwnership=BucketOwnerEnforced}]'
+```
+
+Replace `<public bucket>`, `<private bucket>`, and the origins with your values.
+
+Block public access on the public bucket, saved as `public-access-block-public.json`:
+
+```json
+{
+    "BlockPublicAcls": true,
+    "IgnorePublicAcls": true,
+    "BlockPublicPolicy": false,
+    "RestrictPublicBuckets": false
+}
+```
+
+Block public access on the private bucket, saved as `public-access-block-private.json`:
+
+```json
+{
+    "BlockPublicAcls": true,
+    "IgnorePublicAcls": true,
+    "BlockPublicPolicy": true,
+    "RestrictPublicBuckets": true
+}
+```
+
+Apply each to its bucket:
+
+```bash
+aws s3api put-public-access-block --bucket <public bucket> --public-access-block-configuration file://public-access-block-public.json
+aws s3api put-public-access-block --bucket <private bucket> --public-access-block-configuration file://public-access-block-private.json
+```
+
+The public bucket policy, saved as `policy-public.json`. `PublicRead` lets every principal read objects, and `DenyInsecureTransport` denies every request that does not use TLS:
+
+```json
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "PublicRead",
+            "Effect": "Allow",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::<public bucket>/*"
+        },
+        {
+            "Sid": "DenyInsecureTransport",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:*",
+            "Resource": [
+                "arn:aws:s3:::<public bucket>",
+                "arn:aws:s3:::<public bucket>/*"
+            ],
+            "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+        }
+    ]
+}
+```
+
+The private bucket policy, saved as `policy-private.json`. It grants nothing: the application's access comes from its identity policy.
+
+```json
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "DenyInsecureTransport",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:*",
+            "Resource": [
+                "arn:aws:s3:::<private bucket>",
+                "arn:aws:s3:::<private bucket>/*"
+            ],
+            "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+        }
+    ]
+}
+```
+
+```bash
+aws s3api put-bucket-policy --bucket <public bucket> --policy file://policy-public.json
+aws s3api put-bucket-policy --bucket <private bucket> --policy file://policy-private.json
+```
+
+The public bucket CORS, saved as `cors-public.json`. The first rule takes the browser upload from the client origins. The second lets any origin read, because the public bucket serves its objects to anyone:
+
+```json
+{
+    "CORSRules": [
+        {
+            "AllowedOrigins": ["<origin>"],
+            "AllowedMethods": ["PUT"],
+            "AllowedHeaders": ["Content-Type"],
+            "ExposeHeaders": ["ETag"],
+            "MaxAgeSeconds": 3000
+        },
+        {
+            "AllowedOrigins": ["*"],
+            "AllowedMethods": ["GET", "HEAD"],
+            "MaxAgeSeconds": 3000
+        }
+    ]
+}
+```
+
+The private bucket CORS, saved as `cors-private.json`. List every origin of the `REQUEST_CORS_ALLOWED_ORIGINS` list. `GET` and `HEAD` let a browser read an object through a signed download URL:
+
+```json
+{
+    "CORSRules": [
+        {
+            "AllowedOrigins": ["<origin>"],
+            "AllowedMethods": ["PUT", "GET", "HEAD"],
+            "AllowedHeaders": ["Content-Type"],
+            "ExposeHeaders": ["ETag"],
+            "MaxAgeSeconds": 3000
+        }
+    ]
+}
+```
+
+```bash
+aws s3api put-bucket-cors --bucket <public bucket> --cors-configuration file://cors-public.json
+aws s3api put-bucket-cors --bucket <private bucket> --cors-configuration file://cors-private.json
+```
+
+The public bucket lifecycle, saved as `lifecycle-public.json`:
+
+```json
+{
+    "Rules": [
+        {
+            "ID": "AbortIncompleteMultipartUploads",
+            "Status": "Enabled",
+            "Filter": { "Prefix": "" },
+            "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 3 }
+        }
+    ]
+}
+```
+
+The private bucket lifecycle, saved as `lifecycle-private.json`. The second rule expires the `temporary/` folder:
+
+```json
+{
+    "Rules": [
+        {
+            "ID": "AbortIncompleteMultipartUploads",
+            "Status": "Enabled",
+            "Filter": { "Prefix": "" },
+            "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 3 }
+        },
+        {
+            "ID": "ExpireTemporary",
+            "Status": "Enabled",
+            "Filter": { "Prefix": "temporary/" },
+            "Expiration": { "Days": 1 }
+        }
+    ]
+}
+```
+
+```bash
+aws s3api put-bucket-lifecycle-configuration --bucket <public bucket> --lifecycle-configuration file://lifecycle-public.json
+aws s3api put-bucket-lifecycle-configuration --bucket <private bucket> --lifecycle-configuration file://lifecycle-private.json
+```
 
 ### SES identity and templates
 
 - `AWS_SES_REGION` is the SES region.
 - `AWS_SES_IDENTITY_ARN` is optional. When set, every send passes it as `SourceArn`. `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` are the sender addresses.
-- `pnpm migration templateEmailNotification --type seed` upserts every Handlebars template in SES, so it syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 21 templates, about 40 seconds when it holds none. It always runs against SES, on the setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
+- `pnpm migration templateEmailNotification --type seed` upserts every Handlebars template in SES, so it syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 22 templates, about 45 seconds when it holds none. It always runs against SES, on the setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
 
 ### Runtime IAM policies
 
-The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the identity behind `AWS_SES_ACCESS_KEY_ID` holds the SES actions below. Each action maps from the commands the running application sends in `AwsS3Service` and `AwsSesService`.
+The identity behind `STORAGE_ACCESS_KEY_ID` holds the S3 actions below, and the identity behind `AWS_SES_ACCESS_KEY_ID` holds the SES actions below. Each action maps from the commands the running application sends through `StorageObjectService` and `AwsSesService`.
 
 | S3 action | Resource | Commands that need it |
 | --- | --- | --- |
-| `s3:GetObject` | the objects of both buckets | `GetObject` (the read of an uploaded file's first bytes and a presigned download), `HeadObject` (the existence and size reads), and the source side of `CopyObject` |
-| `s3:PutObject` | the objects of both buckets | `PutObject` (a direct upload and a presigned upload), the target side of `CopyObject`, and the multipart upload commands |
-| `s3:DeleteObject` | the objects of both buckets | `DeleteObject` and `DeleteObjects` |
-| `s3:AbortMultipartUpload` | the objects of both buckets | `AbortMultipartUpload`, which aborts a multipart upload |
-| `s3:ListBucket` | both buckets | `HeadBucket` (the S3 health check) and `ListObjectsV2` (listing a path and deleting a directory) |
+| `s3:GetObject` | the objects of both buckets | `GetObject` (the read of an uploaded object's first bytes, the source of a copy to the public bucket, and a presigned download) and `HeadObject` (the existence and size reads) |
+| `s3:PutObject` | the objects of both buckets | `PutObject` (a direct write, the target of a copy, and a presigned upload) and the multipart upload commands (`CreateMultipartUpload`, `UploadPart`, and `CompleteMultipartUpload`), which a server write over 8 MiB sends |
+| `s3:DeleteObject` | the objects of both buckets | `DeleteObject` |
+| `s3:AbortMultipartUpload` | the objects of both buckets | `AbortMultipartUpload`, which aborts a failed multipart upload |
+| `s3:ListMultipartUploadParts` | the objects of both buckets | `ListParts`, which the kit's multipart completion reads |
+| `s3:ListBucket` | both buckets | `ListObjectsV2` (the storage health check, which lists one key of each bucket) |
 
 - `s3:ListBucket` also decides the answer for a missing key. With it, `HeadObject` and `GetObject` answer 404, which the application reads as "no such object". Without it, S3 answers 403, which the application treats as an unexpected error (`AppUnknownException`, HTTP 500).
-- A presigned URL carries the permissions of the key that signed it, so the same identity signs uploads and downloads.
+- A presigned URL allows one operation on one object until it expires, and it works only while the signing key is allowed that operation, so the same identity signs uploads and downloads.
+- The identity holds the object actions and `s3:ListBucket`, and no bucket-configuration action (`s3:PutBucketPolicy`, `s3:PutBucketCORS`, `s3:PutLifecycleConfiguration`, `s3:PutBucketPublicAccessBlock`), because the application never changes a bucket.
 
 | SES action | Resource | Commands that need it |
 | --- | --- | --- |
@@ -493,11 +681,10 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
 
 ### Setup keys for the seeds
 
-`awsS3Config` changes bucket settings and `templateEmailNotification` changes SES templates, which the running application never changes. Each runs on a setup key pair that lives in its own file, passed to the one-off seed container and deleted after the run. `.env` stays unchanged, so a running `apis` container never reads the setup pair. `pnpm migration:seed` and its `termPolicy` upload run on the runtime pair.
+`templateEmailNotification` changes SES templates using a setup key pair passed to the one-off seed container. `.env` stays unchanged, so the running application keeps its runtime permissions. The term-policy seed writes to both buckets with the runtime storage permissions.
 
 | Seed | Variables in the setup file | Setup actions |
 | --- | --- | --- |
-| `awsS3Config` | `AWS_S3_ACCESS_KEY_ID` and `AWS_S3_SECRET_ACCESS_KEY` | `s3:PutBucketPublicAccessBlock`, `s3:PutBucketOwnershipControls`, `s3:PutBucketPolicy`, `s3:PutBucketCORS`, and `s3:PutLifecycleConfiguration`, on both buckets |
 | `templateEmailNotification` | `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` | `ses:CreateTemplate` and `ses:UpdateTemplate` for `--type seed`, `ses:DeleteTemplate` for `--type remove` |
 
 1. Create an IAM identity with the setup actions of the seed and an access key for it.
@@ -518,7 +705,7 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
       -e PATH=/tmp/bin:/usr/local/bin:/usr/bin:/bin \
       -v "$PWD":/app -w /app \
       node:26-alpine \
-      sh -c 'npm install -g --prefix /tmp corepack && corepack enable --install-directory /tmp/bin && pnpm install --frozen-lockfile --ignore-scripts && pnpm generate && pnpm migration:build && pnpm migration awsS3Config --type seed'
+      sh -c 'npm install -g --prefix /tmp corepack && corepack enable --install-directory /tmp/bin && pnpm install --frozen-lockfile --ignore-scripts && pnpm generate && pnpm migration:build && pnpm migration templateEmailNotification --type seed'
     ```
 
 4. Delete the setup file:
@@ -534,7 +721,7 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
 - Set `LOGGER_PRETTY_ENABLED` and `LOGGER_FILE_ENABLED` to `false` for JSON logs on standard output.
 - The containers log to standard output through Docker's log driver, and log shipping and log rotation are the deployment's.
 - Swagger is off in production.
-- The application logs the client IP and user agent on each request, so the log sink restricts who reads the logs and how long it keeps them ([Personal level][ref-doc-reference-sensitive-data-personal]).
+- With `LOGGER_ACCESS_LOG_ENABLED=true`, the access log records the client IP and user agent of each request, so the log sink restricts who reads the logs and how long it keeps them ([Personal][ref-doc-reference-sensitive-data-personal]).
 - A failure while the application starts, such as an invalid `.env` value or an unreachable MongoDB, logs one `FATAL [Bootstrap]` line, reports to Sentry when `SENTRY_DSN` is set, and ends the process with exit code 1.
 
 ## Check the deployment
@@ -553,6 +740,7 @@ curl -i http://127.0.0.1:3000/api/public/hello
     curl -i -H 'x-api-key: <key>:<secret>' http://127.0.0.1:3000/api/system/health/database
     ```
 
+- The storage health check, behind the same system API key, reports `storagePublic` and `storagePrivate` as `up` once each bucket answers a one-key list, and as `down` when one does not: [Health checks][ref-doc-dependencies-health].
 - A second instance answers the same checks and shares the same data.
 
 <!-- REFERENCES -->
@@ -567,8 +755,9 @@ curl -i http://127.0.0.1:3000/api/public/hello
 [ref-doc-guide-tls]: guides/tls.md
 [ref-doc-guide-tls-proxy]: guides/tls.md#steps
 [ref-doc-guide-vault]: guides/vault.md
-[ref-doc-guide-vault-network]: guides/vault.md#vault-as-a-network-service
+[ref-doc-vault-network]: concepts/vault.md#vault-as-a-network-service
 [ref-doc-architecture]: concepts/architecture.md
 [ref-doc-reference-sensitive-data]: reference/sensitive-data.md
 [ref-doc-guide-seed-add]: guides/seed.md#add-a-seed
+[ref-doc-guide-seed-reset]: guides/seed.md#reset-a-local-database
 [ref-doc-reference-sensitive-data-personal]: reference/sensitive-data.md#personal

@@ -1,4 +1,3 @@
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type {
     IPaginationCursorReturn,
@@ -7,6 +6,7 @@ import type {
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import type { IStorageAsset } from '@common/storage/interfaces/storage.interface';
 import type { UserClaimUsernameRequestDto } from '@modules/user/dtos/request/user.claim-username.request.dto';
 import type {
     IUser,
@@ -88,7 +88,7 @@ export interface IUserRepository {
     updatePhotoProfileInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        photo: IAwsS3
+        photo: IStorageAsset
     ): Promise<void>;
     clearPhotoProfileInTx(
         tx: IDatabaseTransactionClient,

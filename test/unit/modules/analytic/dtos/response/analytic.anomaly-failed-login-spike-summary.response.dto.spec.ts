@@ -75,4 +75,46 @@ describe('AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema.shape.count.meta()
+        ).toEqual({
+            description: 'Rows the detector flagged',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema.shape.windowStart.meta()
+        ).toEqual({
+            description:
+                'Start of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema.shape.windowEnd.meta()
+        ).toEqual({
+            description:
+                'End of the window the detector scanned; null when it has none',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema.shape.computedAt.meta()
+        ).toEqual({
+            description:
+                'When a scheduled job last computed the result; null for a result computed on request or not computed yet',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema.shape.metadata.meta()
+        ).toEqual({
+            description: 'Threshold the detector applied',
+            example: { nearLockoutMinAttempt: 3 },
+        });
+        expect(
+            AnalyticAnomalyFailedLoginSpikeSummaryResponseSchema.shape.metadata.shape.nearLockoutMinAttempt.meta()
+        ).toEqual({
+            description: 'Failed attempts counted as near lockout',
+            example: 3,
+        });
+    });
 });

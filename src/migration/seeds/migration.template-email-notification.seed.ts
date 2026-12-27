@@ -115,6 +115,10 @@ export class MigrationTemplateEmailNotificationSeed
                     kind: EnumNotificationKind.reauthenticationOtp,
                     label: 'Reauthentication Otp',
                 },
+                {
+                    kind: EnumNotificationKind.existingAccountSignUp,
+                    label: 'Existing Account Sign Up',
+                },
             ];
 
         for (const { label } of templates) {
@@ -167,6 +171,7 @@ export class MigrationTemplateEmailNotificationSeed
                 EnumNotificationKind.workspaceJoinAccepted,
                 EnumNotificationKind.workspaceJoinRejected,
                 EnumNotificationKind.reauthenticationOtp,
+                EnumNotificationKind.existingAccountSignUp,
             ]);
         } catch (error: unknown) {
             if (error instanceof AppBaseException) {

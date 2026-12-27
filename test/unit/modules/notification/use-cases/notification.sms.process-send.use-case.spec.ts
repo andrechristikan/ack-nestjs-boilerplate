@@ -41,7 +41,7 @@ describe('NotificationSmsProcessSendUseCase', () => {
             proceedBy: 'user-id',
             verificationId: 'verification-id',
             reference: 'VRF-abc',
-            expiredInMinutes: 5,
+            expiresInMinutes: 5,
             encryptedOtp: buildSealedNotificationPayload('482913', 'user-id'),
             snapshot: null,
         },
@@ -112,7 +112,7 @@ describe('NotificationSmsProcessSendUseCase', () => {
                         username: 'invitee',
                         otp: '482913',
                         reference: 'VRF-abc',
-                        expiredInMinutes: '5',
+                        expiresInMinutes: '5',
                     },
                 }
             );

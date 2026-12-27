@@ -14,7 +14,6 @@ import {
     Post,
     Put,
     Query,
-    UploadedFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
@@ -28,6 +27,7 @@ import { UserUpdateStatusByAdminUseCase } from '@modules/user/use-cases/user.upd
 import { UserUpdatePasswordByAdminUseCase } from '@modules/user/use-cases/user.update-password-by-admin.use-case';
 import { UserImportByAdminUseCase } from '@modules/user/use-cases/user.import-by-admin.use-case';
 import { UserExportByAdminUseCase } from '@modules/user/use-cases/user.export-by-admin.use-case';
+import { UserGenerateImportPresignByAdminUseCase } from '@modules/user/use-cases/user.generate-import-presign-by-admin.use-case';
 import { PolicyProtected } from '@modules/policy/decorators/policy.decorator';
 import { RoleProtected } from '@modules/role/decorators/role.decorator';
 import {
@@ -41,8 +41,8 @@ import {
 } from '@modules/user/decorators/user.decorator';
 import type {
     IUserContext,
-    IUserList,
-    IUserProfile,
+    IUserListView,
+    IUserProfileView,
 } from '@modules/user/interfaces/user.interface';
 import {
     AuthJwtAccessContext,
@@ -66,21 +66,18 @@ import type { DatabaseIdResponseDto } from '@common/database/dtos/response/datab
 import {
     RequestContext,
     RequestThrottleProtected,
-    RequestTimeout,
 } from '@common/request/decorators/request.decorator';
-import { RequestUploadTimeout } from '@common/request/constants/request.constant';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
+import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
+import type { StorageSignedUploadCompleteRequestDto } from '@common/storage/dtos/request/storage.signed-upload-complete.request.dto';
+import { StorageSignedUploadCompleteRequestSchema } from '@common/storage/dtos/request/storage.signed-upload-complete.request.dto';
+import type { StorageSignedUploadRequestDto } from '@common/storage/dtos/request/storage.signed-upload.request.dto';
+import { StorageSignedUploadRequestSchema } from '@common/storage/dtos/request/storage.signed-upload.request.dto';
+import { StorageSignedUploadResponseSchema } from '@common/storage/dtos/response/storage.signed-upload.response.dto';
+import type { IStorageSignedUpload } from '@common/storage/interfaces/storage.interface';
 import { UserUpdateStatusRequestSchema } from '@modules/user/dtos/request/user.update-status.request.dto';
 import type { UserUpdateStatusRequestDto } from '@modules/user/dtos/request/user.update-status.request.dto';
 import { TermPolicyAcceptanceProtected } from '@modules/term-policy/decorators/term-policy.decorator';
-import { FileImportSingle } from '@common/file/decorators/file.decorator';
-import { FileExtensionPipe } from '@common/file/pipes/file.extension.pipe';
-import { FileRequiredPipe } from '@common/file/pipes/file.required.pipe';
-import { EnumFileExtensionDocument } from '@common/file/enums/file.enum';
-import { FileCsvParsePipe } from '@common/file/pipes/file.csv-parse.pipe';
-import { FileCsvValidationPipe } from '@common/file/pipes/file.csv-validation.pipe';
-import { UserImportRequestSchema } from '@modules/user/dtos/request/user.import.request.dto';
-import type { UserImportRequestDto } from '@modules/user/dtos/request/user.import.request.dto';
 import { UserImportResponseSchema } from '@modules/user/dtos/response/user.import.response.dto';
 import { UserExportResponseSchema } from '@modules/user/dtos/response/user.export.response.dto';
 import type { UserExportResponseDto } from '@modules/user/dtos/response/user.export.response.dto';
@@ -101,6 +98,7 @@ export class UserAdminController {
         private readonly userUpdateStatusByAdminUseCase: UserUpdateStatusByAdminUseCase,
         private readonly userUpdatePasswordByAdminUseCase: UserUpdatePasswordByAdminUseCase,
         private readonly userImportByAdminUseCase: UserImportByAdminUseCase,
+        private readonly userGenerateImportPresignByAdminUseCase: UserGenerateImportPresignByAdminUseCase,
         private readonly userExportByAdminUseCase: UserExportByAdminUseCase
     ) {}
 
@@ -123,7 +121,7 @@ export class UserAdminController {
     @Get('/list')
     async list(
         @Query({ schema: UserListRequestSchema }) query: UserListRequestDto
-    ): Promise<IResponsePaginationReturn<IUserList>> {
+    ): Promise<IResponsePaginationReturn<IUserListView>> {
         return this.userGetListOffsetByAdminUseCase.execute(query);
     }
 
@@ -143,7 +141,7 @@ export class UserAdminController {
     async get(
         @Param('userId', { schema: DatabaseMongoIdSchema })
         userId: string
-    ): Promise<IResponseReturn<IUserProfile>> {
+    ): Promise<IResponseReturn<IUserProfileView>> {
         return this.userGetOneUseCase.execute(userId);
     }
 
@@ -252,29 +250,50 @@ export class UserAdminController {
     @RequestThrottleProtected({ user: true })
     @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @FileImportSingle()
-    @RequestTimeout(RequestUploadTimeout)
     @HttpCode(HttpStatus.OK)
     @Post('/import')
     async import(
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @UploadedFile(
-            FileRequiredPipe(),
-            FileExtensionPipe([EnumFileExtensionDocument.csv]),
-            FileCsvParsePipe,
-            FileCsvValidationPipe(UserImportRequestSchema, {
-                maxDataImportConfigKey: 'user.maxDataImport',
-            })
-        )
-        data: UserImportRequestDto[]
+        @Body({ schema: StorageSignedUploadCompleteRequestSchema })
+        body: StorageSignedUploadCompleteRequestDto
     ): Promise<IResponseReturn<UserImportResponseDto>> {
         return this.userImportByAdminUseCase.execute(
             requestContext,
             apiKeyContext,
             authContext,
-            data
+            body
+        );
+    }
+
+    @Doc({ summary: 'generate upload import users presign' })
+    @Response('user.generateImportPresign', {
+        schema: StorageSignedUploadResponseSchema,
+    })
+    @TermPolicyAcceptanceProtected()
+    @PolicyProtected({
+        subject: EnumPolicySubject.user,
+        action: [EnumPolicyAction.read, EnumPolicyAction.create],
+    })
+    @RoleProtected(EnumRoleType.admin)
+    @UserProtected()
+    @RequestThrottleProtected({
+        user: true,
+        route: EnumRequestThrottleRoute.moderate,
+    })
+    @AuthJwtAccessProtected()
+    @ApiKeyProtected()
+    @HttpCode(HttpStatus.OK)
+    @Post('/import/presign/generate')
+    async generateImportPresign(
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @Body({ schema: StorageSignedUploadRequestSchema })
+        body: StorageSignedUploadRequestDto
+    ): Promise<IResponseReturn<IStorageSignedUpload>> {
+        return this.userGenerateImportPresignByAdminUseCase.execute(
+            authContext,
+            body
         );
     }
 

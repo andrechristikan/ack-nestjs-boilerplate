@@ -138,4 +138,20 @@ describe('AnalyticImpossibleTravelListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticImpossibleTravelListRequestSchema.shape.page.meta()
+        ).toEqual({ description: 'page number, max 20', example: 1 });
+        expect(
+            AnalyticImpossibleTravelListRequestSchema.shape.perPage.meta()
+        ).toEqual({ description: 'Data per page, max 100', example: 20 });
+        expect(
+            AnalyticImpossibleTravelListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: highestValue, recent, key. An empty or absent value uses `highestValue`.',
+            example: 'highestValue',
+        });
+    });
 });

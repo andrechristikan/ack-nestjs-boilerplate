@@ -17,6 +17,7 @@ import { ProjectMemberService } from '@modules/project/services/project.member.s
 import type {
     IProjectMember,
     IProjectMemberActor,
+    IProjectMemberView,
 } from '@modules/project/interfaces/project.interface';
 import { ProjectUtil } from '@modules/project/utils/project.util';
 import { ProjectMemberAlreadyAssignedException } from '@modules/project/exceptions/project.member-already-assigned.exception';
@@ -94,6 +95,19 @@ describe('ProjectAssignMemberUseCase', () => {
         },
     };
 
+    const memberView: IProjectMemberView = {
+        ...projectMemberRow,
+        user: {
+            ...projectMemberRow.user,
+            photo: {
+                key: 'users/user-2/photo.png',
+                contentType: 'image/png',
+                size: 64,
+                url: 'https://cdn.example.com/photo.png',
+            },
+        },
+    };
+
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -107,6 +121,7 @@ describe('ProjectAssignMemberUseCase', () => {
     const projectContext = buildProjectContext(project, null);
 
     beforeEach(async () => {
+        projectMemberService.toMemberView.mockReturnValue(memberView);
         databaseService.withTransaction.mockImplementation(fn => fn(tx));
 
         const module: TestingModule = await Test.createTestingModule({
@@ -162,8 +177,10 @@ describe('ProjectAssignMemberUseCase', () => {
 
             const result = await useCase.execute(...args);
 
-            expect(result).toEqual({ data: created });
-            expect(result.data?.user.email).toBe('jane@example.com');
+            expect(result).toEqual({ data: memberView });
+            expect(
+                projectMemberService.toMemberView
+            ).toHaveBeenCalledExactlyOnceWith(created);
             expect(
                 workspaceMemberService.getOneByWorkspaceAndUser
             ).toHaveBeenCalledWith(project.workspaceId, body.userId);

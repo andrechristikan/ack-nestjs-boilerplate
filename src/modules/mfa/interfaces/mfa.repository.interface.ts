@@ -37,7 +37,7 @@ export interface IMfaRepository {
         tx: IDatabaseTransactionClient,
         userId: string,
         backupCodesHashed: string[]
-    ): Promise<boolean>;
+    ): Promise<void>;
     clearBackupCodesInTx(
         tx: IDatabaseTransactionClient,
         userId: string

@@ -227,7 +227,7 @@ describe('SessionRevokeUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('asserts the re-authentication, then completes it, revokes the session, and adds the entry on one transaction', async () => {
+        it('asserts the reauthentication, then completes it, revokes the session, and adds the entry on one transaction', async () => {
             const calls: string[] = [];
             userAuthService.checkReauthenticationPassword.mockImplementation(
                 async () => {
@@ -360,7 +360,7 @@ describe('SessionRevokeUseCase', () => {
             });
         });
 
-        it('leaves the session alone when the re-authentication fails', async () => {
+        it('leaves the session alone when the reauthentication fails', async () => {
             const failure = new UserPasswordNotMatchException();
             userAuthService.checkReauthenticationPassword.mockRejectedValue(
                 failure

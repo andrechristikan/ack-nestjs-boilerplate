@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- What changed and why (2–5 lines). Name the module(s). -->
+<!-- What changed and why (2 to 5 lines). Name the module(s). -->
 
 ## Related Issue
 
@@ -25,7 +25,7 @@
 
 ### Entry points
 
-- [ ] HTTP / endpoint: …
+- [ ] HTTP / route: …
 - [ ] Queue / job: …
 - [ ] CLI: …
 - [ ] Other (describe):
@@ -58,7 +58,7 @@
 - [ ] `pnpm typecheck`
 - [ ] Boot (`pnpm start:dev`)
 - [ ] Database / seed: no change, or owner commands noted: …
-- [ ] Config / env: no change, or keys noted (also `.env.example`): …
+- [ ] Config / environment variables: no change, or keys noted (also `.env.example`): …
 - [ ] Layering and HTTP/DTO rules followed for touched modules
 - [ ] No secrets in logs or response DTOs
 - [ ] New or changed status codes land in the module enum and use the enum member
@@ -66,7 +66,7 @@
 
 ## Harness changes
 
-<!-- Only when the PR touches `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, or `docs/*/ai-harness.md`. n/a if none. A reviewer reads every harness edit by hand. List each new or changed claim about the code as: harness file, the claim, and the `file:line` it rests on. -->
+<!-- Only when the PR touches `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, or `docs/agents/`. n/a if none. A reviewer reads every harness edit by hand. List each new or changed claim about the code as: harness file, the claim, and the `file:line` it rests on. -->
 
 - [ ] The harness edits sit in their own commit, apart from the code.
 - [ ] `bash .claude/hooks/check.sh` passes.

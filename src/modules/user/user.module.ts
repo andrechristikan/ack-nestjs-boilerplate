@@ -1,5 +1,4 @@
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
-import { AwsModule } from '@common/aws/aws.module';
 import { EnumUserQueue } from '@modules/user/enums/user.enum';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { UserQueueFactory } from '@modules/user/factories/user.queue.factory';
@@ -75,7 +74,6 @@ import { Module } from '@nestjs/common';
     ],
     imports: [
         ActivityLogModule,
-        AwsModule,
         NotificationModule,
         BullModule.registerQueueAsync(
             {

@@ -19,11 +19,8 @@ export interface IMfaTotpRepository {
         pendingSecretEncrypted: string,
         step: number,
         now: Date
-    ): Promise<boolean>;
-    disableInTx(
-        tx: IDatabaseTransactionClient,
-        userId: string
-    ): Promise<boolean>;
+    ): Promise<void>;
+    disableInTx(tx: IDatabaseTransactionClient, userId: string): Promise<void>;
     deleteInTx(tx: IDatabaseTransactionClient, userId: string): Promise<void>;
     markUsedInTx(
         tx: IDatabaseTransactionClient,

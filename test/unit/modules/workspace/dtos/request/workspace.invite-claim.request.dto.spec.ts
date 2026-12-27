@@ -49,4 +49,14 @@ describe('WorkspaceInviteClaimRequestSchema', () => {
             expect.objectContaining({ path: ['inviteToken'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceInviteClaimRequestSchema.shape.inviteToken.meta()
+        ).toEqual({
+            description:
+                'Plain workspace invite token received in the invite email link, at most 200 characters',
+            example: expect.any(String),
+        });
+    });
 });

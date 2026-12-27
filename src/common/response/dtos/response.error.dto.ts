@@ -5,7 +5,14 @@ import { ResponseSchema } from '@common/response/dtos/response.dto';
 
 /** @public */
 export const ResponseErrorSchema = ResponseSchema.extend({
-    data: z.unknown().optional(),
+    data: z
+        .unknown()
+        .optional()
+        .meta({
+            description:
+                'Data an HTTP exception carries in its response object; absent on every other error',
+            example: { key: 'value' },
+        }),
     module: z.string().optional().meta({
         description: 'Owning module of the error',
         example: 'user',

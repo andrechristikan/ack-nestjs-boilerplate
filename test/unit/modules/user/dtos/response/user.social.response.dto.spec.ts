@@ -46,4 +46,23 @@ describe('UserSocialResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserSocialResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(UserSocialResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(UserSocialResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(UserSocialResponseSchema.shape.provider.meta()).toEqual({
+            description: 'Linked social provider',
+            example: 'socialGoogle',
+        });
+    });
 });

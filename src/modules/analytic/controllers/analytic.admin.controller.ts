@@ -243,7 +243,7 @@ export class AnalyticAdminController {
         private readonly analyticAnomalyDeviceProliferationListUseCase: AnalyticAnomalyDeviceProliferationListUseCase
     ) {}
 
-    @Doc({ summary: 'admin get user registration count by date range' })
+    @Doc({ summary: 'admin get user sign-up count by date range' })
     @Response('analytic.userRegistrations', {
         schema: AnalyticMetricCountResponseSchema,
     })
@@ -419,7 +419,7 @@ export class AnalyticAdminController {
     @Doc({
         summary: 'admin get daily, weekly, and monthly active users',
         description:
-            'Counts live users whose last sign-in or token refresh falls within the last day, 7 days, and 30 days.',
+            'Counts live users whose last login or token refresh falls within the last day, 7 days, and 30 days.',
     })
     @Response('analytic.userActive', {
         schema: AnalyticActiveUsersResponseSchema,
@@ -1038,7 +1038,7 @@ export class AnalyticAdminController {
         return this.analyticFraudAccountTakeoverListUseCase.execute(query);
     }
 
-    @Doc({ summary: 'admin get mass registration fraud summary' })
+    @Doc({ summary: 'admin get mass sign-up fraud summary' })
     @Response('analytic.fraudMassRegistration', {
         schema: AnalyticFraudSummaryResponseSchema,
     })
@@ -1060,7 +1060,7 @@ export class AnalyticAdminController {
     }
 
     @Doc({
-        summary: 'admin get all mass registration fraud detections',
+        summary: 'admin get all mass sign-up fraud detections',
         description:
             'orderBy presets: mostCount (count descending, default), key (key ascending).',
     })

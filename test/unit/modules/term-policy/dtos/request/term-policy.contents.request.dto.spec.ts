@@ -5,7 +5,7 @@ describe('TermPolicyContentsRequestSchema', () => {
     const contents = [
         {
             language: EnumMessageLanguage.en,
-            key: 'term-policies/privacy/v1/en.hbs',
+            key: 'term-policies/privacy/v1/en/asset.hbs',
         },
     ];
 
@@ -31,7 +31,7 @@ describe('TermPolicyContentsRequestSchema', () => {
                 ...contents,
                 {
                     language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/v1/en-2.hbs',
+                    key: 'term-policies/privacy/v1/en/2.hbs',
                 },
             ],
         });
@@ -69,5 +69,13 @@ describe('TermPolicyContentsRequestSchema', () => {
             expect.objectContaining({ path: ['contents'], code: 'custom' }),
             expect.objectContaining({ path: ['contents'], code: 'too_big' }),
         ]);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyContentsRequestSchema.shape.contents.meta()).toEqual({
+            description:
+                'Contents of the terms policy, one per language, at most the number of message languages',
+            example: [],
+        });
     });
 });

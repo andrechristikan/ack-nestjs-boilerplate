@@ -42,4 +42,13 @@ describe('UserResetPasswordGenerateMfaRequestSchema', () => {
             expect.objectContaining({ path: ['token'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            UserResetPasswordGenerateMfaRequestSchema.shape.token.meta()
+        ).toEqual({
+            description: 'Forgot password token, at most 200 characters',
+            example: expect.any(String),
+        });
+    });
 });

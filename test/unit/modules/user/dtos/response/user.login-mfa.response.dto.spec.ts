@@ -97,4 +97,71 @@ describe('UserLoginMfaResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserLoginMfaResponseSchema.shape.challengeToken.meta()).toEqual({
+            description:
+                'Challenge token to be used for completing the MFA login',
+            example: '2b5b8933f0a44a94b3e1a96f8d2e2f21',
+        });
+        expect(UserLoginMfaResponseSchema.shape.expiresInMs.meta()).toEqual({
+            description: 'Challenge token TTL in milliseconds',
+            example: 300000,
+        });
+        expect(UserLoginMfaResponseSchema.shape.methods.meta()).toEqual({
+            description: 'Methods the user can finish the login with',
+            example: ['totp', 'backupCode'],
+        });
+        expect(UserLoginMfaResponseSchema.shape.passkeyOptions.meta()).toEqual({
+            description:
+                'Options to pass to navigator.credentials.get as JSON; null when the user owns no passkey',
+        });
+        expect(
+            UserLoginMfaResponseSchema.shape.passkeyOptions
+                .unwrap()
+                .shape.challenge.meta()
+        ).toEqual({
+            description: 'Base64url challenge the authenticator signs',
+            example: 'challengeQuartz',
+        });
+
+        const options =
+            UserLoginMfaResponseSchema.shape.passkeyOptions.unwrap();
+        const credential = options.shape.allowCredentials.unwrap().element;
+
+        expect(options.shape.timeout.meta()).toEqual({
+            description:
+                'Time the browser waits for the authenticator, in milliseconds',
+            example: 60000,
+        });
+        expect(options.shape.rpId.meta()).toEqual({
+            description: 'Relying party id the passkey is bound to',
+            example: 'localhost',
+        });
+        expect(options.shape.allowCredentials.meta()).toEqual({
+            description:
+                'Passkeys the authenticator may use; empty when it offers its discoverable passkeys',
+        });
+        expect(credential.shape.id.meta()).toEqual({
+            description: 'Base64url credential id of the passkey',
+            example: 'credentialQuartz',
+        });
+        expect(credential.shape.type.meta()).toEqual({
+            description: 'Credential type',
+            example: 'public-key',
+        });
+        expect(credential.shape.transports.meta()).toEqual({
+            description:
+                'Transports the browser can reach the authenticator through',
+            example: ['internal', 'hybrid'],
+        });
+        expect(options.shape.userVerification.meta()).toEqual({
+            description: 'Whether the authenticator verifies the user',
+            example: 'required',
+        });
+        expect(options.shape.hints.meta()).toEqual({
+            description: 'Kinds of authenticator the browser offers first',
+            example: ['client-device'],
+        });
+    });
 });

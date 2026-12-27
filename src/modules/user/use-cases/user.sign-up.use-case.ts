@@ -2,6 +2,7 @@ import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { AuthPasswordService } from '@modules/auth/services/auth.password.service';
 import { AuthPasswordUtil } from '@modules/auth/utils/auth.password.util';
@@ -67,6 +68,7 @@ export class UserSignUpUseCase implements IAppUseCase<
         private readonly userCreateUtil: UserCreateUtil,
         private readonly userVerificationUtil: UserVerificationUtil,
         private readonly workspaceUtil: WorkspaceUtil,
+        private readonly helperDateService: HelperDateService,
         private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
         private readonly configService: ConfigService
@@ -209,6 +211,19 @@ export class UserSignUpUseCase implements IAppUseCase<
         throw new AppUnknownException(collision);
     }
 
+    private async notifyExistingAccount(userId: string): Promise<void> {
+        const now = this.helperDateService.now();
+        const day = this.helperDateService.formatToIsoDate(now);
+
+        await this.databaseService.withTransaction(async tx => {
+            const notice = this.notificationQueue.notifyEffect(
+                EnumNotificationKind.existingAccountSignUp,
+                { userId, proceedBy: userId, day }
+            );
+            await this.outboxService.addInTx(tx, notice);
+        });
+    }
+
     async execute(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
@@ -246,14 +261,14 @@ export class UserSignUpUseCase implements IAppUseCase<
                 signUp.cookies,
                 signUp.marketing
             );
-        const [invite, role, emailExist, usernameCheck, termPolicyRefs] =
+        const [invite, role, account, usernameCheck, termPolicyRefs] =
             await Promise.all([
                 this.workspaceInviteService.getSignUpInvite(
                     signUp.inviteToken,
                     signUp.email
                 ),
                 this.roleService.getByName(this.defaultRole),
-                this.userService.existsByEmail(signUp.email),
+                this.userService.getOneByEmail(signUp.email),
                 this.userService.checkUsername(signUp.username),
                 this.termPolicyAcceptanceService.getPublishedForAcceptance(
                     UserTermPolicyContract.requiredTypes,
@@ -270,7 +285,6 @@ export class UserSignUpUseCase implements IAppUseCase<
                 invite,
                 signUp.username
             );
-        this.userService.assertEmailAvailable(emailExist);
         this.userService.assertUsernameAvailable(usernameCheck);
 
         const { input, emailVerification } =
@@ -278,13 +292,17 @@ export class UserSignUpUseCase implements IAppUseCase<
                 roleId: role.id,
                 workspaceContext,
             });
-        await this.createSignUpUser(
-            requestContext,
-            apiKeyContext,
-            input,
-            emailVerification,
-            termPolicyRefs
-        );
+        if (account === null) {
+            await this.createSignUpUser(
+                requestContext,
+                apiKeyContext,
+                input,
+                emailVerification,
+                termPolicyRefs
+            );
+        } else {
+            await this.notifyExistingAccount(account.id);
+        }
 
         return {};
     }

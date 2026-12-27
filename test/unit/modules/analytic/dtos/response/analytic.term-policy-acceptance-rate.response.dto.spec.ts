@@ -25,4 +25,33 @@ describe('AnalyticTermPolicyAcceptanceRateResponseSchema', () => {
                 ?.description
         ).toContain('0-100');
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticTermPolicyAcceptanceRateResponseSchema.shape.acceptances.meta()
+        ).toEqual({
+            description:
+                'Acceptance rows recorded for the latest published versions',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticTermPolicyAcceptanceRateResponseSchema.shape.users.meta()
+        ).toEqual({
+            description: 'Users expected to accept',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticTermPolicyAcceptanceRateResponseSchema.shape.published.meta()
+        ).toEqual({
+            description: 'Required term policy types with a published version',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticTermPolicyAcceptanceRateResponseSchema.shape.rate.meta()
+        ).toEqual({
+            description:
+                'Acceptances divided by the expected total, as a percentage between 0-100',
+            example: expect.any(Number),
+        });
+    });
 });

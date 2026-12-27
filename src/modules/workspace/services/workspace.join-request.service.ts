@@ -398,8 +398,8 @@ export class WorkspaceJoinRequestService {
         tx: IDatabaseTransactionClient,
         workspaceId: string,
         userId: string
-    ): Promise<number> {
-        return this.workspaceJoinRequestRepository.cancelPendingByUserInTx(
+    ): Promise<void> {
+        await this.workspaceJoinRequestRepository.cancelPendingByUserInTx(
             tx,
             workspaceId,
             userId

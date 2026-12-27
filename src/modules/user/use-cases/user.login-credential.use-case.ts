@@ -181,48 +181,44 @@ export class UserLoginCredentialUseCase implements IAppUseCase<
         { email, password, from, device }: UserLoginRequestDto
     ): Promise<IResponseReturn<IUserAuthOutcome>> {
         const deviceIdentity = this.deviceUtil.toIdentity(device);
-        const credential =
-            await this.userAuthService.getOneForCredentialLogin(email);
+        const credential = await this.userAuthService.getOneForCredentialLogin(
+            email,
+            password
+        );
         const { user } = credential;
-        this.userPasswordService.assertPasswordAttemptAvailable(user);
+        const isLocked = this.userUtil.isPasswordLocked(user);
 
         // Sequential by design: a credential proof, awaited alone
         const isMatch = await this.userAuthService.isCredentialMatch(
             credential,
             password
         );
-        if (!isMatch) {
+        if (!isMatch && !isLocked) {
             const limit =
                 await this.userPasswordService.getPasswordAttemptLimit();
-            const isLocked = await this.databaseService.withTransaction(
-                async tx => {
-                    const isLockedNow =
-                        await this.userPasswordService.countFailedPasswordAttemptInTx(
-                            tx,
-                            requestContext,
-                            apiKeyContext,
-                            user.id,
-                            limit
-                        );
-                    const failedEntry = this.activityLogQueue.recordEffect(
-                        requestContext,
-                        apiKeyContext,
-                        null,
-                        null,
-                        {
-                            action: EnumActivityLogAction.userLoginFailed,
-                            userId: user.id,
-                            createdBy: user.id,
-                        }
-                    );
-                    await this.outboxService.addInTx(tx, failedEntry);
-
-                    return isLockedNow;
-                }
-            );
-            this.userPasswordService.assertPasswordNotLocked(isLocked);
+            await this.databaseService.withTransaction(async tx => {
+                await this.userPasswordService.countFailedPasswordAttemptInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    user.id,
+                    limit
+                );
+                const failedEntry = this.activityLogQueue.recordEffect(
+                    requestContext,
+                    apiKeyContext,
+                    null,
+                    null,
+                    {
+                        action: EnumActivityLogAction.userLoginFailed,
+                        userId: user.id,
+                        createdBy: user.id,
+                    }
+                );
+                await this.outboxService.addInTx(tx, failedEntry);
+            });
         }
-        this.userAuthService.assertCredentialMatched(isMatch);
+        this.userAuthService.assertCredentialMatched(isMatch && !isLocked);
 
         const isUnverified = this.userUtil.isUnverified(user);
         if (isUnverified) {

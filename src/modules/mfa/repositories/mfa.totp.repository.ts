@@ -76,9 +76,9 @@ export class MfaTotpRepository
         pendingSecretEncrypted: string,
         step: number,
         now: Date
-    ): Promise<boolean> {
+    ): Promise<void> {
         try {
-            const { count } = await tx.mfaTotp.updateMany({
+            await tx.mfaTotp.update({
                 where: { userId, pendingSecret: pendingSecretEncrypted },
                 data: {
                     secret: pendingSecretEncrypted,
@@ -89,8 +89,6 @@ export class MfaTotpRepository
                     updatedBy: userId,
                 },
             });
-
-            return count > 0;
         } catch (error: unknown) {
             throw this.toException(error);
         }
@@ -99,13 +97,11 @@ export class MfaTotpRepository
     async disableInTx(
         tx: IDatabaseTransactionClient,
         userId: string
-    ): Promise<boolean> {
+    ): Promise<void> {
         try {
-            const { count } = await tx.mfaTotp.deleteMany({
+            await tx.mfaTotp.delete({
                 where: { userId, secret: { not: null } },
             });
-
-            return count > 0;
         } catch (error: unknown) {
             throw this.toException(error);
         }

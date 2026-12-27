@@ -4,7 +4,7 @@ describe('MessageValidationErrorSchema', () => {
     const payload = {
         key: 'tooSmall',
         property: 'email',
-        message: 'email is shorter than the minimum length allowed.',
+        message: 'email is below the minimum allowed.',
     };
 
     it('parses a payload into exactly the declared fields', () => {
@@ -34,5 +34,21 @@ describe('MessageValidationErrorSchema', () => {
                 code: 'invalid_type',
             }),
         ]);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(MessageValidationErrorSchema.shape.key.meta()).toEqual({
+            description: 'Zod issue code of the failure',
+            example: 'tooSmall',
+        });
+        expect(MessageValidationErrorSchema.shape.property.meta()).toEqual({
+            description:
+                'Dot-separated path of the request field that failed validation',
+            example: 'email',
+        });
+        expect(MessageValidationErrorSchema.shape.message.meta()).toEqual({
+            description: 'Localized explanation of the failure',
+            example: 'email is below the minimum allowed.',
+        });
     });
 });

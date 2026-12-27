@@ -8,17 +8,21 @@ import { PaginationStoreKey } from '@common/pagination/constants/pagination.cons
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     TestUnitKitConfigValues,
     TestUnitKitProviders,
 } from '@test/unit/helpers/test.unit.kit.helper';
+import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
 import { UserService } from '@modules/user/services/user.service';
 import type { UserListRequestDto } from '@modules/user/dtos/request/user.list.request.dto';
 import type { IUserList } from '@modules/user/interfaces/user.interface';
 import { UserGetListOffsetByAdminUseCase } from '@modules/user/use-cases/user.get-list-offset-by-admin.use-case';
 
 describe('UserGetListOffsetByAdminUseCase', () => {
+    const storageObjectService: MockProxy<StorageObjectService> =
+        mock<StorageObjectService>();
     const userService: MockProxy<UserService> = mock<UserService>();
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
@@ -28,6 +32,10 @@ describe('UserGetListOffsetByAdminUseCase', () => {
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: StorageObjectService,
+                    useValue: storageObjectService,
+                },
                 UserGetListOffsetByAdminUseCase,
                 { provide: UserService, useValue: userService },
                 ...TestUnitKitProviders,
@@ -73,7 +81,7 @@ describe('UserGetListOffsetByAdminUseCase', () => {
                     roleId: 'role-cinder',
                     countryId: 'country-cinder',
                 })
-            ).resolves.toBe(response);
+            ).resolves.toEqual(response);
             expect(requestStoreService.merge).toHaveBeenCalledWith(
                 PaginationStoreKey,
                 expect.objectContaining({
@@ -90,6 +98,49 @@ describe('UserGetListOffsetByAdminUseCase', () => {
                 { roleId: { equals: 'role-cinder' } },
                 { countryId: { equals: 'country-cinder' } }
             );
+        });
+
+        it('maps profile photos to assets while preserving users and pagination', async () => {
+            const user: IUserList = {
+                ...buildUser('user-cinder', 'cinder@example.com'),
+                photo: {
+                    key: 'photo-profile/user-cinder/photo.png',
+                    disk: 'public',
+                    contentType: 'image/png',
+                    size: 1024,
+                    etag: null,
+                },
+            };
+            const photoView = {
+                key: 'photo-profile/user-cinder/photo.png',
+                contentType: 'image/png',
+                size: 1024,
+                url: 'https://cdn.example.com/photo.png',
+            };
+            userService.getListOffsetByAdmin.mockResolvedValue({
+                ...response,
+                count: 1,
+                totalPage: 1,
+                data: [user],
+            });
+            storageObjectService.toAssetView.mockReturnValue(photoView);
+
+            const result = await useCase.execute(query);
+
+            expect(storageObjectService.toAssetView).toHaveBeenCalledWith(
+                user.photo
+            );
+            expect(result).toEqual({
+                ...response,
+                count: 1,
+                totalPage: 1,
+                data: [
+                    {
+                        ...user,
+                        photo: photoView,
+                    },
+                ],
+            });
         });
 
         it('calls the domain with undefined wheres when no filter applies', async () => {

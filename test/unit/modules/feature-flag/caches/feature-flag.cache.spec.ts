@@ -70,7 +70,7 @@ describe('FeatureFlagCache', () => {
             const featureFlag: IFeatureFlag = {
                 id: '507f1f77bcf86cd799439011',
                 key: 'loginWithGoogle',
-                description: 'Enables Google sign-in',
+                description: 'Enables Google login',
                 isEnable: true,
                 rolloutPercent: 100,
                 targetUserIds: [],

@@ -3,11 +3,6 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
-import type {
-    IAwsS3,
-    IAwsS3Presign,
-} from '@common/aws/interfaces/aws.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { FileService } from '@common/file/services/file.service';
@@ -18,6 +13,11 @@ import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
 import { FileExceedMaxDataExportException } from '@common/file/exceptions/file.exceed-max-data-export.exception';
+import type {
+    IStorageSignedDownload,
+    IStorageAsset,
+} from '@common/storage/interfaces/storage.interface';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import {
     EnumActivityLogProcess,
     EnumActivityLogQueue,
@@ -28,7 +28,7 @@ import type {
 } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
-    EnumAwsS3Accessibility,
+    EnumStorageDisk,
     EnumActivityLogAction,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
@@ -54,7 +54,8 @@ describe('UserProcessExportByAdminUseCase', () => {
     const userImportService: MockProxy<UserImportService> =
         mock<UserImportService>();
     const fileService: MockProxy<FileService> = mock<FileService>();
-    const awsS3Service: MockProxy<AwsS3Service> = mock<AwsS3Service>();
+    const storageObjectService: MockProxy<StorageObjectService> =
+        mock<StorageObjectService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
     const notificationQueue: MockProxy<NotificationQueue> =
@@ -64,13 +65,15 @@ describe('UserProcessExportByAdminUseCase', () => {
     const messageService: MockProxy<MessageService> = mock<MessageService>();
     const tx = {} as IDatabaseTransactionClient;
     let useCase: UserProcessExportByAdminUseCase;
+    let helperDateService: HelperDateService;
 
     const configValues: Record<string, unknown> = {
         ...TestUnitUserConfigValues,
-        'aws.s3.temporaryPath': 'temporary',
+        'storage.temporaryPath': 'temporary',
         'user.export.pathPattern':
             '{temporaryPath}/exports/users/{outboxId}.csv',
-        'user.export.presignExpiresInSeconds': 86400,
+        'user.export.signedDownloadExpiresInMs': 86400000,
+        'user.export.filename': 'users.csv',
     };
     const activityLog: IActivityLogActorPayload = {
         apiKeyId: 'api-key-1',
@@ -86,22 +89,16 @@ describe('UserProcessExportByAdminUseCase', () => {
         exported: null,
     };
     const key = 'temporary/exports/users/outbox-quill.csv';
-    const stored: IAwsS3 = {
-        bucket: 'private-bucket',
+    const stored: IStorageAsset = {
         key,
-        cdnUrl: null,
-        completedUrl: 'https://private-bucket.example.com/' + key,
-        mime: 'text/csv',
-        extension: 'csv',
+        contentType: 'text/csv',
         size: 8,
-        access: EnumAwsS3Accessibility.private,
+        disk: EnumStorageDisk.private,
+        etag: null,
     };
-    const presign: IAwsS3Presign = {
-        key,
-        mime: 'text/csv',
-        extension: 'csv',
-        presignUrl: 'https://signed.example.com/export.csv',
-        expiredInSeconds: 86400,
+    const presign: IStorageSignedDownload = {
+        url: 'https://signed.example.com/export.csv',
+        expiresInMs: 86400000,
     };
     const notifyEffect: INotificationNotifyEffect = {
         queue: EnumNotificationQueue.notification,
@@ -138,8 +135,8 @@ describe('UserProcessExportByAdminUseCase', () => {
         messageService.setMessage.mockImplementation((path: string) => path);
         userImportService.exportByAdmin.mockResolvedValue([exportedUser]);
         fileService.writeCsv.mockReturnValue('id;email');
-        awsS3Service.putItem.mockResolvedValue(stored);
-        awsS3Service.presignGetItem.mockResolvedValue(presign);
+        storageObjectService.write.mockResolvedValue(stored);
+        storageObjectService.signedDownload.mockResolvedValue(presign);
         notificationQueue.notifyEffect.mockReturnValue(notifyEffect);
         activityLogQueue.recordEffectFromPayload.mockReturnValue(
             activityEffect
@@ -151,7 +148,10 @@ describe('UserProcessExportByAdminUseCase', () => {
                 UserProcessExportByAdminUseCase,
                 { provide: UserImportService, useValue: userImportService },
                 { provide: FileService, useValue: fileService },
-                { provide: AwsS3Service, useValue: awsS3Service },
+                {
+                    provide: StorageObjectService,
+                    useValue: storageObjectService,
+                },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: NotificationQueue, useValue: notificationQueue },
                 { provide: DatabaseService, useValue: databaseService },
@@ -166,6 +166,7 @@ describe('UserProcessExportByAdminUseCase', () => {
             ],
         }).compile();
         useCase = module.get(UserProcessExportByAdminUseCase);
+        helperDateService = module.get(HelperDateService);
     });
 
     afterEach(() => {
@@ -173,7 +174,7 @@ describe('UserProcessExportByAdminUseCase', () => {
     });
 
     describe('execute', () => {
-        it('puts the csv at the temporary export key in the private bucket with forceUpdate', async () => {
+        it('writes the csv at the deterministic export key on the private disk', async () => {
             await useCase.execute('outbox-quill', payload);
 
             expect(userImportService.exportByAdmin).toHaveBeenCalledWith(
@@ -181,19 +182,78 @@ describe('UserProcessExportByAdminUseCase', () => {
                 'role-quill',
                 null
             );
-            expect(awsS3Service.putItem).toHaveBeenCalledWith(
-                { key, file: Buffer.from('id;email'), size: 8 },
-                { access: EnumAwsS3Accessibility.private, forceUpdate: true }
+            expect(storageObjectService.write).toHaveBeenCalledWith(
+                { key, disk: EnumStorageDisk.private },
+                Buffer.from('id;email'),
+                'text/csv'
             );
         });
 
-        it('presigns the key for the configured duration', async () => {
+        it('maps each photo through the storage view and hands its url, or null, to the csv rows', async () => {
+            const photo = {
+                key: 'photo-profile/user-ember/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 1024,
+                etag: null,
+            };
+            const withPhoto = { ...exportedUser, id: 'user-ember', photo };
+            userImportService.exportByAdmin.mockResolvedValue([
+                withPhoto,
+                exportedUser,
+            ]);
+            storageObjectService.toAssetView
+                .mockReturnValueOnce({
+                    key: photo.key,
+                    contentType: photo.contentType,
+                    size: photo.size,
+                    url: 'https://cdn.example.com/photo.png',
+                })
+                .mockReturnValueOnce(null);
+
             await useCase.execute('outbox-quill', payload);
 
-            expect(awsS3Service.presignGetItem).toHaveBeenCalledWith(key, {
-                access: EnumAwsS3Accessibility.private,
-                expiredInSeconds: 86400,
-            });
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                1,
+                photo
+            );
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                2,
+                null
+            );
+            expect(fileService.writeCsv).toHaveBeenCalledWith([
+                expect.objectContaining({
+                    id: 'user-ember',
+                    photo: 'https://cdn.example.com/photo.png',
+                }),
+                expect.objectContaining({ id: exportedUser.id, photo: null }),
+            ]);
+        });
+
+        it('writes the same key when the same outbox row retries', async () => {
+            await useCase.execute('outbox-quill', payload);
+            await useCase.execute('outbox-quill', payload);
+
+            expect(storageObjectService.write).toHaveBeenCalledTimes(2);
+            expect(storageObjectService.write).toHaveBeenNthCalledWith(
+                2,
+                { key, disk: EnumStorageDisk.private },
+                Buffer.from('id;email'),
+                'text/csv'
+            );
+        });
+
+        it('presigns the key for the configured lifetime and file name, with no disposition', async () => {
+            await useCase.execute('outbox-quill', payload);
+
+            expect(storageObjectService.signedDownload).toHaveBeenCalledWith(
+                stored,
+                { expiresInMs: 86400000, filename: 'users.csv' }
+            );
+            expect(storageObjectService.signedDownload).toHaveBeenCalledWith(
+                stored,
+                expect.not.objectContaining({ disposition: expect.anything() })
+            );
         });
 
         it('adds the notification and the activity entry and records exported in one transaction, then answers', async () => {
@@ -240,6 +300,8 @@ describe('UserProcessExportByAdminUseCase', () => {
         });
 
         it('returns the recorded count and calls nothing when exported is set', async () => {
+            const now = vi.spyOn(helperDateService, 'now');
+
             const response = await useCase.execute('outbox-quill', {
                 ...payload,
                 exported: 4,
@@ -250,13 +312,14 @@ describe('UserProcessExportByAdminUseCase', () => {
                 exported: 4,
             });
             expect(userImportService.exportByAdmin).not.toHaveBeenCalled();
-            expect(awsS3Service.putItem).not.toHaveBeenCalled();
-            expect(awsS3Service.presignGetItem).not.toHaveBeenCalled();
+            expect(storageObjectService.write).not.toHaveBeenCalled();
+            expect(storageObjectService.signedDownload).not.toHaveBeenCalled();
+            expect(now).not.toHaveBeenCalled();
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('throws a fatal QueueException and opens no transaction when putItem rejects', async () => {
-            awsS3Service.putItem.mockRejectedValue(new Error('s3'));
+        it('throws a fatal QueueException and opens no transaction when the write rejects', async () => {
+            storageObjectService.write.mockRejectedValue(new Error('s3'));
 
             const attempt = useCase.execute('outbox-quill', payload);
 

@@ -11,7 +11,7 @@ fail=0
 bad() { echo "$1"; fail=1; }
 
 for f in .claude/settings.json .claude/hooks/*.json skills-lock.json; do
-    jq . "$f" >/dev/null 2>&1 || bad "$f: not valid JSON"
+    python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$f" 2>/dev/null || bad "$f: not valid JSON"
 done
 
 for f in .claude/hooks/*.sh; do
@@ -21,8 +21,15 @@ done
 
 echo '{}' | bash .claude/hooks/roster.sh | jq -e '.systemMessage | contains("/ack-design")' >/dev/null 2>&1 \
     || bad ".claude/hooks/roster.sh: no roster with /ack-design"
-printf 'x' | env JEV_ROUTER_ENABLED=false bash .claude/hooks/jev.sh decision .claude/hooks/jev.json | grep -qx 'owner (off).' \
-    || bad ".claude/hooks/jev.sh: decision with JEV_ROUTER_ENABLED=false does not print owner (off)."
+jev_tmp=$(mktemp -d) && trap 'rm -rf "$jev_tmp"' EXIT && echo '{}' >"$jev_tmp/item.json"
+printf '## Files\n\n- `src/main.ts`\n' >"$jev_tmp/pin.md" && printf '## Files\n\n- `prisma/schema.prisma`\n' >"$jev_tmp/schema.md"
+for want in 'decision|item.json|owner (off).' 'guard|pin.md|owner (off).' 'guard|schema.md|design.' 'phase|item.json|/ack-design' \
+    'answer|item.json|owner (off).' 'claims|item.json|off.' 'eval|item.json|off.'; do
+    IFS='|' read -r mode file line <<<"$want"
+    env JEV_ROUTER_ENABLED=false bash .claude/hooks/jev.sh "$mode" "$jev_tmp/$file" "$jev_tmp/item.json" | grep -qxF "$line" \
+        || bad ".claude/hooks/jev.sh: $mode $file with JEV_ROUTER_ENABLED=false does not print $line"
+done
+[ -e "$jev_tmp/jev.jsonl" ] && bad ".claude/hooks/jev.sh: a call with JEV_ROUTER_ENABLED=false appends to jev.jsonl"
 
 python3 - <<'PY' || fail=1
 import glob, json, os, re, sys
@@ -38,11 +45,18 @@ for name in skills:
     if name not in copied and not name.startswith('ack-'):
         out.append(f'.claude/skills/{name}: neither an ack-* skill nor in skills-lock.json')
 
+for path in glob.glob('.claude/evals/*.jsonl'):
+    for n, line in enumerate(open(path, encoding='utf-8'), 1):
+        try:
+            json.loads(line)
+        except ValueError:
+            out.append(f'{path}:{n}: not valid JSON')
+
 budgets = [('.claude/CLAUDE.md', 1200), ('AGENTS.md', 1000), ('.github/copilot-instructions.md', 500)]
 budgets += [(p, 1500) for p in glob.glob('.claude/rules/*.md')]
 budgets += [(p, 900) for p in glob.glob('.claude/agents/*.md')]
 budgets += [(p, 1300) for p in glob.glob('.claude/skills/ack-*/SKILL.md')]
-budgets += [(p, 1000) for p in glob.glob('.claude/skills/ack-*/references/*.md')]
+budgets += [(p, 1000) for p in glob.glob('.claude/skills/ack-*/references/*.md') + glob.glob('.claude/references/*.md')]
 ours = [p for p, _ in budgets] + glob.glob('.claude/hooks/*')
 
 for path, limit in sorted(budgets):
@@ -69,10 +83,10 @@ for path in glob.glob('.claude/agents/*.md'):
 
 shout = re.compile('|'.join(['NEV' + 'ER', 'ALW' + 'AYS', 'MU' + 'ST', 'HA' + 'RD']))
 retired = re.compile('|'.join([
-    'ack-' + 'work', 'ack-' + 'debug', 'super' + 'powers', r'`explor' + 'er`', r'`plann' + 'er`',
-    r'Agent: (explor' + 'er|plann' + 'er)', r'jev\.sh (rou' + 'te|follow' + 'up|lev' + 'el)', 'caveman' + ':cave',
+    'ack-' + 'work', 'ack-' + 'debug', 'super' + 'powers', r'`explor' + 'er`',
+    r'Agent: explor' + 'er', r'jev\.sh (rou' + 'te|follow' + 'up|lev' + 'el)', 'caveman' + ':cave',
 ]))
-cited = re.compile(r'(?<![\w/.-])((?:\.claude|\.github|docs|scripts|ci)/[\w./-]+\.(?:md|sh|json|ya?ml|ts|mjs))')
+cited = re.compile(r'(?<![\w/.-])((?:\.claude|\.github|docs|scripts|ci)/[\w./-]+\.(?:md|sh|jsonl?|ya?ml|ts|mjs))(?!\w)')
 
 for path in sorted(set(ours)):
     for n, line in enumerate(open(path, encoding='utf-8').read().splitlines(), 1):

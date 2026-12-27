@@ -105,4 +105,32 @@ describe('RoleSystemListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(RoleSystemListRequestSchema.shape.cursor.meta()).toEqual({
+            description:
+                'The pagination cursor returned from the previous request',
+            example:
+                'io9mYCW27uEJ71dxE4regQ.bBxY9VoJIDlj9122.yqPmXbUIwNz8_fRnl6Tk6H3aTTYkWvRuvM6z8UOn8uAi0ADM09R3Dps_SKciuf9fmfJ6WYvZK0funT0ompmg1jWmMX84kCRcZUnm4cFq1LCfDbVhyyxd3_o6wWQu3VxXf02675zFzQ8cWhrQGVoZkNsGfSfC82zZPgcLO2t_6f_3rqM-AqLpukEGIPkkPsXEaBQB3oeNofuOQitKU3jei3ZfxvXoNfBTUidMpsbIbt06.lp71i4NZZsnn5AISvLzyAw',
+        });
+        expect(RoleSystemListRequestSchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(RoleSystemListRequestSchema.shape.search.meta()).toEqual({
+            description:
+                'Search query, available fields: name. Search is case-insensitive and support partial match.',
+            example: '',
+        });
+        expect(RoleSystemListRequestSchema.shape.orderBy.meta()).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, name. An empty or absent value uses `latest`.',
+            example: EnumRoleOrderBy.latest,
+        });
+        expect(RoleSystemListRequestSchema.shape.type.meta()).toEqual({
+            description:
+                'Filter by type, comma-delimited, at most 256 characters',
+            example: '',
+        });
+    });
 });

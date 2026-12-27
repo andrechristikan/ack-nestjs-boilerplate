@@ -210,7 +210,7 @@ export class AnalyticAnomalyService {
     }
 
     async getAnomalyLoginSpikeIp(): Promise<IAnalyticAnomalyLoginSpikeIpSummary> {
-        const key = this.analyticCache.buildAnomalySummaryKey(
+        const key = this.analyticCache.buildAnalyticAnomalySummaryKey(
             EnumAnalyticAnomalySignal.loginSpikeIp,
             String(this.loginSpikeIpWindowInMs)
         );
@@ -238,7 +238,7 @@ export class AnalyticAnomalyService {
     }
 
     async getAnomalyFailedLoginSpike(): Promise<IAnalyticAnomalyFailedLoginSpikeSummary> {
-        const key = this.analyticCache.buildAnomalySummaryKey(
+        const key = this.analyticCache.buildAnalyticAnomalySummaryKey(
             EnumAnalyticAnomalySignal.failedLoginSpike,
             AnalyticCacheEmptyToken
         );

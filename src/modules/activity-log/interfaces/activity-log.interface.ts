@@ -7,7 +7,10 @@ import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import type { ActivityLog, UserAgent } from '@generated/prisma-client/client';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
-import type { IUserRef } from '@modules/user/interfaces/user.interface';
+import type {
+    IUserRef,
+    IUserRefView,
+} from '@modules/user/interfaces/user.interface';
 import {
     EnumActivityLogUser,
     EnumActivityLogWorkspace,
@@ -20,6 +23,10 @@ export interface IActivityLog extends ActivityLog {
 
 export interface IActivityLogMasked extends Omit<IActivityLog, 'userAgent'> {
     userAgent: UserAgent | null;
+}
+
+export interface IActivityLogView extends Omit<IActivityLogMasked, 'user'> {
+    user: IUserRefView;
 }
 
 export type IActivityLogMetadata = Record<

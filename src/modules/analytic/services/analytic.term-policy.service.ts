@@ -39,7 +39,7 @@ export class AnalyticTermPolicyService {
         startDate: Date | null,
         endDate: Date | null
     ): Promise<IAnalyticTermPolicyAcceptanceRate> {
-        const key = this.analyticCache.buildDashboardKey(
+        const key = this.analyticCache.buildAnalyticDashboardKey(
             EnumAnalyticDashboardMetric.termPolicyAcceptanceRate,
             startDate,
             endDate

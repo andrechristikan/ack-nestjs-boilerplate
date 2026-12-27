@@ -1,16 +1,18 @@
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
 import { DatabaseService } from '@common/database/services/database.service';
 import { FileService } from '@common/file/services/file.service';
+import { FileExtensionContract } from '@common/file/contracts/file.extension.contract';
+import { EnumFileExtension } from '@common/file/enums/file.enum';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import {
     EnumActivityLogAction,
-    EnumAwsS3Accessibility,
+    EnumStorageDisk,
 } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
@@ -35,30 +37,32 @@ export class UserProcessExportByAdminUseCase implements IAppUseCase<
 > {
     private readonly temporaryPath: string;
     private readonly pathPattern: string;
-    private readonly presignExpiresInSeconds: number;
+    private readonly signedDownloadExpiresInMs: number;
+    private readonly filename: string;
 
     constructor(
         private readonly userImportService: UserImportService,
         private readonly fileService: FileService,
-        private readonly awsS3Service: AwsS3Service,
+        private readonly storageObjectService: StorageObjectService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly notificationQueue: NotificationQueue,
         private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
-        private readonly helperStringService: HelperStringService,
         private readonly helperDateService: HelperDateService,
+        private readonly helperStringService: HelperStringService,
         private readonly messageService: MessageService,
         private readonly configService: ConfigService
     ) {
         this.temporaryPath = this.configService.get<string>(
-            'aws.s3.temporaryPath'
+            'storage.temporaryPath'
         )!;
         this.pathPattern = this.configService.get<string>(
             'user.export.pathPattern'
         )!;
-        this.presignExpiresInSeconds = this.configService.get<number>(
-            'user.export.presignExpiresInSeconds'
+        this.signedDownloadExpiresInMs = this.configService.get<number>(
+            'user.export.signedDownloadExpiresInMs'
         )!;
+        this.filename = this.configService.get<string>('user.export.filename')!;
     }
 
     private async uploadExport(
@@ -70,51 +74,52 @@ export class UserProcessExportByAdminUseCase implements IAppUseCase<
             roleId,
             countryId
         );
-        const rows: IUserExport[] = users.map(user => ({
-            id: user.id,
-            createdAt: user.createdAt,
-            createdBy: user.createdBy,
-            updatedAt: user.updatedAt,
-            updatedBy: user.updatedBy,
-            deletedAt: user.deletedAt,
-            deletedBy: user.deletedBy,
-            name: user.name,
-            username: user.username,
-            isVerified: user.isVerified,
-            verifiedAt: user.verifiedAt,
-            email: user.email,
-            roleId: user.roleId,
-            status: user.status,
-            countryId: user.countryId,
-            photo: user.photo?.completedUrl ?? null,
-            role: user.role.name,
-        }));
+        const rows: IUserExport[] = users.map(user => {
+            const photo = this.storageObjectService.toAssetView(user.photo);
+            return {
+                id: user.id,
+                createdAt: user.createdAt,
+                createdBy: user.createdBy,
+                updatedAt: user.updatedAt,
+                updatedBy: user.updatedBy,
+                deletedAt: user.deletedAt,
+                deletedBy: user.deletedBy,
+                name: user.name,
+                username: user.username,
+                isVerified: user.isVerified,
+                verifiedAt: user.verifiedAt,
+                email: user.email,
+                roleId: user.roleId,
+                status: user.status,
+                countryId: user.countryId,
+                photo: photo?.url ?? null,
+                role: user.role.name,
+            };
+        });
         const csv = this.fileService.writeCsv<IUserExport>(rows);
         const file = Buffer.from(csv);
         const key = this.helperStringService.fillPattern(this.pathPattern, {
             temporaryPath: this.temporaryPath,
             outboxId,
         });
-        const options = { access: EnumAwsS3Accessibility.private };
-
-        await this.awsS3Service.putItem(
-            { key, file, size: file.byteLength },
-            { ...options, forceUpdate: true }
+        const asset = await this.storageObjectService.write(
+            { disk: EnumStorageDisk.private, key },
+            file,
+            FileExtensionContract[EnumFileExtension.csv].mediaType
         );
-
-        const presign = await this.awsS3Service.presignGetItem(key, {
-            ...options,
-            expiredInSeconds: this.presignExpiresInSeconds,
+        const presign = await this.storageObjectService.signedDownload(asset, {
+            expiresInMs: this.signedDownloadExpiresInMs,
+            filename: this.filename,
         });
 
         const now = this.helperDateService.now();
-        const duration = this.helperDateService.createDuration({
-            seconds: this.presignExpiresInSeconds,
+        const lifetime = this.helperDateService.createDuration({
+            milliseconds: this.signedDownloadExpiresInMs,
         });
-        const expiresAt = this.helperDateService.forward(now, duration);
+        const expiresAt = this.helperDateService.forward(now, lifetime);
         const expiredAt = this.helperDateService.formatToIso(expiresAt);
 
-        return { count: rows.length, link: presign.presignUrl, expiredAt };
+        return { count: rows.length, link: presign.url, expiredAt };
     }
 
     async execute(

@@ -69,7 +69,7 @@ describe('HelperStringService', () => {
             expect(error).toMatchObject({
                 module: 'helper',
                 statusCode: EnumHelperStatusCodeError.patternTokenMissing,
-                messageProperties: { token: 'missing' },
+                token: 'missing',
             });
         });
     });

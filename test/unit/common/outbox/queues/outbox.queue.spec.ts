@@ -55,7 +55,7 @@ describe('OutboxQueue', () => {
             );
         });
 
-        it('schedules the scrub on the scrub cron pattern in the app timezone', async () => {
+        it('schedules the scrub on the scrub cron pattern in the application timezone', async () => {
             await queue.onModuleInit();
 
             expect(outboxQueue.upsertJobScheduler).toHaveBeenCalledWith(

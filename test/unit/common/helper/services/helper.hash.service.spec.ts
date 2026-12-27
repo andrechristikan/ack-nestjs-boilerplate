@@ -2,15 +2,8 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import type { MockProxy } from 'vitest-mock-extended';
-import { argon2 } from 'node:crypto';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
-
-vi.mock('node:crypto', async importOriginal => {
-    const actual = await importOriginal<typeof import('node:crypto')>();
-
-    return { ...actual, argon2: vi.fn(actual.argon2) };
-});
 
 describe('HelperHashService', () => {
     let configService: MockProxy<ConfigService>;
@@ -102,20 +95,6 @@ describe('HelperHashService', () => {
             await expect(
                 service.argon2Compare('Password123!', refused)
             ).rejects.toThrow(/memory/i);
-        });
-
-        it('rejects with the error argon2 hands to its callback', async () => {
-            const failure = new Error('argon2 failed');
-            const hashed = await service.argon2Hash('Password123!');
-            vi.mocked(argon2).mockImplementationOnce(
-                (_algorithm, _parameters, callback) => {
-                    callback(failure, Buffer.alloc(0));
-                }
-            );
-
-            await expect(
-                service.argon2Compare('Password123!', hashed)
-            ).rejects.toBe(failure);
         });
 
         it.each([

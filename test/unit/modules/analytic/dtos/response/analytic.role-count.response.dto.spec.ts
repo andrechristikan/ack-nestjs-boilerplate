@@ -17,4 +17,19 @@ describe('AnalyticRoleCountResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticRoleCountResponseSchema.shape.roles.meta()).toEqual({
+            description: 'One counted row per role of a fixed role enum',
+        });
+        expect(
+            AnalyticRoleCountResponseSchema.shape.roles.element.shape.role.meta()
+        ).toEqual({ description: 'Role the row counts', example: 'admin' });
+        expect(
+            AnalyticRoleCountResponseSchema.shape.roles.element.shape.count.meta()
+        ).toEqual({
+            description: 'Number of members holding the role',
+            example: expect.any(Number),
+        });
+    });
 });

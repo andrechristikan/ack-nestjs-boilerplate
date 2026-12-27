@@ -14,8 +14,8 @@ export enum EnumHealthIndicatorStatus {
 
 /** @public */
 export enum EnumHealthIndicatorKey {
-    s3PublicBucket = 's3PublicBucket',
-    s3PrivateBucket = 's3PrivateBucket',
+    storagePublic = 'storagePublic',
+    storagePrivate = 'storagePrivate',
     ses = 'ses',
     database = 'database',
     redis = 'redis',

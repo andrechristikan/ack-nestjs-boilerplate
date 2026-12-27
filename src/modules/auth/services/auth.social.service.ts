@@ -59,7 +59,7 @@ export class AuthSocialService {
         return { nonce, expiredAt };
     }
 
-    /** Spends the sign-in nonce: the one `deleteMany` statement lets only one of two concurrent calls win. */
+    /** Spends the login nonce: the one `deleteMany` statement lets only one of two concurrent calls win. */
     async consumeNonce(nonce: string | null): Promise<void> {
         if (nonce === null || nonce === '') {
             throw new AuthSocialNonceInvalidException();

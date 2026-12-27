@@ -52,4 +52,79 @@ describe('WorkspaceInviteResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceInviteResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(WorkspaceInviteResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(WorkspaceInviteResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(WorkspaceInviteResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(WorkspaceInviteResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(WorkspaceInviteResponseSchema.shape.workspaceId.meta()).toEqual({
+            description: 'Identifier of the workspace the invite belongs to',
+            example: expect.any(String),
+        });
+        expect(WorkspaceInviteResponseSchema.shape.email.meta()).toEqual({
+            description: 'Email address the invite is sent to',
+            example: expect.any(String),
+        });
+        expect(
+            WorkspaceInviteResponseSchema.shape.workspaceRole.meta()
+        ).toEqual({
+            description: 'Workspace role granted when the invite is accepted',
+            example: 'member',
+        });
+        expect(WorkspaceInviteResponseSchema.shape.projectId.meta()).toEqual({
+            description:
+                'Identifier of the project the invite also grants, if any',
+            example: expect.any(String),
+        });
+        expect(WorkspaceInviteResponseSchema.shape.projectRole.meta()).toEqual({
+            description:
+                'Project role granted when the invite is accepted, if any',
+            example: 'member',
+        });
+        expect(WorkspaceInviteResponseSchema.shape.reference.meta()).toEqual({
+            description: 'Human-readable reference of the invite',
+            example: 'WIN-abc123',
+        });
+        expect(WorkspaceInviteResponseSchema.shape.expiredAt.meta()).toEqual({
+            description: 'When the invite expires',
+            example: expect.any(Date),
+        });
+        expect(WorkspaceInviteResponseSchema.shape.status.meta()).toEqual({
+            description: 'Current status of the invite',
+            example: 'pending',
+        });
+        expect(
+            WorkspaceInviteResponseSchema.shape.invitedByUserId.meta()
+        ).toEqual({
+            description: 'Identifier of the user who sent the invite',
+            example: expect.any(String),
+        });
+        expect(WorkspaceInviteResponseSchema.shape.acceptedAt.meta()).toEqual({
+            description: 'When the invite was accepted',
+            example: expect.any(Date),
+        });
+        expect(
+            WorkspaceInviteResponseSchema.shape.acceptedByUserId.meta()
+        ).toEqual({
+            description: 'Identifier of the user who accepted the invite',
+            example: expect.any(String),
+        });
+    });
 });

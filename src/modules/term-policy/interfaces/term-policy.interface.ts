@@ -5,7 +5,12 @@ import type {
     EnumTermPolicyQueue,
 } from '@modules/term-policy/enums/term-policy.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
+import type {
+    IStorageAsset,
+    IStorageAssetReference,
+    IStorageAssetView,
+    IStorageConfirm,
+} from '@common/storage/interfaces/storage.interface';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import type {
@@ -17,6 +22,7 @@ import type { TermPolicyRecipientStateSelect } from '@modules/term-policy/consta
 import type {
     IUserRecipient,
     IUserRef,
+    IUserRefView,
 } from '@modules/user/interfaces/user.interface';
 import type { INotificationTermPolicyBatchRecipient } from '@modules/notification/interfaces/notification.interface';
 
@@ -25,14 +31,24 @@ export interface ITermPolicyUserAcceptance extends TermPolicyUserAcceptance {
     termPolicy: TermPolicy;
 }
 
-export interface ITermPolicyContentUpload {
+export interface ITermPolicyContent extends IStorageAsset {
     language: EnumMessageLanguage;
-    size: number;
-    key: string;
 }
 
-export interface ITermPolicyContent extends Omit<IAwsS3, 'data'> {
+export interface ITermPolicyContentView extends IStorageAssetView {
     language: EnumMessageLanguage;
+}
+
+export interface ITermPolicyView extends Omit<TermPolicy, 'contents'> {
+    contents: ITermPolicyContentView[];
+}
+
+export interface ITermPolicyUserAcceptanceView extends Omit<
+    ITermPolicyUserAcceptance,
+    'user' | 'termPolicy'
+> {
+    user: IUserRefView;
+    termPolicy: ITermPolicyView;
 }
 
 export interface ITermPolicyContentConfirm {
@@ -41,9 +57,9 @@ export interface ITermPolicyContentConfirm {
 }
 
 export interface ITermPolicyContentCheck {
-    isSizeAllowed: boolean;
-    isContentValid: boolean;
-    content: ITermPolicyContent;
+    language: EnumMessageLanguage;
+    key: string;
+    confirm: IStorageConfirm;
 }
 
 export interface ITermPolicyCreate {
@@ -59,6 +75,7 @@ export interface ITermPolicyCreatePrepared {
 
 export interface ITermPolicyPublishPrepared {
     termPolicy: TermPolicy;
+    draftContents: ITermPolicyContent[];
     publicContents: ITermPolicyContent[];
 }
 
@@ -84,7 +101,7 @@ export interface ITermPolicyContentPresign {
 }
 
 export interface ITermPolicyDeleteContentPayload {
-    keys: string[];
+    assets: IStorageAssetReference[];
 }
 
 export interface ITermPolicyAcceptanceCreate {

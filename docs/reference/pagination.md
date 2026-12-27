@@ -5,7 +5,7 @@ description: The query parameters, limits, metadata fields, service methods, fil
 
 # Pagination Reference
 
-This page lists the facts of the pagination kit in `src/common/pagination/`, for a developer who builds a list route or consumes one.
+This page lists the facts of the pagination kit in `src/common/pagination/`, for a developer who looks up a query parameter, a limit, a metadata field, or a kit method.
 
 ## Table of Contents
 
@@ -26,8 +26,8 @@ This page lists the facts of the pagination kit in `src/common/pagination/`, for
 
 - [Pagination][ref-doc-concept-pagination]: how the offset, cursor, sealing, and presets behind these parameters and limits work
 - [Pagination Guide][ref-doc-guide-pagination]: the steps that call the `PaginationService`, `PaginationQueryUtil`, and `PaginationFilterUtil` methods listed here
-- [HTTP Contract][ref-doc-http-contract]: the envelope the metadata fields sit in
-- [Status Codes][ref-doc-reference-status-codes]: the code of each error below
+- [HTTP Contract Reference][ref-doc-http-contract]: the envelope the metadata fields sit in
+- [Status Codes Reference][ref-doc-reference-status-codes]: the status code of each error below
 - [Response][ref-doc-response]: the interceptor that builds the page metadata
 
 ## Query parameters
@@ -39,9 +39,9 @@ The base schemas are `PaginationOffsetQuerySchema` and `PaginationCursorQuerySch
 | `page` | offset | integer | The 1-based page number. Absent means 1 |
 | `cursor` | cursor | string | The `nextCursor` of the previous page. Absent or blank means the first page |
 | `perPage` | both | integer | Rows per page. Absent means the route's default, `20` unless the route sets another |
-| `search` | both | string | A case-insensitive partial match across the route's search fields. Trimmed, at most 100 characters. A longer value answers HTTP 422 with the code `50300`, from the list schema |
+| `search` | both | string | A case-insensitive partial match across the route's search fields. Trimmed, at most 100 characters. A longer value answers HTTP status 422 with the status code `50300`, from the list schema |
 | `orderBy` | both | string | One preset name of the route, or an empty string. Absent or empty means the route's default preset, the `defaultOrderBy` the use case passes |
-| a filter | both | string | A route's own field. An enum filter takes a comma-separated list. The route's schema bounds it at 256 characters, and a longer value answers HTTP 422 with the code `50300` |
+| a filter | both | string | A route's own field. An enum filter takes a comma-separated list. The route's schema bounds it at 256 characters, and a longer value answers HTTP status 422 with the status code `50300` |
 
 ## Limits
 
@@ -181,7 +181,7 @@ All are in `src/common/pagination/enums/pagination.enum.ts`.
 
 ## Errors
 
-All are HTTP 422 and live in the `pagination` block ([Status Codes][ref-doc-reference-status-codes-pagination]).
+All answer HTTP status 422 and live in the `pagination` block ([Status Codes][ref-doc-reference-status-codes-pagination]).
 
 | Exception | Raised when |
 | --- | --- |
@@ -191,9 +191,9 @@ All are HTTP 422 and live in the `pagination` block ([Status Codes][ref-doc-refe
 | `PaginationFailedToDecodeCursorException` | `PaginationService.cursor` gets `null` from `open`: the token does not decrypt or parse |
 | `PaginationInvalidCursorPaginationParamsException` | the fingerprint differs from the one the request recomputed |
 | `PaginationInvalidCursorDataException` | the token values do not match the sort fields, or a sort value on the last row is null |
-| `PaginationFilterInvalidValueException`, `PaginationFilterInvalidValueEnumException` | `PaginationFilterUtil` gets a filter value that is a malformed boolean, number, or date, or is outside the enum. Both carry the one code `50200` |
+| `PaginationFilterInvalidValueException`, `PaginationFilterInvalidValueEnumException` | `PaginationFilterUtil` gets a filter value that is a malformed boolean, number, or date, or is outside the enum. Both carry the one status code `50200` |
 
-- The list schema validates the `orderBy` preset name, so an unknown preset answers `50300`, the request validation code, with HTTP 422.
+- The list schema validates the `orderBy` preset name, so an unknown preset answers HTTP status 422 with `50300`, the request validation status code.
 
 <!-- REFERENCES -->
 

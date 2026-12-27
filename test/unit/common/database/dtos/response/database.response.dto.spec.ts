@@ -49,4 +49,35 @@ describe('DatabaseResponseSchema', () => {
             expect.objectContaining({ path: ['id'], code: 'invalid_type' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(DatabaseResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(DatabaseResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(DatabaseResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(DatabaseResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(DatabaseResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(DatabaseResponseSchema.shape.deletedAt.meta()).toEqual({
+            description: 'Date delete at',
+            example: expect.any(Date),
+        });
+        expect(DatabaseResponseSchema.shape.deletedBy.meta()).toEqual({
+            description: 'Delete by',
+            example: expect.any(String),
+        });
+    });
 });

@@ -51,4 +51,13 @@ describe('NotificationUserSettingResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            NotificationUserSettingResponseSchema.shape.settings.meta()
+        ).toEqual({
+            description: 'List of user notification settings',
+            example: [],
+        });
+    });
 });

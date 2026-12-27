@@ -3,7 +3,7 @@ import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.u
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { SessionSharedListRequestDto } from '@modules/session/dtos/request/session.shared-list.request.dto';
-import type { ISessionList } from '@modules/session/interfaces/session.interface';
+import type { ISessionView } from '@modules/session/interfaces/session.interface';
 import { SessionService } from '@modules/session/services/session.service';
 import { Injectable } from '@nestjs/common';
 import {
@@ -17,7 +17,7 @@ import { EnumSessionCursorOrderBy } from '@modules/session/enums/session.enum';
 @Injectable()
 export class SessionGetListCursorUseCase implements IAppUseCase<
     [IAuthJwtAccessContext, SessionSharedListRequestDto],
-    IResponsePaginationReturn<ISessionList>
+    IResponsePaginationReturn<ISessionView>
 > {
     constructor(
         private readonly sessionService: SessionService,
@@ -28,7 +28,7 @@ export class SessionGetListCursorUseCase implements IAppUseCase<
     async execute(
         authContext: IAuthJwtAccessContext,
         query: SessionSharedListRequestDto
-    ): Promise<IResponsePaginationReturn<ISessionList>> {
+    ): Promise<IResponsePaginationReturn<ISessionView>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: SessionSharedListCursorScope,
             orderBy: SessionCursorOrderBy,
@@ -40,8 +40,9 @@ export class SessionGetListCursorUseCase implements IAppUseCase<
             authContext.userId,
             params
         );
+        const sessions = this.sessionService.toViewList(data);
         return {
-            data,
+            data: sessions,
             ...others,
         };
     }

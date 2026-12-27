@@ -1,7 +1,7 @@
 ---
 name: ack-plan
 description: >-
-    Breaks an approved spec into local tickets, lists the harness changes the build waits for, writes the plan index a person reads, has a fresh reader confirm the tickets are executable, and waits for the owner's approval. Use with a spec path under .scratch/. Not for settling what to build (ack-design) or building (ack-build).
+    Has planner break an approved spec into local tickets and the plan index a person reads, with the harness changes the build waits for, has a fresh reader confirm the tickets are executable, and waits for the owner's approval. Use with a spec path under .scratch/. Not for settling what to build (ack-design) or building (ack-build).
 blurb: 'tickets, the plan index, cold read, approval'
 disable-model-invocation: true
 argument-hint: '<a .scratch/ spec path>'
@@ -13,44 +13,34 @@ argument-hint: '<a .scratch/ spec path>'
 
 Input: $ARGUMENTS
 
-The session writes the tickets and the plan index. One agent reads: `reader`, cold. One agent may edit them: `advisor`, as the last cold-read attempt. Write nothing under `src/`, `test/`, or `prisma/`.
+`planner` writes the tickets and the plan index. One agent reads: `reader`, cold. One agent may edit them beside `planner`: `advisor`, as the last cold-read attempt. Write nothing under `src/`, `test/`, or `prisma/`.
 
-## Start
+A `planner` or `reader` hand-back whose rule files read leave out, or read only in part, a path-scoped rule its `bash .claude/hooks/rules.sh` run printed goes back once to that same agent, resumed with the rules it skipped and inside the same step or attempt: it reads each whole and amends its hand-back. A rule still skipped goes to the owner.
 
-- No spec at the path: stop and name `/ack-design`.
-- A `plan.md` beside the spec whose first line is `**Approved:** yes`: say so and name the command Next gives.
+## 1. Read
 
-## 1. Tickets
+Run steps 1 to 3 of `.claude/references/context-read.md` over the paths the spec names.
 
-Follow `.claude/skills/to-tickets/SKILL.md`, with these departures:
+## 2. Tickets
 
-- The tracker is local markdown (`.claude/CLAUDE.md`, Work artifacts): one file per ticket at `.scratch/<feature>/issues/<NN>-<slug>.md`.
-- Its step 4 quiz uses `AskUserQuestion`.
-- A wide refactor is one ticket that changes every call site. This repository takes no expand-contract sequence (`AGENTS.md`).
-- Each ticket also carries `**Seam:**`, from the spec's Testing Decisions, and `**First failing spec:**`, the behavior its first unit spec asserts.
-- A ticket that adds a module, a status code, a queue, a seed, a notification, or an upload carries `**Procedure:**` with its `.claude/skills/ack-build/references/add-<topic>.md`.
-- Every acceptance criterion states an observable result a unit spec, a gate command, or a request against the booted app proves.
-- Run `bash .claude/hooks/rules.sh` over the `src/` paths the tickets touch and read each rule it prints. A ticket step a rule forbids is rewritten, or the rule joins `## Harness changes`.
+1. Dispatch `planner`:
 
-## 2. Plan index
+```
+Agent: planner
+Spec: <the spec path>
+Sources: <the sources-<topic>.md files the spec names, or none>
+```
 
-Write `.scratch/<feature>/plan.md`. It is an index a person reads to see the order and what is done. Ticket detail stays in the ticket files.
-
-- `**Approved:** no` as the first line.
-- `**Spec:**` the spec path.
-- `**Decisions to honor:**` the decision entries the spec names.
-- One table, a row per ticket: `#`, `Ticket`, `Blocked by`, `Seam`, `Status`, `Evidence`. `Status` starts as `ready-for-agent`, the ticket's value.
-- `## Harness changes`: the spec's lines and any step 1 added, each `- [ ] <rule change or decision entry>`, or `none`.
-- `## Cold read`: each round, and what it changed.
-- `## Owner commands`: empty until the build fills it.
+2. Each outside fact `planner` hands back: dispatch `researcher` with `Question: <the fact>` and `Output: .scratch/<feature>/sources-<topic>.md`, then one `planner` dispatch with `Revise` and `Sources: <the new files>`.
+3. Put its breakdown and to-tickets' quiz questions to the owner with `AskUserQuestion`. Each change the owner asks for goes to one `planner` dispatch with `Revise: <the changes>`.
 
 ## 3. Cold read
 
 **Three attempts are a ceiling, not a quota.** An attempt that leaves no question and no mismatch ends the cold read, the first included. Another runs only when the reader did not understand the spec and the tickets.
 
-1. Dispatch `reader` with the spec path, the plan path, and the tickets folder. Paste nothing else from this session.
+1. Dispatch `reader` with the spec path, the plan path, and the tickets folder. Paste nothing else from this session. No ticket lint or Jev readiness check runs before it.
 2. Compare its one-line restatement of each ticket with what the ticket means. A mismatch is a ticket defect, on `READY` too.
-3. Fix the ticket files for every question and every mismatch. An answer only the owner has goes to the owner with `AskUserQuestion` and joins the spec's `## Owner decisions` verbatim.
+3. Send every question and every mismatch, with its answer, to one `planner` dispatch as `Revise`, and record the round under the plan's `## Cold read`: each mismatch and question, and what `Revise` changed. An answer only the owner has goes to the owner with `AskUserQuestion` and joins the spec's `## Owner decisions` verbatim.
 4. After a fix, dispatch a new `reader` on the fixed files. It has no memory of the round before.
 5. A second `reader` that still has a question or a mismatch: the third attempt is `advisor`, dispatched once. Write nothing until it hands back, then read again each file it edited.
 
@@ -63,12 +53,13 @@ Open: <each question and mismatch of both rounds, with the fix tried>
 ```
 
 6. Record under `## Cold read` what `advisor` edited and what it left open. No reader runs after it.
+7. Take each item `advisor` settled one at a time: write it to `.scratch/<feature>/answer.json`, `{ "question", "answer" }`, run `bash .claude/hooks/jev.sh answer <the ticket that item changed> .scratch/<feature>/answer.json`, then the next item.
 
 ## 4. Approval
 
-- Present the plan path, what the cold read changed, what `advisor` left open, and each decision made beyond the spec, with `AskUserQuestion`.
-- On the yes, set the first line to `**Approved:** yes`.
-- A change request revises the tickets, then one `reader` reads them cold. Ask again with whatever it leaves open; `advisor` is not dispatched a second time.
+- Present, with `AskUserQuestion`, each item `jev.sh answer` did not print `apply.` for, first, then the plan path, what the cold read changed, what `advisor` left open, and each decision made beyond the spec.
+- On the yes, set the first line of `plan.md` and of each ticket to `Status: approved`; the table rows stay as they are.
+- A change request goes to `planner` as `Revise`, then one `reader` reads the tickets cold. Ask again with whatever it leaves open; `advisor` is not dispatched a second time.
 
 ## Hand back
 

@@ -5,7 +5,7 @@ import { AuthSocialGithubNotConfiguredException } from '@modules/auth/exceptions
 
 describe('AuthSocialGithubNotConfiguredException', () => {
     describe('constructor', () => {
-        it('declares the auth module contract for GitHub sign-in that is not configured', () => {
+        it('declares the auth module contract for GitHub login that is not configured', () => {
             const exception = new AuthSocialGithubNotConfiguredException();
 
             expect(exception).toBeInstanceOf(AppBaseException);

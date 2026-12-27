@@ -930,6 +930,34 @@ describe('UserService', () => {
         });
     });
 
+    describe('getOneByEmail', () => {
+        it('returns the live user of the email', async () => {
+            userRepository.findOneWithRoleByEmail.mockResolvedValue(baseUser);
+
+            await expect(service.getOneByEmail(baseUser.email)).resolves.toBe(
+                baseUser
+            );
+        });
+
+        it('looks the email up trimmed and lowercased', async () => {
+            userRepository.findOneWithRoleByEmail.mockResolvedValue(baseUser);
+
+            await service.getOneByEmail('  Cobalt@Example.COM ');
+
+            expect(userRepository.findOneWithRoleByEmail).toHaveBeenCalledWith(
+                'cobalt@example.com'
+            );
+        });
+
+        it('returns null when no live user holds the email', async () => {
+            userRepository.findOneWithRoleByEmail.mockResolvedValue(null);
+
+            await expect(
+                service.getOneByEmail('missing@example.com')
+            ).resolves.toBeNull();
+        });
+    });
+
     describe('assertEmailAvailable', () => {
         it('passes for a free email', () => {
             expect(() => service.assertEmailAvailable(false)).not.toThrow();

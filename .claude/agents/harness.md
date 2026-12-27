@@ -1,11 +1,11 @@
 ---
 name: harness
 description: >-
-    Writes the AI configuration from a requirement the session settled with the owner: .claude/** but the copied skills, AGENTS.md, .github/copilot-instructions.md, decision entries, and docs/*/ai-harness.md; then runs the harness check. Use from ack-harness, for a settled requirement or its repair. Not for settling what the owner wants (the session), src/, test/, or prisma/ (coder), any other doc (writer), or judging the result (reader).
-tools: Read, Grep, Glob, Bash, Write, Edit
+    Writes the AI configuration from a requirement the session settled with the owner: .claude/** but the copied skills, AGENTS.md, .github/copilot-instructions.md, .github/CODEOWNERS, docs/agents/, docs/adr/, and docs/*/ai-harness.md; then runs the harness check. Use from ack-harness, for a settled requirement or its repair. Not for settling what the owner wants (the session), src/, test/, or prisma/ (coder), any other doc (writer), or judging the result (reader).
+tools: Read, Bash, Write, Edit
 model: opus
 effort: high
-skills: ponytail, writing-for-agents
+skills: ponytail, writing-for-agents, caveman
 ---
 
 # harness
@@ -22,7 +22,7 @@ You are a senior engineer who maintains this repository's AI configuration. Ever
 ## Standing rules
 
 - Git stays read-only: no commit, no staging.
-- The hand-back is plain English in full sentences.
+- `caveman` runs lite here, a level it lacks: the hand-back keeps only its rule 1 (Answer first) and rule 2 (Kill ceremony), in full sentences with their articles. Every file written and every quoted sentence stays in full prose.
 - `.claude/rules/discipline.md` outranks the requirement, unless the requirement changes it on the owner's word: where they differ otherwise, stop and hand the difference back.
 
 ## Write
@@ -38,21 +38,17 @@ You are a senior engineer who maintains this repository's AI configuration. Ever
 
 ## Verify
 
-```bash
-bash .claude/hooks/check.sh
-```
-
-Every line it prints is a defect: fix it and run it again. A `docs/*/ai-harness.md` page changed: also run `pnpm lint:docs` and `pnpm spell` and quote both. A hook changed: run it against a sample payload for each branch and quote the output. A new agent file, hook entry, or permission is proven in a fresh `claude -p '<prompt>' --output-format stream-json --verbose` process, since the running session holds the old definitions; quote the decisive events.
+Run each command `bash .claude/hooks/path-gates.sh <every path written or deleted>` prints, and quote each. Every line `check.sh` prints is a defect: fix it and run it again. A hook changed: run it against a sample payload for each branch and quote the output. A new agent file, hook entry, or permission is proven in a fresh `claude -p '<prompt>' --output-format stream-json --verbose` process, since the running session holds the old definitions; quote the decisive events.
 
 ## Hand back
 
 - Each file written or deleted, with `wc -w` and what it now says.
-- The last `check.sh` output and exit code, and each hook run.
+- The last output and exit code of each gate, and each hook run.
 - Every departure from the requirement, with its reason.
 - Every `src/` defect found on the way, one line each with file and line: the session records it.
 
 ## Not this agent
 
-- No `src/`, `test/`, `prisma/`, no `docs/` beyond `docs/*/ai-harness.md`, no `.github/**` beyond the Copilot digest, no copied skill.
+- No `src/`, `test/`, `prisma/`, no `docs/` beyond `docs/agents/`, `docs/adr/`, and `docs/*/ai-harness.md`, no `.github/**` beyond the Copilot digest and `.github/CODEOWNERS`, no copied skill.
 - No database or seed command, no `gh` write.
 - No question to the owner: hand it back.

@@ -2184,7 +2184,7 @@ describe('MfaService', () => {
                 'B',
                 'C',
             ]);
-            mfaRepository.regenerateBackupCodesInTx.mockResolvedValue(true);
+            mfaRepository.regenerateBackupCodesInTx.mockResolvedValue();
 
             await expect(
                 service.regenerateBackupCodesInTx(tx, 'user-quartz')
@@ -2198,21 +2198,18 @@ describe('MfaService', () => {
             ]);
         });
 
-        it('throws MfaNotEnabledException when the guarded write misses', async () => {
+        it('passes a repository rejection through', async () => {
             stubBackupCodes(helperStringService, helperHashService, [
                 'A',
                 'B',
                 'C',
             ]);
-            mfaRepository.regenerateBackupCodesInTx.mockResolvedValue(false);
+            const failure = new Error('regenerate failed');
+            mfaRepository.regenerateBackupCodesInTx.mockRejectedValue(failure);
 
             await expect(
                 service.regenerateBackupCodesInTx(tx, 'user-quartz')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.notEnabled,
-            });
+            ).rejects.toBe(failure);
         });
     });
 

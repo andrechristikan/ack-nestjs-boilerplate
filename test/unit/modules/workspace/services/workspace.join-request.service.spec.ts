@@ -1057,18 +1057,11 @@ describe('WorkspaceJoinRequestService', () => {
     });
 
     describe('cancelPendingByUserInTx', () => {
-        it('cancels the pending request of the user in the workspace on the given transaction and returns the count', async () => {
-            workspaceJoinRequestRepository.cancelPendingByUserInTx.mockResolvedValue(
-                1
-            );
+        it('cancels the pending request of the user in the workspace on the given transaction and returns nothing', async () => {
+            await expect(
+                service.cancelPendingByUserInTx(tx, 'workspace-1', 'user-1')
+            ).resolves.toBeUndefined();
 
-            const result = await service.cancelPendingByUserInTx(
-                tx,
-                'workspace-1',
-                'user-1'
-            );
-
-            expect(result).toBe(1);
             expect(
                 workspaceJoinRequestRepository.cancelPendingByUserInTx
             ).toHaveBeenCalledWith(tx, 'workspace-1', 'user-1');

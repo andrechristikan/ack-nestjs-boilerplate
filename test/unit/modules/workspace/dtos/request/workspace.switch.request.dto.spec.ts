@@ -36,4 +36,12 @@ describe('WorkspaceSwitchRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceSwitchRequestSchema.shape.workspaceId.meta()).toEqual({
+            description:
+                'Workspace to switch into; caller must already be a member',
+            example: expect.any(String),
+        });
+    });
 });

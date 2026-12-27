@@ -156,7 +156,7 @@ export function Doc(options?: IDocOptions): MethodDecorator {
             {
                 name: EnumRequestHeader.id,
                 description:
-                    'Request identifier; a valid value is kept, otherwise the server generates one',
+                    'Request identifier; a valid value is kept, otherwise the application generates one',
                 required: false,
                 schema: {
                     example: faker.string.uuid(),

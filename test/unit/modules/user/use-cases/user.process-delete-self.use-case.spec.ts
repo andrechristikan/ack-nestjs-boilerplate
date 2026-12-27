@@ -79,14 +79,11 @@ describe('UserProcessDeleteSelfUseCase', () => {
     const tx = {} as IDatabaseTransactionClient;
     const now = new Date('2026-03-05T00:00:00.000Z');
     const photo = {
-        bucket: 'bucket',
         key: 'photo-profile/user-cinder/current.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/current.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: 'public',
+        disk: 'public',
+        contentType: 'image/png',
         size: 1024,
+        etag: null,
     } as const;
     const baseUser: IUser = {
         ...buildUser('user-cinder', 'cinder@example.com'),

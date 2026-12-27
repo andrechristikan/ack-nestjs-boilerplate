@@ -86,6 +86,7 @@ describe('UserAuthService', () => {
     const sessionService: MockProxy<SessionService> = mock<SessionService>();
     const authJwtService: MockProxy<AuthJwtService> = mock<AuthJwtService>();
     let argon2Compare: MockInstance<HelperHashService['argon2Compare']>;
+    let argon2Hash: MockInstance<HelperHashService['argon2Hash']>;
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const notificationQueue: MockProxy<NotificationQueue> =
@@ -162,10 +163,13 @@ describe('UserAuthService', () => {
         argon2Compare = vi
             .spyOn(module.get(HelperHashService), 'argon2Compare')
             .mockResolvedValue(false);
+        argon2Hash = vi
+            .spyOn(module.get(HelperHashService), 'argon2Hash')
+            .mockResolvedValue('dropped-hash');
     });
 
     describe('getOneForCredentialLogin', () => {
-        it('returns the credential of the active user holding a password', async () => {
+        it('returns the credential of the active user holding a password and hashes nothing', async () => {
             const user = { ...baseUser, password: 'hashed-password' };
             userRepository.findOneWithRoleByEmail.mockResolvedValue(user);
             userPasswordService.getCredential.mockReturnValue({
@@ -174,7 +178,7 @@ describe('UserAuthService', () => {
             });
 
             await expect(
-                service.getOneForCredentialLogin(user.email)
+                service.getOneForCredentialLogin(user.email, 'plain-password')
             ).resolves.toEqual({
                 user,
                 hashedPassword: 'hashed-password',
@@ -185,36 +189,47 @@ describe('UserAuthService', () => {
             expect(userPasswordService.getCredential).toHaveBeenCalledWith(
                 user
             );
+            expect(argon2Hash).not.toHaveBeenCalled();
         });
 
-        it('throws UserCredentialInvalidException when the user does not exist', async () => {
+        it('hashes the password once and throws UserCredentialInvalidException when the user does not exist', async () => {
             userRepository.findOneWithRoleByEmail.mockResolvedValue(null);
 
             await expect(
-                service.getOneForCredentialLogin('missing@example.com')
+                service.getOneForCredentialLogin(
+                    'missing@example.com',
+                    'plain-password'
+                )
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.credentialInvalid,
             });
             expect(userPasswordService.getCredential).not.toHaveBeenCalled();
+            expect(argon2Hash).toHaveBeenCalledTimes(1);
+            expect(argon2Hash).toHaveBeenCalledWith('plain-password');
         });
 
-        it('throws UserCredentialInvalidException when the user is not active', async () => {
+        it('hashes the password once and throws UserCredentialInvalidException when the user is not active', async () => {
             userRepository.findOneWithRoleByEmail.mockResolvedValue({
                 ...baseUser,
                 status: EnumUserStatus.inactive,
             });
 
             await expect(
-                service.getOneForCredentialLogin('halcyon@example.com')
+                service.getOneForCredentialLogin(
+                    'halcyon@example.com',
+                    'plain-password'
+                )
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.credentialInvalid,
             });
             expect(userPasswordService.getCredential).not.toHaveBeenCalled();
+            expect(argon2Hash).toHaveBeenCalledTimes(1);
+            expect(argon2Hash).toHaveBeenCalledWith('plain-password');
         });
 
-        it('throws UserCredentialInvalidException when the user has no password', async () => {
+        it('hashes the password once and throws UserCredentialInvalidException when the user has no password', async () => {
             const passwordless = { ...baseUser, password: null };
             userRepository.findOneWithRoleByEmail.mockResolvedValue(
                 passwordless
@@ -222,7 +237,10 @@ describe('UserAuthService', () => {
             userPasswordService.getCredential.mockReturnValue(null);
 
             await expect(
-                service.getOneForCredentialLogin('halcyon@example.com')
+                service.getOneForCredentialLogin(
+                    'halcyon@example.com',
+                    'plain-password'
+                )
             ).rejects.toMatchObject({
                 module: 'user',
                 statusCode: EnumUserStatusCodeError.credentialInvalid,
@@ -230,6 +248,8 @@ describe('UserAuthService', () => {
             expect(userPasswordService.getCredential).toHaveBeenCalledWith(
                 passwordless
             );
+            expect(argon2Hash).toHaveBeenCalledTimes(1);
+            expect(argon2Hash).toHaveBeenCalledWith('plain-password');
         });
     });
 
@@ -306,34 +326,6 @@ describe('UserAuthService', () => {
                     statusCode: EnumUserStatusCodeError.credentialInvalid,
                 })
             );
-        });
-    });
-
-    describe('getOneByEmail', () => {
-        it('returns the live user of the email', async () => {
-            userRepository.findOneWithRoleByEmail.mockResolvedValue(baseUser);
-
-            await expect(service.getOneByEmail(baseUser.email)).resolves.toBe(
-                baseUser
-            );
-        });
-
-        it('looks the email up trimmed and lowercased', async () => {
-            userRepository.findOneWithRoleByEmail.mockResolvedValue(baseUser);
-
-            await service.getOneByEmail('  Halcyon@Example.COM ');
-
-            expect(userRepository.findOneWithRoleByEmail).toHaveBeenCalledWith(
-                'halcyon@example.com'
-            );
-        });
-
-        it('returns null when no live user holds the email', async () => {
-            userRepository.findOneWithRoleByEmail.mockResolvedValue(null);
-
-            await expect(
-                service.getOneByEmail('missing@example.com')
-            ).resolves.toBeNull();
         });
     });
 
@@ -522,7 +514,7 @@ describe('UserAuthService', () => {
         const tokens: IAuthToken = {
             tokenType: 'Bearer',
             roleType: EnumRoleType.user,
-            expiresIn: 3600,
+            expiresInSeconds: 3600,
             accessToken: 'access-token',
             refreshToken: 'refresh-token',
         };

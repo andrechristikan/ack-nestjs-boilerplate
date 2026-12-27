@@ -44,4 +44,11 @@ describe('UserVerifyEmailRequestSchema', () => {
             expect.objectContaining({ path: ['token'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserVerifyEmailRequestSchema.shape.token.meta()).toEqual({
+            description: 'Verification token, at most 200 characters',
+            example: expect.any(String),
+        });
+    });
 });

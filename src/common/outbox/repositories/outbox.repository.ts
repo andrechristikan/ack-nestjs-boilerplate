@@ -136,7 +136,7 @@ export class OutboxRepository implements IOutboxRepository {
     }
 
     async replaceData(id: string, data: Prisma.InputJsonObject): Promise<void> {
-        await this.databaseService.client.outbox.updateMany({
+        await this.databaseService.client.outbox.update({
             where: { id },
             data: { data },
         });
@@ -147,7 +147,7 @@ export class OutboxRepository implements IOutboxRepository {
         id: string,
         data: Prisma.InputJsonObject
     ): Promise<void> {
-        await tx.outbox.updateMany({
+        await tx.outbox.update({
             where: { id },
             data: { data },
         });

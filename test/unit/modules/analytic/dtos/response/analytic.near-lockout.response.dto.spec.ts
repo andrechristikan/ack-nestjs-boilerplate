@@ -66,4 +66,33 @@ describe('AnalyticNearLockoutResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticNearLockoutResponseSchema.shape.id.meta()).toEqual({
+            description: 'Identifier of the user near lockout',
+            example: expect.any(String),
+        });
+        expect(AnalyticNearLockoutResponseSchema.shape.email.meta()).toEqual({
+            description: 'Email address of the user near lockout',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticNearLockoutResponseSchema.shape.passwordAttempt.meta()
+        ).toEqual({
+            description: 'Failed password attempts recorded for the user',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticNearLockoutResponseSchema.shape.lastLoginAt.meta()
+        ).toEqual({
+            description: 'When the user last logged in',
+            example: expect.any(Date),
+        });
+        expect(
+            AnalyticNearLockoutResponseSchema.shape.createdAt.meta()
+        ).toEqual({
+            description: 'When the user was created',
+            example: expect.any(Date),
+        });
+    });
 });

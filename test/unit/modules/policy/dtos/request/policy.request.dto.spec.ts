@@ -37,4 +37,17 @@ describe('PolicyRequestSchema', () => {
             expect.objectContaining({ path: ['action'], code: 'too_small' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(PolicyRequestSchema.shape.subject.meta()).toEqual({
+            description: 'Policy subject',
+            example: EnumPolicySubject.user,
+        });
+        expect(PolicyRequestSchema.shape.action.meta()).toEqual({
+            description:
+                'Policy action base on subject, at most one per policy action',
+            default: [EnumPolicyAction.manage],
+            example: [EnumPolicyAction.manage],
+        });
+    });
 });

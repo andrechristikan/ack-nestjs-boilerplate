@@ -1,27 +1,27 @@
 {
-    "list": "List of projects",
-    "create": "Project created successfully",
-    "get": "Project retrieved successfully",
-    "update": "Project updated successfully",
-    "updateSlug": "Project slug updated successfully",
-    "softDelete": "Project deleted successfully",
-    "listByAdmin": "List of all projects",
-    "getByAdmin": "Project retrieved successfully",
+    "list": "Here are the projects.",
+    "create": "Your project is created.",
+    "get": "Here's the project.",
+    "update": "Your project is updated.",
+    "updateSlug": "Your project slug is updated.",
+    "softDelete": "Your project is deleted.",
+    "listByAdmin": "Here are all projects.",
+    "getByAdmin": "Here's the project.",
     "member": {
-        "list": "List of project members",
-        "assign": "Project member assigned successfully",
-        "updateRole": "Project member role updated successfully",
-        "remove": "Project member removed successfully",
-        "leave": "You have left the project"
+        "list": "Here are the project members.",
+        "assign": "The member is assigned to the project.",
+        "updateRole": "The member's role is updated.",
+        "remove": "The member is removed from the project.",
+        "leave": "You left the project."
     },
     "error": {
-        "notFound": "Sorry, we couldn't find the project.",
-        "memberForbidden": "You are not a member of this project.",
-        "roleForbidden": "You do not have the required role in this project.",
-        "memberPeerForbidden": "You are not allowed to perform this action on this member.",
-        "memberNotFound": "Sorry, we couldn't find that project member.",
+        "notFound": "That project couldn't be found.",
+        "memberForbidden": "You're not a member of this project.",
+        "roleForbidden": "Your role in this project doesn't allow this.",
+        "memberPeerForbidden": "You can't do this to this member.",
+        "memberNotFound": "That project member couldn't be found.",
         "memberAlreadyAssigned": "This user is already assigned to the project.",
-        "slugAlreadyExists": "This project slug is already taken in this workspace.",
-        "slugInvalid": "This project slug is not allowed; use lower-case letters, digits and hyphens only, within the allowed length."
+        "slugAlreadyExists": "This project slug is taken in this workspace. Choose another one.",
+        "slugInvalid": "This slug isn't allowed. Use lowercase letters, numbers, and hyphens, and keep it within the length limit."
     }
 }

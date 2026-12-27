@@ -77,4 +77,21 @@ describe('WorkspaceCreateRequestSchema', () => {
             expect.objectContaining({ path: ['name'], code: 'too_small' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceCreateRequestSchema.shape.name.meta()).toEqual({
+            description: 'Workspace name',
+            example: 'acme',
+        });
+        expect(WorkspaceCreateRequestSchema.shape.description.meta()).toEqual({
+            description: 'Workspace description',
+            example: 'our team workspace',
+        });
+        expect(WorkspaceCreateRequestSchema.shape.isPublic.meta()).toEqual({
+            description:
+                'Whether the workspace is publicly discoverable for join requests',
+            example: false,
+            default: false,
+        });
+    });
 });

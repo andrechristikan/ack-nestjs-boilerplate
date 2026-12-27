@@ -1,17 +1,8 @@
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { AwsS3PresignResponseSchema } from '@common/aws/dtos/response/aws.s3-presign.response.dto';
-import type { IAwsS3Presign } from '@common/aws/interfaces/aws.interface';
-import { FileUploadSingle } from '@common/file/decorators/file.decorator';
-import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
-import type { IFile } from '@common/file/interfaces/file.interface';
-import { FileExtensionPipe } from '@common/file/pipes/file.extension.pipe';
-import { FileRequiredPipe } from '@common/file/pipes/file.required.pipe';
 import {
     RequestContext,
     RequestThrottleProtected,
-    RequestTimeout,
 } from '@common/request/decorators/request.decorator';
-import { RequestUploadTimeout } from '@common/request/constants/request.constant';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
@@ -23,6 +14,8 @@ import type {
     IResponsePaginationReturn,
     IResponseReturn,
 } from '@common/response/interfaces/response.interface';
+import { StorageSignedUploadResponseSchema } from '@common/storage/dtos/response/storage.signed-upload.response.dto';
+import type { IStorageSignedUpload } from '@common/storage/interfaces/storage.interface';
 import {
     ApiKeyContext,
     ApiKeyProtected,
@@ -74,7 +67,7 @@ import { UserMobileNumberResponseSchema } from '@modules/user/dtos/response/user
 import type {
     IUserContext,
     IUserMobileNumber,
-    IUserProfile,
+    IUserProfileView,
     IUserSocialList,
 } from '@modules/user/interfaces/user.interface';
 import { UserRefreshUseCase } from '@modules/user/use-cases/user.refresh.use-case';
@@ -84,7 +77,6 @@ import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-pr
 import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
 import { UserDeletePhotoProfileUseCase } from '@modules/user/use-cases/user.delete-photo-profile.use-case';
-import { UserUploadPhotoProfileUseCase } from '@modules/user/use-cases/user.upload-photo-profile.use-case';
 import { UserChangePasswordUseCase } from '@modules/user/use-cases/user.change-password.use-case';
 import { UserAddMobileNumberUseCase } from '@modules/user/use-cases/user.add-mobile-number.use-case';
 import { UserUpdateMobileNumberUseCase } from '@modules/user/use-cases/user.update-mobile-number.use-case';
@@ -106,7 +98,6 @@ import {
     Post,
     Put,
     Query,
-    UploadedFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
@@ -125,7 +116,6 @@ export class UserSharedController {
         private readonly userGeneratePhotoProfilePresignUseCase: UserGeneratePhotoProfilePresignUseCase,
         private readonly userUpdatePhotoProfileUseCase: UserUpdatePhotoProfileUseCase,
         private readonly userDeletePhotoProfileUseCase: UserDeletePhotoProfileUseCase,
-        private readonly userUploadPhotoProfileUseCase: UserUploadPhotoProfileUseCase,
         private readonly userChangePasswordUseCase: UserChangePasswordUseCase,
         private readonly userAddMobileNumberUseCase: UserAddMobileNumberUseCase,
         private readonly userUpdateMobileNumberUseCase: UserUpdateMobileNumberUseCase,
@@ -172,7 +162,7 @@ export class UserSharedController {
     @Get('/profile/get')
     async profile(
         @UserContext() userContext: IUserContext
-    ): Promise<IResponseReturn<IUserProfile>> {
+    ): Promise<IResponseReturn<IUserProfileView>> {
         return this.userGetProfileUseCase.execute(userContext);
     }
 
@@ -222,7 +212,7 @@ export class UserSharedController {
 
     @Doc({ summary: 'generate upload photo profile presign' })
     @Response('user.generatePhotoProfilePresign', {
-        schema: AwsS3PresignResponseSchema,
+        schema: StorageSignedUploadResponseSchema,
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
@@ -238,7 +228,7 @@ export class UserSharedController {
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @Body({ schema: UserGeneratePhotoProfileRequestSchema })
         body: UserGeneratePhotoProfileRequestDto
-    ): Promise<IResponseReturn<IAwsS3Presign>> {
+    ): Promise<IResponseReturn<IStorageSignedUpload>> {
         return this.userGeneratePhotoProfilePresignUseCase.execute(
             authContext,
             body
@@ -289,44 +279,6 @@ export class UserSharedController {
             apiKeyContext,
             authContext,
             userContext
-        );
-    }
-
-    @Doc({ summary: 'upload photo profile' })
-    @Response('user.uploadPhotoProfile')
-    @TermPolicyAcceptanceProtected()
-    @UserProtected()
-    @RequestThrottleProtected({
-        user: true,
-        route: EnumRequestThrottleRoute.moderate,
-    })
-    @AuthJwtAccessProtected()
-    @ApiKeyProtected()
-    @FileUploadSingle()
-    @RequestTimeout(RequestUploadTimeout)
-    @HttpCode(HttpStatus.OK)
-    @Post('/profile/photo/upload')
-    async uploadPhotoProfile(
-        @RequestContext() requestContext: IRequestContext,
-        @ApiKeyContext() apiKeyContext: IApiKeyContext,
-        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @UserContext() userContext: IUserContext,
-        @UploadedFile(
-            FileRequiredPipe(),
-            FileExtensionPipe([
-                EnumFileExtensionImage.jpeg,
-                EnumFileExtensionImage.png,
-                EnumFileExtensionImage.jpg,
-            ])
-        )
-        file: IFile
-    ): Promise<IResponseReturn<void>> {
-        return this.userUploadPhotoProfileUseCase.execute(
-            requestContext,
-            apiKeyContext,
-            authContext,
-            userContext,
-            file
         );
     }
 

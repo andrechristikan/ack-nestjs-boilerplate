@@ -185,7 +185,7 @@ export class LoggerUtil {
         };
     }
 
-    /** Reads `request.route`, so the caller runs it once the response finishes; a request still in the logger middleware carries the wildcard route, and a route path holding `*` (Nest's not-found handler) is no template. */
+    /** Reads `request.route`, so the caller runs it once the response finishes; a request still in the logger middleware carries the wildcard route, and a route path holding `*` (NestJS's not-found handler) is no template. */
     serializeRequestTarget(request: IRequestApp): ILoggerRequestTarget {
         const template = this.matchRoute(request);
         const originalUrl = request.originalUrl ?? request.url;

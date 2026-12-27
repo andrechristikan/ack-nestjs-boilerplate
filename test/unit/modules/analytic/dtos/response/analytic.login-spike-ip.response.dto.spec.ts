@@ -21,4 +21,25 @@ describe('AnalyticLoginSpikeIpResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticLoginSpikeIpResponseSchema.shape.ipAddress.meta()
+        ).toEqual({
+            description: 'IP address the login attempts came from',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticLoginSpikeIpResponseSchema.shape.uniqueUsers.meta()
+        ).toEqual({
+            description: 'Number of distinct users the IP address attempted',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticLoginSpikeIpResponseSchema.shape.attempts.meta()
+        ).toEqual({
+            description: 'Number of login attempts from the IP address',
+            example: expect.any(Number),
+        });
+    });
 });

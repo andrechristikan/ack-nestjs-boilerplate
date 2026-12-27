@@ -20,4 +20,20 @@ describe('AnalyticForgotPasswordAbuseResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticForgotPasswordAbuseResponseSchema.shape.userId.meta()
+        ).toEqual({
+            description: 'Identifier of the user requesting the tokens',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticForgotPasswordAbuseResponseSchema.shape.tokenCount.meta()
+        ).toEqual({
+            description:
+                'Number of forgot password tokens issued in the window',
+            example: expect.any(Number),
+        });
+    });
 });

@@ -2,19 +2,20 @@
 
 Policy: `.claude/rules/authoring.md`, Decisions.
 
-1. Write the rule sentence first (`a write conflict is never retried`).
-2. Every rejected option keeps its reason in an entry. A consequence that binds code is a rule sentence, never an entry line.
-3. Pick the file whose scope the choice shares from `.claude/decisions/README.md` and read the entries under its `##` heading; rewrite the one for this choice when it exists, else add one, a sentence per rejected option:
+1. Test the choice against the bar: hard to reverse, surprising without context, and the result of a real trade-off. A choice that fails a test gets an ADR only on the owner's word.
+2. Write the rule sentence first, in the rule that owns the concept: the chosen option, and as a prohibition each rejected option the chosen sentence does not already make wrong. A consequence that binds code is a rule sentence, never an ADR line.
+3. Read the ADRs in `docs/adr/` on the same choice. A changed decision: write a new ADR and delete the old one; no superseded ADR stays.
+4. Write `docs/adr/NNNN-<slug>.md`, four digits, the highest number plus one, the slug kebab-case from the title:
 
 ```markdown
-### <title, naming the chosen option>
+# <the decision, naming the chosen option>
 
-Rule: `<rule>.md`, <section>.
+<One to three sentences: the context, the decision, and why.>
+
+## Considered Options
 
 - <rejected option>: <why, one sentence>
-- <rejected option>: <why>
 ```
 
-4. A new file or `##` heading takes its line in `README.md`.
-5. Take each reason from a source the owner names.
-6. A decision the owner reverses: change the rule, and rewrite or delete the entry. No superseded entry stays.
+5. `## Considered Options` only when a rejected option is worth remembering. No date, status, owner quote, or confidential name.
+6. Take each reason from a source the owner names.

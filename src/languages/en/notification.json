@@ -1,109 +1,113 @@
 {
-    "list": "Successfully retrieved notifications.",
-    "markAsRead": "Notification marked as read.",
-    "markAllAsRead": "{count} notifications marked as read.",
-    "updateUserSetting": "Notification settings updated.",
-    "listUserSetting": "Successfully retrieved notification settings.",
+    "list": "Here are your notifications.",
+    "markAsRead": "The notification is marked as read.",
+    "markAllAsRead": "{count} notifications are marked as read.",
+    "updateUserSetting": "Your notification settings are updated.",
+    "listUserSetting": "Here are your notification settings.",
     "notify": {
         "welcome": {
             "title": "Welcome",
-            "body": "Hi {username}, welcome aboard. We are glad to have you."
+            "body": "Hi {username}, welcome aboard. We're glad to have you."
         },
         "welcomeByAdmin": {
             "title": "Welcome",
-            "body": "Hi {username}, your account has been created by admin. Welcome aboard."
+            "body": "Hi {username}, an admin created your account. Welcome aboard."
         },
         "welcomeSocial": {
             "title": "Welcome",
             "body": "Hi {username}, welcome aboard. Your account is ready to use."
         },
         "verificationEmail": {
-            "title": "Email Verification",
-            "body": "Hi {username}, please verify your email address to activate your account."
+            "title": "Email verification",
+            "body": "Hi {username}, verify your email address to activate your account."
         },
         "verificationMobileNumber": {
-            "title": "Mobile Number Verification",
-            "body": "Hi {username}, a verification code was sent to your mobile number."
+            "title": "Mobile number verification",
+            "body": "Hi {username}, we sent a verification code to your mobile number."
         },
         "reauthenticationOtp": {
-            "title": "Confirmation Code",
-            "body": "Hi {username}, a one-time code was sent to confirm a sensitive action on your account."
+            "title": "Confirmation code",
+            "body": "Hi {username}, we sent you a one-time code to confirm a sensitive action on your account."
         },
         "verifiedEmail": {
-            "title": "Email Verified",
-            "body": "Hi {username}, your email address has been verified successfully."
+            "title": "Email verified",
+            "body": "Hi {username}, your email address is verified."
         },
         "verifiedMobileNumber": {
-            "title": "Mobile Number Verified",
-            "body": "Hi {username}, your mobile number {mobileNumber} has been verified successfully."
+            "title": "Mobile number verified",
+            "body": "Hi {username}, your mobile number {mobileNumber} is verified."
         },
         "changePassword": {
-            "title": "Password Changed",
-            "body": "Hi {username}, your password has been changed successfully."
+            "title": "Password changed",
+            "body": "Hi {username}, your password is changed."
         },
         "forgotPassword": {
-            "title": "Forgot Password",
+            "title": "Password reset request",
             "body": "Hi {username}, we received a request to reset your password."
         },
         "publishTermPolicy": {
-            "title": "Term Policy Update",
-            "body": "A new {type} term policy version {version} has been published. Please review it."
+            "title": "Term policy update",
+            "body": "We published version {version} of the {type} term policy. Review it."
         },
         "processResult": {
             "title": "{title}",
             "body": "{description}"
         },
         "changeMfa": {
-            "title": "Multi-factor Authentication Changed",
-            "body": "Hi {username}, your multi-factor authentication changed: {actionLabel}. If this was not you, secure your account now."
+            "title": "MFA changed",
+            "body": "Hi {username}, your MFA changed: {actionLabel}. If this wasn't you, secure your account now."
         },
         "loginLocked": {
-            "title": "Sign-in Locked",
-            "body": "Hi {username}, {methodLabel} sign-in to your account is locked until {lockedUntil}."
+            "title": "Login locked",
+            "body": "Hi {username}, {methodLabel} login to your account is locked until {lockedUntil}."
+        },
+        "existingAccountSignUp": {
+            "title": "You already have an account",
+            "body": "Hi {username}, someone tried to sign up with your email, but you already have an account. If this was you, log in, or reset your password if you forgot it."
         },
         "newDeviceLogin": {
-            "title": "New Device Login",
-            "body": "Hi {username}, there is a new device login from {device} in {city} at {loginAt}."
+            "title": "New device login",
+            "body": "Hi {username}, we saw a login from a new device, {device}, in {city} at {loginAt}."
         },
         "resetMfaByAdmin": {
-            "title": "Multi-Factor Authentication Reset",
-            "body": "Hi {username}, your multi-factor authentication has been reset by admin."
+            "title": "MFA reset",
+            "body": "Hi {username}, an admin reset your MFA."
         },
         "temporaryPasswordByAdmin": {
-            "title": "Temporary Password",
-            "body": "Hi {username}, a temporary password has been set. It will expire at {passwordExpiredAt}."
+            "title": "Temporary password",
+            "body": "Hi {username}, an admin set a temporary password for you. It expires at {passwordExpiredAt}."
         },
         "resetPassword": {
-            "title": "Password Reset",
-            "body": "Hi {username}, your password has been reset successfully."
+            "title": "Password reset",
+            "body": "Hi {username}, your password is reset."
         },
         "userAcceptTermPolicy": {
-            "title": "Term Policy Accepted",
-            "body": "Hi {username}, you have accepted the {type} term policy version {version}."
+            "title": "Term policy accepted",
+            "body": "Hi {username}, you accepted version {version} of the {type} term policy."
         },
         "workspaceInvite": {
-            "title": "Workspace Invitation",
-            "body": "Hi {username}, {inviterName} has invited you to join the workspace {workspaceName}."
+            "title": "Workspace invite",
+            "body": "Hi {username}, {inviterName} invited you to join the workspace {workspaceName}."
         },
         "workspaceJoinRequest": {
-            "title": "New Workspace Join Request",
-            "body": "Hi {username}, {requesterName} has requested to join the workspace {workspaceName}."
+            "title": "New workspace join request",
+            "body": "Hi {username}, {requesterName} asked to join the workspace {workspaceName}."
         },
         "workspaceJoinAccepted": {
-            "title": "Workspace Join Request Accepted",
-            "body": "Hi {username}, your request to join the workspace {workspaceName} has been accepted."
+            "title": "Workspace join request accepted",
+            "body": "Hi {username}, your request to join the workspace {workspaceName} was accepted."
         },
         "workspaceJoinRejected": {
-            "title": "Workspace Join Request Rejected",
-            "body": "Hi {username}, your request to join the workspace {workspaceName} has been rejected. Reason: {rejectReasonLabel}."
+            "title": "Workspace join request rejected",
+            "body": "Hi {username}, your request to join the workspace {workspaceName} was rejected. Reason: {rejectReasonLabel}."
         }
     },
     "sms": {
-        "verificationMobileNumber": "Your verification code is {otp}. Reference {reference}. It expires in {expiredInMinutes} minutes."
+        "verificationMobileNumber": "Your verification code is {otp}. Reference {reference}. It expires in {expiresInMinutes} minutes."
     },
     "loginLockedMethod": {
-        "password": "Password",
-        "mfa": "Multi-factor authentication"
+        "password": "password",
+        "mfa": "MFA"
     },
     "changeMfaAction": {
         "totpEnabled": "an authenticator app was turned on",
@@ -137,7 +141,7 @@
                 "deliveryUnknown": "Email batch {batchId} has {unknownCount} recipients with an unknown delivery outcome."
             },
             "send": "Email notification {process} sent.",
-            "sendUnregistered": "Email invitation for an unregistered invitee sent."
+            "sendUnregistered": "Email invite for an invitee with no account sent."
         },
         "push": {
             "cleanupStaleTokens": "Processed stale token cleanup: {count} removed.",
@@ -158,10 +162,10 @@
         }
     },
     "error": {
-        "notFound": "Notification not found.",
-        "alreadyRead": "Notification is already marked as read.",
-        "invalidType": "Invalid notification type.",
-        "invalidChannel": "Invalid notification channel.",
-        "settingInvalid": "Notification setting cannot be updated."
+        "notFound": "That notification couldn't be found.",
+        "alreadyRead": "This notification is already marked as read.",
+        "invalidType": "That notification type isn't valid.",
+        "invalidChannel": "That notification channel isn't valid.",
+        "settingInvalid": "That notification setting couldn't be updated. Check it and try again."
     }
 }

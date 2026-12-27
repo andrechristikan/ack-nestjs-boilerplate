@@ -1,4 +1,5 @@
 import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
@@ -11,6 +12,7 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import {
     EnumActivityLogAction,
     EnumProjectMemberRole,
+    EnumStorageDisk,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
 import type {
@@ -53,6 +55,8 @@ describe('ProjectMemberService', () => {
     const projectRepository: MockProxy<ProjectRepository> =
         mock<ProjectRepository>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const storageObjectService: MockProxy<StorageObjectService> =
+        mock<StorageObjectService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
     const tx = {} as IDatabaseTransactionClient;
@@ -142,9 +146,47 @@ describe('ProjectMemberService', () => {
                 },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
+                {
+                    provide: StorageObjectService,
+                    useValue: storageObjectService,
+                },
             ],
         }).compile();
         service = module.get(ProjectMemberService);
+    });
+
+    describe('toMemberView', () => {
+        it('replaces the user photo with its asset view and keeps every other field', () => {
+            const photo = {
+                key: 'users/user-2/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 64,
+                etag: null,
+            };
+            const view = {
+                key: photo.key,
+                contentType: photo.contentType,
+                size: photo.size,
+                url: 'https://cdn.example.com/users/user-2/photo.png',
+            };
+            const member: IProjectMember = {
+                ...baseProjectMemberRow,
+                user: { ...baseProjectMemberRow.user, photo },
+            };
+            storageObjectService.toAssetView.mockReturnValue(view);
+
+            const result = service.toMemberView(member);
+
+            expect(storageObjectService.toAssetView).toHaveBeenCalledWith(
+                photo
+            );
+            expect(result).toEqual({
+                ...member,
+                user: { ...member.user, photo: view },
+            });
+            expect(result.user.email).toBe('jane@example.com');
+        });
     });
 
     describe('validateProjectGuard', () => {

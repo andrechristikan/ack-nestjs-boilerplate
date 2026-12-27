@@ -107,4 +107,20 @@ describe('AnalyticMassRegistrationListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticMassRegistrationListRequestSchema.shape.page.meta()
+        ).toEqual({ description: 'page number, max 20', example: 1 });
+        expect(
+            AnalyticMassRegistrationListRequestSchema.shape.perPage.meta()
+        ).toEqual({ description: 'Data per page, max 100', example: 20 });
+        expect(
+            AnalyticMassRegistrationListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: mostCount, key. An empty or absent value uses `mostCount`.',
+            example: 'mostCount',
+        });
+    });
 });

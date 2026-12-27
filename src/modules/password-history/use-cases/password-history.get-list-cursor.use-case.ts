@@ -3,7 +3,7 @@ import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.u
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { PasswordHistorySharedListRequestDto } from '@modules/password-history/dtos/request/password-history.shared-list.request.dto';
-import type { IPasswordHistoryList } from '@modules/password-history/interfaces/password-history.interface';
+import type { IPasswordHistoryView } from '@modules/password-history/interfaces/password-history.interface';
 import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
 import { Injectable } from '@nestjs/common';
 import {
@@ -17,7 +17,7 @@ import { EnumPasswordHistoryCursorOrderBy } from '@modules/password-history/enum
 @Injectable()
 export class PasswordHistoryGetListCursorUseCase implements IAppUseCase<
     [IAuthJwtAccessContext, PasswordHistorySharedListRequestDto],
-    IResponsePaginationReturn<IPasswordHistoryList>
+    IResponsePaginationReturn<IPasswordHistoryView>
 > {
     constructor(
         private readonly passwordHistoryService: PasswordHistoryService,
@@ -28,7 +28,7 @@ export class PasswordHistoryGetListCursorUseCase implements IAppUseCase<
     async execute(
         authContext: IAuthJwtAccessContext,
         query: PasswordHistorySharedListRequestDto
-    ): Promise<IResponsePaginationReturn<IPasswordHistoryList>> {
+    ): Promise<IResponsePaginationReturn<IPasswordHistoryView>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: PasswordHistorySharedListCursorScope,
             orderBy: PasswordHistoryCursorOrderBy,
@@ -42,8 +42,10 @@ export class PasswordHistoryGetListCursorUseCase implements IAppUseCase<
                 params
             );
 
+        const passwordHistories = this.passwordHistoryService.toViewList(data);
+
         return {
-            data,
+            data: passwordHistories,
             ...others,
         };
     }

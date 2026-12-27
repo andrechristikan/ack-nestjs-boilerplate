@@ -11,7 +11,7 @@ import {
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
-    EnumAwsS3Accessibility,
+    EnumStorageDisk,
     EnumUserSocialProvider,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
@@ -48,16 +48,10 @@ describe('UserQueue', () => {
     });
 
     describe('deletePhotoEffect', () => {
-        it('returns the low-priority deletePhoto effect carrying the user, key, and access and no business key', () => {
+        it('returns the low-priority deletePhoto effect carrying the user, disk, and key and no business key', () => {
             const effect = queue.deletePhotoEffect('user-persimmon', {
-                bucket: 'bucket',
                 key: 'photo-profile/user-persimmon/previous.png',
-                cdnUrl: null,
-                completedUrl: 'https://cdn.example.com/previous.png',
-                mime: 'image/png',
-                extension: 'png',
-                access: EnumAwsS3Accessibility.public,
-                size: 1024,
+                disk: EnumStorageDisk.public,
             });
 
             expect(effect).toEqual({
@@ -65,8 +59,29 @@ describe('UserQueue', () => {
                 name: EnumUserProcess.deletePhoto,
                 data: {
                     userId: 'user-persimmon',
+                    disk: EnumStorageDisk.public,
                     key: 'photo-profile/user-persimmon/previous.png',
-                    access: EnumAwsS3Accessibility.public,
+                },
+                priority: EnumQueuePriority.low,
+                idempotencyKey: null,
+            });
+        });
+    });
+
+    describe('deleteImportEffect', () => {
+        it('returns the low-priority deleteImport effect carrying the user, disk, and key and no business key', () => {
+            const effect = queue.deleteImportEffect('user-persimmon', {
+                key: 'temporary/imports/users/user-persimmon/upload.csv',
+                disk: EnumStorageDisk.private,
+            });
+
+            expect(effect).toEqual({
+                queue: EnumUserQueue.user,
+                name: EnumUserProcess.deleteImport,
+                data: {
+                    userId: 'user-persimmon',
+                    disk: EnumStorageDisk.private,
+                    key: 'temporary/imports/users/user-persimmon/upload.csv',
                 },
                 priority: EnumQueuePriority.low,
                 idempotencyKey: null,

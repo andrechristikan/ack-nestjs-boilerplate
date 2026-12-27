@@ -51,4 +51,12 @@ describe('UserVerifyMobileNumberRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserVerifyMobileNumberRequestSchema.shape.otp.meta()).toEqual({
+            description:
+                'one-time code sent to the mobile number, digits only, at most 32 characters',
+            example: '123456',
+        });
+    });
 });

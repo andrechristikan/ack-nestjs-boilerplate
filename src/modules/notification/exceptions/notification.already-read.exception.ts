@@ -7,7 +7,7 @@ export class NotificationAlreadyReadException extends AppBaseException {
     readonly module = 'notification';
     readonly statusCode = EnumNotificationStatusCodeError.alreadyRead;
     readonly statusCodeKey = EnumNotificationStatusCodeError[this.statusCode];
-    readonly httpStatus = HttpStatus.BAD_REQUEST;
+    readonly httpStatus = HttpStatus.CONFLICT;
 
     constructor() {
         super('notification.error.alreadyRead');

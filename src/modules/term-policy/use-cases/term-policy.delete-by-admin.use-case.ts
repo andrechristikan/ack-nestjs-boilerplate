@@ -1,7 +1,7 @@
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import type { ITermPolicyView } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
 import { Injectable } from '@nestjs/common';
@@ -12,7 +12,7 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 @Injectable()
 export class TermPolicyDeleteByAdminUseCase implements IAppUseCase<
     [IRequestContext, IApiKeyContext, IAuthJwtAccessContext, string],
-    IResponseReturn<TermPolicy>
+    IResponseReturn<ITermPolicyView>
 > {
     constructor(
         private readonly termPolicyService: TermPolicyService,
@@ -25,7 +25,7 @@ export class TermPolicyDeleteByAdminUseCase implements IAppUseCase<
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         termPolicyId: string
-    ): Promise<IResponseReturn<TermPolicy>> {
+    ): Promise<IResponseReturn<ITermPolicyView>> {
         const termPolicy =
             await this.termPolicyContentService.getDraftById(termPolicyId);
         const deleted = await this.databaseService.withTransaction(async tx =>
@@ -38,6 +38,10 @@ export class TermPolicyDeleteByAdminUseCase implements IAppUseCase<
             )
         );
 
-        return { data: deleted };
+        const views = this.termPolicyContentService.toContentViews(
+            deleted.contents
+        );
+
+        return { data: { ...deleted, contents: views } };
     }
 }

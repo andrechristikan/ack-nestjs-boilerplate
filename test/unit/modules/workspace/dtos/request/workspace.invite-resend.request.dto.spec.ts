@@ -27,4 +27,14 @@ describe('WorkspaceInviteResendRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceInviteResendRequestSchema.shape.expiryDuration.meta()
+        ).toEqual({
+            description:
+                'Invite expiry duration in days; omitted falls back to the configured default (currently 7 days)',
+            example: 7,
+        });
+    });
 });

@@ -19,7 +19,7 @@ describe('TermPolicyContentPresignRequestSchema', () => {
     it('rejects an undeclared key', () => {
         const result = TermPolicyContentPresignRequestSchema.safeParse({
             ...payload,
-            key: 'term-policies/privacy/v1/en.hbs',
+            key: 'term-policies/privacy/v1/en/asset.hbs',
         });
 
         expect(result.error?.issues).toEqual([
@@ -75,5 +75,33 @@ describe('TermPolicyContentPresignRequestSchema', () => {
                 code: 'invalid_value',
             }),
         ]);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyContentPresignRequestSchema.shape.size.meta()).toEqual(
+            {
+                description:
+                    'Exact size in bytes of the file the client will upload',
+                example: 102400,
+            }
+        );
+        expect(TermPolicyContentPresignRequestSchema.shape.type.meta()).toEqual(
+            {
+                description: 'Type of the terms policy',
+                example: 'privacy',
+            }
+        );
+        expect(
+            TermPolicyContentPresignRequestSchema.shape.language.meta()
+        ).toEqual({
+            description: 'Language of the term document',
+            example: 'en',
+        });
+        expect(
+            TermPolicyContentPresignRequestSchema.shape.version.meta()
+        ).toEqual({
+            description: 'Version of the terms policy',
+            example: 1,
+        });
     });
 });

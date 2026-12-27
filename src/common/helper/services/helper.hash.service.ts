@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { argon2, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import {
     HelperHashArgon2PhcRegex,
     HelperHashBase64PaddingRegex,
@@ -22,16 +23,7 @@ export class HelperHashService {
     private async deriveArgon2(
         parameters: IHelperHashArgon2Parameters
     ): Promise<Buffer> {
-        return new Promise((resolve, reject) => {
-            argon2('argon2id', parameters, (error, derivedKey) => {
-                if (error) {
-                    reject(error);
-                    return;
-                }
-
-                resolve(derivedKey);
-            });
-        });
+        return promisify(argon2)('argon2id', parameters);
     }
 
     async argon2Hash(value: string): Promise<string> {

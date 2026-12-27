@@ -120,4 +120,28 @@ describe('TermPolicyAdminListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyAdminListRequestSchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(TermPolicyAdminListRequestSchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(TermPolicyAdminListRequestSchema.shape.orderBy.meta()).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, recentlyPublished, latestVersion. An empty or absent value uses `latest`.',
+            example: 'latest',
+        });
+        expect(TermPolicyAdminListRequestSchema.shape.type.meta()).toEqual({
+            description: 'Filter by type, at most 256 characters',
+            example: '',
+        });
+        expect(TermPolicyAdminListRequestSchema.shape.status.meta()).toEqual({
+            description: 'Filter by status, at most 256 characters',
+            example: '',
+        });
+    });
 });

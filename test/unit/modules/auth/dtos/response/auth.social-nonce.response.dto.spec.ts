@@ -43,4 +43,16 @@ describe('AuthSocialNonceResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AuthSocialNonceResponseSchema.shape.nonce.meta()).toEqual({
+            description:
+                'One-time value the client passes to the social provider when it starts a login',
+            example: expect.any(String),
+        });
+        expect(AuthSocialNonceResponseSchema.shape.expiredAt.meta()).toEqual({
+            description: 'Date the nonce stops being accepted',
+            example: expect.any(Date),
+        });
+    });
 });

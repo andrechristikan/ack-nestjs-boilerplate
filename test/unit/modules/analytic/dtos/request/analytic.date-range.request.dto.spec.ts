@@ -52,4 +52,16 @@ describe('AnalyticDateRangeRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(AnalyticDateRangeRequestSchema.shape.startDate.meta()).toEqual({
+            description: 'Range start (inclusive)',
+            example: '2026-01-01T00:00:00.000Z',
+        });
+        expect(AnalyticDateRangeRequestSchema.shape.endDate.meta()).toEqual({
+            description:
+                'Range end (exclusive); the range cannot exceed the maximum window',
+            example: '2026-02-01T00:00:00.000Z',
+        });
+    });
 });

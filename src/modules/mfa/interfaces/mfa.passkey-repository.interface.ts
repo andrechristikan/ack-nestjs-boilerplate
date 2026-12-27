@@ -27,7 +27,7 @@ export interface IMfaPasskeyRepository {
         counter: number,
         now: Date,
         updatedBy: string
-    ): Promise<boolean>;
+    ): Promise<void>;
     updateNameInTx(
         tx: IDatabaseTransactionClient,
         userId: string,

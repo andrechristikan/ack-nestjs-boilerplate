@@ -3,7 +3,7 @@ import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import type { ITermPolicyView } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
 import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
@@ -21,7 +21,7 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
         IAuthJwtAccessContext,
         TermPolicyCreateRequestDto,
     ],
-    IResponseReturn<TermPolicy>
+    IResponseReturn<ITermPolicyView>
 > {
     constructor(
         private readonly termPolicyService: TermPolicyService,
@@ -36,14 +36,14 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         body: TermPolicyCreateRequestDto
-    ): Promise<IResponseReturn<TermPolicy>> {
+    ): Promise<IResponseReturn<ITermPolicyView>> {
         const termPolicyId = this.databaseUtil.createId();
 
         const { checks, readFailure } =
             await this.termPolicyService.prepareCreateByAdmin(body);
 
-        const isRejected = this.termPolicyUtil.isContentRejected(checks);
-        if (isRejected) {
+        const hasRefused = this.termPolicyUtil.hasRefusedContent(checks);
+        if (hasRefused) {
             await this.databaseService.withTransaction(async tx =>
                 this.termPolicyContentService.deleteRejectedContentInTx(
                     tx,
@@ -54,8 +54,8 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
         if (readFailure instanceof AppBaseException) {
             throw readFailure;
         }
-        this.termPolicyContentService.assertContentSizeAllowed(checks);
-        this.termPolicyContentService.assertContentTypeValid(checks);
+        const contents =
+            this.termPolicyContentService.assertContentsConfirmed(checks);
 
         const created = await this.databaseService.withTransaction(async tx =>
             this.termPolicyService.createByAdminInTx(
@@ -65,10 +65,14 @@ export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
                 authContext,
                 termPolicyId,
                 body,
-                checks.map(({ content }) => content)
+                contents
             )
         );
 
-        return { data: created };
+        const views = this.termPolicyContentService.toContentViews(
+            created.contents
+        );
+
+        return { data: { ...created, contents: views } };
     }
 }

@@ -19,11 +19,7 @@ export class HealthAwsSesIndicator {
         const indicator = this.healthIndicatorService.check(key);
 
         try {
-            const connection = await this.awsSesService.checkConnection();
-
-            if (!connection) {
-                return indicator.down('AWS SES connection failed');
-            }
+            await this.awsSesService.checkConnection();
 
             return indicator.up();
         } catch (err: unknown) {

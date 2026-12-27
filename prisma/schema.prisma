@@ -911,7 +911,7 @@ model AnalyticSnapshotItem {
   @@map("AnalyticSnapshotItems")
 }
 
-enum EnumAwsS3Accessibility {
+enum EnumStorageDisk {
   public
   private
 }
@@ -1264,26 +1264,20 @@ type MfaChallengeDevice {
 }
 
 type UserPhoto {
-  bucket       String
-  key          String
-  cdnUrl       String?
-  completedUrl String
-  mime         String
-  extension    String
-  access       EnumAwsS3Accessibility
-  size         Int
+  key         String
+  disk        EnumStorageDisk
+  contentType String
+  size        Int
+  etag        String?
 }
 
 type TermPolicyContent {
-  language     String
-  bucket       String
-  key          String
-  cdnUrl       String?
-  completedUrl String
-  mime         String
-  extension    String
-  access       EnumAwsS3Accessibility
-  size         Int
+  language    String
+  key         String
+  disk        EnumStorageDisk
+  contentType String
+  size        Int
+  etag        String?
 }
 
 type UserAgentBrowser {

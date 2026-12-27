@@ -1,4 +1,3 @@
-import { AwsModule } from '@common/aws/aws.module';
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
 import { CountryModule } from '@modules/country/country.module';
 import { DeviceModule } from '@modules/device/device.module';
@@ -17,6 +16,8 @@ import { UserLogoutUseCase } from '@modules/user/use-cases/user.logout.use-case'
 import { UserSignUpUseCase } from '@modules/user/use-cases/user.sign-up.use-case';
 import { UserCreateByAdminUseCase } from '@modules/user/use-cases/user.create-by-admin.use-case';
 import { UserImportByAdminUseCase } from '@modules/user/use-cases/user.import-by-admin.use-case';
+import { UserGenerateImportPresignByAdminUseCase } from '@modules/user/use-cases/user.generate-import-presign-by-admin.use-case';
+import { UserProcessDeleteImportUseCase } from '@modules/user/use-cases/user.process-delete-import.use-case';
 import { UserExportByAdminUseCase } from '@modules/user/use-cases/user.export-by-admin.use-case';
 import { UserGetListOffsetByAdminUseCase } from '@modules/user/use-cases/user.get-list-offset-by-admin.use-case';
 import { UserGetOneUseCase } from '@modules/user/use-cases/user.get-one.use-case';
@@ -38,7 +39,6 @@ import { UserUpdateProfileUseCase } from '@modules/user/use-cases/user.update-pr
 import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
 import { UserUpdatePhotoProfileUseCase } from '@modules/user/use-cases/user.update-photo-profile.use-case';
 import { UserDeletePhotoProfileUseCase } from '@modules/user/use-cases/user.delete-photo-profile.use-case';
-import { UserUploadPhotoProfileUseCase } from '@modules/user/use-cases/user.upload-photo-profile.use-case';
 import { UserClaimUsernameUseCase } from '@modules/user/use-cases/user.claim-username.use-case';
 import { UserVerifyEmailUseCase } from '@modules/user/use-cases/user.verify-email.use-case';
 import { UserSendVerificationEmailUseCase } from '@modules/user/use-cases/user.send-verification-email.use-case';
@@ -67,6 +67,7 @@ import { Module } from '@nestjs/common';
         UserSignUpUseCase,
         UserCreateByAdminUseCase,
         UserImportByAdminUseCase,
+        UserGenerateImportPresignByAdminUseCase,
         UserExportByAdminUseCase,
         UserGetListOffsetByAdminUseCase,
         UserGetOneUseCase,
@@ -88,7 +89,6 @@ import { Module } from '@nestjs/common';
         UserGeneratePhotoProfilePresignUseCase,
         UserUpdatePhotoProfileUseCase,
         UserDeletePhotoProfileUseCase,
-        UserUploadPhotoProfileUseCase,
         UserClaimUsernameUseCase,
         UserVerifyEmailUseCase,
         UserSendVerificationEmailUseCase,
@@ -96,6 +96,7 @@ import { Module } from '@nestjs/common';
         UserSendVerificationMobileNumberUseCase,
         UserVerifyMobileNumberUseCase,
         UserProcessDeletePhotoUseCase,
+        UserProcessDeleteImportUseCase,
         UserProcessImportByAdminUseCase,
         UserProcessExportByAdminUseCase,
         UserProcessDeleteSelfUseCase,
@@ -113,6 +114,7 @@ import { Module } from '@nestjs/common';
         UserSignUpUseCase,
         UserCreateByAdminUseCase,
         UserImportByAdminUseCase,
+        UserGenerateImportPresignByAdminUseCase,
         UserExportByAdminUseCase,
         UserGetListOffsetByAdminUseCase,
         UserGetOneUseCase,
@@ -134,7 +136,6 @@ import { Module } from '@nestjs/common';
         UserGeneratePhotoProfilePresignUseCase,
         UserUpdatePhotoProfileUseCase,
         UserDeletePhotoProfileUseCase,
-        UserUploadPhotoProfileUseCase,
         UserClaimUsernameUseCase,
         UserVerifyEmailUseCase,
         UserSendVerificationEmailUseCase,
@@ -142,6 +143,7 @@ import { Module } from '@nestjs/common';
         UserSendVerificationMobileNumberUseCase,
         UserVerifyMobileNumberUseCase,
         UserProcessDeletePhotoUseCase,
+        UserProcessDeleteImportUseCase,
         UserProcessImportByAdminUseCase,
         UserProcessExportByAdminUseCase,
         UserProcessDeleteSelfUseCase,
@@ -150,7 +152,6 @@ import { Module } from '@nestjs/common';
     ],
     imports: [
         ActivityLogModule,
-        AwsModule,
         CountryModule,
         DeviceModule,
         MfaModule,

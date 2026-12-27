@@ -92,4 +92,20 @@ describe('ActivityLogAdminListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ActivityLogAdminListRequestSchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(ActivityLogAdminListRequestSchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(ActivityLogAdminListRequestSchema.shape.orderBy.meta()).toEqual({
+            description:
+                'Sort preset name. Available presets: latest. An empty or absent value uses `latest`.',
+            example: EnumActivityLogOrderBy.latest,
+        });
+    });
 });

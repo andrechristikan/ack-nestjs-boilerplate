@@ -5,7 +5,7 @@ import { PolicyProtectedActionEmptyException } from '@modules/policy/exceptions/
 
 describe('PolicyProtectedActionEmptyException', () => {
     describe('constructor', () => {
-        it('declares the app unknown contract with its description as message', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const exception = new PolicyProtectedActionEmptyException();
 
             expect(exception).toBeInstanceOf(AppUnknownException);

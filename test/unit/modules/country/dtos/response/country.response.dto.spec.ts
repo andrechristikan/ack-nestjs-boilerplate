@@ -64,4 +64,51 @@ describe('CountryResponseSchema', () => {
             'South America',
         ]).toContain(example);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(CountryResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(CountryResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(CountryResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(CountryResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(CountryResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(CountryResponseSchema.shape.name.meta()).toEqual({
+            description: 'Country name',
+            example: expect.any(String),
+        });
+        expect(CountryResponseSchema.shape.alpha2Code.meta()).toEqual({
+            description: 'Country code, Alpha 2 code version',
+            example: expect.any(String),
+        });
+        expect(CountryResponseSchema.shape.alpha3Code.meta()).toEqual({
+            description: 'Country code, Alpha 3 code version',
+            example: expect.any(String),
+        });
+        expect(CountryResponseSchema.shape.phoneCode.meta()).toEqual({
+            description: 'Country phone code',
+            example: [expect.any(String)],
+        });
+        expect(CountryResponseSchema.shape.continent.meta()).toEqual({
+            description: 'Continent the country belongs to',
+            example: expect.any(String),
+        });
+        expect(CountryResponseSchema.shape.timezone.meta()).toEqual({
+            description: 'Timezone of the country',
+            example: expect.any(String),
+        });
+    });
 });

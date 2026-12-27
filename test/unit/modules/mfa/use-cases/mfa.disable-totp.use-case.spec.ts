@@ -287,7 +287,7 @@ describe('MfaDisableTotpUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('asserts the re-authentication before the transaction, then completes, disables, revokes every other session and keeps the current one, and adds the disable entry on one tx', async () => {
+        it('asserts the reauthentication before the transaction, then completes, disables, revokes every other session and keeps the current one, and adds the disable entry on one tx', async () => {
             const calls: string[] = [];
             userAuthService.checkReauthenticationPassword.mockImplementation(
                 async () => {
@@ -588,7 +588,7 @@ describe('MfaDisableTotpUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('rethrows an app exception of the transaction unchanged, adding no entry', async () => {
+        it('rethrows an `AppBaseException` of the transaction unchanged, adding no entry', async () => {
             const failure = new MfaInvalidException();
             userAuthService.completeReauthenticationInTx.mockRejectedValue(
                 failure

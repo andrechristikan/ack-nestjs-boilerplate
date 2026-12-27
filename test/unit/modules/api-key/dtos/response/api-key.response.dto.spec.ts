@@ -46,4 +46,51 @@ describe('ApiKeyResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ApiKeyResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(ApiKeyResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(ApiKeyResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(ApiKeyResponseSchema.shape.isActive.meta()).toEqual({
+            description: 'Active flag of api key',
+            example: true,
+        });
+        expect(ApiKeyResponseSchema.shape.startAt.meta()).toEqual({
+            description: 'Api Key start date',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyResponseSchema.shape.endAt.meta()).toEqual({
+            description: 'Api Key end date',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyResponseSchema.shape.name.meta()).toEqual({
+            description: 'Name of api key',
+            example: expect.any(String),
+        });
+        expect(ApiKeyResponseSchema.shape.type.meta()).toEqual({
+            description: 'Type of api key',
+            example: EnumApiKeyType.default,
+        });
+        expect(ApiKeyResponseSchema.shape.key.meta()).toEqual({
+            description: 'Unique key of api key',
+            example: expect.any(String),
+        });
+    });
 });

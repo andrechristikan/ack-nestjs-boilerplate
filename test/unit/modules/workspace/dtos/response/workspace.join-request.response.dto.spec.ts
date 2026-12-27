@@ -51,4 +51,80 @@ describe('WorkspaceJoinRequestResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceJoinRequestResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(
+            WorkspaceJoinRequestResponseSchema.shape.createdAt.meta()
+        ).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(
+            WorkspaceJoinRequestResponseSchema.shape.createdBy.meta()
+        ).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(
+            WorkspaceJoinRequestResponseSchema.shape.updatedAt.meta()
+        ).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(
+            WorkspaceJoinRequestResponseSchema.shape.updatedBy.meta()
+        ).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(
+            WorkspaceJoinRequestResponseSchema.shape.workspaceId.meta()
+        ).toEqual({
+            description: 'Identifier of the workspace the join request targets',
+            example: expect.any(String),
+        });
+        expect(WorkspaceJoinRequestResponseSchema.shape.userId.meta()).toEqual({
+            description:
+                'Identifier of the user who submitted the join request',
+            example: expect.any(String),
+        });
+        expect(WorkspaceJoinRequestResponseSchema.shape.status.meta()).toEqual({
+            description: 'Current status of the join request',
+            example: 'pending',
+        });
+        expect(WorkspaceJoinRequestResponseSchema.shape.message.meta()).toEqual(
+            {
+                description: 'Optional message from the requester',
+                example: expect.any(String),
+            }
+        );
+        expect(
+            WorkspaceJoinRequestResponseSchema.shape.rejectReasonCode.meta()
+        ).toEqual({
+            description: 'Coded reason when the join request was rejected',
+            example: 'wrongWorkspace',
+        });
+        expect(
+            WorkspaceJoinRequestResponseSchema.shape.reviewedByUserId.meta()
+        ).toEqual({
+            description: 'Identifier of the user who reviewed the join request',
+            example: expect.any(String),
+        });
+        expect(
+            WorkspaceJoinRequestResponseSchema.shape.reviewedAt.meta()
+        ).toEqual({
+            description: 'When the join request was reviewed',
+            example: expect.any(Date),
+        });
+        expect(
+            WorkspaceJoinRequestResponseSchema.shape.expiredAt.meta()
+        ).toEqual({
+            description: 'When the pending join request expires',
+            example: expect.any(Date),
+        });
+    });
 });

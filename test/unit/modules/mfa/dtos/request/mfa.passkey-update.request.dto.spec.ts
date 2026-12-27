@@ -45,4 +45,11 @@ describe('MfaPasskeyUpdateRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(MfaPasskeyUpdateRequestSchema.shape.name.meta()).toEqual({
+            description: 'Name of the passkey, at most 50 characters',
+            example: 'laptop',
+        });
+    });
 });

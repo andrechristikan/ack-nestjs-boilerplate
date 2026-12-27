@@ -267,7 +267,7 @@ describe('MfaRegenerateBackupCodesUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('asserts the re-authentication before the transaction, then completes and regenerates on one tx', async () => {
+        it('asserts the reauthentication before the transaction, then completes and regenerates on one tx', async () => {
             mfaService.regenerateBackupCodesInTx.mockResolvedValue([
                 'CODE000001',
                 'CODE000002',

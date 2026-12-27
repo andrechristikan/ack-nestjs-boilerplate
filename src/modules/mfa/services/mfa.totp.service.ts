@@ -251,7 +251,7 @@ export class MfaTotpService {
         }
     }
 
-    /** Moves the given pending secret into the confirmed one and stamps the step; a pending secret the row does not hold throws MfaTotpSetupRequiredException. */
+    /** Moves the given pending secret into the confirmed one and stamps the step. */
     async enableInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
@@ -259,25 +259,19 @@ export class MfaTotpService {
         step: number
     ): Promise<void> {
         const now = this.helperDateService.now();
-        const isEnabled = await this.mfaTotpRepository.enableInTx(
+        await this.mfaTotpRepository.enableInTx(
             tx,
             userId,
             pendingSecret,
             step,
             now
         );
-        if (!isEnabled) {
-            throw new MfaTotpSetupRequiredException();
-        }
     }
 
     async disableInTx(
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        const isDisabled = await this.mfaTotpRepository.disableInTx(tx, userId);
-        if (!isDisabled) {
-            throw new MfaTotpNotEnabledException();
-        }
+        await this.mfaTotpRepository.disableInTx(tx, userId);
     }
 }

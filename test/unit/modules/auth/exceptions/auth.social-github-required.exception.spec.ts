@@ -5,7 +5,7 @@ import { AuthSocialGithubRequiredException } from '@modules/auth/exceptions/auth
 
 describe('AuthSocialGithubRequiredException', () => {
     describe('constructor', () => {
-        it('declares the auth module contract for a missing or malformed GitHub sign-in body', () => {
+        it('declares the auth module contract for a missing or malformed GitHub login body', () => {
             const exception = new AuthSocialGithubRequiredException();
 
             expect(exception).toBeInstanceOf(AppBaseException);

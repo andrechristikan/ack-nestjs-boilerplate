@@ -87,7 +87,7 @@ describe('AnalyticAnomalyService', () => {
             'app.timezone': 'Asia/Jakarta',
         });
         featureFlagService.getMetadataNumber.mockResolvedValue(5);
-        analyticCache.buildAnomalySummaryKey.mockImplementation(
+        analyticCache.buildAnalyticAnomalySummaryKey.mockImplementation(
             (signal, window) => `${signal}:${window}`
         );
         cacheService.readThrough.mockImplementation(
@@ -179,7 +179,9 @@ describe('AnalyticAnomalyService', () => {
 
             await service.getAnomalyLoginSpikeIp();
 
-            expect(analyticCache.buildAnomalySummaryKey).toHaveBeenCalledWith(
+            expect(
+                analyticCache.buildAnalyticAnomalySummaryKey
+            ).toHaveBeenCalledWith(
                 EnumAnalyticAnomalySignal.loginSpikeIp,
                 '600000'
             );
@@ -259,7 +261,9 @@ describe('AnalyticAnomalyService', () => {
             const result = await service.getAnomalyFailedLoginSpike();
 
             expect(result).toEqual(cached);
-            expect(analyticCache.buildAnomalySummaryKey).toHaveBeenCalledWith(
+            expect(
+                analyticCache.buildAnalyticAnomalySummaryKey
+            ).toHaveBeenCalledWith(
                 EnumAnalyticAnomalySignal.failedLoginSpike,
                 AnalyticCacheEmptyToken
             );

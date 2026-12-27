@@ -43,4 +43,13 @@ describe('UserUpdateProfilePhotoRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(UserUpdateProfilePhotoRequestSchema.shape.key.meta()).toEqual({
+            description:
+                'Key of the uploaded profile photo, as returned by the presign step',
+            example:
+                'users/507f1f77bcf86cd799439011/profile/aB3xY9zQ1mN7pR2sT4vW.jpg',
+        });
+    });
 });

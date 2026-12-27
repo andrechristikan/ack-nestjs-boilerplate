@@ -22,6 +22,16 @@ describe('LoggerUrlUtil', () => {
             );
         });
 
+        it('redacts S3 signed transfer credentials in query strings', () => {
+            const result = util.redactUrl(
+                'https://ack-private.s3.us-east-1.amazonaws.com/users/photo.png?X-Amz-Signature=signed&X-Amz-Credential=identity&X-Amz-Security-Token=session',
+                null
+            );
+            expect(result).toBe(
+                `https://ack-private.s3.us-east-1.amazonaws.com/users/photo.png?X-Amz-Signature=${LoggerRedactedValue}&X-Amz-Credential=${LoggerRedactedValue}&X-Amz-Security-Token=${LoggerRedactedValue}`
+            );
+        });
+
         it('redacts a path segment whose template param name is sensitive', () => {
             const result = util.redactUrl(
                 '/api/v1/reset/abc123',

@@ -5,6 +5,7 @@ import type {
     SessionListSelect,
     SessionRefSelect,
 } from '@modules/session/constants/session.constant';
+import type { IUserRefView } from '@modules/user/interfaces/user.interface';
 import type {
     EnumSessionProcess,
     EnumSessionQueue,
@@ -13,6 +14,11 @@ import type {
 export type ISessionList = Prisma.SessionGetPayload<{
     select: typeof SessionListSelect;
 }>;
+
+export interface ISessionView extends Omit<ISessionList, 'user' | 'revokedBy'> {
+    user: IUserRefView;
+    revokedBy: IUserRefView | null;
+}
 
 export type ISessionRef = Prisma.SessionGetPayload<{
     select: typeof SessionRefSelect;

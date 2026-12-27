@@ -27,4 +27,19 @@ describe('AnalyticOptionalDateRangeRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticOptionalDateRangeRequestSchema.shape.startDate.meta()
+        ).toEqual({
+            description: 'Optional range start (inclusive)',
+            example: '2026-01-01T00:00:00.000Z',
+        });
+        expect(
+            AnalyticOptionalDateRangeRequestSchema.shape.endDate.meta()
+        ).toEqual({
+            description: 'Optional range end (exclusive)',
+            example: '2026-02-01T00:00:00.000Z',
+        });
+    });
 });

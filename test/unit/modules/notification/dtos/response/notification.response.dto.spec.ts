@@ -82,4 +82,59 @@ describe('NotificationResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(NotificationResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(NotificationResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(NotificationResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(NotificationResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(NotificationResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(NotificationResponseSchema.shape.userId.meta()).toEqual({
+            description: 'Identifier of the user the notification belongs to',
+            example: expect.any(String),
+        });
+        expect(NotificationResponseSchema.shape.type.meta()).toEqual({
+            description: 'Type of the notification',
+            example: EnumNotificationType.securityAlert,
+        });
+        expect(NotificationResponseSchema.shape.priority.meta()).toEqual({
+            description: 'Priority of the notification',
+            example: EnumNotificationPriority.high,
+        });
+        expect(NotificationResponseSchema.shape.title.meta()).toEqual({
+            description: 'Title shown to the user',
+            example: 'Login',
+        });
+        expect(NotificationResponseSchema.shape.body.meta()).toEqual({
+            description: 'Body text shown to the user',
+            example: 'Login from web via credential',
+        });
+        expect(NotificationResponseSchema.shape.metadata.meta()).toEqual({
+            description: 'Additional payload attached to the notification',
+            example: { exampleKey: 'exampleValue' },
+        });
+        expect(NotificationResponseSchema.shape.isRead.meta()).toEqual({
+            description: 'Whether the user has read the notification',
+            example: false,
+        });
+        expect(NotificationResponseSchema.shape.readAt.meta()).toEqual({
+            description: 'When the user read the notification',
+            example: expect.any(Date),
+        });
+    });
 });

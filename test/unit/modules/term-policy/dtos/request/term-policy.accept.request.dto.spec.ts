@@ -30,4 +30,11 @@ describe('TermPolicyAcceptRequestSchema', () => {
             expect.objectContaining({ path: ['type'], code: 'invalid_value' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyAcceptRequestSchema.shape.type.meta()).toEqual({
+            description: 'Type of the terms policy',
+            example: EnumTermPolicyType.privacy,
+        });
+    });
 });

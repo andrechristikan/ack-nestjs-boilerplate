@@ -81,7 +81,7 @@ export const NotificationKindContract: INotificationKindContracts = {
         secrets: ['link'],
         keyPattern: EnumNotificationKeyPattern.referencePattern,
         metadataFields: [],
-        templateFields: ['link', 'reference', 'expiredAt', 'expiredInMinutes'],
+        templateFields: ['link', 'reference', 'expiredAt', 'expiresInMinutes'],
         dateFields: ['expiredAt'],
     },
     [EnumNotificationKind.verificationMobileNumber]: {
@@ -99,7 +99,7 @@ export const NotificationKindContract: INotificationKindContracts = {
         secrets: ['otp'],
         keyPattern: EnumNotificationKeyPattern.referencePattern,
         metadataFields: [],
-        templateFields: ['otp', 'reference', 'expiredInMinutes'],
+        templateFields: ['otp', 'reference', 'expiresInMinutes'],
         dateFields: [],
     },
     [EnumNotificationKind.reauthenticationOtp]: {
@@ -117,7 +117,7 @@ export const NotificationKindContract: INotificationKindContracts = {
         secrets: ['otp'],
         keyPattern: null,
         metadataFields: [],
-        templateFields: ['otp', 'action', 'expiredInMinutes'],
+        templateFields: ['otp', 'action', 'expiresInMinutes'],
         dateFields: [],
     },
     [EnumNotificationKind.verifiedEmail]: {
@@ -213,7 +213,7 @@ export const NotificationKindContract: INotificationKindContracts = {
         secrets: ['link'],
         keyPattern: EnumNotificationKeyPattern.referencePattern,
         metadataFields: [],
-        templateFields: ['link', 'reference', 'expiredAt', 'expiredInMinutes'],
+        templateFields: ['link', 'reference', 'expiredAt', 'expiresInMinutes'],
         dateFields: ['expiredAt'],
     },
     [EnumNotificationKind.resetPassword]: {
@@ -296,6 +296,24 @@ export const NotificationKindContract: INotificationKindContracts = {
         metadataFields: ['methodLabel', 'lockedUntil'],
         templateFields: ['methodLabel', 'lockedUntil'],
         dateFields: ['lockedUntil'],
+    },
+    [EnumNotificationKind.existingAccountSignUp]: {
+        type: EnumNotificationType.securityAlert,
+        priority: EnumNotificationPriority.critical,
+        isMandatory: true,
+        title: 'notification.notify.existingAccountSignUp.title',
+        body: 'notification.notify.existingAccountSignUp.body',
+        pendingChannels: [EnumNotificationChannel.email],
+        deliveredChannels: [
+            EnumNotificationChannel.silent,
+            EnumNotificationChannel.inApp,
+        ],
+        queuePriority: EnumQueuePriority.medium,
+        secrets: [],
+        keyPattern: EnumNotificationKeyPattern.userDayPattern,
+        metadataFields: [],
+        templateFields: [],
+        dateFields: [],
     },
     [EnumNotificationKind.newDeviceLogin]: {
         type: EnumNotificationType.securityAlert,

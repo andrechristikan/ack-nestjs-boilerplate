@@ -1,4 +1,3 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import { WorkspaceMemberResponseSchema } from '@modules/workspace/dtos/response/workspace.member.response.dto';
 
@@ -15,14 +14,10 @@ describe('WorkspaceMemberResponseSchema', () => {
         name: 'Jane Doe',
         username: 'jane',
         photo: {
-            bucket: 'BUCKET',
             key: 'photos/jane.jpg',
-            cdnUrl: 'https://cdn.example.com/photos/jane.jpg',
-            completedUrl: 'https://cdn.example.com/photos/jane.jpg',
-            mime: 'image/jpeg',
-            extension: 'jpg',
-            access: EnumAwsS3Accessibility.public,
+            contentType: 'image/jpeg',
             size: 1024,
+            url: 'https://cdn.example.com/photos/jane.jpg',
         },
     };
 
@@ -63,5 +58,65 @@ describe('WorkspaceMemberResponseSchema', () => {
         });
 
         expect(result).toEqual(row);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceMemberResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(WorkspaceMemberResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(WorkspaceMemberResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(WorkspaceMemberResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(WorkspaceMemberResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(WorkspaceMemberResponseSchema.shape.workspaceId.meta()).toEqual({
+            description: 'Identifier of the workspace the member belongs to',
+            example: expect.any(String),
+        });
+        expect(WorkspaceMemberResponseSchema.shape.userId.meta()).toEqual({
+            description: 'Identifier of the member user',
+            example: expect.any(String),
+        });
+        expect(WorkspaceMemberResponseSchema.shape.user.meta()).toEqual({
+            description: 'Embedded user of this workspace member',
+            example: {
+                id: expect.any(String),
+                email: expect.any(String),
+                createdAt: expect.any(Date),
+                createdBy: expect.any(String),
+                updatedAt: expect.any(Date),
+                updatedBy: expect.any(String),
+                deletedAt: expect.any(Date),
+                deletedBy: expect.any(String),
+                name: expect.any(String),
+                username: expect.any(String),
+                photo: {
+                    key: expect.any(String),
+                    contentType: 'image/jpeg',
+                    size: 48213,
+                    url: expect.any(String),
+                },
+            },
+        });
+        expect(WorkspaceMemberResponseSchema.shape.role.meta()).toEqual({
+            description: 'Workspace role of the member',
+            example: 'member',
+        });
+        expect(WorkspaceMemberResponseSchema.shape.joinedAt.meta()).toEqual({
+            description: 'When the user joined the workspace',
+            example: expect.any(Date),
+        });
     });
 });

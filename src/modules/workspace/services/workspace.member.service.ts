@@ -14,6 +14,7 @@ import {
 import type { WorkspaceMember } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { WorkspaceHeaderMissingException } from '@modules/workspace/exceptions/workspace.header-missing.exception';
 import { WorkspaceLastOwnerException } from '@modules/workspace/exceptions/workspace.last-owner.exception';
 import { WorkspaceMemberForbiddenException } from '@modules/workspace/exceptions/workspace.member-forbidden.exception';
@@ -26,6 +27,7 @@ import { WorkspaceTransferTargetInactiveException } from '@modules/workspace/exc
 import type {
     IWorkspaceContext,
     IWorkspaceMember,
+    IWorkspaceMemberView,
     IWorkspaceMemberWithEmail,
     IWorkspaceTransfer,
     IWorkspaceTransferMember,
@@ -42,7 +44,8 @@ export class WorkspaceMemberService {
         private readonly workspaceMemberRepository: WorkspaceMemberRepository,
         private readonly workspaceRepository: WorkspaceRepository,
         private readonly outboxService: OutboxService,
-        private readonly activityLogQueue: ActivityLogQueue
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly storageObjectService: StorageObjectService
     ) {}
 
     private isPeerActionAllowed(
@@ -110,6 +113,12 @@ export class WorkspaceMemberService {
         );
 
         return { ownerMember: demoted, targetMember: promoted };
+    }
+
+    toMemberView(member: IWorkspaceMember): IWorkspaceMemberView {
+        const photo = this.storageObjectService.toAssetView(member.user.photo);
+
+        return { ...member, user: { ...member.user, photo } };
     }
 
     /** An `owner` passes without being in `allowedRoles`; with a non-empty list any other role must be in it. */

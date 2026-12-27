@@ -260,7 +260,7 @@ export class MfaSharedController {
 
     @Doc({
         summary:
-            'generate the options to re-authenticate with a passkey, with the challenge token',
+            'generate the options to reauthenticate with a passkey, with the challenge token',
     })
     @Response('mfa.passkey.reauthenticationGenerate', {
         schema: MfaPasskeyReauthenticationGenerateResponseSchema,

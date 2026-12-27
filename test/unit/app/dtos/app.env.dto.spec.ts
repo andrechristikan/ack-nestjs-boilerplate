@@ -55,14 +55,13 @@ describe('AppEnvSchema', () => {
             EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
             EMAIL_SUPPORT_ADDRESS: 'support@example.com',
 
-            AWS_S3_ACCESS_KEY_ID: 's3-key',
-            AWS_S3_SECRET_ACCESS_KEY: 's3-secret',
-            AWS_S3_REGION: 'ap-southeast-1',
-            AWS_S3_PUBLIC_BUCKET: 'public',
-            AWS_S3_PUBLIC_ARN: 'arn:aws:s3:::public',
-            AWS_S3_PRIVATE_BUCKET: 'private',
-            AWS_S3_PRIVATE_ARN: 'arn:aws:s3:::private',
-
+            STORAGE_PUBLIC_BASE_URL:
+                'https://public.s3.us-east-1.amazonaws.com',
+            STORAGE_REGION: 'us-east-1',
+            STORAGE_ACCESS_KEY_ID: 'storage-key',
+            STORAGE_SECRET_ACCESS_KEY: 'storage-secret',
+            STORAGE_PUBLIC_BUCKET: 'public',
+            STORAGE_PRIVATE_BUCKET: 'private',
             AWS_SES_ACCESS_KEY_ID: 'ses-key',
             AWS_SES_SECRET_ACCESS_KEY: 'ses-secret',
             AWS_SES_REGION: 'ap-southeast-1',
@@ -73,6 +72,96 @@ describe('AppEnvSchema', () => {
             SENTRY_TRACES_SAMPLE_RATE: '0.3',
             SENTRY_PROFILE_SESSION_SAMPLE_RATE: '0.3',
         };
+    });
+
+    describe('storage validation', () => {
+        const requiredStringKeys = [
+            'STORAGE_REGION',
+            'STORAGE_ACCESS_KEY_ID',
+            'STORAGE_SECRET_ACCESS_KEY',
+            'STORAGE_PUBLIC_BUCKET',
+            'STORAGE_PRIVATE_BUCKET',
+        ];
+
+        it.each(requiredStringKeys)('refuses a blank %s', key => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                [key]: '',
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({ path: [key], code: 'too_small' }),
+            ]);
+        });
+
+        it.each([...requiredStringKeys, 'STORAGE_PUBLIC_BASE_URL'])(
+            'refuses a missing %s',
+            key => {
+                const withoutKey = { ...validEnv };
+                delete withoutKey[key];
+
+                const result = AppEnvSchema.safeParse(withoutKey);
+
+                expect(result.error?.issues).toEqual([
+                    expect.objectContaining({
+                        path: [key],
+                        code: 'invalid_type',
+                    }),
+                ]);
+            }
+        );
+
+        it.each([
+            ['', 'invalid_format'],
+            ['public.example.com', 'invalid_format'],
+            ['https://public.example.com/', 'custom'],
+        ])('refuses STORAGE_PUBLIC_BASE_URL "%s"', (value, code) => {
+            const result = AppEnvSchema.safeParse({
+                ...validEnv,
+                STORAGE_PUBLIC_BASE_URL: value,
+            });
+
+            expect(result.error?.issues).toEqual([
+                expect.objectContaining({
+                    path: ['STORAGE_PUBLIC_BASE_URL'],
+                    code,
+                }),
+            ]);
+        });
+
+        it('declares exactly the seven STORAGE_ keys and the five AWS_ SES keys', () => {
+            const storageKeys: string[] = [];
+            const awsKeys: string[] = [];
+            for (const key of Object.keys(AppEnvSchema.shape)) {
+                if (key.startsWith('STORAGE_')) {
+                    storageKeys.push(key);
+                }
+                if (key.startsWith('AWS_')) {
+                    awsKeys.push(key);
+                }
+            }
+
+            expect(storageKeys.sort()).toEqual(
+                [
+                    'STORAGE_PUBLIC_BASE_URL',
+                    'STORAGE_ENDPOINT',
+                    'STORAGE_REGION',
+                    'STORAGE_ACCESS_KEY_ID',
+                    'STORAGE_SECRET_ACCESS_KEY',
+                    'STORAGE_PUBLIC_BUCKET',
+                    'STORAGE_PRIVATE_BUCKET',
+                ].sort()
+            );
+            expect(awsKeys.sort()).toEqual(
+                [
+                    'AWS_SES_ACCESS_KEY_ID',
+                    'AWS_SES_SECRET_ACCESS_KEY',
+                    'AWS_SES_IDENTITY_ARN',
+                    'AWS_SES_REGION',
+                    'AWS_SES_ENDPOINT',
+                ].sort()
+            );
+        });
     });
 
     describe('required variables', () => {
@@ -120,14 +209,13 @@ describe('AppEnvSchema', () => {
                 EMAIL_NO_REPLY_ADDRESS: 'noreply@example.com',
                 EMAIL_SUPPORT_ADDRESS: 'support@example.com',
 
-                AWS_S3_ACCESS_KEY_ID: 's3-key',
-                AWS_S3_SECRET_ACCESS_KEY: 's3-secret',
-                AWS_S3_REGION: 'ap-southeast-1',
-                AWS_S3_PUBLIC_BUCKET: 'public',
-                AWS_S3_PUBLIC_ARN: 'arn:aws:s3:::public',
-                AWS_S3_PRIVATE_BUCKET: 'private',
-                AWS_S3_PRIVATE_ARN: 'arn:aws:s3:::private',
-
+                STORAGE_PUBLIC_BASE_URL:
+                    'https://public.s3.us-east-1.amazonaws.com',
+                STORAGE_REGION: 'us-east-1',
+                STORAGE_ACCESS_KEY_ID: 'storage-key',
+                STORAGE_SECRET_ACCESS_KEY: 'storage-secret',
+                STORAGE_PUBLIC_BUCKET: 'public',
+                STORAGE_PRIVATE_BUCKET: 'private',
                 AWS_SES_ACCESS_KEY_ID: 'ses-key',
                 AWS_SES_SECRET_ACCESS_KEY: 'ses-secret',
                 AWS_SES_REGION: 'ap-southeast-1',
@@ -142,9 +230,7 @@ describe('AppEnvSchema', () => {
                 AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: null,
                 AUTH_SOCIAL_GITHUB_CLIENT_ID: null,
                 AUTH_SOCIAL_GITHUB_CLIENT_SECRET: null,
-                AWS_S3_ENDPOINT: null,
-                AWS_S3_PUBLIC_CDN_URL: null,
-                AWS_S3_PRIVATE_CDN_URL: null,
+                STORAGE_ENDPOINT: null,
                 AWS_SES_IDENTITY_ARN: null,
                 AWS_SES_ENDPOINT: null,
                 SENTRY_DSN: null,
@@ -171,7 +257,7 @@ describe('AppEnvSchema', () => {
         it('leaves the optional variables null when absent', () => {
             const result = AppEnvSchema.parse(validEnv);
 
-            expect(result.AWS_S3_ENDPOINT).toBeNull();
+            expect(result.STORAGE_ENDPOINT).toBeNull();
             expect(result.APP_HTTP_TRUSTED_PROXIES).toBeNull();
             expect(result.SENTRY_DSN).toBeNull();
             expect(result.FIREBASE_PROJECT_ID).toBeNull();
@@ -484,9 +570,7 @@ describe('AppEnvSchema', () => {
             'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET',
             'AUTH_SOCIAL_GITHUB_CLIENT_ID',
             'AUTH_SOCIAL_GITHUB_CLIENT_SECRET',
-            'AWS_S3_ENDPOINT',
-            'AWS_S3_PUBLIC_CDN_URL',
-            'AWS_S3_PRIVATE_CDN_URL',
+            'STORAGE_ENDPOINT',
             'AWS_SES_IDENTITY_ARN',
             'AWS_SES_ENDPOINT',
             'SENTRY_DSN',
@@ -588,13 +672,6 @@ describe('AppEnvSchema', () => {
 
     describe('required AWS and email keys', () => {
         const requiredKeys = [
-            ['AWS_S3_ACCESS_KEY_ID', 'too_small'],
-            ['AWS_S3_SECRET_ACCESS_KEY', 'too_small'],
-            ['AWS_S3_REGION', 'too_small'],
-            ['AWS_S3_PUBLIC_BUCKET', 'too_small'],
-            ['AWS_S3_PRIVATE_BUCKET', 'too_small'],
-            ['AWS_S3_PUBLIC_ARN', 'invalid_format'],
-            ['AWS_S3_PRIVATE_ARN', 'invalid_format'],
             ['AWS_SES_ACCESS_KEY_ID', 'too_small'],
             ['AWS_SES_SECRET_ACCESS_KEY', 'too_small'],
             ['AWS_SES_REGION', 'too_small'],
@@ -626,12 +703,10 @@ describe('AppEnvSchema', () => {
             expect(result.success).toBe(true);
         });
 
-        it('accepts the optional S3 and SES keys when set', () => {
+        it('accepts the optional storage and SES keys when set', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
-                AWS_S3_ENDPOINT: 'http://localhost:4566',
-                AWS_S3_PUBLIC_CDN_URL: 'https://cdn.example.com',
-                AWS_S3_PRIVATE_CDN_URL: 'https://private-cdn.example.com',
+                STORAGE_ENDPOINT: 'http://localhost:4566',
                 AWS_SES_IDENTITY_ARN:
                     'arn:aws:ses:us-east-1:123456789012:identity/example.com',
                 AWS_SES_ENDPOINT: 'http://localhost:4566',
@@ -672,48 +747,6 @@ describe('AppEnvSchema', () => {
                     }),
                 ]);
             });
-        }
-    });
-
-    describe('AWS_S3_PUBLIC_ARN and AWS_S3_PRIVATE_ARN', () => {
-        for (const key of ['AWS_S3_PUBLIC_ARN', 'AWS_S3_PRIVATE_ARN']) {
-            for (const arn of [
-                'arn:aws:s3:::ack-public',
-                'arn:aws-cn:s3:::ack-public',
-                'arn:aws-us-gov:s3:::my.bucket-1',
-            ]) {
-                it(`accepts ${key} ${arn}`, () => {
-                    const result = AppEnvSchema.safeParse({
-                        ...validEnv,
-                        [key]: arn,
-                    });
-
-                    expect(result.success).toBe(true);
-                });
-            }
-
-            for (const arn of [
-                'arn:aws:ses:us-east-1:123456789012:identity/example.com',
-                'my-bucket',
-                'arn:aws:s3:::',
-                'arn:aws:s3:::My_Bucket',
-                'arn:aws:s3:::bucket/key',
-                'arn:gcp:s3:::bucket',
-            ]) {
-                it(`rejects ${key} ${arn}`, () => {
-                    const result = AppEnvSchema.safeParse({
-                        ...validEnv,
-                        [key]: arn,
-                    });
-
-                    expect(result.error?.issues).toEqual([
-                        expect.objectContaining({
-                            path: [key],
-                            code: 'invalid_format',
-                        }),
-                    ]);
-                });
-            }
         }
     });
 
@@ -783,7 +816,7 @@ describe('AppEnvSchema', () => {
         });
     });
 
-    describe('social sign-in', () => {
+    describe('social login', () => {
         it('accepts a Google client id with its secret', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
@@ -806,7 +839,7 @@ describe('AppEnvSchema', () => {
                     path: ['AUTH_SOCIAL_GOOGLE_CLIENT_SECRET'],
                     code: 'custom',
                     message:
-                        'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET is required when a Google sign-in key is set',
+                        'AUTH_SOCIAL_GOOGLE_CLIENT_SECRET is required when a Google login key is set',
                 }),
             ]);
         });
@@ -823,7 +856,7 @@ describe('AppEnvSchema', () => {
                     path: ['AUTH_SOCIAL_GOOGLE_CLIENT_ID'],
                     code: 'custom',
                     message:
-                        'AUTH_SOCIAL_GOOGLE_CLIENT_ID is required when a Google sign-in key is set',
+                        'AUTH_SOCIAL_GOOGLE_CLIENT_ID is required when a Google login key is set',
                 }),
             ]);
         });
@@ -859,7 +892,7 @@ describe('AppEnvSchema', () => {
                     path: ['AUTH_SOCIAL_GITHUB_CLIENT_SECRET'],
                     code: 'custom',
                     message:
-                        'AUTH_SOCIAL_GITHUB_CLIENT_SECRET is required when a GitHub sign-in key is set',
+                        'AUTH_SOCIAL_GITHUB_CLIENT_SECRET is required when a GitHub login key is set',
                 }),
             ]);
         });
@@ -875,7 +908,7 @@ describe('AppEnvSchema', () => {
                     path: ['AUTH_SOCIAL_GITHUB_CLIENT_ID'],
                     code: 'custom',
                     message:
-                        'AUTH_SOCIAL_GITHUB_CLIENT_ID is required when a GitHub sign-in key is set',
+                        'AUTH_SOCIAL_GITHUB_CLIENT_ID is required when a GitHub login key is set',
                 }),
             ]);
         });
@@ -901,11 +934,11 @@ describe('AppEnvSchema', () => {
         });
     });
 
-    describe('AWS_S3_ENDPOINT', () => {
+    describe('STORAGE_ENDPOINT', () => {
         it('parses a URL', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
-                AWS_S3_ENDPOINT: 'http://localhost:4566',
+                STORAGE_ENDPOINT: 'http://localhost:4566',
             });
 
             expect(result.success).toBe(true);
@@ -914,12 +947,12 @@ describe('AppEnvSchema', () => {
         it('rejects a value that is not a URL', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
-                AWS_S3_ENDPOINT: 'not a url',
+                STORAGE_ENDPOINT: 'not a url',
             });
 
             expect(result.error?.issues).toEqual([
                 expect.objectContaining({
-                    path: ['AWS_S3_ENDPOINT'],
+                    path: ['STORAGE_ENDPOINT'],
                     code: 'invalid_format',
                 }),
             ]);
@@ -928,12 +961,12 @@ describe('AppEnvSchema', () => {
         it('rejects a URL with a trailing slash', () => {
             const result = AppEnvSchema.safeParse({
                 ...validEnv,
-                AWS_S3_ENDPOINT: 'http://localhost:4566/',
+                STORAGE_ENDPOINT: 'http://localhost:4566/',
             });
 
             expect(result.error?.issues).toEqual([
                 expect.objectContaining({
-                    path: ['AWS_S3_ENDPOINT'],
+                    path: ['STORAGE_ENDPOINT'],
                     code: 'custom',
                 }),
             ]);
@@ -945,54 +978,15 @@ describe('AppEnvSchema', () => {
             expect(result.success).toBe(true);
         });
 
-        it('parses an empty value', () => {
-            const result = AppEnvSchema.safeParse({
+        it('parses an empty value to null', () => {
+            const result = AppEnvSchema.parse({
                 ...validEnv,
-                AWS_S3_ENDPOINT: '',
+                STORAGE_ENDPOINT: '',
             });
 
-            expect(result.success).toBe(true);
+            expect(result.STORAGE_ENDPOINT).toBeNull();
         });
     });
-
-    describe.each(['AWS_S3_PUBLIC_CDN_URL', 'AWS_S3_PRIVATE_CDN_URL'])(
-        '%s',
-        key => {
-            it('parses a full URL', () => {
-                const result = AppEnvSchema.safeParse({
-                    ...validEnv,
-                    [key]: 'https://cdn.example.com',
-                });
-
-                expect(result.success).toBe(true);
-            });
-
-            it('rejects a bare host', () => {
-                const result = AppEnvSchema.safeParse({
-                    ...validEnv,
-                    [key]: 'cdn.example.com',
-                });
-
-                expect(result.error?.issues).toEqual([
-                    expect.objectContaining({
-                        path: [key],
-                        code: 'invalid_format',
-                    }),
-                ]);
-            });
-
-            it('rejects a URL with a trailing slash', () => {
-                const result = AppEnvSchema.safeParse({
-                    ...validEnv,
-                    [key]: 'https://cdn.example.com/',
-                });
-
-                expect(result.error?.issues).toEqual([
-                    expect.objectContaining({ path: [key], code: 'custom' }),
-                ]);
-            });
-        }
-    );
 
     describe('AWS_SES_ENDPOINT', () => {
         it('parses a URL', () => {

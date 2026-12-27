@@ -44,4 +44,12 @@ describe('WorkspaceUpdateSlugRequestSchema', () => {
             expect.objectContaining({ path: ['slug'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceUpdateSlugRequestSchema.shape.slug.meta()).toEqual({
+            description:
+                'New workspace slug. Charset [0-9a-z-], length capped by the workspace slug configuration (30 characters); the request accepts at most 100 characters',
+            example: 'acme-team',
+        });
+    });
 });

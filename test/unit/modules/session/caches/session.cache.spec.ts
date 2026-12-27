@@ -39,9 +39,9 @@ describe('SessionCache', () => {
         });
     });
 
-    describe('buildLoginKey', () => {
+    describe('buildSessionLoginKey', () => {
         it('fills the key pattern with the user and session ids', () => {
-            const key = cache.buildLoginKey('user-1', 'session-1');
+            const key = cache.buildSessionLoginKey('user-1', 'session-1');
 
             expect(key).toBe('User:user-1:Session:session-1');
         });

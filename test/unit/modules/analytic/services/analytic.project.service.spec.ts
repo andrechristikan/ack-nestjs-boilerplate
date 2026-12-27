@@ -34,7 +34,7 @@ describe('AnalyticProjectService', () => {
     let service: AnalyticProjectService;
 
     beforeEach(async () => {
-        analyticCache.buildDashboardKey.mockImplementation(
+        analyticCache.buildAnalyticDashboardKey.mockImplementation(
             (metric, start, end) =>
                 `${metric}:${start?.toISOString() ?? '_'}:${end?.toISOString() ?? '_'}`
         );

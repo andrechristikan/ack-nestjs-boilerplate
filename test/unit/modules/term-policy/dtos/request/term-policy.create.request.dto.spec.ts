@@ -9,7 +9,7 @@ describe('TermPolicyCreateRequestSchema', () => {
         contents: [
             {
                 language: EnumMessageLanguage.en,
-                key: 'term-policies/privacy/v1/en.hbs',
+                key: 'term-policies/privacy/v1/en/asset.hbs',
             },
         ],
     };
@@ -40,5 +40,21 @@ describe('TermPolicyCreateRequestSchema', () => {
         expect(result.error?.issues).toEqual([
             expect.objectContaining({ path: ['contents'], code: 'too_small' }),
         ]);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyCreateRequestSchema.shape.type.meta()).toEqual({
+            description: 'Type of the terms policy',
+            example: 'privacy',
+        });
+        expect(TermPolicyCreateRequestSchema.shape.contents.meta()).toEqual({
+            description:
+                'Contents of the terms policy, one per language, at most the number of message languages',
+            example: [],
+        });
+        expect(TermPolicyCreateRequestSchema.shape.version.meta()).toEqual({
+            description: 'Version of the terms policy',
+            example: 1,
+        });
     });
 });

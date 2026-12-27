@@ -33,7 +33,7 @@ describe('UserForgotPasswordUseCase', () => {
         expiredAt: new Date('2026-03-05T00:00:00.000Z'),
         token: 'raw-token',
         hashedToken: 'hashed-token',
-        expiredInMinutes: 15,
+        expiresInMinutes: 15,
         resendInMinutes: 5,
         link: 'https://example.com/forgot-password?token=raw-token',
     };

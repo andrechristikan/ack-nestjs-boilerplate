@@ -273,7 +273,7 @@ export class MfaPasskeyService {
         return isCounterAdvanced ? { id: stored.id, counter } : null;
     }
 
-    /** Stamps the counter and last use of a passkey; a missing passkey throws MfaPasskeyInvalidException. */
+    /** Stamps the counter and last use of a passkey. */
     async markUsedInTx(
         tx: IDatabaseTransactionClient,
         passkeyId: string,
@@ -281,16 +281,13 @@ export class MfaPasskeyService {
         updatedBy: string
     ): Promise<void> {
         const now = this.helperDateService.now();
-        const isMarked = await this.mfaPasskeyRepository.markUsedInTx(
+        await this.mfaPasskeyRepository.markUsedInTx(
             tx,
             passkeyId,
             counter,
             now,
             updatedBy
         );
-        if (!isMarked) {
-            throw new MfaPasskeyInvalidException();
-        }
     }
 
     /** Checks a registration before any transaction opens and answers the verified values registerInTx stores; a list holding the passkeyMaxPerUser passkeys, a failed attestation, and a known credential id throw, in that order. */

@@ -89,4 +89,25 @@ describe('ApiKeyCreateRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ApiKeyCreateRequestSchema.shape.startAt.unwrap().meta()).toEqual(
+            {
+                description: 'Api Key start date',
+                example: expect.any(Date),
+            }
+        );
+        expect(ApiKeyCreateRequestSchema.shape.endAt.unwrap().meta()).toEqual({
+            description: 'Api Key end date',
+            example: expect.any(Date),
+        });
+        expect(ApiKeyCreateRequestSchema.shape.name.meta()).toEqual({
+            description: 'Api Key name',
+            example: expect.any(String),
+        });
+        expect(ApiKeyCreateRequestSchema.shape.type.meta()).toEqual({
+            description: 'Api Key type',
+            example: EnumApiKeyType.default,
+        });
+    });
 });

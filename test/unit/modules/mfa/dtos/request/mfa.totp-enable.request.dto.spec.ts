@@ -120,4 +120,53 @@ describe('MfaTotpEnableRequestSchema', () => {
             expect.objectContaining({ path: ['code'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(MfaTotpEnableRequestSchema.shape.code.meta()).toEqual({
+            description:
+                'digit code from the new authenticator app, at most 32 characters',
+            example: '654321',
+        });
+        expect(
+            MfaTotpEnableRequestSchema.shape.backupCode.unwrap().meta()
+        ).toEqual({
+            description:
+                'One-time backup code (will be consumed on success), at most 32 characters',
+            example: 'ABCD1234EF',
+        });
+        expect(MfaTotpEnableRequestSchema.shape.method.unwrap().meta()).toEqual(
+            {
+                description:
+                    'enrolled MFA method that proves the enable while multi-factor authentication is on',
+                example: EnumMfaMethod.backupCode,
+            }
+        );
+        expect(
+            MfaTotpEnableRequestSchema.shape.password.unwrap().meta()
+        ).toEqual({
+            description:
+                'current string password, required when the account has one, at most 64 characters',
+            example: 'Current-pass1',
+        });
+        expect(
+            MfaTotpEnableRequestSchema.shape.passkeyChallengeToken
+                .unwrap()
+                .meta()
+        ).toEqual({
+            description:
+                'challenge token of the passkey reauthentication options, sent with method passkey, at most 128 characters',
+            example: 'c07c5f0d6d0c4c6db1f6a6d38f5ce8fa',
+        });
+        expect(
+            MfaTotpEnableRequestSchema.shape.passkeyResponse.unwrap().meta()
+        ).toEqual({
+            description:
+                'assertion the browser returned for the passkey reauthentication options, sent with method passkey',
+        });
+        expect(MfaTotpEnableRequestSchema.shape.otp.unwrap().meta()).toEqual({
+            description:
+                'one-time code sent to the account email, required while multi-factor authentication is off, at most 32 characters',
+            example: '123456',
+        });
+    });
 });

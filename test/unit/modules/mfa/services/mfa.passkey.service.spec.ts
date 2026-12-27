@@ -577,9 +577,11 @@ describe('MfaPasskeyService', () => {
 
         it('stamps the counter and the last use of the passkey on the given tx', async () => {
             vi.setSystemTime(now);
-            mfaPasskeyRepository.markUsedInTx.mockResolvedValue(true);
+            mfaPasskeyRepository.markUsedInTx.mockResolvedValue();
 
-            await service.markUsedInTx(tx, 'passkey-one', 8, 'user-quartz');
+            await expect(
+                service.markUsedInTx(tx, 'passkey-one', 8, 'user-quartz')
+            ).resolves.toBeUndefined();
 
             expect(mfaPasskeyRepository.markUsedInTx).toHaveBeenCalledWith(
                 tx,
@@ -590,16 +592,14 @@ describe('MfaPasskeyService', () => {
             );
         });
 
-        it('throws MfaPasskeyInvalidException when the passkey is gone', async () => {
+        it('passes a repository rejection through', async () => {
             vi.setSystemTime(now);
-            mfaPasskeyRepository.markUsedInTx.mockResolvedValue(false);
+            const failure = new Error('stamp failed');
+            mfaPasskeyRepository.markUsedInTx.mockRejectedValue(failure);
 
             await expect(
                 service.markUsedInTx(tx, 'passkey-one', 8, 'user-quartz')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-                statusCode: EnumMfaStatusCodeError.passkeyInvalid,
-            });
+            ).rejects.toBe(failure);
         });
     });
 

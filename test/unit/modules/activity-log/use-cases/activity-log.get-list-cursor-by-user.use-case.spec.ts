@@ -53,6 +53,7 @@ describe('ActivityLogGetListCursorByUserUseCase', () => {
     );
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
     let useCase: ActivityLogGetListCursorByUserUseCase;
+    let activityLogUtil: ActivityLogUtil;
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
@@ -74,13 +75,42 @@ describe('ActivityLogGetListCursorByUserUseCase', () => {
         }).compile();
 
         useCase = module.get(ActivityLogGetListCursorByUserUseCase);
+        activityLogUtil = module.get(ActivityLogUtil);
     });
 
     describe('execute', () => {
+        it('hands the masked rows to toViewList and returns its views with the pagination', async () => {
+            const row = buildActivityLog('log-1', 'admin-1');
+            const masked = { ...row, apiKeyId: null, ipAddress: null };
+            const view = {
+                ...masked,
+                description: 'view',
+                user: { ...row.user, photo: null },
+            };
+            const page = { ...cursorPage, hasNext: true, data: [row] };
+            activityLogService.getListCursorByUser.mockResolvedValue(page);
+            const toMaskedList = vi
+                .spyOn(activityLogUtil, 'toMaskedList')
+                .mockReturnValue([masked]);
+            activityLogService.toViewList.mockReturnValue([view]);
+
+            const result = await useCase.execute(authContext, cursorQuery);
+
+            expect(toMaskedList).toHaveBeenCalledWith(
+                [row],
+                authContext.userId
+            );
+            expect(activityLogService.toViewList).toHaveBeenCalledWith([
+                masked,
+            ]);
+            expect(result).toEqual({ ...page, data: [view] });
+        });
+
         it('resolves cursor pagination and returns the domain page', async () => {
             activityLogService.getListCursorByUser.mockResolvedValue(
                 cursorPage
             );
+            activityLogService.toViewList.mockReturnValue([]);
 
             const result = await useCase.execute(authContext, cursorQuery);
 
@@ -93,32 +123,6 @@ describe('ActivityLogGetListCursorByUserUseCase', () => {
                 'user-1',
                 params
             );
-        });
-
-        it('masks every row the reader did not create', async () => {
-            const own = buildActivityLog('log-1', 'user-1');
-            const other = buildActivityLog('log-2', 'admin-1');
-            const hidden = {
-                ...other,
-                apiKeyId: null,
-                ipAddress: null,
-                userAgent: null,
-                geoLocation: null,
-                createdBy: null,
-            };
-            activityLogService.getListCursorByUser.mockResolvedValue({
-                ...cursorPage,
-                hasNext: true,
-                data: [own, other],
-            });
-
-            const result = await useCase.execute(authContext, cursorQuery);
-
-            expect(result).toEqual({
-                ...cursorPage,
-                hasNext: true,
-                data: [{ ...own, apiKeyId: null }, hidden],
-            });
         });
     });
 });

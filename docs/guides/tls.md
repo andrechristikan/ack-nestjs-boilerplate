@@ -5,7 +5,7 @@ description: Put TLS in front of the application and BullBoard, on the connectio
 
 # TLS Guide
 
-This guide shows how to add TLS to a production deployment, for an operator who runs the application in Docker or Docker Compose.
+This guide shows how to add TLS to a production deployment, for a developer who runs the application in Docker or Docker Compose.
 
 ## Table of Contents
 
@@ -51,7 +51,7 @@ This guide shows how to add TLS to a production deployment, for an operator who 
     - Add `tls=true` to the query string of `DATABASE_URL`, for example `...&replicaSet=<name>&tls=true`. A `mongodb+srv://` URL turns TLS on by default.
     - Use `https://` in `AUTH_JWT_ACCESS_TOKEN_JWKS_URI` and `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`.
     - Issue the certificates from the provider or the deployment's authority.
-    - For a private authority, mount its certificate read-only into the container and set `NODE_EXTRA_CA_CERTS` to its path in the container environment. Node reads the variable at start, before `.env` loads, and the MongoDB driver, the Redis client, and the JWKS fetch then trust the authority.
+    - For a private authority, mount its certificate read-only into the container and set `NODE_EXTRA_CA_CERTS` to its path in the container environment. Node.js reads the variable at start, before `.env` loads, and the MongoDB driver, the Redis client, and the JWKS fetch then trust the authority.
     - Admit only the application hosts to each dependency.
 
     The connection lines of `.env` then read:
@@ -112,15 +112,16 @@ Several `apis` hosts use the Docker way, because a Compose host stays one failur
 
 ## Related tasks
 
-- [Deploy the application][ref-doc-production]: the Docker and Docker Compose ways these steps follow.
-- [Run Vault as a network service][ref-doc-guide-vault-network]: the TLS on a Vault that several hosts reach.
+- [Deploy the application][ref-doc-production-deploy]: the Docker and Docker Compose ways these steps follow.
+- [Vault as a network service][ref-doc-concept-vault-network]: the TLS on a Vault that several hosts reach.
 
 <!-- REFERENCES -->
 
 [ref-doc-production]: ../production.md
 [ref-doc-production-variables]: ../production.md#variables-set-by-hand
+[ref-doc-production-deploy]: ../production.md#deploy-the-application
 [ref-doc-reference-sensitive-data]: ../reference/sensitive-data.md#transit
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-health]: ../concepts/dependencies.md#health-checks
-[ref-doc-guide-vault-network]: vault.md#vault-as-a-network-service
+[ref-doc-concept-vault-network]: ../concepts/vault.md#vault-as-a-network-service

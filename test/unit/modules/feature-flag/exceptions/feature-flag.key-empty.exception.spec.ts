@@ -5,7 +5,7 @@ import { FeatureFlagKeyEmptyException } from '@modules/feature-flag/exceptions/f
 
 describe('FeatureFlagKeyEmptyException', () => {
     describe('constructor', () => {
-        it('declares the app unknown contract with its description as message', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const exception = new FeatureFlagKeyEmptyException();
 
             expect(exception).toBeInstanceOf(AppUnknownException);

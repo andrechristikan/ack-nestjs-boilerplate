@@ -63,4 +63,14 @@ describe('WorkspaceInvitePreviewRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceInvitePreviewRequestSchema.shape.inviteToken.meta()
+        ).toEqual({
+            description:
+                'Plain workspace invite token received in the invite email link',
+            example: expect.any(String),
+        });
+    });
 });

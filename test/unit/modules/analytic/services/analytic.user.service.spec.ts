@@ -58,7 +58,7 @@ describe('AnalyticUserService', () => {
             'analytic.user.active.weeklyInMs': weeklyInMs,
             'analytic.user.active.monthlyInMs': monthlyInMs,
         });
-        analyticCache.buildDashboardKey.mockImplementation(
+        analyticCache.buildAnalyticDashboardKey.mockImplementation(
             (metric, start, end) =>
                 `${metric}:${start?.toISOString() ?? '_'}:${end?.toISOString() ?? '_'}`
         );

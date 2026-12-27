@@ -39,4 +39,38 @@ describe('AnalyticFraudRiskScoreUserResponseSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticFraudRiskScoreUserResponseSchema.shape.userId.meta()
+        ).toEqual({
+            description: 'Identifier of the scored user',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticFraudRiskScoreUserResponseSchema.shape.score.meta()
+        ).toEqual({
+            description: 'Weighted fraud score of the user',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticFraudRiskScoreUserResponseSchema.shape.band.meta()
+        ).toEqual({
+            description: 'Band the score falls into',
+            example: 'review',
+        });
+        expect(
+            AnalyticFraudRiskScoreUserResponseSchema.shape.contributingSignalCodes.meta()
+        ).toEqual({
+            description: 'Signal codes that contributed to the score',
+            example: ['nearLockout', 'sharedFingerprint'],
+        });
+        expect(
+            AnalyticFraudRiskScoreUserResponseSchema.shape.computedAt.meta()
+        ).toEqual({
+            description:
+                'When the risk score job last ran; null before the first run',
+            example: expect.any(Date),
+        });
+    });
 });

@@ -21,4 +21,25 @@ describe('AnalyticCredentialStuffingResponseSchema', () => {
 
         expect(result).toEqual(row);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticCredentialStuffingResponseSchema.shape.ipAddress.meta()
+        ).toEqual({
+            description: 'IP address the failed logins came from',
+            example: expect.any(String),
+        });
+        expect(
+            AnalyticCredentialStuffingResponseSchema.shape.uniqueUsers.meta()
+        ).toEqual({
+            description: 'Number of distinct accounts the IP address attempted',
+            example: expect.any(Number),
+        });
+        expect(
+            AnalyticCredentialStuffingResponseSchema.shape.failCount.meta()
+        ).toEqual({
+            description: 'Number of failed logins from the IP address',
+            example: expect.any(Number),
+        });
+    });
 });

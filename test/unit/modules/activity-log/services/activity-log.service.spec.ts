@@ -10,15 +10,22 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
+import {
+    EnumActivityLogAction,
+    EnumStorageDisk,
+} from '@generated/prisma-client/client';
 import type { UserAgent } from '@generated/prisma-client/client';
 import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
 import type { IActivityLogCreate } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ActivityLogRepository } from '@modules/activity-log/repositories/activity-log.repository';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
+import { buildActivityLog } from '@test/unit/helpers/test.unit.activity-log.helper';
 
 describe('ActivityLogService', () => {
     const activityLogRepository: MockProxy<ActivityLogRepository> =
         mock<ActivityLogRepository>();
+    const storageObjectService: MockProxy<StorageObjectService> =
+        mock<StorageObjectService>();
     const createdAt = new Date('2026-01-01T00:00:00.000Z');
     const retentionInMs = 31536000000;
     const now = new Date('2027-01-01T00:00:00.000Z');
@@ -63,6 +70,10 @@ describe('ActivityLogService', () => {
                 {
                     provide: ActivityLogRepository,
                     useValue: activityLogRepository,
+                },
+                {
+                    provide: StorageObjectService,
+                    useValue: storageObjectService,
                 },
             ],
         }).compile();
@@ -250,6 +261,48 @@ describe('ActivityLogService', () => {
             expect(
                 activityLogRepository.findByWorkspaceWithPaginationCursor
             ).toHaveBeenCalledWith('workspace-1', null, pagination);
+        });
+    });
+
+    describe('toViewList', () => {
+        it('replaces each user photo with its asset view and keeps every other field', () => {
+            const base = buildActivityLog('log-photo', 'user-1');
+            const photo = {
+                key: 'users/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 64,
+                etag: null,
+            };
+            const view = {
+                key: photo.key,
+                contentType: photo.contentType,
+                size: photo.size,
+                url: 'https://cdn.example.com/users/photo.png',
+            };
+            const withPhoto = { ...base, user: { ...base.user, photo } };
+            const withoutPhoto = buildActivityLog('log-null', 'user-1');
+            storageObjectService.toAssetView
+                .mockReturnValueOnce(view)
+                .mockReturnValueOnce(null);
+
+            const result = service.toViewList([withPhoto, withoutPhoto]);
+
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                1,
+                photo
+            );
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                2,
+                null
+            );
+            expect(result).toEqual([
+                { ...withPhoto, user: { ...withPhoto.user, photo: view } },
+                {
+                    ...withoutPhoto,
+                    user: { ...withoutPhoto.user, photo: null },
+                },
+            ]);
         });
     });
 });

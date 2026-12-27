@@ -4,10 +4,10 @@ import ms from 'ms';
 
 export interface IConfigTermPolicy {
     uploadContentPathPattern: string;
-    contentPublicPathPattern: string;
-    contentKeyRandomLength: number;
     content: {
         maxSizeInBytes: number;
+        signedUploadExpiresInMs: number;
+        signedDownloadExpiresInMs: number;
     };
     idempotencyKey: {
         publishPattern: string;
@@ -24,10 +24,10 @@ export interface IConfigTermPolicy {
 
 export default registerAs('termPolicy', (): IConfigTermPolicy => ({
     uploadContentPathPattern: 'term-policies/{type}/v{version}',
-    contentPublicPathPattern: 'term-policies/{type}/v{version}',
-    contentKeyRandomLength: 20,
     content: {
         maxSizeInBytes: bytes('10mb') ?? 0,
+        signedUploadExpiresInMs: ms('2m'),
+        signedDownloadExpiresInMs: ms('5m'),
     },
     idempotencyKey: {
         publishPattern: '{process}-{termPolicyId}',

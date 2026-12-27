@@ -1,5 +1,8 @@
 import { HealthResponseSchema } from '@modules/health/dtos/response/health.response.dto';
-import { EnumHealthStatus } from '@modules/health/enums/health.enum';
+import {
+    EnumHealthIndicatorStatus,
+    EnumHealthStatus,
+} from '@modules/health/enums/health.enum';
 
 describe('HealthResponseSchema', () => {
     const payload = {
@@ -57,5 +60,24 @@ describe('HealthResponseSchema', () => {
                 code: 'invalid_type',
             }),
         ]);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(HealthResponseSchema.shape.status.meta()).toEqual({
+            description: 'Overall health status of the checked indicators',
+            examples: Object.values(EnumHealthStatus),
+        });
+        expect(HealthResponseSchema.shape.info.meta()).toEqual({
+            description: 'Indicators that reported up or degraded',
+            example: { database: { status: EnumHealthIndicatorStatus.up } },
+        });
+        expect(HealthResponseSchema.shape.error.meta()).toEqual({
+            description: 'Indicators that reported down',
+            example: { database: { status: EnumHealthIndicatorStatus.down } },
+        });
+        expect(HealthResponseSchema.shape.details.meta()).toEqual({
+            description: 'Combined indicator results for this check',
+            example: { database: { status: EnumHealthIndicatorStatus.up } },
+        });
     });
 });

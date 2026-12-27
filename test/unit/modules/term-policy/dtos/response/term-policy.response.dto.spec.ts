@@ -1,4 +1,3 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     EnumTermPolicyStatus,
@@ -8,15 +7,11 @@ import { TermPolicyResponseSchema } from '@modules/term-policy/dtos/response/ter
 
 describe('TermPolicyResponseSchema', () => {
     const content = {
-        bucket: 'sample-bucket',
-        key: 'term-policies/privacy/v1/en.hbs',
-        cdnUrl: 'https://cdn.example.com/en.hbs',
-        completedUrl: 'https://cdn.example.com/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        access: EnumAwsS3Accessibility.public,
-        size: 1024,
+        key: 'term-policies/privacy/v1/en/asset.hbs',
         language: EnumMessageLanguage.en,
+        contentType: 'text/plain',
+        size: 1024,
+        url: 'https://cdn.example.com/en.hbs',
     };
     const row = {
         id: 'term-policy-1',
@@ -55,5 +50,48 @@ describe('TermPolicyResponseSchema', () => {
         });
 
         expect(result).toEqual(row);
+    });
+
+    it('declares the description and example of every field', () => {
+        expect(TermPolicyResponseSchema.shape.id.meta()).toEqual({
+            description: 'Database document identifier',
+            example: expect.any(String),
+        });
+        expect(TermPolicyResponseSchema.shape.createdAt.meta()).toEqual({
+            description: 'Date created at',
+            example: expect.any(Date),
+        });
+        expect(TermPolicyResponseSchema.shape.createdBy.meta()).toEqual({
+            description: 'created by',
+            example: expect.any(String),
+        });
+        expect(TermPolicyResponseSchema.shape.updatedAt.meta()).toEqual({
+            description: 'Date updated at',
+            example: expect.any(Date),
+        });
+        expect(TermPolicyResponseSchema.shape.updatedBy.meta()).toEqual({
+            description: 'updated by',
+            example: expect.any(String),
+        });
+        expect(TermPolicyResponseSchema.shape.type.meta()).toEqual({
+            description: 'Type of terms or policy',
+            example: 'termsOfService',
+        });
+        expect(TermPolicyResponseSchema.shape.status.meta()).toEqual({
+            description: 'Status of terms or policy',
+            example: 'draft',
+        });
+        expect(TermPolicyResponseSchema.shape.contents.meta()).toEqual({
+            description: 'Localized contents of the terms or policy',
+            example: [],
+        });
+        expect(TermPolicyResponseSchema.shape.version.meta()).toEqual({
+            description: 'Version of the terms or policy',
+            example: 1,
+        });
+        expect(TermPolicyResponseSchema.shape.publishedAt.meta()).toEqual({
+            description: 'Published date of the terms or policy',
+            example: '2023-01-01T00:00:00.000Z',
+        });
     });
 });

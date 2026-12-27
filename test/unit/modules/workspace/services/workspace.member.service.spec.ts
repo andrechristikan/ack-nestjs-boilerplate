@@ -1,4 +1,5 @@
 import { buildActivityLogCreateManyEffect } from '@test/unit/helpers/test.unit.activity-log-effect.helper';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
@@ -13,6 +14,7 @@ import type {
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import {
     EnumActivityLogAction,
+    EnumStorageDisk,
     EnumUserStatus,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
@@ -60,6 +62,8 @@ describe('WorkspaceMemberService', () => {
     const workspaceRepository: MockProxy<WorkspaceRepository> =
         mock<WorkspaceRepository>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const storageObjectService: MockProxy<StorageObjectService> =
+        mock<StorageObjectService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
     const requestContext = buildRequestContext();
@@ -139,10 +143,60 @@ describe('WorkspaceMemberService', () => {
                 },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
+                {
+                    provide: StorageObjectService,
+                    useValue: storageObjectService,
+                },
             ],
         }).compile();
 
         service = module.get(WorkspaceMemberService);
+    });
+
+    describe('toMemberView', () => {
+        it('replaces the user photo with its asset view and keeps every other field', () => {
+            const photo = {
+                key: 'users/user-2/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 64,
+                etag: null,
+            };
+            const view = {
+                key: photo.key,
+                contentType: photo.contentType,
+                size: photo.size,
+                url: 'https://cdn.example.com/users/user-2/photo.png',
+            };
+            const member: IWorkspaceMember = {
+                ...baseMember,
+                user: {
+                    id: 'user-2',
+                    email: 'jane@example.com',
+                    name: 'Jane Doe',
+                    username: 'jane',
+                    photo,
+                    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                    createdBy: null,
+                    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+                    updatedBy: null,
+                    deletedAt: null,
+                    deletedBy: null,
+                },
+            };
+            storageObjectService.toAssetView.mockReturnValue(view);
+
+            const result = service.toMemberView(member);
+
+            expect(storageObjectService.toAssetView).toHaveBeenCalledWith(
+                photo
+            );
+            expect(result).toEqual({
+                ...member,
+                user: { ...member.user, photo: view },
+            });
+            expect(result.user.email).toBe('jane@example.com');
+        });
     });
 
     describe('validateWorkspaceGuard', () => {

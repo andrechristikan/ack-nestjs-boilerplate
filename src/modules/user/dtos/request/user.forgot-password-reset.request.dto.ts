@@ -17,7 +17,7 @@ export const UserForgotPasswordResetRequestSchema =
             .max(128)
             .optional()
             .meta({
-                description: `Challenge token returned by the reset MFA generate endpoint. required if method is "${EnumMfaMethod.passkey}", at most 128 characters`,
+                description: `Challenge token returned by the reset MFA generate route. required if method is "${EnumMfaMethod.passkey}", at most 128 characters`,
                 example: 'c07c5f0d6d0c4c6db1f6a6d38f5ce8fa',
             }),
         passkeyResponse: MfaPasskeyAuthenticationResponseSchema.optional().meta(

@@ -18,11 +18,17 @@ import {
 } from '@test/unit/helpers/test.unit.kit.helper';
 import { CountryService } from '@modules/country/services/country.service';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
-import type { IUserProfile } from '@modules/user/interfaces/user.interface';
+import { UserProfileService } from '@modules/user/services/user.profile.service';
+import type {
+    IUserProfile,
+    IUserProfileView,
+} from '@modules/user/interfaces/user.interface';
 import { UserGetProfileUseCase } from '@modules/user/use-cases/user.get-profile.use-case';
 import { buildUserContext } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserGetProfileUseCase', () => {
+    const userProfileService: MockProxy<UserProfileService> =
+        mock<UserProfileService>();
     const countryService: MockProxy<CountryService> = mock<CountryService>();
     const userMobileNumberService: MockProxy<UserMobileNumberService> =
         mock<UserMobileNumberService>();
@@ -111,6 +117,10 @@ describe('UserGetProfileUseCase', () => {
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
+                {
+                    provide: UserProfileService,
+                    useValue: userProfileService,
+                },
                 UserGetProfileUseCase,
                 { provide: CountryService, useValue: countryService },
                 {
@@ -138,22 +148,37 @@ describe('UserGetProfileUseCase', () => {
             role: profile.role,
         });
 
-        it('returns the context user censored, with the country and the mobile numbers read together', async () => {
+        it('returns the profile view of the censored context user, with the country and the mobile numbers read together', async () => {
+            const censored: IUserProfile = {
+                ...userContext.user,
+                email: '*****@e**********',
+                country,
+                mobileNumbers: [
+                    { ...mobileNumbers[0]!, number: '+120******23' },
+                ],
+            };
+            const view: IUserProfileView = {
+                ...censored,
+                photo: {
+                    key: 'photo-profile/user-sable/photo.png',
+                    contentType: 'image/png',
+                    size: 1024,
+                    url: 'https://cdn.example.com/photo.png',
+                },
+            };
             countryService.getOne.mockResolvedValue(country);
             userMobileNumberService.getListByUser.mockResolvedValue(
                 mobileNumbers
             );
+            userProfileService.toProfileView.mockReturnValue(view);
 
             await expect(useCase.execute(userContext)).resolves.toEqual({
-                data: {
-                    ...userContext.user,
-                    email: '*****@e**********',
-                    country,
-                    mobileNumbers: [
-                        { ...mobileNumbers[0]!, number: '+120******23' },
-                    ],
-                },
+                data: view,
             });
+
+            expect(userProfileService.toProfileView).toHaveBeenCalledWith(
+                censored
+            );
 
             expect(countryService.getOne).toHaveBeenCalledWith(
                 userContext.user.countryId

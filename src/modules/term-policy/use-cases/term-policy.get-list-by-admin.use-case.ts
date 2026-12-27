@@ -4,13 +4,14 @@ import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.u
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { Prisma } from '@generated/prisma-client/client';
-import type { TermPolicy } from '@generated/prisma-client/client';
+import type { ITermPolicyView } from '@modules/term-policy/interfaces/term-policy.interface';
 import {
     TermPolicyDefaultStatus,
     TermPolicyDefaultType,
     TermPolicyOrderBy,
 } from '@modules/term-policy/constants/term-policy.list.constant';
 import type { TermPolicyAdminListRequestDto } from '@modules/term-policy/dtos/request/term-policy.admin-list.request.dto';
+import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
@@ -19,10 +20,11 @@ import { EnumTermPolicyOrderBy } from '@modules/term-policy/enums/term-policy.en
 @Injectable()
 export class TermPolicyGetListByAdminUseCase implements IAppUseCase<
     [TermPolicyAdminListRequestDto],
-    IResponsePaginationReturn<TermPolicy>
+    IResponsePaginationReturn<ITermPolicyView>
 > {
     constructor(
         private readonly termPolicyService: TermPolicyService,
+        private readonly termPolicyContentService: TermPolicyContentService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
         private readonly paginationFilterUtil: PaginationFilterUtil,
         private readonly requestStoreService: RequestStoreService
@@ -30,7 +32,7 @@ export class TermPolicyGetListByAdminUseCase implements IAppUseCase<
 
     async execute(
         query: TermPolicyAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<TermPolicy>> {
+    ): Promise<IResponsePaginationReturn<ITermPolicyView>> {
         const { params, storePatch } = this.paginationQueryUtil.offset(query, {
             orderBy: TermPolicyOrderBy,
             defaultOrderBy: EnumTermPolicyOrderBy.latest,
@@ -59,9 +61,14 @@ export class TermPolicyGetListByAdminUseCase implements IAppUseCase<
             type?.where,
             status?.where
         );
-        return {
-            data,
-            ...others,
-        };
+        const rows = data.map(row => {
+            const contents = this.termPolicyContentService.toContentViews(
+                row.contents
+            );
+
+            return { ...row, contents };
+        });
+
+        return { data: rows, ...others };
     }
 }

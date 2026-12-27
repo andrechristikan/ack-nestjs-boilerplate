@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { RequestGeoLocationResponseSchema } from '@common/request/dtos/response/request.geo-location.response.dto';
 import { RequestUserAgentResponseSchema } from '@common/request/dtos/response/request.user-agent.response.dto';
 import { UserRefResponseSchema } from '@modules/user/dtos/response/user.ref.response.dto';
@@ -28,14 +27,10 @@ export const SessionResponseSchema = DatabaseResponseSchema.omit({
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
             photo: {
-                bucket: faker.string.alpha({ length: 10, casing: 'upper' }),
                 key: faker.system.filePath(),
-                cdnUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                completedUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                mime: 'image/jpeg',
-                extension: 'jpg',
-                access: EnumAwsS3Accessibility.public,
-                size: 1024,
+                contentType: 'image/jpeg',
+                size: 48213,
+                url: `${faker.internet.url()}/${faker.system.filePath()}`,
             },
         },
     }),
@@ -114,14 +109,10 @@ export const SessionResponseSchema = DatabaseResponseSchema.omit({
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
             photo: {
-                bucket: faker.string.alpha({ length: 10, casing: 'upper' }),
                 key: faker.system.filePath(),
-                cdnUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                completedUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                mime: 'image/jpeg',
-                extension: 'jpg',
-                access: EnumAwsS3Accessibility.public,
-                size: 1024,
+                contentType: 'image/jpeg',
+                size: 48213,
+                url: `${faker.internet.url()}/${faker.system.filePath()}`,
             },
         },
     }),

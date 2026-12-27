@@ -552,13 +552,8 @@ export class WorkspaceInviteService {
         workspaceId: string,
         inviteeUserId: string | null
     ): Promise<void> {
-        const revoked = await this.workspaceInviteRepository.revokeInTx(
-            tx,
-            workspaceInviteId
-        );
-        if (!revoked) {
-            throw new WorkspaceInviteAlreadyProcessedException();
-        }
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+        await this.workspaceInviteRepository.revokeInTx(tx, workspaceInviteId);
 
         const entries = this.inviteActivityEffects(
             requestContext,

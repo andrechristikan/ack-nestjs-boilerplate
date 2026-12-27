@@ -48,4 +48,12 @@ describe('ProjectUpdateSlugRequestSchema', () => {
             expect.objectContaining({ path: ['slug'], code: 'too_big' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(ProjectUpdateSlugRequestSchema.shape.slug.meta()).toEqual({
+            description:
+                'New project slug. Charset [0-9a-z-], length capped by the project slug configuration (30 characters), unique per workspace; the request accepts at most 100 characters',
+            example: 'website-revamp',
+        });
+    });
 });

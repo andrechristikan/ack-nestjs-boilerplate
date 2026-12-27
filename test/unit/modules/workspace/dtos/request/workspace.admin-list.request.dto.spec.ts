@@ -114,4 +114,29 @@ describe('WorkspaceAdminListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(WorkspaceAdminListRequestSchema.shape.page.meta()).toEqual({
+            description: 'page number, max 20',
+            example: 1,
+        });
+        expect(WorkspaceAdminListRequestSchema.shape.perPage.meta()).toEqual({
+            description: 'Data per page, max 100',
+            example: 20,
+        });
+        expect(WorkspaceAdminListRequestSchema.shape.search.meta()).toEqual({
+            description:
+                'Search query, available fields: slug, name. Search is case-insensitive and support partial match.',
+            example: '',
+        });
+        expect(WorkspaceAdminListRequestSchema.shape.orderBy.meta()).toEqual({
+            description:
+                'Sort preset name. Available presets: latest, name. An empty or absent value uses `latest`.',
+            example: 'latest',
+        });
+        expect(WorkspaceAdminListRequestSchema.shape.isPublic.meta()).toEqual({
+            description: 'Filter by public visibility',
+            example: 'true',
+        });
+    });
 });

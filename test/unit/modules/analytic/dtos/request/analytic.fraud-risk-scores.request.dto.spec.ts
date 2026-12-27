@@ -43,4 +43,10 @@ describe('AnalyticFraudRiskScoresRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticFraudRiskScoresRequestSchema.shape.minScore.meta()
+        ).toEqual({ description: 'Minimum risk score filter', example: 30 });
+    });
 });

@@ -60,4 +60,14 @@ describe('UserReauthenticationSendRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            UserReauthenticationSendRequestSchema.shape.action.meta()
+        ).toEqual({
+            description:
+                'sensitive action the one-time code is bound to; the code works for this action only',
+            example: 'mobileNumberDelete',
+        });
+    });
 });

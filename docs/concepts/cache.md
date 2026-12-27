@@ -20,7 +20,7 @@ This page explains how the application caches reads in Redis, for a developer wh
 
 - [Queue][ref-doc-concept-queue]: the outbox and the `cache` queue that carry an invalidation
 - [Database][ref-doc-concept-database]: MongoDB, the source of truth every entry mirrors
-- [Dependencies][ref-doc-dependencies-required]: how a cache Redis outage answers
+- [Required: MongoDB and Redis][ref-doc-dependencies-required]: how a cache Redis outage answers
 - [Security][ref-doc-concept-security]: the rate-limit counters that share the cache Redis
 - [Helper Reference][ref-doc-reference-helper]: `fillPattern`, which builds a key from its pattern
 - [Configuration Reference][ref-doc-reference-configuration-redis]: the `redis` keys and every cache TTL key
@@ -42,7 +42,7 @@ flowchart TB
 - MongoDB is the source of truth and the cache is a side resource. Every entry has a TTL and is never the only copy of a value.
 - The cache Redis is the database `REDIS_CACHE_URL` names (`/0` in `.env.example`). It holds cache entries, their lease keys, and the rate-limit counters, and nothing else.
 - A short-lived value that gates a flow, such as a one-time code, a reset token, or a login challenge, is a database row and never a cache entry, because a cache entry is never an invariant and no value is written to both stores.
-- The cache Redis is required. A Redis error in `CacheService` or `RequestThrottleStorageService` throws `RedisUnavailableException` (HTTP 503): [Dependencies][ref-doc-dependencies-required].
+- The cache Redis is required. A Redis error in `CacheService` or `RequestThrottleStorageService` throws `RedisUnavailableException` (HTTP 503): [Required: MongoDB and Redis][ref-doc-dependencies-required].
 
 ## One Redis client
 

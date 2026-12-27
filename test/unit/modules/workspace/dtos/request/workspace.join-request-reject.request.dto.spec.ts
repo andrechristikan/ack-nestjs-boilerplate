@@ -35,4 +35,13 @@ describe('WorkspaceJoinRequestRejectRequestSchema', () => {
             expect.objectContaining({ path: [], code: 'unrecognized_keys' }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            WorkspaceJoinRequestRejectRequestSchema.shape.rejectReasonCode.meta()
+        ).toEqual({
+            description: 'Reason the join request is being rejected',
+            example: 'wrongWorkspace',
+        });
+    });
 });

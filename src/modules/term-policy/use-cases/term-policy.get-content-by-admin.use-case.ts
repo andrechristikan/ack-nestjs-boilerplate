@@ -1,4 +1,4 @@
-import type { IAwsS3Presign } from '@common/aws/interfaces/aws.interface';
+import type { IStorageSignedDownload } from '@common/storage/interfaces/storage.interface';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
@@ -8,7 +8,7 @@ import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 @Injectable()
 export class TermPolicyGetContentByAdminUseCase implements IAppUseCase<
     [string, EnumMessageLanguage],
-    IResponseReturn<IAwsS3Presign>
+    IResponseReturn<IStorageSignedDownload>
 > {
     constructor(
         private readonly termPolicyContentService: TermPolicyContentService
@@ -17,7 +17,7 @@ export class TermPolicyGetContentByAdminUseCase implements IAppUseCase<
     async execute(
         termPolicyId: string,
         language: EnumMessageLanguage
-    ): Promise<IResponseReturn<IAwsS3Presign>> {
+    ): Promise<IResponseReturn<IStorageSignedDownload>> {
         const presign = await this.termPolicyContentService.getContentByAdmin(
             termPolicyId,
             language

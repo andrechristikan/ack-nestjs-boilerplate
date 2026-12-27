@@ -12,6 +12,6 @@ paths:
 - AWS credentials come from `aws-actions/configure-aws-credentials` with `role-to-assume` through OIDC, `id-token: write` on that job only; no stored access key.
 - The version release runs from `main` only.
 - A remote action's `uses:` names a 40-character commit SHA with its release tag as a trailing comment; a reusable workflow of this repository is `./.github/workflows/<file>`.
-- Every workflow that sets up Node runs `lts/*` through `NODE_VERSION`.
+- Every workflow that sets up Node.js runs `lts/*` through `NODE_VERSION`.
 - Every workflow declares top-level `permissions:` at the least scope: `contents: read`, or the one scope a single-job workflow needs (`stale.yml`). A job that needs more grants it on that job.
 - A context value reaches a `run:` script through `env:` as a quoted shell variable, never as `${{ }}` inside it, and nothing is written to `$GITHUB_ENV`. A credential (password, token, private key) reaches a command on standard input, an environment variable, or an action input, never as a command argument.

@@ -109,4 +109,23 @@ describe('AnalyticFraudRiskScoresListRequestSchema', () => {
             }),
         ]);
     });
+
+    it('declares the description and example of every field', () => {
+        expect(
+            AnalyticFraudRiskScoresListRequestSchema.shape.page.meta()
+        ).toEqual({ description: 'page number, max 20', example: 1 });
+        expect(
+            AnalyticFraudRiskScoresListRequestSchema.shape.perPage.meta()
+        ).toEqual({ description: 'Data per page, max 100', example: 20 });
+        expect(
+            AnalyticFraudRiskScoresListRequestSchema.shape.orderBy.meta()
+        ).toEqual({
+            description:
+                'Sort preset name. Available presets: highestValue, key. An empty or absent value uses `highestValue`.',
+            example: 'highestValue',
+        });
+        expect(
+            AnalyticFraudRiskScoresListRequestSchema.shape.minScore.meta()
+        ).toEqual({ description: 'Minimum risk score filter', example: 30 });
+    });
 });
