@@ -124,5 +124,44 @@ describe('UserLoginMfaResponseSchema', () => {
             description: 'Base64url challenge the authenticator signs',
             example: 'challengeQuartz',
         });
+
+        const options =
+            UserLoginMfaResponseSchema.shape.passkeyOptions.unwrap();
+        const credential = options.shape.allowCredentials.unwrap().element;
+
+        expect(options.shape.timeout.meta()).toEqual({
+            description:
+                'Time the browser waits for the authenticator, in milliseconds',
+            example: 60000,
+        });
+        expect(options.shape.rpId.meta()).toEqual({
+            description: 'Relying party id the passkey is bound to',
+            example: 'localhost',
+        });
+        expect(options.shape.allowCredentials.meta()).toEqual({
+            description:
+                'Passkeys the authenticator may use; empty when it offers its discoverable passkeys',
+        });
+        expect(credential.shape.id.meta()).toEqual({
+            description: 'Base64url credential id of the passkey',
+            example: 'credentialQuartz',
+        });
+        expect(credential.shape.type.meta()).toEqual({
+            description: 'Credential type',
+            example: 'public-key',
+        });
+        expect(credential.shape.transports.meta()).toEqual({
+            description:
+                'Transports the browser can reach the authenticator through',
+            example: ['internal', 'hybrid'],
+        });
+        expect(options.shape.userVerification.meta()).toEqual({
+            description: 'Whether the authenticator verifies the user',
+            example: 'required',
+        });
+        expect(options.shape.hints.meta()).toEqual({
+            description: 'Kinds of authenticator the browser offers first',
+            example: ['client-device'],
+        });
     });
 });

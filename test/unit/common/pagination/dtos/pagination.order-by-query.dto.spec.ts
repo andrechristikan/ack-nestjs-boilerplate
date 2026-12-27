@@ -14,4 +14,11 @@ describe('PaginationOrderByQuerySchema', () => {
 
         expect(result).toEqual({});
     });
+
+    it('declares the description and example of every field', () => {
+        expect(PaginationOrderByQuerySchema.shape.orderBy.meta()).toEqual({
+            description: 'Sort preset name of the list',
+            example: 'latest',
+        });
+    });
 });

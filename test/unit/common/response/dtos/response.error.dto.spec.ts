@@ -119,6 +119,11 @@ describe('ResponseErrorSchema', () => {
                 correlationId: '01966c9a-2b8d-7000-a957-4e1c1de0c8f7',
             },
         });
+        expect(ResponseErrorSchema.shape.data.meta()).toEqual({
+            description:
+                'Data an HTTP exception carries in its response object; absent on every other error',
+            example: { key: 'value' },
+        });
         expect(ResponseErrorSchema.shape.module.meta()).toEqual({
             description: 'Owning module of the error',
             example: 'user',
