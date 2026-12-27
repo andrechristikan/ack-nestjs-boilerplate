@@ -4,7 +4,7 @@
 
 ## Claude-specific
 
-`.claude/settings.json` sets `acceptEdits`; a user-level `auto` replaces it. `ask`, `deny`, and the guards hold in either mode. Plan-mode files land in `.scratch/plans/`. The VS Code and Cursor extensions ignore `defaultMode`.
+`.claude/settings.json` sets `default`, which outranks `~/.claude/settings.json` in a terminal; the VS Code and Cursor extensions ignore it. `ask`, `deny`, and the guards hold in `auto`. Plan-mode files land in `.scratch/plans/`.
 
 ### Skills
 

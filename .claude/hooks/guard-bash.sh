@@ -4,7 +4,8 @@
 # and its :seed, :remove, and :fresh; migration:build runs); no read of the root .env, .env.harness, .env.docker, keys/,
 # or generated/vault/; no print of the session environment; no write of .claude/rules/discipline.md; no write under src/
 # or test/; no write of a harness file but from its owner (guard-write.sh); no write of a repository .md file from
-# writer; no git stash; commits, staging, and discarding work ask; docker compose down with volumes asks.
+# writer; no git stash; a git command that commits, stages, pushes, pulls, tags, moves a branch, or discards work asks,
+# behind a global option (git -C . push) too; docker compose down with volumes asks.
 set -euo pipefail
 
 decide() {
@@ -397,9 +398,9 @@ PY
     fi
 fi
 
-git_write="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(commit|add|reset)${word_end}"
+git_write="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(commit|add|reset|push|clean|merge|rebase|cherry-pick|revert|pull|tag|checkout|switch)${word_end}"
 if printf '%s' "$cmd" | grep -qE "$git_write"; then
-    decide ask "Commits and staging are the owner's call"
+    decide ask "Committing, staging, pushing, pulling, tagging, moving a branch, and discarding work are the owner's call"
 fi
 
 git_discard="${at_command_start}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+((rm|mv|restore)${word_end}|checkout([[:space:]]+[^[:space:];&|)]+)*[[:space:]]+(--|\.)${word_end})"

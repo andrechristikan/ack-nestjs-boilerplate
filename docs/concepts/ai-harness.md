@@ -169,13 +169,20 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 - `harness` alone writes `.claude/`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` and `guard-bash.sh` deny every other caller.
 - `writer` changes markdown with Edit and Write, which `skills-gate.sh` follows: `guard-bash.sh` denies it a Bash command that writes the content of a `.md` file in the repository. `rm`, `mv`, and reads stay in Bash.
 - `.claude/settings.json` turns off the user-level plugins, `caveman` included: the project depends on none, and the `/ack-*` flow is the only workflow.
-- `.claude/settings.json` also denies `git stash`, asks before the git commands its `ask` list names (`git commit` and `git push` among them), before `pnpm add`, `remove`, or `up`, before a `gh` command that writes, and before every edit of `.claude/rules/discipline.md`, which `guard-bash.sh` keeps out of Bash.
+- `.claude/settings.json` also denies `git stash` and `gh auth token`, asks before the git commands its `ask` list names (`git commit` and `git push` among them), before `pnpm add`, `remove`, or `up`, before a `gh` command that writes, and before every edit of `.claude/rules/discipline.md`, which `guard-bash.sh` keeps out of Bash.
 
 ## Permission Mode
 
-- `.claude/settings.json` starts a session in `acceptEdits`: a file edit applies without a prompt.
-- `auto` is set per user, in `~/.claude/settings.json` or with `--permission-mode auto`. A project file cannot set it.
+- `.claude/settings.json` starts a terminal session in `default`, whatever mode `~/.claude/settings.json` sets. The VS Code and Cursor extensions do not read the project's mode.
+- In `default`, these run without a prompt:
+    - reads inside the project, and read-only Bash commands such as `ls`, `grep`, and `git diff`
+    - edits under `src/`, `test/`, `docs/`, and `.scratch/`, and of `prisma/schema.prisma` and the sweep log
+    - the typecheck, test, lint, deadcode, spell, build, and generate scripts of `package.json`, and the harness scripts `rules.sh`, `path-gates.sh`, and `check.sh`
+    - web searches, agent dispatches, and the MongoDB and Redis reads
+- Every other edit, command, and web fetch asks first.
+- `claude --permission-mode auto` starts a terminal session in `auto`. A project file cannot set that mode.
 - The `ask` and `deny` entries and the guards hold in either mode.
+- The `allow` list reduces prompts and is no sandbox: `pnpm test` runs whatever code the specs hold.
 - The Bash sandbox stays off: it is incompatible with the Docker commands a boot check runs.
 
 ## Database and Redis Reads
