@@ -61,6 +61,9 @@ export const LoggerSensitiveFields: string[] = [
     'encryptedInviteAcceptLink',
     'encryptedJoinRequestReviewLink',
     'link',
+    'X-Amz-Signature',
+    'X-Amz-Credential',
+    'X-Amz-Security-Token',
 ];
 
 /** @public */

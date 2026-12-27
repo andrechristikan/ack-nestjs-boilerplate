@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { AwsS3ResponseSchema } from '@common/aws/dtos/response/aws.s3.response.dto';
+import { StorageAssetResponseSchema } from '@common/storage/dtos/response/storage.asset.response.dto';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 
 /** @public */
-export const TermPolicyContentSchema = AwsS3ResponseSchema.extend({
+export const TermPolicyContentSchema = StorageAssetResponseSchema.extend({
     language: z.enum(EnumMessageLanguage).meta({
         description: 'Language of the term document',
         example: EnumMessageLanguage.en,

@@ -52,7 +52,7 @@ This guide shows how to add a typed error to a module, for a developer who needs
     ```
 
     - A block holds a hundred codes, so check that the next number stays inside it. When it does not, the block is full and takes no member: reuse a member that fits, or raise it with the maintainers, because an owner holds one block only.
-    - A module with no enum yet takes the lowest free hundred from `50000` up, one that no owner's range from the step 1 scan touches, and creates `src/modules/<module>/enums/<module>.status-code.enum.ts` with its first member at the base. The lowest free hundred is `51800`.
+    - A module with no enum yet takes the lowest free hundred from `50000` up, one that no owner's range from the step 1 scan touches, and creates `src/modules/<module>/enums/<module>.status-code.enum.ts` with its first member at the base. The lowest free hundred is `52300`.
 
 4. Create `src/modules/<module>/exceptions/<module>.<descriptor>.exception.ts` with one class that extends `AppBaseException`. The `module` field is the module name in camelCase, so `api-key` is `apiKey`. The `statusCodeKey` is the reverse lookup of the same member (`src/modules/role/exceptions/role.has-policies.exception.ts`):
 
@@ -70,13 +70,13 @@ This guide shows how to add a typed error to a module, for a developer who needs
     ```
 
 5. Choose the `httpStatus`. A new exception takes one of these statuses, each used as the existing exceptions use it:
-    - 400 for a request the server understood that breaks a business rule or conflicts with the subject's state, such as a role that still holds policies.
+    - 400 for a request the application understood that breaks a business rule or conflicts with the subject's state, such as a role that still holds policies.
     - 401 for an identity that is missing, invalid, or expired.
     - 403 for a caller who is known and not allowed.
     - 404 for a subject that does not exist.
     - 409 for a request that collides with existing data, such as a name that is already taken.
     - 413, 415, and 429 for a payload over its limit, a media type the route refuses, and a limit reached, as `UserPhotoContentInvalidException` (415) and `UserReauthenticationOtpResendLimitException` (429) do.
-    - 422 for request validation, pagination, and file refusals. Only the request, pagination, and file kits use it.
+    - 422 for request validation, pagination, file refusals, and a storage size or multipart refusal. Only the request, pagination, file, and storage kits use it.
     - 500, 501, and 503 each keep one meaning, and a new exception, a feature module's included, takes one only for that meaning: 500 for an unknown error or a bug the code detects, 503 for an unreachable dependency, and 501 for a request that needs an optional integration whose credentials are unset ([Dependencies][ref-doc-dependencies]). Every other failure takes a 4xx from the list above.
 6. Add the message under `error.<descriptor>` in `src/languages/<language>/<module>.json`, in every language directory. The file name is the module name in camelCase, so `term-policy` is `termPolicy.json`, and a module with no language file yet gets a new one holding `{ "error": { ... } }`. The path in `super(...)` is `<module>.error.<descriptor>`. A generic transport failure reuses an `http.*` path. These are the last two members of the `error` object in `src/languages/en/role.json`:
 
@@ -97,7 +97,7 @@ This guide shows how to add a typed error to a module, for a developer who needs
     }
     ```
 
-8. Throw the exception where the check runs: `throw new RoleHasPoliciesException();`. The exception belongs to the subject that failed, so a service or a use case of another module that finds a missing workspace throws `WorkspaceNotFoundException` and allocates no code of its own. Throw a typed exception only, never a Nest `HttpException` or an `Error`. When a `catch` wraps another error, throw `new AppUnknownException(error)` so the cause rides in `rawError`. This is the check that throws it, after `dropsToUser` is computed (`src/modules/role/services/role.service.ts`):
+8. Throw the exception where the check runs: `throw new RoleHasPoliciesException();`. The exception belongs to the subject that failed, so a service or a use case of another module that finds a missing workspace throws `WorkspaceNotFoundException` and allocates no code of its own. Throw a typed exception only, never a NestJS `HttpException` or an `Error`. When a `catch` wraps another error, throw `new AppUnknownException(error)` so the cause rides in `rawError`. This is the check that throws it, after `dropsToUser` is computed (`src/modules/role/services/role.service.ts`):
 
     ```typescript
     if (dropsToUser && role._count.policies > 0) {

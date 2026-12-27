@@ -1,22 +1,14 @@
 import { HttpStatus } from '@nestjs/common';
 import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
-import { EnumFileExtensionDocument } from '@common/file/enums/file.enum';
 import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enum';
 import { EnumPaginationStatusCodeError } from '@common/pagination/enums/pagination.status-code.enum';
 import { EnumResponseStatusCodeError } from '@common/response/enums/response.status-code.enum';
-import type { IResponseFileMediaTypes } from '@common/response/interfaces/response.interface';
 
 /** @public */
 export const ResponseMessagePathMetaKey = 'ResponseMessagePathMetaKey';
 
 /** @public */
 export const ResponseSchemaMetaKey = 'ResponseSchemaMetaKey';
-
-/** @public */
-export const ResponseFileMediaTypes: IResponseFileMediaTypes = {
-    [EnumFileExtensionDocument.csv]: 'text/csv',
-    [EnumFileExtensionDocument.pdf]: 'application/pdf',
-};
 
 /** @public */
 export const ResponseDocErrors: IDocResponseEntry[] = [

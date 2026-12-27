@@ -7,6 +7,9 @@ import AwsConfig from '@configs/aws.config';
 import LoggerConfig from '@configs/logger.config';
 import MessageConfig from '@configs/message.config';
 import SentryConfig from '@configs/sentry.config';
+import StorageConfig from '@configs/storage.config';
+import TermPolicyConfig from '@configs/term-policy.config';
+import UserConfig from '@configs/user.config';
 import WorkspaceConfig from '@configs/workspace.config';
 import {
     expectEnvKeyAtPath,
@@ -206,52 +209,6 @@ const EmailRows: IEnvKeyRow[] = [
 
 const AwsRows: IEnvKeyRow[] = [
     {
-        key: 'AWS_S3_ACCESS_KEY_ID',
-        alternateValue: 'other-s3-key',
-        derivedPaths: [],
-    },
-    {
-        key: 'AWS_S3_SECRET_ACCESS_KEY',
-        alternateValue: 'other-s3-secret',
-        derivedPaths: [],
-    },
-    { key: 'AWS_S3_REGION', alternateValue: 'eu-west-1', derivedPaths: [] },
-    {
-        key: 'AWS_S3_ENDPOINT',
-        alternateValue: '',
-        derivedPaths: ['aws.s3.baseUrlPattern'],
-    },
-    {
-        key: 'AWS_S3_PUBLIC_BUCKET',
-        alternateValue: 'other-public-bucket',
-        derivedPaths: [],
-    },
-    {
-        key: 'AWS_S3_PUBLIC_ARN',
-        alternateValue: 'arn:aws-cn:s3:::other-public-bucket',
-        derivedPaths: [],
-    },
-    {
-        key: 'AWS_S3_PUBLIC_CDN_URL',
-        alternateValue: 'https://other-public.cdn.example.com',
-        derivedPaths: [],
-    },
-    {
-        key: 'AWS_S3_PRIVATE_BUCKET',
-        alternateValue: 'other-private-bucket',
-        derivedPaths: [],
-    },
-    {
-        key: 'AWS_S3_PRIVATE_ARN',
-        alternateValue: 'arn:aws-cn:s3:::other-private-bucket',
-        derivedPaths: [],
-    },
-    {
-        key: 'AWS_S3_PRIVATE_CDN_URL',
-        alternateValue: 'https://other-private.cdn.example.com',
-        derivedPaths: [],
-    },
-    {
         key: 'AWS_SES_ACCESS_KEY_ID',
         alternateValue: 'other-ses-key',
         derivedPaths: [],
@@ -270,6 +227,36 @@ const AwsRows: IEnvKeyRow[] = [
     {
         key: 'AWS_SES_ENDPOINT',
         alternateValue: 'http://localhost:4567',
+        derivedPaths: [],
+    },
+];
+
+const StorageRows: IEnvKeyRow[] = [
+    {
+        key: 'STORAGE_PUBLIC_BASE_URL',
+        alternateValue: 'https://files.example.com',
+        derivedPaths: [],
+    },
+    { key: 'STORAGE_ENDPOINT', alternateValue: '', derivedPaths: [] },
+    { key: 'STORAGE_REGION', alternateValue: 'eu-west-1', derivedPaths: [] },
+    {
+        key: 'STORAGE_ACCESS_KEY_ID',
+        alternateValue: 'other-key',
+        derivedPaths: [],
+    },
+    {
+        key: 'STORAGE_SECRET_ACCESS_KEY',
+        alternateValue: 'other-secret',
+        derivedPaths: [],
+    },
+    {
+        key: 'STORAGE_PUBLIC_BUCKET',
+        alternateValue: 'other-public',
+        derivedPaths: [],
+    },
+    {
+        key: 'STORAGE_PRIVATE_BUCKET',
+        alternateValue: 'other-private',
         derivedPaths: [],
     },
 ];
@@ -364,76 +351,6 @@ describe('config factories', () => {
     });
 
     describe('aws', () => {
-        beforeEach(() => {
-            vi.stubEnv('AWS_S3_REGION', 'us-east-1');
-        });
-
-        afterEach(() => {
-            vi.unstubAllEnvs();
-        });
-
-        it('holds each bucket ARN as given, never derived from the bucket name', () => {
-            vi.stubEnv('AWS_S3_PUBLIC_BUCKET', 'public');
-            vi.stubEnv('AWS_S3_PUBLIC_ARN', 'arn:aws-cn:s3:::other-public');
-            vi.stubEnv('AWS_S3_PRIVATE_BUCKET', 'private');
-            vi.stubEnv(
-                'AWS_S3_PRIVATE_ARN',
-                'arn:aws-us-gov:s3:::other-private'
-            );
-            const config = AwsConfig();
-            vi.unstubAllEnvs();
-
-            expect(config.s3.public.arn).toBe('arn:aws-cn:s3:::other-public');
-            expect(config.s3.private.arn).toBe(
-                'arn:aws-us-gov:s3:::other-private'
-            );
-        });
-
-        it('builds the object base URL on the China domain for a cn- region', () => {
-            vi.stubEnv('AWS_S3_ENDPOINT', '');
-            vi.stubEnv('AWS_S3_REGION', 'cn-north-1');
-            const config = AwsConfig();
-            vi.unstubAllEnvs();
-
-            expect(config.s3.baseUrlPattern).toBe(
-                'https://{bucket}.s3.{region}.amazonaws.com.cn'
-            );
-        });
-
-        it('builds the object base URL on the global domain for any other region', () => {
-            vi.stubEnv('AWS_S3_ENDPOINT', '');
-            vi.stubEnv('AWS_S3_REGION', 'us-east-1');
-            const config = AwsConfig();
-            vi.unstubAllEnvs();
-
-            expect(config.s3.baseUrlPattern).toBe(
-                'https://{bucket}.s3.{region}.amazonaws.com'
-            );
-        });
-
-        it('builds the object base URL from the endpoint when one is set, whatever the region', () => {
-            vi.stubEnv('AWS_S3_ENDPOINT', 'http://localhost:4566');
-            vi.stubEnv('AWS_S3_REGION', 'cn-north-1');
-            const config = AwsConfig();
-            vi.unstubAllEnvs();
-
-            expect(config.s3.baseUrlPattern).toBe('{endpoint}/{bucket}');
-        });
-
-        it('holds each CDN URL as given, with nothing prepended', () => {
-            vi.stubEnv('AWS_S3_PUBLIC_CDN_URL', 'https://cdn.example.com');
-            vi.stubEnv('AWS_S3_PRIVATE_CDN_URL', '');
-            const config = AwsConfig();
-            vi.unstubAllEnvs();
-
-            expect(config.s3.public.cdnUrl).toBe('https://cdn.example.com');
-            expect(config.s3.private.cdnUrl).toBeNull();
-        });
-
-        it('holds the list page size as a config value', () => {
-            expect(AwsConfig().s3.listMaxKeys).toBe(100);
-        });
-
         it('holds the SES client bounds as config literals', () => {
             const config = AwsConfig();
 
@@ -481,6 +398,99 @@ describe('config factories', () => {
         });
     });
 
+    describe('storage', () => {
+        it('reads the provider-neutral keys at their own paths', () => {
+            vi.stubEnv('STORAGE_ENDPOINT', 'http://localhost:4566');
+            vi.stubEnv('STORAGE_REGION', 'auto');
+            vi.stubEnv('STORAGE_ACCESS_KEY_ID', 'storage-key');
+            vi.stubEnv('STORAGE_SECRET_ACCESS_KEY', 'storage-secret');
+            vi.stubEnv('STORAGE_PUBLIC_BUCKET', 'storage-public');
+            vi.stubEnv('STORAGE_PRIVATE_BUCKET', 'storage-private');
+            const config = StorageConfig();
+            vi.unstubAllEnvs();
+
+            expect(config).toMatchObject({
+                endpoint: 'http://localhost:4566',
+                region: 'auto',
+                accessKeyId: 'storage-key',
+                secretAccessKey: 'storage-secret',
+                publicBucket: 'storage-public',
+                privateBucket: 'storage-private',
+                requestTimeoutInMs: 30000,
+                maxAttempts: 3,
+            });
+        });
+
+        it('reads a blank endpoint as null', () => {
+            vi.stubEnv('STORAGE_ENDPOINT', '');
+            const config = StorageConfig();
+            vi.unstubAllEnvs();
+
+            expect(config.endpoint).toBeNull();
+        });
+
+        it('holds exactly the eleven declared keys, with no s3 group and no lifetime', () => {
+            const config = StorageConfig();
+
+            expect(Object.keys(config).sort()).toEqual([
+                'accessKeyId',
+                'endpoint',
+                'maxAttempts',
+                'privateBucket',
+                'probeTimeoutInMs',
+                'publicBaseUrl',
+                'publicBucket',
+                'region',
+                'requestTimeoutInMs',
+                'secretAccessKey',
+                'temporaryPath',
+            ]);
+        });
+    });
+
+    describe('user', () => {
+        it('holds each flow its own key pattern, size cap, and link lifetime at a flat path', () => {
+            const config = UserConfig();
+
+            expect(config).toMatchObject({
+                photoScopePrefixPattern: 'users/{userId}/profile/',
+                photoMaxSizeInBytes: 2097152,
+                photoSignedUploadExpiresInMs: 120000,
+                importScopePrefixPattern:
+                    '{temporaryPath}/imports/users/{userId}/',
+                importMaxSizeInBytes: 10485760,
+                importSignedUploadExpiresInMs: 120000,
+                export: {
+                    pathPattern: '{temporaryPath}/exports/users/{outboxId}.csv',
+                    signedDownloadExpiresInMs: 86400000,
+                    filename: 'users.csv',
+                },
+            });
+        });
+
+        it('holds no photo or import group', () => {
+            const config = UserConfig();
+
+            expect(config).not.toHaveProperty('photo');
+            expect(config).not.toHaveProperty('import');
+        });
+    });
+
+    describe('termPolicy', () => {
+        it('holds the content path pattern, size cap, and both link lifetimes', () => {
+            const config = TermPolicyConfig();
+
+            expect(config).toMatchObject({
+                uploadContentPathPattern: 'term-policies/{type}/v{version}',
+                content: {
+                    maxSizeInBytes: 10485760,
+                    signedUploadExpiresInMs: 120000,
+                    signedDownloadExpiresInMs: 300000,
+                },
+            });
+        });
+    });
+
     describe('workspace', () => {
         it('holds the invite and join-request nonce patterns as config values', () => {
             const config = WorkspaceConfig();
@@ -505,6 +515,7 @@ describe('config factories', () => {
             ...MfaRows,
             ...EmailRows,
             ...AwsRows,
+            ...StorageRows,
             ...FirebaseRows,
         ];
 

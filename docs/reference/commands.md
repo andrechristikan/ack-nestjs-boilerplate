@@ -86,15 +86,14 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | `pnpm migration` | `node dist/migration.js` | Runs one seed command: [Seed commands](#seed-commands) |
 | `pnpm migration:seed` | `node dist/migration.js <seed> --type seed` for `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, `user`, `workspace`, and `commonPassword`, in that order | Seeds the initial rows. A seed that throws stops the run |
 | `pnpm migration:remove` | The same seeds with `--type remove`, in the order `workspace`, `user`, `apiKey`, `featureFlag`, `country`, `policy`, `role`, `termPolicy`, `commonPassword` | Removes seeded data. The `user` removal deletes every user and the rows that depend on users: sessions, activity logs, notifications, workspace members, and MFA rows |
-| `pnpm migration:fresh` | `prisma db push --force-reset && pnpm run migration:seed` | Drops all data, pushes the schema, and seeds. `migration:seed` runs `dist/migration.js`, which only `pnpm migration:build` creates, so run the build first |
+| `pnpm migration:fresh` | `prisma db push --force-reset && pnpm run migration:seed` | Drops all data, pushes the schema, and seeds. `migration:seed` runs `dist/migration.js`, which only `pnpm migration:build` creates, so run the build first. In the `apis` container it fails with `ERR_MODULE_NOT_FOUND`, because the push regenerates the client while the watcher rebuilds `dist/`: run `pnpm prisma db push --force-reset`, `pnpm migration:build`, and `pnpm migration:seed` there, each its own command |
 
 ## Seed commands
 
 - `pnpm migration <command> --type seed` runs one seed, and `--type remove` removes what it wrote.
-- The commands: `apiKey`, `awsS3Config`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, `workspace`.
-- `awsS3Config` and `templateEmailNotification` sit outside `pnpm migration:seed`.
-    - `awsS3Config` applies block public access, disabled ACLs, the bucket policy, CORS, and the lifecycle rule to the public and private buckets. It always runs, on an S3 setup key pair passed to the one-off seed container, and `--type remove` does nothing for it: [Setup keys for the seeds][ref-doc-production-setup-keys].
-    - `templateEmailNotification` upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 22 templates, about 45 seconds when it holds none. It runs on an SES setup key pair passed to the one-off seed container.
+- The commands: `apiKey`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, `workspace`.
+- `templateEmailNotification` sits outside `pnpm migration:seed` and `pnpm migration:remove`. It upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 22 templates, about 45 seconds when it holds none. It runs on an SES setup key pair passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys].
+- The `termPolicy` seed writes to both storage buckets with the runtime storage keys.
 - The `apiKey` seed writes keys for `APP_ENV=local` only.
 - A seed that throws exits with code 1 after one `FATAL [Bootstrap]` line.
 

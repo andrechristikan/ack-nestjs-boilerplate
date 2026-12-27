@@ -1,5 +1,4 @@
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
-import { AwsModule } from '@common/aws/aws.module';
 import { NotificationModule } from '@modules/notification/notification.module';
 import { EnumTermPolicyQueue } from '@modules/term-policy/enums/term-policy.enum';
 import { TermPolicyQueueFactory } from '@modules/term-policy/factories/term-policy.queue.factory';
@@ -47,7 +46,6 @@ export class TermPolicyModule {
             ],
             imports: [
                 ActivityLogModule,
-                AwsModule,
                 NotificationModule,
                 BullModule.registerQueueAsync({
                     name: EnumTermPolicyQueue.termPolicy,

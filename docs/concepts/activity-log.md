@@ -195,6 +195,7 @@ There are five lists: the caller's own entries and a workspace's entries, each f
 ```
 
 - The admin scope returns every field, `apiKeyId` included.
+- The embedded `user` answers its photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `ActivityLogService.toViewList`, and `null` when the user has none.
 - Both scopes answer through `ActivityLogResponseSchema`. The metadata passes through `ActivityLogMetadataResponseSchema`, which declares every metadata key as optional and strips a stored key it does not declare.
 
 ## Retention

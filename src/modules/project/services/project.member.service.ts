@@ -13,6 +13,7 @@ import type {
 } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { RequestContextMissingException } from '@common/request/exceptions/request.context-missing.exception';
 import { ProjectNotFoundException } from '@modules/project/exceptions/project.not-found.exception';
 import { ProjectMemberForbiddenException } from '@modules/project/exceptions/project.member-forbidden.exception';
@@ -23,6 +24,7 @@ import type {
     IProjectContext,
     IProjectMember,
     IProjectMemberActor,
+    IProjectMemberView,
 } from '@modules/project/interfaces/project.interface';
 import { ProjectRepository } from '@modules/project/repositories/project.repository';
 import { ProjectMemberRepository } from '@modules/project/repositories/project.member.repository';
@@ -39,7 +41,8 @@ export class ProjectMemberService {
         private readonly projectRepository: ProjectRepository,
         private readonly projectUtil: ProjectUtil,
         private readonly outboxService: OutboxService,
-        private readonly activityLogQueue: ActivityLogQueue
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly storageObjectService: StorageObjectService
     ) {}
 
     private assertPeerAllowed(
@@ -52,6 +55,12 @@ export class ProjectMemberService {
         ) {
             throw new ProjectMemberPeerForbiddenException();
         }
+    }
+
+    toMemberView(member: IProjectMember): IProjectMemberView {
+        const photo = this.storageObjectService.toAssetView(member.user.photo);
+
+        return { ...member, user: { ...member.user, photo } };
     }
 
     async validateProjectGuard(

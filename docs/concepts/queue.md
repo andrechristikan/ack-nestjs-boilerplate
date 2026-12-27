@@ -47,7 +47,7 @@ flowchart TB
 ```
 
 - A MongoDB write and a Redis enqueue cannot commit together, so the effect rides the transaction as a row, and the enqueue waits for the commit. A job never runs against a write that is uncommitted or rolled back.
-- A side effect is one of a closed list: a notification, an activity-log entry, a cache invalidation or session purge, an S3 object delete, and a social provider token revoke. A route can also hand its whole action to a job.
+- A side effect is one of a closed list: a notification, an activity-log entry, a cache invalidation or session purge, a stored object delete, and a social provider token revoke. A route can also hand its whole action to a job.
 - Every effect is an `Outbox` row written in the transaction of the write that causes it. After the commit the row is dispatched to its BullMQ queue, and a processor runs it through a use case. When the use case succeeds, the processor base stamps the row `completed`.
 - A flow never leaves part of its own writes to a queued job. What it queues is a side effect, and a job that pages an unbounded collection is one flow in its processor use case.
 - The outbox is the one mechanism for a job a write causes. A scheduler is the one job with no row, because a clock triggers it. Every `apis` instance serves HTTP and runs the workers, so any instance takes any job.
@@ -59,7 +59,7 @@ The caller builds an effect through the queue class of the module that owns the 
 - An effect (`IOutboxEffect`) has a `queue`, a `name`, a `data` payload, a `priority`, and an `idempotencyKey` that is a string or `null`.
 - `OutboxService.addInTx(tx, effect)` and `addManyInTx(tx, effects)` buffer the rows per `tx` and return their ids. They open no transaction. A `DatabaseService.beforeCommit` callback writes the whole buffer with one `createMany` on that `tx` ([Transactions][ref-doc-concept-database-transactions]).
 - An action whose only write is a side effect still opens a transaction for the row.
-- A rolled-back transaction discards the buffer and runs no dispatch, because the hooks run only after a commit.
+- A rolled-back transaction writes no row and runs no dispatch: the `beforeCommit` insert rolls back with the transaction, and the `afterCommit` dispatch runs only after a commit.
 - A flow adds its effects side by side in one call, and no send queues another send.
 - A sensitive payload field, such as a password, a link, a one-time code, or a recipient address, is encrypted by whoever builds the payload, because `Outbox.data` is readable in the database.
 - `WorkspaceSoftDeleteUseCase` in `src/modules/workspace/use-cases/workspace.soft-delete.use-case.ts` hands its whole action to a job: it builds the effect and adds it in a transaction that holds the add alone:
@@ -192,7 +192,7 @@ A job may run again after a retry, a BullBoard re-run, or an operator action, so
 `idempotencyKey` on the row is also the BullMQ `jobId`, and `(queue, name, idempotencyKey)` is unique on the `Outbox` model.
 
 - Most effects pass `null`, and the row's own id becomes the key, so every effect is its own job.
-- An effect carries a business key only when a duplicate that the normal flow produces must collapse into one job. The key is a config pattern with the process in it, because the `jobId` space is per queue: `{process}-{notificationId}` for a notification channel step ([Job ids][ref-doc-reference-queue-ids]).
+- An effect carries a business key only where the normal flow produces a duplicate and one job is the right result. The key is a config pattern with the process in it, because the `jobId` space is per queue: `{process}-{notificationId}` for a notification channel step ([Job ids][ref-doc-reference-queue-ids]).
 - `addInTx` is `addManyInTx` for one effect, so both dedupe alike. `addManyInTx` returns the id of an existing row for an effect whose key the transaction already buffered or whose stored row exists. It reads stored rows by key on the `tx` (`findManyByIdempotencyKeysInTx`), inserts nothing for that effect, and dispatches a stored row still `pending` from the data the stored row holds.
 - BullMQ ignores an add while a job with that id exists, until retention removes it. A job that retention removed looks missing, so the sweep dispatches its row again. That is safe because every handler gives the same result on every run.
 - No producer reads, retries, or removes a job. The sweep reads a job state, and `QueueBase.onModuleInit` removes a stale scheduler.

@@ -18,7 +18,10 @@ import type { Project } from '@generated/prisma-client/client';
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
 import type { ProjectMemberListRequestDto } from '@modules/project/dtos/request/project.member-list.request.dto';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
-import type { IProjectMember } from '@modules/project/interfaces/project.interface';
+import type {
+    IProjectMember,
+    IProjectMemberView,
+} from '@modules/project/interfaces/project.interface';
 import { ProjectMemberOrderBy } from '@modules/project/constants/project.list.constant';
 import { ProjectGetMembersListUseCase } from '@modules/project/use-cases/project.get-members-list.use-case';
 import { ProjectUtil } from '@modules/project/utils/project.util';
@@ -50,6 +53,7 @@ describe('ProjectGetMembersListUseCase', () => {
     };
 
     let useCase: ProjectGetMembersListUseCase;
+    let projectUtil: ProjectUtil;
 
     const project: Project = {
         id: '507f1f77bcf86cd799439011',
@@ -90,6 +94,11 @@ describe('ProjectGetMembersListUseCase', () => {
         },
     };
 
+    const memberView: IProjectMemberView = {
+        ...projectMemberRow,
+        user: { ...projectMemberRow.user, photo: null },
+    };
+
     const workspace = { ...buildWorkspace(), id: project.workspaceId };
     const callerId = '507f1f77bcf86cd799439033';
     const workspaceContext = buildWorkspaceContext(
@@ -99,6 +108,7 @@ describe('ProjectGetMembersListUseCase', () => {
     const projectContext = buildProjectContext(project, null);
 
     beforeEach(async () => {
+        projectMemberService.toMemberView.mockReturnValue(memberView);
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ProjectGetMembersListUseCase,
@@ -117,10 +127,11 @@ describe('ProjectGetMembersListUseCase', () => {
         }).compile();
 
         useCase = module.get(ProjectGetMembersListUseCase);
+        projectUtil = module.get(ProjectUtil);
     });
 
     describe('execute', () => {
-        it('parses the cursor query, merges the store patch, and returns the domain page', async () => {
+        it('parses the cursor query, merges the store patch, and returns the view page', async () => {
             const query: ProjectMemberListRequestDto = { perPage: 20 };
             const page: IResponsePaginationReturn<IProjectMember> = {
                 type: EnumPaginationType.cursor,
@@ -136,18 +147,7 @@ describe('ProjectGetMembersListUseCase', () => {
                 query
             );
 
-            expect(result).toEqual({
-                ...page,
-                data: [
-                    {
-                        ...projectMemberRow,
-                        user: {
-                            ...projectMemberRow.user,
-                            email: '****@e**********',
-                        },
-                    },
-                ],
-            });
+            expect(result).toEqual({ ...page, data: [memberView] });
             expect(requestStoreService.merge).toHaveBeenCalledWith(
                 PaginationStoreKey,
                 {
@@ -197,6 +197,7 @@ describe('ProjectGetMembersListUseCase', () => {
         ])(
             'returns the member email for $label as $email',
             async ({ workspaceRole, projectRole, email }) => {
+                const censored = email !== projectMemberRow.user.email;
                 const page: IResponsePaginationReturn<IProjectMember> = {
                     type: EnumPaginationType.cursor,
                     perPage: 20,
@@ -204,6 +205,10 @@ describe('ProjectGetMembersListUseCase', () => {
                     data: [projectMemberRow],
                 };
                 projectMemberService.getMembersList.mockResolvedValue(page);
+                const toCensoredMember = vi.spyOn(
+                    projectUtil,
+                    'toCensoredMember'
+                );
 
                 const result = await useCase.execute(
                     buildWorkspaceContext(
@@ -219,15 +224,17 @@ describe('ProjectGetMembersListUseCase', () => {
                     { perPage: 20 }
                 );
 
-                expect(result).toEqual({
-                    ...page,
-                    data: [
-                        {
-                            ...projectMemberRow,
-                            user: { ...projectMemberRow.user, email },
-                        },
-                    ],
-                });
+                const exposed: IProjectMember = {
+                    ...projectMemberRow,
+                    user: { ...projectMemberRow.user, email },
+                };
+                expect(toCensoredMember).toHaveBeenCalledTimes(
+                    censored ? 1 : 0
+                );
+                expect(
+                    projectMemberService.toMemberView
+                ).toHaveBeenCalledExactlyOnceWith(exposed);
+                expect(result).toEqual({ ...page, data: [memberView] });
             }
         );
     });

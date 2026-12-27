@@ -171,7 +171,7 @@ Every failure answers `{ statusCode, statusCodeKey, module, message, metadata }`
 | `errors` | array | Optional. The field errors of a request, or the row errors of an import |
 
 - A validation failure answers `errors` entries of `{ key, property, message }`, with the status code `50300`, the module `request`, and HTTP 422.
-- A failed CSV import answers `errors` entries of `{ row, errors }`, where `errors` holds the same three fields per issue. It carries the status code `50110` and the module `file`, with HTTP 422.
+- A failed CSV import answers `errors` entries of `{ row, errors }`, where `errors` holds the same three fields per issue. It carries the status code `50104` and the module `file`, with HTTP 422.
 - An error never carries the cause of the failure. The cause is logged and reported to Sentry.
 - An unknown error answers HTTP 500 with the status code `50000`, the key `unknown`, and the module `app`.
 - A rate-limited request answers HTTP 429 from the framework filter, with the `statusCode` `429`, the key `tooManyRequests`, and the module `http`.
@@ -242,7 +242,7 @@ This is the body of a failed import, HTTP 422. Each `errors` entry is `MessageVa
 
 ```json
 {
-    "statusCode": 50110,
+    "statusCode": 50104,
     "statusCodeKey": "importInvalid",
     "module": "file",
     "message": "Some rows in your file aren't valid. Fix them and try again.",

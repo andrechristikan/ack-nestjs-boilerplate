@@ -8,6 +8,7 @@ import {
     TemplateDoesNotExistException,
     UpdateTemplateCommand,
 } from '@aws-sdk/client-ses';
+import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
 import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
@@ -110,34 +111,53 @@ describe('AwsSesService', () => {
     });
 
     describe('checkConnection', () => {
-        it('returns true when the client answers', async () => {
+        it('resolves to undefined when the client answers', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
             send.mockResolvedValueOnce({});
 
-            await expect(service.checkConnection()).resolves.toBe(true);
+            await expect(service.checkConnection()).resolves.toBeUndefined();
         });
 
-        it('returns false when the client throws', async () => {
+        it('throws AwsUnavailableException when the client fails on the network', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
-            send.mockRejectedValueOnce(new Error('down'));
+            send.mockRejectedValueOnce(networkError);
 
-            await expect(service.checkConnection()).resolves.toBe(false);
+            await expect(service.checkConnection()).rejects.toMatchObject({
+                module: 'aws',
+                statusCode: EnumAwsStatusCodeError.unavailable,
+            });
         });
 
-        it('returns false when the client reports a server fault', async () => {
+        it('throws AwsUnavailableException when the client reports a server fault', async () => {
             const service = await createInitializedAwsSesService(
                 configValues,
                 {}
             );
             send.mockRejectedValueOnce(serverFaultError);
 
-            await expect(service.checkConnection()).resolves.toBe(false);
+            await expect(service.checkConnection()).rejects.toMatchObject({
+                module: 'aws',
+                statusCode: EnumAwsStatusCodeError.unavailable,
+            });
+        });
+
+        it('throws AppUnknownException when the client reports a client fault', async () => {
+            const service = await createInitializedAwsSesService(
+                configValues,
+                {}
+            );
+            send.mockRejectedValueOnce(throttlingError);
+
+            await expect(service.checkConnection()).rejects.toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+            });
         });
     });
 

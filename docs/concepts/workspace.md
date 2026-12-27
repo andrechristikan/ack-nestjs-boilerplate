@@ -123,6 +123,7 @@ A member has the role `owner`, `admin`, or `member` (`EnumWorkspaceMemberRole`).
 | `owner` | Everything an `admin` may except leave, and transfer ownership and soft-delete the workspace |
 
 - A member list answers each member's email whole to an `owner` or `admin` (`WorkspaceUtil.managesMembers`) and censored to a `member`, whose own row is censored too. The `/admin` member list answers it whole. The project member list follows the project role too ([Project][ref-doc-concept-project-membership]).
+- A member's nested user answers its photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `WorkspaceMemberService.toMemberView`, and `null` when the user has none.
 - A workspace update is a full replace. The body carries the `name` and a `description` that is `null` to clear it.
 - A role update and a member removal load the target through `getPeerTarget`. A member id that is not in the workspace answers `WorkspaceMemberNotFoundException` (404). Every other refusal is `WorkspaceMemberPeerForbiddenException` (403): the target is the caller (use leave), the target is an `owner`, or the caller and the target are both `admin`. The check reads the target's current role only, never the new role.
 - A role update assigns `admin` or `member`. No route assigns `owner` except the transfer. An `admin` may promote a `member` to `admin`, and from then on only the `owner` changes or removes that `admin`.
@@ -242,7 +243,7 @@ Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to ev
 [ref-doc-concept-notification-email]: notification.md#email-channel
 [ref-doc-concept-database]: database.md
 [ref-doc-concept-database-generated]: database.md#generated-unique-values
-[ref-doc-concept-dependencies]: dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-dependencies]: dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-guide-route-protection]: ../guides/route-protection.md
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md
 [ref-doc-reference-decorators-and-guards-workspace]: ../reference/decorators-and-guards.md#workspaceprotectedroles

@@ -25,7 +25,9 @@ import type {
     ISessionLogin,
     ISessionPurgeLoginsPayload,
     ISessionRef,
+    ISessionView,
 } from '@modules/session/interfaces/session.interface';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { SessionCache } from '@modules/session/caches/session.cache';
 import { SessionRepository } from '@modules/session/repositories/session.repository';
 import { SessionUtil } from '@modules/session/utils/session.util';
@@ -55,7 +57,8 @@ export class SessionService {
         private readonly outboxService: OutboxService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly sessionQueue: SessionQueue,
-        private readonly sessionUtil: SessionUtil
+        private readonly sessionUtil: SessionUtil,
+        private readonly storageObjectService: StorageObjectService
     ) {
         this.idleTimeoutInMs = this.configService.get<number>(
             'session.idleTimeoutInMs'
@@ -161,6 +164,20 @@ export class SessionService {
         }
 
         return sessions;
+    }
+
+    toViewList(rows: ISessionList[]): ISessionView[] {
+        return rows.map(row => {
+            const photo = this.storageObjectService.toAssetView(row.user.photo);
+            const revokedByPhoto = this.storageObjectService.toAssetView(
+                row.revokedBy?.photo ?? null
+            );
+            const revokedBy = row.revokedBy
+                ? { ...row.revokedBy, photo: revokedByPhoto }
+                : null;
+
+            return { ...row, user: { ...row.user, photo }, revokedBy };
+        });
     }
 
     async getListOffsetByAdmin(

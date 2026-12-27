@@ -168,7 +168,7 @@ A route that lists two policies needs both. The admin session routes list `user:
 
 Policies belong to admin-type roles:
 
-- Creating a policy on a `user`-type role answers `PolicyRoleTypeInvalidException` (400, `51104`). Deleting one stays allowed.
+- Creating or updating a policy on a `user`-type role answers `PolicyRoleTypeInvalidException` (400, `51104`). Deleting one stays allowed.
 - Changing a role to the `user` type while it holds a policy answers `RoleHasPoliciesException` (400, `50507`).
 
 ## Term-policy gate

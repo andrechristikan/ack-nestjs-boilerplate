@@ -63,7 +63,7 @@ sequenceDiagram
 - `lastActiveAt`, stamped by a login, a device refresh, a token refresh, and a logout.
 - `notificationToken` and `notificationProvider`, the push token and its provider: `fcm` for `android`, `apns` for `ios`, and `null` when no token is stored. A web ownership stores its token with provider `null`.
 
-The device list answers the ownership: `isRevoked`, `revokedAt`, `revokedBy`, `notificationProvider`, `activeSessionCount`, `isCurrentDevice`, and the nested device's `name`, `platform`, and `lastActiveAt`. Only the fingerprint and `notificationToken` never reach a response.
+The device list answers the ownership: `isRevoked`, `revokedAt`, `revokedBy`, `notificationProvider`, `activeSessionCount`, `isCurrentDevice`, and the nested device's `name`, `platform`, and `lastActiveAt`. Only the fingerprint and `notificationToken` never reach a response. The nested `user` and `revokedBy` answer their photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `DeviceService.toOwnershipView`, and `null` when the user has none.
 
 A login on a revoked ownership reactivates the same row. A login that creates an ownership or reactivates one counts as a new device and queues the `newDeviceLogin` notification. In the steps below, "new" means created or reactivated, and a reactivated ownership holds no unrevoked session to revoke.
 

@@ -119,7 +119,7 @@ return {
 
 - It rejects a missing or malformed payload with `ResponseFileDataInvalidException` (`51903`).
 - It rejects a CSV with more rows than the route's row cap, and any file larger than `file.maxSizeExportInBytes`, with a 422 `file` exception. The route names its row cap by config key, and `file.maxDataExport` is the default.
-- The filename is the one the use case returns, or the `response.filenameExportPattern` pattern filled with the current timestamp and the extension. The response carries `Content-Disposition: attachment` and a media type taken from the filename.
+- The filename is the one the use case returns, or the `response.filenameExportPattern` pattern filled with the current timestamp and the extension. The response carries `Content-Disposition: attachment` and the media type of its extension, `text/csv; charset=utf-8` for CSV and `application/pdf` for PDF.
 - The metadata headers are set on a download as on any other response.
 
 A file use case returns one of two shapes, and the interceptor reads `extension` to pick the validation (`src/common/response/interfaces/response.interface.ts`):

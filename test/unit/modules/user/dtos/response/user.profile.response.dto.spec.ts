@@ -245,7 +245,7 @@ describe('UserProfileResponseSchema', () => {
             example: 'credential',
         });
         expect(UserProfileResponseSchema.shape.photo.meta()).toEqual({
-            description: 'Profile photo stored in S3',
+            description: 'Profile photo stored in object storage',
         });
         expect(UserProfileResponseSchema.shape.country.meta()).toEqual({
             description: 'Country of the user',

@@ -1,18 +1,13 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { TermPolicyContentSchema } from '@modules/term-policy/dtos/term-policy.content.dto';
 
 describe('TermPolicyContentSchema', () => {
     const row = {
-        bucket: 'sample-bucket',
-        key: 'term-policies/privacy/v1/en.hbs',
-        cdnUrl: 'https://cdn.example.com/en.hbs',
-        completedUrl: 'https://cdn.example.com/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        access: EnumAwsS3Accessibility.public,
-        size: 1024,
+        key: 'term-policies/privacy/v1/en/asset.hbs',
         language: EnumMessageLanguage.en,
+        contentType: 'text/plain',
+        size: 1024,
+        url: 'https://cdn.example.com/en.hbs',
     };
 
     it('parses a row into exactly the declared fields', () => {
@@ -21,13 +16,10 @@ describe('TermPolicyContentSchema', () => {
         expect(result).toEqual(row);
     });
 
-    it('parses a null cdnUrl', () => {
-        const result = TermPolicyContentSchema.parse({
-            ...row,
-            cdnUrl: null,
-        });
+    it('parses a null URL', () => {
+        const result = TermPolicyContentSchema.parse({ ...row, url: null });
 
-        expect(result).toEqual({ ...row, cdnUrl: null });
+        expect(result).toEqual({ ...row, url: null });
     });
 
     it('strips an undeclared key', () => {
@@ -40,37 +32,22 @@ describe('TermPolicyContentSchema', () => {
     });
 
     it('declares the description and example of every field', () => {
-        expect(TermPolicyContentSchema.shape.bucket.meta()).toEqual({
-            description: 'S3 bucket name',
-            example: expect.any(String),
-        });
         expect(TermPolicyContentSchema.shape.key.meta()).toEqual({
-            description: 'S3 object key/path',
+            description: 'Object key of the stored asset',
             example: expect.any(String),
         });
-        expect(TermPolicyContentSchema.shape.cdnUrl.meta()).toEqual({
-            description: 'CDN URL for the object',
-            example: expect.any(String),
-        });
-        expect(TermPolicyContentSchema.shape.completedUrl.meta()).toEqual({
-            description: 'Complete URL to access the object',
-            example: expect.any(String),
-        });
-        expect(TermPolicyContentSchema.shape.mime.meta()).toEqual({
-            description: 'MIME type of the object',
+        expect(TermPolicyContentSchema.shape.contentType.meta()).toEqual({
+            description: 'Content type the object is stored with',
             example: 'image/jpeg',
         });
-        expect(TermPolicyContentSchema.shape.extension.meta()).toEqual({
-            description: 'File extension',
-            example: 'jpg',
-        });
-        expect(TermPolicyContentSchema.shape.access.meta()).toEqual({
-            description: 'Access level for the S3 object',
-            example: 'public',
-        });
         expect(TermPolicyContentSchema.shape.size.meta()).toEqual({
-            description: 'Size of the object in bytes',
-            example: 1024,
+            description: 'Size of the stored object in bytes',
+            example: 48213,
+        });
+        expect(TermPolicyContentSchema.shape.url.meta()).toEqual({
+            description:
+                'Public URL of a public asset; null for a private asset, which is delivered through a signed download',
+            example: expect.any(String),
         });
         expect(TermPolicyContentSchema.shape.language.meta()).toEqual({
             description: 'Language of the term document',

@@ -61,6 +61,8 @@ The `Session` row holds the facts of one login:
 
 A session is live while it is not revoked, `expiredAt` has not passed, and `lastActiveAt` is within `session.idleTimeoutInMs`. A session idles when no refresh runs within that limit, however many access requests it served. The login-entry loader, the active-session list, and the refresh rotation carry the three conditions; a revoke write tests `isRevoked: false` only.
 
+A session list answers the nested `user` and `revokedBy` photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `SessionService.toViewList`, and `null` when the user has none.
+
 The login entry is the cache side:
 
 - The key is `User:{userId}:Session:{sessionId}` (`session.keyPattern`) and the value is `{ jtiDigest }`.

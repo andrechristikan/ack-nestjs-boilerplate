@@ -1,6 +1,5 @@
 import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
 import { UserDatabaseErrorContract } from '@modules/user/contracts/user.database-error.contract';
-import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -14,6 +13,7 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import type { IStorageAsset } from '@common/storage/interfaces/storage.interface';
 import type { UserClaimUsernameRequestDto } from '@modules/user/dtos/request/user.claim-username.request.dto';
 import {
     UserActiveRecipientCursorScope,
@@ -328,7 +328,7 @@ export class UserRepository
     async updatePhotoProfileInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        photo: IAwsS3
+        photo: IStorageAsset
     ): Promise<void> {
         const plainPhoto = this.databaseUtil.toPlainObject(photo);
 

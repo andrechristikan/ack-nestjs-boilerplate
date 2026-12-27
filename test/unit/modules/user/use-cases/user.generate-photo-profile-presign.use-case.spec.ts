@@ -2,8 +2,8 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import type { IAwsS3Presign } from '@common/aws/interfaces/aws.interface';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
+import type { IStorageSignedUpload } from '@common/storage/interfaces/storage.interface';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
 import type { UserGeneratePhotoProfileRequestDto } from '@modules/user/dtos/request/user.generate-photo-profile.request.dto';
 import { UserGeneratePhotoProfilePresignUseCase } from '@modules/user/use-cases/user.generate-photo-profile-presign.use-case';
@@ -39,12 +39,12 @@ describe('UserGeneratePhotoProfilePresignUseCase', () => {
                 extension: EnumFileExtensionImage.png,
                 size: 2048,
             };
-            const presign: IAwsS3Presign = {
+            const presign: IStorageSignedUpload = {
                 key: 'photo-profile/user-sable/random.png',
-                mime: 'image/png',
-                extension: 'png',
-                presignUrl: 'https://s3.example.com/presign',
-                expiresInSeconds: 60,
+                url: 'https://s3.example.com/presign',
+                method: 'PUT',
+                headers: {},
+                expiresInMs: 120_000,
             };
             userProfileService.generatePhotoProfilePresign.mockResolvedValue(
                 presign

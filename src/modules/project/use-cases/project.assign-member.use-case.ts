@@ -4,7 +4,7 @@ import type { IResponseReturn } from '@common/response/interfaces/response.inter
 import type { ProjectMemberAssignRequestDto } from '@modules/project/dtos/request/project.member-assign.request.dto';
 import type {
     IProjectContext,
-    IProjectMember,
+    IProjectMemberView,
 } from '@modules/project/interfaces/project.interface';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
 import { ProjectUtil } from '@modules/project/utils/project.util';
@@ -25,7 +25,7 @@ export class ProjectAssignMemberUseCase implements IAppUseCase<
         IProjectContext,
         ProjectMemberAssignRequestDto,
     ],
-    IResponseReturn<IProjectMember>
+    IResponseReturn<IProjectMemberView>
 > {
     constructor(
         private readonly projectMemberService: ProjectMemberService,
@@ -41,7 +41,7 @@ export class ProjectAssignMemberUseCase implements IAppUseCase<
         workspaceContext: IWorkspaceContext,
         projectContext: IProjectContext,
         { userId, role }: ProjectMemberAssignRequestDto
-    ): Promise<IResponseReturn<IProjectMember>> {
+    ): Promise<IResponseReturn<IProjectMemberView>> {
         const actor = this.projectUtil.mapMemberActor(
             workspaceContext.workspaceMember
         );
@@ -69,6 +69,7 @@ export class ProjectAssignMemberUseCase implements IAppUseCase<
             )
         );
 
-        return { data: member };
+        const data = this.projectMemberService.toMemberView(member);
+        return { data };
     }
 }

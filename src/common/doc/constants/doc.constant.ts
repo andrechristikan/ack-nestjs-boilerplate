@@ -6,6 +6,7 @@ import { EnumDatabaseStatusCodeError } from '@common/database/enums/database.sta
 import { EnumHelperStatusCodeError } from '@common/helper/enums/helper.status-code.enum';
 import { EnumRedisStatusCodeError } from '@common/redis/enums/redis.status-code.enum';
 import { EnumRequestStatusCodeError } from '@common/request/enums/request.status-code.enum';
+import { EnumStorageStatusCodeError } from '@common/storage/enums/storage.status-code.enum';
 
 /** @public */
 export const DocResponseEntryMetaKey = 'DocResponseEntryMetaKey';
@@ -71,5 +72,10 @@ export const DocGlobalErrors: IDocResponseEntry[] = [
         httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
         statusCode: EnumAwsStatusCodeError.unavailable,
         messagePath: 'aws.error.unavailable',
+    },
+    {
+        httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+        statusCode: EnumStorageStatusCodeError.unavailable,
+        messagePath: 'storage.error.unavailable',
     },
 ];

@@ -18,9 +18,9 @@ export class UserProcessDeletePhotoUseCase implements IAppUseCase<
     async execute(
         data: IUserDeletePhotoPayload
     ): Promise<IUserDeletePhotoQueueResponse> {
-        const { key, access } = data;
+        const { disk, key } = data;
 
-        await this.userProfileService.deletePhotoObject(key, access);
+        await this.userProfileService.deletePhotoObject({ disk, key });
 
         const message = this.messageService.setMessage(
             'user.queue.deletePhoto'

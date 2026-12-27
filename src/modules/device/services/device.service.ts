@@ -17,9 +17,11 @@ import type {
     IDeviceIdentity,
     IDeviceLoginUpsert,
     IDeviceOwnership,
+    IDeviceOwnershipView,
     IDeviceOwnershipWithSession,
     IDeviceRefresh,
 } from '@modules/device/interfaces/device.interface';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { DeviceOwnershipRepository } from '@modules/device/repositories/device.ownership.repository';
 import { DeviceRepository } from '@modules/device/repositories/device.repository';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -40,7 +42,8 @@ export class DeviceService {
         private readonly deviceRepository: DeviceRepository,
         private readonly helperDateService: HelperDateService,
         private readonly outboxService: OutboxService,
-        private readonly activityLogQueue: ActivityLogQueue
+        private readonly activityLogQueue: ActivityLogQueue,
+        private readonly storageObjectService: StorageObjectService
     ) {
         this.idleTimeoutInMs = this.configService.get<number>(
             'session.idleTimeoutInMs'
@@ -80,6 +83,27 @@ export class DeviceService {
             default:
                 return null;
         }
+    }
+
+    toOwnershipView(
+        row: IDeviceOwnership,
+        isCurrentDevice: boolean
+    ): IDeviceOwnershipView {
+        const photo = this.storageObjectService.toAssetView(row.user.photo);
+        const revokedByPhoto = this.storageObjectService.toAssetView(
+            row.revokedBy?.photo ?? null
+        );
+        const revokedBy = row.revokedBy
+            ? { ...row.revokedBy, photo: revokedByPhoto }
+            : null;
+
+        return {
+            ...row,
+            user: { ...row.user, photo },
+            revokedBy,
+            activeSessionCount: row._count.sessions,
+            isCurrentDevice,
+        };
     }
 
     async getListOffsetByAdmin(

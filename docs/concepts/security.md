@@ -110,7 +110,7 @@ use(req: Request, res: Response, next: NextFunction): void {
 - The Cross-Origin-Opener-Policy, Origin-Agent-Cluster, DNS-prefetch-control, and X-XSS-Protection headers are off.
 - No response carries `X-Powered-By`: `configure(app)` disables it in Express, and the Helmet options set `xPoweredBy: false`.
 - The Swagger routes register before the module middleware, so `src/swagger.ts` sets a CSP that allows the Swagger UI assets (`RequestHelmetCspDocDirectives`) and the same referrer policy on the documentation prefix itself. Those two are the only security headers the Swagger routes carry. The documentation is built only outside production.
-- The Swagger routes are no Nest controllers, so the global throttle guards never run on them: they have no rate limit.
+- The Swagger routes are no NestJS controllers, so the global throttle guards never run on them: they have no rate limit.
 
 ## Rate limiting
 
@@ -175,7 +175,7 @@ sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 
 `RequestTimeoutInterceptor` fails a handler that runs longer than `request.timeoutInMs` (30 seconds) with `RequestTimeoutException`, which answers 408.
 
-- `@RequestTimeout('1m')` sets another limit for one handler, in the [ms][ref-ms] format. The routes that accept an upload use `RequestUploadTimeout`, one minute.
+- `@RequestTimeout('1m')` sets another limit for one handler, in the [ms][ref-ms] format.
 - The limit covers the other interceptors, the validation pipe, and the handler. The middleware and the guards run before it and are not counted.
 
 ## Cryptography used

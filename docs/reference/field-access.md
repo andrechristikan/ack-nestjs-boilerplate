@@ -57,7 +57,7 @@ Every resource has the same four fields.
 Every schema follows these conventions.
 
 - A response schema is `z.object` and strips every field it does not declare. A request schema is `z.strictObject` and rejects one.
-- Every response schema carries `id` and the six audit fields `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`, and `deletedBy`. The delete pair is `deletedAt` and `deletedBy`, and an entry names the fields its schema leaves out.
+- A response schema built on `DatabaseResponseSchema` carries `id` and the six audit fields `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`, and `deletedBy`. The delete pair is `deletedAt` and `deletedBy`, and an entry names the fields its schema leaves out.
 - A rank rule requires the actor's role type to outrank the target's (`RoleRank`: `superAdmin` 3, `admin` 2, `user` 1). A `superAdmin` actor passes against any target (`RoleService.assertActorOutranks`), and every platform admin write on a user, a session, a device, an MFA reset, a role, and a role's policies goes through it.
 - A blocked user is final: the platform admin status, password, session, device, and MFA reset writes refuse a blocked target.
 
@@ -86,6 +86,7 @@ Every schema follows these conventions.
     - `UserSchema` holds `id`, the audit fields, `name`, `username`, `isVerified`, `verifiedAt`, `email`, `roleId`, `role`, `passwordExpired`, `passwordCreated`, `passwordAttempt`, `signUpAt`, `signUpFrom`, `signUpWith`, `status`, `countryId`, `gender`, `lastLoginAt`, `lastIpAddress`, `lastLoginFrom`, `lastLoginWith`, and `photo`.
     - The admin list answers `UserListResponseSchema`: `UserSchema` without `passwordExpired`, `passwordCreated`, `passwordAttempt`, `signUpAt`, `signUpFrom`, `signUpWith`, `gender`, `lastLoginAt`, `lastIpAddress`, `lastLoginFrom`, and `lastLoginWith`.
     - The admin detail and the account holder's profile answer `UserProfileResponseSchema`: `UserSchema` plus `country` and `mobileNumbers`.
+    - `photo` answers `StorageAssetResponseSchema` (`key`, `contentType`, `size`, `url`), or `null` with no photo. The `url` is the public URL of the photo.
     - The admin list and detail answer `email` whole, and the detail answers each mobile `number` whole. The account holder's profile censors both, and the mobile number add and update answer `UserMobileNumberResponseSchema` with `number` censored.
     - The admin create answers the new `id`, and the CSV import and export each answer an `outboxId`.
     - The linked social accounts answer `UserSocialResponseSchema`: `id`, `createdAt`, `updatedAt`, and `provider`.
@@ -101,10 +102,11 @@ Every schema follows these conventions.
     - The account holder changes the password with `UserChangePasswordRequestSchema`: the reauthentication proof plus `newPassword`.
     - The account holder adds or changes a mobile number with `countryId`, `phoneCode`, and `number` plus the proof, and verifies one with the `otp` of `UserVerifyMobileNumberRequestSchema`. The account holder deletes one with the proof alone. The delete route answers no data: the row is soft-deleted and its `number` rewritten to `deleted-{id}`.
     - The proof is `password` when the account holds one, plus `method` (`totp`, `backupCode`, or `passkey`) with `code`, `backupCode`, or `passkeyChallengeToken` and `passkeyResponse` while MFA is on, or `otp` while MFA is off (`UserReauthenticationRequestSchema`).
-    - The account holder sets the photo through a multipart upload, or in two steps: a presign request (`size`, `extension`), then a save (`key`); and removes it with a request that takes no body.
+    - The account holder sets the photo in two steps: a presign request (`size`, `extension`), then a save (`key`) once the browser has sent the file to the signed link. The account holder removes it with a request that takes no body.
     - A visitor signs up with `UserSignUpRequestSchema`: `UserCreateRequestSchema` without `roleId`, plus `password`, `marketing`, `cookies`, `from`, and an optional `inviteToken`.
     - A visitor logs in with `UserLoginRequestSchema`: `email`, `password`, `from`, and `device`.
-    - A platform admin imports with a CSV whose rows follow `UserImportRequestSchema` (`email`, `name`, `username`) and exports with `UserExportRequestSchema`: the optional `status`, `roleId`, and `countryId` filters.
+    - A platform admin imports in three steps: a presign request (`size`), the browser's upload of the CSV to the signed link, then the import request (`key`). The rows of the file follow `UserImportRequestSchema` (`email`, `name`, `username`).
+    - A platform admin exports with `UserExportRequestSchema`: the optional `status`, `roleId`, and `countryId` filters.
     - The account holder deletes the account with `UserDeleteSelfRequestSchema`, the reauthentication proof.
     - No route changes an `email` after creation.
 - Attribute:

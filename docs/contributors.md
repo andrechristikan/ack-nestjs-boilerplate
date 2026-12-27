@@ -16,7 +16,7 @@ This page lists the people who contributed to the project, for a developer who l
 | Avatar | Name | Module | Features |
 | --- | --- | --- | --- |
 | ![andrechristikan][avatar-andrechristikan] | [andrechristikan][ref-contributor-andrechristikan] | every module | Author and maintainer, every feature |
-| ![Gzerox][avatar-gzerox] | [Gzerox][ref-contributor-gzerox] | `workspace`, `project`, `role`, `policy`, `term-policy`, `feature-flag` | Workspaces with invites and members, projects, roles and policies, term policy, feature flags |
+| ![Gzerox][avatar-gzerox] | [Gzerox][ref-contributor-gzerox] | `workspace`, `project`, `role`, `policy`, `term-policy`, `feature-flag`, `storage` | Workspaces with invites and members, projects, roles and policies, term policy, feature flags, object storage with presigned uploads |
 | ![ak2g][avatar-ak2g] | [ak2g][ref-contributor-ak2g] | `mfa`, `notification`, `firebase` | Multi-factor authentication, push notifications through Firebase |
 | ![kunalrawat425][avatar-kunalrawat425] | [kunalrawat425][ref-contributor-kunalrawat425] | `app` | CI/CD workflow, the `.env.example` file |
 | ![iamalaziz][avatar-iamalaziz] | [iamalaziz][ref-contributor-iamalaziz] | `auth`, `health`, `user` | GitHub login with the code exchange, the GitHub health indicator, the profile photo removal |

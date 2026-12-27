@@ -5,7 +5,7 @@ import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.u
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { SessionAdminListRequestDto } from '@modules/session/dtos/request/session.admin-list.request.dto';
-import type { ISessionList } from '@modules/session/interfaces/session.interface';
+import type { ISessionView } from '@modules/session/interfaces/session.interface';
 import { SessionService } from '@modules/session/services/session.service';
 import { Injectable } from '@nestjs/common';
 import { SessionOrderBy } from '@modules/session/constants/session.list.constant';
@@ -15,7 +15,7 @@ import { EnumSessionOrderBy } from '@modules/session/enums/session.enum';
 @Injectable()
 export class SessionGetListOffsetByAdminUseCase implements IAppUseCase<
     [string, SessionAdminListRequestDto],
-    IResponsePaginationReturn<ISessionList>
+    IResponsePaginationReturn<ISessionView>
 > {
     constructor(
         private readonly sessionService: SessionService,
@@ -27,7 +27,7 @@ export class SessionGetListOffsetByAdminUseCase implements IAppUseCase<
     async execute(
         userId: string,
         query: SessionAdminListRequestDto
-    ): Promise<IResponsePaginationReturn<ISessionList>> {
+    ): Promise<IResponsePaginationReturn<ISessionView>> {
         const { params, storePatch } = this.paginationQueryUtil.offset(query, {
             orderBy: SessionOrderBy,
             defaultOrderBy: EnumSessionOrderBy.latest,
@@ -50,8 +50,9 @@ export class SessionGetListOffsetByAdminUseCase implements IAppUseCase<
                 params,
                 isRevoked?.where
             );
+        const sessions = this.sessionService.toViewList(data);
         return {
-            data,
+            data: sessions,
             ...others,
         };
     }

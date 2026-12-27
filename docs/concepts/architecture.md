@@ -24,7 +24,7 @@ This page explains how the application is organized, for a developer who reads t
 
 - [Features][ref-doc-features]: the feature summary behind the modules listed here
 - [Configuration][ref-doc-concept-configuration]: how `src/configs/` and `AppEnvSchema` work
-- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, and the optional adapters
+- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, object storage, SES, and the optional adapters
 - [Production][ref-doc-production]: running several instances of the application
 - [AI Harness][ref-doc-ai-harness]: the rules that keep the layers and levels
 
@@ -119,8 +119,8 @@ Lowest first:
 - A shared piece moves down into a lower level's service, or into `src/common/` when it is module-agnostic.
 - No import cycle exists at any level. A cycle fails the boot with a `ReferenceError`.
 - `eslint.config.mjs` enforces the layer matrix and these edges with `eslint-plugin-boundaries`.
-- `src/common/common.module.ts` composes the kit modules: message, Sentry, Redis, queue, cache, database, request, logger, response, helper, pagination, file, and outbox. `AwsModule` and `FirebaseModule` sit outside it and are imported where used.
-- The kit folders under `src/common/` are `aws`, `cache`, `database`, `doc`, `file`, `firebase`, `helper`, `logger`, `message`, `outbox`, `pagination`, `queue`, `redis`, `request`, `response`, and `sentry`.
+- `src/common/common.module.ts` composes the kit modules: message, Sentry, Redis, queue, cache, database, request, logger, response, helper, pagination, file, storage, and outbox. `AwsModule` (SES) and `FirebaseModule` sit outside it and are imported where used.
+- The kit folders under `src/common/` are `aws`, `cache`, `database`, `doc`, `file`, `firebase`, `helper`, `logger`, `message`, `outbox`, `pagination`, `queue`, `redis`, `request`, `response`, `sentry`, and `storage`.
 - A feature module is `@Global()` only when a guard, strategy, interceptor, or decorator injects its classes: `ApiKeyModule`, `AuthModule`, `FeatureFlagModule`, `PolicyModule`, `RoleModule`, `SessionModule`, and `TermPolicyModule`. `@Global()` removes the import, never the level.
 
 ## Modules and their domains
@@ -234,7 +234,7 @@ The project follows the [Twelve-Factor App][ref-12factor] methodology.
 - Codebase: one repository, with a deploy per environment.
 - Dependencies: declared in `package.json` and locked in `pnpm-lock.yaml`, installed with `--frozen-lockfile`.
 - Config: environment variables, validated at boot by `AppEnvSchema`.
-- Backing services: MongoDB, Redis, S3, SES, and Firebase attach through environment variables.
+- Backing services: MongoDB, Redis, S3-compatible object storage, SES, and Firebase attach through environment variables.
 - Build, release, run: `pnpm build` and the `ci/dockerfile` image are separate from `node dist/main.js`.
 - Processes: no state another instance needs lives in memory or on local disk.
 - Port binding: the application binds `APP_HTTP_HOST` and `APP_HTTP_PORT`.

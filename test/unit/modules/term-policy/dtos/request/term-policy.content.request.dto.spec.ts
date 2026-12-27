@@ -4,7 +4,7 @@ import { TermPolicyContentRequestSchema } from '@modules/term-policy/dtos/reques
 describe('TermPolicyContentRequestSchema', () => {
     const payload = {
         language: EnumMessageLanguage.en,
-        key: 'term-policies/privacy/v1/en.hbs',
+        key: 'term-policies/privacy/v1/en/asset.hbs',
     };
 
     it('parses a payload into exactly the declared fields', () => {
@@ -54,7 +54,8 @@ describe('TermPolicyContentRequestSchema', () => {
         });
         expect(TermPolicyContentRequestSchema.shape.key.meta()).toEqual({
             description: 'Key of the term document in storage',
-            example: 'term-policies/privacy/v1/en.hbs',
+            example:
+                'term-policies/privacy/v1/en/0199a7a4-8f2d-7a10-b3c5-1d2e3f4a5b6c.hbs',
         });
     });
 });

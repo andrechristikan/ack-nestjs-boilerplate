@@ -62,7 +62,7 @@ describe('UserMemberResponseSchema', () => {
             example: expect.any(String),
         });
         expect(UserMemberResponseSchema.shape.photo.meta()).toEqual({
-            description: 'Profile photo stored in S3',
+            description: 'Profile photo stored in object storage',
         });
         expect(UserMemberResponseSchema.shape.email.meta()).toEqual({
             description: 'Email address of the user',

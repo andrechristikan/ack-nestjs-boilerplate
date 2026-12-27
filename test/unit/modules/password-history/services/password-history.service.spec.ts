@@ -16,7 +16,12 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { PasswordHistory } from '@generated/prisma-client/client';
-import { EnumPasswordHistoryType } from '@generated/prisma-client/client';
+import {
+    EnumPasswordHistoryType,
+    EnumStorageDisk,
+} from '@generated/prisma-client/client';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
+import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
 import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
 import type {
     IPasswordHistoryCreate,
@@ -28,6 +33,8 @@ import { EnumPasswordHistoryStatusCodeError } from '@modules/password-history/en
 describe('PasswordHistoryService', () => {
     const passwordHistoryRepository: MockProxy<PasswordHistoryRepository> =
         mock<PasswordHistoryRepository>();
+    const storageObjectService: MockProxy<StorageObjectService> =
+        mock<StorageObjectService>();
     const now = new Date('2026-03-01T00:00:00.000Z');
     let service: PasswordHistoryService;
     let helperHashService: HelperHashService;
@@ -48,6 +55,10 @@ describe('PasswordHistoryService', () => {
                 {
                     provide: PasswordHistoryRepository,
                     useValue: passwordHistoryRepository,
+                },
+                {
+                    provide: StorageObjectService,
+                    useValue: storageObjectService,
                 },
                 ...TestUnitKitProviders,
                 {
@@ -121,6 +132,59 @@ describe('PasswordHistoryService', () => {
             expect(
                 passwordHistoryRepository.findWithPaginationCursor
             ).toHaveBeenCalledWith('user-id', pagination);
+        });
+    });
+
+    describe('toViewList', () => {
+        it('replaces each user photo with its asset view and keeps every other field', () => {
+            const photo = {
+                key: 'users/photo.png',
+                disk: EnumStorageDisk.public,
+                contentType: 'image/png',
+                size: 64,
+                etag: null,
+            };
+            const view = {
+                key: photo.key,
+                contentType: photo.contentType,
+                size: photo.size,
+                url: 'https://cdn.example.com/users/photo.png',
+            };
+            const withPhoto: IPasswordHistoryList = {
+                id: 'history-1',
+                userId: 'user-id',
+                type: EnumPasswordHistoryType.admin,
+                expiredAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdBy: 'user-id',
+                user: { ...buildUser('user-id', 'user-id@example.com'), photo },
+            };
+            const withoutPhoto: IPasswordHistoryList = {
+                ...withPhoto,
+                id: 'history-2',
+                user: { ...withPhoto.user, photo: null },
+            };
+            storageObjectService.toAssetView
+                .mockReturnValueOnce(view)
+                .mockReturnValueOnce(null);
+
+            const result = service.toViewList([withPhoto, withoutPhoto]);
+
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                1,
+                photo
+            );
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                2,
+                null
+            );
+            expect(result).toEqual([
+                { ...withPhoto, user: { ...withPhoto.user, photo: view } },
+                {
+                    ...withoutPhoto,
+                    user: { ...withoutPhoto.user, photo: null },
+                },
+            ]);
         });
     });
 

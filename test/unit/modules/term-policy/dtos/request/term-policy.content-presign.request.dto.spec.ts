@@ -19,7 +19,7 @@ describe('TermPolicyContentPresignRequestSchema', () => {
     it('rejects an undeclared key', () => {
         const result = TermPolicyContentPresignRequestSchema.safeParse({
             ...payload,
-            key: 'term-policies/privacy/v1/en.hbs',
+            key: 'term-policies/privacy/v1/en/asset.hbs',
         });
 
         expect(result.error?.issues).toEqual([
@@ -80,8 +80,9 @@ describe('TermPolicyContentPresignRequestSchema', () => {
     it('declares the description and example of every field', () => {
         expect(TermPolicyContentPresignRequestSchema.shape.size.meta()).toEqual(
             {
-                description: 'Object size in bytes',
-                example: expect.any(Number),
+                description:
+                    'Exact size in bytes of the file the client will upload',
+                example: 102400,
             }
         );
         expect(TermPolicyContentPresignRequestSchema.shape.type.meta()).toEqual(

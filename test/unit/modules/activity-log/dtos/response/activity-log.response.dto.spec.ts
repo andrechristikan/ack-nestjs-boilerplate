@@ -1,7 +1,4 @@
-import {
-    EnumActivityLogAction,
-    EnumAwsS3Accessibility,
-} from '@generated/prisma-client/client';
+import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import { ActivityLogResponseSchema } from '@modules/activity-log/dtos/response/activity-log.response.dto';
 
 describe('ActivityLogResponseSchema', () => {
@@ -39,6 +36,31 @@ describe('ActivityLogResponseSchema', () => {
         geoLocation: null,
         metadata: null,
     };
+
+    it('preserves a resolved embedded user photo and strips storage metadata', () => {
+        const photo = {
+            key: 'users/photo.png',
+            contentType: 'image/png',
+            size: 64,
+            url: 'https://cdn.example.com/users/photo.png',
+        };
+        const result = ActivityLogResponseSchema.parse({
+            ...row,
+            user: { ...row.user, photo: { ...photo, size: 64, etag: null } },
+        });
+        expect(result).toEqual({ ...row, user: { ...row.user, photo } });
+    });
+    it('declares a user photo example with exactly the storage asset keys', () => {
+        const example = ActivityLogResponseSchema.shape.user.meta()
+            ?.example as { photo: Record<string, unknown> };
+
+        expect(Object.keys(example.photo).sort()).toEqual([
+            'contentType',
+            'key',
+            'size',
+            'url',
+        ]);
+    });
 
     it('parses a row into exactly the declared fields', () => {
         const result = ActivityLogResponseSchema.parse(row);
@@ -129,14 +151,10 @@ describe('ActivityLogResponseSchema', () => {
                 name: expect.any(String),
                 username: expect.any(String),
                 photo: {
-                    bucket: expect.any(String),
                     key: expect.any(String),
-                    cdnUrl: expect.any(String),
-                    completedUrl: expect.any(String),
-                    mime: 'image/jpeg',
-                    extension: 'jpg',
-                    access: EnumAwsS3Accessibility.public,
-                    size: 1024,
+                    contentType: 'image/jpeg',
+                    size: 48213,
+                    url: expect.any(String),
                 },
             },
         });

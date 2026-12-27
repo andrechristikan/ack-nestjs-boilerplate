@@ -11,7 +11,9 @@ import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import type {
     IPasswordHistoryCreate,
     IPasswordHistoryList,
+    IPasswordHistoryView,
 } from '@modules/password-history/interfaces/password-history.interface';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { PasswordHistoryMustNewException } from '@modules/password-history/exceptions/password-history.must-new.exception';
 import { PasswordHistoryRepository } from '@modules/password-history/repositories/password-history.repository';
 import { Injectable } from '@nestjs/common';
@@ -25,11 +27,20 @@ export class PasswordHistoryService {
         private readonly passwordHistoryRepository: PasswordHistoryRepository,
         private readonly helperHashService: HelperHashService,
         private readonly helperDateService: HelperDateService,
-        private readonly configService: ConfigService
+        private readonly configService: ConfigService,
+        private readonly storageObjectService: StorageObjectService
     ) {
         this.periodInDays = this.configService.get<number>(
             'auth.password.periodInDays'
         )!;
+    }
+
+    toViewList(rows: IPasswordHistoryList[]): IPasswordHistoryView[] {
+        return rows.map(row => {
+            const photo = this.storageObjectService.toAssetView(row.user.photo);
+
+            return { ...row, user: { ...row.user, photo } };
+        });
     }
 
     async getListOffsetByAdmin(

@@ -1,18 +1,6 @@
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import type {
-    IAwsS3,
-    IAwsS3Presign,
-} from '@common/aws/interfaces/aws.interface';
-import { AwsS3Service } from '@common/aws/services/aws.s3.service';
-import { FileSniffSizeInBytes } from '@common/file/constants/file.constant';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
-import type {
-    IFile,
-    IFileRandomFilenameOptions,
-} from '@common/file/interfaces/file.interface';
 import { FileService } from '@common/file/services/file.service';
 import type { UserPhoto } from '@generated/prisma-client/client';
 import { UserPhotoContentInvalidException } from '@modules/user/exceptions/user.photo-content-invalid.exception';
@@ -20,73 +8,82 @@ import { UserPhotoKeyInvalidException } from '@modules/user/exceptions/user.phot
 import { UserPhotoSizeExceededException } from '@modules/user/exceptions/user.photo-size-exceeded.exception';
 import type {
     IUserGeneratePhotoProfile,
-    IUserPhotoProfileCheck,
+    IUserProfile,
+    IUserProfileView,
     IUserUpdatePhotoProfile,
     IUserUpdateProfile,
 } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/repositories/user.repository';
-import { FileExtensionInvalidException } from '@common/file/exceptions/file.extension-invalid.exception';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
+import { EnumStorageConfirmStatus } from '@common/storage/enums/storage.enum';
+import type {
+    IStorageAsset,
+    IStorageAssetReference,
+    IStorageConfirm,
+    IStorageConfirmed,
+    IStorageSignedUpload,
+} from '@common/storage/interfaces/storage.interface';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
 
 @Injectable()
 export class UserProfileService {
-    private readonly logger = new Logger(UserProfileService.name);
-    private readonly filenameRandomLength: number;
-    private readonly uploadPhotoProfilePathPattern: string;
-    private readonly maxSizeInBytes: number;
+    private readonly photoScopePrefixPattern: string;
+    private readonly photoMaxSizeInBytes: number;
+    private readonly photoSignedUploadExpiresInMs: number;
 
     constructor(
         private readonly userRepository: UserRepository,
-        private readonly awsS3Service: AwsS3Service,
+        private readonly storageObjectService: StorageObjectService,
         private readonly fileService: FileService,
         private readonly outboxService: OutboxService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly userQueue: UserQueue,
         private readonly configService: ConfigService
     ) {
-        this.filenameRandomLength = this.configService.get<number>(
-            'user.photo.filenameRandomLength'
+        this.photoScopePrefixPattern = this.configService.get<string>(
+            'user.photoScopePrefixPattern'
         )!;
-        this.uploadPhotoProfilePathPattern = this.configService.get<string>(
-            'user.uploadPhotoProfilePathPattern'
+        this.photoMaxSizeInBytes = this.configService.get<number>(
+            'user.photoMaxSizeInBytes'
         )!;
-        this.maxSizeInBytes = this.configService.get<number>(
-            'user.photo.maxSizeInBytes'
+        this.photoSignedUploadExpiresInMs = this.configService.get<number>(
+            'user.photoSignedUploadExpiresInMs'
         )!;
     }
 
-    private buildPhotoProfilePath(userId: string): string {
-        return this.uploadPhotoProfilePathPattern.replace(
-            '{userId}',
-            () => userId
-        );
+    private createPhotoScopePrefix(userId: string): string {
+        return this.photoScopePrefixPattern.replace('{userId}', () => userId);
     }
 
     private isPhotoProfileKeyOwned(userId: string, key: string): boolean {
-        const photoPath = this.buildPhotoProfilePath(userId);
+        const photoPath = this.createPhotoScopePrefix(userId);
 
-        return key.startsWith(`${photoPath}/`);
+        return key.startsWith(photoPath) && key.length > photoPath.length;
     }
 
     private isPhotoSizeAllowed(size: number): boolean {
-        return size <= this.maxSizeInBytes;
+        return size <= this.photoMaxSizeInBytes;
     }
 
     private async deletePreviousPhotoInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         previousPhoto: UserPhoto | null,
-        currentKey: string
+        current: IStorageAssetReference
     ): Promise<void> {
-        if (previousPhoto === null || previousPhoto.key === currentKey) {
+        if (
+            previousPhoto === null ||
+            (previousPhoto.disk === current.disk &&
+                previousPhoto.key === current.key)
+        ) {
             return;
         }
 
@@ -112,24 +109,14 @@ export class UserProfileService {
         await this.outboxService.addInTx(tx, effect);
     }
 
-    createRandomFilenamePhotoProfileWithPath(
-        user: string,
-        { extension }: IFileRandomFilenameOptions
-    ): string {
-        const path = this.buildPhotoProfilePath(user);
-
-        return this.fileService.createRandomFilename({
-            path,
-            extension,
-            randomLength: this.filenameRandomLength,
-        });
+    async deletePhotoObject(asset: IStorageAssetReference): Promise<void> {
+        await this.storageObjectService.delete(asset);
     }
 
-    async deletePhotoObject(
-        key: string,
-        access: EnumAwsS3Accessibility
-    ): Promise<void> {
-        await this.awsS3Service.deleteItem(key, { access });
+    toProfileView(profile: IUserProfile): IUserProfileView {
+        const photo = this.storageObjectService.toAssetView(profile.photo);
+
+        return { ...profile, photo };
     }
 
     async updateProfileInTx(
@@ -153,96 +140,77 @@ export class UserProfileService {
     async generatePhotoProfilePresign(
         userId: string,
         { extension, size }: IUserGeneratePhotoProfile
-    ): Promise<IAwsS3Presign> {
+    ): Promise<IStorageSignedUpload> {
         const isSizeAllowed = this.isPhotoSizeAllowed(size);
         if (!isSizeAllowed) {
             throw new UserPhotoSizeExceededException();
         }
 
-        const key: string = this.createRandomFilenamePhotoProfileWithPath(
-            userId,
+        const scopePrefix = this.createPhotoScopePrefix(userId);
+
+        return this.storageObjectService.createSignedUpload(
+            { disk: EnumStorageDisk.public, scopePrefix },
             {
                 extension,
-            }
-        );
-
-        return this.awsS3Service.presignPutItem(
-            {
-                key,
                 size,
-            },
-            {
-                forceUpdate: true,
-                access: EnumAwsS3Accessibility.public,
+                expiresInMs: this.photoSignedUploadExpiresInMs,
             }
         );
     }
 
-    /** Reads the uploaded object and returns the size and content verdicts; throws `UserPhotoKeyInvalidException` for a key outside the user's photo path or a missing object; writes nothing. */
+    /** Confirms the uploaded object against the photo cap and returns the verdict; throws `UserPhotoKeyInvalidException` for a key outside the user's photo path or a missing object; writes nothing. */
     async checkPhotoProfile(
         authContext: IAuthJwtAccessContext,
         { key }: IUserUpdatePhotoProfile
-    ): Promise<IUserPhotoProfileCheck> {
-        const userId = authContext.userId;
-        const isOwned = this.isPhotoProfileKeyOwned(userId, key);
+    ): Promise<IStorageConfirm> {
+        const isOwned = this.isPhotoProfileKeyOwned(authContext.userId, key);
         if (!isOwned) {
             throw new UserPhotoKeyInvalidException();
         }
 
-        try {
-            const [aws, head]: [IAwsS3 | null, Buffer | null] =
-                await Promise.all([
-                    this.awsS3Service.checkItem(key, {
-                        access: EnumAwsS3Accessibility.public,
-                    }),
-                    this.awsS3Service.getItemBytes(key, FileSniffSizeInBytes, {
-                        access: EnumAwsS3Accessibility.public,
-                    }),
-                ]);
-            if (!aws || !head) {
+        const declared = this.fileService.extractExtensionFromFilename(key);
+        const extension =
+            Object.values(EnumFileExtensionImage).find(
+                image => image === declared
+            ) ?? null;
+        if (extension === null) {
+            return { status: EnumStorageConfirmStatus.invalidContent };
+        }
+
+        const confirm = await this.storageObjectService.confirm(
+            { key, disk: EnumStorageDisk.public },
+            extension,
+            this.photoMaxSizeInBytes
+        );
+        if (confirm.status === EnumStorageConfirmStatus.missing) {
+            throw new UserPhotoKeyInvalidException();
+        }
+
+        return confirm;
+    }
+
+    /** Returns the confirmed verdict and throws the photo exception of a refusal. */
+    assertPhotoProfileConfirmed(confirm: IStorageConfirm): IStorageConfirmed {
+        if (confirm.status === EnumStorageConfirmStatus.confirmed) {
+            return confirm;
+        }
+
+        switch (confirm.status) {
+            case EnumStorageConfirmStatus.tooLarge:
+                throw new UserPhotoSizeExceededException();
+            case EnumStorageConfirmStatus.missing:
                 throw new UserPhotoKeyInvalidException();
-            }
-
-            const isSizeAllowed = this.isPhotoSizeAllowed(aws.size);
-            const isContentValid = await this.fileService.isContentOfExtension(
-                head,
-                aws.extension
-            );
-
-            return { isSizeAllowed, isContentValid, photo: aws };
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            throw new AppUnknownException(err);
+            case EnumStorageConfirmStatus.empty:
+            case EnumStorageConfirmStatus.invalidContent:
+                throw new UserPhotoContentInvalidException();
         }
     }
 
-    isPhotoProfileRejected({
-        isSizeAllowed,
-        isContentValid,
-    }: IUserPhotoProfileCheck): boolean {
-        return !isSizeAllowed || !isContentValid;
-    }
-
-    assertPhotoSizeAllowed({ isSizeAllowed }: IUserPhotoProfileCheck): void {
-        if (!isSizeAllowed) {
-            throw new UserPhotoSizeExceededException();
-        }
-    }
-
-    assertPhotoContentValid({ isContentValid }: IUserPhotoProfileCheck): void {
-        if (!isContentValid) {
-            throw new UserPhotoContentInvalidException();
-        }
-    }
-
-    /** Adds the delete row of an uploaded photo whose size or content was rejected on the caller's transaction. */
+    /** Adds the delete row of an uploaded photo whose confirm was refused on the caller's transaction. */
     async deleteRejectedPhotoInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        photo: IAwsS3
+        photo: IStorageAssetReference
     ): Promise<void> {
         const effect = this.userQueue.deletePhotoEffect(userId, photo);
         await this.outboxService.addInTx(tx, effect);
@@ -255,12 +223,12 @@ export class UserProfileService {
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
         previousPhoto: UserPhoto | null,
-        photo: IAwsS3
+        photo: IStorageAsset
     ): Promise<void> {
         const userId = authContext.userId;
         await Promise.all([
             this.userRepository.updatePhotoProfileInTx(tx, userId, photo),
-            this.deletePreviousPhotoInTx(tx, userId, previousPhoto, photo.key),
+            this.deletePreviousPhotoInTx(tx, userId, previousPhoto, photo),
         ]);
         const entry = this.activityLogQueue.recordEffect(
             requestContext,
@@ -272,64 +240,6 @@ export class UserProfileService {
             }
         );
         await this.outboxService.addInTx(tx, entry);
-    }
-
-    /** Checks the size and the extension and puts the file to S3. */
-    async prepareUploadPhotoProfile(
-        authContext: IAuthJwtAccessContext,
-        file: IFile
-    ): Promise<IAwsS3> {
-        const userId = authContext.userId;
-        const isSizeAllowed = this.isPhotoSizeAllowed(file.size);
-        if (!isSizeAllowed) {
-            throw new UserPhotoSizeExceededException();
-        }
-
-        try {
-            const rawExtension = this.fileService.extractExtensionFromFilename(
-                file.originalname
-            );
-            const extension =
-                Object.values(EnumFileExtensionImage).find(
-                    value => value === rawExtension
-                ) ?? null;
-            if (extension === null) {
-                throw new FileExtensionInvalidException();
-            }
-
-            const key: string = this.createRandomFilenamePhotoProfileWithPath(
-                userId,
-                {
-                    extension,
-                }
-            );
-
-            const aws = await this.awsS3Service.putItem(
-                {
-                    key,
-                    size: file.size,
-                    file: file.buffer,
-                },
-                { access: EnumAwsS3Accessibility.public }
-            );
-            this.logger.debug(
-                {
-                    userId,
-                    fileSize: file.size,
-                    awsKey: aws.key,
-                    awsBucket: aws.bucket,
-                },
-                'Photo profile uploaded to S3'
-            );
-
-            return aws;
-        } catch (err: unknown) {
-            if (err instanceof AppBaseException) {
-                throw err;
-            }
-
-            throw new AppUnknownException(err);
-        }
     }
 
     async claimUsernameInTx(

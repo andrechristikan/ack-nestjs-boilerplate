@@ -1,3 +1,8 @@
+import { EnumPasswordHistoryType } from '@generated/prisma-client/client';
+import type {
+    IPasswordHistoryList,
+    IPasswordHistoryView,
+} from '@modules/password-history/interfaces/password-history.interface';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
@@ -76,8 +81,42 @@ describe('PasswordHistoryGetListCursorUseCase', () => {
         );
         const authContext = buildAuthJwtAccessContext(userContext.user.id);
 
+        it('hands the rows to toViewList and returns its views with the pagination', async () => {
+            const row: IPasswordHistoryList = {
+                id: 'history-id',
+                userId: 'user-id',
+                type: EnumPasswordHistoryType.admin,
+                expiredAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                createdBy: 'user-id',
+                user: { ...buildUser('user-id', 'user-id@example.com') },
+            };
+            const view: IPasswordHistoryView = {
+                ...row,
+                user: { ...row.user, photo: null },
+            };
+            passwordHistoryService.getListCursor.mockResolvedValue({
+                ...cursorPage,
+                hasNext: true,
+                data: [row],
+            });
+            passwordHistoryService.toViewList.mockReturnValue([view]);
+
+            const result = await useCase.execute(authContext, query);
+
+            expect(passwordHistoryService.toViewList).toHaveBeenCalledWith([
+                row,
+            ]);
+            expect(result).toEqual({
+                ...cursorPage,
+                hasNext: true,
+                data: [view],
+            });
+        });
+
         it('merges the pagination store patch and returns the domain page', async () => {
             passwordHistoryService.getListCursor.mockResolvedValue(cursorPage);
+            passwordHistoryService.toViewList.mockReturnValue([]);
 
             const result = await useCase.execute(authContext, query);
 

@@ -73,7 +73,7 @@ The envelope fields, the metadata, and the headers are in [HTTP Contract Referen
 
 ## Typed exceptions and status codes
 
-Application code never throws a Nest `HttpException` or a bare `Error`. It throws a class that extends `AppBaseException`, one class per failure, in the `exceptions/` folder of the module that owns the failed subject (`src/modules/role/exceptions/role.not-found.exception.ts`):
+Application code never throws a NestJS `HttpException` or a bare `Error`. It throws a class that extends `AppBaseException`, one class per failure, in the `exceptions/` folder of the module that owns the failed subject (`src/modules/role/exceptions/role.not-found.exception.ts`):
 
 ```typescript
 export class RoleNotFoundException extends AppBaseException {
@@ -100,8 +100,11 @@ export class RoleNotFoundException extends AppBaseException {
 
 A caught error leaves its `catch` as a typed exception, and the original error rides along as the cause. The probe and the best-effort side effect, the last two bullets, are the exceptions.
 
-- A foreign error is wrapped once, at the catch that receives it, with `throw new AppUnknownException(error)`. An error of ours (`AppBaseException`, `QueueException`) passes through: an `instanceof` check rethrows it as it is before the wrap, so a cause chain never holds one wrapper of ours around another. `DatabaseService.onModuleInit` follows the rule: it passes an `AppBaseException`, such as `DatabaseUnavailableException`, through and wraps any other failure as `AppUnknownException`.
-- A kit maps a provider's errors itself. The AWS kit turns an SDK client fault into `AppUnknownException` and a server or network fault into `AwsUnavailableException`, so a caller never matches an SDK error ([Dependencies][ref-doc-dependencies-aws]).
+- A foreign error is wrapped once, at the catch that receives it, with `throw new AppUnknownException(error)`. An error of ours (`AppBaseException`, `QueueException`) passes through: an `instanceof` check rethrows it as it is before the wrap, so a cause chain never holds one wrapper of ours around another. `DatabaseService.onModuleInit` follows the rule: it passes any `AppBaseException` through and wraps any other failure as `AppUnknownException`.
+- A kit maps a provider's errors itself, so a caller never matches an SDK error ([Dependencies][ref-doc-dependencies-aws]).
+    - The SES service of the AWS kit turns an SDK client fault into `AppUnknownException` and a server or network fault into `AwsUnavailableException` (503).
+    - `StorageErrorUtil` maps a storage error: an invalid object key becomes `StorageKeyInvalidException` (400), a body of the wrong length `StorageSizeInvalidException` (422), and a provider error with no HTTP status or a 5xx status, throttling aside, `StorageUnavailableException` (503). Any other error becomes `AppUnknownException` (500).
+    - A missing object is the `null` of the `StorageObjectService` method that looks for it. The storage codes are `51800` to `51806`.
 - The cause travels in `rawError`. `AppBaseException` also assigns a non-null `rawError` to the standard `cause` of the `Error`, so a logger and Sentry follow the chain. The cause is reported for 5xx errors and never serialized into the response body.
 - A repository write maps a database error to its own typed exception and passes an `AppBaseException` through. No service or use case maps a database error.
 - A probe or a parse whose answer is the failure, such as a connection check or a token verification, returns `false` or `null` from a `catch` with no binding, and its caller throws the typed exception. It throws nothing itself.
@@ -133,7 +136,7 @@ private assertJwtGuardError(err: Error | null, info: Error | null): void {
 
 An error with no request to answer ends in a log, a Sentry report, or a process exit.
 
-- A boot failure throws an `AppUnknownException` subclass that names it in `description`: `FirebasePrivateKeyInvalidException`, `FirebaseInitializationFailedException`, `AuthJwtConfigMissingException`, and `AuthJwtConfigInvalidException`. The text goes to the log and Sentry, and never to a response.
+- A boot failure throws an `AppUnknownException` subclass that names it in `description`: `FirebasePrivateKeyInvalidException`, `FirebaseInitializationFailedException`, `StorageInitializationFailedException`, `AuthJwtConfigMissingException`, and `AuthJwtConfigInvalidException`. The text goes to the log and Sentry, and never to a response.
 - A decorator argument error, such as `RequestEnvProtected()` with no environment, throws when the decorator is evaluated, so the boot fails. A missing or misordered guard is the opposite case: that stack boots and fails per request.
 - Both entry points, `src/main.ts` for HTTP and `src/migration.ts` for seeds, end a failed start the same way through `bootstrapFailed` (`src/bootstrap.ts`): it logs one `fatal` line carrying the error, sends the error to Sentry and waits up to `AppBootstrapSentryFlushTimeoutInMs` (2000 ms) for the flush, and exits the process with code 1.
 - The function behind that exit (`src/bootstrap.ts`):
@@ -165,7 +168,7 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 [ref-doc-request-validation-mapping]: request-validation.md#issue-to-message-mapping
 [ref-doc-i18n]: i18n.md
 [ref-doc-dependencies]: dependencies.md
-[ref-doc-dependencies-aws]: dependencies.md#required-aws-s3-and-ses
+[ref-doc-dependencies-aws]: dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-request-pipeline]: request-pipeline.md
 [ref-doc-concept-logging]: logging.md
 [ref-doc-concept-sentry]: sentry.md

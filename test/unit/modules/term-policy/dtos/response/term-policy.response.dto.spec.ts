@@ -1,4 +1,3 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     EnumTermPolicyStatus,
@@ -8,15 +7,11 @@ import { TermPolicyResponseSchema } from '@modules/term-policy/dtos/response/ter
 
 describe('TermPolicyResponseSchema', () => {
     const content = {
-        bucket: 'sample-bucket',
-        key: 'term-policies/privacy/v1/en.hbs',
-        cdnUrl: 'https://cdn.example.com/en.hbs',
-        completedUrl: 'https://cdn.example.com/en.hbs',
-        mime: 'text/plain',
-        extension: 'hbs',
-        access: EnumAwsS3Accessibility.public,
-        size: 1024,
+        key: 'term-policies/privacy/v1/en/asset.hbs',
         language: EnumMessageLanguage.en,
+        contentType: 'text/plain',
+        size: 1024,
+        url: 'https://cdn.example.com/en.hbs',
     };
     const row = {
         id: 'term-policy-1',

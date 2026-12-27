@@ -132,9 +132,9 @@ The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`,
 
 ## Redacted keys
 
-`LoggerSensitiveFields` (`src/common/logger/constants/logger.constant.ts`) lists 42 keys, matched case-insensitively and sorted here alphabetically. The marker is `[REDACTED]`.
+`LoggerSensitiveFields` (`src/common/logger/constants/logger.constant.ts`) lists 45 keys, matched case-insensitively and sorted here alphabetically. The marker is `[REDACTED]`.
 
-`accessToken`, `apiKey`, `authorization`, `backupCode`, `backupCodes`, `bearer`, `challengeToken`, `code`, `codeVerifier`, `cookie`, `cookies`, `coordinates`, `credential`, `encryptedInviteAcceptLink`, `encryptedJoinRequestReviewLink`, `encryptedLink`, `encryptedPassword`, `gps`, `inviteToken`, `jwt`, `latitude`, `link`, `location`, `longitude`, `newPassword`, `nonce`, `oldPassword`, `otp`, `otpauthUrl`, `passkeyChallengeToken`, `password`, `pendingSecret`, `privateKey`, `recoveryCode`, `referer`, `refreshToken`, `secret`, `secretKey`, `sessionId`, `set-cookie`, `token`, and `x-api-key`.
+`accessToken`, `apiKey`, `authorization`, `backupCode`, `backupCodes`, `bearer`, `challengeToken`, `code`, `codeVerifier`, `cookie`, `cookies`, `coordinates`, `credential`, `encryptedInviteAcceptLink`, `encryptedJoinRequestReviewLink`, `encryptedLink`, `encryptedPassword`, `gps`, `inviteToken`, `jwt`, `latitude`, `link`, `location`, `longitude`, `newPassword`, `nonce`, `oldPassword`, `otp`, `otpauthUrl`, `passkeyChallengeToken`, `password`, `pendingSecret`, `privateKey`, `recoveryCode`, `referer`, `refreshToken`, `secret`, `secretKey`, `sessionId`, `set-cookie`, `token`, `X-Amz-Credential`, `X-Amz-Security-Token`, `X-Amz-Signature`, and `x-api-key`. The three `X-Amz-*` keys are the query parameters of a presigned storage URL, so the query rule of URL redaction replaces their values.
 
 Pino's `redact` option takes each key under these container paths. A key with a dash is addressed as `container["key"]`.
 

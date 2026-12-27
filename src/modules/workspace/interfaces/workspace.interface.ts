@@ -18,7 +18,10 @@ import type {
     WorkspaceMemberWithUserRecipientInclude,
     WorkspaceMemberWithUserStateInclude,
 } from '@modules/workspace/constants/workspace.constant';
-import type { IUserMember } from '@modules/user/interfaces/user.interface';
+import type {
+    IUserMember,
+    IUserMemberView,
+} from '@modules/user/interfaces/user.interface';
 import { EnumWorkspaceInviteExpiry } from '@modules/workspace/enums/workspace.enum';
 import type {
     EnumWorkspaceProcess,
@@ -39,6 +42,10 @@ export interface IWorkspaceWithMembers extends Workspace {
 
 export interface IWorkspaceMember extends WorkspaceMember {
     user: IUserMember;
+}
+
+export interface IWorkspaceMemberView extends WorkspaceMember {
+    user: IUserMemberView;
 }
 
 export interface IWorkspaceWithJoinMembers extends Workspace {

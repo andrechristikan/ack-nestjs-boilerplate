@@ -35,7 +35,7 @@ This tutorial takes a newcomer from a fresh clone to a running application on a 
 - [Git][ref-git] 2.39.x+.
 - [Docker][ref-docker] 28.5.x+ with Docker Compose 2.40.x+.
 - [curl][ref-curl] and a POSIX shell (macOS, Linux, or WSL): the steps use `touch` and `curl`.
-- An AWS account for development, because the `termPolicy` seed of step 5 uploads to S3 and email goes through SES. It holds two S3 buckets named by you (S3 bucket names are global, so the names in `.env.example` are taken), an SES identity for the two sender addresses, and IAM keys with the policies of [Cloud setup][ref-doc-production-cloud-setup]: [S3 buckets][ref-doc-production-s3], [SES identity and templates][ref-doc-production-ses], [Runtime IAM policies][ref-doc-production-iam], and [Setup keys for the seeds][ref-doc-production-setup-keys].
+- Two S3-compatible buckets and an AWS account for SES, because the `termPolicy` seed of step 5 writes to the buckets and email goes through SES. A bucket name is global on AWS S3, so the names in `.env.example` are taken: name your own. Also an SES identity for the two sender addresses, and IAM keys with the policies of [Cloud setup][ref-doc-production-cloud-setup]: [Object storage][ref-doc-production-object-storage], [S3 buckets][ref-doc-production-s3], [SES identity and templates][ref-doc-production-ses], and [Runtime IAM policies][ref-doc-production-iam].
 - Free ports on the host: `27017` (MongoDB), `6379` and `6380` (the queue and cache Redis), `3010` (BullBoard), `3011` (the JWKS server), and `3000` (the application).
 
 ## 1. Clone and install
@@ -77,14 +77,14 @@ pnpm generate:secret --direct-insert
 ```
 
 - `.env.example` already points at the local Compose ports on `localhost`: MongoDB on `27017`, the cache Redis on `6380`, the queue Redis on `6379`, and the JWKS server on `3011`. `DATABASE_URL` carries `directConnection=true`, which keeps the driver on `localhost` and off the member host MongoDB advertises.
-- AWS S3 and SES are required, and six required keys come out empty: `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`. Set each one in `.env` before step 5, or the application fails its boot.
-- `AWS_S3_PUBLIC_BUCKET` and `AWS_S3_PRIVATE_BUCKET` hold the names of your two buckets, and `AWS_S3_PUBLIC_ARN` and `AWS_S3_PRIVATE_ARN` their ARNs, such as `arn:aws:s3:::example-public-bucket`.
-- `AWS_S3_REGION` is the region of the buckets and `AWS_SES_REGION` the SES region. `AWS_SES_IDENTITY_ARN` is optional: when set, every send passes it as `SourceArn`.
+- Object storage and SES are required, and four required keys come out empty: `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`. Set each one in `.env` before step 5, or the application fails its boot.
+- `STORAGE_PUBLIC_BUCKET` and `STORAGE_PRIVATE_BUCKET` hold the names of your two buckets, `STORAGE_REGION` their region, and `STORAGE_PUBLIC_BASE_URL` the base URL of the public bucket, with no trailing slash, such as `https://<public bucket>.s3.<region>.amazonaws.com`. `STORAGE_ENDPOINT` stays empty for AWS S3 and holds the provider's URL for another S3-compatible provider.
+- `AWS_SES_REGION` is the SES region. `AWS_SES_IDENTITY_ARN` is optional: when set, every send passes it as `SourceArn`.
 - `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` hold addresses your SES identity verifies. `.env.example` holds `example.com` addresses.
-- A random value in each credential key boots the application, and each ARN needs the shape of an S3 bucket ARN. The `termPolicy` seed of step 5 then fails. `pnpm migration:seed` chains its seeds with `&&`, so the `user`, `workspace`, and `commonPassword` seeds after it never run. An upload and an email fail too, until the keys of your AWS development account replace the random values and the buckets named in `.env` exist in that account.
+- A random value in each credential key boots the application, because the boot reaches neither provider. The `termPolicy` seed of step 5 then fails. `pnpm migration:seed` chains its seeds with `&&`, so the `user`, `workspace`, and `commonPassword` seeds after it never run. An upload and an email fail too, until the keys of your development account replace the random values and the buckets named in `.env` exist at the provider.
 - `docker-compose.yml` and `ci/docker-compose.yml` mount `keys/access-jwks.json`, `keys/refresh-jwks.json`, and `keys/mongo-keyfile`, and a missing file stops the start.
-- A rerun of `pnpm generate:secret --direct-insert` rewrites every generated key in `.env` and leaves the other values, the AWS keys included. New JWT keys invalidate every issued token, and new encryption secrets leave existing ciphertext undecryptable, so back up `keys/` and `.env` before you run it again.
-- If the start in step 4 fails with a bind mount error that names a file under `keys/`: the file does not exist. For `keys/mongo-keyfile`, run `pnpm generate:secret:mongo`, which touches nothing else. For `keys/access-jwks.json` or `keys/refresh-jwks.json`, run `pnpm generate:secret:jwt --direct-insert`, which rotates the JWT keys alone and leaves the encryption secrets and the AWS values.
+- A rerun of `pnpm generate:secret --direct-insert` rewrites every generated key in `.env` and leaves the other values, the storage and SES keys included. New JWT keys invalidate every issued token, and new encryption secrets leave existing ciphertext undecryptable, so back up `keys/` and `.env` before you run it again.
+- If the start in step 4 fails with a bind mount error that names a file under `keys/`: the file does not exist. For `keys/mongo-keyfile`, run `pnpm generate:secret:mongo`, which touches nothing else. For `keys/access-jwks.json` or `keys/refresh-jwks.json`, run `pnpm generate:secret:jwt --direct-insert`, which rotates the JWT keys alone and leaves the encryption secrets and the storage and SES values.
 
 Result: `keys/` holds the PEM files, `access-jwks.json`, `refresh-jwks.json`, `encryption-secret.env`, and `mongo-keyfile`, and `.env` exists with mode 600.
 
@@ -129,7 +129,7 @@ Result: `mongo`, `redis-queue`, `redis-cache`, `bullboard`, and `jwks-server` re
 
 ## 5. Push the schema and seed
 
-Apply the Prisma schema to MongoDB, build the seed commands, and seed the initial rows, including the API keys. `pnpm migration:seed` runs `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, `user`, `workspace`, and `commonPassword`, in that order. The `termPolicy` seed uploads each policy's content to S3, so the S3 keys and buckets of step 3 must be real:
+Apply the Prisma schema to MongoDB, build the seed commands, and seed the initial rows, including the API keys. `pnpm migration:seed` runs `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, `user`, `workspace`, and `commonPassword`, in that order. The `termPolicy` seed writes each policy's content to the buckets, so the storage keys and buckets of step 3 must be real:
 
 ```bash
 pnpm db:migrate
@@ -140,7 +140,7 @@ pnpm migration:seed
 - If a command cannot reach MongoDB while `mongo` is still starting: wait for `mongo` to report `healthy`, then run it again.
 - If a command cannot reach MongoDB although `mongo` reports `healthy`: MongoDB advertises the replica set member host `mongo:27017`, a name only containers resolve. Check that `DATABASE_URL` carries `directConnection=true`, which an application on the host needs.
 - If Prisma prints `SCRAM failure: Authentication failed`: `DOCKER_MONGO_ROOT_PASSWORD` turned authentication on and `DATABASE_URL` carries no credentials, or its `authSource` is wrong. Write `mongodb://<user>:<password>@localhost:27017/ACKNestJs?authSource=admin&retryWrites=true&w=majority&directConnection=true`, with `<user>` the value of `DOCKER_MONGO_ROOT_USERNAME`. With an application user (`DOCKER_MONGO_APP_*`), `authSource` is the value of `DOCKER_MONGO_APP_DATABASE`.
-- If a seed fails: it exits with code 1 after one `FATAL [Bootstrap]` line, and the seeds after it do not run. Fix the cause, then run `pnpm migration:seed` again. Every seed is safe to run again: [Seed Guide][ref-doc-guide-seed]. Run it again after you replace the random AWS values in `.env` with the real keys.
+- If a seed fails: it exits with code 1 after one `FATAL [Bootstrap]` line, and the seeds after it do not run. Fix the cause, then run `pnpm migration:seed` again. Every seed is safe to run again: [Seed Guide][ref-doc-guide-seed]. Run it again after you replace the random storage and SES values in `.env` with the real keys.
 
 Result: `pnpm db:migrate` prints `Your database indexes are now in sync with your Prisma schema.` (`The database is already in sync with the Prisma schema.` when nothing changed), `dist/migration.js` exists, and each seed logs `Seeding <name>...` and ends with a line such as `Common Passwords seeded successfully.`.
 
@@ -266,8 +266,8 @@ Result: the first route answers 200 and the health check reports every dependenc
 [ref-doc-reference-http-contract]: ../reference/http-contract.md
 [ref-doc-production]: ../production.md
 [ref-doc-production-cloud-setup]: ../production.md#cloud-setup
+[ref-doc-production-object-storage]: ../production.md#object-storage
 [ref-doc-production-s3]: ../production.md#s3-buckets
 [ref-doc-production-ses]: ../production.md#ses-identity-and-templates
 [ref-doc-production-iam]: ../production.md#runtime-iam-policies
-[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-guide-seed]: ../guides/seed.md

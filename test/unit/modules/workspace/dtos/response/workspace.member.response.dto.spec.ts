@@ -1,4 +1,3 @@
-import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import { WorkspaceMemberResponseSchema } from '@modules/workspace/dtos/response/workspace.member.response.dto';
 
@@ -15,14 +14,10 @@ describe('WorkspaceMemberResponseSchema', () => {
         name: 'Jane Doe',
         username: 'jane',
         photo: {
-            bucket: 'BUCKET',
             key: 'photos/jane.jpg',
-            cdnUrl: 'https://cdn.example.com/photos/jane.jpg',
-            completedUrl: 'https://cdn.example.com/photos/jane.jpg',
-            mime: 'image/jpeg',
-            extension: 'jpg',
-            access: EnumAwsS3Accessibility.public,
+            contentType: 'image/jpeg',
             size: 1024,
+            url: 'https://cdn.example.com/photos/jane.jpg',
         },
     };
 
@@ -108,14 +103,10 @@ describe('WorkspaceMemberResponseSchema', () => {
                 name: expect.any(String),
                 username: expect.any(String),
                 photo: {
-                    bucket: expect.any(String),
                     key: expect.any(String),
-                    cdnUrl: expect.any(String),
-                    completedUrl: expect.any(String),
-                    mime: 'image/jpeg',
-                    extension: 'jpg',
-                    access: 'public',
-                    size: 1024,
+                    contentType: 'image/jpeg',
+                    size: 48213,
+                    url: expect.any(String),
                 },
             },
         });

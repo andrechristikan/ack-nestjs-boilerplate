@@ -1,3 +1,8 @@
+import { EnumMessageLanguage } from '@common/message/enums/message.enum';
+import type {
+    ITermPolicyContent,
+    ITermPolicyContentView,
+} from '@modules/term-policy/interfaces/term-policy.interface';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
@@ -56,6 +61,7 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
     let useCase: TermPolicyDeleteByAdminUseCase;
 
     beforeEach(async () => {
+        termPolicyContentService.toContentViews.mockReturnValue([]);
         termPolicyContentService.getDraftById.mockResolvedValue(termPolicy);
         databaseService.withTransaction.mockImplementation(
             async fn => fn(tx) as never
@@ -118,6 +124,45 @@ describe('TermPolicyDeleteByAdminUseCase', () => {
                 authContext,
                 termPolicy
             );
+        });
+
+        it('hands the deleted contents to toContentViews and returns the row with the views', async () => {
+            const content: ITermPolicyContent = {
+                language: EnumMessageLanguage.en,
+                key: 'term-policies/privacy/1/en/asset.hbs',
+                disk: 'public',
+                contentType: 'text/plain',
+                size: 1024,
+                etag: null,
+            };
+            const contentView: ITermPolicyContentView = {
+                key: content.key,
+                contentType: content.contentType,
+                size: content.size,
+                url: 'https://storage.example.com/content',
+                language: content.language,
+            };
+            termPolicyService.deleteByAdminInTx.mockResolvedValue({
+                ...deleted,
+                contents: [content],
+            });
+            termPolicyContentService.toContentViews.mockReturnValue([
+                contentView,
+            ]);
+
+            const result = await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                termPolicy.id
+            );
+
+            expect(
+                termPolicyContentService.toContentViews
+            ).toHaveBeenCalledWith([content]);
+            expect(result).toEqual({
+                data: { ...deleted, contents: [contentView] },
+            });
         });
 
         it('passes a rejected exception of the write through untouched', async () => {

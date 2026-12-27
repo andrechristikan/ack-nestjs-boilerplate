@@ -25,13 +25,13 @@ This page lists every documentation page by folder, for a developer who looks up
 
 - [Architecture][ref-doc-architecture]: folder layout, layers, import levels, modules, router scopes, entry points, and Twelve-Factor
 - [Configuration][ref-doc-concept-configuration]: how `.env` becomes validated, typed config
-- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, AWS S3 and SES, the token providers, and the optional adapters, and how each answers when down or unset
+- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, object storage and AWS SES, the token providers, and the optional adapters, and how each answers when down or unset
 - [Database][ref-doc-concept-database]: the Prisma client, transactions, audit stamping, soft delete, and unique-value retries
 - [Cache][ref-doc-concept-cache]: the cache Redis, read-through entries, invalidation through the outbox, and the session login entry
 - [Queue][ref-doc-concept-queue]: the outbox, enqueue after commit, queue classes, processors, job ids, retries, and the outbox scrub
 - [Logging][ref-doc-concept-logging]: the Pino logger, request logs, redaction, and boot failures
 - [Sentry][ref-doc-concept-sentry]: what reaches Sentry and how events are scrubbed
-- [File Upload][ref-doc-concept-file-upload]: multipart upload, the CSV pipe chain, presigned upload, and replaced object cleanup
+- [File Upload][ref-doc-concept-file-upload]: presigned upload, CSV import and export, profile photo removal, and object cleanup
 - [Vault][ref-doc-concept-vault]: the bundled Vault containers, key-value layout, and helpers
 - [Request Pipeline][ref-doc-concept-request-pipeline]: the path of a request through middleware, guards, the pipe, interceptors, and filters
 - [Security][ref-doc-concept-security]: security headers, rate limiting, CORS, environment protection, the request timeout, and the cryptography used
@@ -66,7 +66,7 @@ This page lists every documentation page by folder, for a developer who looks up
 - [Module][ref-doc-guide-module]: add a feature module
 - [Seed][ref-doc-guide-seed]: push the schema, run, add, and remove seeds
 - [Queue][ref-doc-guide-queue]: add a queue, a processor, and an outbox effect
-- [File Upload][ref-doc-guide-file-upload]: add a multipart upload, a CSV import, or a presigned upload
+- [File Upload][ref-doc-guide-file-upload]: add a presigned upload, a CSV import or export, or the removal of a stored object
 - [Schema][ref-doc-guide-schema]: write the request and response schemas of a route and bind them
 - [API Documentation][ref-doc-guide-api-documentation]: add `@Doc` and the error kits, and get `swagger.json`
 - [Pagination][ref-doc-guide-pagination]: build an offset or cursor list route
@@ -88,7 +88,7 @@ This page lists every documentation page by folder, for a developer who looks up
 - [Commands][ref-doc-reference-commands]: every `pnpm` script, seed command, and Compose command
 - [Database][ref-doc-reference-database]: the models, relations and their referential actions, composite types, and seeded rows
 - [Queue][ref-doc-reference-queue]: every queue with its jobs, job ids, and options
-- [File Upload][ref-doc-reference-file-upload]: the upload decorators, pipes, extensions, limits, and presign options
+- [File Upload][ref-doc-reference-file-upload]: the extensions, limits, presign options, and file errors
 - [Logging][ref-doc-reference-logging]: the levels, record fields, and redacted keys
 - [Helper][ref-doc-reference-helper]: every public method of the helper services
 - [Notification][ref-doc-reference-notification]: the kinds, types, channels, email templates, and settings

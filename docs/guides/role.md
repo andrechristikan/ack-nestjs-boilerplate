@@ -167,7 +167,7 @@ The rank rule applies to every write on the role, its policies, and the user cre
 
 [ref-doc-concept-authorization]: ../concepts/authorization.md
 [ref-doc-concept-user]: ../concepts/user.md
-[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-guide-route-protection]: route-protection.md
 [ref-doc-guide-seed]: seed.md
 [ref-doc-reference-database-apikey]: ../reference/database.md#apikey

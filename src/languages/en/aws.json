@@ -1,10 +1,5 @@
 {
     "error": {
-        "s3KeyInvalid": "Something went wrong with your file. Please try again later.",
-        "s3FileRequired": "Something went wrong with your file. Please try again later.",
-        "s3ObjectExist": "Your file couldn't be saved. Try again.",
-        "s3MaxPartNumberExceeded": "Something went wrong with your file. Please try again later.",
-        "s3IterationLimitExceeded": "Something went wrong with your files. Please try again later.",
         "sesTemplateBodyRequired": "Something went wrong with an email. Please try again later.",
         "unavailable": "Something went wrong. Please try again later."
     }

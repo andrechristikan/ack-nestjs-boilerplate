@@ -6,6 +6,7 @@ import { TermPolicyService } from '@modules/term-policy/services/term-policy.ser
 import type { ITermPolicyDeleteContentPayload } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyProcessDeleteContentUseCase } from '@modules/term-policy/use-cases/term-policy.process-delete-content.use-case';
 import { MessageService } from '@common/message/services/message.service';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
 
 describe('TermPolicyProcessDeleteContentUseCase', () => {
     const messageService: MockProxy<MessageService> = mock<MessageService>();
@@ -13,7 +14,12 @@ describe('TermPolicyProcessDeleteContentUseCase', () => {
         mock<TermPolicyService>();
 
     const payload: ITermPolicyDeleteContentPayload = {
-        keys: ['term-policies/privacy/1/en-a.hbs'],
+        assets: [
+            {
+                disk: EnumStorageDisk.private,
+                key: 'term-policies/privacy/1/en/a.hbs',
+            },
+        ],
     };
 
     let useCase: TermPolicyProcessDeleteContentUseCase;
@@ -33,21 +39,21 @@ describe('TermPolicyProcessDeleteContentUseCase', () => {
     });
 
     describe('execute', () => {
-        it('hands the content keys to the term policy domain and reports the keys', async () => {
+        it('hands the content assets to the term policy domain and reports their keys', async () => {
             const result = await useCase.execute(payload);
 
-            expect(termPolicyService.deleteContentKeys).toHaveBeenCalledWith([
-                'term-policies/privacy/1/en-a.hbs',
-            ]);
+            expect(termPolicyService.deleteContentObjects).toHaveBeenCalledWith(
+                payload.assets
+            );
             expect(result).toEqual({
                 message: 'termPolicy.queue.deleteContent',
-                keys: ['term-policies/privacy/1/en-a.hbs'],
+                keys: ['term-policies/privacy/1/en/a.hbs'],
             });
         });
 
         it('rethrows the domain failure so BullMQ retries the job', async () => {
             const failure = new Error('s3 down');
-            termPolicyService.deleteContentKeys.mockRejectedValue(failure);
+            termPolicyService.deleteContentObjects.mockRejectedValue(failure);
 
             const rejection = useCase.execute(payload);
 

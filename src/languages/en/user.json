@@ -6,7 +6,6 @@
     "socialList": "Here are your linked social accounts.",
     "updateProfile": "Your profile is updated.",
     "updateNotificationSetting": "Your notification settings are updated.",
-    "uploadPhotoProfile": "Your profile photo is uploaded.",
     "updatePhotoProfile": "Your profile photo is updated.",
     "deletePhotoProfile": "Your profile photo is deleted.",
     "generatePhotoProfilePresign": "You can now upload your profile photo.",
@@ -37,6 +36,7 @@
     "verifyEmail": "Your email is verified.",
     "updateStatus": "The user's status is updated.",
     "import": "The users are being imported. This can take a moment.",
+    "generateImportPresign": "You can now upload your import file.",
     "export": "The users are being exported. This can take a moment.",
     "logout": "You're logged out.",
     "processResult": {
@@ -59,6 +59,7 @@
     },
     "queue": {
         "deletePhoto": "Deleted the user photo.",
+        "deleteImport": "Deleted the uploaded user import file.",
         "importByAdmin": "Imported users by admin.",
         "exportByAdmin": "Exported users by admin.",
         "deleteSelf": "Deleted the user account on its own request.",
@@ -108,6 +109,9 @@
         "photoKeyInvalid": "This photo isn't yours. Upload your own photo and try again.",
         "photoContentInvalid": "This file isn't a valid image. Choose another photo.",
         "photoSizeExceeded": "This photo is too large. Choose a smaller one.",
+        "importKeyInvalid": "This import file isn't yours. Upload your own file and try again.",
+        "importContentInvalid": "This file isn't a valid CSV. Choose another file.",
+        "importSizeExceeded": "This import file is too large. Choose a smaller one.",
         "credentialInvalid": "The email or password is incorrect.",
         "deleteSelfForbidden": "An admin account can't delete itself.",
         "reauthenticationOtpNotAllowed": "Accounts with MFA can't use a one-time code. Confirm with your MFA method instead.",

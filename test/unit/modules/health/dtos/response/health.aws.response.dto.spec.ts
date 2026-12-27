@@ -8,14 +8,10 @@ describe('HealthAwsResponseSchema', () => {
     const payload = {
         status: EnumHealthStatus.ok,
         info: {
-            s3PublicBucket: { status: 'up' },
-            s3PrivateBucket: { status: 'up' },
             ses: { status: 'up' },
         },
         error: {},
         details: {
-            s3PublicBucket: { status: 'up' },
-            s3PrivateBucket: { status: 'up' },
             ses: { status: 'up' },
         },
     };
@@ -78,24 +74,18 @@ describe('HealthAwsResponseSchema', () => {
         expect(HealthAwsResponseSchema.shape.info.meta()).toEqual({
             description: 'AWS indicators that reported up or degraded',
             example: {
-                s3PublicBucket: { status: EnumHealthIndicatorStatus.up },
-                s3PrivateBucket: { status: EnumHealthIndicatorStatus.up },
                 ses: { status: EnumHealthIndicatorStatus.up },
             },
         });
         expect(HealthAwsResponseSchema.shape.error.meta()).toEqual({
             description: 'AWS indicators that reported down',
             example: {
-                s3PublicBucket: { status: EnumHealthIndicatorStatus.down },
-                s3PrivateBucket: { status: EnumHealthIndicatorStatus.down },
                 ses: { status: EnumHealthIndicatorStatus.down },
             },
         });
         expect(HealthAwsResponseSchema.shape.details.meta()).toEqual({
             description: 'Combined AWS indicator results for this check',
             example: {
-                s3PublicBucket: { status: EnumHealthIndicatorStatus.up },
-                s3PrivateBucket: { status: EnumHealthIndicatorStatus.up },
                 ses: { status: EnumHealthIndicatorStatus.up },
             },
         });

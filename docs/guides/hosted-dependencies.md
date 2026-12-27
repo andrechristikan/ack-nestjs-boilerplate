@@ -18,7 +18,7 @@ This guide shows how to run the application locally without Docker, against host
 ## Related Documents
 
 - [Installation][ref-doc-installation]: the Compose path, the alternative to this guide
-- [Dependencies][ref-doc-dependencies]: what the application needs from MongoDB and Redis, which the Prerequisites list
+- [Dependencies][ref-doc-dependencies]: what the application needs from MongoDB and Redis, which the Prerequisites list, and from object storage and SES, which step 2 sets
 - [Configuration Reference][ref-doc-reference-configuration]: every variable `.env` takes, the connection values of step 4 among them
 - [Production][ref-doc-production]: hosted dependencies on a deployed host
 
@@ -44,7 +44,7 @@ This guide shows how to run the application locally without Docker, against host
     pnpm generate:secret --direct-insert
     ```
 
-    AWS S3 and SES are required, so set the six required keys the script leaves empty (`AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_S3_PUBLIC_ARN`, `AWS_S3_PRIVATE_ARN`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`): [Required: AWS S3 and SES][ref-doc-dependencies-aws].
+    Object storage and SES are required, so set the four required keys the script leaves empty (`STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`), and set `STORAGE_PUBLIC_BASE_URL`, `STORAGE_REGION`, and both bucket names to your own buckets: [Required: object storage and AWS SES][ref-doc-dependencies-aws].
 
 3. Set the eviction policy of each Redis instance in its configuration or parameter group:
     - Queue instance: the `noeviction` policy, because the instance holds BullMQ jobs that must never be evicted. Keep persistence on.
@@ -60,7 +60,7 @@ This guide shows how to run the application locally without Docker, against host
     AUTH_JWT_REFRESH_TOKEN_JWKS_URI=https://<your host>/.well-known/refresh-jwks.json
     ```
 
-6. Push the schema, build the seeds, and seed the database. The `termPolicy` seed uploads to S3, so set the S3 keys and buckets of a real AWS account: [Required: AWS S3 and SES][ref-doc-dependencies-aws].
+6. Push the schema, build the seeds, and seed the database. The `termPolicy` seed writes to the buckets, so set the storage keys and buckets of a real account: [Required: object storage and AWS SES][ref-doc-dependencies-aws].
 
     ```bash
     pnpm db:migrate
@@ -101,7 +101,7 @@ This guide shows how to run the application locally without Docker, against host
 [ref-doc-installation-check]: ../getting-started/installation.md#7-check-it-works
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-health]: ../concepts/dependencies.md#health-checks
-[ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-aws-s3-and-ses
+[ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-reference-database-api-key]: ../reference/database.md#apikey
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-production]: ../production.md

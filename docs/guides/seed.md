@@ -32,7 +32,8 @@ This guide shows how to push the Prisma schema to MongoDB and manage the seeds t
 - MongoDB runs as a replica set and both Redis instances run ([Installation][ref-doc-installation]).
 - `.env` holds `DATABASE_URL`, `REDIS_CACHE_URL`, and `REDIS_QUEUE_URL`. A seed builds the same `CommonModule` as the API and validates the whole `.env`.
 - The packages are installed and the Prisma client is generated (`pnpm generate`).
-- With the Docker way, where `.env` holds the service names, these commands run in `apis` through `docker compose --env-file .env.docker --profile deps --profile apis exec apis ...`: [Docker Guide][ref-doc-guide-docker].
+- With the Docker way, where `.env` holds the service names, these commands run in `apis` through `docker compose --env-file .env.docker --profile deps --profile apis exec apis ...`: [Docker Guide][ref-doc-guide-docker]. There the schema push, `pnpm migration:build`, and `pnpm migration:seed` are three separate commands, in that order.
+- `.env` holds the `STORAGE_*` keys of two buckets the `termPolicy` seed writes to: [Object storage][ref-doc-production-storage].
 
 ## Steps
 
@@ -70,13 +71,15 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
     pnpm migration user --type seed
     ```
 
-    The commands are `apiKey`, `awsS3Config`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, and `workspace`.
+    The commands are `apiKey`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, and `workspace`.
 
-2. For `awsS3Config` and `templateEmailNotification`, use the setup keys. Both act on AWS alone, so `pnpm migration:seed` leaves them out and they run this way only. The running application's keys hold only the permissions it calls, so each seed runs on a setup pair that holds exactly the actions the seed calls, written into its own file and passed to the one-off container with `--env-file` ([Setup keys for the seeds][ref-doc-production-setup-keys] lists the actions and the command). `termPolicy` is in `pnpm migration:seed` and uploads its content to S3 on the runtime pair, so it fails until the S3 keys of a real AWS account are set:
-    - `awsS3Config` always runs. The setup file holds `AWS_S3_ACCESS_KEY_ID` and `AWS_S3_SECRET_ACCESS_KEY`, with both buckets and both bucket ARNs set in `.env`.
+2. For `templateEmailNotification`, use SES setup keys passed to the one-off container with `--env-file` ([Setup keys for the seeds][ref-doc-production-setup-keys]).
+    - The `termPolicy` seed writes each body to the private bucket, copies it to the public bucket, and deletes the private copy, so it needs the runtime storage permissions on both buckets and no setup key.
     - `templateEmailNotification` always runs against SES. The setup file holds `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY`. A random value in each required SES key boots the application and fails the seed.
 
 ### Reset a local database
+
+On the host:
 
 1. Build the seed commands, because the reset seeds again from `dist/migration.js`:
 
@@ -90,7 +93,27 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
     pnpm migration:fresh
     ```
 
-    A seed that finds its row keeps it and writes `updatedBy` only, so a change to a seed data file reaches the database through this reset.
+In the `apis` container, the schema push regenerates the client under `src/generated/` while the watcher rebuilds `dist/`, so `pnpm migration:fresh` as one command fails there with `ERR_MODULE_NOT_FOUND`. Run three commands in this order:
+
+1. Drop every collection and push the schema:
+
+    ```bash
+    docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm prisma db push --force-reset
+    ```
+
+2. Build the seed commands:
+
+    ```bash
+    docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm migration:build
+    ```
+
+3. Seed again:
+
+    ```bash
+    docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm migration:seed
+    ```
+
+Either way, a seed that finds its row keeps it and writes `updatedBy` only, so a change to a seed data file reaches the database through this reset.
 
 ### Add a seed
 
@@ -180,8 +203,8 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
 4. Set `createdBy` on every row and `updatedBy` where the model has it, including the `update` branch of an upsert, to `MigrationUserSuperAdminId` from `src/migration/data/migration.user.data.ts`.
 5. Wrap a failed write in `throw new AppUnknownException(error, 'Seeding <things> failed')`. Log a warning and return when a prerequisite row is missing.
 6. Make `remove()` delete the rows the seed owns, children before parents: a relation with `onDelete: Restrict` refuses to delete a parent while a child row holds it.
-7. Add the class to `providers` of `src/migration/migration.module.ts`, and a kit module it injects from, such as `AwsModule`, to `imports`.
-8. Add `node dist/migration.js <name> --type seed` to the `migration:seed` script in `package.json`, after the seeds it needs. Add the `--type remove` form to `migration:remove`, which runs dependents first: place it after every seed that depends on its rows and before the seeds whose rows it depends on. A seed that writes to AWS alone, with no database row, stays outside both scripts and runs by its command.
+7. Add the class to `providers` of `src/migration/migration.module.ts`, and a feature module it injects from, such as `NotificationModule`, to `imports`. `CommonModule` already provides the kit, `StorageObjectService` included.
+8. Add `node dist/migration.js <name> --type seed` to the `migration:seed` script in `package.json`, after the seeds it needs. Add the `--type remove` form to `migration:remove`, which runs dependents first: place it after every seed that depends on its rows and before the seeds whose rows it depends on. A seed that writes to SES alone, with no database row, stays outside both scripts and runs by its command.
 9. Rebuild the seed commands, then run the new seed:
 
     ```bash
@@ -210,7 +233,6 @@ What `remove()` deletes, per seed:
 - `workspace` deletes only the seeded workspaces and their dependents.
 - `user` deletes every user and every row that depends on a user, so it never belongs on a database that holds real data.
 - `templateEmailNotification` deletes the SES email templates of each notification kind. It is outside `pnpm migration:remove`.
-- `awsS3Config` removes nothing: its `remove()` logs that it skips and returns.
 
 ## Check the result
 
@@ -239,6 +261,7 @@ What `remove()` deletes, per seed:
 [ref-doc-reference-commands]: ../reference/commands.md#database-and-seeds
 [ref-doc-production-seed]: ../production.md#schema-push-and-seed
 [ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
+[ref-doc-production-storage]: ../production.md#object-storage
 [ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-installation-check]: ../getting-started/installation.md#7-check-it-works
 [ref-doc-guide-docker]: docker.md

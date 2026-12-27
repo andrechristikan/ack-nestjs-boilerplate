@@ -77,6 +77,7 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | `termPolicy` | `publish` | effect | medium | `TermPolicyQueue.publishEffect`, `resendPublishEffect` |
 | `termPolicy` | `deleteContent` | effect | low | `TermPolicyQueue.deleteContentEffect` |
 | `user` | `deletePhoto` | effect | low | `UserQueue.deletePhotoEffect` |
+| `user` | `deleteImport` | effect | low | `UserQueue.deleteImportEffect` |
 | `user` | `importByAdmin` | effect | medium | `UserQueue.importByAdminEffect` |
 | `user` | `exportByAdmin` | effect | medium | `UserQueue.exportByAdminEffect` |
 | `user` | `deleteSelf` | effect | high | `UserQueue.deleteSelfEffect` |

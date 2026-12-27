@@ -35,14 +35,14 @@ This guide shows how to document a route, publish the errors of a decorator, des
 
 ### Document a route
 
-1. Add `@Doc` at the top of the decorator stack of the method. The summary is a lowercase phrase. A route needs nothing else for its operation, its inbound headers, or the errors every request can raise: `@Doc` emits `DocGlobalErrors` (`src/common/doc/constants/doc.constant.ts`), which holds the 500 of an unknown error and of the kit's own failures, the 408 timeout, the 422 validation, the 429 throttle, and the 503 of the cache Redis, the database, and AWS. The top of the create route shows it (`src/modules/role/controllers/role.admin.controller.ts`):
+1. Add `@Doc` at the top of the decorator stack of the method. The summary is a lowercase phrase. A route needs nothing else for its operation, its inbound headers, or the errors every request can raise: `@Doc` emits `DocGlobalErrors` (`src/common/doc/constants/doc.constant.ts`), which holds the 500 of an unknown error and of the kit's own failures, the 408 timeout, the 422 validation, the 429 throttle, and the 503 of the cache Redis, the database, AWS, and storage. The top of the create route shows it (`src/modules/role/controllers/role.admin.controller.ts`):
 
     ```typescript
     @Doc({ summary: 'create a role' })
     @Response('role.create', { schema: RoleSchema })
     ```
 
-2. Keep the decorators of a method in the order of the slot table in [Decorator order][ref-doc-authorization], top to bottom: `@Doc`, the response decorator, `@Header` when the route sets one, the `*Protected` decorators, an upload route's `FileUpload*` decorator and `@RequestTimeout`, `@HttpCode`, then the HTTP method decorator. NestJS runs the guards from the bottom up, so the guard nearest the method runs first. The list route of `src/modules/role/controllers/role.admin.controller.ts` shows the upper slots:
+2. Keep the decorators of a method in the order of the slot table in [Decorator order][ref-doc-authorization], top to bottom: `@Doc`, the response decorator, `@Header` when the route sets one, the `*Protected` decorators, `@RequestTimeout` when the route sets one, `@HttpCode`, then the HTTP method decorator. NestJS runs the guards from the bottom up, so the guard nearest the method runs first. The list route of `src/modules/role/controllers/role.admin.controller.ts` shows the upper slots:
 
     ```typescript
     @Doc({
@@ -64,14 +64,13 @@ This guide shows how to document a route, publish the errors of a decorator, des
     @Get('/list')
     ```
 
-    The photo upload route of `src/modules/user/controllers/user.shared.controller.ts` shows the lower slots:
+    The photo presign route of `src/modules/user/controllers/user.shared.controller.ts` shows the lower slots:
 
     ```typescript
+    @AuthJwtAccessProtected()
     @ApiKeyProtected()
-    @FileUploadSingle()
-    @RequestTimeout(RequestUploadTimeout)
     @HttpCode(HttpStatus.OK)
-    @Post('/profile/photo/upload')
+    @Post('/profile/photo/presign/generate')
     ```
 
     A `@Post` whose action creates no row adds `@HttpCode(HttpStatus.OK)` above the method decorator; one that creates the row its path names keeps the default 201.
@@ -83,7 +82,7 @@ This guide shows how to document a route, publish the errors of a decorator, des
 
 ### Publish the errors of a decorator
 
-1. Each `*Protected` decorator publishes the errors of its guard, and each kit decorator (`@Response*`, `@FileUpload*`, `@FileImportSingle`) those of its interceptor, through `DocErrors` (`src/common/doc/decorators/doc.decorator.ts`, where `Doc` lives too). Declare an `IDocResponseEntry[]` constant named `<Decorator>DocErrors`: a kit decorator's in `src/common/{doc,response,file,request}/constants/`, a `*Protected` decorator's in its module's `constants/<module>.constant.ts`. Spread it into `DocErrors` inside the decorator. A decorator whose error set depends on its arguments takes one constant per branch. This is the role decorator (`src/modules/role/decorators/role.decorator.ts`):
+1. Each `*Protected` decorator publishes the errors of its guard, and each kit decorator (`@Response*`, `@RequestEnvProtected`) those of its interceptor or guard, through `DocErrors` (`src/common/doc/decorators/doc.decorator.ts`, where `Doc` lives too). Declare an `IDocResponseEntry[]` constant named `<Decorator>DocErrors`: a kit decorator's in `src/common/{doc,response,request}/constants/`, a `*Protected` decorator's in its module's `constants/<module>.constant.ts`. Spread it into `DocErrors` inside the decorator. A decorator whose error set depends on its arguments takes one constant per branch. This is the role decorator (`src/modules/role/decorators/role.decorator.ts`):
 
     ```typescript
     return applyDecorators(

@@ -102,7 +102,7 @@ Roles and policies:
 
 Term policy:
 
-- Legal documents are versioned, their content lives in S3, and publishing a version emails the users. A guard asks a user to accept the latest published version of each required type.
+- Legal documents are versioned, their content lives in the storage buckets, and publishing a version emails the users. A guard asks a user to accept the latest published version of each required type.
 - Needed when users must accept a legal document before they continue.
 - Pages: [Term Policy][ref-doc-concept-term-policy].
 
@@ -141,7 +141,7 @@ Notifications and email:
 
 File upload:
 
-- A file reaches S3 through a multipart request, with its extension and content signature checked, or through a presigned URL the client uses directly. A presign request takes an allowed extension and a size, and the confirm request checks the stored object's size and its first bytes against the extension. A CSV import validates every row and reports all failures together.
+- A file reaches an S3-compatible bucket through a presigned URL: the API signs a `PUT`, the client sends the bytes to the bucket, and a second request takes the object key and checks the stored object's size and content. No route takes a multipart body. A CSV import follows the same three steps and validates every row, reporting all failures together.
 - Needed when users upload files or an admin imports a CSV.
 - Pages: [File Upload][ref-doc-concept-file-upload], [File Upload Guide][ref-doc-guide-file-upload], [File Upload Reference][ref-doc-reference-file-upload].
 
@@ -165,7 +165,7 @@ i18n:
 
 Health:
 
-- Four system routes, behind the system API key, report MongoDB, Redis, the queue, S3, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
+- The system routes, behind the system API key, report MongoDB, Redis, the queue, object storage, SES, Firebase, Sentry, Google, GitHub, the JWKS endpoints, and the instance itself.
 - Needed when an operator checks that the dependencies and the instance are healthy.
 - Pages: [Dependencies: health checks][ref-doc-dependencies-health].
 

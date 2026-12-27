@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
-import { AwsS3BucketArnSchema } from '@common/aws/validations/aws.s3-bucket-arn.validation';
 import { AwsOptionalEnvSesIdentityArnSchema } from '@common/aws/validations/aws.ses-identity-arn.validation';
 import { HelperEncryptionSecretSchema } from '@common/helper/validations/helper.encryption-secret.validation';
 import { EnumLoggerLevel } from '@common/logger/enums/logger.enum';
@@ -66,16 +65,13 @@ export const AppEnvSchema = z
         AUTH_SOCIAL_GITHUB_CLIENT_ID: RequestOptionalEnvStringSchema,
         AUTH_SOCIAL_GITHUB_CLIENT_SECRET: RequestOptionalEnvStringSchema,
 
-        AWS_S3_ACCESS_KEY_ID: z.string().min(1),
-        AWS_S3_SECRET_ACCESS_KEY: z.string().min(1),
-        AWS_S3_REGION: z.string().min(1),
-        AWS_S3_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
-        AWS_S3_PUBLIC_BUCKET: z.string().min(1),
-        AWS_S3_PUBLIC_ARN: AwsS3BucketArnSchema,
-        AWS_S3_PUBLIC_CDN_URL: RequestOptionalEnvUrlNoTrailingSlashSchema,
-        AWS_S3_PRIVATE_BUCKET: z.string().min(1),
-        AWS_S3_PRIVATE_ARN: AwsS3BucketArnSchema,
-        AWS_S3_PRIVATE_CDN_URL: RequestOptionalEnvUrlNoTrailingSlashSchema,
+        STORAGE_PUBLIC_BASE_URL: RequestUrlNoTrailingSlashSchema,
+        STORAGE_ENDPOINT: RequestOptionalEnvUrlNoTrailingSlashSchema,
+        STORAGE_REGION: z.string().min(1),
+        STORAGE_ACCESS_KEY_ID: z.string().min(1),
+        STORAGE_SECRET_ACCESS_KEY: z.string().min(1),
+        STORAGE_PUBLIC_BUCKET: z.string().min(1),
+        STORAGE_PRIVATE_BUCKET: z.string().min(1),
 
         AWS_SES_ACCESS_KEY_ID: z.string().min(1),
         AWS_SES_SECRET_ACCESS_KEY: z.string().min(1),

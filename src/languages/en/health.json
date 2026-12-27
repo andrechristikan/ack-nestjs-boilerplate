@@ -2,5 +2,6 @@
     "checkAws": "The AWS health check is complete.",
     "checkDatabase": "The database health check is complete.",
     "checkInstance": "The instance health check is complete.",
-    "checkThirdParty": "The third-party services health check is complete."
+    "checkThirdParty": "The third-party services health check is complete.",
+    "checkStorage": "The storage health check is complete."
 }

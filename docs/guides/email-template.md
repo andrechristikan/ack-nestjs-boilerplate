@@ -26,6 +26,7 @@ This guide shows how to change the look or the subject of a transactional email 
 ## Prerequisites
 
 - The SES keys of a real AWS account: `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`, with `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` ([Configuration Reference][ref-doc-reference-configuration-integrations]). A random value in each key boots the application, and the sync fails.
+- On a deployed host the sync runs in the one-off seed container on a setup key pair that holds `ses:CreateTemplate` and `ses:UpdateTemplate` ([Setup keys for the seeds][ref-doc-production-setup-keys]).
 - The seed commands are built: `pnpm migration:build`.
 - The template belongs to an existing kind. A new kind brings its own template ([Notification Guide][ref-doc-guide-notification]).
 
@@ -87,9 +88,10 @@ This guide shows how to change the look or the subject of a transactional email 
 <!-- REFERENCES -->
 
 [ref-doc-concept-notification-email]: ../concepts/notification.md#email-channel
-[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-aws-s3-and-ses
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-reference-notification-templates]: ../reference/notification.md#email-templates
 [ref-doc-reference-configuration-integrations]: ../reference/configuration.md#integration-triggers
 [ref-doc-guide-notification]: notification.md
 [ref-doc-guide-seed]: seed.md#run-one-seed
+[ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-installation]: ../getting-started/installation.md

@@ -14,7 +14,10 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import { WorkspaceMemberOrderBy } from '@modules/workspace/constants/workspace.list.constant';
 import type { WorkspaceAdminMemberListRequestDto } from '@modules/workspace/dtos/request/workspace.admin-member-list.request.dto';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
-import type { IWorkspaceMember } from '@modules/workspace/interfaces/workspace.interface';
+import type {
+    IWorkspaceMember,
+    IWorkspaceMemberView,
+} from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceGetMembersListByAdminUseCase } from '@modules/workspace/use-cases/workspace.get-members-list-by-admin.use-case';
 import { EnumWorkspaceMemberOrderBy } from '@modules/workspace/enums/workspace.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -57,7 +60,7 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
     });
 
     describe('execute', () => {
-        it('returns the full member email in the admin-scoped response', async () => {
+        it('maps each member through toMemberView whole, email included', async () => {
             const member: IWorkspaceMember = {
                 ...buildWorkspaceMember('user-2'),
                 user: {
@@ -74,6 +77,19 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
                     deletedBy: null,
                 },
             };
+            const memberView: IWorkspaceMemberView = {
+                ...member,
+                user: {
+                    ...member.user,
+                    photo: {
+                        key: 'users/user-2/photo.png',
+                        contentType: 'image/png',
+                        size: 64,
+                        url: 'https://cdn.example.com/photo.png',
+                    },
+                },
+            };
+            workspaceMemberService.toMemberView.mockReturnValue(memberView);
             const page: IResponsePaginationReturn<IWorkspaceMember> = {
                 type: EnumPaginationType.offset,
                 count: 1,
@@ -90,8 +106,10 @@ describe('WorkspaceGetMembersListByAdminUseCase', () => {
 
             const result = await useCase.execute('workspace-1', {});
 
-            expect(result).toEqual(page);
-            expect(result.data[0]?.user.email).toBe('jane@example.com');
+            expect(result).toEqual({ ...page, data: [memberView] });
+            expect(
+                workspaceMemberService.toMemberView
+            ).toHaveBeenCalledExactlyOnceWith(member);
         });
 
         it('parses the offset query, merges the store patch, and returns the page', async () => {

@@ -68,7 +68,7 @@ describe('UserRefResponseSchema', () => {
             example: expect.any(String),
         });
         expect(UserRefResponseSchema.shape.photo.meta()).toEqual({
-            description: 'Profile photo stored in S3',
+            description: 'Profile photo stored in object storage',
         });
     });
 });

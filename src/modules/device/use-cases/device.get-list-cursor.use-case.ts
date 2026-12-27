@@ -3,7 +3,7 @@ import { PaginationQueryUtil } from '@common/pagination/utils/pagination.query.u
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { DeviceSharedListRequestDto } from '@modules/device/dtos/request/device.shared-list.request.dto';
-import type { IDeviceOwnershipDetail } from '@modules/device/interfaces/device.interface';
+import type { IDeviceOwnershipView } from '@modules/device/interfaces/device.interface';
 import { DeviceService } from '@modules/device/services/device.service';
 import { Injectable } from '@nestjs/common';
 import {
@@ -17,7 +17,7 @@ import { EnumDeviceCursorOrderBy } from '@modules/device/enums/device.enum';
 @Injectable()
 export class DeviceGetListCursorUseCase implements IAppUseCase<
     [IAuthJwtAccessContext, DeviceSharedListRequestDto],
-    IResponsePaginationReturn<IDeviceOwnershipDetail>
+    IResponsePaginationReturn<IDeviceOwnershipView>
 > {
     constructor(
         private readonly deviceService: DeviceService,
@@ -28,7 +28,7 @@ export class DeviceGetListCursorUseCase implements IAppUseCase<
     async execute(
         authContext: IAuthJwtAccessContext,
         query: DeviceSharedListRequestDto
-    ): Promise<IResponsePaginationReturn<IDeviceOwnershipDetail>> {
+    ): Promise<IResponsePaginationReturn<IDeviceOwnershipView>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: DeviceSharedListCursorScope,
             orderBy: DeviceCursorOrderBy,
@@ -41,12 +41,11 @@ export class DeviceGetListCursorUseCase implements IAppUseCase<
             authContext.sessionId,
             params
         );
-        const deviceOwnerships: IDeviceOwnershipDetail[] = data.map(
-            deviceOwnership => ({
-                ...deviceOwnership,
-                activeSessionCount: deviceOwnership._count.sessions,
-                isCurrentDevice: deviceOwnership.sessions.length > 0,
-            })
+        const deviceOwnerships = data.map(deviceOwnership =>
+            this.deviceService.toOwnershipView(
+                deviceOwnership,
+                deviceOwnership.sessions.length > 0
+            )
         );
 
         return {

@@ -29,7 +29,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | Base    | Folder             | `module` field    | Range           | Members |
 | ------- | ------------------ | ----------------- | --------------- | ------- |
 | `50000` | `app`              | `app`             | `50000`         | 1       |
-| `50100` | `file`             | `file`            | `50100`–`50110` | 11      |
+| `50100` | `file`             | `file`            | `50100`–`50104` | 5       |
 | `50200` | `pagination`       | `pagination`      | `50200`–`50211` | 12      |
 | `50300` | `request`          | `request`         | `50300`–`50306` | 7       |
 | `50400` | `session`          | `session`         | `50400`–`50401` | 2       |
@@ -38,14 +38,15 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `50700` | `api-key`          | `apiKey`          | `50700`–`50708` | 9       |
 | `50800` | `auth`             | `auth`            | `50800`–`50813` | 14      |
 | `50900` | `country`          | `country`         | `50900`         | 1       |
-| `51000` | `user`             | `user`            | `51000`–`51033` | 34      |
+| `51000` | `user`             | `user`            | `51000`–`51036` | 37      |
 | `51100` | `policy`           | `policy`          | `51100`–`51104` | 5       |
 | `51200` | `notification`     | `notification`    | `51200`–`51204` | 5       |
 | `51300` | `device`           | `device`          | `51300`         | 1       |
-| `51400` | `aws`              | `aws`             | `51400`–`51406` | 7       |
+| `51400` | `aws`              | `aws`             | `51400`–`51401` | 2       |
 | `51500` | `term-policy`      | `termPolicy`      | `51500`–`51513` | 14      |
 | `51600` | `workspace`        | `workspace`       | `51600`–`51626` | 27      |
 | `51700` | `project`          | `project`         | `51700`–`51707` | 8       |
+| `51800` | `storage`          | `storage`         | `51800`–`51806` | 7       |
 | `51900` | `response`         | `response`        | `51900`–`51903` | 4       |
 | `52000` | `activity-log`     | `activityLog`     | `52000`         | 1       |
 | `52100` | `analytic`         | `analytic`        | `52100`         | 1       |
@@ -56,7 +57,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `52800` | `database`         | `database`        | `52800`         | 1       |
 | `52900` | `firebase`         | `firebase`        | `52900`         | 1       |
 
-A hundred from `50000` up that no block's range touches is free: `51800`, `52300`, `52500`, and every hundred from `53000`. A new owner takes the lowest free hundred, which is `51800`.
+A hundred from `50000` up that no block's range touches is free: `52300`, `52500`, and every hundred from `53000`. A new owner takes the lowest free hundred, which is `52300`.
 
 ## Reading an entry
 
@@ -67,7 +68,7 @@ A hundred from `50000` up that no block's range touches is free: `51800`, `52300
 - A member that lists two message paths is raised by two exception classes that share one code.
 - The `request` block holds the rejections of the request kit. `envNotAllowed` answers 404 like an unknown route, `contextMissing` marks a route whose guard or middleware did not write the value a reader asked for, and `payloadTooLarge` and `unsupportedMediaType` come from the body parser.
 - The exception column names the class that carries the member.
-- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `auth.socialGoogleNotConfigured` and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
+- A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, `storage`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `auth.socialGoogleNotConfigured` and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
 - An exception that fails the boot or a decorator, and a job failure, carry no status code.
 
 ## Module tables
@@ -82,23 +83,17 @@ A hundred from `50000` up that no block's range touches is free: `51800`, `52300
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `required` | `50100` | `FileRequiredException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.required` | Choose a file to upload. |
-| `extensionInvalid` | `50101` | `FileExtensionInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `file.error.extensionInvalid` | This file type isn't supported. Choose a different file. |
-| `requiredExtractFirst` | `50102` | `FileRequiredExtractFirstException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.requiredExtractFirst` | This file has no rows to import. Add rows and try again. |
-| `exceedMaxDataImport` | `50103` | `FileExceedMaxDataImportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxDataImport` | This file has too many rows to import. Split it into smaller files and try again. |
-| `exceedMaxDataExport` | `50104` | `FileExceedMaxDataExportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxDataExport` | There are too many rows to export. Narrow the filter and try again. |
-| `exceedMaxSizeExport` | `50105` | `FileExceedMaxSizeExportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxSizeExport` | The export is too large. Narrow the filter and try again. |
-| `exceedMaxSizeUpload` | `50106` | `FileExceedMaxSizeUploadException` | 413 (`PAYLOAD_TOO_LARGE`) | `file.error.exceedMaxSizeUpload` | This file is too large. Choose a smaller file. |
-| `exceedMaxFiles` | `50107` | `FileExceedMaxFilesException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxFiles` | You've chosen too many files. Remove some and try again. |
-| `fieldUnexpected` | `50108` | `FileFieldUnexpectedException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.fieldUnexpected` | This upload couldn't be accepted. Check the file and try again. |
-| `multipartInvalid` | `50109` | `FileMultipartInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.multipartInvalid` | This upload couldn't be read. Try again. |
-| `importInvalid` | `50110` | `FileImportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.importInvalid` | Some rows in your file aren't valid. Fix them and try again. |
+| `requiredExtractFirst` | `50100` | `FileRequiredExtractFirstException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.requiredExtractFirst` | This file has no rows to import. Add rows and try again. |
+| `exceedMaxDataImport` | `50101` | `FileExceedMaxDataImportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxDataImport` | This file has too many rows to import. Split it into smaller files and try again. |
+| `exceedMaxDataExport` | `50102` | `FileExceedMaxDataExportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxDataExport` | There are too many rows to export. Narrow the filter and try again. |
+| `exceedMaxSizeExport` | `50103` | `FileExceedMaxSizeExportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.exceedMaxSizeExport` | The export is too large. Narrow the filter and try again. |
+| `importInvalid` | `50104` | `FileImportException` | 422 (`UNPROCESSABLE_ENTITY`) | `file.error.importInvalid` | Some rows in your file aren't valid. Fix them and try again. |
 
 ### `pagination`
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `filterInvalidValue` | `50200` | `PaginationFilterInvalidValueException`, `PaginationFilterInvalidValueEnumException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.filterInvalidValueEnum` or `pagination.error.filterInvalidValue` | The value for {property} isn't valid. Choose one of: {allowedValues}. / The value for {property} isn't valid. |
+| `filterInvalidValue` | `50200` | `PaginationFilterInvalidValueEnumException`, `PaginationFilterInvalidValueException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.filterInvalidValueEnum` or `pagination.error.filterInvalidValue` | The value for {property} isn't valid. Choose one of: {allowedValues}. / The value for {property} isn't valid. |
 | `invalidPerPage` | `50201` | `PaginationInvalidPerPageException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidPerPage` | The page size must be between 1 and {maxPerPage}. |
 | `invalidCursorPaginationParams` | `50202` | `PaginationInvalidCursorPaginationParamsException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.invalidCursorPaginationParams` | These paging options aren't valid. Check them and try again. |
 | `cursorTooLong` | `50203` | `PaginationCursorTooLongException` | 422 (`UNPROCESSABLE_ENTITY`) | `pagination.error.cursorTooLong` | The cursor can't be longer than {maxCursorLength} characters. |
@@ -233,6 +228,9 @@ The `module` field is `apiKey`.
 | `photoContentInvalid` | `51031` | `UserPhotoContentInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `user.error.photoContentInvalid` | This file isn't a valid image. Choose another photo. |
 | `mobileNumberAlreadyVerified` | `51032` | `UserMobileNumberAlreadyVerifiedException` | 400 (`BAD_REQUEST`) | `user.error.mobileNumberAlreadyVerified` | This mobile number is already verified. |
 | `passwordNotSet` | `51033` | `UserPasswordNotSetException` | 400 (`BAD_REQUEST`) | `user.error.passwordNotSet` | Set a password before you turn on MFA. |
+| `importKeyInvalid` | `51034` | `UserImportKeyInvalidException` | 400 (`BAD_REQUEST`) | `user.error.importKeyInvalid` | This import file isn't yours. Upload your own file and try again. |
+| `importSizeExceeded` | `51035` | `UserImportSizeExceededException` | 400 (`BAD_REQUEST`) | `user.error.importSizeExceeded` | This import file is too large. Choose a smaller one. |
+| `importContentInvalid` | `51036` | `UserImportContentInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `user.error.importContentInvalid` | This file isn't a valid CSV. Choose another file. |
 
 ### `policy`
 
@@ -264,13 +262,8 @@ The `module` field is `apiKey`.
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `s3KeyInvalid` | `51400` | `AwsS3KeyInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3KeyInvalid` | Something went wrong with your file. Please try again later. |
-| `s3FileRequired` | `51401` | `AwsS3FileRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3FileRequired` | Something went wrong with your file. Please try again later. |
-| `s3ObjectExist` | `51402` | `AwsS3ObjectExistException` | 409 (`CONFLICT`) | `aws.error.s3ObjectExist` | Your file couldn't be saved. Try again. |
-| `s3MaxPartNumberExceeded` | `51403` | `AwsS3MaxPartNumberExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3MaxPartNumberExceeded` | Something went wrong with your file. Please try again later. |
-| `s3IterationLimitExceeded` | `51404` | `AwsS3IterationLimitExceededException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.s3IterationLimitExceeded` | Something went wrong with your files. Please try again later. |
-| `sesTemplateBodyRequired` | `51405` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | Something went wrong with an email. Please try again later. |
-| `unavailable` | `51406` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | Something went wrong. Please try again later. |
+| `sesTemplateBodyRequired` | `51400` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | Something went wrong with an email. Please try again later. |
+| `unavailable` | `51401` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | Something went wrong. Please try again later. |
 
 ### `term-policy`
 
@@ -337,6 +330,18 @@ The `module` field is `termPolicy`.
 | `memberAlreadyAssigned` | `51705` | `ProjectMemberAlreadyAssignedException` | 400 (`BAD_REQUEST`) | `project.error.memberAlreadyAssigned` | This user is already assigned to the project. |
 | `slugAlreadyExists` | `51706` | `ProjectSlugAlreadyExistsException` | 400 (`BAD_REQUEST`) | `project.error.slugAlreadyExists` | This project slug is taken in this workspace. Choose another one. |
 | `slugInvalid` | `51707` | `ProjectSlugInvalidException` | 400 (`BAD_REQUEST`) | `project.error.slugInvalid` | This slug isn't allowed. Use lowercase letters, numbers, and hyphens, and keep it within the length limit. |
+
+### `storage`
+
+| Member | Code | Exception | HTTP status | Message path | Message |
+| --- | --- | --- | --- | --- | --- |
+| `unavailable` | `51800` | `StorageUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `storage.error.unavailable` | Something went wrong. Please try again later. |
+| `keyInvalid` | `51801` | `StorageKeyInvalidException` | 400 (`BAD_REQUEST`) | `storage.error.keyInvalid` | Something went wrong with your file. Please try again later. |
+| `sizeInvalid` | `51802` | `StorageSizeInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.sizeInvalid` | This file's size isn't valid. Check the file and try again. |
+| `multipartPartSizeInvalid` | `51803` | `StorageMultipartPartSizeInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.multipartPartSizeInvalid` | Something went wrong with your file. Please try again later. |
+| `multipartPartCountExceeded` | `51804` | `StorageMultipartPartCountExceededException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.multipartPartCountExceeded` | Something went wrong with your file. Please try again later. |
+| `multipartPartNumberInvalid` | `51805` | `StorageMultipartPartNumberInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.multipartPartNumberInvalid` | Something went wrong with your file. Please try again later. |
+| `multipartPartsInvalid` | `51806` | `StorageMultipartPartsInvalidException` | 422 (`UNPROCESSABLE_ENTITY`) | `storage.error.multipartPartsInvalid` | Something went wrong with your file. Please try again later. |
 
 ### `response`
 

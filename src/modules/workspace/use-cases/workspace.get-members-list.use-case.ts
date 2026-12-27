@@ -12,7 +12,7 @@ import {
 import type { WorkspaceMemberListRequestDto } from '@modules/workspace/dtos/request/workspace.member-list.request.dto';
 import type {
     IWorkspaceContext,
-    IWorkspaceMember,
+    IWorkspaceMemberView,
 } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import { Injectable } from '@nestjs/common';
@@ -23,7 +23,7 @@ import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 @Injectable()
 export class WorkspaceGetMembersListUseCase implements IAppUseCase<
     [IWorkspaceContext, WorkspaceMemberListRequestDto],
-    IResponsePaginationReturn<IWorkspaceMember>
+    IResponsePaginationReturn<IWorkspaceMemberView>
 > {
     constructor(
         private readonly workspaceMemberService: WorkspaceMemberService,
@@ -36,7 +36,7 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
     async execute(
         workspaceContext: IWorkspaceContext,
         query: WorkspaceMemberListRequestDto
-    ): Promise<IResponsePaginationReturn<IWorkspaceMember>> {
+    ): Promise<IResponsePaginationReturn<IWorkspaceMemberView>> {
         const { params, storePatch } = this.paginationQueryUtil.cursor(query, {
             scope: WorkspaceMemberUserListCursorScope,
             orderBy: WorkspaceMemberOrderBy,
@@ -66,13 +66,14 @@ export class WorkspaceGetMembersListUseCase implements IAppUseCase<
             workspaceContext.workspaceMember
         );
 
-        return {
-            data: managesMembers
-                ? data
-                : data.map(member =>
-                      this.workspaceUtil.toCensoredMember(member)
-                  ),
-            ...others,
-        };
+        const members = data.map(member => {
+            if (managesMembers) {
+                return this.workspaceMemberService.toMemberView(member);
+            }
+
+            const censored = this.workspaceUtil.toCensoredMember(member);
+            return this.workspaceMemberService.toMemberView(censored);
+        });
+        return { data: members, ...others };
     }
 }

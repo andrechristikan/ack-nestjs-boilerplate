@@ -28,7 +28,7 @@ This page explains the account lifecycle of the `user` module, for a developer w
 - [Authorization][ref-doc-concept-authorization]: the role a new user receives and the guard that checks the account
 - [Term Policy][ref-doc-concept-term-policy]: the acceptances a sign-up records
 - [Workspace][ref-doc-workspace]: the personal workspace and the invites a sign-up uses
-- [File Upload][ref-doc-concept-file-upload]: the profile photo upload and removal, and the CSV import
+- [File Upload][ref-doc-concept-file-upload]: the presigned upload, the CSV import and export, the profile photo removal, and the storage kit
 - [Notification][ref-doc-notification]: the emails and notifications these flows send
 - [Activity Log][ref-doc-activity-log]: the entries these flows write
 - [Configuration Reference][ref-doc-reference-configuration-user]: the `user`, `verification`, and `forgotPassword` keys this page names
@@ -48,7 +48,7 @@ flowchart TB
     US --> DB[("MongoDB")]
     PM --> DB
     WP --> DB
-    US --> S3["S3<br/>photo and export"]
+    US --> S3["Object storage<br/>photo, import, export"]
     UC --> S3
     UC -.->|outbox rows| QU["User and user auth queues<br/>notification and activity log queues"]
     QU --> PR["User processors"]
@@ -124,9 +124,13 @@ curl -i -X PATCH -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKv
 
 - Updating the profile is a full replace: the country, which must exist, the display name, which accepts `null`, and the gender.
 - A user claims a new username through its own route. The same checks as sign-up apply.
-- The profile photo uses the presigned upload: the client asks for a presign, puts the bytes in S3, and confirms the key. The service reads the object's size and first bytes from S3, deletes an object it refuses, and queues the delete of a replaced photo ([Presigned upload][ref-doc-concept-file-upload-presign]). A multipart route also exists. A size above `user.photo.maxSizeInBytes` answers `UserPhotoSizeExceededException` (400, `51024`), a key that is not the caller's or names no object `UserPhotoKeyInvalidException` (400, `51023`), and bytes that do not match the extension `UserPhotoContentInvalidException` (415, `51031`).
-- Every response that carries a user's photo returns its `size` in bytes beside the key, the URLs, the MIME type, the extension, and the access.
-- Removing the photo clears it on the user and queues the delete of the stored object ([Profile photo removal][ref-doc-concept-file-upload-removal]).
+- The profile photo goes through the presigned upload ([Presigned upload][ref-doc-concept-file-upload-presign]):
+    1. The client asks for a presign with an image extension and the `size`. A size above `user.photoMaxSizeInBytes` answers `UserPhotoSizeExceededException` (400, `51024`). The presign is for the public disk under `user.photoScopePrefixPattern` (`users/{userId}/profile/`) and lasts `user.photoSignedUploadExpiresInMs`.
+    2. The client PUTs the bytes to the signed URL.
+    3. The client calls the update route with the `key`. The service runs the shared `StorageObjectService.confirm` on the key, reading the object's real size and content, and the use case writes the photo and the `userPhotoProfileUpdated` entry in one transaction. A delete row is the outbox row whose job deletes the object. A replaced photo adds one in that transaction when the previous photo differs from the new one and lies under the user's own photo path.
+- A photo refusal answers one of three errors: a size above the cap `51024`, a key outside the caller's photo path or naming no object `UserPhotoKeyInvalidException` (400, `51023`), and an empty object or bytes that do not match the extension `UserPhotoContentInvalidException` (415, `51031`). A delete row for the refused object commits in its own transaction before the refusal answers, for an oversize or empty object, for bytes that do not match the extension, and for a key whose extension is no image. A key outside the caller's path adds no delete row, because it may name another user's object, and a key naming no object adds none, because there is nothing to delete.
+- The row holds the photo's `key`, `disk`, `contentType`, `size`, and `etag`, and no URL. Every response that carries a user's photo answers `key`, `contentType`, `size` in bytes, and `url`, built on read through `StorageObjectService.toAssetView`. A user with no photo answers `null` for the photo.
+- Removing the photo clears it on the user and, when the photo lies under the user's own path, adds a delete row for the stored object in the same transaction. A user with no photo gets 200 and nothing is written. A photo whose key lies outside the user's own path is cleared and adds no delete row ([Profile photo removal][ref-doc-concept-file-upload-removal]).
 - Adding, changing, and deleting a mobile number are reauthenticated actions ([Reauthentication][ref-doc-concept-mfa-reauthentication]).
 - Deleting a mobile number soft-deletes the row: `deletedAt` and `deletedBy` are set, `number` is rewritten to `user.deletedMobileNumberPattern` (`deleted-{id}`), and the number's unused verification codes are marked used. The unique key frees the old number, so the user can add it again. Every read of a number filters `deletedAt: null`. The route answers no data.
 - The email is not editable. The profile read returns the censored email and the account's own mobile numbers, censored too.
@@ -205,16 +209,18 @@ A user deletes their own account through a reauthenticated action. An `admin` or
 1. The use case validates, then consumes the reauthentication proof and adds the `deleteSelf` outbox row in one transaction. It answers with no data, and the account and its sessions stay live until the job commits.
 2. The job runs one transaction. It soft-deletes the workspaces the user owns alone, cancels the user's join requests, revokes the invites addressed to the email, and removes the user's workspace and project memberships, social links, MFA rows, and password history, and soft-deletes the user's mobile numbers the same way as the delete route.
 3. The same transaction revokes every session, revokes every device ownership and clears its push token, and rewrites `email` and `username` to `deleted.<id>`, a value no sign-up accepts. That frees both for a new sign-up. It clears the credential and personal columns, sets the status `inactive`, and soft-deletes the row.
-4. It adds the photo delete row, one `revokeSocialToken` row on the `user` queue for each social link that holds a provider token ([Social login and its nonce][ref-doc-concept-authentication-social]), the `userAllSessionsRevoked`, `userSelfDeleted`, and `workspaceDeleted` entries. After the commit it soft-deletes the projects of the deleted workspaces in chunks, which is why self-deletion is a job.
+4. It adds the photo delete row when the photo lies under the user's own path, one `revokeSocialToken` row on the `user` queue for each social link that holds a provider token ([Social login and its nonce][ref-doc-concept-authentication-social]), and the `userAllSessionsRevoked`, `userSelfDeleted`, and `workspaceDeleted` entries. After the commit it soft-deletes the projects of the deleted workspaces in chunks, which is why self-deletion is a job.
 
 A daily job, `purgeExpired` on the `userAuth` queue, deletes a verification row `verification.retentionInMs` after it expired and a forgot-password row `forgotPassword.retentionInMs` after it expired (`UserPasswordService.purgeExpiredForgotPasswords`). Its cron is `user.purgeExpiredCron`. The session, MFA challenge, and password history rows are purged by the `session`, `mfa`, and `passwordHistory` queues ([Lifecycle and revocation][ref-doc-concept-session-lifecycle]).
 
 ## Import and export by admin
 
-Both are jobs. Each route validates, adds an outbox row, and answers an `outboxId`.
+Both are jobs. Each route validates, adds its outbox rows, and answers an `outboxId`.
 
-- Import takes a CSV of at most `user.maxDataImport` rows. The route validates before it queues, and the first failing check answers. The CSV pipe reports every invalid row ([CSV pipe chain][ref-doc-concept-file-upload-csv]). The use case then reports, in turn, every email already taken (`UserImportEmailExistException`), every repeated email, every taken or repeated username (`UserImportUsernameExistException`), and a username with a bad word. The job writes every row in one transaction (`user.createBulkTimeoutInMs`), retries a slug collision, and gives each user the default role and country (`user.default.role`, `user.default.country`). An email or username taken after the route check fails the whole import: nothing is created, the admin gets an error `processResult`, and the job stops without retry. The job creates each user as an admin create does: verified, a temporary password that reaches only that inbox, a personal workspace, and no term-policy acceptance. The admin is notified when it ends.
-- Export takes the status, role, and country filters. The route checks the cap before the job and refuses a result above `user.maxDataExport` rows with `FileExceedMaxDataExportException` (422, `50104`). The job writes a CSV to the private bucket under the temporary path, and the admin's email carries a download link that expires after `user.export.presignExpiresInSeconds`.
+- Import is three steps: a presign, the browser's PUT, then a `{ key }` call ([CSV import][ref-doc-concept-file-upload-csv]). The admin presigns the CSV on the private disk under `user.importScopePrefixPattern`, with a size at most `user.importMaxSizeInBytes`, and uploads it. Before the job is queued the request checks, in order: the key lies under the admin's import scope, the object passes `StorageObjectService.confirm` under `user.importMaxSizeInBytes`, every row validates against the request schema (all invalid rows reported together, at most `user.maxDataImport` rows), and the database checks pass. The row checks answer `FileRequiredExtractFirstException` (422, `50100`) for a file with no rows, `FileExceedMaxDataImportException` (422, `50101`) for too many rows, and `FileImportException` (422, `50104`) for invalid rows. The database checks report, in turn, every email already taken or repeated in the file (`UserImportEmailExistException`, `51020`), every username already taken or repeated (`UserImportUsernameExistException`, `51021`), and a username with a bad word (`UserUsernameContainBadWordException`, 400, `51014`).
+- The import refusals are `UserImportKeyInvalidException` (400, `51034`) for a key outside the scope or naming no object, `UserImportSizeExceededException` (400, `51035`), and `UserImportContentInvalidException` (415, `51036`) for an empty file or one that is not CSV text. Every refusal after the key check deletes the CSV through an outbox row: `51035`, `51036`, a row refusal, and an email or username refusal. A key outside the scope deletes nothing because the file may be another admin's, a key naming no object has nothing to delete, and a storage outage (503) deletes nothing. A CSV that is uploaded and never submitted expires with the temporary path, under the private bucket's lifecycle rule.
+- The accepted import adds the import job and the CSV delete in one transaction. The job writes every row in one transaction (`user.createBulkTimeoutInMs`), retries a slug collision, and gives each user the default role and country (`user.default.role`, `user.default.country`). An email or username taken after the request check fails the whole import: nothing is created, the admin gets an error `processResult`, and the job stops without retry. The job creates each user as an admin create does: verified, a temporary password that reaches only that inbox, a personal workspace, and no term-policy acceptance. The admin is notified when it ends.
+- Export takes the status, role, and country filters. The route checks the cap before the job and refuses a result above `user.maxDataExport` rows with `FileExceedMaxDataExportException` (422, `50102`). The job writes a CSV to the private disk at `user.export.pathPattern`, under `temporary/exports/users/`, with the photo column holding the public URL or `null`. The admin's email carries a signed download link named `user.export.filename` that expires after `user.export.signedDownloadExpiresInMs` ([CSV export][ref-doc-concept-file-upload-export]). No job deletes the file: the private bucket's lifecycle rule, which the deployment applies, expires everything under `temporary/` ([S3 buckets][ref-doc-production-buckets]).
 - A user created by an admin or an import has no acceptance row, so their first guarded request answers `TermPolicyRequiredInvalidException` (403, `51504`) until they accept through the accept route ([Term Policy][ref-doc-concept-term-policy-guard]).
 
 <!-- REFERENCES -->
@@ -234,7 +240,8 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 [ref-doc-concept-term-policy-guard]: term-policy.md#acceptance-at-sign-up-and-per-request
 [ref-doc-concept-file-upload]: file-upload.md
 [ref-doc-concept-file-upload-presign]: file-upload.md#presigned-upload
-[ref-doc-concept-file-upload-csv]: file-upload.md#csv-pipe-chain
+[ref-doc-concept-file-upload-csv]: file-upload.md#csv-import
+[ref-doc-concept-file-upload-export]: file-upload.md#csv-export
 [ref-doc-concept-file-upload-removal]: file-upload.md#profile-photo-removal
 [ref-doc-workspace]: workspace.md
 [ref-doc-concept-workspace-member-email]: workspace.md#roles-and-ownership
@@ -243,4 +250,5 @@ Both are jobs. Each route validates, adds an outbox row, and answers an `outboxI
 [ref-doc-activity-log]: ../reference/activity-log.md
 [ref-doc-reference-configuration-user]: ../reference/configuration.md#user
 [ref-doc-reference-status-codes-user]: ../reference/status-codes.md#user
+[ref-doc-production-buckets]: ../production.md#s3-buckets
 [ref-doc-reference-database-apikey]: ../reference/database.md#apikey

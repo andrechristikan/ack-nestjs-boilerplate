@@ -25,7 +25,7 @@ This guide shows how to run the application in the `apis` container, the other w
 ## Prerequisites
 
 - Steps 1 to 3 of the tutorial are done: [Clone and install][ref-doc-installation-clone], [Create .env.docker][ref-doc-installation-env-docker], and [Generate keys and .env][ref-doc-installation-keys].
-- `.env` holds the six AWS keys of step 3, because the container validates the same `.env` as a host run.
+- `.env` holds the four access keys of step 3 (`STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`) and the names of your two buckets, because the container validates the same `.env` as a host run.
 - No application runs on the host, and host port `3000` is free. `DOCKER_APIS_PORT` in `.env.docker` moves the published port, and the check URLs and `MFA_PASSKEY_ORIGINS` then take that port.
 
 ## Steps
@@ -54,7 +54,7 @@ This guide shows how to run the application in the `apis` container, the other w
     docker compose --env-file .env.docker --profile deps --profile apis ps
     ```
 
-4. Push the schema and seed from inside `apis`. The host cannot resolve `mongo`, so a command that reads `.env` runs in the container. The `termPolicy` seed uploads to S3, so the S3 keys and buckets must be real: [Generate keys and .env][ref-doc-installation-keys].
+4. Push the schema and seed from inside `apis`. The host cannot resolve `mongo`, so a command that reads `.env` runs in the container. Run the three commands one at a time, in this order: the push regenerates the client while the watcher rebuilds `dist/`, so `pnpm migration:fresh` as one command fails here with `ERR_MODULE_NOT_FOUND`. The `termPolicy` seed uploads to the two buckets, so the storage keys and buckets must be real: [Generate keys and .env][ref-doc-installation-keys].
 
     ```bash
     docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm db:migrate

@@ -26,8 +26,10 @@ import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
 import {
     EnumActivityLogAction,
     EnumRoleType,
+    EnumStorageDisk,
 } from '@generated/prisma-client/client';
 import type { Session } from '@generated/prisma-client/client';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import {
     EnumSessionProcess,
     EnumSessionQueue,
@@ -76,6 +78,8 @@ describe('SessionService', () => {
         mock<IDatabaseTransactionClient>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const sessionQueue: MockProxy<SessionQueue> = mock<SessionQueue>();
+    const storageObjectService: MockProxy<StorageObjectService> =
+        mock<StorageObjectService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
     const idleTimeoutInMs = 604800000;
@@ -195,6 +199,10 @@ describe('SessionService', () => {
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: SessionQueue, useValue: sessionQueue },
+                {
+                    provide: StorageObjectService,
+                    useValue: storageObjectService,
+                },
                 SessionUtil,
             ],
         }).compile();
@@ -407,6 +415,85 @@ describe('SessionService', () => {
             ]);
 
             await expect(rejection).rejects.toBe(failure);
+        });
+    });
+
+    describe('toViewList', () => {
+        const photo = {
+            key: 'users/photo.png',
+            disk: EnumStorageDisk.public,
+            contentType: 'image/png',
+            size: 64,
+            etag: null,
+        };
+        const revokerPhoto = { ...photo, key: 'users/revoker.png' };
+        const view = {
+            key: photo.key,
+            contentType: photo.contentType,
+            size: photo.size,
+            url: 'https://cdn.example.com/users/photo.png',
+        };
+        const revokerView = {
+            ...view,
+            key: revokerPhoto.key,
+            url: 'https://cdn.example.com/users/revoker.png',
+        };
+
+        it('replaces the user and revoker photos with their asset views and keeps every other field', () => {
+            const revoker = {
+                ...sessionList.user,
+                id: 'admin-1',
+                photo: revokerPhoto,
+            };
+            const row: ISessionList = {
+                ...sessionList,
+                user: { ...sessionList.user, photo },
+                revokedBy: revoker,
+            };
+            storageObjectService.toAssetView
+                .mockReturnValueOnce(view)
+                .mockReturnValueOnce(revokerView);
+
+            const result = service.toViewList([row]);
+
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                1,
+                photo
+            );
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                2,
+                revokerPhoto
+            );
+            expect(result).toEqual([
+                {
+                    ...row,
+                    user: { ...row.user, photo: view },
+                    revokedBy: { ...revoker, photo: revokerView },
+                },
+            ]);
+        });
+
+        it('keeps revokedBy null and maps a null photo', () => {
+            storageObjectService.toAssetView.mockReturnValue(null);
+
+            const result = service.toViewList([sessionList]);
+
+            expect(storageObjectService.toAssetView).toHaveBeenCalledTimes(2);
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                1,
+                null
+            );
+            expect(storageObjectService.toAssetView).toHaveBeenNthCalledWith(
+                2,
+                null
+            );
+            expect(result).toEqual([
+                {
+                    ...sessionList,
+                    user: { ...sessionList.user, photo: null },
+                    revokedBy: null,
+                },
+            ]);
         });
     });
 

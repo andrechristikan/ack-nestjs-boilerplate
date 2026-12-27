@@ -52,8 +52,9 @@ describe('UserGeneratePhotoProfileRequestSchema', () => {
     it('declares the description and example of every field', () => {
         expect(UserGeneratePhotoProfileRequestSchema.shape.size.meta()).toEqual(
             {
-                description: 'Object size in bytes',
-                example: expect.any(Number),
+                description:
+                    'Exact size in bytes of the file the client will upload',
+                example: 102400,
             }
         );
         expect(

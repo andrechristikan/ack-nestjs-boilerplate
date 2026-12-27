@@ -42,8 +42,8 @@ A good fit when you are building:
 
 - MongoDB runs as a replica set because Prisma transactions need one: [Dependencies][ref-doc-dependencies].
 - Two Redis instances, the cache and the queue, are required: [Dependencies][ref-doc-dependencies].
-- AWS S3 and AWS SES are required. The seeds, uploads, and emails need the keys and buckets of your own AWS dev account: [Cloud setup][ref-doc-cloud-setup].
-- A random value in each AWS credential key lets the application boot, with each bucket ARN in the S3 bucket ARN shape and each `EMAIL_*_ADDRESS` an email address. The seeds, uploads, and emails then fail.
+- Two S3-compatible buckets, one public and one private, and AWS SES are required. The seeds, uploads, and emails need the keys, buckets, and SES identity of your own cloud dev account: [Cloud setup][ref-doc-cloud-setup].
+- A random value in each storage and SES credential key lets the application boot, with `STORAGE_PUBLIC_BASE_URL` a URL without a trailing slash and each `EMAIL_*_ADDRESS` an email address. The seeds, uploads, and emails then fail.
 - Firebase, GitHub and Google login, and Sentry are optional, and an empty value leaves one off: [Integration triggers][ref-doc-integration-triggers].
 - A route carries only the protection decorators it needs, in a fixed order: [Decorator order][ref-doc-authorization].
 - Swagger is served at `/docs` outside production. The settings of a deployed environment: [Production][ref-doc-production].
@@ -116,7 +116,7 @@ See [package.json][ref-package-json] for the full list.
     - Workspace-scoped projects
 - Platform
     - Notifications: email, push, and in-app
-    - File upload and S3 presign
+    - File upload through presigned links to S3-compatible buckets
     - Activity log
     - Analytic
     - I18n

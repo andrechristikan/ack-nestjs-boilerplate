@@ -1,0 +1,11 @@
+{
+    "error": {
+        "unavailable": "Something went wrong. Please try again later.",
+        "keyInvalid": "Something went wrong with your file. Please try again later.",
+        "sizeInvalid": "This file's size isn't valid. Check the file and try again.",
+        "multipartPartSizeInvalid": "Something went wrong with your file. Please try again later.",
+        "multipartPartCountExceeded": "Something went wrong with your file. Please try again later.",
+        "multipartPartNumberInvalid": "Something went wrong with your file. Please try again later.",
+        "multipartPartsInvalid": "Something went wrong with your file. Please try again later."
+    }
+}

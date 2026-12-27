@@ -16,6 +16,7 @@ import { DeviceService } from '@modules/device/services/device.service';
 import type { DeviceSharedListRequestDto } from '@modules/device/dtos/request/device.shared-list.request.dto';
 import type {
     IDeviceOwnership,
+    IDeviceOwnershipView,
     IDeviceOwnershipWithSession,
 } from '@modules/device/interfaces/device.interface';
 import { DeviceGetListCursorUseCase } from '@modules/device/use-cases/device.get-list-cursor.use-case';
@@ -81,6 +82,13 @@ describe('DeviceGetListCursorUseCase', () => {
         revokedBy: null,
         _count: { sessions: 2 },
     };
+    const view: IDeviceOwnershipView = {
+        ...deviceOwnership,
+        user: { ...deviceOwnership.user, photo: null },
+        revokedBy: null,
+        activeSessionCount: 2,
+        isCurrentDevice: true,
+    };
     const userContext = buildUserContext(
         buildUser('user-1', 'user@example.com')
     );
@@ -108,61 +116,64 @@ describe('DeviceGetListCursorUseCase', () => {
     });
 
     describe('execute', () => {
-        it('marks isCurrentDevice true when the row carries a live session', async () => {
+        it('passes isCurrentDevice true to toOwnershipView when the row carries a live session and returns its views with the pagination', async () => {
             const query: DeviceSharedListRequestDto = {};
             const withSession: IDeviceOwnershipWithSession = {
                 ...deviceOwnership,
                 sessions: [{ id: 'session-1' }],
             };
-            deviceService.getListCursor.mockResolvedValue({
-                type: EnumPaginationType.cursor,
+            const pagination = {
+                type: EnumPaginationType.cursor as const,
                 perPage: 20,
-                hasNext: false,
+                hasNext: true,
+                cursor: 'next',
                 data: [withSession],
-            });
+            };
+            deviceService.getListCursor.mockResolvedValue(pagination);
+            deviceService.toOwnershipView.mockReturnValue(view);
 
             const result = await useCase.execute(authContext, query);
 
-            expect(result.data).toEqual([
-                {
-                    ...withSession,
-                    activeSessionCount: 2,
-                    isCurrentDevice: true,
-                },
-            ]);
-            expect(requestStoreService.merge).toHaveBeenCalledWith(
-                PaginationStoreKey,
-                storePatch
-            );
             expect(deviceService.getListCursor).toHaveBeenCalledWith(
                 authContext.userId,
                 authContext.sessionId,
                 params
             );
+            expect(requestStoreService.merge).toHaveBeenCalledWith(
+                PaginationStoreKey,
+                storePatch
+            );
+            expect(deviceService.toOwnershipView).toHaveBeenCalledWith(
+                withSession,
+                true
+            );
+            expect(result).toEqual({ ...pagination, data: [view] });
         });
 
-        it('marks isCurrentDevice false when the row carries no live session', async () => {
-            const query: DeviceSharedListRequestDto = {};
+        it('passes isCurrentDevice false to toOwnershipView when the row carries no live session', async () => {
             const withoutSession: IDeviceOwnershipWithSession = {
                 ...deviceOwnership,
                 sessions: [],
             };
+            const restingView: IDeviceOwnershipView = {
+                ...view,
+                isCurrentDevice: false,
+            };
             deviceService.getListCursor.mockResolvedValue({
-                type: EnumPaginationType.cursor,
+                type: EnumPaginationType.cursor as const,
                 perPage: 20,
                 hasNext: false,
                 data: [withoutSession],
             });
+            deviceService.toOwnershipView.mockReturnValue(restingView);
 
-            const result = await useCase.execute(authContext, query);
+            const result = await useCase.execute(authContext, {});
 
-            expect(result.data).toEqual([
-                {
-                    ...withoutSession,
-                    activeSessionCount: 2,
-                    isCurrentDevice: false,
-                },
-            ]);
+            expect(deviceService.toOwnershipView).toHaveBeenCalledWith(
+                withoutSession,
+                false
+            );
+            expect(result.data).toEqual([restingView]);
         });
     });
 });
