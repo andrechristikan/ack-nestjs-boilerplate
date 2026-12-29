@@ -40,6 +40,7 @@
         "test": "TZ=UTC vitest run --project unit",
         "test:related": "TZ=UTC NODE_ENV=test vitest related --run --project unit --passWithNoTests",
         "test:cov": "TZ=UTC vitest run --project unit --coverage",
+        "test:integration": "TZ=UTC vitest run --project integration --passWithNoTests",
         "package:upgrade": "npx npm-check-updates -u",
         "package:check": "npx npm-check-updates -i",
         "skills:update": "npx skills@latest update -p -y",

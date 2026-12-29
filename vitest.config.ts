@@ -66,6 +66,15 @@ export default defineConfig({
                     sequence: { groupOrder: 0 },
                 },
             },
+            {
+                extends: true,
+                test: {
+                    name: 'integration',
+                    include: ['test/integration/**/*.spec.ts'],
+                    setupFiles: ['test/helpers/test.logger.helper.ts'],
+                    sequence: { groupOrder: 1 },
+                },
+            },
         ],
     },
 });
