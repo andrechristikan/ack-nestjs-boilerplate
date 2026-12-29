@@ -5,7 +5,6 @@ import { MessageService } from '@common/message/services/message.service';
 import { QueueUnrecoverableException } from '@common/queue/exceptions/queue.unrecoverable.exception';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 import { AuthSocialGithubNotConfiguredException } from '@modules/auth/exceptions/auth.social-github-not-configured.exception';
-import { AuthSocialGoogleNotConfiguredException } from '@modules/auth/exceptions/auth.social-google-not-configured.exception';
 import { AuthSocialService } from '@modules/auth/services/auth.social.service';
 import type { IUserRevokeSocialTokenEncryptedPayload } from '@modules/user/interfaces/user.interface';
 import { UserSocialService } from '@modules/user/services/user.social.service';
@@ -36,10 +35,7 @@ export class UserProcessRevokeSocialTokenUseCase implements IAppUseCase<
         try {
             await this.authSocialService.revoke(provider, tokenClientId, token);
         } catch (error: unknown) {
-            if (
-                error instanceof AuthSocialGoogleNotConfiguredException ||
-                error instanceof AuthSocialGithubNotConfiguredException
-            ) {
+            if (error instanceof AuthSocialGithubNotConfiguredException) {
                 const failure = this.messageService.setMessage(
                     'user.queue.error.revokeSocialTokenNotConfigured',
                     { properties: { provider } }

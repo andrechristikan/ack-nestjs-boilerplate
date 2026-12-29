@@ -164,7 +164,6 @@
     "error": {
         "notFound": "That notification couldn't be found.",
         "alreadyRead": "This notification is already marked as read.",
-        "invalidType": "That notification type isn't valid.",
         "invalidChannel": "That notification channel isn't valid.",
         "settingInvalid": "That notification setting couldn't be updated. Check it and try again."
     }

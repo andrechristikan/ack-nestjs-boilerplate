@@ -8,7 +8,6 @@ import type {
     IPaginationQueryCursorParams,
     IPaginationQueryOffsetParams,
 } from '@common/pagination/interfaces/pagination.interface';
-import { HelperArrayService } from '@common/helper/services/helper.array.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
@@ -20,10 +19,8 @@ import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptio
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
 import { TermPolicyContentNotFoundException } from '@modules/term-policy/exceptions/term-policy.content-not-found.exception';
 import { TermPolicyExistException } from '@modules/term-policy/exceptions/term-policy.exist.exception';
-import { TermPolicyLanguageDuplicateException } from '@modules/term-policy/exceptions/term-policy.language-duplicate.exception';
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
 import { TermPolicyStatusInvalidException } from '@modules/term-policy/exceptions/term-policy.status-invalid.exception';
-import type { TermPolicyContentRequestDto } from '@modules/term-policy/dtos/request/term-policy.content.request.dto';
 import type {
     ITermPolicyContent,
     ITermPolicyCreate,
@@ -50,21 +47,12 @@ export class TermPolicyService {
         private readonly termPolicyRepository: TermPolicyRepository,
         private readonly storageObjectService: StorageObjectService,
         private readonly termPolicyUtil: TermPolicyUtil,
-        private readonly helperArrayService: HelperArrayService,
         private readonly outboxService: OutboxService,
         private readonly helperDateService: HelperDateService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly termPolicyQueue: TermPolicyQueue,
         private readonly termPolicyContentService: TermPolicyContentService
     ) {}
-
-    private validateUniqueLanguages(
-        contents: TermPolicyContentRequestDto[]
-    ): boolean {
-        const languages = contents.map(content => content.language);
-        const uniqueLanguages = this.helperArrayService.unique(languages);
-        return uniqueLanguages.length === languages.length;
-    }
 
     private toReadFailure(
         rejected: PromiseRejectedResult | null
@@ -128,11 +116,6 @@ export class TermPolicyService {
         );
         if (isExist) {
             throw new TermPolicyExistException();
-        }
-
-        const isUniqueLanguages = this.validateUniqueLanguages(contents);
-        if (!isUniqueLanguages) {
-            throw new TermPolicyLanguageDuplicateException();
         }
 
         for (const { key, language } of contents) {

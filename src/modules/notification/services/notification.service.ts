@@ -16,7 +16,6 @@ import type {
 import { NotificationSettingContract } from '@modules/notification/contracts/notification.setting.contract';
 import { NotificationAlreadyReadException } from '@modules/notification/exceptions/notification.already-read.exception';
 import { NotificationInvalidChannelException } from '@modules/notification/exceptions/notification.invalid-channel.exception';
-import { NotificationInvalidTypeException } from '@modules/notification/exceptions/notification.invalid-type.exception';
 import { NotificationNotFoundException } from '@modules/notification/exceptions/notification.not-found.exception';
 import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -393,15 +392,12 @@ export class NotificationService {
         type: EnumNotificationType,
         channel: EnumNotificationChannel
     ): void {
-        const validType = NotificationSettingContract.find(
-            e => e.type === type
+        const isAllowed = NotificationSettingContract.some(
+            setting =>
+                setting.type === type && setting.channels.includes(channel)
         );
 
-        if (!validType) {
-            throw new NotificationInvalidTypeException();
-        }
-
-        if (!validType.channels.includes(channel)) {
+        if (!isAllowed) {
             throw new NotificationInvalidChannelException();
         }
     }

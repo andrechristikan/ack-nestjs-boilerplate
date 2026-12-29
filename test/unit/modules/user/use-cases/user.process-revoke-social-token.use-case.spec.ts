@@ -8,7 +8,6 @@ import { QueueUnrecoverableException } from '@common/queue/exceptions/queue.unre
 import { EnumUserSocialProvider } from '@generated/prisma-client/client';
 import { AuthProviderUnavailableException } from '@modules/auth/exceptions/auth.provider-unavailable.exception';
 import { AuthSocialGithubNotConfiguredException } from '@modules/auth/exceptions/auth.social-github-not-configured.exception';
-import { AuthSocialGoogleNotConfiguredException } from '@modules/auth/exceptions/auth.social-google-not-configured.exception';
 import { AuthSocialService } from '@modules/auth/services/auth.social.service';
 import type { IUserRevokeSocialTokenEncryptedPayload } from '@modules/user/interfaces/user.interface';
 import { UserSocialService } from '@modules/user/services/user.social.service';
@@ -64,37 +63,30 @@ describe('UserProcessRevokeSocialTokenUseCase', () => {
             expect(result).toEqual({ message: 'user.queue.revokeSocialToken' });
         });
 
-        it.each([
-            [
-                EnumUserSocialProvider.socialGoogle,
-                new AuthSocialGoogleNotConfiguredException(),
-            ],
-            [
-                EnumUserSocialProvider.socialGithub,
-                new AuthSocialGithubNotConfiguredException(),
-            ],
-        ] as const)(
-            'throws a fatal unrecoverable exception carrying the cause when the %s provider is not configured',
-            async (provider, cause) => {
-                userSocialService.decryptToken.mockReturnValue('token-bramble');
-                authSocialService.revoke.mockRejectedValue(cause);
+        it('throws a fatal unrecoverable exception carrying the cause when the GitHub provider is not configured', async () => {
+            const cause = new AuthSocialGithubNotConfiguredException();
+            userSocialService.decryptToken.mockReturnValue('token-bramble');
+            authSocialService.revoke.mockRejectedValue(cause);
 
-                const rejection = useCase.execute({ ...payload, provider });
+            const rejection = useCase.execute(payload);
 
-                await expect(rejection).rejects.toBeInstanceOf(
-                    QueueUnrecoverableException
-                );
-                await expect(rejection).rejects.toMatchObject({
-                    message: 'user.queue.error.revokeSocialTokenNotConfigured',
-                    isFatal: true,
-                    rawError: cause,
-                });
-                expect(messageService.setMessage).toHaveBeenCalledWith(
-                    'user.queue.error.revokeSocialTokenNotConfigured',
-                    { properties: { provider } }
-                );
-            }
-        );
+            await expect(rejection).rejects.toBeInstanceOf(
+                QueueUnrecoverableException
+            );
+            await expect(rejection).rejects.toMatchObject({
+                message: 'user.queue.error.revokeSocialTokenNotConfigured',
+                isFatal: true,
+                rawError: cause,
+            });
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'user.queue.error.revokeSocialTokenNotConfigured',
+                {
+                    properties: {
+                        provider: EnumUserSocialProvider.socialGithub,
+                    },
+                }
+            );
+        });
 
         it('rethrows a provider outage unchanged so BullMQ retries the job', async () => {
             const outage = new AuthProviderUnavailableException();

@@ -14,7 +14,7 @@ import {
     buildUserContext,
     buildAuthJwtAccessContext,
 } from '@test/unit/helpers/test.unit.request.helper';
-import { NotificationInvalidTypeException } from '@modules/notification/exceptions/notification.invalid-type.exception';
+import { NotificationInvalidChannelException } from '@modules/notification/exceptions/notification.invalid-channel.exception';
 import { NotificationService } from '@modules/notification/services/notification.service';
 import type { NotificationUserSettingRequestDto } from '@modules/notification/dtos/request/notification.user-setting.request.dto';
 import { NotificationUpdateUserSettingUseCase } from '@modules/notification/use-cases/notification.update-user-setting.use-case';
@@ -83,7 +83,7 @@ describe('NotificationUpdateUserSettingUseCase', () => {
         });
 
         it('throws the validation failure before any transaction opens', async () => {
-            const failure = new NotificationInvalidTypeException();
+            const failure = new NotificationInvalidChannelException();
             notificationService.validateUserSetting.mockImplementation(() => {
                 throw failure;
             });

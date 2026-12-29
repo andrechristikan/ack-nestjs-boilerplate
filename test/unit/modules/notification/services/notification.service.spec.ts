@@ -43,7 +43,6 @@ import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log
 import { EnumNotificationStatusCodeError } from '@modules/notification/enums/notification.status-code.enum';
 import { NotificationAlreadyReadException } from '@modules/notification/exceptions/notification.already-read.exception';
 import { NotificationInvalidChannelException } from '@modules/notification/exceptions/notification.invalid-channel.exception';
-import { NotificationInvalidTypeException } from '@modules/notification/exceptions/notification.invalid-type.exception';
 import { NotificationNotFoundException } from '@modules/notification/exceptions/notification.not-found.exception';
 import { NotificationSettingInvalidException } from '@modules/notification/exceptions/notification.setting-invalid.exception';
 import { NotificationEmailQueue } from '@modules/notification/queues/notification.email.queue';
@@ -1036,7 +1035,7 @@ describe('NotificationService', () => {
             ).not.toThrow();
         });
 
-        it('throws NotificationInvalidTypeException when the type is not in the contract', () => {
+        it('throws NotificationInvalidChannelException when the type is not in the contract', () => {
             let captured: unknown;
             try {
                 service.validateUserSetting(
@@ -1048,9 +1047,9 @@ describe('NotificationService', () => {
             }
 
             expect(captured).toMatchObject({
-                constructor: NotificationInvalidTypeException,
+                constructor: NotificationInvalidChannelException,
                 module: 'notification',
-                statusCode: EnumNotificationStatusCodeError.invalidType,
+                statusCode: EnumNotificationStatusCodeError.invalidChannel,
             });
         });
 

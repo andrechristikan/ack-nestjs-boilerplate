@@ -44,7 +44,6 @@ import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptio
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
 import { TermPolicyContentNotFoundException } from '@modules/term-policy/exceptions/term-policy.content-not-found.exception';
 import { TermPolicyExistException } from '@modules/term-policy/exceptions/term-policy.exist.exception';
-import { TermPolicyLanguageDuplicateException } from '@modules/term-policy/exceptions/term-policy.language-duplicate.exception';
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
 import { TermPolicyStatusInvalidException } from '@modules/term-policy/exceptions/term-policy.status-invalid.exception';
 import { EnumTermPolicyStatusCodeError } from '@modules/term-policy/enums/term-policy.status-code.enum';
@@ -60,7 +59,6 @@ import type {
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyRepository } from '@modules/term-policy/repositories/term-policy.repository';
 import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
-import type { TermPolicyContentRequestDto } from '@modules/term-policy/dtos/request/term-policy.content.request.dto';
 import {
     buildApiKeyContext,
     buildAuthJwtAccessContext,
@@ -376,25 +374,6 @@ describe('TermPolicyService', () => {
                 constructor: TermPolicyExistException,
                 module: 'termPolicy',
                 statusCode: EnumTermPolicyStatusCodeError.exist,
-            });
-        });
-
-        it('throws TermPolicyLanguageDuplicateException when languages repeat', async () => {
-            await expect(
-                service.prepareCreateByAdmin({
-                    ...create,
-                    contents: [
-                        ...create.contents,
-                        {
-                            language: EnumMessageLanguage.en,
-                            key: 'b.hbs',
-                        },
-                    ],
-                })
-            ).rejects.toMatchObject({
-                constructor: TermPolicyLanguageDuplicateException,
-                module: 'termPolicy',
-                statusCode: EnumTermPolicyStatusCodeError.languageDuplicate,
             });
         });
 
@@ -975,32 +954,6 @@ describe('TermPolicyService', () => {
             const result = await service.getPublishedByAdmin('term-policy-1');
 
             expect(result).toBe(publishedTermPolicy);
-        });
-    });
-
-    describe('validateUniqueLanguages', () => {
-        it('returns true when every language is unique', () => {
-            const contents: TermPolicyContentRequestDto[] = [
-                {
-                    language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/v1/en/asset.hbs',
-                },
-            ];
-            expect(service['validateUniqueLanguages'](contents)).toBe(true);
-        });
-
-        it('returns false when a language repeats', () => {
-            const contents: TermPolicyContentRequestDto[] = [
-                {
-                    language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/v1/en/asset.hbs',
-                },
-                {
-                    language: EnumMessageLanguage.en,
-                    key: 'term-policies/privacy/v1/en/2.hbs',
-                },
-            ];
-            expect(service['validateUniqueLanguages'](contents)).toBe(false);
         });
     });
 });

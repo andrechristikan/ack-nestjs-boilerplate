@@ -27,7 +27,6 @@
         "contentExist": "This content is already in the term policy.",
         "contentEmpty": "Add content to the term policy first.",
         "contentInvalid": "Something went wrong with the term policy. Please try again later.",
-        "contentsLanguageMustBeUnique": "Each language can be used only once in the term policy content.",
         "requiredInvalid": "Accept the latest terms and policies to continue.",
         "requiredNotPublished": "A required term policy isn't published yet. Please try again later.",
         "statusInvalid": "This term policy's status doesn't allow this action.",

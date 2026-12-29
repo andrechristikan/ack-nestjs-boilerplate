@@ -30,7 +30,7 @@ jobs:
                   days-before-pr-stale: -1
                   days-before-pr-close: -1
                   # Never touch issues with these labels
-                  exempt-issue-labels: pinned,security,bug
+                  exempt-issue-labels: pinned,bug
                   # Process oldest issues first; cap API operations per run
                   ascending: true
                   operations-per-run: 100
