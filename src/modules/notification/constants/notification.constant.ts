@@ -1,4 +1,5 @@
 import { Prisma } from '@generated/prisma-client/client';
+import { NotificationSettingContract } from '@modules/notification/contracts/notification.setting.contract';
 import { EnumNotificationProcessResultStatus } from '@modules/notification/enums/notification.enum';
 import type { INotificationProcessResultStatusColor } from '@modules/notification/interfaces/notification.interface';
 
@@ -10,6 +11,14 @@ export const NotificationRefSelect = {
     id: true,
     isRead: true,
 } satisfies Prisma.NotificationSelect;
+
+/** @public */
+export const NotificationUserSettingConfigurableWhere = {
+    OR: NotificationSettingContract.map(({ type, channels }) => ({
+        type,
+        channel: { in: channels },
+    })),
+} satisfies Prisma.NotificationUserSettingWhereInput;
 
 /** @public */
 export const NotificationProcessResultStatusColor: INotificationProcessResultStatusColor =

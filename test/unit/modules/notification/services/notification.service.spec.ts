@@ -726,27 +726,44 @@ describe('NotificationService', () => {
     });
 
     describe('getListUserSetting', () => {
-        it('returns the stored user settings filtered to the configurable pairs', async () => {
-            const settings: NotificationUserSetting[] = [
-                {
-                    id: 'setting-id',
-                    userId: 'user-id',
-                    channel: EnumNotificationChannel.email,
-                    type: EnumNotificationType.userActivity,
-                    isActive: true,
-                    createdAt: new Date('2024-01-01T00:00:00.000Z'),
-                    createdBy: 'user-id',
-                    updatedAt: new Date('2024-01-01T00:00:00.000Z'),
-                    updatedBy: null,
-                },
-            ];
+        it('returns the repository page for the user id and params', async () => {
+            const pagination: IPaginationQueryCursorParams = {
+                fingerprint: 'aaaaaaaaaaaaaaaa',
+                limit: 20,
+                orderBy: [],
+            };
+            const page = {
+                type: EnumPaginationType.cursor as const,
+                perPage: 20,
+                hasNext: false,
+                data: [setting],
+            };
+            notificationUserSettingRepository.findConfigurableWithPaginationCursor.mockResolvedValue(
+                page
+            );
+
+            const result = await service.getListUserSetting(
+                'user-id',
+                pagination
+            );
+
+            expect(result).toBe(page);
+            expect(
+                notificationUserSettingRepository.findConfigurableWithPaginationCursor
+            ).toHaveBeenCalledWith('user-id', pagination);
+        });
+    });
+
+    describe('getUserSettingPreferences', () => {
+        it('returns every stored setting of the user id', async () => {
+            const settings: NotificationUserSetting[] = [setting];
             notificationUserSettingRepository.findUserSetting.mockResolvedValue(
                 settings
             );
 
-            const result = await service.getListUserSetting('user-id');
+            const result = await service.getUserSettingPreferences('user-id');
 
-            expect(result).toEqual(settings);
+            expect(result).toBe(settings);
             expect(
                 notificationUserSettingRepository.findUserSetting
             ).toHaveBeenCalledWith('user-id');
@@ -1255,62 +1272,6 @@ describe('NotificationService', () => {
                 properties
             );
             expect(messageService.setMessage).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('listConfigurableSettings', () => {
-        it('keeps the contract pairs and drops every other pair', () => {
-            const kept = [
-                {
-                    ...setting,
-                    type: EnumNotificationType.userActivity,
-                    channel: EnumNotificationChannel.email,
-                },
-                {
-                    ...setting,
-                    type: EnumNotificationType.userActivity,
-                    channel: EnumNotificationChannel.inApp,
-                },
-                {
-                    ...setting,
-                    type: EnumNotificationType.userActivity,
-                    channel: EnumNotificationChannel.push,
-                },
-                {
-                    ...setting,
-                    type: EnumNotificationType.marketing,
-                    channel: EnumNotificationChannel.email,
-                },
-                {
-                    ...setting,
-                    type: EnumNotificationType.marketing,
-                    channel: EnumNotificationChannel.push,
-                },
-            ];
-            const dropped = [
-                {
-                    ...setting,
-                    type: EnumNotificationType.userActivity,
-                    channel: EnumNotificationChannel.silent,
-                },
-                {
-                    ...setting,
-                    type: EnumNotificationType.securityAlert,
-                    channel: EnumNotificationChannel.email,
-                },
-                {
-                    ...setting,
-                    type: EnumNotificationType.marketing,
-                    channel: EnumNotificationChannel.inApp,
-                },
-            ];
-
-            const result = service['listConfigurableSettings']([
-                ...dropped,
-                ...kept,
-            ]);
-
-            expect(result).toEqual(kept);
         });
     });
 

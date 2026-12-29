@@ -61,3 +61,7 @@ export const TermPolicyPublicListCursorScope =
 /** @public */
 export const TermPolicyAcceptanceSharedListCursorScope =
     'TermPolicyAcceptanceSharedListCursorScope';
+
+/** @public */
+export const TermPolicyPendingSharedListCursorScope =
+    'TermPolicyPendingSharedListCursorScope';

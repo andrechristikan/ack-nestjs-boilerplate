@@ -5,6 +5,14 @@ import type { MockProxy } from 'vitest-mock-extended';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { ConfigService } from '@nestjs/config';
 import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enum';
+import {
+    EnumPaginationOrderDirectionType,
+    EnumPaginationType,
+} from '@common/pagination/enums/pagination.enum';
+import type {
+    IPaginationCursorReturn,
+    IPaginationOffsetReturn,
+} from '@common/pagination/interfaces/pagination.interface';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     TestUnitKitConfigValues,
@@ -70,6 +78,68 @@ describe('PolicyService', () => {
         }).compile();
 
         service = module.get(PolicyService);
+    });
+
+    describe('getListOffsetByAdmin', () => {
+        it('reads the page of the role and returns it as is', async () => {
+            const pagination = {
+                skip: 0,
+                limit: 20,
+                orderBy: [{ subject: EnumPaginationOrderDirectionType.asc }],
+            };
+            const page: IPaginationOffsetReturn<Policy> = {
+                type: EnumPaginationType.offset,
+                count: 1,
+                perPage: 20,
+                page: 1,
+                totalPage: 1,
+                hasNext: false,
+                hasPrevious: false,
+                data: [policy],
+            };
+            policyRepository.findWithPaginationOffsetByAdmin.mockResolvedValue(
+                page
+            );
+
+            const result = await service.getListOffsetByAdmin(
+                'role-1',
+                pagination
+            );
+
+            expect(result).toBe(page);
+            expect(
+                policyRepository.findWithPaginationOffsetByAdmin
+            ).toHaveBeenCalledWith('role-1', pagination);
+        });
+    });
+
+    describe('getListCursorBySystem', () => {
+        it('reads the page of the role and returns it as is', async () => {
+            const pagination = {
+                limit: 20,
+                orderBy: [{ createdAt: EnumPaginationOrderDirectionType.desc }],
+                fingerprint: '76b5bac2c6dcf7d8',
+            };
+            const page: IPaginationCursorReturn<Policy> = {
+                type: EnumPaginationType.cursor,
+                perPage: 20,
+                hasNext: false,
+                data: [policy],
+            };
+            policyRepository.findWithPaginationCursorBySystem.mockResolvedValue(
+                page
+            );
+
+            const result = await service.getListCursorBySystem(
+                'role-1',
+                pagination
+            );
+
+            expect(result).toBe(page);
+            expect(
+                policyRepository.findWithPaginationCursorBySystem
+            ).toHaveBeenCalledWith('role-1', pagination);
+        });
     });
 
     describe('validatePolicyGuard', () => {

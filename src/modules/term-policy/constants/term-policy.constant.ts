@@ -21,6 +21,8 @@ export const TermPolicyRefSelect = {
     type: true,
     version: true,
     status: true,
+    createdAt: true,
+    publishedAt: true,
 } satisfies Prisma.TermPolicySelect;
 
 /** @public */

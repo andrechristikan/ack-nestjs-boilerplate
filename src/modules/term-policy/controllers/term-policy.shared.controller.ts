@@ -41,8 +41,10 @@ import { TermPolicyAcceptRequestSchema } from '@modules/term-policy/dtos/request
 import type { TermPolicyAcceptRequestDto } from '@modules/term-policy/dtos/request/term-policy.accept.request.dto';
 import { TermPolicyAcceptanceProtected } from '@modules/term-policy/decorators/term-policy.decorator';
 import { TermPolicyPendingResponseSchema } from '@modules/term-policy/dtos/response/term-policy.pending.response.dto';
+import { TermPolicyPendingListRequestSchema } from '@modules/term-policy/dtos/request/term-policy.pending-list.request.dto';
+import type { TermPolicyPendingListRequestDto } from '@modules/term-policy/dtos/request/term-policy.pending-list.request.dto';
 import type {
-    ITermPolicyPending,
+    ITermPolicyRef,
     ITermPolicyUserAcceptanceView,
 } from '@modules/term-policy/interfaces/term-policy.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
@@ -87,8 +89,10 @@ export class TermPolicySharedController {
     @Doc({
         summary:
             'list of required terms or policies the user has not accepted yet',
+        description:
+            'orderBy presets: latest (createdAt descending, default), recentlyPublished (publishedAt descending), latestVersion (version descending). A page can hold fewer rows than perPage, or none, while hasNext is true: keep sending nextCursor until hasNext is false.',
     })
-    @Response('termPolicy.listPending', {
+    @ResponsePagination('termPolicy.listPending', {
         schema: TermPolicyPendingResponseSchema,
     })
     @UserProtected()
@@ -97,9 +101,14 @@ export class TermPolicySharedController {
     @ApiKeyProtected()
     @Get('/pending/list')
     async listPending(
-        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext
-    ): Promise<IResponseReturn<ITermPolicyPending>> {
-        return this.termPolicyGetListUserPendingUseCase.execute(authContext);
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @Query({ schema: TermPolicyPendingListRequestSchema })
+        query: TermPolicyPendingListRequestDto
+    ): Promise<IResponsePaginationReturn<ITermPolicyRef>> {
+        return this.termPolicyGetListUserPendingUseCase.execute(
+            authContext,
+            query
+        );
     }
 
     @Doc({ summary: 'user accepts term or policy' })

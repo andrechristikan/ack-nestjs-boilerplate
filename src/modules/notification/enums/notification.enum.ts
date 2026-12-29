@@ -93,3 +93,8 @@ export enum EnumNotificationKeyPattern {
 export enum EnumNotificationOrderBy {
     latest = 'latest',
 }
+
+/** @public */
+export enum EnumNotificationUserSettingOrderBy {
+    latest = 'latest',
+}

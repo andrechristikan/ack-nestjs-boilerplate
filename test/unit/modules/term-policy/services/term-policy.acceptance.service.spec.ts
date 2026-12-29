@@ -399,6 +399,88 @@ describe('TermPolicyAcceptanceService', () => {
         });
     });
 
+    describe('getListUserPending', () => {
+        const types = [
+            EnumTermPolicyType.termsOfService,
+            EnumTermPolicyType.privacy,
+        ];
+        const params = {
+            limit: 20,
+            orderBy: [],
+            fingerprint: 'aaaaaaaaaaaaaaaa',
+        };
+        const accepted: ITermPolicyRefAcceptance = {
+            id: 'terms-1',
+            type: EnumTermPolicyType.termsOfService,
+            version: 1,
+            userAcceptances: [{ id: 'acceptance-1' }],
+        };
+        const pending: ITermPolicyRefAcceptance = {
+            id: 'privacy-2',
+            type: EnumTermPolicyType.privacy,
+            version: 2,
+            userAcceptances: [],
+        };
+        const page: IResponsePaginationReturn<ITermPolicyRefAcceptance> = {
+            type: EnumPaginationType.cursor,
+            perPage: 20,
+            hasNext: false,
+            data: [accepted, pending],
+        };
+
+        it('drops the accepted rows of the page read and returns each pending one as id, type, and version', async () => {
+            termPolicyRepository.findPublishedWithAcceptanceByUser.mockResolvedValue(
+                page
+            );
+
+            const result = await service.getListUserPending(
+                'user-1',
+                types,
+                params
+            );
+
+            expect(
+                termPolicyRepository.findPublishedWithAcceptanceByUser
+            ).toHaveBeenCalledWith('user-1', types, params);
+            expect(result).toStrictEqual({
+                ...page,
+                data: [
+                    {
+                        id: 'privacy-2',
+                        type: EnumTermPolicyType.privacy,
+                        version: 2,
+                    },
+                ],
+            });
+        });
+
+        it('keeps the cursor and hasNext when every row of the page is dropped', async () => {
+            termPolicyRepository.findPublishedWithAcceptanceByUser.mockResolvedValue(
+                {
+                    ...page,
+                    perPage: 1,
+                    hasNext: true,
+                    cursor: 'next-cursor',
+                    data: [accepted],
+                }
+            );
+
+            const result = await service.getListUserPending(
+                'user-1',
+                types,
+                params
+            );
+
+            expect(result).toStrictEqual({
+                type: EnumPaginationType.cursor,
+                perPage: 1,
+                hasNext: true,
+                cursor: 'next-cursor',
+                data: [],
+            });
+        });
+    });
+
     describe('acceptPublishedManyInTx', () => {
         const privacyRef: ITermPolicyRef = {
             id: 'term-policy-privacy',

@@ -29,6 +29,11 @@ export interface ITermPolicyRepository {
         { where, ...others }: IPaginationQueryCursorParams,
         type: Record<string, IPaginationIn> | null
     ): Promise<IResponsePaginationReturn<TermPolicy>>;
+    findPublishedWithAcceptanceByUser(
+        userId: string,
+        types: EnumTermPolicyType[],
+        { where, ...others }: IPaginationQueryCursorParams
+    ): Promise<IResponsePaginationReturn<ITermPolicyRefAcceptance>>;
     findUserAccepted(
         userId: string,
         { where, ...others }: IPaginationQueryCursorParams

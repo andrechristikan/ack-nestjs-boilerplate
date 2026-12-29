@@ -98,6 +98,24 @@ export class TermPolicyAcceptanceService {
         return this.termPolicyRepository.findUserAccepted(userId, pagination);
     }
 
+    async getListUserPending(
+        userId: string,
+        types: EnumTermPolicyType[],
+        pagination: IPaginationQueryCursorParams
+    ): Promise<IResponsePaginationReturn<ITermPolicyRef>> {
+        const { data, ...others } =
+            await this.termPolicyRepository.findPublishedWithAcceptanceByUser(
+                userId,
+                types,
+                pagination
+            );
+        const pending = data
+            .filter(ref => ref.userAcceptances.length === 0)
+            .map(({ id, type, version }) => ({ id, type, version }));
+
+        return { data: pending, ...others };
+    }
+
     async acceptPublishedManyInTx(
         tx: IDatabaseTransactionClient,
         refs: ITermPolicyRef[],

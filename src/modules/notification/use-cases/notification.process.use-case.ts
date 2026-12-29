@@ -48,7 +48,9 @@ export class NotificationProcessUseCase implements IAppUseCase<
         } else if (recipient === null) {
             const [user, settings, tokens] = await Promise.all([
                 this.userService.getOneActive(context.userId),
-                this.notificationService.getListUserSetting(context.userId),
+                this.notificationService.getUserSettingPreferences(
+                    context.userId
+                ),
                 this.deviceService.getNotificationTokens(context.userId),
             ]);
             if (!user) {

@@ -8,57 +8,40 @@ describe('TermPolicyPendingResponseSchema', () => {
         version: 2,
     };
 
-    it('parses pending refs into exactly the declared fields', () => {
+    it('parses a row into exactly the declared fields, the sort fields stripped', () => {
         const result = TermPolicyPendingResponseSchema.parse({
-            termPolicies: [{ ...ref, status: 'published' }],
+            ...ref,
+            createdAt: new Date('2026-01-01T00:00:00.000Z'),
+            publishedAt: new Date('2026-01-01T00:00:00.000Z'),
         });
 
-        expect(result).toEqual({ termPolicies: [ref] });
-    });
-
-    it('parses an empty list', () => {
-        const result = TermPolicyPendingResponseSchema.parse({
-            termPolicies: [],
-        });
-
-        expect(result.termPolicies).toEqual([]);
+        expect(result).toStrictEqual(ref);
     });
 
     it('rejects an unknown type', () => {
         const result = TermPolicyPendingResponseSchema.safeParse({
-            termPolicies: [{ ...ref, type: 'unknown' }],
+            ...ref,
+            type: 'unknown',
         });
 
         expect(result.error?.issues).toEqual([
             expect.objectContaining({
-                path: ['termPolicies', 0, 'type'],
+                path: ['type'],
                 code: 'invalid_value',
             }),
         ]);
     });
 
     it('declares the description and example of every field', () => {
-        expect(
-            TermPolicyPendingResponseSchema.shape.termPolicies.meta()
-        ).toEqual({
-            description:
-                'Latest published required terms or policies the user has not accepted',
-        });
-        expect(
-            TermPolicyPendingResponseSchema.shape.termPolicies.element.shape.id.meta()
-        ).toEqual({
+        expect(TermPolicyPendingResponseSchema.shape.id.meta()).toEqual({
             description: 'Identifier of the terms or policy',
             example: expect.any(String),
         });
-        expect(
-            TermPolicyPendingResponseSchema.shape.termPolicies.element.shape.type.meta()
-        ).toEqual({
+        expect(TermPolicyPendingResponseSchema.shape.type.meta()).toEqual({
             description: 'Type of the terms or policy',
             example: 'privacy',
         });
-        expect(
-            TermPolicyPendingResponseSchema.shape.termPolicies.element.shape.version.meta()
-        ).toEqual({
+        expect(TermPolicyPendingResponseSchema.shape.version.meta()).toEqual({
             description: 'Version of the terms or policy',
             example: 1,
         });

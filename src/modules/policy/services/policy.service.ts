@@ -1,4 +1,9 @@
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import type {
+    IPaginationQueryCursorParams,
+    IPaginationQueryOffsetParams,
+} from '@common/pagination/interfaces/pagination.interface';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { PolicyForbiddenException } from '@modules/policy/exceptions/policy.forbidden.exception';
 import { PolicyRoleTypeInvalidException } from '@modules/policy/exceptions/policy.role-type-invalid.exception';
 import { PolicyNotFoundException } from '@modules/policy/exceptions/policy.not-found.exception';
@@ -45,6 +50,26 @@ export class PolicyService {
         if (roleType === EnumRoleType.user) {
             throw new PolicyRoleTypeInvalidException();
         }
+    }
+
+    async getListOffsetByAdmin(
+        roleId: string,
+        pagination: IPaginationQueryOffsetParams
+    ): Promise<IResponsePaginationReturn<Policy>> {
+        return this.policyRepository.findWithPaginationOffsetByAdmin(
+            roleId,
+            pagination
+        );
+    }
+
+    async getListCursorBySystem(
+        roleId: string,
+        pagination: IPaginationQueryCursorParams
+    ): Promise<IResponsePaginationReturn<Policy>> {
+        return this.policyRepository.findWithPaginationCursorBySystem(
+            roleId,
+            pagination
+        );
     }
 
     async createByAdminInTx(

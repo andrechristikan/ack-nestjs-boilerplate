@@ -121,10 +121,6 @@ export type ITermPolicyRefAcceptance = ITermPolicyRef & {
     userAcceptances: { id: string }[];
 };
 
-export interface ITermPolicyPending {
-    termPolicies: ITermPolicyRef[];
-}
-
 export type ITermPolicyActivityLogSubject = Pick<
     TermPolicy,
     'id' | 'type' | 'version'

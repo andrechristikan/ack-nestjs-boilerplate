@@ -112,6 +112,27 @@ export class TermPolicyRepository
         );
     }
 
+    async findPublishedWithAcceptanceByUser(
+        userId: string,
+        types: EnumTermPolicyType[],
+        { where, ...others }: IPaginationQueryCursorParams
+    ): Promise<IResponsePaginationReturn<ITermPolicyRefAcceptance>> {
+        const select = this.refWithAcceptanceSelect(userId);
+
+        return this.paginationService.cursor(
+            this.databaseService.client.termPolicy,
+            {
+                ...others,
+                where: {
+                    ...where,
+                    type: { in: types },
+                    status: EnumTermPolicyStatus.published,
+                },
+                select,
+            }
+        );
+    }
+
     async findUserAccepted(
         userId: string,
         { where, ...others }: IPaginationQueryCursorParams

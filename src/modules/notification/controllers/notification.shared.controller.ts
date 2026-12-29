@@ -16,6 +16,8 @@ import type {
     IResponseReturn,
 } from '@common/response/interfaces/response.interface';
 import type { Notification } from '@generated/prisma-client/client';
+import type { NotificationUserSettingDto } from '@modules/notification/dtos/notification.user-setting.dto';
+import { NotificationUserSettingSchema } from '@modules/notification/dtos/notification.user-setting.dto';
 import {
     ApiKeyContext,
     ApiKeyProtected,
@@ -27,8 +29,8 @@ import {
 import { NotificationUserSettingRequestSchema } from '@modules/notification/dtos/request/notification.user-setting.request.dto';
 import type { NotificationUserSettingRequestDto } from '@modules/notification/dtos/request/notification.user-setting.request.dto';
 import { NotificationResponseSchema } from '@modules/notification/dtos/response/notification.response.dto';
-import { NotificationUserSettingResponseSchema } from '@modules/notification/dtos/response/notification.user-setting.response.dto';
-import type { NotificationUserSettingResponseDto } from '@modules/notification/dtos/response/notification.user-setting.response.dto';
+import { NotificationUserSettingListRequestSchema } from '@modules/notification/dtos/request/notification.user-setting-list.request.dto';
+import type { NotificationUserSettingListRequestDto } from '@modules/notification/dtos/request/notification.user-setting-list.request.dto';
 import { NotificationGetListCursorUseCase } from '@modules/notification/use-cases/notification.get-list-cursor.use-case';
 import { NotificationGetListUserSettingUseCase } from '@modules/notification/use-cases/notification.get-list-user-setting.use-case';
 import { NotificationMarkAsReadUseCase } from '@modules/notification/use-cases/notification.mark-as-read.use-case';
@@ -89,9 +91,12 @@ export class NotificationSharedController {
         );
     }
 
-    @Doc({ summary: 'get all notification settings for current user' })
-    @Response('notification.listUserSetting', {
-        schema: NotificationUserSettingResponseSchema,
+    @Doc({
+        summary: 'get all notification settings for current user',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
+    @ResponsePagination('notification.listUserSetting', {
+        schema: NotificationUserSettingSchema,
     })
     @TermPolicyAcceptanceProtected()
     @UserProtected()
@@ -100,9 +105,14 @@ export class NotificationSharedController {
     @ApiKeyProtected()
     @Get('/setting/list')
     async listUserSetting(
-        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext
-    ): Promise<IResponseReturn<NotificationUserSettingResponseDto>> {
-        return this.notificationGetListUserSettingUseCase.execute(authContext);
+        @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
+        @Query({ schema: NotificationUserSettingListRequestSchema })
+        query: NotificationUserSettingListRequestDto
+    ): Promise<IResponsePaginationReturn<NotificationUserSettingDto>> {
+        return this.notificationGetListUserSettingUseCase.execute(
+            authContext,
+            query
+        );
     }
 
     @Doc({ summary: 'mark a notification as read' })

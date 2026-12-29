@@ -109,20 +109,6 @@ export class NotificationService {
         return censored;
     }
 
-    private listConfigurableSettings(
-        settings: NotificationUserSetting[]
-    ): NotificationUserSetting[] {
-        const configurable = new Set(
-            NotificationSettingContract.flatMap(contract =>
-                contract.channels.map(channel => `${contract.type}:${channel}`)
-            )
-        );
-
-        return settings.filter(setting =>
-            configurable.has(`${setting.type}:${setting.channel}`)
-        );
-    }
-
     private listMutedInAppTypes(
         settings: INotificationUserSettingPreference[]
     ): EnumNotificationType[] {
@@ -317,14 +303,19 @@ export class NotificationService {
     }
 
     async getListUserSetting(
-        userId: string
-    ): Promise<NotificationUserSetting[]> {
-        const settings =
-            await this.notificationUserSettingRepository.findUserSetting(
-                userId
-            );
+        userId: string,
+        pagination: IPaginationQueryCursorParams
+    ): Promise<IResponsePaginationReturn<NotificationUserSetting>> {
+        return this.notificationUserSettingRepository.findConfigurableWithPaginationCursor(
+            userId,
+            pagination
+        );
+    }
 
-        return this.listConfigurableSettings(settings);
+    async getUserSettingPreferences(
+        userId: string
+    ): Promise<INotificationUserSettingPreference[]> {
+        return this.notificationUserSettingRepository.findUserSetting(userId);
     }
 
     async markAsRead(userId: string, notificationId: string): Promise<void> {

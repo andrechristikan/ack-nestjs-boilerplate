@@ -3,6 +3,12 @@ import { PolicyDatabaseErrorContract } from '@modules/policy/contracts/policy.da
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
+import type {
+    IPaginationQueryCursorParams,
+    IPaginationQueryOffsetParams,
+} from '@common/pagination/interfaces/pagination.interface';
+import { PaginationService } from '@common/pagination/services/pagination.service';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { Policy } from '@generated/prisma-client/client';
 import type { PolicyRequestDto } from '@modules/policy/dtos/request/policy.request.dto';
 import type { PolicyUpdateRequestDto } from '@modules/policy/dtos/request/policy.update.request.dto';
@@ -18,9 +24,36 @@ export class PolicyRepository
 
     constructor(
         private readonly databaseService: DatabaseService,
+        private readonly paginationService: PaginationService,
         protected override readonly databaseUtil: DatabaseUtil
     ) {
         super();
+    }
+
+    async findWithPaginationOffsetByAdmin(
+        roleId: string,
+        { where, ...params }: IPaginationQueryOffsetParams
+    ): Promise<IResponsePaginationReturn<Policy>> {
+        return this.paginationService.offset(
+            this.databaseService.client.policy,
+            {
+                ...params,
+                where: { ...where, roleId },
+            }
+        );
+    }
+
+    async findWithPaginationCursorBySystem(
+        roleId: string,
+        { where, ...params }: IPaginationQueryCursorParams
+    ): Promise<IResponsePaginationReturn<Policy>> {
+        return this.paginationService.cursor(
+            this.databaseService.client.policy,
+            {
+                ...params,
+                where: { ...where, roleId },
+            }
+        );
     }
 
     async findOneByRoleIdAndId(

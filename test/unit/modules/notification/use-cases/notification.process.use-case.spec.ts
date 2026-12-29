@@ -162,7 +162,9 @@ describe('NotificationProcessUseCase', () => {
     describe('execute', () => {
         it('resolves and records the recipient and the notification id, then creates the notification on one tx', async () => {
             userService.getOneActive.mockResolvedValue(user);
-            notificationService.getListUserSetting.mockResolvedValue([setting]);
+            notificationService.getUserSettingPreferences.mockResolvedValue([
+                setting,
+            ]);
             deviceService.getNotificationTokens.mockResolvedValue(['token']);
             notificationService.toRecipientRecord.mockReturnValue(recipient);
             vi.spyOn(databaseUtil, 'createId').mockReturnValue(
@@ -172,9 +174,9 @@ describe('NotificationProcessUseCase', () => {
             const result = await useCase.execute('outbox-id', data);
 
             expect(userService.getOneActive).toHaveBeenCalledWith('user-id');
-            expect(notificationService.getListUserSetting).toHaveBeenCalledWith(
-                'user-id'
-            );
+            expect(
+                notificationService.getUserSettingPreferences
+            ).toHaveBeenCalledWith('user-id');
             expect(deviceService.getNotificationTokens).toHaveBeenCalledWith(
                 'user-id'
             );
@@ -231,7 +233,9 @@ describe('NotificationProcessUseCase', () => {
 
             beforeEach(() => {
                 userService.getOneActive.mockResolvedValue(user);
-                notificationService.getListUserSetting.mockResolvedValue([]);
+                notificationService.getUserSettingPreferences.mockResolvedValue(
+                    []
+                );
                 deviceService.getNotificationTokens.mockResolvedValue([]);
                 vi.spyOn(databaseUtil, 'createId').mockReturnValue(
                     'notification-id'
@@ -352,7 +356,7 @@ describe('NotificationProcessUseCase', () => {
             expect(userService.getOneActive).not.toHaveBeenCalled();
             expect(deviceService.getNotificationTokens).not.toHaveBeenCalled();
             expect(
-                notificationService.getListUserSetting
+                notificationService.getUserSettingPreferences
             ).not.toHaveBeenCalled();
             expect(outboxService.replaceData).toHaveBeenCalledWith(
                 'outbox-id',
@@ -461,7 +465,7 @@ describe('NotificationProcessUseCase', () => {
 
         it('completes with no row when the user is missing or inactive', async () => {
             userService.getOneActive.mockResolvedValue(null);
-            notificationService.getListUserSetting.mockResolvedValue([]);
+            notificationService.getUserSettingPreferences.mockResolvedValue([]);
             deviceService.getNotificationTokens.mockResolvedValue([]);
 
             const result = await useCase.execute('outbox-id', data);
@@ -475,7 +479,7 @@ describe('NotificationProcessUseCase', () => {
 
         it('completes with no row when only the silent channel is left', async () => {
             userService.getOneActive.mockResolvedValue(user);
-            notificationService.getListUserSetting.mockResolvedValue([
+            notificationService.getUserSettingPreferences.mockResolvedValue([
                 {
                     ...setting,
                     channel: EnumNotificationChannel.email,

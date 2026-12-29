@@ -5,8 +5,14 @@ import {
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
-import { Response } from '@common/response/decorators/response.decorator';
-import type { IResponseReturn } from '@common/response/interfaces/response.interface';
+import {
+    Response,
+    ResponsePagination,
+} from '@common/response/decorators/response.decorator';
+import type {
+    IResponsePaginationReturn,
+    IResponseReturn,
+} from '@common/response/interfaces/response.interface';
 import {
     EnumPolicyAction,
     EnumPolicySubject,
@@ -27,9 +33,9 @@ import { PolicyRequestSchema } from '@modules/policy/dtos/request/policy.request
 import type { PolicyRequestDto } from '@modules/policy/dtos/request/policy.request.dto';
 import { PolicyUpdateRequestSchema } from '@modules/policy/dtos/request/policy.update.request.dto';
 import type { PolicyUpdateRequestDto } from '@modules/policy/dtos/request/policy.update.request.dto';
-import { PolicyListResponseSchema } from '@modules/policy/dtos/response/policy.list.response.dto';
-import type { PolicyListResponseDto } from '@modules/policy/dtos/response/policy.list.response.dto';
-import { PolicyListByRoleUseCase } from '@modules/policy/use-cases/policy.list-by-role.use-case';
+import { PolicyAdminListRequestSchema } from '@modules/policy/dtos/request/policy.admin-list.request.dto';
+import type { PolicyAdminListRequestDto } from '@modules/policy/dtos/request/policy.admin-list.request.dto';
+import { PolicyGetListOffsetByAdminUseCase } from '@modules/policy/use-cases/policy.get-list-offset-by-admin.use-case';
 import { PolicyCreateByAdminUseCase } from '@modules/policy/use-cases/policy.create-by-admin.use-case';
 import { PolicyUpdateByAdminUseCase } from '@modules/policy/use-cases/policy.update-by-admin.use-case';
 import { PolicyDeleteByAdminUseCase } from '@modules/policy/use-cases/policy.delete-by-admin.use-case';
@@ -47,6 +53,7 @@ import {
     Param,
     Post,
     Put,
+    Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
@@ -60,14 +67,17 @@ import type { IUserContext } from '@modules/user/interfaces/user.interface';
 })
 export class PolicyAdminController {
     constructor(
-        private readonly policyListByRoleUseCase: PolicyListByRoleUseCase,
+        private readonly policyGetListOffsetByAdminUseCase: PolicyGetListOffsetByAdminUseCase,
         private readonly policyCreateByAdminUseCase: PolicyCreateByAdminUseCase,
         private readonly policyUpdateByAdminUseCase: PolicyUpdateByAdminUseCase,
         private readonly policyDeleteByAdminUseCase: PolicyDeleteByAdminUseCase
     ) {}
 
-    @Doc({ summary: 'get all policies granted by a role' })
-    @Response('policy.listByRole', { schema: PolicyListResponseSchema })
+    @Doc({
+        summary: 'get all policies granted by a role',
+        description: 'orderBy presets: subject (subject ascending, default).',
+    })
+    @ResponsePagination('policy.listByRole', { schema: PolicySchema })
     @TermPolicyAcceptanceProtected()
     @PolicyProtected({
         subject: EnumPolicySubject.role,
@@ -81,9 +91,11 @@ export class PolicyAdminController {
     @Get('/list')
     async list(
         @Param('roleId', { schema: DatabaseMongoIdSchema })
-        roleId: string
-    ): Promise<IResponseReturn<PolicyListResponseDto>> {
-        return this.policyListByRoleUseCase.execute(roleId);
+        roleId: string,
+        @Query({ schema: PolicyAdminListRequestSchema })
+        query: PolicyAdminListRequestDto
+    ): Promise<IResponsePaginationReturn<PolicyDto>> {
+        return this.policyGetListOffsetByAdminUseCase.execute(roleId, query);
     }
 
     @Doc({ summary: 'grant a policy to a role' })
