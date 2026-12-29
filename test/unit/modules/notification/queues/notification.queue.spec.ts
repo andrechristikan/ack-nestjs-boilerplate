@@ -14,9 +14,7 @@ import {
     EnumNotificationChangeMfaAction,
     EnumNotificationKind,
     EnumNotificationLoginLockedMethod,
-    EnumNotificationProcess,
     EnumNotificationProcessResultStatus,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
@@ -67,7 +65,7 @@ describe('NotificationQueue', () => {
                 NotificationUtil,
                 NotificationQueue,
                 {
-                    provide: getQueueToken(EnumNotificationQueue.notification),
+                    provide: getQueueToken('notification'),
                     useValue: bullQueue,
                 },
             ],
@@ -127,8 +125,8 @@ describe('NotificationQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notification,
-                name: EnumNotificationProcess.notify,
+                queue: 'notification',
+                name: 'notify',
                 data: {
                     kind: EnumNotificationKind.changePassword,
                     context: {
@@ -159,8 +157,8 @@ describe('NotificationQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notification,
-                name: EnumNotificationProcess.notify,
+                queue: 'notification',
+                name: 'notify',
                 data: {
                     kind: EnumNotificationKind.reauthenticationOtp,
                     context: {
@@ -200,8 +198,8 @@ describe('NotificationQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notification,
-                name: EnumNotificationProcess.notify,
+                queue: 'notification',
+                name: 'notify',
                 data: {
                     kind: EnumNotificationKind.changeMfa,
                     context: {
@@ -232,8 +230,8 @@ describe('NotificationQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notification,
-                name: EnumNotificationProcess.notify,
+                queue: 'notification',
+                name: 'notify',
                 data: {
                     kind: EnumNotificationKind.loginLocked,
                     context: {
@@ -262,8 +260,8 @@ describe('NotificationQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notification,
-                name: EnumNotificationProcess.notify,
+                queue: 'notification',
+                name: 'notify',
                 data: {
                     kind: EnumNotificationKind.existingAccountSignUp,
                     context: {
@@ -319,8 +317,8 @@ describe('NotificationQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notification,
-                name: EnumNotificationProcess.notify,
+                queue: 'notification',
+                name: 'notify',
                 data: {
                     kind: EnumNotificationKind.workspaceInvite,
                     context: {
@@ -364,8 +362,8 @@ describe('NotificationQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notification,
-                name: EnumNotificationProcess.notify,
+                queue: 'notification',
+                name: 'notify',
                 data: {
                     kind: EnumNotificationKind.verificationMobileNumber,
                     context: {
@@ -435,8 +433,8 @@ describe('NotificationQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notification,
-                name: EnumNotificationProcess.notify,
+                queue: 'notification',
+                name: 'notify',
                 data: {
                     kind: EnumNotificationKind.processResult,
                     context: {

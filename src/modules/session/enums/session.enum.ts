@@ -1,9 +1,4 @@
 /** @public */
-export enum EnumSessionQueue {
-    session = 'session',
-}
-
-/** @public */
 export enum EnumSessionProcess {
     purgeExpired = 'purgeExpired',
     purgeLogins = 'purgeLogins',

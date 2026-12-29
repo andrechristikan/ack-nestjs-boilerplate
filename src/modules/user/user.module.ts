@@ -1,5 +1,5 @@
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
-import { EnumUserQueue } from '@modules/user/enums/user.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { UserQueueFactory } from '@modules/user/factories/user.queue.factory';
 import { UserAuthQueue } from '@modules/user/queues/user.auth.queue';
@@ -47,12 +47,12 @@ import { Module } from '@nestjs/common';
         UserVerificationUtil,
         UserQueue,
         {
-            provide: EnumUserQueue.user,
+            provide: EnumQueueName.user,
             useExisting: UserQueue,
         },
         UserAuthQueue,
         {
-            provide: EnumUserQueue.userAuth,
+            provide: EnumQueueName.userAuth,
             useExisting: UserAuthQueue,
         },
     ],
@@ -77,11 +77,11 @@ import { Module } from '@nestjs/common';
         NotificationModule,
         BullModule.registerQueueAsync(
             {
-                name: EnumUserQueue.user,
+                name: EnumQueueName.user,
                 useClass: UserQueueFactory,
             },
             {
-                name: EnumUserQueue.userAuth,
+                name: EnumQueueName.userAuth,
                 useClass: UserAuthQueueFactory,
             }
         ),

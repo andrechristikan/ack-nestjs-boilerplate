@@ -71,7 +71,8 @@ describe('UserUpdateMobileNumberUseCase', () => {
     const userContext = buildUserContext(user);
     const authContext = buildAuthJwtAccessContext(user.id);
     const factorState = buildMfaFactorState('user-swift');
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const mobileNumber: IUserMobileNumber = {
         id: 'mobile-swift',
         userId: 'user-swift',

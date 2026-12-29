@@ -39,7 +39,8 @@ describe('NotificationPushProcessSendUseCase', () => {
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
-    const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     let useCase: NotificationPushProcessSendUseCase;
     let replacedPayloads: object[];
 

@@ -2,6 +2,7 @@ import type { IDatabaseTransactionClient } from '@common/database/interfaces/dat
 import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
 import { FileService } from '@common/file/services/file.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { UserPhoto } from '@generated/prisma-client/client';
 import { UserPhotoContentInvalidException } from '@modules/user/exceptions/user.photo-content-invalid.exception';
 import { UserPhotoKeyInvalidException } from '@modules/user/exceptions/user.photo-key-invalid.exception';
@@ -14,6 +15,7 @@ import type {
     IUserUpdateProfile,
 } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/repositories/user.repository';
+import { UserUtil } from '@modules/user/utils/user.util';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UserQueue } from '@modules/user/queues/user.queue';
@@ -46,7 +48,9 @@ export class UserProfileService {
         private readonly outboxService: OutboxService,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly userQueue: UserQueue,
-        private readonly configService: ConfigService
+        private readonly configService: ConfigService,
+        private readonly helperStringService: HelperStringService,
+        private readonly userUtil: UserUtil
     ) {
         this.photoScopePrefixPattern = this.configService.get<string>(
             'user.photoScopePrefixPattern'
@@ -111,6 +115,15 @@ export class UserProfileService {
 
     async deletePhotoObject(asset: IStorageAssetReference): Promise<void> {
         await this.storageObjectService.delete(asset);
+    }
+
+    toCensoredProfile(profile: IUserProfile): IUserProfile {
+        const email = this.helperStringService.censorEmail(profile.email);
+        const mobileNumbers = profile.mobileNumbers.map(mobileNumber =>
+            this.userUtil.toCensoredMobileNumber(mobileNumber)
+        );
+
+        return { ...profile, email, mobileNumbers };
     }
 
     toProfileView(profile: IUserProfile): IUserProfileView {
@@ -234,7 +247,6 @@ export class UserProfileService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.userPhotoProfileUpdated,
             }
@@ -256,7 +268,6 @@ export class UserProfileService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.userUsernameClaimed,
             }

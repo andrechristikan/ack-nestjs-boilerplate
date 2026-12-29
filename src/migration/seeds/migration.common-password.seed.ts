@@ -55,7 +55,7 @@ export class MigrationCommonPasswordSeed
         );
 
         try {
-            // Sequential by design: a fan-out over an unbounded collection: bounded chunks in turn, each concurrent
+            // Sequential by design: a seed's bulk list committed batch by batch
             for (const batch of batches) {
                 await this.databaseService.withTransaction(
                     async tx => {

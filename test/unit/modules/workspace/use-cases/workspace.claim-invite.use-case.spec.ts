@@ -88,7 +88,8 @@ describe('WorkspaceClaimInviteUseCase', () => {
         acceptedByUserId: 'user-2',
     };
     const existingMember: WorkspaceMember = buildWorkspaceMember('user-2');
-    const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-01-01T00:00:00.000Z');
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
@@ -251,7 +252,6 @@ describe('WorkspaceClaimInviteUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteAccepted,
                     userId: 'user-2',
@@ -265,7 +265,6 @@ describe('WorkspaceClaimInviteUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteAcceptedByInvitee,
                     userId: 'user-1',
@@ -542,7 +541,6 @@ describe('WorkspaceClaimInviteUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 expect.objectContaining({
                     workspaceId: 'workspace-9',
                     metadata: { targetUserId: 'user-9' },

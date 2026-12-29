@@ -1,9 +1,4 @@
 /** @public */
-export enum EnumPasswordHistoryQueue {
-    passwordHistory = 'passwordHistory',
-}
-
-/** @public */
 export enum EnumPasswordHistoryProcess {
     purgeExpired = 'purgeExpired',
 }

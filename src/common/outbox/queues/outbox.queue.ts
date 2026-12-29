@@ -4,10 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
-import {
-    EnumOutboxProcess,
-    EnumOutboxQueue,
-} from '@common/outbox/enums/outbox.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumOutboxProcess } from '@common/outbox/enums/outbox.enum';
 
 @Injectable()
 export class OutboxQueue extends QueueBase {
@@ -17,7 +15,7 @@ export class OutboxQueue extends QueueBase {
     private readonly scrubExpiredCron: string;
 
     constructor(
-        @InjectQueue(EnumOutboxQueue.outbox)
+        @InjectQueue(EnumQueueName.outbox)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService
     ) {

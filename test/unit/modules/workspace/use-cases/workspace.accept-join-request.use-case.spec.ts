@@ -36,7 +36,8 @@ describe('WorkspaceAcceptJoinRequestUseCase', () => {
     const workspaceJoinRequestService: MockProxy<WorkspaceJoinRequestService> =
         mock<WorkspaceJoinRequestService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const workspace: Workspace = buildWorkspace();
     const joinRequest: IWorkspaceJoinRequestWithEmail = {
         id: 'join-request-1',

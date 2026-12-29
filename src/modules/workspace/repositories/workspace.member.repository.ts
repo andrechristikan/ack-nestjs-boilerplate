@@ -17,6 +17,7 @@ import {
 } from '@generated/prisma-client/client';
 import type { WorkspaceMember } from '@generated/prisma-client/client';
 import {
+    WorkspaceMemberIdSelect,
     WorkspaceMemberRefSelect,
     WorkspaceMemberWithUserInclude,
     WorkspaceMemberWithUserRecipientInclude,
@@ -25,6 +26,7 @@ import {
 import type {
     IWorkspaceMember,
     IWorkspaceMemberWithEmail,
+    IWorkspaceOwned,
     IWorkspaceOwnedUser,
     IWorkspaceTransferMember,
 } from '@modules/workspace/interfaces/workspace.interface';
@@ -55,6 +57,32 @@ export class WorkspaceMemberRepository
             ...where,
             ...(role ?? {}),
             workspaceId,
+        };
+    }
+
+    private liveOwnedSelect(userId: string): {
+        workspaceId: true;
+        workspace: {
+            select: {
+                members: {
+                    where: Prisma.WorkspaceMemberWhereInput;
+                    select: typeof WorkspaceMemberIdSelect;
+                    take: 1;
+                };
+            };
+        };
+    } {
+        return {
+            workspaceId: WorkspaceMemberRefSelect.workspaceId,
+            workspace: {
+                select: {
+                    members: {
+                        where: { userId: { not: userId } },
+                        select: WorkspaceMemberIdSelect,
+                        take: 1,
+                    },
+                },
+            },
         };
     }
 
@@ -113,7 +141,8 @@ export class WorkspaceMemberRepository
         });
     }
 
-    async findLiveOwnedWorkspaceIdsByUser(userId: string): Promise<string[]> {
+    async findLiveOwnedByUser(userId: string): Promise<IWorkspaceOwned[]> {
+        const select = this.liveOwnedSelect(userId);
         const members =
             await this.databaseService.client.workspaceMember.findMany({
                 where: {
@@ -121,10 +150,13 @@ export class WorkspaceMemberRepository
                     role: EnumWorkspaceMemberRole.owner,
                     workspace: { is: { deletedAt: null } },
                 },
-                select: WorkspaceMemberRefSelect,
+                select,
             });
 
-        return members.map(member => member.workspaceId);
+        return members.map(({ workspaceId, workspace }) => ({
+            workspaceId,
+            hasOtherMembers: workspace.members.length > 0,
+        }));
     }
 
     async countOwnedActiveByUser(userId: string): Promise<number> {

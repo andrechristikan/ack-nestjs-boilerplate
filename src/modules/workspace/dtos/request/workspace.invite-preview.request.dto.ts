@@ -5,7 +5,6 @@ import { faker } from '@faker-js/faker';
 export const WorkspaceInvitePreviewRequestSchema = z.strictObject({
     inviteToken: z
         .string()
-        .trim()
         .min(1)
         .max(200)
         .meta({

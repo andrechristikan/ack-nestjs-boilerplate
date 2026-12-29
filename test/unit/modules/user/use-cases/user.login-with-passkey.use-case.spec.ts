@@ -8,6 +8,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumDevicePlatform,
     EnumMfaChallengePurpose,
+    EnumMfaPasskeyDeviceType,
     EnumRoleType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
@@ -17,7 +18,7 @@ import type { IDatabaseTransactionClient } from '@common/database/interfaces/dat
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
-import type { IDeviceLoginUpsert } from '@modules/device/interfaces/device.interface';
+import { buildDeviceLoginUpsert } from '@test/unit/helpers/test.unit.user.helper';
 import { DeviceService } from '@modules/device/services/device.service';
 import { DeviceUtil } from '@modules/device/utils/device.util';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
@@ -61,7 +62,8 @@ describe('UserLoginWithPasskeyUseCase', () => {
 
     let useCase: UserLoginWithPasskeyUseCase;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const now = new Date('2026-03-01T00:00:00.000Z');
@@ -79,12 +81,7 @@ describe('UserLoginWithPasskeyUseCase', () => {
         platform: EnumDevicePlatform.web,
         notificationToken: null,
     };
-    const upserted = {
-        device: { id: 'device-one' },
-        deviceOwnership: { id: 'ownership-one' },
-        isNewDevice: true,
-        otherOwnershipIds: [],
-    } as unknown as IDeviceLoginUpsert;
+    const upserted = buildDeviceLoginUpsert('user-bramble', true, []);
     const baseUser = {
         ...buildUser('user-bramble', 'bramble@example.com'),
         isVerified: true,
@@ -114,11 +111,22 @@ describe('UserLoginWithPasskeyUseCase', () => {
         clientExtensionResults: {},
         type: 'public-key',
     } satisfies AuthenticationResponseJSON;
-    const storedPasskey = {
+    const storedPasskey: MfaPasskey = {
         id: 'passkey-one',
         userId: 'user-bramble',
         credentialId: 'credential-one',
-    } as MfaPasskey;
+        publicKey: 'ZGVm-w',
+        counter: 5,
+        transports: ['internal'],
+        deviceType: EnumMfaPasskeyDeviceType.multiDevice,
+        backedUp: true,
+        name: 'iPhone',
+        lastUsedAt: null,
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdBy: 'user-bramble',
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedBy: null,
+    };
     const checked: IMfaCheck = {
         method: EnumMfaMethod.passkey,
         totpStep: null,

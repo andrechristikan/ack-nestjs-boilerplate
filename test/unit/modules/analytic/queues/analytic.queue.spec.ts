@@ -1,9 +1,5 @@
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { EnumAnalyticSnapshotSignal } from '@generated/prisma-client/client';
-import {
-    EnumAnalyticProcess,
-    EnumAnalyticQueue,
-} from '@modules/analytic/enums/analytic.enum';
 import { AnalyticQueue } from '@modules/analytic/queues/analytic.queue';
 import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
@@ -29,7 +25,7 @@ describe('AnalyticQueue', () => {
             providers: [
                 AnalyticQueue,
                 {
-                    provide: getQueueToken(EnumAnalyticQueue.analytic),
+                    provide: getQueueToken('analytic'),
                     useValue: analyticQueue,
                 },
                 { provide: ConfigService, useValue: configService },
@@ -47,10 +43,10 @@ describe('AnalyticQueue', () => {
                 await queue.onModuleInit();
 
                 expect(analyticQueue.upsertJobScheduler).toHaveBeenCalledWith(
-                    `${EnumAnalyticProcess.refreshSnapshot}:${signal}`,
+                    `refreshSnapshot:${signal}`,
                     { every: refreshIntervalInMs, immediately: true },
                     {
-                        name: EnumAnalyticProcess.refreshSnapshot,
+                        name: 'refreshSnapshot',
                         data: { signal },
                         opts: { priority: EnumQueuePriority.low },
                     }
@@ -74,7 +70,7 @@ describe('AnalyticQueue', () => {
             await queue.onModuleInit();
 
             expect(analyticQueue.upsertJobScheduler).not.toHaveBeenCalledWith(
-                `${EnumAnalyticProcess.refreshSnapshot}:${name}`,
+                `refreshSnapshot:${name}`,
                 expect.anything(),
                 expect.anything()
             );
@@ -84,7 +80,7 @@ describe('AnalyticQueue', () => {
             analyticQueue.getJobSchedulers.mockResolvedValue([
                 {
                     key: 'refreshSnapshot:devicesPerUser',
-                    name: EnumAnalyticProcess.refreshSnapshot,
+                    name: 'refreshSnapshot',
                 },
             ]);
 

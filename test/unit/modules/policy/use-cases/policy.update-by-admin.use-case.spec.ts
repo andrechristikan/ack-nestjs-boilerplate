@@ -7,15 +7,13 @@ import {
     EnumActivityLogAction,
     EnumPolicyAction,
     EnumPolicySubject,
+    EnumQueueName,
     EnumRoleType,
 } from '@generated/prisma-client/client';
 import type { Policy } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import {
     buildApiKeyContext,
@@ -31,6 +29,7 @@ import {
     TestUnitKitProviders,
 } from '@test/unit/helpers/test.unit.kit.helper';
 import { PolicyNotFoundException } from '@modules/policy/exceptions/policy.not-found.exception';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
 import { PolicyService } from '@modules/policy/services/policy.service';
@@ -83,7 +82,7 @@ describe('PolicyUpdateByAdminUseCase', () => {
     const userContext = buildUserContext(actor);
     const authContext = buildAuthJwtAccessContext(actor.id);
     const effect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -179,7 +178,7 @@ describe('PolicyUpdateByAdminUseCase', () => {
             );
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(policyService.updateByAdminInTx).not.toHaveBeenCalled();
-            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
         it('checks the role type of an admin role before the write', async () => {
@@ -242,7 +241,6 @@ describe('PolicyUpdateByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminPolicyUpdated,
                     metadata: policyMetadata,
@@ -253,8 +251,31 @@ describe('PolicyUpdateByAdminUseCase', () => {
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
-        it('passes a rejected exception of the write through untouched and adds no entry', async () => {
+        it('rejects with PolicyNotFoundException and opens no transaction when the role holds no such policy', async () => {
             const failure = new PolicyNotFoundException();
+            roleService.getWritableByActor.mockResolvedValue(targetRole);
+            policyService.getOneByRoleAndId.mockRejectedValue(failure);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    'role-1',
+                    'policy-1',
+                    body
+                )
+            ).rejects.toBe(failure);
+            expect(policyService.getOneByRoleAndId).toHaveBeenCalledWith(
+                'role-1',
+                'policy-1'
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('passes a rejected exception of the write through untouched and adds no entry', async () => {
+            const failure = new AppUnknownException(null);
             roleService.getWritableByActor.mockResolvedValue(targetRole);
             policyService.updateByAdminInTx.mockRejectedValue(failure);
 
@@ -269,7 +290,7 @@ describe('PolicyUpdateByAdminUseCase', () => {
                     body
                 )
             ).rejects.toBe(failure);
-            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
 
         it('passes any other rejection through untouched', async () => {

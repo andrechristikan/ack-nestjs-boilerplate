@@ -3,7 +3,8 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumUserStatus } from '@generated/prisma-client/client';
+import { EnumQueueName, EnumUserStatus } from '@generated/prisma-client/client';
+import { EnumUserProcess } from '@modules/user/enums/user.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -15,7 +16,6 @@ import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { UserDefaultStatus } from '@modules/user/constants/user.list.constant';
 import type { UserExportRequestDto } from '@modules/user/dtos/request/user.export.request.dto';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import type { IUserExportByAdminEffect } from '@modules/user/interfaces/user.interface';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { UserImportService } from '@modules/user/services/user.import.service';
@@ -48,11 +48,10 @@ describe('UserExportByAdminUseCase', () => {
     const activityLog: IActivityLogActorPayload = {
         apiKeyId: apiKeyContext.apiKey.id,
         actorUserId: authContext.userId,
-        workspaceId: null,
         requestLog: requestContext.requestLog,
     };
     const exportEffect: IUserExportByAdminEffect = {
-        queue: EnumUserQueue.user,
+        queue: EnumQueueName.user,
         name: EnumUserProcess.exportByAdmin,
         data: {
             status: [EnumUserStatus.active],
@@ -128,8 +127,7 @@ describe('UserExportByAdminUseCase', () => {
             expect(activityLogQueue.toPayload).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                authContext,
-                null
+                authContext
             );
             expect(userQueue.exportByAdminEffect).toHaveBeenCalledWith(
                 [EnumUserStatus.active],

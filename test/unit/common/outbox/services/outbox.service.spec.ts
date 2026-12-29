@@ -6,19 +6,16 @@ import { ModuleRef } from '@nestjs/core';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumOutboxStatus } from '@generated/prisma-client/client';
+import {
+    EnumOutboxStatus,
+    EnumQueueName,
+} from '@generated/prisma-client/client';
+import { EnumSessionProcess } from '@modules/session/enums/session.enum';
+import { EnumTermPolicyProcess } from '@modules/term-policy/enums/term-policy.enum';
 import type { Outbox } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import {
-    EnumTermPolicyProcess,
-    EnumTermPolicyQueue,
-} from '@modules/term-policy/enums/term-policy.enum';
-import {
-    EnumSessionProcess,
-    EnumSessionQueue,
-} from '@modules/session/enums/session.enum';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import {
     EnumQueueJobState,
@@ -51,7 +48,7 @@ describe('OutboxService', () => {
     const now = new Date('2026-11-11T10:00:00.000Z');
 
     const purgeEffect: IOutboxEffect = {
-        queue: EnumSessionQueue.session,
+        queue: EnumQueueName.session,
         name: EnumSessionProcess.purgeLogins,
         data: {
             userId: 'user-1',
@@ -62,7 +59,7 @@ describe('OutboxService', () => {
     };
     const purgeRow: Outbox = {
         id: 'outbox-1',
-        queue: EnumSessionQueue.session,
+        queue: EnumQueueName.session,
         name: EnumSessionProcess.purgeLogins,
         data: {
             userId: 'user-1',
@@ -152,7 +149,7 @@ describe('OutboxService', () => {
 
     describe('addManyInTx', () => {
         const publishEffect: IOutboxEffect = {
-            queue: EnumTermPolicyQueue.termPolicy,
+            queue: EnumQueueName.termPolicy,
             name: EnumTermPolicyProcess.publish,
             data: { termPolicyId: 'term-policy-1' },
             priority: EnumQueuePriority.medium,
@@ -161,7 +158,7 @@ describe('OutboxService', () => {
         const publishRow: Outbox = {
             ...purgeRow,
             id: 'outbox-existing',
-            queue: EnumTermPolicyQueue.termPolicy,
+            queue: EnumQueueName.termPolicy,
             name: EnumTermPolicyProcess.publish,
             idempotencyKey: 'publish:term-policy-1',
         };
@@ -254,7 +251,7 @@ describe('OutboxService', () => {
             expect(outboxRepository.createManyInTx).toHaveBeenCalledWith(tx, [
                 {
                     id: 'outbox-1',
-                    queue: EnumSessionQueue.session,
+                    queue: EnumQueueName.session,
                     name: EnumSessionProcess.purgeLogins,
                     data: purgeEffect.data,
                     priority: EnumQueuePriority.high,
@@ -282,7 +279,7 @@ describe('OutboxService', () => {
                 outboxRepository.findManyByIdempotencyKeysInTx
             ).toHaveBeenCalledWith(tx, [
                 {
-                    queue: EnumTermPolicyQueue.termPolicy,
+                    queue: EnumQueueName.termPolicy,
                     name: EnumTermPolicyProcess.publish,
                     idempotencyKey: 'publish:term-policy-1',
                 },
@@ -310,7 +307,7 @@ describe('OutboxService', () => {
 
         it('matches a stored row on queue, name, and key, and inserts an effect sharing only the key', async () => {
             const deleteEffect: IOutboxEffect = {
-                queue: EnumTermPolicyQueue.termPolicy,
+                queue: EnumQueueName.termPolicy,
                 name: EnumTermPolicyProcess.deleteContent,
                 data: { path: 'term-policy/draft' },
                 priority: EnumQueuePriority.high,
@@ -332,12 +329,12 @@ describe('OutboxService', () => {
                 outboxRepository.findManyByIdempotencyKeysInTx
             ).toHaveBeenCalledWith(tx, [
                 {
-                    queue: EnumTermPolicyQueue.termPolicy,
+                    queue: EnumQueueName.termPolicy,
                     name: EnumTermPolicyProcess.publish,
                     idempotencyKey: 'publish:term-policy-1',
                 },
                 {
-                    queue: EnumTermPolicyQueue.termPolicy,
+                    queue: EnumQueueName.termPolicy,
                     name: EnumTermPolicyProcess.deleteContent,
                     idempotencyKey: 'publish:term-policy-1',
                 },
@@ -434,9 +431,7 @@ describe('OutboxService', () => {
         it('dispatches the buffered rows and the stored pending keyed rows from memory, one enqueue per queue, when the after-commit callback runs', async () => {
             const termPolicyQueue: MockProxy<QueueBase> = mock<QueueBase>();
             moduleRef.get.mockImplementation(token =>
-                token === EnumTermPolicyQueue.termPolicy
-                    ? termPolicyQueue
-                    : userQueue
+                token === EnumQueueName.termPolicy ? termPolicyQueue : userQueue
             );
             vi.spyOn(databaseUtil, 'createId').mockReturnValue('outbox-2');
             outboxRepository.findManyByIdempotencyKeysInTx.mockResolvedValue([
@@ -456,7 +451,7 @@ describe('OutboxService', () => {
             expect(userQueue.enqueue).toHaveBeenCalledWith([
                 {
                     id: 'outbox-2',
-                    queue: EnumSessionQueue.session,
+                    queue: EnumQueueName.session,
                     name: EnumSessionProcess.purgeLogins,
                     priority: EnumQueuePriority.high,
                     idempotencyKey: 'outbox-2',
@@ -859,7 +854,7 @@ describe('OutboxService', () => {
         const termPolicyRow: Outbox = {
             ...purgeRow,
             id: 'outbox-2',
-            queue: EnumTermPolicyQueue.termPolicy,
+            queue: EnumQueueName.termPolicy,
             name: EnumTermPolicyProcess.deleteContent,
             data: { path: 'term-policy/draft' },
             idempotencyKey: 'outbox-2',
@@ -868,21 +863,16 @@ describe('OutboxService', () => {
         it('enqueues the rows with one enqueue per queue and no read, then stamps them enqueued', async () => {
             const termPolicyQueue: MockProxy<QueueBase> = mock<QueueBase>();
             moduleRef.get.mockImplementation(token =>
-                token === EnumTermPolicyQueue.termPolicy
-                    ? termPolicyQueue
-                    : userQueue
+                token === EnumQueueName.termPolicy ? termPolicyQueue : userQueue
             );
 
             await service['dispatch']([purgeRow, termPolicyRow]);
 
+            expect(moduleRef.get).toHaveBeenCalledWith(EnumQueueName.session, {
+                strict: false,
+            });
             expect(moduleRef.get).toHaveBeenCalledWith(
-                EnumSessionQueue.session,
-                {
-                    strict: false,
-                }
-            );
-            expect(moduleRef.get).toHaveBeenCalledWith(
-                EnumTermPolicyQueue.termPolicy,
+                EnumQueueName.termPolicy,
                 { strict: false }
             );
             expect(userQueue.enqueue).toHaveBeenCalledTimes(1);
@@ -911,9 +901,7 @@ describe('OutboxService', () => {
             const termPolicyQueue: MockProxy<QueueBase> = mock<QueueBase>();
             const error = new Error('Connection is closed.');
             moduleRef.get.mockImplementation(token =>
-                token === EnumTermPolicyQueue.termPolicy
-                    ? termPolicyQueue
-                    : userQueue
+                token === EnumQueueName.termPolicy ? termPolicyQueue : userQueue
             );
             userQueue.enqueue.mockRejectedValue(error);
 

@@ -181,6 +181,14 @@ export class WorkspaceRepository
         });
     }
 
+    async existsLiveById(workspaceId: string): Promise<boolean> {
+        const count = await this.databaseService.client.workspace.count({
+            where: { id: workspaceId, deletedAt: null },
+        });
+
+        return count > 0;
+    }
+
     async findWithPaginationCursorByMember(
         userId: string,
         { where, ...others }: IPaginationQueryCursorParams
@@ -328,23 +336,5 @@ export class WorkspaceRepository
         } catch (error: unknown) {
             throw this.toException(error);
         }
-    }
-
-    async existsOwnedWithOtherMembers(
-        workspaceIds: string[],
-        userId: string
-    ): Promise<boolean> {
-        const workspace = await this.databaseService.client.workspace.findFirst(
-            {
-                where: {
-                    id: { in: workspaceIds },
-                    deletedAt: null,
-                    members: { some: { userId: { not: userId } } },
-                },
-                select: WorkspaceRefSelect,
-            }
-        );
-
-        return workspace !== null;
     }
 }

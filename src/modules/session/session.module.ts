@@ -1,6 +1,6 @@
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
 import { SessionCache } from '@modules/session/caches/session.cache';
-import { EnumSessionQueue } from '@modules/session/enums/session.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { SessionQueueFactory } from '@modules/session/factories/session.queue.factory';
 import { SessionQueue } from '@modules/session/queues/session.queue';
 import { SessionRepository } from '@modules/session/repositories/session.repository';
@@ -25,7 +25,7 @@ export class SessionModule {
                 SessionUtil,
                 SessionQueue,
                 {
-                    provide: EnumSessionQueue.session,
+                    provide: EnumQueueName.session,
                     useExisting: SessionQueue,
                 },
             ],
@@ -33,7 +33,7 @@ export class SessionModule {
             imports: [
                 ActivityLogModule,
                 BullModule.registerQueueAsync({
-                    name: EnumSessionQueue.session,
+                    name: EnumQueueName.session,
                     useClass: SessionQueueFactory,
                 }),
             ],

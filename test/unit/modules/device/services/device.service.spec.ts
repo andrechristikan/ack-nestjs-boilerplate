@@ -14,10 +14,6 @@ import type { IDatabaseTransactionClient } from '@common/database/interfaces/dat
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type { IPaginationQueryOffsetParams } from '@common/pagination/interfaces/pagination.interface';
@@ -26,11 +22,14 @@ import {
     EnumActivityLogAction,
     EnumDeviceNotificationProvider,
     EnumDevicePlatform,
+    EnumQueueName,
     EnumStorageDisk,
 } from '@generated/prisma-client/client';
 import type { Device, DeviceOwnership } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { DeviceService } from '@modules/device/services/device.service';
+import { DeviceUtil } from '@modules/device/utils/device.util';
 import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
 import type {
     IDeviceIdentity,
@@ -58,7 +57,8 @@ describe('DeviceService', () => {
 
     const now: Date = new Date('2026-01-01T00:00:00.000Z');
     const idleSince: Date = new Date('2025-12-25T00:00:00.000Z');
-    const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const device: Device = {
         id: 'device-1',
         createdAt: now,
@@ -137,6 +137,7 @@ describe('DeviceService', () => {
                     provide: StorageObjectService,
                     useValue: storageObjectService,
                 },
+                DeviceUtil,
                 ...TestUnitKitProviders,
             ],
         }).compile();
@@ -323,6 +324,58 @@ describe('DeviceService', () => {
                 revokedBy: null,
                 isCurrentDevice: false,
                 activeSessionCount: 2,
+            });
+        });
+    });
+
+    describe('isOwnedByOther', () => {
+        it('returns true when the actor is not the owner', () => {
+            expect(service.isOwnedByOther('user-1', 'admin-1')).toBe(true);
+        });
+
+        it('returns false when the actor is the owner', () => {
+            expect(service.isOwnedByOther('user-1', 'user-1')).toBe(false);
+        });
+    });
+
+    describe('mapActivityLogActorMetadata', () => {
+        it('extends the base metadata with the target user and the passed timestamp', () => {
+            const timestamp = new Date('2026-01-05T00:00:00.000Z');
+
+            const result = service.mapActivityLogActorMetadata(
+                deviceOwnershipDetail,
+                3,
+                timestamp
+            );
+
+            expect(result).toEqual({
+                deviceOwnershipId: 'device-ownership-1',
+                deviceId: 'device-1',
+                sessionCount: 3,
+                targetUserId: 'user-1',
+                targetUsername: 'jane',
+                timestamp,
+            });
+        });
+    });
+
+    describe('mapActivityLogTargetMetadata', () => {
+        it('extends the base metadata with the actor user and the passed timestamp', () => {
+            const timestamp = new Date('2026-01-05T00:00:00.000Z');
+
+            const result = service.mapActivityLogTargetMetadata(
+                deviceOwnershipDetail,
+                'admin-1',
+                3,
+                timestamp
+            );
+
+            expect(result).toEqual({
+                deviceOwnershipId: 'device-ownership-1',
+                deviceId: 'device-1',
+                sessionCount: 3,
+                actorUserId: 'admin-1',
+                timestamp,
             });
         });
     });
@@ -693,7 +746,7 @@ describe('DeviceService', () => {
         const apiKeyContext = buildApiKeyContext();
         const authContext = buildAuthJwtAccessContext('user-1');
         const entry: IActivityLogCreateManyEffect = {
-            queue: EnumActivityLogQueue.activityLog,
+            queue: EnumQueueName.activityLog,
             name: EnumActivityLogProcess.createMany,
             data: { rows: [] },
             priority: EnumQueuePriority.low,
@@ -743,7 +796,6 @@ describe('DeviceService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userDeviceRefreshed }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
@@ -927,6 +979,39 @@ describe('DeviceService', () => {
                 },
                 now
             );
+        });
+    });
+
+    describe('assertOwnershipUnrevoked', () => {
+        it('passes when the user holds an unrevoked ownership of that id', async () => {
+            deviceOwnershipRepository.existsUnrevokedById.mockResolvedValue(
+                true
+            );
+
+            await expect(
+                service.assertOwnershipUnrevoked('user-1', 'device-ownership-1')
+            ).resolves.toBeUndefined();
+
+            expect(
+                deviceOwnershipRepository.existsUnrevokedById
+            ).toHaveBeenCalledWith('user-1', 'device-ownership-1');
+        });
+
+        it('throws DeviceNotFoundException when no ownership matched', async () => {
+            deviceOwnershipRepository.existsUnrevokedById.mockResolvedValue(
+                false
+            );
+            const notFound = new DeviceNotFoundException();
+
+            const rejection = service.assertOwnershipUnrevoked(
+                'user-1',
+                'device-ownership-1'
+            );
+
+            await expect(rejection).rejects.toMatchObject({
+                module: notFound.module,
+                statusCode: notFound.statusCode,
+            });
         });
     });
 

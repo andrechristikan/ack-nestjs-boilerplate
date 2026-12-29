@@ -1,4 +1,4 @@
-import { EnumOutboxQueue } from '@common/outbox/enums/outbox.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { OutboxQueueFactory } from '@common/outbox/factories/outbox.queue.factory';
 import { OutboxQueue } from '@common/outbox/queues/outbox.queue';
 import { OutboxRepository } from '@common/outbox/repositories/outbox.repository';
@@ -7,7 +7,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Global, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 
-/** Shared module: OutboxService for every service and use case adding an outbox row or patching its data, and for QueueProcessorBase loading and stamping each job's row. */
+/** Shared module: OutboxService for every service and use case adding an outbox row or patching its data, and for OutboxProcessorBase loading and stamping each job's row. */
 @Global()
 @Module({})
 export class OutboxModule {
@@ -19,7 +19,7 @@ export class OutboxModule {
             exports: [OutboxService],
             imports: [
                 BullModule.registerQueueAsync({
-                    name: EnumOutboxQueue.outbox,
+                    name: EnumQueueName.outbox,
                     useClass: OutboxQueueFactory,
                 }),
             ],

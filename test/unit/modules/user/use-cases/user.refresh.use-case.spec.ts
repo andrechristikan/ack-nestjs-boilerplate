@@ -9,15 +9,13 @@ import type { IDatabaseTransactionClient } from '@common/database/interfaces/dat
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumRoleType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
 } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -68,7 +66,8 @@ describe('UserRefreshUseCase', () => {
     };
     let useCase: UserRefreshUseCase;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-01T00:00:00.000Z');
     const tokens: IAuthToken = {
         tokenType: 'Bearer',
@@ -78,7 +77,7 @@ describe('UserRefreshUseCase', () => {
         refreshToken: 'refresh-token',
     };
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -210,7 +209,6 @@ describe('UserRefreshUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userTokenRefreshed }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
@@ -332,7 +330,6 @@ describe('UserRefreshUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userSessionRevoked }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);

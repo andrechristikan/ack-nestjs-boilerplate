@@ -1,15 +1,13 @@
 import { Job } from 'bullmq';
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import {
-    EnumOutboxProcess,
-    EnumOutboxQueue,
-} from '@common/outbox/enums/outbox.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumOutboxProcess } from '@common/outbox/enums/outbox.enum';
 import type { IOutboxQueueResponse } from '@common/outbox/interfaces/outbox.interface';
 
-@QueueProcessor(EnumOutboxQueue.outbox)
-export class OutboxProcessor extends QueueProcessorBase {
+@QueueProcessor(EnumQueueName.outbox)
+export class OutboxProcessor extends OutboxProcessorBase {
     protected async handle(
         job: Job<unknown, IQueueResponse, EnumOutboxProcess>
     ): Promise<IOutboxQueueResponse> {

@@ -171,13 +171,18 @@ describe('DeviceRequestSchema', () => {
         expect(result.name).toBe('iPhone 15');
     });
 
-    it('trims the fingerprint before matching', () => {
-        const result = DeviceRequestSchema.parse({
+    it('rejects a fingerprint with surrounding spaces by its pattern', () => {
+        const result = DeviceRequestSchema.safeParse({
             ...payload,
             fingerprint: `  ${payload.fingerprint}  `,
         });
 
-        expect(result.fingerprint).toBe(payload.fingerprint);
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({
+                path: ['fingerprint'],
+                code: 'invalid_format',
+            }),
+        ]);
     });
 
     it('rejects an empty or blank name', () => {
@@ -199,10 +204,21 @@ describe('DeviceRequestSchema', () => {
         ]);
     });
 
-    it('rejects an empty or blank notification token', () => {
+    it('parses a notification token with surrounding spaces unchanged', () => {
+        const result = DeviceRequestSchema.parse({
+            ...payload,
+            notificationToken: `  ${payload.notificationToken}  `,
+        });
+
+        expect(result.notificationToken).toBe(
+            `  ${payload.notificationToken}  `
+        );
+    });
+
+    it('rejects an empty notification token', () => {
         const result = DeviceRequestSchema.safeParse({
             ...payload,
-            notificationToken: ' ',
+            notificationToken: '',
         });
 
         expect(result.error?.issues).toEqual([

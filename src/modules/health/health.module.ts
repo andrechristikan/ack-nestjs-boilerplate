@@ -1,6 +1,6 @@
 import { AwsModule } from '@common/aws/aws.module';
 import { FirebaseModule } from '@common/firebase/firebase.module';
-import { EnumHealthQueue } from '@modules/health/enums/health.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { HealthQueueFactory } from '@modules/health/factories/health.queue.factory';
 import { HealthStorageIndicator } from '@modules/health/indicators/health.storage.indicator';
 import { HealthAwsSesIndicator } from '@modules/health/indicators/health.aws-ses.indicator';
@@ -43,7 +43,7 @@ import { TerminusModule } from '@nestjs/terminus';
         AwsModule,
         FirebaseModule,
         BullModule.registerQueueAsync({
-            name: EnumHealthQueue.health,
+            name: EnumQueueName.health,
             useClass: HealthQueueFactory,
         }),
         HttpClientModule.registerAsync({

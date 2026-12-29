@@ -16,12 +16,9 @@ import { QueueException } from '@common/queue/exceptions/queue.exception';
 import { QueueUnrecoverableException } from '@common/queue/exceptions/queue.unrecoverable.exception';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
-import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
+    EnumQueueName,
     EnumRoleType,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
@@ -36,8 +33,8 @@ import {
     EnumNotificationKind,
     EnumNotificationProcess,
     EnumNotificationProcessResultStatus,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -95,7 +92,8 @@ describe('UserProcessImportByAdminUseCase', () => {
         mock<PasswordHistoryService>();
     const notificationService: MockProxy<NotificationService> =
         mock<NotificationService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     let useCase: UserProcessImportByAdminUseCase;
 
     const configValues: Record<string, unknown> = {
@@ -107,7 +105,6 @@ describe('UserProcessImportByAdminUseCase', () => {
     const activityLog: IActivityLogActorPayload = {
         apiKeyId: 'api-key-1',
         actorUserId: 'admin-bramble',
-        workspaceId: null,
         requestLog: buildRequestLog(),
     };
     const rows: IUserImport[] = [
@@ -123,7 +120,7 @@ describe('UserProcessImportByAdminUseCase', () => {
         created: null,
     };
     const entryEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.welcomeByAdmin,
@@ -140,7 +137,7 @@ describe('UserProcessImportByAdminUseCase', () => {
         idempotencyKey: 'entry',
     };
     const activityEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,

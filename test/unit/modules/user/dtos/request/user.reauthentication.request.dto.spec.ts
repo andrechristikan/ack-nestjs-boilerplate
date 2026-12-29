@@ -34,6 +34,26 @@ describe('UserReauthenticationRequestSchema', () => {
         expect(result).toEqual({});
     });
 
+    it('trims the otp', () => {
+        const result = UserReauthenticationRequestSchema.parse({
+            ...payload,
+            otp: `  ${payload.otp}  `,
+        });
+
+        expect(result).toEqual(payload);
+    });
+
+    it('rejects a blank otp', () => {
+        const result = UserReauthenticationRequestSchema.safeParse({
+            ...payload,
+            otp: '   ',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['otp'], code: 'too_small' }),
+        ]);
+    });
+
     it('rejects an empty password', () => {
         const result = UserReauthenticationRequestSchema.safeParse({
             password: '',

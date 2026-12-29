@@ -1,11 +1,11 @@
 import { QueueBase } from '@common/queue/bases/queue.base';
 import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { EnumAnalyticSnapshotSignal } from '@generated/prisma-client/client';
 import {
-    EnumAnalyticProcess,
-    EnumAnalyticQueue,
-} from '@modules/analytic/enums/analytic.enum';
+    EnumAnalyticSnapshotSignal,
+    EnumQueueName,
+} from '@generated/prisma-client/client';
+import { EnumAnalyticProcess } from '@modules/analytic/enums/analytic.enum';
 import type { IAnalyticRefreshSnapshotPayload } from '@modules/analytic/interfaces/analytic.interface';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
@@ -17,7 +17,7 @@ export class AnalyticQueue extends QueueBase {
     private readonly refreshIntervalInMs: number;
 
     constructor(
-        @InjectQueue(EnumAnalyticQueue.analytic)
+        @InjectQueue(EnumQueueName.analytic)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService
     ) {

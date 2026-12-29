@@ -1,5 +1,5 @@
 import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
-import { SessionDatabaseErrorContract } from '@modules/session/contracts/session.database-error.contract';
+import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.empty-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -29,7 +29,7 @@ export class SessionRepository
     extends DatabaseRepositoryBase
     implements ISessionRepository
 {
-    protected override readonly errorContract = SessionDatabaseErrorContract;
+    protected override readonly errorContract = DatabaseEmptyErrorContract;
 
     constructor(
         private readonly databaseService: DatabaseService,
@@ -143,6 +143,34 @@ export class SessionRepository
                 isRevoked: false,
                 expiredAt: { gte: now },
                 lastActiveAt: { gte: idleSince },
+            },
+            select: SessionRefSelect,
+        });
+
+        return session !== null;
+    }
+
+    async existsUnrevokedById(
+        userId: string,
+        sessionId: string
+    ): Promise<boolean> {
+        const session = await this.databaseService.client.session.findFirst({
+            where: {
+                id: sessionId,
+                userId,
+                isRevoked: false,
+            },
+            select: SessionRefSelect,
+        });
+
+        return session !== null;
+    }
+
+    async existsUnrevokedByUser(userId: string): Promise<boolean> {
+        const session = await this.databaseService.client.session.findFirst({
+            where: {
+                userId,
+                isRevoked: false,
             },
             select: SessionRefSelect,
         });

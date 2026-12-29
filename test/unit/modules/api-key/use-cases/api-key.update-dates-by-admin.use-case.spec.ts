@@ -11,12 +11,12 @@ import {
     TestUnitKitProviders,
 } from '@test/unit/helpers/test.unit.kit.helper';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import type { ApiKey } from '@generated/prisma-client/client';
 import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
+    EnumActivityLogAction,
+    EnumQueueName,
+} from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
+import type { ApiKey } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { ApiKeyInactiveException } from '@modules/api-key/exceptions/api-key.inactive.exception';
 import { ApiKeyNotFoundException } from '@modules/api-key/exceptions/api-key.not-found.exception';
@@ -59,7 +59,7 @@ describe('ApiKeyUpdateDatesByAdminUseCase', () => {
     );
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
     const effect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -208,7 +208,6 @@ describe('ApiKeyUpdateDatesByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminApiKeyDatesUpdated,
                     metadata,

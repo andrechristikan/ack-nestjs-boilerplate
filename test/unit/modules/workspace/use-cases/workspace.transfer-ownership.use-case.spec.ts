@@ -37,7 +37,8 @@ describe('WorkspaceTransferOwnershipUseCase', () => {
     const workspaceService: MockProxy<WorkspaceService> =
         mock<WorkspaceService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const member: WorkspaceMember = buildWorkspaceMember('user-1');
     const targetMember: WorkspaceMember = {
         ...buildWorkspaceMember('user-2'),

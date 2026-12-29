@@ -8,6 +8,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumRoleType,
     EnumUserGender,
     EnumUserSignUpFrom,
@@ -15,6 +16,7 @@ import {
     EnumUserStatus,
 } from '@generated/prisma-client/client';
 import type { Country, UserPhoto } from '@generated/prisma-client/client';
+import { EnumUserProcess } from '@modules/user/enums/user.enum';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
 import { FileService } from '@common/file/services/file.service';
@@ -22,8 +24,10 @@ import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.en
 import { UserNotFoundException } from '@modules/user/exceptions/user.not-found.exception';
 import type { IUserProfile } from '@modules/user/interfaces/user.interface';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
+import { UserUtil } from '@modules/user/utils/user.util';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IUserDeletePhotoEffect } from '@modules/user/interfaces/user.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -73,6 +77,7 @@ describe('UserProfileService', () => {
         'user.photoScopePrefixPattern': 'photo-profile/{userId}/',
         'user.photoMaxSizeInBytes': photoMaxSizeInBytes,
         'user.photoSignedUploadExpiresInMs': photoSignedUploadExpiresInMs,
+        'message.availableLanguages': ['en'],
     };
 
     let service: UserProfileService;
@@ -139,6 +144,23 @@ describe('UserProfileService', () => {
         country,
     };
 
+    const mobileNumber: IUserProfile['mobileNumbers'][number] = {
+        id: 'mobile-persimmon',
+        userId: 'user-persimmon',
+        countryId: country.id,
+        phoneCode: '+62',
+        number: '+6281234567890',
+        isVerified: true,
+        verifiedAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdBy: null,
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedBy: null,
+        deletedAt: null,
+        deletedBy: null,
+        country,
+    };
+
     const previousPhoto: UserPhoto = {
         key: 'photo-profile/user-persimmon/previous.png',
         disk: 'public',
@@ -147,9 +169,10 @@ describe('UserProfileService', () => {
         etag: null,
     };
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const deletePhotoEffect: IUserDeletePhotoEffect = {
-        queue: EnumUserQueue.user,
+        queue: EnumQueueName.user,
         name: EnumUserProcess.deletePhoto,
         data: {
             userId: 'user-persimmon',
@@ -168,6 +191,9 @@ describe('UserProfileService', () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 UserProfileService,
+                UserUtil,
+                HelperDateService,
+                HelperStringService,
                 { provide: UserRepository, useValue: userRepository },
                 {
                     provide: StorageObjectService,
@@ -184,6 +210,22 @@ describe('UserProfileService', () => {
             ],
         }).compile();
         service = module.get(UserProfileService);
+    });
+
+    describe('toCensoredProfile', () => {
+        it('censors the email and each mobile number and keeps every other field', () => {
+            const censorable: IUserProfile = {
+                ...profile,
+                email: 'marigold.finch@example.com',
+                mobileNumbers: [mobileNumber],
+            };
+
+            expect(service.toCensoredProfile(censorable)).toEqual({
+                ...censorable,
+                email: 'mari********ch@e**********',
+                mobileNumbers: [{ ...mobileNumber, number: '+628********90' }],
+            });
+        });
     });
 
     describe('toProfileView', () => {
@@ -559,7 +601,6 @@ describe('UserProfileService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userPhotoProfileUpdated }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
@@ -687,7 +728,6 @@ describe('UserProfileService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userUsernameClaimed }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);

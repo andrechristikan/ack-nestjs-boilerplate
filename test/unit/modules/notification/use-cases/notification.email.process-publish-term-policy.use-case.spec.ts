@@ -34,7 +34,8 @@ describe('NotificationEmailProcessPublishTermPolicyUseCase', () => {
     const messageService: MockProxy<MessageService> = mock<MessageService>();
     let useCase: NotificationEmailProcessPublishTermPolicyUseCase;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2024-05-01T00:00:00.000Z');
     const message = 'notification.queue.email.publishTermPolicy';
     const data: ITermPolicyPublishPayload = {

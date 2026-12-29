@@ -12,7 +12,9 @@ import {
     EnumDeviceNotificationProvider,
     EnumDevicePlatform,
 } from '@generated/prisma-client/client';
+import type { IActivityLogMetadata } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
 import type {
     IDeviceIdentity,
     IDeviceLoginUpsert,
@@ -24,6 +26,7 @@ import type {
 import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { DeviceOwnershipRepository } from '@modules/device/repositories/device.ownership.repository';
 import { DeviceRepository } from '@modules/device/repositories/device.repository';
+import { DeviceUtil } from '@modules/device/utils/device.util';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -43,7 +46,8 @@ export class DeviceService {
         private readonly helperDateService: HelperDateService,
         private readonly outboxService: OutboxService,
         private readonly activityLogQueue: ActivityLogQueue,
-        private readonly storageObjectService: StorageObjectService
+        private readonly storageObjectService: StorageObjectService,
+        private readonly deviceUtil: DeviceUtil
     ) {
         this.idleTimeoutInMs = this.configService.get<number>(
             'session.idleTimeoutInMs'
@@ -103,6 +107,46 @@ export class DeviceService {
             revokedBy,
             activeSessionCount: row._count.sessions,
             isCurrentDevice,
+        };
+    }
+
+    isOwnedByOther(userId: string, actorUserId: string): boolean {
+        return userId !== actorUserId;
+    }
+
+    mapActivityLogActorMetadata(
+        deviceOwnership: IDeviceOwnership,
+        sessionCount: number,
+        timestamp: Date
+    ): IActivityLogMetadata {
+        const metadata = this.deviceUtil.mapActivityLogMetadata(
+            deviceOwnership,
+            sessionCount
+        );
+
+        return {
+            ...metadata,
+            targetUserId: deviceOwnership.userId,
+            targetUsername: deviceOwnership.user.username,
+            timestamp,
+        };
+    }
+
+    mapActivityLogTargetMetadata(
+        deviceOwnership: IDeviceOwnership,
+        actorUserId: string,
+        sessionCount: number,
+        timestamp: Date
+    ): IActivityLogMetadata {
+        const metadata = this.deviceUtil.mapActivityLogMetadata(
+            deviceOwnership,
+            sessionCount
+        );
+
+        return {
+            ...metadata,
+            actorUserId,
+            timestamp,
         };
     }
 
@@ -276,6 +320,21 @@ export class DeviceService {
         await this.deviceRepository.touchInTx(tx, deviceId, now);
     }
 
+    /** Throws DeviceNotFoundException unless the user holds an unrevoked device ownership of that id. */
+    async assertOwnershipUnrevoked(
+        userId: string,
+        deviceOwnershipId: string
+    ): Promise<void> {
+        const isUnrevoked =
+            await this.deviceOwnershipRepository.existsUnrevokedById(
+                userId,
+                deviceOwnershipId
+            );
+        if (!isUnrevoked) {
+            throw new DeviceNotFoundException();
+        }
+    }
+
     async removeOwnershipInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
@@ -335,7 +394,6 @@ export class DeviceService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.userDeviceRefreshed,
             }

@@ -21,7 +21,8 @@ describe('ProjectUpdateUseCase', () => {
     const projectService: MockProxy<ProjectService> = mock<ProjectService>();
 
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
 
     let useCase: ProjectUpdateUseCase;
 

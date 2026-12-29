@@ -6,11 +6,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { EnumNotificationChannel } from '@generated/prisma-client/client';
-import {
-    EnumNotificationKind,
-    EnumNotificationQueue,
-    EnumNotificationSmsProcess,
-} from '@modules/notification/enums/notification.enum';
+import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import type {
     INotificationRecipientRecord,
     INotificationSealedData,
@@ -42,9 +38,7 @@ describe('NotificationSmsQueue', () => {
                 NotificationUtil,
                 NotificationSmsQueue,
                 {
-                    provide: getQueueToken(
-                        EnumNotificationQueue.notificationSms
-                    ),
+                    provide: getQueueToken('notificationSms'),
                     useValue: bullQueue,
                 },
             ],
@@ -81,8 +75,8 @@ describe('NotificationSmsQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notificationSms,
-                name: EnumNotificationSmsProcess.send,
+                queue: 'notificationSms',
+                name: 'send',
                 data: {
                     kind: EnumNotificationKind.verificationMobileNumber,
                     notificationId: 'notification-id',

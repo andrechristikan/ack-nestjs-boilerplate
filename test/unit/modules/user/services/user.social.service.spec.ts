@@ -9,13 +9,15 @@ import { HelperEncryptionService } from '@common/helper/services/helper.encrypti
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { EnumUserSocialProvider } from '@generated/prisma-client/client';
+import {
+    EnumQueueName,
+    EnumUserSocialProvider,
+} from '@generated/prisma-client/client';
 import type { UserSocial } from '@generated/prisma-client/client';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
 import {
     EnumUserEncryptionPurpose,
     EnumUserProcess,
-    EnumUserQueue,
 } from '@modules/user/enums/user.enum';
 import type {
     IUserRevokeSocialTokenEffect,
@@ -40,7 +42,8 @@ describe('UserSocialService', () => {
     const helperEncryptionService = new HelperEncryptionService();
     let service: UserSocialService;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const social: UserSocial = {
         id: 'social-bramble',
         userId: 'user-bramble',
@@ -346,7 +349,7 @@ describe('UserSocialService', () => {
 
     describe('removeByUserInTx', () => {
         const effect: IUserRevokeSocialTokenEffect = {
-            queue: EnumUserQueue.user,
+            queue: EnumQueueName.user,
             name: EnumUserProcess.revokeSocialToken,
             data: {
                 userId: 'user-bramble',

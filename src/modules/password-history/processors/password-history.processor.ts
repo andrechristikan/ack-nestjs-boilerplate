@@ -1,15 +1,13 @@
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import {
-    EnumPasswordHistoryProcess,
-    EnumPasswordHistoryQueue,
-} from '@modules/password-history/enums/password-history.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumPasswordHistoryProcess } from '@modules/password-history/enums/password-history.enum';
 import { PasswordHistoryProcessPurgeExpiredUseCase } from '@modules/password-history/use-cases/password-history.process-purge-expired.use-case';
 import { Job } from 'bullmq';
 
-@QueueProcessor(EnumPasswordHistoryQueue.passwordHistory)
-export class PasswordHistoryProcessor extends QueueProcessorBase {
+@QueueProcessor(EnumQueueName.passwordHistory)
+export class PasswordHistoryProcessor extends OutboxProcessorBase {
     constructor(
         private readonly passwordHistoryProcessPurgeExpiredUseCase: PasswordHistoryProcessPurgeExpiredUseCase
     ) {

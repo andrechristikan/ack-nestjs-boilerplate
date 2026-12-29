@@ -5,10 +5,8 @@ import { Queue } from 'bullmq';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
-import {
-    EnumSessionProcess,
-    EnumSessionQueue,
-} from '@modules/session/enums/session.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumSessionProcess } from '@modules/session/enums/session.enum';
 import type {
     ISessionPurgeLoginsEffect,
     ISessionRef,
@@ -20,7 +18,7 @@ export class SessionQueue extends QueueBase {
     private readonly purgeExpiredCron: string;
 
     constructor(
-        @InjectQueue(EnumSessionQueue.session)
+        @InjectQueue(EnumQueueName.session)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService
     ) {
@@ -53,7 +51,7 @@ export class SessionQueue extends QueueBase {
         sessions: ISessionRef[]
     ): ISessionPurgeLoginsEffect {
         return {
-            queue: EnumSessionQueue.session,
+            queue: EnumQueueName.session,
             name: EnumSessionProcess.purgeLogins,
             data: { userId, sessions },
             priority: EnumQueuePriority.high,

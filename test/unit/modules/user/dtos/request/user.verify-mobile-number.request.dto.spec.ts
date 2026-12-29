@@ -28,6 +28,25 @@ describe('UserVerifyMobileNumberRequestSchema', () => {
         ]);
     });
 
+    it('trims the code', () => {
+        const result = UserVerifyMobileNumberRequestSchema.parse({
+            otp: `  ${payload.otp}  `,
+        });
+
+        expect(result).toEqual(payload);
+    });
+
+    it('rejects a blank code', () => {
+        const result = UserVerifyMobileNumberRequestSchema.safeParse({
+            otp: '   ',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['otp'], code: 'too_small' }),
+            expect.objectContaining({ path: ['otp'], code: 'invalid_format' }),
+        ]);
+    });
+
     it('accepts a code of 32 digits and rejects one of 33', () => {
         expect(() =>
             UserVerifyMobileNumberRequestSchema.parse({ otp: '1'.repeat(32) })

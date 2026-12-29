@@ -11,6 +11,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type {
     IPaginationQueryCursorParams,
     IPaginationQueryOffsetParams,
@@ -25,17 +26,15 @@ import {
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumRoleType,
     EnumStorageDisk,
 } from '@generated/prisma-client/client';
 import type { Session } from '@generated/prisma-client/client';
+import { EnumSessionProcess } from '@modules/session/enums/session.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { StorageObjectService } from '@common/storage/services/storage.object.service';
-import {
-    EnumSessionProcess,
-    EnumSessionQueue,
-} from '@modules/session/enums/session.enum';
 import { EnumSessionStatusCodeError } from '@modules/session/enums/session.status-code.enum';
-import { SessionNotFoundException } from '@modules/session/exceptions/session.not-found.exception';
 import type {
     ISessionList,
     ISessionPurgeLoginsEffect,
@@ -49,10 +48,6 @@ import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { SessionQueue } from '@modules/session/queues/session.queue';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { SessionUtil } from '@modules/session/utils/session.util';
 import { SessionLoginCacheSchema } from '@modules/session/dtos/session.login-cache.dto';
 
@@ -90,14 +85,14 @@ describe('SessionService', () => {
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthJwtAccessContext('admin-1');
     const actorEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
         idempotencyKey: 'actor',
     };
     const purgeEffect: ISessionPurgeLoginsEffect = {
-        queue: EnumSessionQueue.session,
+        queue: EnumQueueName.session,
         name: EnumSessionProcess.purgeLogins,
         data: { userId: 'user-1', sessions: [] },
         priority: EnumQueuePriority.high,
@@ -756,6 +751,57 @@ describe('SessionService', () => {
         });
     });
 
+    describe('assertUnrevoked', () => {
+        it('passes when the user holds an unrevoked session of that id', async () => {
+            sessionRepository.existsUnrevokedById.mockResolvedValue(true);
+
+            await expect(
+                service.assertUnrevoked('user-1', 'session-1')
+            ).resolves.toBeUndefined();
+
+            expect(sessionRepository.existsUnrevokedById).toHaveBeenCalledWith(
+                'user-1',
+                'session-1'
+            );
+        });
+
+        it('throws SessionNotFoundException when no session matched', async () => {
+            sessionRepository.existsUnrevokedById.mockResolvedValue(false);
+
+            const rejection = service.assertUnrevoked('user-1', 'session-1');
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'session',
+                statusCode: EnumSessionStatusCodeError.notFound,
+            });
+        });
+    });
+
+    describe('assertAnyUnrevoked', () => {
+        it('passes when the user holds an unrevoked session', async () => {
+            sessionRepository.existsUnrevokedByUser.mockResolvedValue(true);
+
+            await expect(
+                service.assertAnyUnrevoked('user-1')
+            ).resolves.toBeUndefined();
+
+            expect(
+                sessionRepository.existsUnrevokedByUser
+            ).toHaveBeenCalledWith('user-1');
+        });
+
+        it('throws SessionNotFoundException when the user holds no unrevoked session', async () => {
+            sessionRepository.existsUnrevokedByUser.mockResolvedValue(false);
+
+            const rejection = service.assertAnyUnrevoked('user-1');
+
+            await expect(rejection).rejects.toMatchObject({
+                module: 'session',
+                statusCode: EnumSessionStatusCodeError.notFound,
+            });
+        });
+    });
+
     describe('revokeInTx', () => {
         it('revokes the session and adds its purge row on the given tx', async () => {
             const revokedAt = new Date('2026-01-05T00:00:00.000Z');
@@ -1000,7 +1046,6 @@ describe('SessionService', () => {
                 requestContext,
                 apiKeyContext,
                 null,
-                null,
                 {
                     action: EnumActivityLogAction.userSessionRevokedByDeviceLogin,
                     userId: 'user-2',
@@ -1012,7 +1057,6 @@ describe('SessionService', () => {
                 2,
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userSessionRevokedByDeviceLogin,
@@ -1076,7 +1120,6 @@ describe('SessionService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminSessionRevoked,
                     metadata: {
@@ -1092,7 +1135,6 @@ describe('SessionService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userSessionRevokedByAdmin,
                     userId: 'user-1',
@@ -1168,9 +1210,9 @@ describe('SessionService', () => {
             );
         });
 
-        it('rethrows the SessionNotFoundException of the guarded revoke untouched and adds no row', async () => {
-            const notFound = new SessionNotFoundException();
-            sessionRepository.revokeByAdminInTx.mockRejectedValue(notFound);
+        it('rethrows the failure of the guarded revoke untouched and adds no row', async () => {
+            const failure = new AppUnknownException(null);
+            sessionRepository.revokeByAdminInTx.mockRejectedValue(failure);
 
             const rejection = service.revokeByAdminInTx(
                 tx,
@@ -1182,7 +1224,7 @@ describe('SessionService', () => {
                 revokedAt
             );
 
-            await expect(rejection).rejects.toBe(notFound);
+            await expect(rejection).rejects.toBe(failure);
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
     });
@@ -1216,7 +1258,6 @@ describe('SessionService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminAllSessionsRevoked,
                     metadata: { targetUserId: 'user-1', sessionCount: 2 },
@@ -1227,7 +1268,6 @@ describe('SessionService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userAllSessionsRevokedByAdmin,
                     userId: 'user-1',

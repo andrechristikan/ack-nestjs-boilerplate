@@ -196,7 +196,6 @@ export class MfaRegisterPasskeyUseCase implements IAppUseCase<
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userMfaPasskeyRegistered }
             );
             const actionLabel = this.messageService.setMessage(

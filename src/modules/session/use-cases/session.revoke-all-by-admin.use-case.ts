@@ -40,7 +40,10 @@ export class SessionRevokeAllByAdminUseCase implements IAppUseCase<
         this.userService.assertNotSelf(userId, authContext.userId);
 
         // Sequential by design: a write after its checks
-        const target = await this.userService.getOneWithRole(userId);
+        const [target] = await Promise.all([
+            this.userService.getOneWithRole(userId),
+            this.sessionService.assertAnyUnrevoked(userId),
+        ]);
         this.roleService.assertActorOutranks(
             userContext.user.role.type,
             target.role.type

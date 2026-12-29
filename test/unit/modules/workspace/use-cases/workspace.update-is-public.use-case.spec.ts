@@ -23,7 +23,8 @@ describe('WorkspaceUpdateIsPublicUseCase', () => {
     const workspaceService: MockProxy<WorkspaceService> =
         mock<WorkspaceService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const workspace: Workspace = buildWorkspace();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();

@@ -1,3 +1,4 @@
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
@@ -42,7 +43,8 @@ export class ProjectMemberService {
         private readonly projectUtil: ProjectUtil,
         private readonly outboxService: OutboxService,
         private readonly activityLogQueue: ActivityLogQueue,
-        private readonly storageObjectService: StorageObjectService
+        private readonly storageObjectService: StorageObjectService,
+        private readonly helperStringService: HelperStringService
     ) {}
 
     private assertPeerAllowed(
@@ -61,6 +63,25 @@ export class ProjectMemberService {
         const photo = this.storageObjectService.toAssetView(member.user.photo);
 
         return { ...member, user: { ...member.user, photo } };
+    }
+
+    managesMembers(
+        workspaceMember: WorkspaceMember,
+        projectMember: ProjectMember | null
+    ): boolean {
+        const hasWorkspaceBypass =
+            this.projectUtil.hasWorkspaceBypass(workspaceMember);
+
+        return (
+            hasWorkspaceBypass ||
+            projectMember?.role === EnumProjectMemberRole.admin
+        );
+    }
+
+    toCensoredMember(member: IProjectMember): IProjectMember {
+        const email = this.helperStringService.censorEmail(member.user.email);
+
+        return { ...member, user: { ...member.user, email } };
     }
 
     async validateProjectGuard(
@@ -236,7 +257,6 @@ export class ProjectMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.projectMemberAssigned,
                 userId: authContext.userId,
@@ -251,7 +271,6 @@ export class ProjectMemberService {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectMemberAssignedByAdmin,
                     userId: targetMember.userId,
@@ -287,7 +306,6 @@ export class ProjectMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.projectMemberRoleUpdated,
                 userId: authContext.userId,
@@ -302,7 +320,6 @@ export class ProjectMemberService {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectMemberRoleUpdatedByAdmin,
                     userId: updated.userId,
@@ -334,7 +351,6 @@ export class ProjectMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.projectMemberRemoved,
                 userId: authContext.userId,
@@ -347,7 +363,6 @@ export class ProjectMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.projectMemberRemovedByAdmin,
                 userId: removed.userId,
@@ -376,7 +391,6 @@ export class ProjectMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.projectMemberLeft,
                 userId: removed.userId,

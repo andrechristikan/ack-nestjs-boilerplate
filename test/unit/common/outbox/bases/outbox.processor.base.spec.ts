@@ -5,38 +5,35 @@ import type { Outbox } from '@generated/prisma-client/client';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { Mock } from 'vitest';
-import { CacheService } from '@common/cache/services/cache.service';
 import { MessageService } from '@common/message/services/message.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { RedisUnavailableException } from '@common/redis/exceptions/redis.unavailable.exception';
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
 import { QueueUnrecoverableException } from '@common/queue/exceptions/queue.unrecoverable.exception';
 import { HelperDecryptFailedException } from '@common/helper/exceptions/helper.decrypt-failed.exception';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
+    buildOutboxProcessor,
     buildProcessorJob,
-    buildQueueProcessor,
 } from '@test/unit/helpers/test.unit.queue.helper';
 
-describe('QueueProcessorBase', () => {
+describe('OutboxProcessorBase', () => {
     const sentryService: MockProxy<SentryService> = mock<SentryService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
-    const cacheService: MockProxy<CacheService> = mock<CacheService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     let handle: Mock;
     const jobName = 'testJob';
-    let processor: QueueProcessorBase;
+    let processor: OutboxProcessorBase;
 
     beforeEach(() => {
         messageService.setMessage.mockImplementation((path: string) => path);
 
-        ({ processor, handle } = buildQueueProcessor(
+        ({ processor, handle } = buildOutboxProcessor(
             sentryService,
             messageService,
-            cacheService,
             outboxService,
             buildConfigService({ 'logger.redactMaxDepth': 5 })
         ));

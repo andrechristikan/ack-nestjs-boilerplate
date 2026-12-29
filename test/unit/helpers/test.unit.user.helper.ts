@@ -4,11 +4,19 @@ import type {
     IMfaReauthenticationResult,
 } from '@modules/mfa/interfaces/mfa.interface';
 import type {
+    IUser,
+    IUserForgotPassword,
     IUserImport,
     IUserImportEncrypted,
     IUserPasswordAttemptLimit,
     IUserReauthenticationPasswordResult,
 } from '@modules/user/interfaces/user.interface';
+import { EnumDevicePlatform } from '@generated/prisma-client/client';
+import type {
+    EnumPasswordHistoryType,
+    PasswordHistory,
+} from '@generated/prisma-client/client';
+import type { IDeviceLoginUpsert } from '@modules/device/interfaces/device.interface';
 import type { AppBaseException } from '@app/exceptions/app.base.exception';
 import type { UserImportService } from '@modules/user/services/user.import.service';
 import type { MockProxy } from 'vitest-mock-extended';
@@ -95,6 +103,91 @@ export function stubImportRefusal(
             });
             break;
     }
+}
+
+export function buildDeviceLoginUpsert(
+    userId: string,
+    isNewDevice: boolean,
+    otherOwnershipIds: string[]
+): IDeviceLoginUpsert {
+    const date = new Date('2026-03-01T00:00:00.000Z');
+
+    return {
+        device: {
+            id: 'device-one',
+            fingerprint: 'device-bramble',
+            name: null,
+            platform: EnumDevicePlatform.web,
+            lastActiveAt: date,
+            createdAt: date,
+            createdBy: userId,
+            updatedAt: date,
+            updatedBy: null,
+        },
+        deviceOwnership: {
+            id: 'ownership-one',
+            deviceId: 'device-one',
+            userId,
+            revokedAt: null,
+            isRevoked: false,
+            revokedById: null,
+            lastActiveAt: date,
+            notificationToken: null,
+            notificationProvider: null,
+            createdAt: date,
+            createdBy: userId,
+            updatedAt: date,
+            updatedBy: null,
+        },
+        isNewDevice,
+        otherOwnershipIds,
+    };
+}
+
+export function buildUserForgotPassword(
+    id: string,
+    user: IUser
+): IUserForgotPassword {
+    const date = new Date('2026-01-01T00:00:00.000Z');
+
+    return {
+        id,
+        userId: user.id,
+        to: user.email,
+        token: 'hashed-token',
+        expiredAt: new Date('2099-01-01T00:00:00.000Z'),
+        resetAt: null,
+        isUsed: false,
+        reference: 'FGT-reference',
+        createdAt: date,
+        createdBy: null,
+        updatedAt: date,
+        updatedBy: null,
+        user: {
+            id: user.id,
+            email: user.email,
+            username: user.username,
+            name: user.name,
+        },
+    };
+}
+
+export function buildPasswordHistory(
+    id: string,
+    userId: string,
+    type: EnumPasswordHistoryType
+): PasswordHistory {
+    const date = new Date('2026-01-01T00:00:00.000Z');
+
+    return {
+        id,
+        userId,
+        password: 'hashed-password',
+        type,
+        expiredAt: new Date('2026-04-01T00:00:00.000Z'),
+        createdAt: date,
+        createdBy: userId,
+    };
 }
 
 export function buildSealedImportRows(

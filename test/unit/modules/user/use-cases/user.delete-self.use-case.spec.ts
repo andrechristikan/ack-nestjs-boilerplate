@@ -10,9 +10,11 @@ import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
+    EnumQueueName,
     EnumRoleType,
     EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
+import { EnumUserProcess } from '@modules/user/enums/user.enum';
 import { UserService } from '@modules/user/services/user.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
@@ -24,7 +26,6 @@ import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserAuthService } from '@modules/user/services/user.auth.service';
 import { UserQueue } from '@modules/user/queues/user.queue';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import type { IUserDeleteSelfEffect } from '@modules/user/interfaces/user.interface';
 import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { WorkspaceOwnerTransferRequiredException } from '@modules/workspace/exceptions/workspace.owner-transfer-required.exception';
@@ -72,7 +73,8 @@ describe('UserDeleteSelfUseCase', () => {
 
     let useCase: UserDeleteSelfUseCase;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const baseUser: IUser = buildUser('user-cinder', 'cinder@example.com');
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
@@ -108,12 +110,11 @@ describe('UserDeleteSelfUseCase', () => {
         const activityLog: IActivityLogActorPayload = {
             apiKeyId: 'api-key-one',
             actorUserId: 'user-cinder',
-            workspaceId: null,
             requestLog: requestContext.requestLog,
         };
 
         const deleteSelfEffect: IUserDeleteSelfEffect = {
-            queue: EnumUserQueue.user,
+            queue: EnumQueueName.user,
             name: EnumUserProcess.deleteSelf,
             data: {
                 userId: 'user-cinder',
@@ -195,8 +196,7 @@ describe('UserDeleteSelfUseCase', () => {
             expect(activityLogQueue.toPayload).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                authContext,
-                null
+                authContext
             );
             expect(userQueue.deleteSelfEffect).toHaveBeenCalledWith(
                 'user-cinder',

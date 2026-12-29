@@ -1,15 +1,8 @@
-import { HttpStatus } from '@nestjs/common';
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 
 /** @public */
-export class AwsSesTemplateBodyRequiredException extends AppBaseException {
-    readonly module = 'aws';
-    readonly statusCode = EnumAwsStatusCodeError.sesTemplateBodyRequired;
-    readonly statusCodeKey = EnumAwsStatusCodeError[this.statusCode];
-    readonly httpStatus = HttpStatus.INTERNAL_SERVER_ERROR;
-
+export class AwsSesTemplateBodyRequiredException extends AppUnknownException {
     constructor() {
-        super('aws.error.sesTemplateBodyRequired');
+        super(null, 'An SES template needs an HTML or a plain-text body');
     }
 }

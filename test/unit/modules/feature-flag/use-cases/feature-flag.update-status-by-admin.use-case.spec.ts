@@ -8,6 +8,7 @@ import type { IDatabaseTransactionClient } from '@common/database/interfaces/dat
 import { DatabaseService } from '@common/database/services/database.service';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import { FeatureFlagUpdateStatusByAdminUseCase } from '@modules/feature-flag/use-cases/feature-flag.update-status-by-admin.use-case';
+import { FeatureFlagNotFoundException } from '@modules/feature-flag/exceptions/feature-flag.not-found.exception';
 import { UserNotFoundException } from '@modules/user/exceptions/user.not-found.exception';
 import { UserService } from '@modules/user/services/user.service';
 
@@ -71,6 +72,25 @@ describe('FeatureFlagUpdateStatusByAdminUseCase', () => {
             expect(
                 featureFlagService.updateStatusByAdminInTx
             ).not.toHaveBeenCalled();
+        });
+
+        it('rejects with FeatureFlagNotFoundException and opens no transaction when no flag holds the id', async () => {
+            const body: FeatureFlagUpdateStatusRequestDto = {
+                isEnable: true,
+                rolloutPercent: 50,
+                targetUserIds: [],
+            };
+            const error = new FeatureFlagNotFoundException();
+            featureFlagService.getOneById.mockRejectedValue(error);
+
+            await expect(
+                useCase.execute('507f1f77bcf86cd799439011', body)
+            ).rejects.toBe(error);
+
+            expect(featureFlagService.getOneById).toHaveBeenCalledWith(
+                '507f1f77bcf86cd799439011'
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('updates the status on the transaction tx with the distinct ids and wraps the flag in the envelope', async () => {

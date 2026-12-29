@@ -15,19 +15,19 @@ import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
+    EnumQueueName,
     EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
-import type { PasswordHistory, User } from '@generated/prisma-client/client';
+import type { User } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import {
+    TestUnitUserConfigValues,
+    buildPasswordHistory,
+} from '@test/unit/helpers/test.unit.user.helper';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaAttemptMaxException } from '@modules/mfa/exceptions/mfa.attempt-max.exception';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
@@ -39,8 +39,8 @@ import { NotificationQueue } from '@modules/notification/queues/notification.que
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { PasswordHistoryService } from '@modules/password-history/services/password-history.service';
 import { SessionService } from '@modules/session/services/session.service';
@@ -106,14 +106,14 @@ describe('UserChangePasswordUseCase', () => {
         passwordPeriodExpired: new Date('2026-04-01T00:00:00.000Z'),
     };
     const changeEntry: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
         idempotencyKey: 'change',
     };
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.changePassword,
@@ -130,12 +130,17 @@ describe('UserChangePasswordUseCase', () => {
         idempotencyKey: null,
     };
     const revoked: ISessionRef[] = [{ id: 'session-one', userId: 'user-1' }];
-    const tx = {} as IDatabaseTransactionClient;
-    const passwordHistory = { id: 'history-linden' } as PasswordHistory;
-    const updatedRow = {
-        id: 'user-linden',
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
+    const passwordHistory = buildPasswordHistory(
+        'history-linden',
+        'user-linden',
+        EnumPasswordHistoryType.profile
+    );
+    const updatedRow: User = {
+        ...user,
         updatedAt: new Date('2026-03-01T00:00:00.000Z'),
-    } as User;
+    };
 
     beforeAll(() => {
         vi.useFakeTimers();
@@ -462,7 +467,6 @@ describe('UserChangePasswordUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userPasswordChanged }
             );
             expect(notificationQueue.notifyEffect).toHaveBeenCalledWith(
@@ -529,21 +533,28 @@ describe('UserChangePasswordUseCase', () => {
             ]);
         });
 
-        it('checks no history for an account with no password', async () => {
+        it('refuses a repeated password for an account with no password before the transaction', async () => {
             userAuthService.checkReauthenticationPassword.mockResolvedValue({
                 isPasswordChecked: false,
                 limit: null,
             });
+            const failure = new PasswordHistoryMustNewException(3);
+            passwordHistoryService.assertNew.mockRejectedValue(failure);
 
-            await useCase.execute(
-                requestContext,
-                apiKeyContext,
-                authContext,
-                userContext,
-                { newPassword: 'new-password' }
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    { newPassword: 'new-password' }
+                )
+            ).rejects.toBe(failure);
+
+            expect(passwordHistoryService.assertNew).toHaveBeenCalledWith(
+                'user-linden',
+                'new-password'
             );
-
-            expect(passwordHistoryService.assertNew).not.toHaveBeenCalled();
             expect(
                 userAuthService.checkReauthenticationPassword
             ).toHaveBeenCalledWith(user, {
@@ -556,7 +567,43 @@ describe('UserChangePasswordUseCase', () => {
                 passkeyResponse: null,
                 otp: null,
             });
-            expect(userPasswordService.replaceInTx).toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('sets the first password of an account with no password, completing the reauthentication with no password check', async () => {
+            userAuthService.checkReauthenticationPassword.mockResolvedValue({
+                isPasswordChecked: false,
+                limit: null,
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    { newPassword: 'new-password' }
+                )
+            ).resolves.toEqual({});
+
+            expect(
+                userAuthService.completeReauthenticationInTx
+            ).toHaveBeenCalledWith(tx, authContext, false, null, true);
+            expect(userPasswordService.replaceInTx).toHaveBeenCalledWith(
+                tx,
+                'user-linden',
+                password,
+                'user-linden'
+            );
+            expect(passwordHistoryService.createInTx).toHaveBeenCalledWith(
+                tx,
+                'user-linden',
+                'hashed',
+                EnumPasswordHistoryType.profile,
+                password.passwordPeriodExpired,
+                password.passwordCreated,
+                'user-linden'
+            );
         });
 
         it('writes nothing and checks nothing further when the reauthentication fails', async () => {

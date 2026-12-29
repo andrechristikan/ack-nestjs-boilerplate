@@ -1,8 +1,5 @@
-import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
-import { FeatureFlagDatabaseErrorContract } from '@modules/feature-flag/contracts/feature-flag.database-error.contract';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 import type {
     IPaginationQueryCursorParams,
     IPaginationQueryOffsetParams,
@@ -20,20 +17,11 @@ import type { IFeatureFlagRepository } from '@modules/feature-flag/interfaces/fe
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
-export class FeatureFlagRepository
-    extends DatabaseRepositoryBase
-    implements IFeatureFlagRepository
-{
-    protected override readonly errorContract =
-        FeatureFlagDatabaseErrorContract;
-
+export class FeatureFlagRepository implements IFeatureFlagRepository {
     constructor(
         private readonly databaseService: DatabaseService,
-        private readonly paginationService: PaginationService,
-        protected override readonly databaseUtil: DatabaseUtil
-    ) {
-        super();
-    }
+        private readonly paginationService: PaginationService
+    ) {}
 
     private toFeatureFlag({
         targets,
@@ -118,22 +106,18 @@ export class FeatureFlagRepository
             });
         }
 
-        try {
-            const featureFlag = await tx.featureFlag.update({
-                where: {
-                    id,
-                },
-                data: {
-                    isEnable,
-                    rolloutPercent,
-                },
-                include: FeatureFlagWithTargetsInclude,
-            });
+        const featureFlag = await tx.featureFlag.update({
+            where: {
+                id,
+            },
+            data: {
+                isEnable,
+                rolloutPercent,
+            },
+            include: FeatureFlagWithTargetsInclude,
+        });
 
-            return this.toFeatureFlag(featureFlag);
-        } catch (error: unknown) {
-            throw this.toException(error);
-        }
+        return this.toFeatureFlag(featureFlag);
     }
 
     async updateMetadataInTx(

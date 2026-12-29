@@ -3,10 +3,6 @@ import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumCacheProcess,
-    EnumCacheQueue,
-} from '@common/cache/enums/cache.enum';
 import { CacheQueue } from '@common/cache/queues/cache.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 
@@ -19,7 +15,7 @@ describe('CacheQueue', () => {
             providers: [
                 CacheQueue,
                 {
-                    provide: getQueueToken(EnumCacheQueue.cache),
+                    provide: getQueueToken('cache'),
                     useValue: bullQueue,
                 },
             ],
@@ -32,8 +28,8 @@ describe('CacheQueue', () => {
             const effect = queue.invalidateEffect(['Entry:1', 'Lease:1']);
 
             expect(effect).toEqual({
-                queue: EnumCacheQueue.cache,
-                name: EnumCacheProcess.invalidate,
+                queue: 'cache',
+                name: 'invalidate',
                 data: { keys: ['Entry:1', 'Lease:1'] },
                 priority: EnumQueuePriority.high,
                 idempotencyKey: null,

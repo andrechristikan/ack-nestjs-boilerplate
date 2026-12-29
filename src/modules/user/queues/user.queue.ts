@@ -7,8 +7,8 @@ import { QueueBase } from '@common/queue/bases/queue.base';
 import {
     EnumUserEncryptionPurpose,
     EnumUserProcess,
-    EnumUserQueue,
 } from '@modules/user/enums/user.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IStorageAssetReference } from '@common/storage/interfaces/storage.interface';
 import type {
@@ -31,7 +31,7 @@ export class UserQueue extends QueueBase {
     private readonly encryptionSecret: string;
 
     constructor(
-        @InjectQueue(EnumUserQueue.user)
+        @InjectQueue(EnumQueueName.user)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService,
         private readonly helperEncryptionService: HelperEncryptionService
@@ -48,7 +48,7 @@ export class UserQueue extends QueueBase {
         photo: IStorageAssetReference
     ): IUserDeletePhotoEffect {
         return {
-            queue: EnumUserQueue.user,
+            queue: EnumQueueName.user,
             name: EnumUserProcess.deletePhoto,
             data: { userId, disk: photo.disk, key: photo.key },
             priority: EnumQueuePriority.low,
@@ -61,7 +61,7 @@ export class UserQueue extends QueueBase {
         asset: IStorageAssetReference
     ): IUserDeleteImportEffect {
         return {
-            queue: EnumUserQueue.user,
+            queue: EnumQueueName.user,
             name: EnumUserProcess.deleteImport,
             data: { userId, disk: asset.disk, key: asset.key },
             priority: EnumQueuePriority.low,
@@ -74,7 +74,7 @@ export class UserQueue extends QueueBase {
         activityLog: IActivityLogActorPayload
     ): IUserImportByAdminEffect {
         return {
-            queue: EnumUserQueue.user,
+            queue: EnumQueueName.user,
             name: EnumUserProcess.importByAdmin,
             data: {
                 rows: rows.map(({ email, ...row }) => {
@@ -103,7 +103,7 @@ export class UserQueue extends QueueBase {
         activityLog: IActivityLogActorPayload
     ): IUserExportByAdminEffect {
         return {
-            queue: EnumUserQueue.user,
+            queue: EnumQueueName.user,
             name: EnumUserProcess.exportByAdmin,
             data: { status, roleId, countryId, activityLog, exported: null },
             priority: EnumQueuePriority.medium,
@@ -118,7 +118,7 @@ export class UserQueue extends QueueBase {
         encryptedToken: string
     ): IUserRevokeSocialTokenEffect {
         return {
-            queue: EnumUserQueue.user,
+            queue: EnumQueueName.user,
             name: EnumUserProcess.revokeSocialToken,
             data: { userId, provider, tokenClientId, encryptedToken },
             priority: EnumQueuePriority.low,
@@ -132,7 +132,7 @@ export class UserQueue extends QueueBase {
         activityLog: IActivityLogActorPayload
     ): IUserDeleteSelfEffect {
         return {
-            queue: EnumUserQueue.user,
+            queue: EnumQueueName.user,
             name: EnumUserProcess.deleteSelf,
             data: { userId, ownedWorkspaceIds, activityLog },
             priority: EnumQueuePriority.high,

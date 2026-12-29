@@ -47,10 +47,13 @@ export class PolicyUpdateByAdminUseCase implements IAppUseCase<
         body: PolicyUpdateRequestDto
     ): Promise<IResponseReturn<PolicyDto>> {
         // Sequential by design: a write after its checks
-        const role = await this.roleService.getWritableByActor(roleId, {
-            roleId: userContext.user.roleId,
-            roleType: userContext.user.role.type,
-        });
+        const [role] = await Promise.all([
+            this.roleService.getWritableByActor(roleId, {
+                roleId: userContext.user.roleId,
+                roleType: userContext.user.role.type,
+            }),
+            this.policyService.getOneByRoleAndId(roleId, id),
+        ]);
         this.policyService.assertRoleTypeAllowed(role.type);
 
         const updated = await this.databaseService.withTransaction(async tx => {
@@ -66,7 +69,6 @@ export class PolicyUpdateByAdminUseCase implements IAppUseCase<
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminPolicyUpdated,
                     metadata,

@@ -1,10 +1,6 @@
 import type { AppBaseException } from '@app/exceptions/app.base.exception';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 import type { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
-import type {
-    EnumUserProcess,
-    EnumUserQueue,
-} from '@modules/user/enums/user.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import { EnumFileExtensionImage } from '@common/file/enums/file.enum';
 import type { IStorageAssetView } from '@common/storage/interfaces/storage.interface';
@@ -28,6 +24,7 @@ import type { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import type { IMfaReauthenticationInput } from '@modules/mfa/interfaces/mfa.interface';
 import type {
     Country,
+    EnumQueueName,
     EnumStorageDisk,
     EnumUserReauthenticationAction,
     Prisma,
@@ -36,6 +33,7 @@ import type {
     UserPhoto,
     Verification,
 } from '@generated/prisma-client/client';
+import type { EnumUserProcess } from '@modules/user/enums/user.enum';
 import type {
     UserAdminListSelect,
     UserForgotPasswordWithUserRecipientInclude,
@@ -517,37 +515,37 @@ export interface IUserCreateContracts {
 }
 
 export interface IUserDeletePhotoEffect extends IOutboxEffect {
-    queue: EnumUserQueue.user;
+    queue: typeof EnumQueueName.user;
     name: EnumUserProcess.deletePhoto;
     data: IUserDeletePhotoPayload;
 }
 
 export interface IUserDeleteImportEffect extends IOutboxEffect {
-    queue: EnumUserQueue.user;
+    queue: typeof EnumQueueName.user;
     name: EnumUserProcess.deleteImport;
     data: IUserDeleteImportPayload;
 }
 
 export interface IUserImportByAdminEffect extends IOutboxEffect {
-    queue: EnumUserQueue.user;
+    queue: typeof EnumQueueName.user;
     name: EnumUserProcess.importByAdmin;
     data: IUserImportByAdminEncryptedPayload;
 }
 
 export interface IUserExportByAdminEffect extends IOutboxEffect {
-    queue: EnumUserQueue.user;
+    queue: typeof EnumQueueName.user;
     name: EnumUserProcess.exportByAdmin;
     data: IUserExportByAdminPayload;
 }
 
 export interface IUserDeleteSelfEffect extends IOutboxEffect {
-    queue: EnumUserQueue.user;
+    queue: typeof EnumQueueName.user;
     name: EnumUserProcess.deleteSelf;
     data: IUserDeleteSelfPayload;
 }
 
 export interface IUserRevokeSocialTokenEffect extends IOutboxEffect {
-    queue: EnumUserQueue.user;
+    queue: typeof EnumQueueName.user;
     name: EnumUserProcess.revokeSocialToken;
     data: IUserRevokeSocialTokenEncryptedPayload;
 }

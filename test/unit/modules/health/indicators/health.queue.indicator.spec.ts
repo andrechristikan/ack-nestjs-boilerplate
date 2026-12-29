@@ -8,10 +8,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 
 import { HealthQueueIndicator } from '@modules/health/indicators/health.queue.indicator';
 import type { Queue, QueueListener } from 'bullmq';
-import {
-    EnumHealthIndicatorKey,
-    EnumHealthQueue,
-} from '@modules/health/enums/health.enum';
+import { EnumHealthIndicatorKey } from '@modules/health/enums/health.enum';
 
 describe('HealthQueueIndicator', () => {
     const getBackend = vi.fn();
@@ -38,7 +35,7 @@ describe('HealthQueueIndicator', () => {
             providers: [
                 HealthQueueIndicator,
                 {
-                    provide: getQueueToken(EnumHealthQueue.health),
+                    provide: getQueueToken('health'),
                     useValue: queue,
                 },
                 {

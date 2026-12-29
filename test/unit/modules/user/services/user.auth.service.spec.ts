@@ -8,6 +8,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
     EnumDevicePlatform,
+    EnumQueueName,
     EnumRoleType,
     EnumUserReauthenticationAction,
     EnumUserLoginFrom,
@@ -23,10 +24,6 @@ import type {
     Verification,
 } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import {
     buildApiKeyContext,
     buildAuthJwtAccessContext,
@@ -50,8 +47,8 @@ import { NotificationQueue } from '@modules/notification/queues/notification.que
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type {
     IRequestContext,
@@ -98,7 +95,7 @@ describe('UserAuthService', () => {
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -433,7 +430,8 @@ describe('UserAuthService', () => {
                 deletedAt: null,
                 deletedBy: null,
             };
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
             userVerificationService.markVerifiedBySocialInTx.mockResolvedValue(
                 writtenRow
             );
@@ -456,7 +454,6 @@ describe('UserAuthService', () => {
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userEmailVerified,
@@ -486,7 +483,8 @@ describe('UserAuthService', () => {
     });
 
     describe('createTokenAndSessionInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const now = new Date('2026-03-01T00:00:00.000Z');
         const loginAt = new Date('2026-03-01T00:05:00.000Z');
         const requestLog: IRequestLog = {
@@ -555,7 +553,7 @@ describe('UserAuthService', () => {
             'device-ownership-clover',
         ];
         const newDeviceEffect: INotificationNotifyEffect = {
-            queue: EnumNotificationQueue.notification,
+            queue: EnumQueueName.notification,
             name: EnumNotificationProcess.notify,
             data: {
                 kind: EnumNotificationKind.newDeviceLogin,
@@ -582,13 +580,7 @@ describe('UserAuthService', () => {
             );
             vi.setSystemTime(now);
             activityLogQueue.recordEffect.mockImplementation(
-                (
-                    _requestContext,
-                    _apiKeyContext,
-                    _authContext,
-                    _workspaceContext,
-                    input
-                ) => ({
+                (_requestContext, _apiKeyContext, _authContext, input) => ({
                     ...entryEffect,
                     idempotencyKey: `${input.action}:${input.userId ?? ''}`,
                 })
@@ -989,7 +981,6 @@ describe('UserAuthService', () => {
                     requestContext,
                     apiKeyContext,
                     null,
-                    null,
                     {
                         action,
                         userId: 'user-halcyon',
@@ -1383,7 +1374,8 @@ describe('UserAuthService', () => {
     });
 
     describe('countFailedReauthenticationInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const authContext = buildAuthJwtAccessContext('user-halcyon');
         const passwordLimit: IUserPasswordAttemptLimit = {
             maxAttempts: 5,
@@ -1424,7 +1416,6 @@ describe('UserAuthService', () => {
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    null,
                     {
                         action: EnumActivityLogAction.userReauthenticationFailed,
                         userId: 'user-halcyon',
@@ -1484,7 +1475,8 @@ describe('UserAuthService', () => {
     });
 
     describe('completeReauthenticationInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const authContext = buildAuthJwtAccessContext('user-halcyon');
 
         it('resets the password counter on the tx for a password proof and marks no code used', async () => {

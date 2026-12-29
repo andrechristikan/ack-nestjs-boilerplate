@@ -2,23 +2,23 @@ import {
     FirebaseMaxRateLimitPerDuration,
     FirebaseRateLimitDurationInMs,
 } from '@common/firebase/constants/firebase.constant';
-import { EnumNotificationPushProcess } from '@modules/notification/enums/notification.enum';
 import type { INotificationPushSendPayload } from '@modules/notification/interfaces/notification.interface';
 import { NotificationPushProcessSendUseCase } from '@modules/notification/use-cases/notification.push.process-send.use-case';
 import { NotificationPushProcessCleanupStaleTokensUseCase } from '@modules/notification/use-cases/notification.push.process-cleanup-stale-tokens.use-case';
 import { Job } from 'bullmq';
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
-import { EnumNotificationQueue } from '@modules/notification/enums/notification.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumNotificationPushProcess } from '@modules/notification/enums/notification.enum';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 
-@QueueProcessor(EnumNotificationQueue.notificationPush, {
+@QueueProcessor(EnumQueueName.notificationPush, {
     limiter: {
         max: FirebaseMaxRateLimitPerDuration,
         duration: FirebaseRateLimitDurationInMs,
     },
 })
-export class NotificationPushProcessor extends QueueProcessorBase {
+export class NotificationPushProcessor extends OutboxProcessorBase {
     constructor(
         private readonly notificationPushProcessSendUseCase: NotificationPushProcessSendUseCase,
         private readonly notificationPushProcessCleanupStaleTokensUseCase: NotificationPushProcessCleanupStaleTokensUseCase

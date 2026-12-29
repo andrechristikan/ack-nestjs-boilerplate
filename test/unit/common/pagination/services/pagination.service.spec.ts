@@ -11,6 +11,8 @@ import { PaginationDefaultOrderBy } from '@common/pagination/constants/paginatio
 import { EnumPaginationStatusCodeError } from '@common/pagination/enums/pagination.status-code.enum';
 import type { IPaginationOrderBy } from '@common/pagination/interfaces/pagination.interface';
 import type { IDatabaseClient } from '@common/database/interfaces/database.client.interface';
+import { EnumRoleType } from '@generated/prisma-client/client';
+import type { Role } from '@generated/prisma-client/client';
 import { createPaginationServiceModule } from '@test/unit/helpers/test.unit.pagination.helper';
 import { buildDeferred } from '@test/unit/helpers/test.unit.deferred.helper';
 
@@ -28,6 +30,18 @@ describe('PaginationService', () => {
     let service: PaginationService;
     let paginationCursorUtil: PaginationCursorUtil;
 
+    const role: Role = {
+        id: '1',
+        name: 'a',
+        description: null,
+        type: EnumRoleType.user,
+        isImmutable: false,
+        createdAt: new Date('2026-01-02T03:04:05.000Z'),
+        createdBy: null,
+        updatedAt: new Date('2026-01-02T03:04:05.000Z'),
+        updatedBy: null,
+    };
+
     beforeEach(async () => {
         const module = await createPaginationServiceModule(secret);
 
@@ -37,7 +51,7 @@ describe('PaginationService', () => {
 
     describe('offset', () => {
         it('counts and lists in parallel, then pages the result with the resolved order', async () => {
-            const rows = [{ id: '1' }];
+            const rows = [role];
             const page = {
                 type: EnumPaginationType.offset as const,
                 count: 1,
@@ -50,7 +64,7 @@ describe('PaginationService', () => {
             };
             const deferredCount = buildDeferred<number>();
             roleDelegate.count.mockReturnValue(deferredCount.promise as never);
-            roleDelegate.findMany.mockResolvedValue(rows as never);
+            roleDelegate.findMany.mockResolvedValue(rows);
 
             const pending = service.offset(roleDelegate, {
                 orderBy: [],
@@ -98,9 +112,7 @@ describe('PaginationService', () => {
         it('reads limit plus one with the caller where, order and select on a first page', async () => {
             const where = { name: 'a' };
             const select = { id: true, name: true };
-            roleDelegate.findMany.mockResolvedValue([
-                { id: '1', name: 'a' },
-            ] as never);
+            roleDelegate.findMany.mockResolvedValue([role]);
 
             const result = await service.cursor(roleDelegate, {
                 fingerprint,
@@ -115,7 +127,7 @@ describe('PaginationService', () => {
                 type: 'cursor',
                 perPage: 20,
                 hasNext: false,
-                data: [{ id: '1', name: 'a' }],
+                data: [role],
             });
             expect(roleDelegate.findMany).toHaveBeenCalledWith({
                 where,
@@ -128,8 +140,8 @@ describe('PaginationService', () => {
         });
 
         it('returns rows unstripped when the select is passed through', async () => {
-            const rows = [{ id: '1', name: 'a' }];
-            roleDelegate.findMany.mockResolvedValue(rows as never);
+            const rows = [role];
+            roleDelegate.findMany.mockResolvedValue(rows);
 
             const result = await service.cursor(roleDelegate, {
                 fingerprint,
@@ -143,10 +155,14 @@ describe('PaginationService', () => {
 
         it('slices the extra row and seals a token holding every order by term', async () => {
             const rows = [
-                { id: '1', createdAt: new Date('2026-01-02T03:04:05.000Z') },
-                { id: '2', createdAt: new Date('2026-01-02T03:04:04.000Z') },
+                role,
+                {
+                    ...role,
+                    id: '2',
+                    createdAt: new Date('2026-01-02T03:04:04.000Z'),
+                },
             ];
-            roleDelegate.findMany.mockResolvedValue(rows as never);
+            roleDelegate.findMany.mockResolvedValue(rows);
 
             const result = await service.cursor(roleDelegate, {
                 fingerprint,
@@ -172,7 +188,7 @@ describe('PaginationService', () => {
 
         it('joins where and the keyset by AND on a page whose fingerprint matches', async () => {
             const where = { name: 'a' };
-            roleDelegate.findMany.mockResolvedValue([] as never);
+            roleDelegate.findMany.mockResolvedValue([]);
 
             await service.cursor(roleDelegate, {
                 fingerprint,
@@ -193,7 +209,7 @@ describe('PaginationService', () => {
         });
 
         it('keeps the keyset alone in AND when the caller sent no where', async () => {
-            roleDelegate.findMany.mockResolvedValue([] as never);
+            roleDelegate.findMany.mockResolvedValue([]);
 
             await service.cursor(roleDelegate, {
                 fingerprint,
@@ -212,9 +228,7 @@ describe('PaginationService', () => {
 
         it('counts the where alongside the read and returns count when includeCount is true', async () => {
             const where = { name: 'a' };
-            roleDelegate.findMany.mockResolvedValue([
-                { id: '1', name: 'a' },
-            ] as never);
+            roleDelegate.findMany.mockResolvedValue([role]);
             const deferredCount = buildDeferred<number>();
             roleDelegate.count.mockReturnValue(deferredCount.promise as never);
 
@@ -239,7 +253,7 @@ describe('PaginationService', () => {
         });
 
         it('returns count 0 when includeCount is true and nothing matches', async () => {
-            roleDelegate.findMany.mockResolvedValue([] as never);
+            roleDelegate.findMany.mockResolvedValue([]);
             roleDelegate.count.mockResolvedValue(0);
 
             const result = await service.cursor(roleDelegate, {
@@ -254,7 +268,7 @@ describe('PaginationService', () => {
 
         it('counts the where without the keyset on a later page', async () => {
             const where = { name: 'a' };
-            roleDelegate.findMany.mockResolvedValue([] as never);
+            roleDelegate.findMany.mockResolvedValue([]);
             roleDelegate.count.mockResolvedValue(3);
 
             await service.cursor(roleDelegate, {
@@ -278,7 +292,7 @@ describe('PaginationService', () => {
         });
 
         it('reads no count when includeCount is false', async () => {
-            roleDelegate.findMany.mockResolvedValue([] as never);
+            roleDelegate.findMany.mockResolvedValue([]);
 
             const result = await service.cursor(roleDelegate, {
                 fingerprint,
@@ -378,9 +392,13 @@ describe('PaginationService', () => {
                 await createPaginationServiceModule('invalid-secret');
             const invalidService = invalidModule.get(PaginationService);
             roleDelegate.findMany.mockResolvedValue([
-                { id: '1', createdAt: new Date('2026-01-02T03:04:05.000Z') },
-                { id: '2', createdAt: new Date('2026-01-02T03:04:04.000Z') },
-            ] as never);
+                role,
+                {
+                    ...role,
+                    id: '2',
+                    createdAt: new Date('2026-01-02T03:04:04.000Z'),
+                },
+            ]);
 
             await expect(
                 invalidService.cursor(roleDelegate, {

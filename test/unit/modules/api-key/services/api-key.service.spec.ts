@@ -22,11 +22,8 @@ import type {
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
-import {
-    EnumCacheProcess,
-    EnumCacheQueue,
-} from '@common/cache/enums/cache.enum';
-import { EnumApiKeyType } from '@generated/prisma-client/client';
+import { EnumApiKeyType, EnumQueueName } from '@generated/prisma-client/client';
+import { EnumCacheProcess } from '@common/cache/enums/cache.enum';
 import type { ApiKey } from '@generated/prisma-client/client';
 import { ApiKeyInactiveException } from '@modules/api-key/exceptions/api-key.inactive.exception';
 import { ApiKeyNotFoundException } from '@modules/api-key/exceptions/api-key.not-found.exception';
@@ -66,7 +63,7 @@ describe('ApiKeyService', () => {
 
     const keys = ['ApiKey:local_abc123', 'ApiKey:Lease:local_abc123'];
     const cacheEffect: ICacheInvalidateEffect = {
-        queue: EnumCacheQueue.cache,
+        queue: EnumQueueName.cache,
         name: EnumCacheProcess.invalidate,
         data: { keys },
         priority: EnumQueuePriority.high,

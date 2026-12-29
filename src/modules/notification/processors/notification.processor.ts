@@ -1,14 +1,14 @@
-import { EnumNotificationProcess } from '@modules/notification/enums/notification.enum';
 import type { INotificationNotifyPayload } from '@modules/notification/interfaces/notification.interface';
 import { NotificationProcessUseCase } from '@modules/notification/use-cases/notification.process.use-case';
 import { Job } from 'bullmq';
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
-import { EnumNotificationQueue } from '@modules/notification/enums/notification.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumNotificationProcess } from '@modules/notification/enums/notification.enum';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 
-@QueueProcessor(EnumNotificationQueue.notification)
-export class NotificationProcessor extends QueueProcessorBase {
+@QueueProcessor(EnumQueueName.notification)
+export class NotificationProcessor extends OutboxProcessorBase {
     constructor(
         private readonly notificationProcessUseCase: NotificationProcessUseCase
     ) {

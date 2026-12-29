@@ -20,6 +20,7 @@ import {
     EnumMfaChallengePurpose,
     EnumPasswordHistoryType,
     EnumProjectMemberRole,
+    EnumQueueName,
     EnumRoleType,
     EnumTermPolicyType,
     EnumUserLoginFrom,
@@ -33,10 +34,6 @@ import {
 } from '@generated/prisma-client/client';
 import type { Country, WorkspaceInvite } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import type {
     IAuthPassword,
     IAuthToken,
@@ -45,18 +42,15 @@ import { AuthSocialGoogleInvalidException } from '@modules/auth/exceptions/auth.
 import { CountryService } from '@modules/country/services/country.service';
 import { CountryNotFoundException } from '@modules/country/exceptions/country.not-found.exception';
 import { EnumCountryStatusCodeError } from '@modules/country/enums/country.status-code.enum';
-import type {
-    IDeviceIdentity,
-    IDeviceLoginUpsert,
-} from '@modules/device/interfaces/device.interface';
+import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
 import { DeviceService } from '@modules/device/services/device.service';
 import { DeviceUtil } from '@modules/device/utils/device.util';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { ProjectMemberService } from '@modules/project/services/project.member.service';
 import { RoleService } from '@modules/role/services/role.service';
 import { RoleNotFoundException } from '@modules/role/exceptions/role.not-found.exception';
@@ -115,7 +109,10 @@ import {
     buildRequestContext,
     buildUser,
 } from '@test/unit/helpers/test.unit.request.helper';
-import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import {
+    TestUnitUserConfigValues,
+    buildDeviceLoginUpsert,
+} from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserLoginWithSocialUseCase', () => {
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
@@ -156,7 +153,8 @@ describe('UserLoginWithSocialUseCase', () => {
     let databaseUtil: DatabaseUtil;
     let helperStringService: HelperStringService;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-01T00:00:00.000Z');
     const configValues: Record<string, unknown> = {
         ...TestUnitUserConfigValues,
@@ -187,12 +185,7 @@ describe('UserLoginWithSocialUseCase', () => {
         platform: EnumDevicePlatform.web,
         notificationToken: null,
     };
-    const upserted = {
-        device: { id: 'device-one' },
-        deviceOwnership: { id: 'ownership-one' },
-        isNewDevice: true,
-        otherOwnershipIds: [],
-    } as unknown as IDeviceLoginUpsert;
+    const upserted = buildDeviceLoginUpsert('user-bramble', true, []);
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthSocialContext(
@@ -202,14 +195,14 @@ describe('UserLoginWithSocialUseCase', () => {
         'client-bramble'
     );
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
     const welcomeSocialEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.welcomeSocial,
@@ -679,7 +672,6 @@ describe('UserLoginWithSocialUseCase', () => {
                 1,
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 stageInput
             );
@@ -1588,7 +1580,6 @@ describe('UserLoginWithSocialUseCase', () => {
                 1,
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 stageInput
             );

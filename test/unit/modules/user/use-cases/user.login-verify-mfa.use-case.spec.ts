@@ -8,26 +8,22 @@ import {
     EnumActivityLogAction,
     EnumDevicePlatform,
     EnumMfaChallengePurpose,
+    EnumQueueName,
     EnumRoleType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
 } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
-import type {
-    IDeviceIdentity,
-    IDeviceLoginUpsert,
-} from '@modules/device/interfaces/device.interface';
+import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
+import { buildDeviceLoginUpsert } from '@test/unit/helpers/test.unit.user.helper';
 import { DeviceService } from '@modules/device/services/device.service';
 import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
@@ -67,7 +63,8 @@ describe('UserLoginVerifyMfaUseCase', () => {
 
     let useCase: UserLoginVerifyMfaUseCase;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const now = new Date('2026-03-01T00:00:00.000Z');
@@ -85,18 +82,15 @@ describe('UserLoginVerifyMfaUseCase', () => {
         notificationToken: null,
     };
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
-    const upserted = {
-        device: { id: 'device-one' },
-        deviceOwnership: { id: 'ownership-one' },
-        isNewDevice: false,
-        otherOwnershipIds: ['ownership-two'],
-    } as unknown as IDeviceLoginUpsert;
+    const upserted = buildDeviceLoginUpsert('user-bramble', false, [
+        'ownership-two',
+    ]);
     const baseUser = {
         ...buildUser('user-bramble', 'bramble@example.com'),
         isVerified: true,
@@ -289,7 +283,6 @@ describe('UserLoginVerifyMfaUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 null,
-                null,
                 {
                     action: EnumActivityLogAction.userMfaVerified,
                     userId: 'user-bramble',
@@ -390,7 +383,6 @@ describe('UserLoginVerifyMfaUseCase', () => {
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userMfaVerified,

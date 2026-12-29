@@ -62,8 +62,14 @@ export class DeviceRemoveUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<void>> {
         const { user } = userContext;
         const userId = authContext.userId;
-        const state = await this.mfaService.getFactorState(user.id);
-        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
+        // Sequential by design: cheap check before the expensive work it guards; a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
+        const [state] = await Promise.all([
+            this.mfaService.getFactorState(user.id),
+            this.deviceService.assertOwnershipUnrevoked(
+                userId,
+                deviceOwnershipId
+            ),
+        ]);
         const input = {
             action: EnumUserReauthenticationAction.deviceRemove,
             password: password ?? null,
@@ -164,7 +170,6 @@ export class DeviceRemoveUseCase implements IAppUseCase<
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userDeviceRemoved,
                     userId,

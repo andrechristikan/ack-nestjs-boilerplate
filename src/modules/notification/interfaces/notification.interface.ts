@@ -5,7 +5,6 @@ import type {
     EnumNotificationProcess,
     EnumNotificationProcessResultStatus,
     EnumNotificationPushProcess,
-    EnumNotificationQueue,
     EnumNotificationSmsProcess,
 } from '@modules/notification/enums/notification.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
@@ -31,7 +30,10 @@ import {
 import type { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { NotificationRefSelect } from '@modules/notification/constants/notification.constant';
 import type { ITermPolicyPublishPayload } from '@modules/term-policy/interfaces/term-policy.interface';
-import type { NotificationUserSetting } from '@generated/prisma-client/client';
+import type {
+    EnumQueueName,
+    NotificationUserSetting,
+} from '@generated/prisma-client/client';
 
 export type INotificationSendProcess =
     | EnumNotificationEmailProcess
@@ -394,37 +396,37 @@ export type INotificationTemplateEmail = {
 };
 
 export interface INotificationNotifyEffect extends IOutboxEffect {
-    queue: EnumNotificationQueue.notification;
+    queue: typeof EnumQueueName.notification;
     name: EnumNotificationProcess.notify;
     data: INotificationNotifyPayload;
 }
 
 export interface INotificationEmailPublishTermPolicyEffect extends IOutboxEffect {
-    queue: EnumNotificationQueue.notificationEmail;
+    queue: typeof EnumQueueName.notificationEmail;
     name: EnumNotificationEmailProcess.publishTermPolicy;
     data: INotificationEmailBulkQueuePayload<ITermPolicyPublishPayload>;
 }
 
 export interface INotificationEmailSendEffect extends IOutboxEffect {
-    queue: EnumNotificationQueue.notificationEmail;
+    queue: typeof EnumQueueName.notificationEmail;
     name: EnumNotificationEmailProcess.send;
     data: INotificationEmailSendPayload;
 }
 
 export interface INotificationEmailSendUnregisteredEffect extends IOutboxEffect {
-    queue: EnumNotificationQueue.notificationEmail;
+    queue: typeof EnumQueueName.notificationEmail;
     name: EnumNotificationEmailProcess.sendUnregistered;
     data: INotificationEmailSendUnregisteredPayload;
 }
 
 export interface INotificationPushSendEffect extends IOutboxEffect {
-    queue: EnumNotificationQueue.notificationPush;
+    queue: typeof EnumQueueName.notificationPush;
     name: EnumNotificationPushProcess.send;
     data: INotificationPushSendPayload;
 }
 
 export interface INotificationSmsSendEffect extends IOutboxEffect {
-    queue: EnumNotificationQueue.notificationSms;
+    queue: typeof EnumQueueName.notificationSms;
     name: EnumNotificationSmsProcess.send;
     data: INotificationSmsSendPayload;
 }

@@ -11,9 +11,11 @@ import {
 } from '@test/unit/helpers/test.unit.kit.helper';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumRoleType,
 } from '@generated/prisma-client/client';
 import type { Role } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -26,10 +28,6 @@ import {
     buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { RoleImmutableException } from '@modules/role/exceptions/role.immutable.exception';
 import { RoleNotFoundException } from '@modules/role/exceptions/role.not-found.exception';
 import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-forbidden.exception';
@@ -94,7 +92,7 @@ describe('RoleDeleteByAdminUseCase', () => {
     const userContext = buildUserContext(actorUser);
     const authContext = buildAuthJwtAccessContext(actorUser.id);
     const effect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -202,7 +200,6 @@ describe('RoleDeleteByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.adminRoleDeleted, metadata }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);

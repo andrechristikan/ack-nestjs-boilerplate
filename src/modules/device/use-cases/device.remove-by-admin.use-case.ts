@@ -7,7 +7,6 @@ import type { IResponseReturn } from '@common/response/interfaces/response.inter
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { DeviceService } from '@modules/device/services/device.service';
-import { DeviceUtil } from '@modules/device/utils/device.util';
 import { RoleService } from '@modules/role/services/role.service';
 import { SessionService } from '@modules/session/services/session.service';
 import { UserService } from '@modules/user/services/user.service';
@@ -34,7 +33,6 @@ export class DeviceRemoveByAdminUseCase implements IAppUseCase<
         private readonly deviceService: DeviceService,
         private readonly roleService: RoleService,
         private readonly userService: UserService,
-        private readonly deviceUtil: DeviceUtil,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly databaseService: DatabaseService,
         private readonly outboxService: OutboxService,
@@ -50,7 +48,13 @@ export class DeviceRemoveByAdminUseCase implements IAppUseCase<
         deviceOwnershipId: string
     ): Promise<IResponseReturn<void>> {
         // Sequential by design: a write after its checks
-        const target = await this.userService.getOneWithRole(userId);
+        const [target] = await Promise.all([
+            this.userService.getOneWithRole(userId),
+            this.deviceService.assertOwnershipUnrevoked(
+                userId,
+                deviceOwnershipId
+            ),
+        ]);
         this.roleService.assertActorOutranks(
             userContext.user.role.type,
             target.role.type
@@ -58,7 +62,7 @@ export class DeviceRemoveByAdminUseCase implements IAppUseCase<
         this.userService.assertUnblocked(target);
 
         const removedBy = authContext.userId;
-        const isOwnedByOther = this.deviceUtil.isOwnedByOther(
+        const isOwnedByOther = this.deviceService.isOwnedByOther(
             userId,
             removedBy
         );
@@ -81,17 +85,17 @@ export class DeviceRemoveByAdminUseCase implements IAppUseCase<
                     now
                 );
 
-            const actorMetadata = this.deviceUtil.mapActivityLogActorMetadata(
-                deviceOwnership,
-                revokedSessions.length,
-                now
-            );
+            const actorMetadata =
+                this.deviceService.mapActivityLogActorMetadata(
+                    deviceOwnership,
+                    revokedSessions.length,
+                    now
+                );
             const entries: IOutboxEffect[] = [
                 this.activityLogQueue.recordEffect(
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    null,
                     {
                         action: EnumActivityLogAction.adminDeviceRemoved,
                         metadata: actorMetadata,
@@ -101,7 +105,7 @@ export class DeviceRemoveByAdminUseCase implements IAppUseCase<
 
             if (isOwnedByOther) {
                 const targetMetadata =
-                    this.deviceUtil.mapActivityLogTargetMetadata(
+                    this.deviceService.mapActivityLogTargetMetadata(
                         deviceOwnership,
                         removedBy,
                         revokedSessions.length,
@@ -111,7 +115,6 @@ export class DeviceRemoveByAdminUseCase implements IAppUseCase<
                     requestContext,
                     apiKeyContext,
                     authContext,
-                    null,
                     {
                         action: EnumActivityLogAction.userDeviceRemovedByAdmin,
                         userId,

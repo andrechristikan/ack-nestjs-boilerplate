@@ -49,7 +49,8 @@ describe('ProjectService', () => {
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -231,7 +232,6 @@ describe('ProjectService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectCreated,
                     userId: 'user-1',
@@ -272,7 +272,6 @@ describe('ProjectService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectUpdated,
                     userId: 'user-1',
@@ -331,7 +330,6 @@ describe('ProjectService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectUpdated,
                     userId: 'user-1',
@@ -344,8 +342,6 @@ describe('ProjectService', () => {
     });
 
     describe('softDeleteProjectInTx', () => {
-        const tx: MockProxy<IDatabaseTransactionClient> =
-            mock<IDatabaseTransactionClient>();
         const deletedAt = new Date('2026-02-01T00:00:00.000Z');
 
         it('soft-deletes the project on the given transaction and returns the written row', async () => {

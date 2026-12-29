@@ -41,7 +41,8 @@ describe('WorkspaceRevokeInviteUseCase', () => {
         mock<WorkspaceInviteService>();
     const userService: MockProxy<UserService> = mock<UserService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const invite: WorkspaceInvite = {
         id: 'invite-1',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),

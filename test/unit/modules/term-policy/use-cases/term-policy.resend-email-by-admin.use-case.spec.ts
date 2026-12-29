@@ -12,15 +12,14 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
+import { EnumTermPolicyProcess } from '@modules/term-policy/enums/term-policy.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import {
     buildUser,
     buildRequestContext,
@@ -28,10 +27,6 @@ import {
     buildUserContext,
     buildAuthJwtAccessContext,
 } from '@test/unit/helpers/test.unit.request.helper';
-import {
-    EnumTermPolicyProcess,
-    EnumTermPolicyQueue,
-} from '@modules/term-policy/enums/term-policy.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -50,7 +45,8 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
         mock<ActivityLogQueue>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
 
     const timestamp = new Date('2026-01-01T00:00:00.000Z');
     const termPolicy: TermPolicy = {
@@ -80,7 +76,7 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
         timestamp,
     };
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -94,7 +90,7 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
 
     const resendEffect: ITermPolicyPublishEffect = {
-        queue: EnumTermPolicyQueue.termPolicy,
+        queue: EnumQueueName.termPolicy,
         name: EnumTermPolicyProcess.publish,
         data: {
             proceedBy: 'user-1',
@@ -173,7 +169,6 @@ describe('TermPolicyResendEmailByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminTermPolicyEmailResent,
                     metadata,

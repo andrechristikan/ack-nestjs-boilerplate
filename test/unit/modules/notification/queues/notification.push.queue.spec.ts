@@ -4,9 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Queue } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumNotificationPushProcess } from '@modules/notification/enums/notification.enum';
 import { NotificationPushQueue } from '@modules/notification/queues/notification.push.queue';
-import { EnumNotificationQueue } from '@modules/notification/enums/notification.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { MessageService } from '@common/message/services/message.service';
 import { EnumNotificationChannel } from '@generated/prisma-client/client';
@@ -42,9 +40,7 @@ describe('NotificationPushQueue', () => {
                 { provide: MessageService, useValue: messageService },
                 NotificationPushQueue,
                 {
-                    provide: getQueueToken(
-                        EnumNotificationQueue.notificationPush
-                    ),
+                    provide: getQueueToken('notificationPush'),
                     useValue: notificationPushQueue,
                 },
                 NotificationUtil,
@@ -65,10 +61,10 @@ describe('NotificationPushQueue', () => {
             expect(
                 notificationPushQueue.upsertJobScheduler
             ).toHaveBeenCalledWith(
-                EnumNotificationPushProcess.cleanupStaleTokens,
+                'cleanupStaleTokens',
                 { pattern: '0 3 * * *', tz: 'UTC' },
                 {
-                    name: EnumNotificationPushProcess.cleanupStaleTokens,
+                    name: 'cleanupStaleTokens',
                     data: {},
                     opts: { priority: EnumQueuePriority.low },
                 }
@@ -110,8 +106,8 @@ describe('NotificationPushQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notificationPush,
-                name: EnumNotificationPushProcess.send,
+                queue: 'notificationPush',
+                name: 'send',
                 data: {
                     kind: EnumNotificationKind.workspaceInvite,
                     notificationId: 'notification-id',

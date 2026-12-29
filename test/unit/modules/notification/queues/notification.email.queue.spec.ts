@@ -10,11 +10,7 @@ import {
     EnumTermPolicyType,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
-import {
-    EnumNotificationEmailProcess,
-    EnumNotificationKind,
-    EnumNotificationQueue,
-} from '@modules/notification/enums/notification.enum';
+import { EnumNotificationKind } from '@modules/notification/enums/notification.enum';
 import type {
     INotificationRecipientRecord,
     INotificationSealedData,
@@ -77,9 +73,7 @@ describe('NotificationEmailQueue', () => {
                 NotificationUtil,
                 NotificationEmailQueue,
                 {
-                    provide: getQueueToken(
-                        EnumNotificationQueue.notificationEmail
-                    ),
+                    provide: getQueueToken('notificationEmail'),
                     useValue: bullQueue,
                 },
             ],
@@ -114,8 +108,8 @@ describe('NotificationEmailQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notificationEmail,
-                name: EnumNotificationEmailProcess.send,
+                queue: 'notificationEmail',
+                name: 'send',
                 data: {
                     kind: EnumNotificationKind.workspaceInvite,
                     notificationId: 'notification-id',
@@ -139,8 +133,8 @@ describe('NotificationEmailQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notificationEmail,
-                name: EnumNotificationEmailProcess.sendUnregistered,
+                queue: 'notificationEmail',
+                name: 'sendUnregistered',
                 data: {
                     encryptedEmail: expect.any(String),
                     context: {
@@ -196,8 +190,8 @@ describe('NotificationEmailQueue', () => {
             );
 
             expect(result).toEqual({
-                queue: EnumNotificationQueue.notificationEmail,
-                name: EnumNotificationEmailProcess.publishTermPolicy,
+                queue: 'notificationEmail',
+                name: 'publishTermPolicy',
                 data: {
                     data: publishPayload,
                     batchId: 'batch-1',

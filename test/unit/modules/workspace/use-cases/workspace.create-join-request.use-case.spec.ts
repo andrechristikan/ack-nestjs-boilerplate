@@ -45,7 +45,8 @@ describe('WorkspaceCreateJoinRequestUseCase', () => {
         expiredAt: new Date('2026-01-09T00:00:00.000Z'),
     };
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const joinRequest: WorkspaceJoinRequest = {
         id: 'join-request-1',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),

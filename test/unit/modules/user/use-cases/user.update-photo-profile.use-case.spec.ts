@@ -35,7 +35,8 @@ describe('UserUpdatePhotoProfileUseCase', () => {
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const dto: UserUpdateProfilePhotoRequestDto = {
         key: 'photo-profile/user-sable/random.png',
     };

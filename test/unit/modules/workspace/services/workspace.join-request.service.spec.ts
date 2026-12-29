@@ -12,6 +12,7 @@ import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumWorkspaceJoinRejectReason,
     EnumWorkspaceJoinRequestStatus,
     EnumWorkspaceMemberRole,
@@ -33,7 +34,6 @@ import { NotificationQueue } from '@modules/notification/queues/notification.que
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -102,7 +102,8 @@ describe('WorkspaceJoinRequestService', () => {
         '142c7b295b36db200eb70c0cc7d75dbb12543a1f7c1891a243d30f556265a0d1';
     const expiredAt = new Date('2026-01-09T00:00:00.000Z');
 
-    const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const reviewedAt = new Date('2026-01-02T00:00:00.000Z');
 
     const workspace: Workspace = {
@@ -158,7 +159,7 @@ describe('WorkspaceJoinRequestService', () => {
     const workspaceMember: WorkspaceMember = buildWorkspaceMember('user-2');
 
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.workspaceJoinRequest,
@@ -509,7 +510,6 @@ describe('WorkspaceJoinRequestService', () => {
                 requestContext,
                 apiKeyContext,
                 authContextOfUser2,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceJoinRequested,
                     userId: 'user-2',
@@ -752,7 +752,6 @@ describe('WorkspaceJoinRequestService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceJoinAccepted,
                     userId: 'reviewer-1',
@@ -766,7 +765,6 @@ describe('WorkspaceJoinRequestService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceJoinAcceptedByAdmin,
                     userId: 'user-2',
@@ -941,7 +939,6 @@ describe('WorkspaceJoinRequestService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceJoinRejected,
                     userId: 'reviewer-1',
@@ -955,7 +952,6 @@ describe('WorkspaceJoinRequestService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceJoinRejectedByAdmin,
                     userId: 'user-2',

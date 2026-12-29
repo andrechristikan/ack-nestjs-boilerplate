@@ -24,7 +24,6 @@ import type {
 } from '@modules/project/interfaces/project.interface';
 import { ProjectMemberOrderBy } from '@modules/project/constants/project.list.constant';
 import { ProjectGetMembersListUseCase } from '@modules/project/use-cases/project.get-members-list.use-case';
-import { ProjectUtil } from '@modules/project/utils/project.util';
 import {
     buildProjectContext,
     buildProjectMember,
@@ -53,7 +52,6 @@ describe('ProjectGetMembersListUseCase', () => {
     };
 
     let useCase: ProjectGetMembersListUseCase;
-    let projectUtil: ProjectUtil;
 
     const project: Project = {
         id: '507f1f77bcf86cd799439011',
@@ -112,7 +110,6 @@ describe('ProjectGetMembersListUseCase', () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ProjectGetMembersListUseCase,
-                ProjectUtil,
                 {
                     provide: ProjectMemberService,
                     useValue: projectMemberService,
@@ -127,7 +124,6 @@ describe('ProjectGetMembersListUseCase', () => {
         }).compile();
 
         useCase = module.get(ProjectGetMembersListUseCase);
-        projectUtil = module.get(ProjectUtil);
     });
 
     describe('execute', () => {
@@ -169,35 +165,43 @@ describe('ProjectGetMembersListUseCase', () => {
                 workspaceRole: EnumWorkspaceMemberRole.member,
                 projectRole: EnumProjectMemberRole.admin,
                 email: 'jane@example.com',
+                managesMembers: true,
             },
             {
                 label: 'a project member who is a workspace member',
                 workspaceRole: EnumWorkspaceMemberRole.member,
                 projectRole: EnumProjectMemberRole.member,
                 email: '****@e**********',
+                managesMembers: false,
             },
             {
                 label: 'a project viewer who is a workspace member',
                 workspaceRole: EnumWorkspaceMemberRole.member,
                 projectRole: EnumProjectMemberRole.viewer,
                 email: '****@e**********',
+                managesMembers: false,
             },
             {
                 label: 'a workspace admin with a project viewer row',
                 workspaceRole: EnumWorkspaceMemberRole.admin,
                 projectRole: EnumProjectMemberRole.viewer,
                 email: 'jane@example.com',
+                managesMembers: true,
             },
             {
                 label: 'a workspace owner with no project row',
                 workspaceRole: EnumWorkspaceMemberRole.owner,
                 projectRole: null,
                 email: 'jane@example.com',
+                managesMembers: true,
             },
         ])(
             'returns the member email for $label as $email',
-            async ({ workspaceRole, projectRole, email }) => {
-                const censored = email !== projectMemberRow.user.email;
+            async ({ workspaceRole, projectRole, email, managesMembers }) => {
+                const exposed: IProjectMember = {
+                    ...projectMemberRow,
+                    user: { ...projectMemberRow.user, email },
+                };
                 const page: IResponsePaginationReturn<IProjectMember> = {
                     type: EnumPaginationType.cursor,
                     perPage: 20,
@@ -205,32 +209,36 @@ describe('ProjectGetMembersListUseCase', () => {
                     data: [projectMemberRow],
                 };
                 projectMemberService.getMembersList.mockResolvedValue(page);
-                const toCensoredMember = vi.spyOn(
-                    projectUtil,
-                    'toCensoredMember'
+                projectMemberService.managesMembers.mockReturnValue(
+                    managesMembers
                 );
+                projectMemberService.toCensoredMember.mockImplementation(
+                    member => ({ ...member, user: { ...member.user, email } })
+                );
+                const callerWorkspaceMember = buildWorkspaceMember(
+                    callerId,
+                    workspaceRole
+                );
+                const callerProjectMember =
+                    projectRole === null
+                        ? null
+                        : buildProjectMember(callerId, projectRole);
 
                 const result = await useCase.execute(
-                    buildWorkspaceContext(
-                        workspace,
-                        buildWorkspaceMember(callerId, workspaceRole)
-                    ),
-                    buildProjectContext(
-                        project,
-                        projectRole === null
-                            ? null
-                            : buildProjectMember(callerId, projectRole)
-                    ),
+                    buildWorkspaceContext(workspace, callerWorkspaceMember),
+                    buildProjectContext(project, callerProjectMember),
                     { perPage: 20 }
                 );
 
-                const exposed: IProjectMember = {
-                    ...projectMemberRow,
-                    user: { ...projectMemberRow.user, email },
-                };
-                expect(toCensoredMember).toHaveBeenCalledTimes(
-                    censored ? 1 : 0
+                expect(
+                    projectMemberService.managesMembers
+                ).toHaveBeenCalledExactlyOnceWith(
+                    callerWorkspaceMember,
+                    callerProjectMember
                 );
+                expect(
+                    projectMemberService.toCensoredMember
+                ).toHaveBeenCalledTimes(managesMembers ? 0 : 1);
                 expect(
                     projectMemberService.toMemberView
                 ).toHaveBeenCalledExactlyOnceWith(exposed);

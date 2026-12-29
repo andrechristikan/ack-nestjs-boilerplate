@@ -1,6 +1,5 @@
-import { AwsModule } from '@common/aws/aws.module';
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
-import { EnumWorkspaceQueue } from '@modules/workspace/enums/workspace.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { WorkspaceQueueFactory } from '@modules/workspace/factories/workspace.queue.factory';
 import { WorkspaceQueue } from '@modules/workspace/queues/workspace.queue';
 import { WorkspaceInviteRepository } from '@modules/workspace/repositories/workspace.invite.repository';
@@ -32,7 +31,7 @@ import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
         WorkspaceUtil,
         WorkspaceQueue,
         {
-            provide: EnumWorkspaceQueue.workspace,
+            provide: EnumQueueName.workspace,
             useExisting: WorkspaceQueue,
         },
     ],
@@ -46,10 +45,9 @@ import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
     ],
     imports: [
         ActivityLogModule,
-        AwsModule,
         NotificationModule,
         BullModule.registerQueueAsync({
-            name: EnumWorkspaceQueue.workspace,
+            name: EnumQueueName.workspace,
             useClass: WorkspaceQueueFactory,
         }),
     ],

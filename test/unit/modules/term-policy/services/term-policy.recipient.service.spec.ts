@@ -9,11 +9,11 @@ import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import {
-    EnumNotificationEmailProcess,
-    EnumNotificationQueue,
-} from '@modules/notification/enums/notification.enum';
+    EnumQueueName,
+    EnumTermPolicyType,
+} from '@generated/prisma-client/client';
+import { EnumNotificationEmailProcess } from '@modules/notification/enums/notification.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { INotificationEmailPublishTermPolicyEffect } from '@modules/notification/interfaces/notification.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -29,7 +29,8 @@ describe('TermPolicyRecipientService', () => {
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const notificationEmailQueue: MockProxy<NotificationEmailQueue> =
         mock<NotificationEmailQueue>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     let service: TermPolicyRecipientService;
     let databaseUtil: DatabaseUtil;
 
@@ -65,7 +66,7 @@ describe('TermPolicyRecipientService', () => {
         name: null,
     };
     const batchEffect: INotificationEmailPublishTermPolicyEffect = {
-        queue: EnumNotificationQueue.notificationEmail,
+        queue: EnumQueueName.notificationEmail,
         name: EnumNotificationEmailProcess.publishTermPolicy,
         data: { data, batchId: '', proceedBy: '', recipients: [] },
         priority: EnumQueuePriority.medium,

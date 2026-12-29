@@ -48,7 +48,8 @@ describe('WorkspaceRemoveMemberUseCase', () => {
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const firstEntry = buildActivityLogCreateManyEffect('first-entry');
     const secondEntry = buildActivityLogCreateManyEffect('second-entry');
-    const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const member: WorkspaceMember = buildWorkspaceMember('user-1');
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
@@ -264,7 +265,6 @@ describe('WorkspaceRemoveMemberUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                workspaceContext,
                 {
                     action: EnumActivityLogAction.workspaceMemberRemoved,
                     userId: 'actor-1',
@@ -278,7 +278,6 @@ describe('WorkspaceRemoveMemberUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                workspaceContext,
                 {
                     action: EnumActivityLogAction.workspaceMemberRemovedByAdmin,
                     userId: 'written-user-2',

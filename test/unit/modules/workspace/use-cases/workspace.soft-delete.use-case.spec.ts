@@ -8,10 +8,8 @@ import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
-import {
-    EnumWorkspaceProcess,
-    EnumWorkspaceQueue,
-} from '@modules/workspace/enums/workspace.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumWorkspaceProcess } from '@modules/workspace/enums/workspace.enum';
 import type { IWorkspaceSoftDeleteEffect } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceQueue } from '@modules/workspace/queues/workspace.queue';
 import { WorkspaceSoftDeleteUseCase } from '@modules/workspace/use-cases/workspace.soft-delete.use-case';
@@ -32,7 +30,8 @@ describe('WorkspaceSoftDeleteUseCase', () => {
         mock<ActivityLogQueue>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -46,11 +45,10 @@ describe('WorkspaceSoftDeleteUseCase', () => {
     const activityLog: IActivityLogActorPayload = {
         apiKeyId: apiKeyContext.apiKey.id,
         actorUserId: 'user-1',
-        workspaceId: 'workspace-1',
         requestLog: requestContext.requestLog,
     };
     const effect: IWorkspaceSoftDeleteEffect = {
-        queue: EnumWorkspaceQueue.workspace,
+        queue: EnumQueueName.workspace,
         name: EnumWorkspaceProcess.softDelete,
         data: {
             workspaceId: 'workspace-1',
@@ -111,8 +109,7 @@ describe('WorkspaceSoftDeleteUseCase', () => {
             expect(activityLogQueue.toPayload).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                authContext,
-                workspaceContext
+                authContext
             );
             expect(workspaceQueue.softDeleteEffect).toHaveBeenCalledWith(
                 'workspace-1',

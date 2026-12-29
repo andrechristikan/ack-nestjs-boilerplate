@@ -1,4 +1,3 @@
-import { EnumTermPolicyProcess } from '@modules/term-policy/enums/term-policy.enum';
 import type {
     ITermPolicyBulkQueuePayload,
     ITermPolicyDeleteContentPayload,
@@ -7,13 +6,14 @@ import type {
 import { TermPolicyProcessDeleteContentUseCase } from '@modules/term-policy/use-cases/term-policy.process-delete-content.use-case';
 import { TermPolicyProcessPublishUseCase } from '@modules/term-policy/use-cases/term-policy.process-publish.use-case';
 import { Job } from 'bullmq';
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
-import { EnumTermPolicyQueue } from '@modules/term-policy/enums/term-policy.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumTermPolicyProcess } from '@modules/term-policy/enums/term-policy.enum';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 
-@QueueProcessor(EnumTermPolicyQueue.termPolicy)
-export class TermPolicyProcessor extends QueueProcessorBase {
+@QueueProcessor(EnumQueueName.termPolicy)
+export class TermPolicyProcessor extends OutboxProcessorBase {
     constructor(
         private readonly termPolicyProcessDeleteContentUseCase: TermPolicyProcessDeleteContentUseCase,
         private readonly termPolicyProcessPublishUseCase: TermPolicyProcessPublishUseCase

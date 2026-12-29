@@ -3,10 +3,9 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumCacheProcess,
-    EnumCacheQueue,
-} from '@common/cache/enums/cache.enum';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumCacheProcess } from '@common/cache/enums/cache.enum';
 import { CacheQueue } from '@common/cache/queues/cache.queue';
 import { CacheService } from '@common/cache/services/cache.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
@@ -28,7 +27,6 @@ import {
     EnumFeatureFlagKey,
     EnumFeatureFlagMetadataKey,
 } from '@modules/feature-flag/enums/feature-flag.enum';
-import { FeatureFlagNotFoundException } from '@modules/feature-flag/exceptions/feature-flag.not-found.exception';
 import { EnumFeatureFlagStatusCodeError } from '@modules/feature-flag/enums/feature-flag.status-code.enum';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/feature-flag.disabled.exception';
@@ -62,7 +60,7 @@ describe('FeatureFlagService', () => {
         'FeatureFlag:Lease:loginWithGoogle',
     ];
     const cacheEffect: ICacheInvalidateEffect = {
-        queue: EnumCacheQueue.cache,
+        queue: EnumQueueName.cache,
         name: EnumCacheProcess.invalidate,
         data: { keys },
         priority: EnumQueuePriority.high,
@@ -731,8 +729,8 @@ describe('FeatureFlagService', () => {
             targetUserIds: [],
         };
 
-        it('passes the exception the guarded update rejects with and adds no effect', async () => {
-            const failure = new FeatureFlagNotFoundException();
+        it('passes the failure of the update through untouched and adds no effect', async () => {
+            const failure = new AppUnknownException(null);
             featureFlagRepository.updateStatusInTx.mockRejectedValue(failure);
 
             await expect(

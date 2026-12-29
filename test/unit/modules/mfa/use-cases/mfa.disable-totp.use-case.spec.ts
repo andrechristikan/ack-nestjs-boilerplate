@@ -16,24 +16,21 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { SessionService } from '@modules/session/services/session.service';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { MessageService } from '@common/message/services/message.service';
 import {
     EnumNotificationChangeMfaAction,
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
@@ -92,14 +89,14 @@ describe('MfaDisableTotpUseCase', () => {
     const factorState = buildMfaFactorState('user-marten');
     const userContext = buildUserContext(user);
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.changeMfa,
@@ -118,7 +115,8 @@ describe('MfaDisableTotpUseCase', () => {
         idempotencyKey: null,
     };
     const revoked: ISessionRef[] = [{ id: 'session-one', userId: 'user-1' }];
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-05T00:00:00.000Z');
     const mfaVerified: IMfaReauthenticationResult = {
         isEnabled: true,
@@ -405,7 +403,6 @@ describe('MfaDisableTotpUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userMfaTotpDisabled }
             );
             expect(messageService.setMessage).toHaveBeenCalledWith(

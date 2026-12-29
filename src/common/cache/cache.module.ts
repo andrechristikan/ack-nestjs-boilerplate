@@ -1,7 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Global, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
-import { EnumCacheQueue } from '@common/cache/enums/cache.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { CacheQueueFactory } from '@common/cache/factories/cache.queue.factory';
 import { CacheQueue } from '@common/cache/queues/cache.queue';
 import { CacheService } from '@common/cache/services/cache.service';
@@ -18,14 +18,14 @@ export class CacheModule {
                 CacheService,
                 CacheQueue,
                 {
-                    provide: EnumCacheQueue.cache,
+                    provide: EnumQueueName.cache,
                     useExisting: CacheQueue,
                 },
             ],
             exports: [CacheService, CacheQueue],
             imports: [
                 BullModule.registerQueueAsync({
-                    name: EnumCacheQueue.cache,
+                    name: EnumQueueName.cache,
                     useClass: CacheQueueFactory,
                 }),
             ],

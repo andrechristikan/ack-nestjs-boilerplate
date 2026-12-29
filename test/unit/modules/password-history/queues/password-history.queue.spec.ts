@@ -4,10 +4,6 @@ import { ConfigService } from '@nestjs/config';
 import type { Queue } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumPasswordHistoryProcess,
-    EnumPasswordHistoryQueue,
-} from '@modules/password-history/enums/password-history.enum';
 import { PasswordHistoryQueue } from '@modules/password-history/queues/password-history.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -26,9 +22,7 @@ describe('PasswordHistoryQueue', () => {
             providers: [
                 PasswordHistoryQueue,
                 {
-                    provide: getQueueToken(
-                        EnumPasswordHistoryQueue.passwordHistory
-                    ),
+                    provide: getQueueToken('passwordHistory'),
                     useValue: passwordHistoryQueue,
                 },
                 { provide: ConfigService, useValue: configService },
@@ -48,10 +42,10 @@ describe('PasswordHistoryQueue', () => {
             expect(
                 passwordHistoryQueue.upsertJobScheduler
             ).toHaveBeenCalledWith(
-                EnumPasswordHistoryProcess.purgeExpired,
+                'purgeExpired',
                 { pattern: '0 3 * * *', tz: 'UTC' },
                 {
-                    name: EnumPasswordHistoryProcess.purgeExpired,
+                    name: 'purgeExpired',
                     data: {},
                     opts: { priority: EnumQueuePriority.low },
                 }

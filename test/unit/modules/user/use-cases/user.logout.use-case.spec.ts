@@ -11,13 +11,11 @@ import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumActivityLogAction,
     EnumDevicePlatform,
+    EnumQueueName,
 } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { DeviceOwnership } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { DeviceService } from '@modules/device/services/device.service';
 import type { IDeviceLoginUpsert } from '@modules/device/interfaces/device.interface';
 import { SessionService } from '@modules/session/services/session.service';
@@ -41,7 +39,8 @@ describe('UserLogoutUseCase', () => {
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     let useCase: UserLogoutUseCase;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-01T00:00:00.000Z');
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
@@ -51,7 +50,7 @@ describe('UserLogoutUseCase', () => {
         deviceOwnershipId: 'device-ownership-bramble',
     };
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -166,7 +165,6 @@ describe('UserLogoutUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userLoggedOut }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);

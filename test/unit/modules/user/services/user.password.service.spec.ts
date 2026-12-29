@@ -7,7 +7,11 @@ import { MessageService } from '@common/message/services/message.service';
 import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
+import {
+    EnumActivityLogAction,
+    EnumQueueName,
+} from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { ForgotPassword } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
@@ -36,7 +40,6 @@ import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.en
 import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
 import type {
     IUser,
-    IUserForgotPassword,
     IUserForgotPasswordCreate,
     IUserPasswordAttemptLimit,
 } from '@modules/user/interfaces/user.interface';
@@ -46,20 +49,18 @@ import { UserService } from '@modules/user/services/user.service';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
 import { UserUtil } from '@modules/user/utils/user.util';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import {
     EnumNotificationKind,
     EnumNotificationLoginLockedMethod,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
-import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import {
+    TestUnitUserConfigValues,
+    buildUserForgotPassword,
+} from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserPasswordService', () => {
     const userForgotPasswordRepository: MockProxy<UserForgotPasswordRepository> =
@@ -81,7 +82,8 @@ describe('UserPasswordService', () => {
     let service: UserPasswordService;
     let helperStringService: HelperStringService;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const usedAt = new Date('2026-03-01T00:00:00.000Z');
@@ -338,14 +340,14 @@ describe('UserPasswordService', () => {
             lockedUntil: new Date('2026-03-01T00:15:00.000Z'),
         };
         const entryEffect: IActivityLogCreateManyEffect = {
-            queue: EnumActivityLogQueue.activityLog,
+            queue: EnumQueueName.activityLog,
             name: EnumActivityLogProcess.createMany,
             data: { rows: [] },
             priority: EnumQueuePriority.low,
             idempotencyKey: null,
         };
         const notifyEffect: INotificationNotifyEffect = {
-            queue: EnumNotificationQueue.notification,
+            queue: EnumQueueName.notification,
             name: EnumNotificationProcess.notify,
             data: {
                 kind: EnumNotificationKind.loginLocked,
@@ -413,7 +415,6 @@ describe('UserPasswordService', () => {
                 requestContext,
                 apiKeyContext,
                 null,
-                null,
                 {
                     action: EnumActivityLogAction.userMaxPasswordAttemptReached,
                     userId: 'user-hollow',
@@ -460,13 +461,20 @@ describe('UserPasswordService', () => {
     });
 
     describe('prepareForgotPassword', () => {
-        const lastForgot = {
+        const lastForgot: ForgotPassword = {
+            id: 'forgot-hollow',
+            userId: 'user-hollow',
+            to: 'hollow@example.com',
+            token: 'hashed-token',
+            expiredAt: new Date('2026-03-01T00:15:00.000Z'),
+            resetAt: null,
+            isUsed: false,
+            reference: 'FGT-hollow',
             createdAt: new Date('2026-03-01T00:00:00.000Z'),
-        } as Awaited<
-            ReturnType<
-                UserForgotPasswordRepository['findOneLatestByForgotPassword']
-            >
-        >;
+            createdBy: null,
+            updatedAt: new Date('2026-03-01T00:00:00.000Z'),
+            updatedBy: null,
+        };
 
         beforeEach(() => {
             vi.spyOn(helperStringService, 'random')
@@ -518,7 +526,7 @@ describe('UserPasswordService', () => {
                 {
                     ...lastForgot,
                     createdAt: new Date('2026-02-28T00:00:00.000Z'),
-                } as typeof lastForgot
+                }
             );
 
             await expect(
@@ -554,7 +562,7 @@ describe('UserPasswordService', () => {
 
     describe('createForgotPasswordInTx', () => {
         const forgotEffect: INotificationNotifyEffect = {
-            queue: EnumNotificationQueue.notification,
+            queue: EnumQueueName.notification,
             name: EnumNotificationProcess.notify,
             data: {
                 kind: EnumNotificationKind.forgotPassword,
@@ -611,7 +619,6 @@ describe('UserPasswordService', () => {
                 requestContext,
                 apiKeyContext,
                 null,
-                null,
                 {
                     action: EnumActivityLogAction.userPasswordResetRequested,
                     userId: 'user-hollow',
@@ -648,16 +655,7 @@ describe('UserPasswordService', () => {
     });
 
     describe('getOneActiveReset', () => {
-        const reset = {
-            id: 'forgot-hollow',
-            userId: 'user-hollow',
-            user: {
-                id: baseUser.id,
-                email: baseUser.email,
-                username: baseUser.username,
-                name: baseUser.name,
-            },
-        } as IUserForgotPassword;
+        const reset = buildUserForgotPassword('forgot-hollow', baseUser);
 
         it('reads the active reset while the changePassword.forgotAllowed gate is still pending', async () => {
             const gate = buildDeferred<void>();

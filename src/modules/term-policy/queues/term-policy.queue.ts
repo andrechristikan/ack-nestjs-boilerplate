@@ -3,10 +3,8 @@ import { HelperStringService } from '@common/helper/services/helper.string.servi
 import { QueueBase } from '@common/queue/bases/queue.base';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IStorageAssetReference } from '@common/storage/interfaces/storage.interface';
-import {
-    EnumTermPolicyProcess,
-    EnumTermPolicyQueue,
-} from '@modules/term-policy/enums/term-policy.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumTermPolicyProcess } from '@modules/term-policy/enums/term-policy.enum';
 import type {
     ITermPolicyDeleteContentEffect,
     ITermPolicyPublishEffect,
@@ -24,7 +22,7 @@ export class TermPolicyQueue extends QueueBase {
     private readonly resendPublishPattern: string;
 
     constructor(
-        @InjectQueue(EnumTermPolicyQueue.termPolicy)
+        @InjectQueue(EnumQueueName.termPolicy)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService,
         private readonly databaseUtil: DatabaseUtil,
@@ -52,7 +50,7 @@ export class TermPolicyQueue extends QueueBase {
         );
 
         return {
-            queue: EnumTermPolicyQueue.termPolicy,
+            queue: EnumQueueName.termPolicy,
             name: EnumTermPolicyProcess.publish,
             data: { proceedBy, data: payload },
             priority: EnumQueuePriority.medium,
@@ -76,7 +74,7 @@ export class TermPolicyQueue extends QueueBase {
         );
 
         return {
-            queue: EnumTermPolicyQueue.termPolicy,
+            queue: EnumQueueName.termPolicy,
             name: EnumTermPolicyProcess.publish,
             data: { proceedBy, data: { ...payload, resendNonce } },
             priority: EnumQueuePriority.medium,
@@ -88,7 +86,7 @@ export class TermPolicyQueue extends QueueBase {
         assets: IStorageAssetReference[]
     ): ITermPolicyDeleteContentEffect {
         return {
-            queue: EnumTermPolicyQueue.termPolicy,
+            queue: EnumQueueName.termPolicy,
             name: EnumTermPolicyProcess.deleteContent,
             data: {
                 assets: assets.map(({ disk, key }) => ({ disk, key })),

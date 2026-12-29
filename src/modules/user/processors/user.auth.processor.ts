@@ -1,15 +1,13 @@
 import { Job } from 'bullmq';
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import {
-    EnumUserAuthProcess,
-    EnumUserQueue,
-} from '@modules/user/enums/user.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumUserAuthProcess } from '@modules/user/enums/user.enum';
 import { UserProcessPurgeExpiredUseCase } from '@modules/user/use-cases/user.process-purge-expired.use-case';
 
-@QueueProcessor(EnumUserQueue.userAuth)
-export class UserAuthProcessor extends QueueProcessorBase {
+@QueueProcessor(EnumQueueName.userAuth)
+export class UserAuthProcessor extends OutboxProcessorBase {
     constructor(
         private readonly userProcessPurgeExpiredUseCase: UserProcessPurgeExpiredUseCase
     ) {

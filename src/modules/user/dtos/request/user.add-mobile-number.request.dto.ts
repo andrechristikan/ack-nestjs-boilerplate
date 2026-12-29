@@ -12,6 +12,7 @@ export const UserAddMobileNumberRequestSchema = UserCreateRequestSchema.pick({
     .extend({
         number: z
             .string()
+            .trim()
             .min(8)
             .max(22)
             .regex(HelperNumberDigitsRegex)
@@ -24,6 +25,7 @@ export const UserAddMobileNumberRequestSchema = UserCreateRequestSchema.pick({
             }),
         phoneCode: z
             .string()
+            .trim()
             .min(1)
             .max(6)
             .regex(HelperNumberDigitsRegex)

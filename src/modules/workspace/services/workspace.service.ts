@@ -163,7 +163,6 @@ export class WorkspaceService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceCreated,
                 userId,
@@ -193,7 +192,6 @@ export class WorkspaceService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceUpdated,
                 userId: authContext.userId,
@@ -223,7 +221,6 @@ export class WorkspaceService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceVisibilityUpdated,
                 userId: authContext.userId,
@@ -253,7 +250,6 @@ export class WorkspaceService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceUpdated,
                 userId: authContext.userId,
@@ -313,24 +309,20 @@ export class WorkspaceService {
 
     /** Returns the ids of the live workspaces the user owns; one with another member throws the owner-transfer-required exception. */
     async getOwnedForSelfDelete(userId: string): Promise<string[]> {
-        const workspaceIds =
-            await this.workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser(
-                userId
-            );
-        if (workspaceIds.length === 0) {
-            return [];
-        }
-
-        const hasOtherMembers =
-            await this.workspaceRepository.existsOwnedWithOtherMembers(
-                workspaceIds,
-                userId
-            );
+        const owned =
+            await this.workspaceMemberRepository.findLiveOwnedByUser(userId);
+        const hasOtherMembers = owned.some(
+            workspace => workspace.hasOtherMembers
+        );
         if (hasOtherMembers) {
             throw new WorkspaceOwnerTransferRequiredException();
         }
 
-        return workspaceIds;
+        return owned.map(workspace => workspace.workspaceId);
+    }
+
+    async existsLive(workspaceId: string): Promise<boolean> {
+        return this.workspaceRepository.existsLiveById(workspaceId);
     }
 
     async getListOffsetByAdmin(

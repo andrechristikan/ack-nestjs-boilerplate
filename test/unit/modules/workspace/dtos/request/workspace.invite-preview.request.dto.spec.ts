@@ -9,30 +9,17 @@ describe('WorkspaceInvitePreviewRequestSchema', () => {
         expect(result).toEqual(payload);
     });
 
-    it('trims the inviteToken', () => {
+    it('parses an inviteToken with surrounding spaces unchanged', () => {
         const result = WorkspaceInvitePreviewRequestSchema.parse({
             inviteToken: '  token  ',
         });
 
-        expect(result).toEqual({ inviteToken: 'token' });
+        expect(result).toEqual({ inviteToken: '  token  ' });
     });
 
     it('rejects an empty inviteToken', () => {
         const result = WorkspaceInvitePreviewRequestSchema.safeParse({
             inviteToken: '',
-        });
-
-        expect(result.error?.issues).toEqual([
-            expect.objectContaining({
-                path: ['inviteToken'],
-                code: 'too_small',
-            }),
-        ]);
-    });
-
-    it('rejects a whitespace-only inviteToken', () => {
-        const result = WorkspaceInvitePreviewRequestSchema.safeParse({
-            inviteToken: '   ',
         });
 
         expect(result.error?.issues).toEqual([

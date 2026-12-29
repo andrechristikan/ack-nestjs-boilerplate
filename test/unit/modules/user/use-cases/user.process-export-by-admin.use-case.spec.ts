@@ -18,10 +18,6 @@ import type {
     IStorageAsset,
 } from '@common/storage/interfaces/storage.interface';
 import { StorageObjectService } from '@common/storage/services/storage.object.service';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import type {
     IActivityLogActorPayload,
     IActivityLogCreateManyEffect,
@@ -30,14 +26,15 @@ import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queu
 import {
     EnumStorageDisk,
     EnumActivityLogAction,
+    EnumQueueName,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
     EnumNotificationProcessResultStatus,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import type { IUserExportByAdminPayload } from '@modules/user/interfaces/user.interface';
@@ -63,7 +60,8 @@ describe('UserProcessExportByAdminUseCase', () => {
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     let useCase: UserProcessExportByAdminUseCase;
     let helperDateService: HelperDateService;
 
@@ -78,7 +76,6 @@ describe('UserProcessExportByAdminUseCase', () => {
     const activityLog: IActivityLogActorPayload = {
         apiKeyId: 'api-key-1',
         actorUserId: 'admin-quill',
-        workspaceId: null,
         requestLog: buildRequestLog(),
     };
     const payload: IUserExportByAdminPayload = {
@@ -101,7 +98,7 @@ describe('UserProcessExportByAdminUseCase', () => {
         expiresInMs: 86400000,
     };
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.processResult,
@@ -118,7 +115,7 @@ describe('UserProcessExportByAdminUseCase', () => {
         idempotencyKey: 'notify',
     };
     const activityEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,

@@ -6,7 +6,6 @@ import { DeviceFingerprintRegex } from '@modules/device/constants/device.constan
 export const DeviceRequestSchema = z.strictObject({
     fingerprint: z
         .string()
-        .trim()
         .min(32)
         .max(128)
         .regex(DeviceFingerprintRegex)
@@ -22,7 +21,7 @@ export const DeviceRequestSchema = z.strictObject({
         description: 'Device platform',
         example: EnumDevicePlatform.ios,
     }),
-    notificationToken: z.string().trim().min(1).max(512).optional().meta({
+    notificationToken: z.string().min(1).max(512).optional().meta({
         description: 'Notification token for push notifications',
         example: 'fcm_token_1234567890abcdef',
     }),

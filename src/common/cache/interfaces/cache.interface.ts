@@ -1,8 +1,6 @@
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type {
-    EnumCacheProcess,
-    EnumCacheQueue,
-} from '@common/cache/enums/cache.enum';
+import type { EnumQueueName } from '@generated/prisma-client/client';
+import type { EnumCacheProcess } from '@common/cache/enums/cache.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 
 export interface ICacheLease {
@@ -19,7 +17,7 @@ export interface ICacheInvalidatePayload {
 }
 
 export interface ICacheInvalidateEffect extends IOutboxEffect {
-    queue: EnumCacheQueue.cache;
+    queue: typeof EnumQueueName.cache;
     name: EnumCacheProcess.invalidate;
     data: ICacheInvalidatePayload;
 }

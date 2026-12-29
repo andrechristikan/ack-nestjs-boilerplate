@@ -11,6 +11,7 @@ import type { WorkspaceMember } from '@generated/prisma-client/client';
 import type {
     IWorkspaceMember,
     IWorkspaceMemberWithEmail,
+    IWorkspaceOwned,
     IWorkspaceOwnedUser,
     IWorkspaceTransferMember,
 } from '@modules/workspace/interfaces/workspace.interface';
@@ -32,7 +33,7 @@ export interface IWorkspaceMemberRepository {
         workspaceMemberId: string,
         workspaceId: string
     ): Promise<IWorkspaceMemberWithEmail | null>;
-    findLiveOwnedWorkspaceIdsByUser(userId: string): Promise<string[]>;
+    findLiveOwnedByUser(userId: string): Promise<IWorkspaceOwned[]>;
     countOwnedActiveByUser(userId: string): Promise<number>;
     findWithPaginationOffset(
         workspaceId: string,

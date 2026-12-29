@@ -11,7 +11,7 @@ describe('AwsUnavailableException', () => {
             expect(exception).toBeInstanceOf(AppBaseException);
             expect(exception).toMatchObject({
                 module: 'aws',
-                statusCode: 51401,
+                statusCode: 51400,
                 statusCodeKey: 'unavailable',
                 httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
                 messagePath: 'aws.error.unavailable',

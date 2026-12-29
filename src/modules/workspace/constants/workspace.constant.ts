@@ -42,6 +42,11 @@ export const WorkspaceMemberRefSelect = {
 } satisfies Prisma.WorkspaceMemberSelect;
 
 /** @public */
+export const WorkspaceMemberIdSelect = {
+    id: true,
+} satisfies Prisma.WorkspaceMemberSelect;
+
+/** @public */
 export const WorkspaceMemberWithUserInclude = {
     user: { select: UserMemberSelect },
 } satisfies Prisma.WorkspaceMemberInclude;

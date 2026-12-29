@@ -16,7 +16,6 @@ import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 import { EnumProjectMemberOrderBy } from '@modules/project/enums/project.enum';
-import { ProjectUtil } from '@modules/project/utils/project.util';
 
 @Injectable()
 export class ProjectGetMembersListUseCase implements IAppUseCase<
@@ -26,8 +25,7 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
     constructor(
         private readonly projectMemberService: ProjectMemberService,
         private readonly paginationQueryUtil: PaginationQueryUtil,
-        private readonly requestStoreService: RequestStoreService,
-        private readonly projectUtil: ProjectUtil
+        private readonly requestStoreService: RequestStoreService
     ) {}
 
     async execute(
@@ -48,7 +46,7 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
                 params
             );
 
-        const managesMembers = this.projectUtil.managesMembers(
+        const managesMembers = this.projectMemberService.managesMembers(
             workspaceContext.workspaceMember,
             projectContext.projectMember
         );
@@ -58,7 +56,7 @@ export class ProjectGetMembersListUseCase implements IAppUseCase<
                 return this.projectMemberService.toMemberView(member);
             }
 
-            const censored = this.projectUtil.toCensoredMember(member);
+            const censored = this.projectMemberService.toCensoredMember(member);
             return this.projectMemberService.toMemberView(censored);
         });
         return { data: members, ...others };

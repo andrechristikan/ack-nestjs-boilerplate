@@ -10,24 +10,19 @@ import {
     EnumActivityLogAction,
     EnumDevicePlatform,
     EnumMfaChallengePurpose,
+    EnumQueueName,
     EnumRoleType,
     EnumUserLoginFrom,
     EnumUserLoginWith,
 } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import type { IAuthToken } from '@modules/auth/interfaces/auth.interface';
-import type {
-    IDeviceIdentity,
-    IDeviceLoginUpsert,
-} from '@modules/device/interfaces/device.interface';
+import type { IDeviceIdentity } from '@modules/device/interfaces/device.interface';
 import { DeviceService } from '@modules/device/services/device.service';
 import { DeviceUtil } from '@modules/device/utils/device.util';
 import type { DeviceRequestDto } from '@modules/device/dtos/request/device.request.dto';
@@ -62,7 +57,10 @@ import {
 } from '@test/unit/helpers/test.unit.request.helper';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
-import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import {
+    TestUnitUserConfigValues,
+    buildDeviceLoginUpsert,
+} from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserLoginCredentialUseCase', () => {
     const userAuthService: MockProxy<UserAuthService> = mock<UserAuthService>();
@@ -82,7 +80,8 @@ describe('UserLoginCredentialUseCase', () => {
         mock<ActivityLogQueue>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     let useCase: UserLoginCredentialUseCase;
@@ -112,7 +111,7 @@ describe('UserLoginCredentialUseCase', () => {
         notificationToken: null,
     };
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -132,12 +131,7 @@ describe('UserLoginCredentialUseCase', () => {
         methods: [EnumMfaMethod.passkey, EnumMfaMethod.backupCode],
         passkeyOptions,
     };
-    const upserted = {
-        device: { id: 'device-one' },
-        deviceOwnership: { id: 'ownership-one' },
-        isNewDevice: true,
-        otherOwnershipIds: [],
-    } as unknown as IDeviceLoginUpsert;
+    const upserted = buildDeviceLoginUpsert('user-bramble', true, []);
     const session: IUserAuthSession = {
         tokens,
         sessionId: 'session-bramble',
@@ -377,7 +371,6 @@ describe('UserLoginCredentialUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 null,
-                null,
                 {
                     action: EnumActivityLogAction.userLoginFailed,
                     userId: 'user-bramble',
@@ -554,7 +547,6 @@ describe('UserLoginCredentialUseCase', () => {
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userVerificationEmailSent,

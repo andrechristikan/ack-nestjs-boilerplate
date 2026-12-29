@@ -37,7 +37,8 @@ describe('UserSendVerificationMobileNumberUseCase', () => {
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthJwtAccessContext('user-swift');
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const entry = buildActivityLogCreateManyEffect('activityLog');
     const mobileNumber: IUserMobileNumberSummary = {
         id: 'mobile-swift',
@@ -104,7 +105,6 @@ describe('UserSendVerificationMobileNumberUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userVerificationMobileNumberSent,
                 }

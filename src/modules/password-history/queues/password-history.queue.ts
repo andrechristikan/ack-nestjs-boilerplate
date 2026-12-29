@@ -5,10 +5,8 @@ import { Queue } from 'bullmq';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
-import {
-    EnumPasswordHistoryProcess,
-    EnumPasswordHistoryQueue,
-} from '@modules/password-history/enums/password-history.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumPasswordHistoryProcess } from '@modules/password-history/enums/password-history.enum';
 
 @Injectable()
 export class PasswordHistoryQueue extends QueueBase {
@@ -16,7 +14,7 @@ export class PasswordHistoryQueue extends QueueBase {
     private readonly purgeExpiredCron: string;
 
     constructor(
-        @InjectQueue(EnumPasswordHistoryQueue.passwordHistory)
+        @InjectQueue(EnumQueueName.passwordHistory)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService
     ) {

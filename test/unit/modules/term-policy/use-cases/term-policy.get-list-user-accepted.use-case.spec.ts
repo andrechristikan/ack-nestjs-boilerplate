@@ -24,6 +24,7 @@ import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { TermPolicyAcceptanceService } from '@modules/term-policy/services/term-policy.acceptance.service';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyGetListUserAcceptedUseCase } from '@modules/term-policy/use-cases/term-policy.get-list-user-accepted.use-case';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { TermPolicyAcceptedListRequestDto } from '@modules/term-policy/dtos/request/term-policy.accepted-list.request.dto';
 import type {
     ITermPolicyContentView,
@@ -56,11 +57,11 @@ describe('TermPolicyGetListUserAcceptedUseCase', () => {
         availableSearch: [],
         availableOrderBy: ['latest'],
     };
-    const cursorPage = {
-        type: EnumPaginationType.cursor as const,
+    const cursorPage: IResponsePaginationReturn<ITermPolicyUserAcceptance> = {
+        type: EnumPaginationType.cursor,
         perPage: 20,
         hasNext: false,
-        data: [] as ITermPolicyUserAcceptance[],
+        data: [],
     };
 
     const userContext = buildUserContext(

@@ -30,7 +30,8 @@ describe('ProjectLeaveUseCase', () => {
         mock<ProjectMemberService>();
 
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
 
     let useCase: ProjectLeaveUseCase;
 

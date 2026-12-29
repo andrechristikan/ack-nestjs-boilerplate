@@ -5,10 +5,6 @@ import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { Queue } from 'bullmq';
-import {
-    EnumOutboxProcess,
-    EnumOutboxQueue,
-} from '@common/outbox/enums/outbox.enum';
 import { OutboxQueue } from '@common/outbox/queues/outbox.queue';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
@@ -29,7 +25,7 @@ describe('OutboxQueue', () => {
             providers: [
                 OutboxQueue,
                 {
-                    provide: getQueueToken(EnumOutboxQueue.outbox),
+                    provide: getQueueToken('outbox'),
                     useValue: outboxQueue,
                 },
                 { provide: ConfigService, useValue: configService },
@@ -45,10 +41,10 @@ describe('OutboxQueue', () => {
             await queue.onModuleInit();
 
             expect(outboxQueue.upsertJobScheduler).toHaveBeenCalledWith(
-                EnumOutboxProcess.sweep,
+                'sweep',
                 { every: 60000 },
                 {
-                    name: EnumOutboxProcess.sweep,
+                    name: 'sweep',
                     data: {},
                     opts: { removeOnComplete: { count: 20 } },
                 }
@@ -59,10 +55,10 @@ describe('OutboxQueue', () => {
             await queue.onModuleInit();
 
             expect(outboxQueue.upsertJobScheduler).toHaveBeenCalledWith(
-                EnumOutboxProcess.scrubExpired,
+                'scrubExpired',
                 { pattern: '0 4 * * *', tz: 'Asia/Jakarta' },
                 {
-                    name: EnumOutboxProcess.scrubExpired,
+                    name: 'scrubExpired',
                     data: {},
                     opts: {},
                 }

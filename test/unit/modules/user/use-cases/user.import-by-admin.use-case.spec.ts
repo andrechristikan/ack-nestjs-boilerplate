@@ -14,7 +14,6 @@ import { EnumFileStatusCodeError } from '@common/file/enums/file.status-code.enu
 import { FileImportException } from '@common/file/exceptions/file.import.exception';
 import { FileExceedMaxDataImportException } from '@common/file/exceptions/file.exceed-max-data-import.exception';
 import { FileRequiredExtractFirstException } from '@common/file/exceptions/file.required-extract-first.exception';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import { UserImportEmailExistException } from '@modules/user/exceptions/user.import-email-exist.exception';
 import { UserImportUsernameExistException } from '@modules/user/exceptions/user.import-username-exist.exception';
 import { UserUsernameContainBadWordException } from '@modules/user/exceptions/user.username-contain-bad-word.exception';
@@ -40,7 +39,11 @@ import {
     buildAuthJwtAccessContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
-import { EnumStorageDisk } from '@generated/prisma-client/client';
+import {
+    EnumQueueName,
+    EnumStorageDisk,
+} from '@generated/prisma-client/client';
+import { EnumUserProcess } from '@modules/user/enums/user.enum';
 import {
     EnumTestUnitImportRefusalStep,
     stubImportRefusal,
@@ -79,7 +82,7 @@ describe('UserImportByAdminUseCase', () => {
         ),
     };
     const importEffect: IUserImportByAdminEffect = {
-        queue: EnumUserQueue.user,
+        queue: EnumQueueName.user,
         name: EnumUserProcess.importByAdmin,
         data: {
             rows: [
@@ -92,7 +95,6 @@ describe('UserImportByAdminUseCase', () => {
             activityLog: {
                 apiKeyId: apiKeyContext.apiKey.id,
                 actorUserId: authContext.userId,
-                workspaceId: null,
                 requestLog: requestContext.requestLog,
             },
             created: null,
@@ -101,7 +103,7 @@ describe('UserImportByAdminUseCase', () => {
         idempotencyKey: null,
     };
     const deleteEffect: IUserDeleteImportEffect = {
-        queue: EnumUserQueue.user,
+        queue: EnumQueueName.user,
         name: EnumUserProcess.deleteImport,
         data: { userId: authContext.userId, ...asset },
         priority: EnumQueuePriority.low,
@@ -214,8 +216,7 @@ describe('UserImportByAdminUseCase', () => {
             expect(activityLogQueue.toPayload).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                authContext,
-                null
+                authContext
             );
             expect(userQueue.importByAdminEffect).toHaveBeenCalledWith(
                 imported,

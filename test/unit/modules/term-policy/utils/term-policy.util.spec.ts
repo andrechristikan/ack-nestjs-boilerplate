@@ -34,20 +34,6 @@ describe('TermPolicyUtil', () => {
         util = module.get(TermPolicyUtil);
     });
 
-    describe('isContentSizeAllowed', () => {
-        it('returns false for an empty object', () => {
-            expect(util.isContentSizeAllowed(0)).toBe(false);
-        });
-
-        it('returns true at the configured maximum', () => {
-            expect(util.isContentSizeAllowed(4096)).toBe(true);
-        });
-
-        it('returns false above the configured maximum', () => {
-            expect(util.isContentSizeAllowed(4097)).toBe(false);
-        });
-    });
-
     describe('isContentRefused', () => {
         it('returns false for a confirmed object', () => {
             expect(util.isContentRefused(accepted)).toBe(false);

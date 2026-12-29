@@ -11,7 +11,6 @@ import { EnumHelperStatusCodeError } from '@common/helper/enums/helper.status-co
 import { MessageService } from '@common/message/services/message.service';
 import { EnumNotificationChannel } from '@generated/prisma-client/client';
 import { NotificationPushDeliveryService } from '@modules/notification/services/notification.push.delivery.service';
-import { EnumNotificationPushProcess } from '@modules/notification/enums/notification.enum';
 import { NotificationRepository } from '@modules/notification/repositories/notification.repository';
 import {
     buildSealedNotificationPayload,
@@ -21,7 +20,10 @@ import { NotificationPushDeliveryNotFoundException } from '@modules/notification
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type { IFirebasePushResult } from '@common/firebase/interfaces/firebase.interface';
 import { FirebaseService } from '@common/firebase/services/firebase.service';
-import { EnumNotificationStep } from '@modules/notification/enums/notification.enum';
+import {
+    EnumNotificationPushProcess,
+    EnumNotificationStep,
+} from '@modules/notification/enums/notification.enum';
 import { NotificationUtil } from '@modules/notification/utils/notification.util';
 
 describe('NotificationPushDeliveryService', () => {
@@ -324,7 +326,7 @@ describe('NotificationPushDeliveryService', () => {
     });
 
     describe('stampSentInTx', () => {
-        const tx: IDatabaseTransactionClient =
+        const tx: MockProxy<IDatabaseTransactionClient> =
             mock<IDatabaseTransactionClient>();
 
         it('stamps sentAt on the push delivery row on the caller tx', async () => {

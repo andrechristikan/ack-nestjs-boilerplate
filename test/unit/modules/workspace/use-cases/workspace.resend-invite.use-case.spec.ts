@@ -28,6 +28,7 @@ import type {
     WorkspaceInvite,
 } from '@generated/prisma-client/client';
 import { UserService } from '@modules/user/services/user.service';
+import { EnumWorkspaceInviteExpiry } from '@modules/workspace/enums/workspace.enum';
 import type { WorkspaceInviteResendRequestDto } from '@modules/workspace/dtos/request/workspace.invite-resend.request.dto';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
@@ -118,7 +119,8 @@ describe('WorkspaceResendInviteUseCase', () => {
         signUpLink: 'https://app.example.com/sign-up/token-value',
     };
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const notice: IWorkspaceInviteNotice = {
         workspaceName: 'Acme',
         inviterName: 'Jane Doe',
@@ -245,7 +247,7 @@ describe('WorkspaceResendInviteUseCase', () => {
                 userContext,
                 workspaceContext,
                 'invite-1',
-                { expiryDuration: 14 } as WorkspaceInviteResendRequestDto
+                { expiryDuration: EnumWorkspaceInviteExpiry.twoWeeks }
             );
             expect(
                 workspaceInviteService.resolveExpiresInDays
@@ -268,9 +270,7 @@ describe('WorkspaceResendInviteUseCase', () => {
                 userContext,
                 workspaceContext,
                 'invite-1',
-                {
-                    expiryDuration: 14,
-                } as WorkspaceInviteResendRequestDto
+                { expiryDuration: EnumWorkspaceInviteExpiry.twoWeeks }
             );
 
             expect(

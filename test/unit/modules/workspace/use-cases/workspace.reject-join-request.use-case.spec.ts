@@ -39,7 +39,8 @@ describe('WorkspaceRejectJoinRequestUseCase', () => {
         mock<WorkspaceJoinRequestService>();
     const workspace: Workspace = buildWorkspace();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const joinRequest: IWorkspaceJoinRequestWithEmail = {
         id: 'join-request-1',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),

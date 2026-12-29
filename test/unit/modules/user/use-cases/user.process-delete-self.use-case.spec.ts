@@ -3,7 +3,11 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
+import {
+    EnumActivityLogAction,
+    EnumQueueName,
+} from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
@@ -11,10 +15,6 @@ import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import type {
     IActivityLogActorPayload,
     IActivityLogCreateManyEffect,
@@ -76,7 +76,8 @@ describe('UserProcessDeleteSelfUseCase', () => {
 
     let useCase: UserProcessDeleteSelfUseCase;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-05T00:00:00.000Z');
     const photo = {
         key: 'photo-profile/user-cinder/current.png',
@@ -92,7 +93,6 @@ describe('UserProcessDeleteSelfUseCase', () => {
     const activityLog: IActivityLogActorPayload = {
         apiKeyId: 'api-key-1',
         actorUserId: 'user-cinder',
-        workspaceId: null,
         requestLog: buildRequestLog(),
     };
     const payload: IUserDeleteSelfPayload = {
@@ -101,7 +101,7 @@ describe('UserProcessDeleteSelfUseCase', () => {
         activityLog,
     };
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,

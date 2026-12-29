@@ -139,17 +139,13 @@ export class UserChangePasswordUseCase implements IAppUseCase<
             user.username,
             user.name
         );
-        const checks = [
+        await Promise.all([
             this.authPasswordService.assertAllowed(newPassword, contextWords),
-        ];
-        if (passwordCheck.isPasswordChecked) {
-            const historyCheck = this.passwordHistoryService.assertNew(
+            this.passwordHistoryService.assertNew(
                 authContext.userId,
                 newPassword
-            );
-            checks.push(historyCheck);
-        }
-        await Promise.all(checks);
+            ),
+        ]);
         const password = await this.authPasswordService.create(newPassword);
 
         await this.databaseService.withTransaction(async tx => {
@@ -195,7 +191,6 @@ export class UserChangePasswordUseCase implements IAppUseCase<
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userPasswordChanged,
                 }

@@ -18,16 +18,14 @@ import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
     EnumDevicePlatform,
+    EnumQueueName,
     EnumUserReauthenticationAction,
 } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
@@ -76,10 +74,11 @@ describe('DeviceRemoveUseCase', () => {
     const userContext = buildUserContext(user);
     const authContext = buildAuthJwtAccessContext(user.id);
     const factorState = buildMfaFactorState('user-1');
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-01-05T00:00:00.000Z');
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -392,7 +391,6 @@ describe('DeviceRemoveUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userDeviceRemoved,
                     userId: 'user-1',
@@ -465,6 +463,32 @@ describe('DeviceRemoveUseCase', () => {
                 sessionService.revokeByDeviceOwnershipInTx
             ).not.toHaveBeenCalled();
             expect(deviceService.removeOwnershipInTx).not.toHaveBeenCalled();
+        });
+
+        it('rejects a device with no unrevoked ownership before any proof and opens no transaction', async () => {
+            const failure = new DeviceNotFoundException();
+            deviceService.assertOwnershipUnrevoked.mockRejectedValue(failure);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    'device-ownership-1',
+                    dto
+                )
+            ).rejects.toBe(failure);
+
+            expect(deviceService.assertOwnershipUnrevoked).toHaveBeenCalledWith(
+                'user-1',
+                'device-ownership-1'
+            );
+            expect(
+                userAuthService.checkReauthenticationPassword
+            ).not.toHaveBeenCalled();
+            expect(mfaService.checkReauthentication).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('rethrows an AppBaseException of the transaction as it is, adding no entry', async () => {

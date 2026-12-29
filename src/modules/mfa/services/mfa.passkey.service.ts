@@ -357,6 +357,13 @@ export class MfaPasskeyService {
         }
     }
 
+    assertOwned(passkeys: MfaPasskey[], passkeyId: string): void {
+        const isOwned = passkeys.some(({ id }) => id === passkeyId);
+        if (!isOwned) {
+            throw new MfaPasskeyNotFoundException();
+        }
+    }
+
     async existsByUserInTx(
         tx: IDatabaseTransactionClient,
         userId: string
@@ -370,15 +377,12 @@ export class MfaPasskeyService {
         passkeyId: string,
         name: string
     ): Promise<void> {
-        const isUpdated = await this.mfaPasskeyRepository.updateNameInTx(
+        await this.mfaPasskeyRepository.updateNameInTx(
             tx,
             userId,
             passkeyId,
             name
         );
-        if (!isUpdated) {
-            throw new MfaPasskeyNotFoundException();
-        }
     }
 
     async deleteInTx(
@@ -386,14 +390,7 @@ export class MfaPasskeyService {
         userId: string,
         passkeyId: string
     ): Promise<void> {
-        const isDeleted = await this.mfaPasskeyRepository.deleteInTx(
-            tx,
-            userId,
-            passkeyId
-        );
-        if (!isDeleted) {
-            throw new MfaPasskeyNotFoundException();
-        }
+        await this.mfaPasskeyRepository.deleteInTx(tx, userId, passkeyId);
     }
 
     async deleteByUserInTx(

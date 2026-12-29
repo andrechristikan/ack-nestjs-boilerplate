@@ -12,7 +12,6 @@ import type { User } from '@generated/prisma-client/client';
 import type {
     IUser,
     IUserMobileNumber,
-    IUserProfile,
 } from '@modules/user/interfaces/user.interface';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
@@ -128,23 +127,6 @@ describe('UserUtil', () => {
             expect(util.toCensoredMobileNumber(mobileNumber)).toEqual({
                 ...mobileNumber,
                 number: '+628********90',
-            });
-        });
-    });
-
-    describe('toCensoredProfile', () => {
-        it('censors the email and each mobile number and keeps every other field', () => {
-            const profile: IUserProfile = {
-                ...iUser,
-                email: 'marigold.finch@example.com',
-                country,
-                mobileNumbers: [mobileNumber],
-            };
-
-            expect(util.toCensoredProfile(profile)).toEqual({
-                ...profile,
-                email: 'mari********ch@e**********',
-                mobileNumbers: [{ ...mobileNumber, number: '+628********90' }],
             });
         });
     });

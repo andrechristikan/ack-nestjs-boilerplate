@@ -4,10 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
-import {
-    EnumUserAuthProcess,
-    EnumUserQueue,
-} from '@modules/user/enums/user.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumUserAuthProcess } from '@modules/user/enums/user.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 
 @Injectable()
@@ -16,7 +14,7 @@ export class UserAuthQueue extends QueueBase {
     private readonly purgeExpiredCron: string;
 
     constructor(
-        @InjectQueue(EnumUserQueue.userAuth)
+        @InjectQueue(EnumQueueName.userAuth)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService
     ) {

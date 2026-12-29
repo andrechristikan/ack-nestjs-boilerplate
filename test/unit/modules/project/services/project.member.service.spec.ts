@@ -59,7 +59,8 @@ describe('ProjectMemberService', () => {
         mock<StorageObjectService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
@@ -186,6 +187,65 @@ describe('ProjectMemberService', () => {
                 user: { ...member.user, photo: view },
             });
             expect(result.user.email).toBe('jane@example.com');
+        });
+    });
+
+    describe('managesMembers', () => {
+        it('returns true for a workspace owner with no project row', () => {
+            const result = service.managesMembers(
+                {
+                    ...baseWorkspaceMember,
+                    role: EnumWorkspaceMemberRole.owner,
+                },
+                null
+            );
+
+            expect(result).toBe(true);
+        });
+
+        it('returns true for a workspace admin with a project viewer row', () => {
+            const result = service.managesMembers(
+                {
+                    ...baseWorkspaceMember,
+                    role: EnumWorkspaceMemberRole.admin,
+                },
+                { ...baseProjectMember, role: EnumProjectMemberRole.viewer }
+            );
+
+            expect(result).toBe(true);
+        });
+
+        it('returns true for a workspace member with a project admin row', () => {
+            const result = service.managesMembers(baseWorkspaceMember, {
+                ...baseProjectMember,
+                role: EnumProjectMemberRole.admin,
+            });
+
+            expect(result).toBe(true);
+        });
+
+        it.each([EnumProjectMemberRole.member, EnumProjectMemberRole.viewer])(
+            'returns false for a workspace member with a project %s row',
+            role => {
+                const result = service.managesMembers(baseWorkspaceMember, {
+                    ...baseProjectMember,
+                    role,
+                });
+
+                expect(result).toBe(false);
+            }
+        );
+    });
+
+    describe('toCensoredMember', () => {
+        it('censors the member user email and preserves the remaining fields', () => {
+            expect(service.toCensoredMember(baseProjectMemberRow)).toEqual({
+                ...baseProjectMemberRow,
+                user: {
+                    ...baseProjectMemberRow.user,
+                    email: '****@e**********',
+                },
+            });
         });
     });
 
@@ -386,8 +446,6 @@ describe('ProjectMemberService', () => {
 
     describe('createInTx', () => {
         it('delegates to the repository with the given transaction', async () => {
-            const tx: MockProxy<IDatabaseTransactionClient> =
-                mock<IDatabaseTransactionClient>();
             projectMemberRepository.createInTx.mockResolvedValue();
 
             const result = await service.createInTx(
@@ -412,8 +470,6 @@ describe('ProjectMemberService', () => {
 
     describe('removeByWorkspaceAndUserInTx', () => {
         it('removes the user project memberships of the workspace on the given transaction and returns the count', async () => {
-            const tx: MockProxy<IDatabaseTransactionClient> =
-                mock<IDatabaseTransactionClient>();
             projectMemberRepository.removeByWorkspaceAndUserInTx.mockResolvedValue(
                 3
             );
@@ -437,8 +493,6 @@ describe('ProjectMemberService', () => {
 
     describe('removeByUserInTx', () => {
         it('removes every project membership of the user on the given transaction and returns the count', async () => {
-            const tx: MockProxy<IDatabaseTransactionClient> =
-                mock<IDatabaseTransactionClient>();
             projectMemberRepository.removeByUserInTx.mockResolvedValue(4);
 
             const result = await service.removeByUserInTx(
@@ -753,7 +807,6 @@ describe('ProjectMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectMemberAssigned,
                     userId: authContext.userId,
@@ -767,7 +820,6 @@ describe('ProjectMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectMemberAssignedByAdmin,
                     userId: targetMember.userId,
@@ -869,7 +921,6 @@ describe('ProjectMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectMemberRoleUpdated,
                     userId: authContext.userId,
@@ -883,7 +934,6 @@ describe('ProjectMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectMemberRoleUpdatedByAdmin,
                     userId: written.userId,
@@ -982,7 +1032,6 @@ describe('ProjectMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectMemberRemoved,
                     userId: authContext.userId,
@@ -996,7 +1045,6 @@ describe('ProjectMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectMemberRemovedByAdmin,
                     userId: written.userId,
@@ -1058,7 +1106,6 @@ describe('ProjectMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.projectMemberLeft,
                     userId: written.userId,

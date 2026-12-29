@@ -17,6 +17,7 @@ export const UserLoginVerifyMfaRequestSchema = z.strictObject({
     }),
     code: z
         .string()
+        .trim()
         .min(1)
         .max(32)
         .regex(HelperNumberDigitsRegex, {
@@ -29,6 +30,7 @@ export const UserLoginVerifyMfaRequestSchema = z.strictObject({
         }),
     backupCode: z
         .string()
+        .trim()
         .min(1)
         .max(32)
         .regex(UserBackupCodeRegex, {

@@ -2,16 +2,16 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
+import {
+    EnumActivityLogAction,
+    EnumQueueName,
+} from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { MfaPasskeyNotFoundException } from '@modules/mfa/exceptions/mfa.passkey-not-found.exception';
 import { MfaPasskeyService } from '@modules/mfa/services/mfa.passkey.service';
@@ -32,12 +32,13 @@ describe('MfaUpdatePasskeyUseCase', () => {
 
     let useCase: MfaUpdatePasskeyUseCase;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthJwtAccessContext('user-quartz');
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -84,7 +85,6 @@ describe('MfaUpdatePasskeyUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userMfaPasskeyUpdated }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
@@ -92,7 +92,10 @@ describe('MfaUpdatePasskeyUseCase', () => {
 
         it('adds no entry when the passkey is not the caller', async () => {
             const failure = new MfaPasskeyNotFoundException();
-            mfaPasskeyService.updateNameInTx.mockRejectedValue(failure);
+            mfaPasskeyService.getManyForCheckByUser.mockResolvedValue([]);
+            mfaPasskeyService.assertOwned.mockImplementation(() => {
+                throw failure;
+            });
 
             await expect(
                 useCase.execute(
@@ -104,6 +107,14 @@ describe('MfaUpdatePasskeyUseCase', () => {
                 )
             ).rejects.toBe(failure);
 
+            expect(
+                mfaPasskeyService.getManyForCheckByUser
+            ).toHaveBeenCalledWith('user-quartz');
+            expect(mfaPasskeyService.assertOwned).toHaveBeenCalledWith(
+                [],
+                'passkey-other'
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
     });

@@ -3,7 +3,11 @@ import type { OnApplicationBootstrap } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { EnumOutboxStatus } from '@generated/prisma-client/client';
-import type { Outbox, Prisma } from '@generated/prisma-client/client';
+import type {
+    EnumQueueName,
+    Outbox,
+    Prisma,
+} from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
@@ -52,7 +56,7 @@ export class OutboxService implements OnApplicationBootstrap {
     }
 
     private async enqueue(rows: IOutboxDispatchRow[]): Promise<number> {
-        const rowsByQueue = new Map<string, IOutboxDispatchRow[]>();
+        const rowsByQueue = new Map<EnumQueueName, IOutboxDispatchRow[]>();
         for (const row of rows) {
             const group = rowsByQueue.get(row.queue) ?? [];
             group.push(row);
@@ -120,7 +124,7 @@ export class OutboxService implements OnApplicationBootstrap {
     }
 
     private async enqueueGroup(
-        queueName: string,
+        queueName: EnumQueueName,
         rows: IOutboxDispatchRow[]
     ): Promise<string[]> {
         try {
@@ -170,7 +174,7 @@ export class OutboxService implements OnApplicationBootstrap {
     }
 
     private toDedupeKey(
-        queue: string,
+        queue: EnumQueueName,
         name: string,
         idempotencyKey: string
     ): string {

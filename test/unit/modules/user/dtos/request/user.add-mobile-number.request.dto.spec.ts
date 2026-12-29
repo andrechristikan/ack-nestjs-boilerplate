@@ -68,6 +68,37 @@ describe('UserAddMobileNumberRequestSchema', () => {
         ]);
     });
 
+    it('trims the number and the phone code', () => {
+        const result = UserAddMobileNumberRequestSchema.parse({
+            ...payload,
+            number: `  ${payload.number}  `,
+            phoneCode: `  ${payload.phoneCode}  `,
+        });
+
+        expect(result).toEqual(payload);
+    });
+
+    it('rejects a blank number and a blank phone code', () => {
+        const result = UserAddMobileNumberRequestSchema.safeParse({
+            ...payload,
+            number: ' '.repeat(8),
+            phoneCode: ' ',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['number'], code: 'too_small' }),
+            expect.objectContaining({
+                path: ['number'],
+                code: 'invalid_format',
+            }),
+            expect.objectContaining({ path: ['phoneCode'], code: 'too_small' }),
+            expect.objectContaining({
+                path: ['phoneCode'],
+                code: 'invalid_format',
+            }),
+        ]);
+    });
+
     it('rejects an empty password', () => {
         const result = UserAddMobileNumberRequestSchema.safeParse({
             ...payload,

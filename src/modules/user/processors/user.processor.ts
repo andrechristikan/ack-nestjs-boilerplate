@@ -1,4 +1,3 @@
-import { EnumUserProcess } from '@modules/user/enums/user.enum';
 import type {
     IUserDeleteImportPayload,
     IUserDeletePhotoPayload,
@@ -14,13 +13,14 @@ import { UserProcessExportByAdminUseCase } from '@modules/user/use-cases/user.pr
 import { UserProcessImportByAdminUseCase } from '@modules/user/use-cases/user.process-import-by-admin.use-case';
 import { UserProcessRevokeSocialTokenUseCase } from '@modules/user/use-cases/user.process-revoke-social-token.use-case';
 import { Job } from 'bullmq';
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
-import { EnumUserQueue } from '@modules/user/enums/user.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumUserProcess } from '@modules/user/enums/user.enum';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 
-@QueueProcessor(EnumUserQueue.user)
-export class UserProcessor extends QueueProcessorBase {
+@QueueProcessor(EnumQueueName.user)
+export class UserProcessor extends OutboxProcessorBase {
     constructor(
         private readonly userProcessDeletePhotoUseCase: UserProcessDeletePhotoUseCase,
         private readonly userProcessDeleteImportUseCase: UserProcessDeleteImportUseCase,

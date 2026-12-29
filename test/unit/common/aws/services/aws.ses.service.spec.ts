@@ -11,6 +11,7 @@ import {
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
+import { AwsSesTemplateBodyRequiredException } from '@common/aws/exceptions/aws.ses-template-body-required.exception';
 import { AwsUnavailableException } from '@common/aws/exceptions/aws.unavailable.exception';
 import type {
     IAwsSesSend,
@@ -357,10 +358,9 @@ describe('AwsSesService', () => {
                 subject: 'Welcome',
             });
 
-            await expect(rejection).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesTemplateBodyRequired,
-            });
+            await expect(rejection).rejects.toBeInstanceOf(
+                AwsSesTemplateBodyRequiredException
+            );
             expect(send).not.toHaveBeenCalled();
         });
 
@@ -510,10 +510,7 @@ describe('AwsSesService', () => {
                     welcome,
                     { name: 'goodbye', subject: 'Goodbye' },
                 ])
-            ).rejects.toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesTemplateBodyRequired,
-            });
+            ).rejects.toBeInstanceOf(AwsSesTemplateBodyRequiredException);
             expect(send).not.toHaveBeenCalled();
         });
 

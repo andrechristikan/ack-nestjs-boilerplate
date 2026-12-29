@@ -1,12 +1,4 @@
 /** @public */
-export enum EnumNotificationQueue {
-    notification = 'notification',
-    notificationEmail = 'notificationEmail',
-    notificationPush = 'notificationPush',
-    notificationSms = 'notificationSms',
-}
-
-/** @public */
 export enum EnumNotificationProcess {
     notify = 'notify',
 }

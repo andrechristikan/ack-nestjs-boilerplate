@@ -17,6 +17,8 @@ import {
     Prisma,
 } from '@generated/prisma-client/client';
 import type { Policy } from '@generated/prisma-client/client';
+import { createMongoAbility } from '@casl/ability';
+import type { IPolicyAbilityRule } from '@modules/policy/interfaces/policy.interface';
 import { PolicyService } from '@modules/policy/services/policy.service';
 import { EnumPolicyStatusCodeError } from '@modules/policy/enums/policy.status-code.enum';
 import { PolicyNotFoundException } from '@modules/policy/exceptions/policy.not-found.exception';
@@ -91,8 +93,8 @@ describe('PolicyService', () => {
                     action: [EnumPolicyAction.manage],
                 },
             ];
-            const ability = { can: vi.fn() };
-            policyAbilityFactory.createByUser.mockReturnValue(ability as never);
+            const ability: IPolicyAbilityRule = createMongoAbility();
+            policyAbilityFactory.createByUser.mockReturnValue(ability);
             policyAbilityFactory.handlerPolicies.mockReturnValue(false);
 
             let thrown: unknown;
@@ -123,8 +125,8 @@ describe('PolicyService', () => {
                     action: [EnumPolicyAction.manage],
                 },
             ];
-            const ability = { can: vi.fn() };
-            policyAbilityFactory.createByUser.mockReturnValue(ability as never);
+            const ability: IPolicyAbilityRule = createMongoAbility();
+            policyAbilityFactory.createByUser.mockReturnValue(ability);
             policyAbilityFactory.handlerPolicies.mockReturnValue(true);
 
             const result = service.validatePolicyGuard(

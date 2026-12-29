@@ -22,6 +22,17 @@ describe('DeviceRefreshRequestSchema', () => {
         expect(result).toEqual(cleared);
     });
 
+    it('parses a notification token with surrounding spaces unchanged', () => {
+        const spaced = {
+            ...payload,
+            notificationToken: `  ${payload.notificationToken}  `,
+        };
+
+        const result = DeviceRefreshRequestSchema.parse(spaced);
+
+        expect(result).toEqual(spaced);
+    });
+
     it.each(['name', 'notificationToken'] as const)(
         'rejects a payload missing %s',
         field => {

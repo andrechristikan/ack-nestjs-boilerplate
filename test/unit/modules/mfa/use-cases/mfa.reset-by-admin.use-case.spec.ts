@@ -13,6 +13,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumRoleType,
 } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
@@ -28,7 +29,6 @@ import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queu
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationSnapshot } from '@modules/notification/interfaces/notification.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
@@ -78,7 +78,7 @@ describe('MfaResetByAdminUseCase', () => {
         encryptedTokens: ['cipher(token-one)'],
     };
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.resetMfaByAdmin,
@@ -95,7 +95,8 @@ describe('MfaResetByAdminUseCase', () => {
         idempotencyKey: null,
     };
     const revoked: ISessionRef[] = [{ id: 'session-one', userId: 'user-1' }];
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-05T00:00:00.000Z');
 
     beforeAll(() => {
@@ -109,13 +110,7 @@ describe('MfaResetByAdminUseCase', () => {
 
     beforeEach(async () => {
         activityLogQueue.recordEffect.mockImplementation(
-            (
-                _requestContext,
-                _apiKeyContext,
-                _authContext,
-                _workspaceContext,
-                input
-            ) =>
+            (_requestContext, _apiKeyContext, _authContext, input) =>
                 input.action === EnumActivityLogAction.adminUserMfaReset
                     ? adminEntry
                     : targetEntry
@@ -259,7 +254,6 @@ describe('MfaResetByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminUserMfaReset,
                     metadata: {
@@ -274,7 +268,6 @@ describe('MfaResetByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userMfaResetByAdmin,
                     userId: 'user-marten',

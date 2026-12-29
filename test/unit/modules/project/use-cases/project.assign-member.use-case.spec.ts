@@ -44,7 +44,8 @@ describe('ProjectAssignMemberUseCase', () => {
         mock<WorkspaceMemberService>();
 
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
 
     let useCase: ProjectAssignMemberUseCase;
 

@@ -3,11 +3,7 @@ import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumUserEncryptionPurpose,
-    EnumUserProcess,
-    EnumUserQueue,
-} from '@modules/user/enums/user.enum';
+import { EnumUserEncryptionPurpose } from '@modules/user/enums/user.enum';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
@@ -39,7 +35,7 @@ describe('UserQueue', () => {
                     }),
                 },
                 {
-                    provide: getQueueToken(EnumUserQueue.user),
+                    provide: getQueueToken('user'),
                     useValue: userQueue,
                 },
             ],
@@ -55,8 +51,8 @@ describe('UserQueue', () => {
             });
 
             expect(effect).toEqual({
-                queue: EnumUserQueue.user,
-                name: EnumUserProcess.deletePhoto,
+                queue: 'user',
+                name: 'deletePhoto',
                 data: {
                     userId: 'user-persimmon',
                     disk: EnumStorageDisk.public,
@@ -76,8 +72,8 @@ describe('UserQueue', () => {
             });
 
             expect(effect).toEqual({
-                queue: EnumUserQueue.user,
-                name: EnumUserProcess.deleteImport,
+                queue: 'user',
+                name: 'deleteImport',
                 data: {
                     userId: 'user-persimmon',
                     disk: EnumStorageDisk.private,
@@ -100,7 +96,6 @@ describe('UserQueue', () => {
             ];
             const activityLog: IActivityLogActorPayload = {
                 actorUserId: 'admin-bramble',
-                workspaceId: null,
                 apiKeyId: 'api-key-1',
                 requestLog: buildRequestContext().requestLog,
             };
@@ -108,8 +103,8 @@ describe('UserQueue', () => {
             const effect = queue.importByAdminEffect(rows, activityLog);
 
             expect(effect).toEqual({
-                queue: EnumUserQueue.user,
-                name: EnumUserProcess.importByAdmin,
+                queue: 'user',
+                name: 'importByAdmin',
                 data: {
                     rows: [
                         {
@@ -140,7 +135,6 @@ describe('UserQueue', () => {
         it('returns the medium-priority exportByAdmin effect holding the filters and the activity payload given, exported null, no business key', () => {
             const activityLog: IActivityLogActorPayload = {
                 actorUserId: 'admin-bramble',
-                workspaceId: null,
                 apiKeyId: 'api-key-1',
                 requestLog: buildRequestContext().requestLog,
             };
@@ -153,8 +147,8 @@ describe('UserQueue', () => {
             );
 
             expect(effect).toEqual({
-                queue: EnumUserQueue.user,
-                name: EnumUserProcess.exportByAdmin,
+                queue: 'user',
+                name: 'exportByAdmin',
                 data: {
                     status: [EnumUserStatus.active],
                     roleId: 'role-bramble',
@@ -178,8 +172,8 @@ describe('UserQueue', () => {
             );
 
             expect(effect).toEqual({
-                queue: EnumUserQueue.user,
-                name: EnumUserProcess.revokeSocialToken,
+                queue: 'user',
+                name: 'revokeSocialToken',
                 data: {
                     userId: 'user-bramble',
                     provider: EnumUserSocialProvider.socialGithub,
@@ -196,7 +190,6 @@ describe('UserQueue', () => {
         it('returns the high-priority deleteSelf effect holding the user id, the owned workspace ids, and the activity payload only, no business key', () => {
             const activityLog: IActivityLogActorPayload = {
                 actorUserId: 'user-bramble',
-                workspaceId: null,
                 apiKeyId: 'api-key-1',
                 requestLog: buildRequestContext().requestLog,
             };
@@ -208,8 +201,8 @@ describe('UserQueue', () => {
             );
 
             expect(effect).toEqual({
-                queue: EnumUserQueue.user,
-                name: EnumUserProcess.deleteSelf,
+                queue: 'user',
+                name: 'deleteSelf',
                 data: {
                     userId: 'user-bramble',
                     ownedWorkspaceIds: ['workspace-one', 'workspace-two'],

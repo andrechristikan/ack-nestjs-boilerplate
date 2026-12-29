@@ -7,6 +7,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumUserReauthenticationAction,
     EnumVerificationType,
 } from '@generated/prisma-client/client';
@@ -19,7 +20,6 @@ import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
@@ -76,7 +76,8 @@ describe('UserVerificationService', () => {
         'verification.retentionInMs': 7776000000,
     };
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-01T00:00:00.000Z');
 
     const baseUser: IUser = buildUser('user-flint', 'flint@example.com');
@@ -108,7 +109,7 @@ describe('UserVerificationService', () => {
     };
 
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.verifiedEmail,
@@ -259,7 +260,6 @@ describe('UserVerificationService', () => {
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userEmailVerified,

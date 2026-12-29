@@ -4,7 +4,6 @@ import { ConfigService } from '@nestjs/config';
 import { Job, UnrecoverableError } from 'bullmq';
 import type { Prisma } from '@generated/prisma-client/client';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { CacheService } from '@common/cache/services/cache.service';
 import type { ILoggerError } from '@common/logger/interfaces/logger.interface';
 import { MessageService } from '@common/message/services/message.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
@@ -15,17 +14,14 @@ import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 import type { IOutboxJobPayload } from '@common/outbox/interfaces/outbox.interface';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 
-export abstract class QueueProcessorBase extends WorkerHost {
-    private readonly logger = new Logger(QueueProcessorBase.name);
+export abstract class OutboxProcessorBase extends WorkerHost {
+    private readonly logger = new Logger(OutboxProcessorBase.name);
 
     @Inject(SentryService)
     protected readonly sentryService: SentryService;
 
     @Inject(MessageService)
     protected readonly messageService: MessageService;
-
-    @Inject(CacheService)
-    protected readonly cacheService: CacheService;
 
     @Inject(OutboxService)
     protected readonly outboxService: OutboxService;

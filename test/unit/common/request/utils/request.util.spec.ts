@@ -149,14 +149,15 @@ describe('RequestUtil', () => {
                 region: 'CA',
                 city: 'San Francisco',
             });
-            expect(log.userAgent).toEqual({
+            const userAgent: UserAgent = {
                 ua: null,
                 browser: null,
                 cpu: null,
                 device: null,
                 engine: null,
                 os: null,
-            } as UserAgent);
+            };
+            expect(log.userAgent).toEqual(userAgent);
         });
 
         it('leaves geo-location null when geoip has no match for the resolved IP', () => {

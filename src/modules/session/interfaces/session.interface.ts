@@ -1,15 +1,16 @@
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type { Prisma, Session } from '@generated/prisma-client/client';
+import type {
+    EnumQueueName,
+    Prisma,
+    Session,
+} from '@generated/prisma-client/client';
+import type { EnumSessionProcess } from '@modules/session/enums/session.enum';
 import type {
     SessionListSelect,
     SessionRefSelect,
 } from '@modules/session/constants/session.constant';
 import type { IUserRefView } from '@modules/user/interfaces/user.interface';
-import type {
-    EnumSessionProcess,
-    EnumSessionQueue,
-} from '@modules/session/enums/session.enum';
 
 export type ISessionList = Prisma.SessionGetPayload<{
     select: typeof SessionListSelect;
@@ -32,7 +33,7 @@ export interface ISessionPurgeLoginsPayload {
 }
 
 export interface ISessionPurgeLoginsEffect extends IOutboxEffect {
-    queue: EnumSessionQueue.session;
+    queue: typeof EnumQueueName.session;
     name: EnumSessionProcess.purgeLogins;
     data: ISessionPurgeLoginsPayload;
 }

@@ -74,7 +74,8 @@ describe('UserService', () => {
         'user.deleteSelfUsernamePattern': 'deleted.{id}',
     };
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-01T00:00:00.000Z');
 
     const role: IRoleWithPolicies = {

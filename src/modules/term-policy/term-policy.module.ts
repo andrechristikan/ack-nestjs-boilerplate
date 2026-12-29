@@ -1,6 +1,6 @@
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
 import { NotificationModule } from '@modules/notification/notification.module';
-import { EnumTermPolicyQueue } from '@modules/term-policy/enums/term-policy.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { TermPolicyQueueFactory } from '@modules/term-policy/factories/term-policy.queue.factory';
 import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
 import { TermPolicyRecipientRepository } from '@modules/term-policy/repositories/term-policy.recipient.repository';
@@ -32,7 +32,7 @@ export class TermPolicyModule {
                 TermPolicyUtil,
                 TermPolicyQueue,
                 {
-                    provide: EnumTermPolicyQueue.termPolicy,
+                    provide: EnumQueueName.termPolicy,
                     useExisting: TermPolicyQueue,
                 },
             ],
@@ -48,7 +48,7 @@ export class TermPolicyModule {
                 ActivityLogModule,
                 NotificationModule,
                 BullModule.registerQueueAsync({
-                    name: EnumTermPolicyQueue.termPolicy,
+                    name: EnumQueueName.termPolicy,
                     useClass: TermPolicyQueueFactory,
                 }),
             ],

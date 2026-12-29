@@ -58,8 +58,11 @@ export class SessionRevokeUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<void>> {
         const { user } = userContext;
         const userId = authContext.userId;
-        const state = await this.mfaService.getFactorState(user.id);
-        // Sequential by design: a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
+        // Sequential by design: cheap check before the expensive work it guards; a credential proof, awaited alone; a statement whose failure is the answer, awaited before an unrelated write
+        const [state] = await Promise.all([
+            this.mfaService.getFactorState(user.id),
+            this.sessionService.assertUnrevoked(userId, sessionId),
+        ]);
         const input = {
             action: EnumUserReauthenticationAction.sessionRevoke,
             password: password ?? null,
@@ -147,7 +150,6 @@ export class SessionRevokeUseCase implements IAppUseCase<
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userSessionRevoked,
                 }

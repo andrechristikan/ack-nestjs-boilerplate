@@ -20,7 +20,6 @@ import type {
     IWorkspaceMemberView,
 } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceGetMembersListUseCase } from '@modules/workspace/use-cases/workspace.get-members-list.use-case';
-import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 import {
     buildWorkspace,
     buildWorkspaceMember,
@@ -68,14 +67,12 @@ describe('WorkspaceGetMembersListUseCase', () => {
         user: { ...workspaceMemberRow.user, photo: null },
     };
     let useCase: WorkspaceGetMembersListUseCase;
-    let workspaceUtil: WorkspaceUtil;
 
     beforeEach(async () => {
         workspaceMemberService.toMemberView.mockReturnValue(memberView);
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 WorkspaceGetMembersListUseCase,
-                WorkspaceUtil,
                 {
                     provide: WorkspaceMemberService,
                     useValue: workspaceMemberService,
@@ -90,7 +87,6 @@ describe('WorkspaceGetMembersListUseCase', () => {
         }).compile();
 
         useCase = module.get(WorkspaceGetMembersListUseCase);
-        workspaceUtil = module.get(WorkspaceUtil);
     });
 
     describe('execute', () => {
@@ -156,20 +152,20 @@ describe('WorkspaceGetMembersListUseCase', () => {
                     data: [workspaceMemberRow],
                 };
                 workspaceMemberService.getMembersList.mockResolvedValue(page);
-                const toCensoredMember = vi.spyOn(
-                    workspaceUtil,
-                    'toCensoredMember'
-                );
+                workspaceMemberService.managesMembers.mockReturnValue(true);
+                const callerMember = buildWorkspaceMember('user-1', role);
 
                 const result = await useCase.execute(
-                    buildWorkspaceContext(
-                        buildWorkspace(),
-                        buildWorkspaceMember('user-1', role)
-                    ),
+                    buildWorkspaceContext(buildWorkspace(), callerMember),
                     {}
                 );
 
-                expect(toCensoredMember).not.toHaveBeenCalled();
+                expect(
+                    workspaceMemberService.managesMembers
+                ).toHaveBeenCalledExactlyOnceWith(callerMember);
+                expect(
+                    workspaceMemberService.toCensoredMember
+                ).not.toHaveBeenCalled();
                 expect(
                     workspaceMemberService.toMemberView
                 ).toHaveBeenCalledExactlyOnceWith(workspaceMemberRow);
@@ -185,34 +181,34 @@ describe('WorkspaceGetMembersListUseCase', () => {
                 data: [workspaceMemberRow],
             };
             workspaceMemberService.getMembersList.mockResolvedValue(page);
-            const toCensoredMember = vi.spyOn(
-                workspaceUtil,
-                'toCensoredMember'
-            );
-
-            const result = await useCase.execute(
-                buildWorkspaceContext(
-                    buildWorkspace(),
-                    buildWorkspaceMember(
-                        'user-1',
-                        EnumWorkspaceMemberRole.member
-                    )
-                ),
-                {}
-            );
-
-            expect(toCensoredMember).toHaveBeenCalledExactlyOnceWith(
-                workspaceMemberRow
-            );
-            expect(
-                workspaceMemberService.toMemberView
-            ).toHaveBeenCalledExactlyOnceWith({
+            const censored: IWorkspaceMember = {
                 ...workspaceMemberRow,
                 user: {
                     ...workspaceMemberRow.user,
                     email: '****@e**********',
                 },
-            });
+            };
+            workspaceMemberService.managesMembers.mockReturnValue(false);
+            workspaceMemberService.toCensoredMember.mockReturnValue(censored);
+            const callerMember = buildWorkspaceMember(
+                'user-1',
+                EnumWorkspaceMemberRole.member
+            );
+
+            const result = await useCase.execute(
+                buildWorkspaceContext(buildWorkspace(), callerMember),
+                {}
+            );
+
+            expect(
+                workspaceMemberService.managesMembers
+            ).toHaveBeenCalledExactlyOnceWith(callerMember);
+            expect(
+                workspaceMemberService.toCensoredMember
+            ).toHaveBeenCalledExactlyOnceWith(workspaceMemberRow);
+            expect(
+                workspaceMemberService.toMemberView
+            ).toHaveBeenCalledExactlyOnceWith(censored);
             expect(result).toEqual({ ...page, data: [memberView] });
         });
     });

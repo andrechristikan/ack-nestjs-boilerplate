@@ -7,7 +7,7 @@ import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseExtensionFactory } from '@common/database/factories/database.extension.factory';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 
-/** Shared module: DatabaseService for every repository's statements and `withTransaction`, DatabaseUtil and DatabaseExtensionFactory for every repository and service. */
+/** Shared module: DatabaseService for every statement, transaction, and commit hook, DatabaseUtil for every caller creating or checking an id, storing a JSON value, mapping a database error, or censoring the database URL. */
 @Global()
 @Module({})
 export class DatabaseModule {
@@ -28,7 +28,7 @@ export class DatabaseModule {
                 DatabaseService,
                 DatabaseUtil,
             ],
-            exports: [DatabaseService, DatabaseUtil, DatabaseExtensionFactory],
+            exports: [DatabaseService, DatabaseUtil],
             imports: [],
         };
     }

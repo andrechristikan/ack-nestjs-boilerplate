@@ -156,6 +156,23 @@ export class DeviceOwnershipRepository
         return count > 0;
     }
 
+    async existsUnrevokedById(
+        userId: string,
+        deviceOwnershipId: string
+    ): Promise<boolean> {
+        const ownership =
+            await this.databaseService.client.deviceOwnership.findFirst({
+                where: {
+                    id: deviceOwnershipId,
+                    userId,
+                    isRevoked: false,
+                },
+                select: DeviceOwnershipRefSelect,
+            });
+
+        return ownership !== null;
+    }
+
     async removeOwnershipInTx(
         tx: IDatabaseTransactionClient,
         userId: string,

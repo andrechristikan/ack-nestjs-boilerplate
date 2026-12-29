@@ -9,13 +9,6 @@ import {
     EnumUserSignUpWith,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
-import { ConfigService } from '@nestjs/config';
-import { UserUtil } from '@modules/user/utils/user.util';
-import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
-import {
-    TestUnitKitConfigValues,
-    TestUnitKitProviders,
-} from '@test/unit/helpers/test.unit.kit.helper';
 import { CountryService } from '@modules/country/services/country.service';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
@@ -127,15 +120,6 @@ describe('UserGetProfileUseCase', () => {
                     provide: UserMobileNumberService,
                     useValue: userMobileNumberService,
                 },
-                UserUtil,
-                ...TestUnitKitProviders,
-                {
-                    provide: ConfigService,
-                    useValue: buildConfigService({
-                        ...TestUnitKitConfigValues,
-                        'message.availableLanguages': ['en'],
-                    }),
-                },
             ],
         }).compile();
         useCase = module.get(UserGetProfileUseCase);
@@ -170,12 +154,18 @@ describe('UserGetProfileUseCase', () => {
             userMobileNumberService.getListByUser.mockResolvedValue(
                 mobileNumbers
             );
+            userProfileService.toCensoredProfile.mockReturnValue(censored);
             userProfileService.toProfileView.mockReturnValue(view);
 
             await expect(useCase.execute(userContext)).resolves.toEqual({
                 data: view,
             });
 
+            expect(userProfileService.toCensoredProfile).toHaveBeenCalledWith({
+                ...userContext.user,
+                country,
+                mobileNumbers,
+            });
             expect(userProfileService.toProfileView).toHaveBeenCalledWith(
                 censored
             );

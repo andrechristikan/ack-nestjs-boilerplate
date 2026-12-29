@@ -1,4 +1,4 @@
-import { EnumPasswordHistoryQueue } from '@modules/password-history/enums/password-history.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { PasswordHistoryQueueFactory } from '@modules/password-history/factories/password-history.queue.factory';
 import { PasswordHistoryQueue } from '@modules/password-history/queues/password-history.queue';
 import { PasswordHistoryRepository } from '@modules/password-history/repositories/password-history.repository';
@@ -13,14 +13,14 @@ import { Module } from '@nestjs/common';
         PasswordHistoryService,
         PasswordHistoryQueue,
         {
-            provide: EnumPasswordHistoryQueue.passwordHistory,
+            provide: EnumQueueName.passwordHistory,
             useExisting: PasswordHistoryQueue,
         },
     ],
     exports: [PasswordHistoryService, PasswordHistoryQueue],
     imports: [
         BullModule.registerQueueAsync({
-            name: EnumPasswordHistoryQueue.passwordHistory,
+            name: EnumQueueName.passwordHistory,
             useClass: PasswordHistoryQueueFactory,
         }),
     ],

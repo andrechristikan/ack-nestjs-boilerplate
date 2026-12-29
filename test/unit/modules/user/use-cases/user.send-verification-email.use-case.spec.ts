@@ -33,7 +33,8 @@ describe('UserSendVerificationEmailUseCase', () => {
         mock<ActivityLogQueue>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const entry = buildActivityLogCreateManyEffect('activityLog');
 
     let useCase: UserSendVerificationEmailUseCase;
@@ -118,7 +119,6 @@ describe('UserSendVerificationEmailUseCase', () => {
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userVerificationEmailSent,

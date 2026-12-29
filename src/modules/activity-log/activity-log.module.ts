@@ -1,4 +1,4 @@
-import { EnumActivityLogQueue } from '@modules/activity-log/enums/activity-log.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { ActivityLogQueueFactory } from '@modules/activity-log/factories/activity-log.queue.factory';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { ActivityLogRepository } from '@modules/activity-log/repositories/activity-log.repository';
@@ -15,14 +15,14 @@ import { Module } from '@nestjs/common';
         ActivityLogUtil,
         ActivityLogQueue,
         {
-            provide: EnumActivityLogQueue.activityLog,
+            provide: EnumQueueName.activityLog,
             useExisting: ActivityLogQueue,
         },
     ],
     exports: [ActivityLogService, ActivityLogUtil, ActivityLogQueue],
     imports: [
         BullModule.registerQueueAsync({
-            name: EnumActivityLogQueue.activityLog,
+            name: EnumQueueName.activityLog,
             useClass: ActivityLogQueueFactory,
         }),
     ],

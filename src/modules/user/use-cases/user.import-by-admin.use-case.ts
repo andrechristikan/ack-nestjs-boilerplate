@@ -96,8 +96,7 @@ export class UserImportByAdminUseCase implements IAppUseCase<
         const activityLog = this.activityLogQueue.toPayload(
             requestContext,
             apiKeyContext,
-            authContext,
-            null
+            authContext
         );
         const importEffect = this.userQueue.importByAdminEffect(
             rows,

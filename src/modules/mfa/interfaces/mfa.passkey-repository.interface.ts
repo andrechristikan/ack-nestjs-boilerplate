@@ -33,12 +33,12 @@ export interface IMfaPasskeyRepository {
         userId: string,
         passkeyId: string,
         name: string
-    ): Promise<boolean>;
+    ): Promise<void>;
     deleteInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         passkeyId: string
-    ): Promise<boolean>;
+    ): Promise<void>;
     deleteByUserInTx(
         tx: IDatabaseTransactionClient,
         userId: string

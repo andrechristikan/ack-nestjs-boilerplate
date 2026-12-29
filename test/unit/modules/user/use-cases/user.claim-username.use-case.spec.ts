@@ -34,7 +34,8 @@ describe('UserClaimUsernameUseCase', () => {
         buildUser('user-sable', 'user-sable@example.com')
     );
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const dto: UserClaimUsernameRequestDto = {
         username: 'sableGrove' as Lowercase<string>,
     };

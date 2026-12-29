@@ -5,7 +5,8 @@ import { Queue } from 'bullmq';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
-import { EnumMfaProcess, EnumMfaQueue } from '@modules/mfa/enums/mfa.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumMfaProcess } from '@modules/mfa/enums/mfa.enum';
 
 @Injectable()
 export class MfaQueue extends QueueBase {
@@ -13,7 +14,7 @@ export class MfaQueue extends QueueBase {
     private readonly purgeExpiredCron: string;
 
     constructor(
-        @InjectQueue(EnumMfaQueue.mfa)
+        @InjectQueue(EnumQueueName.mfa)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService
     ) {

@@ -125,18 +125,12 @@ describe('MessageService', () => {
     describe('setValidationImportMessage', () => {
         it('groups the mapped validation messages under their row', () => {
             translate.mockImplementation((path: string) => path);
+            const errors: TestIssue[] = [
+                { message: 'm1', path: ['a'], code: 'too_small' },
+            ];
 
             const result = service.setValidationImportMessage([
-                {
-                    row: 3,
-                    errors: [
-                        {
-                            message: 'm1',
-                            path: ['a'],
-                            code: 'too_small',
-                        } as TestIssue,
-                    ],
-                },
+                { row: 3, errors },
             ]);
 
             expect(result).toEqual([
@@ -156,13 +150,13 @@ describe('MessageService', () => {
 
     describe('resolveIssueKey', () => {
         it('camel-cases a snake_case issue code', () => {
-            const issue = { message: 'm', code: 'too_small' } as TestIssue;
+            const issue: TestIssue = { message: 'm', code: 'too_small' };
 
             expect(service['resolveIssueKey'](issue)).toBe('tooSmall');
         });
 
         it('falls back to the default key when no code is present', () => {
-            const issue = { message: 'm' } as TestIssue;
+            const issue: TestIssue = { message: 'm' };
 
             expect(service['resolveIssueKey'](issue)).toBe(
                 MessageValidationIssueFallbackKey
@@ -170,7 +164,7 @@ describe('MessageService', () => {
         });
 
         it('falls back to the default key when the code is not a string', () => {
-            const issue = { message: 'm', code: 123 } as TestIssue;
+            const issue: TestIssue = { message: 'm', code: 123 };
 
             expect(service['resolveIssueKey'](issue)).toBe(
                 MessageValidationIssueFallbackKey
@@ -180,31 +174,31 @@ describe('MessageService', () => {
 
     describe('resolveIssueProperty', () => {
         it('returns Unknown for an empty path', () => {
-            const issue = { message: 'm', path: [] } as TestIssue;
+            const issue: TestIssue = { message: 'm', path: [] };
 
             expect(service['resolveIssueProperty'](issue)).toBe('Unknown');
         });
 
         it('returns Unknown when no path is given', () => {
-            const issue = { message: 'm' } as TestIssue;
+            const issue: TestIssue = { message: 'm' };
 
             expect(service['resolveIssueProperty'](issue)).toBe('Unknown');
         });
 
         it('joins plain path segments with a dot', () => {
-            const issue = {
+            const issue: TestIssue = {
                 message: 'm',
                 path: ['user', 'email'],
-            } as TestIssue;
+            };
 
             expect(service['resolveIssueProperty'](issue)).toBe('user.email');
         });
 
         it('reads the key of an object path segment', () => {
-            const issue = {
+            const issue: TestIssue = {
                 message: 'm',
                 path: [{ key: 'items' }, 0, 'email'],
-            } as TestIssue;
+            };
 
             expect(service['resolveIssueProperty'](issue)).toBe(
                 'items.0.email'
@@ -214,11 +208,11 @@ describe('MessageService', () => {
 
     describe('createValidationMessage', () => {
         it('uses the overridden translation when it differs from the issue message', () => {
-            const issue = {
+            const issue: TestIssue = {
                 message: 'auth.error.custom',
                 path: ['field'],
                 code: 'custom',
-            } as TestIssue;
+            };
             translate.mockReturnValueOnce('Custom message');
 
             const result = service['createValidationMessage'](issue);
@@ -232,11 +226,11 @@ describe('MessageService', () => {
         });
 
         it('falls back to the request.error path when no override applies', () => {
-            const issue = {
+            const issue: TestIssue = {
                 message: 'plain text, not a path',
                 path: ['field'],
                 code: 'too_small',
-            } as TestIssue;
+            };
             translate.mockImplementation((path: string) =>
                 path === issue.message ? issue.message : 'Fallback message'
             );

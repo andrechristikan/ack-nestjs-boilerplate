@@ -24,10 +24,6 @@ import type {
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { DatabaseService } from '@common/database/services/database.service';
@@ -35,10 +31,13 @@ import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
+import { EnumTermPolicyProcess } from '@modules/term-policy/enums/term-policy.enum';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
 import { TermPolicyContentEmptyException } from '@modules/term-policy/exceptions/term-policy.content-empty.exception';
 import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
@@ -49,10 +48,6 @@ import { TermPolicyLanguageDuplicateException } from '@modules/term-policy/excep
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
 import { TermPolicyStatusInvalidException } from '@modules/term-policy/exceptions/term-policy.status-invalid.exception';
 import { EnumTermPolicyStatusCodeError } from '@modules/term-policy/enums/term-policy.status-code.enum';
-import {
-    EnumTermPolicyProcess,
-    EnumTermPolicyQueue,
-} from '@modules/term-policy/enums/term-policy.enum';
 import type {
     ITermPolicyContent,
     ITermPolicyContentCheck,
@@ -85,7 +80,8 @@ describe('TermPolicyService', () => {
         mock<TermPolicyContentService>();
 
     const timestamp = new Date('2026-01-01T00:00:00.000Z');
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext: IRequestContext = {
         requestLog: {
             userAgent: {
@@ -104,14 +100,14 @@ describe('TermPolicyService', () => {
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthJwtAccessContext('admin-1');
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
     const publishEffect: ITermPolicyPublishEffect = {
-        queue: EnumTermPolicyQueue.termPolicy,
+        queue: EnumQueueName.termPolicy,
         name: EnumTermPolicyProcess.publish,
         data: {
             proceedBy: 'admin-1',
@@ -238,7 +234,7 @@ describe('TermPolicyService', () => {
     describe('getListByAdmin', () => {
         it('delegates to the repository with pagination, type, and status filters', async () => {
             const params = { skip: 0, limit: 20, orderBy: [] };
-            const page = {
+            const page: IResponsePaginationReturn<TermPolicy> = {
                 type: EnumPaginationType.offset,
                 count: 0,
                 perPage: 20,
@@ -246,7 +242,7 @@ describe('TermPolicyService', () => {
                 totalPage: 0,
                 hasNext: false,
                 hasPrevious: false,
-                data: [] as TermPolicy[],
+                data: [],
             };
             termPolicyRepository.find.mockResolvedValue(page);
 
@@ -300,11 +296,11 @@ describe('TermPolicyService', () => {
                 orderBy: [],
                 fingerprint: 'aaaaaaaaaaaaaaaa',
             };
-            const page = {
-                type: EnumPaginationType.cursor as const,
+            const page: IResponsePaginationReturn<TermPolicy> = {
+                type: EnumPaginationType.cursor,
                 perPage: 20,
                 hasNext: false,
-                data: [] as TermPolicy[],
+                data: [],
             };
             termPolicyRepository.findPublished.mockResolvedValue(page);
 
@@ -511,7 +507,6 @@ describe('TermPolicyService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminTermPolicyCreated,
                     metadata: activityMetadata,
@@ -574,7 +569,7 @@ describe('TermPolicyService', () => {
 
     describe('deleteByAdminInTx', () => {
         const deleteContentEffect: ITermPolicyDeleteContentEffect = {
-            queue: EnumTermPolicyQueue.termPolicy,
+            queue: EnumQueueName.termPolicy,
             name: EnumTermPolicyProcess.deleteContent,
             data: {
                 assets: [{ disk: contentEn.disk, key: contentEn.key }],
@@ -662,7 +657,6 @@ describe('TermPolicyService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminTermPolicyDeleted,
                     metadata: { ...activityMetadata, termPolicyVersion: 2 },
@@ -820,7 +814,7 @@ describe('TermPolicyService', () => {
             publicContents: [{ ...publicEnItem, language: contentEn.language }],
         };
         const deletePrivateEffect: ITermPolicyDeleteContentEffect = {
-            queue: EnumTermPolicyQueue.termPolicy,
+            queue: EnumQueueName.termPolicy,
             name: EnumTermPolicyProcess.deleteContent,
             data: {
                 assets: [{ key: contentEn.key, disk: EnumStorageDisk.private }],
@@ -908,7 +902,6 @@ describe('TermPolicyService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminTermPolicyPublished,
                     metadata: activityMetadata,

@@ -1,9 +1,13 @@
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type { Outbox, Prisma } from '@generated/prisma-client/client';
+import type {
+    EnumQueueName,
+    Outbox,
+    Prisma,
+} from '@generated/prisma-client/client';
 import type { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 
 export interface IOutboxEffect {
-    queue: string;
+    queue: EnumQueueName;
     name: string;
     data: object;
     priority: EnumQueuePriority;

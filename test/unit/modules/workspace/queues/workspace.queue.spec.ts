@@ -5,9 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { Queue } from 'bullmq';
-import { EnumWorkspaceQueue } from '@modules/workspace/enums/workspace.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { EnumWorkspaceProcess } from '@modules/workspace/enums/workspace.enum';
 import { WorkspaceQueue } from '@modules/workspace/queues/workspace.queue';
 import { MessageService } from '@common/message/services/message.service';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
@@ -32,7 +30,7 @@ describe('WorkspaceQueue', () => {
                 { provide: MessageService, useValue: messageService },
                 WorkspaceQueue,
                 {
-                    provide: getQueueToken(EnumWorkspaceQueue.workspace),
+                    provide: getQueueToken('workspace'),
                     useValue: workspaceQueue,
                 },
                 { provide: ConfigService, useValue: configService },
@@ -49,14 +47,14 @@ describe('WorkspaceQueue', () => {
 
             expect(workspaceQueue.upsertJobScheduler).toHaveBeenCalledTimes(2);
             expect(workspaceQueue.upsertJobScheduler).toHaveBeenCalledWith(
-                EnumWorkspaceProcess.expireStaleInvites,
+                'expireStaleInvites',
                 {
                     pattern: '0 * * * *',
                     tz: 'UTC',
                     immediately: true,
                 },
                 {
-                    name: EnumWorkspaceProcess.expireStaleInvites,
+                    name: 'expireStaleInvites',
                     data: {},
                     opts: {
                         priority: EnumQueuePriority.low,
@@ -64,14 +62,14 @@ describe('WorkspaceQueue', () => {
                 }
             );
             expect(workspaceQueue.upsertJobScheduler).toHaveBeenCalledWith(
-                EnumWorkspaceProcess.expireStaleJoinRequests,
+                'expireStaleJoinRequests',
                 {
                     pattern: '0 * * * *',
                     tz: 'UTC',
                     immediately: true,
                 },
                 {
-                    name: EnumWorkspaceProcess.expireStaleJoinRequests,
+                    name: 'expireStaleJoinRequests',
                     data: {},
                     opts: {
                         priority: EnumQueuePriority.low,
@@ -93,7 +91,6 @@ describe('WorkspaceQueue', () => {
             const activityLog: IActivityLogActorPayload = {
                 apiKeyId: 'api-key-1',
                 actorUserId: 'user-1',
-                workspaceId: 'workspace-1',
                 requestLog: buildRequestContext().requestLog,
             };
 
@@ -104,8 +101,8 @@ describe('WorkspaceQueue', () => {
             );
 
             expect(effect).toEqual({
-                queue: EnumWorkspaceQueue.workspace,
-                name: EnumWorkspaceProcess.softDelete,
+                queue: 'workspace',
+                name: 'softDelete',
                 data: {
                     workspaceId: 'workspace-1',
                     deletedBy: 'user-1',

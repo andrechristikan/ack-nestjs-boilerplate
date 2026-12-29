@@ -42,6 +42,8 @@ export interface ISessionRepository {
         jtiDigest: string,
         idleSince: Date
     ): Promise<boolean>;
+    existsUnrevokedById(userId: string, sessionId: string): Promise<boolean>;
+    existsUnrevokedByUser(userId: string): Promise<boolean>;
     updateJtiInTx(
         tx: IDatabaseTransactionClient,
         sessionId: string,

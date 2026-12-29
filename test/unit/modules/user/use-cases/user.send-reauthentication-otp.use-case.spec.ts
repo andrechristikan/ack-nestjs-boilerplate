@@ -46,7 +46,8 @@ describe('UserSendReauthenticationOtpUseCase', () => {
     const user = buildUser('user-swift', 'user-swift@example.com');
     const userContext = buildUserContext(user);
     const authContext = buildAuthJwtAccessContext(user.id);
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const entry = buildActivityLogCreateManyEffect('activityLog');
     const dto = { action: EnumUserReauthenticationAction.mobileNumberDelete };
     const factorState = buildMfaFactorState('user-swift');
@@ -206,7 +207,6 @@ describe('UserSendReauthenticationOtpUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userReauthenticationOtpSent }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);

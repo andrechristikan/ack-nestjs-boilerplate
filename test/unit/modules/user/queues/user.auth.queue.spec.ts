@@ -4,10 +4,6 @@ import { ConfigService } from '@nestjs/config';
 import type { Queue } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumUserAuthProcess,
-    EnumUserQueue,
-} from '@modules/user/enums/user.enum';
 import { UserAuthQueue } from '@modules/user/queues/user.auth.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -26,7 +22,7 @@ describe('UserAuthQueue', () => {
             providers: [
                 UserAuthQueue,
                 {
-                    provide: getQueueToken(EnumUserQueue.userAuth),
+                    provide: getQueueToken('userAuth'),
                     useValue: userAuthQueue,
                 },
                 { provide: ConfigService, useValue: configService },
@@ -42,10 +38,10 @@ describe('UserAuthQueue', () => {
 
             expect(userAuthQueue.upsertJobScheduler).toHaveBeenCalledTimes(1);
             expect(userAuthQueue.upsertJobScheduler).toHaveBeenCalledWith(
-                EnumUserAuthProcess.purgeExpired,
+                'purgeExpired',
                 { pattern: '0 3 * * *', tz: 'UTC' },
                 {
-                    name: EnumUserAuthProcess.purgeExpired,
+                    name: 'purgeExpired',
                     data: {},
                     opts: { priority: EnumQueuePriority.low },
                 }

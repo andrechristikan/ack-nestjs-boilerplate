@@ -2,9 +2,9 @@ import { QueueBase } from '@common/queue/bases/queue.base';
 import { NotificationKindContract } from '@modules/notification/contracts/notification.kind.contract';
 import {
     EnumNotificationKind,
-    EnumNotificationQueue,
     EnumNotificationSmsProcess,
 } from '@modules/notification/enums/notification.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import type {
     INotificationRecipientRecord,
     INotificationSealedData,
@@ -18,7 +18,7 @@ import { Queue } from 'bullmq';
 @Injectable()
 export class NotificationSmsQueue extends QueueBase {
     constructor(
-        @InjectQueue(EnumNotificationQueue.notificationSms)
+        @InjectQueue(EnumQueueName.notificationSms)
         protected override readonly queue: Queue,
         private readonly notificationUtil: NotificationUtil
     ) {
@@ -39,7 +39,7 @@ export class NotificationSmsQueue extends QueueBase {
         );
 
         return {
-            queue: EnumNotificationQueue.notificationSms,
+            queue: EnumQueueName.notificationSms,
             name: EnumNotificationSmsProcess.send,
             data: {
                 kind,

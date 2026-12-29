@@ -29,6 +29,7 @@ import type {
     WorkspaceInvite,
 } from '@generated/prisma-client/client';
 import { ProjectService } from '@modules/project/services/project.service';
+import { EnumWorkspaceInviteExpiry } from '@modules/workspace/enums/workspace.enum';
 import { UserService } from '@modules/user/services/user.service';
 import type { WorkspaceInviteCreateRequestDto } from '@modules/workspace/dtos/request/workspace.invite-create.request.dto';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
@@ -143,7 +144,8 @@ describe('WorkspaceCreateInviteUseCase', () => {
         expiresInDays: 7,
     };
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const notice: IWorkspaceInviteNotice = {
         workspaceName: 'Acme',
         inviterName: 'Jane Doe',
@@ -363,8 +365,8 @@ describe('WorkspaceCreateInviteUseCase', () => {
                     ...body,
                     projectId: 'project-1',
                     projectRole: EnumProjectMemberRole.member,
-                    expiryDuration: 14,
-                } as WorkspaceInviteCreateRequestDto
+                    expiryDuration: EnumWorkspaceInviteExpiry.twoWeeks,
+                }
             );
 
             expect(
@@ -399,11 +401,11 @@ describe('WorkspaceCreateInviteUseCase', () => {
                 gate.promise
             );
             projectService.getActiveByIdAndWorkspace.mockResolvedValue(project);
-            const withProject = {
+            const withProject: WorkspaceInviteCreateRequestDto = {
                 ...body,
                 projectId: 'project-1',
                 projectRole: EnumProjectMemberRole.member,
-            } as WorkspaceInviteCreateRequestDto;
+            };
 
             const pending = useCase.execute(
                 requestContext,
@@ -452,7 +454,7 @@ describe('WorkspaceCreateInviteUseCase', () => {
                     ...body,
                     projectId: 'project-1',
                     projectRole: EnumProjectMemberRole.member,
-                } as WorkspaceInviteCreateRequestDto
+                }
             );
 
             expect(workspaceInviteService.assertCreatable).toHaveBeenCalledWith(

@@ -1,9 +1,4 @@
 /** @public */
-export enum EnumMfaQueue {
-    mfa = 'mfa',
-}
-
-/** @public */
 export enum EnumMfaProcess {
     purgeExpired = 'purgeExpired',
 }

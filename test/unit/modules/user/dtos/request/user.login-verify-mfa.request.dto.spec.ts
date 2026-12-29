@@ -48,6 +48,42 @@ describe('UserLoginVerifyMfaRequestSchema', () => {
         ]);
     });
 
+    it('trims the code and the backupCode', () => {
+        const result = UserLoginVerifyMfaRequestSchema.parse({
+            ...payload,
+            code: `  ${payload.code}  `,
+            backupCode: `  ${payload.backupCode}  `,
+        });
+
+        expect(result).toEqual(payload);
+    });
+
+    it('rejects a blank code and a blank backupCode', () => {
+        const result = UserLoginVerifyMfaRequestSchema.safeParse({
+            ...payload,
+            code: '   ',
+            backupCode: '   ',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['code'], code: 'too_small' }),
+            expect.objectContaining({
+                path: ['code'],
+                code: 'invalid_format',
+                message: 'mfa.error.codeRequired',
+            }),
+            expect.objectContaining({
+                path: ['backupCode'],
+                code: 'too_small',
+            }),
+            expect.objectContaining({
+                path: ['backupCode'],
+                code: 'invalid_format',
+                message: 'mfa.error.codeRequired',
+            }),
+        ]);
+    });
+
     it('rejects a method outside EnumMfaMethod', () => {
         const result = UserLoginVerifyMfaRequestSchema.safeParse({
             ...payload,

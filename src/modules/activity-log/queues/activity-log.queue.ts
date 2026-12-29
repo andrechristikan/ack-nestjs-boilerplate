@@ -7,11 +7,13 @@ import type {
     IRequestContext,
     IRequestLog,
 } from '@common/request/interfaces/request.interface';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
+import {
+    EnumActivityLogAction,
+    EnumQueueName,
+} from '@generated/prisma-client/client';
 import { ActivityLogActionContract } from '@modules/activity-log/contracts/activity-log.action.contract';
 import {
     EnumActivityLogProcess,
-    EnumActivityLogQueue,
     EnumActivityLogUser,
     EnumActivityLogWorkspace,
 } from '@modules/activity-log/enums/activity-log.enum';
@@ -29,7 +31,6 @@ import type {
 import { ActivityLogUtil } from '@modules/activity-log/utils/activity-log.util';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
-import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.interface';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -41,7 +42,7 @@ export class ActivityLogQueue extends QueueBase {
     private readonly purgeExpiredCron: string;
 
     constructor(
-        @InjectQueue(EnumActivityLogQueue.activityLog)
+        @InjectQueue(EnumQueueName.activityLog)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService,
         private readonly activityLogUtil: ActivityLogUtil,
@@ -231,14 +232,12 @@ export class ActivityLogQueue extends QueueBase {
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext | null,
-        workspaceContext: IWorkspaceContext | null,
         input: IActivityLogInput<EnumActivityLogAction>
     ): IActivityLogCreateManyEffect {
         const payload = this.toPayload(
             requestContext,
             apiKeyContext,
-            authContext,
-            workspaceContext
+            authContext
         );
 
         return this.recordEffectFromPayload(payload, input);
@@ -277,7 +276,7 @@ export class ActivityLogQueue extends QueueBase {
         const createdAtIso = this.helperDateService.formatToIso(createdAt);
 
         return {
-            queue: EnumActivityLogQueue.activityLog,
+            queue: EnumQueueName.activityLog,
             name: EnumActivityLogProcess.createMany,
             data: { rows: [{ ...row, createdAt: createdAtIso }] },
             priority: EnumQueuePriority.low,
@@ -288,25 +287,21 @@ export class ActivityLogQueue extends QueueBase {
     toPayload(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext,
-        workspaceContext: IWorkspaceContext | null
+        authContext: IAuthJwtAccessContext
     ): IActivityLogActorPayload;
     toPayload(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext | null,
-        workspaceContext: IWorkspaceContext | null
+        authContext: IAuthJwtAccessContext | null
     ): IActivityLogContextPayload;
     toPayload(
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
-        authContext: IAuthJwtAccessContext | null,
-        workspaceContext: IWorkspaceContext | null
+        authContext: IAuthJwtAccessContext | null
     ): IActivityLogContextPayload {
         return {
             apiKeyId: apiKeyContext.apiKey.id,
             actorUserId: authContext?.userId ?? null,
-            workspaceId: workspaceContext?.workspaceId ?? null,
             requestLog: requestContext.requestLog,
         };
     }

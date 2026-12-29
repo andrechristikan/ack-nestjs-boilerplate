@@ -1,12 +1,13 @@
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import { EnumMfaProcess, EnumMfaQueue } from '@modules/mfa/enums/mfa.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumMfaProcess } from '@modules/mfa/enums/mfa.enum';
 import { MfaProcessPurgeExpiredUseCase } from '@modules/mfa/use-cases/mfa.process-purge-expired.use-case';
 import { Job } from 'bullmq';
 
-@QueueProcessor(EnumMfaQueue.mfa)
-export class MfaProcessor extends QueueProcessorBase {
+@QueueProcessor(EnumQueueName.mfa)
+export class MfaProcessor extends OutboxProcessorBase {
     constructor(
         private readonly mfaProcessPurgeExpiredUseCase: MfaProcessPurgeExpiredUseCase
     ) {

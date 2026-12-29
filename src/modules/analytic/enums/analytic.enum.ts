@@ -1,9 +1,4 @@
 /** @public */
-export enum EnumAnalyticQueue {
-    analytic = 'analytic',
-}
-
-/** @public */
 export enum EnumAnalyticProcess {
     refreshSnapshot = 'refreshSnapshot',
 }

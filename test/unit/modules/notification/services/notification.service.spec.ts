@@ -16,10 +16,6 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
@@ -32,17 +28,18 @@ import {
     EnumNotificationChannel,
     EnumNotificationPriority,
     EnumNotificationType,
+    EnumQueueName,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
 import { NotificationService } from '@modules/notification/services/notification.service';
 import { NotificationKindContract } from '@modules/notification/contracts/notification.kind.contract';
 import {
-    EnumNotificationKind,
     EnumNotificationEmailProcess,
+    EnumNotificationKind,
     EnumNotificationPushProcess,
-    EnumNotificationQueue,
     EnumNotificationSmsProcess,
 } from '@modules/notification/enums/notification.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { EnumNotificationStatusCodeError } from '@modules/notification/enums/notification.status-code.enum';
 import { NotificationAlreadyReadException } from '@modules/notification/exceptions/notification.already-read.exception';
 import { NotificationInvalidChannelException } from '@modules/notification/exceptions/notification.invalid-channel.exception';
@@ -268,7 +265,7 @@ describe('NotificationService', () => {
     });
 
     describe('createInTx', () => {
-        const tx: IDatabaseTransactionClient =
+        const tx: MockProxy<IDatabaseTransactionClient> =
             mock<IDatabaseTransactionClient>();
         const recipient: INotificationRecipientRecord = {
             userId: 'user-id',
@@ -292,18 +289,53 @@ describe('NotificationService', () => {
             snapshot: null,
             verificationId: null,
         };
-        const emailEffect = {
-            queue: EnumNotificationQueue.notificationEmail,
+        const emailEffect: INotificationEmailSendEffect = {
+            queue: EnumQueueName.notificationEmail,
             name: EnumNotificationEmailProcess.send,
-        } as INotificationEmailSendEffect;
-        const pushEffect = {
-            queue: EnumNotificationQueue.notificationPush,
+            data: {
+                kind: EnumNotificationKind.workspaceInvite,
+                notificationId: 'notification-id',
+                userId: 'user-id',
+                username: 'invitee',
+                encryptedEmail: 'encrypted-email',
+                context: sealedContext,
+                completedSteps: [],
+            },
+            priority: EnumQueuePriority.medium,
+            idempotencyKey: 'send-notification-id',
+        };
+        const pushEffect: INotificationPushSendEffect = {
+            queue: EnumQueueName.notificationPush,
             name: EnumNotificationPushProcess.send,
-        } as INotificationPushSendEffect;
-        const smsEffect = {
-            queue: EnumNotificationQueue.notificationSms,
+            data: {
+                kind: EnumNotificationKind.workspaceInvite,
+                notificationId: 'notification-id',
+                userId: 'user-id',
+                username: 'invitee',
+                encryptedTokens: ['encrypted-token'],
+                context: sealedContext,
+                completedSteps: [],
+                encryptedPendingTokens: null,
+                encryptedFailureTokens: null,
+            },
+            priority: EnumQueuePriority.medium,
+            idempotencyKey: 'send-notification-id',
+        };
+        const smsEffect: INotificationSmsSendEffect = {
+            queue: EnumQueueName.notificationSms,
             name: EnumNotificationSmsProcess.send,
-        } as INotificationSmsSendEffect;
+            data: {
+                kind: EnumNotificationKind.workspaceInvite,
+                notificationId: 'notification-id',
+                userId: 'user-id',
+                username: 'invitee',
+                encryptedMobileNumber: 'encrypted-mobile-number',
+                context: sealedContext,
+                completedSteps: [],
+            },
+            priority: EnumQueuePriority.medium,
+            idempotencyKey: 'send-notification-id',
+        };
 
         beforeEach(() => {
             notificationEmailQueue.sendEffect.mockReturnValue(emailEffect);
@@ -544,7 +576,7 @@ describe('NotificationService', () => {
     });
 
     describe('createManyInTx', () => {
-        const tx: IDatabaseTransactionClient =
+        const tx: MockProxy<IDatabaseTransactionClient> =
             mock<IDatabaseTransactionClient>();
         const metadata = { type: EnumTermPolicyType.privacy, version: 1 };
 
@@ -593,7 +625,7 @@ describe('NotificationService', () => {
 
     describe('markEmailSentInTx', () => {
         it('forwards the ids, the time, and the actor on the same tx', async () => {
-            const tx: IDatabaseTransactionClient =
+            const tx: MockProxy<IDatabaseTransactionClient> =
                 mock<IDatabaseTransactionClient>();
             const sentAt = new Date('2024-01-02T00:00:00.000Z');
 
@@ -820,7 +852,8 @@ describe('NotificationService', () => {
     });
 
     describe('updateUserSettingInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const requestContext: IRequestContext = {
             requestLog: {
                 userAgent: {
@@ -839,7 +872,7 @@ describe('NotificationService', () => {
         const apiKeyContext = buildApiKeyContext();
         const authContext = buildAuthJwtAccessContext('user-id');
         const entryEffect: IActivityLogCreateManyEffect = {
-            queue: EnumActivityLogQueue.activityLog,
+            queue: EnumQueueName.activityLog,
             name: EnumActivityLogProcess.createMany,
             data: { rows: [] },
             priority: EnumQueuePriority.low,
@@ -891,7 +924,6 @@ describe('NotificationService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userNotificationSettingUpdated,
                     metadata: {
@@ -946,7 +978,8 @@ describe('NotificationService', () => {
     });
 
     describe('createDefaultsManyInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
 
         it('creates the default settings of every user in one repository statement', async () => {
             await service.createDefaultsManyInTx(

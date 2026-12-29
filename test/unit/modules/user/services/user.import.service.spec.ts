@@ -5,6 +5,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumRoleType,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
@@ -24,7 +25,10 @@ import type { IRole } from '@modules/role/interfaces/role.interface';
 import { UserImportService } from '@modules/user/services/user.import.service';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
+import {
+    EnumUserCreateWorkspaceContextType,
+    EnumUserProcess,
+} from '@modules/user/enums/user.enum';
 import type {
     IUser,
     IUserCreateWithWorkspaceInput,
@@ -56,7 +60,6 @@ import type {
 import { StorageObjectService } from '@common/storage/services/storage.object.service';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { UserImportRequestSchema } from '@modules/user/dtos/request/user.import.request.dto';
-import { EnumUserProcess, EnumUserQueue } from '@modules/user/enums/user.enum';
 import type { IUserDeleteImportEffect } from '@modules/user/interfaces/user.interface';
 import { UserQueue } from '@modules/user/queues/user.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
@@ -97,7 +100,8 @@ describe('UserImportService', () => {
     const adminId = 'admin-thistle';
     const scopePrefix = `temporary/imports/users/${adminId}/`;
     const authContext = buildAuthJwtAccessContext(adminId);
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
 
     const role: IRole = {
         id: 'role-thistle',
@@ -368,7 +372,7 @@ describe('UserImportService', () => {
                 key: `${scopePrefix}upload.csv`,
             };
             const effect: IUserDeleteImportEffect = {
-                queue: EnumUserQueue.user,
+                queue: EnumQueueName.user,
                 name: EnumUserProcess.deleteImport,
                 data: { userId: adminId, ...asset },
                 priority: EnumQueuePriority.low,

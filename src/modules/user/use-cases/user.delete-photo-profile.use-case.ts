@@ -50,7 +50,6 @@ export class UserDeletePhotoProfileUseCase implements IAppUseCase<
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userPhotoProfileDeleted,
                 }

@@ -97,6 +97,10 @@ export class TermPolicyContentService {
         }
     }
 
+    private isContentSizeAllowed(size: number): boolean {
+        return size > 0 && size <= this.maxSizeInBytes;
+    }
+
     async getDraftById(termPolicyId: string): Promise<TermPolicy> {
         const termPolicy =
             await this.termPolicyRepository.findOneById(termPolicyId);
@@ -185,7 +189,7 @@ export class TermPolicyContentService {
         type,
         version,
     }: ITermPolicyContentPresign): Promise<IStorageSignedUpload> {
-        const isSizeAllowed = this.termPolicyUtil.isContentSizeAllowed(size);
+        const isSizeAllowed = this.isContentSizeAllowed(size);
         if (!isSizeAllowed) {
             throw new TermPolicyContentSizeExceededException();
         }
@@ -283,7 +287,6 @@ export class TermPolicyContentService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.adminTermPolicyContentUpdated,
                 metadata,
@@ -344,7 +347,6 @@ export class TermPolicyContentService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.adminTermPolicyContentAdded,
                 metadata,
@@ -403,7 +405,6 @@ export class TermPolicyContentService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.adminTermPolicyContentRemoved,
                 metadata,

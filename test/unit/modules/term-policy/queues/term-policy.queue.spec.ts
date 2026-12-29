@@ -11,10 +11,6 @@ import {
     EnumStorageDisk,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
-import {
-    EnumTermPolicyProcess,
-    EnumTermPolicyQueue,
-} from '@modules/term-policy/enums/term-policy.enum';
 import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
@@ -43,7 +39,7 @@ describe('TermPolicyQueue', () => {
                 },
                 TermPolicyQueue,
                 {
-                    provide: getQueueToken(EnumTermPolicyQueue.termPolicy),
+                    provide: getQueueToken('termPolicy'),
                     useValue: bullQueue,
                 },
             ],
@@ -65,8 +61,8 @@ describe('TermPolicyQueue', () => {
             const effect = queue.publishEffect(payload, 'admin-1');
 
             expect(effect).toEqual({
-                queue: EnumTermPolicyQueue.termPolicy,
-                name: EnumTermPolicyProcess.publish,
+                queue: 'termPolicy',
+                name: 'publish',
                 data: { proceedBy: 'admin-1', data: payload },
                 priority: EnumQueuePriority.medium,
                 idempotencyKey: 'publish-term-policy-1',
@@ -92,8 +88,8 @@ describe('TermPolicyQueue', () => {
 
             expect(createId).toHaveBeenCalledTimes(1);
             expect(effect).toEqual({
-                queue: EnumTermPolicyQueue.termPolicy,
-                name: EnumTermPolicyProcess.publish,
+                queue: 'termPolicy',
+                name: 'publish',
                 data: {
                     proceedBy: 'admin-1',
                     data: {
@@ -123,8 +119,8 @@ describe('TermPolicyQueue', () => {
             const effect = queue.deleteContentEffect([asset]);
 
             expect(effect).toEqual({
-                queue: EnumTermPolicyQueue.termPolicy,
-                name: EnumTermPolicyProcess.deleteContent,
+                queue: 'termPolicy',
+                name: 'deleteContent',
                 data: {
                     assets: [
                         { disk: EnumStorageDisk.private, key: 'a/en-x.hbs' },

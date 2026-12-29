@@ -17,10 +17,6 @@ export class DeviceUtil {
         };
     }
 
-    isOwnedByOther(userId: string, actorUserId: string): boolean {
-        return userId !== actorUserId;
-    }
-
     mapActivityLogMetadata(
         deviceOwnership: IDeviceOwnership,
         sessionCount: number
@@ -29,42 +25,6 @@ export class DeviceUtil {
             deviceOwnershipId: deviceOwnership.id,
             deviceId: deviceOwnership.deviceId,
             sessionCount,
-        };
-    }
-
-    mapActivityLogActorMetadata(
-        deviceOwnership: IDeviceOwnership,
-        sessionCount: number,
-        timestamp: Date
-    ): IActivityLogMetadata {
-        const metadata = this.mapActivityLogMetadata(
-            deviceOwnership,
-            sessionCount
-        );
-
-        return {
-            ...metadata,
-            targetUserId: deviceOwnership.userId,
-            targetUsername: deviceOwnership.user.username,
-            timestamp,
-        };
-    }
-
-    mapActivityLogTargetMetadata(
-        deviceOwnership: IDeviceOwnership,
-        actorUserId: string,
-        sessionCount: number,
-        timestamp: Date
-    ): IActivityLogMetadata {
-        const metadata = this.mapActivityLogMetadata(
-            deviceOwnership,
-            sessionCount
-        );
-
-        return {
-            ...metadata,
-            actorUserId,
-            timestamp,
         };
     }
 }

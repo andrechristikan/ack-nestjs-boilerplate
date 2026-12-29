@@ -17,6 +17,7 @@ import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
     EnumProjectMemberRole,
+    EnumQueueName,
     EnumRoleType,
     EnumTermPolicyType,
     EnumUserSignUpFrom,
@@ -39,7 +40,6 @@ import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationVerificationLinkContext } from '@modules/notification/interfaces/notification.interface';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
@@ -126,7 +126,8 @@ describe('UserSignUpUseCase', () => {
     let databaseUtil: DatabaseUtil;
     let helperStringService: HelperStringService;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const configValues: Record<string, unknown> = {
         ...TestUnitUserConfigValues,
         'workspace.slugMaxAttempts': 2,
@@ -146,7 +147,7 @@ describe('UserSignUpUseCase', () => {
     const apiKeyContext = buildApiKeyContext();
     const activityEntry = buildActivityLogCreateManyEffect('activity-entry');
     const welcomeEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.welcome,
@@ -471,7 +472,6 @@ describe('UserSignUpUseCase', () => {
                 1,
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 stageInput
             );
@@ -870,7 +870,8 @@ describe('UserSignUpUseCase', () => {
         });
 
         it("runs createManyInTx on each attempt's tx after a slug collision", async () => {
-            const retryTx = {} as IDatabaseTransactionClient;
+            const retryTx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
             databaseService.withTransaction
                 .mockImplementationOnce(async fn => {
                     await fn(tx);

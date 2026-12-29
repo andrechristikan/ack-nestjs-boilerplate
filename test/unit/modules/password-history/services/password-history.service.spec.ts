@@ -190,7 +190,8 @@ describe('PasswordHistoryService', () => {
 
     describe('createInTx', () => {
         it('creates the password history row inside the transaction', async () => {
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
             const expiredAt = new Date('2024-02-01T00:00:00.000Z');
             const createdAt = new Date('2024-01-01T00:00:00.000Z');
             const created: PasswordHistory = {
@@ -228,7 +229,8 @@ describe('PasswordHistoryService', () => {
     });
 
     describe('createManyInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const entries: IPasswordHistoryCreate[] = [
             {
                 userId: 'user-one',
@@ -270,7 +272,8 @@ describe('PasswordHistoryService', () => {
 
     describe('removeByUserInTx', () => {
         it('deletes the user histories on the same transaction', async () => {
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
 
             await service.removeByUserInTx(tx, 'user-id');
 

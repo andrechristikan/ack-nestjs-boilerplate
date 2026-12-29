@@ -11,23 +11,21 @@ import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { TermPolicyAcceptanceService } from '@modules/term-policy/services/term-policy.acceptance.service';
@@ -69,7 +67,7 @@ describe('TermPolicyAcceptanceService', () => {
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthJwtAccessContext('user-1');
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -77,7 +75,7 @@ describe('TermPolicyAcceptanceService', () => {
     };
 
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.userAcceptTermPolicy,
@@ -98,7 +96,8 @@ describe('TermPolicyAcceptanceService', () => {
     };
 
     const timestamp = new Date('2026-01-01T00:00:00.000Z');
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
 
     let service: TermPolicyAcceptanceService;
 
@@ -382,11 +381,11 @@ describe('TermPolicyAcceptanceService', () => {
                 orderBy: [],
                 fingerprint: 'aaaaaaaaaaaaaaaa',
             };
-            const page = {
-                type: EnumPaginationType.cursor as const,
+            const page: IResponsePaginationReturn<ITermPolicyUserAcceptance> = {
+                type: EnumPaginationType.cursor,
                 perPage: 20,
                 hasNext: false,
-                data: [] as ITermPolicyUserAcceptance[],
+                data: [],
             };
             termPolicyRepository.findUserAccepted.mockResolvedValue(page);
 
@@ -567,7 +566,6 @@ describe('TermPolicyAcceptanceService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userTermPolicyAccepted }
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [

@@ -24,7 +24,10 @@ export class FeatureFlagUpdateStatusByAdminUseCase implements IAppUseCase<
     ): Promise<IResponseReturn<IFeatureFlag>> {
         const targetUserIds = [...new Set(body.targetUserIds)];
         // Sequential by design: a write after its checks
-        await this.userService.assertAllExist(targetUserIds);
+        await Promise.all([
+            this.featureFlagService.getOneById(id),
+            this.userService.assertAllExist(targetUserIds),
+        ]);
 
         const updated = await this.databaseService.withTransaction(tx =>
             this.featureFlagService.updateStatusByAdminInTx(tx, id, {

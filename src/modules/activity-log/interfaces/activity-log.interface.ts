@@ -1,10 +1,11 @@
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
-import type { ActivityLog, UserAgent } from '@generated/prisma-client/client';
+import type {
+    ActivityLog,
+    EnumQueueName,
+    UserAgent,
+} from '@generated/prisma-client/client';
+import type { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
 import type {
@@ -54,7 +55,6 @@ export type IActivityLogInput<A extends EnumActivityLogAction> = {
 export interface IActivityLogContextPayload {
     apiKeyId: string;
     actorUserId: string | null;
-    workspaceId: string | null;
     requestLog: IRequestLog;
 }
 
@@ -97,7 +97,7 @@ export type IActivityLogActionContracts = Record<
 >;
 
 export interface IActivityLogCreateManyEffect extends IOutboxEffect {
-    queue: EnumActivityLogQueue.activityLog;
+    queue: typeof EnumQueueName.activityLog;
     name: EnumActivityLogProcess.createMany;
     data: IActivityLogCreateManyPayload;
 }

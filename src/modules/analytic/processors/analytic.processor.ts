@@ -1,16 +1,14 @@
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import {
-    EnumAnalyticProcess,
-    EnumAnalyticQueue,
-} from '@modules/analytic/enums/analytic.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumAnalyticProcess } from '@modules/analytic/enums/analytic.enum';
 import type { IAnalyticRefreshSnapshotPayload } from '@modules/analytic/interfaces/analytic.interface';
 import { AnalyticProcessRefreshSnapshotUseCase } from '@modules/analytic/use-cases/analytic.process-refresh-snapshot.use-case';
 import { Job } from 'bullmq';
 
-@QueueProcessor(EnumAnalyticQueue.analytic)
-export class AnalyticProcessor extends QueueProcessorBase {
+@QueueProcessor(EnumQueueName.analytic)
+export class AnalyticProcessor extends OutboxProcessorBase {
     constructor(
         private readonly analyticProcessRefreshSnapshotUseCase: AnalyticProcessRefreshSnapshotUseCase
     ) {

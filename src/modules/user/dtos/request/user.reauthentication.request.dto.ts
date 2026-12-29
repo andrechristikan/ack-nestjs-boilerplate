@@ -50,6 +50,7 @@ export const UserReauthenticationRequestSchema =
             }).optional(),
             otp: z
                 .string()
+                .trim()
                 .min(1)
                 .max(32)
                 .meta({

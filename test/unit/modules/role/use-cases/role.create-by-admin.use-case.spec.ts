@@ -12,9 +12,11 @@ import {
 } from '@test/unit/helpers/test.unit.kit.helper';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumRoleType,
 } from '@generated/prisma-client/client';
 import type { Role } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { RoleCreateRequestDto } from '@modules/role/dtos/request/role.create.request.dto';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { DatabaseService } from '@common/database/services/database.service';
@@ -28,10 +30,6 @@ import {
     buildUserContext,
 } from '@test/unit/helpers/test.unit.request.helper';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { RoleExistException } from '@modules/role/exceptions/role.exist.exception';
 import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-forbidden.exception';
 import { RoleService } from '@modules/role/services/role.service';
@@ -90,7 +88,7 @@ describe('RoleCreateByAdminUseCase', () => {
     const userContext = buildUserContext(actorUser);
     const authContext = buildAuthJwtAccessContext(actorUser.id);
     const effect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -219,7 +217,6 @@ describe('RoleCreateByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.adminRoleCreated, metadata }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, effect);

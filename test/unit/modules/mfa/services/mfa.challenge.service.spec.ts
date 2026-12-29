@@ -34,7 +34,8 @@ describe('MfaChallengeService', () => {
     let service: MfaChallengeService;
     let helperStringService: HelperStringService;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-01T00:00:00.000Z');
     const expiredAt = new Date('2026-03-01T00:05:00.000Z');
     const device = {

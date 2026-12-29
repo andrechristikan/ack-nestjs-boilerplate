@@ -13,7 +13,8 @@ import { buildMfaFactorState } from '@test/unit/helpers/test.unit.mfa.helper';
 import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { UserPasswordService } from '@modules/user/services/user.password.service';
-import type { IUserForgotPassword } from '@modules/user/interfaces/user.interface';
+import { buildUser } from '@test/unit/helpers/test.unit.request.helper';
+import { buildUserForgotPassword } from '@test/unit/helpers/test.unit.user.helper';
 import { UserResetPasswordGenerateMfaUseCase } from '@modules/user/use-cases/user.reset-password-generate-mfa.use-case';
 
 describe('UserResetPasswordGenerateMfaUseCase', () => {
@@ -28,10 +29,10 @@ describe('UserResetPasswordGenerateMfaUseCase', () => {
 
     let useCase: UserResetPasswordGenerateMfaUseCase;
 
-    const resetRow = {
-        id: 'forgot-linden',
-        userId: 'user-linden',
-    } as IUserForgotPassword;
+    const resetRow = buildUserForgotPassword(
+        'forgot-linden',
+        buildUser('user-linden', 'linden@example.com')
+    );
     const factorState = buildMfaFactorState('user-linden');
     const passkeyOptions: PublicKeyCredentialRequestOptionsJSON = {
         challenge: 'challenge-linden',

@@ -8,9 +8,10 @@ import type { MockProxy } from 'vitest-mock-extended';
 import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
+    EnumQueueName,
     EnumRoleType,
 } from '@generated/prisma-client/client';
-import type { PasswordHistory, User } from '@generated/prisma-client/client';
+import type { User } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -27,7 +28,6 @@ import { NotificationQueue } from '@modules/notification/queues/notification.que
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationSnapshot } from '@modules/notification/interfaces/notification.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
@@ -49,7 +49,10 @@ import {
 } from '@test/unit/helpers/test.unit.request.helper';
 import { ConfigService } from '@nestjs/config';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
-import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import {
+    TestUnitUserConfigValues,
+    buildPasswordHistory,
+} from '@test/unit/helpers/test.unit.user.helper';
 
 describe('UserUpdatePasswordByAdminUseCase', () => {
     const userService: MockProxy<UserService> = mock<UserService>();
@@ -95,7 +98,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
         encryptedTokens: ['cipher(token-one)'],
     };
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.temporaryPasswordByAdmin,
@@ -112,14 +115,22 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
         idempotencyKey: null,
     };
     const revoked: ISessionRef[] = [{ id: 'session-one', userId: 'user-1' }];
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-05T00:00:00.000Z');
-    const passwordHistory = { id: 'history-linden' } as PasswordHistory;
-    const updatedRow = {
-        id: 'user-linden',
+    const passwordHistory = {
+        ...buildPasswordHistory(
+            'history-linden',
+            'user-linden',
+            EnumPasswordHistoryType.admin
+        ),
+        createdBy: admin.id,
+    };
+    const updatedRow: User = {
+        ...user,
         username: 'lindenFrost',
         updatedAt: new Date('2026-03-01T00:00:00.000Z'),
-    } as User;
+    };
 
     beforeAll(() => {
         vi.useFakeTimers();
@@ -131,13 +142,7 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
 
     beforeEach(async () => {
         activityLogQueue.recordEffect.mockImplementation(
-            (
-                _requestContext,
-                _apiKeyContext,
-                _authContext,
-                _workspaceContext,
-                input
-            ) =>
+            (_requestContext, _apiKeyContext, _authContext, input) =>
                 input.action === EnumActivityLogAction.adminUserPasswordUpdated
                     ? adminEntry
                     : targetEntry
@@ -300,7 +305,6 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminUserPasswordUpdated,
                     metadata: {
@@ -315,7 +319,6 @@ describe('UserUpdatePasswordByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userPasswordUpdatedByAdmin,
                     userId: 'user-linden',

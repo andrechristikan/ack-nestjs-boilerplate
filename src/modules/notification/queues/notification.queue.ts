@@ -5,8 +5,8 @@ import {
     EnumNotificationKeyPattern,
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import type {
     INotificationContextMap,
     INotificationKeyPatterns,
@@ -24,7 +24,7 @@ export class NotificationQueue extends QueueBase {
     private readonly keyPatterns: INotificationKeyPatterns;
 
     constructor(
-        @InjectQueue(EnumNotificationQueue.notification)
+        @InjectQueue(EnumQueueName.notification)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService,
         private readonly helperStringService: HelperStringService,
@@ -96,7 +96,7 @@ export class NotificationQueue extends QueueBase {
         }
 
         return {
-            queue: EnumNotificationQueue.notification,
+            queue: EnumQueueName.notification,
             name: EnumNotificationProcess.notify,
             data: {
                 kind,

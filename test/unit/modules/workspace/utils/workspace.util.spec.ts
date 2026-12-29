@@ -8,10 +8,7 @@ import {
 } from '@generated/prisma-client/client';
 import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type { IUserCreateWithWorkspaceInput } from '@modules/user/interfaces/user.interface';
-import type { IWorkspaceMember } from '@modules/workspace/interfaces/workspace.interface';
-import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
-import { buildWorkspaceMember } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('WorkspaceUtil', () => {
     let util: WorkspaceUtil;
@@ -59,7 +56,7 @@ describe('WorkspaceUtil', () => {
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
-            providers: [WorkspaceUtil, HelperStringService],
+            providers: [WorkspaceUtil],
         }).compile();
 
         util = module.get(WorkspaceUtil);
@@ -80,75 +77,6 @@ describe('WorkspaceUtil', () => {
                     slug: 'slug-b',
                 },
             ]);
-        });
-    });
-
-    describe('managesMembers', () => {
-        it('returns true for an owner', () => {
-            expect(
-                util.managesMembers(
-                    buildWorkspaceMember(
-                        'user-1',
-                        EnumWorkspaceMemberRole.owner
-                    )
-                )
-            ).toBe(true);
-        });
-
-        it('returns true for an admin', () => {
-            expect(
-                util.managesMembers(
-                    buildWorkspaceMember(
-                        'user-1',
-                        EnumWorkspaceMemberRole.admin
-                    )
-                )
-            ).toBe(true);
-        });
-
-        it('returns false for a member', () => {
-            expect(
-                util.managesMembers(
-                    buildWorkspaceMember(
-                        'user-1',
-                        EnumWorkspaceMemberRole.member
-                    )
-                )
-            ).toBe(false);
-        });
-    });
-
-    describe('toCensoredMember', () => {
-        it('censors the member user email and preserves the remaining fields', () => {
-            const member = {
-                id: 'member-1',
-                workspaceId: 'workspace-1',
-                userId: 'user-1',
-                role: EnumWorkspaceMemberRole.member,
-                createdAt: new Date('2026-01-01T00:00:00.000Z'),
-                createdBy: null,
-                updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-                updatedBy: null,
-                joinedAt: new Date('2026-01-01T00:00:00.000Z'),
-                user: {
-                    id: 'user-1',
-                    email: 'jane@example.com',
-                    name: 'Jane Doe',
-                    username: 'jane',
-                    photo: null,
-                    createdAt: new Date('2026-01-01T00:00:00.000Z'),
-                    createdBy: null,
-                    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-                    updatedBy: null,
-                    deletedAt: null,
-                    deletedBy: null,
-                },
-            } satisfies IWorkspaceMember;
-
-            expect(util.toCensoredMember(member)).toEqual({
-                ...member,
-                user: { ...member.user, email: '****@e**********' },
-            });
         });
     });
 

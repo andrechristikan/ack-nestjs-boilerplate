@@ -1,9 +1,5 @@
 import type { AppBaseException } from '@app/exceptions/app.base.exception';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
-import type {
-    EnumTermPolicyProcess,
-    EnumTermPolicyQueue,
-} from '@modules/term-policy/enums/term-policy.enum';
 import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
 import type {
     IStorageAsset,
@@ -14,10 +10,12 @@ import type {
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import type {
+    EnumQueueName,
     Prisma,
     TermPolicy,
     TermPolicyUserAcceptance,
 } from '@generated/prisma-client/client';
+import type { EnumTermPolicyProcess } from '@modules/term-policy/enums/term-policy.enum';
 import type { TermPolicyRecipientStateSelect } from '@modules/term-policy/constants/term-policy.constant';
 import type {
     IUserRecipient,
@@ -133,7 +131,7 @@ export type ITermPolicyActivityLogSubject = Pick<
 >;
 
 export interface ITermPolicyDeleteContentEffect extends IOutboxEffect {
-    queue: EnumTermPolicyQueue.termPolicy;
+    queue: typeof EnumQueueName.termPolicy;
     name: EnumTermPolicyProcess.deleteContent;
     data: ITermPolicyDeleteContentPayload;
 }
@@ -157,7 +155,7 @@ export interface ITermPolicyBulkQueuePayload<T> {
 }
 
 export interface ITermPolicyPublishEffect extends IOutboxEffect {
-    queue: EnumTermPolicyQueue.termPolicy;
+    queue: typeof EnumQueueName.termPolicy;
     name: EnumTermPolicyProcess.publish;
     data: ITermPolicyBulkQueuePayload<ITermPolicyPublishPayload>;
 }

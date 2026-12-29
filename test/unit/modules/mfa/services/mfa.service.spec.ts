@@ -21,12 +21,10 @@ import {
     EnumActivityLogAction,
     EnumMfaChallengePurpose,
     EnumMfaPasskeyDeviceType,
+    EnumQueueName,
 } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { Mfa, MfaPasskey, MfaTotp } from '@generated/prisma-client/client';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     stubBackupCodes,
@@ -62,7 +60,6 @@ import {
     EnumNotificationKind,
     EnumNotificationLoginLockedMethod,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationNotifyEffect } from '@modules/notification/interfaces/notification.interface';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
@@ -93,20 +90,21 @@ describe('MfaService', () => {
     let helperStringService: HelperStringService;
     let helperHashService: HelperHashService;
 
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-03-01T00:00:00.000Z');
     const lockedUntil = new Date('2026-03-01T00:15:00.000Z');
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
         idempotencyKey: null,
     };
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.loginLocked,
@@ -937,7 +935,6 @@ describe('MfaService', () => {
                 requestContext,
                 apiKeyContext,
                 null,
-                null,
                 {
                     action: EnumActivityLogAction.userMfaVerificationFailed,
                     userId: 'user-quartz',
@@ -972,7 +969,6 @@ describe('MfaService', () => {
                 requestContext,
                 apiKeyContext,
                 null,
-                null,
                 {
                     action: EnumActivityLogAction.userMfaVerificationFailed,
                     userId: 'user-quartz',
@@ -983,7 +979,6 @@ describe('MfaService', () => {
                 2,
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userMaxMfaAttemptReached,
@@ -1402,7 +1397,6 @@ describe('MfaService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userMfaVerified,
                     userId: 'user-quartz',

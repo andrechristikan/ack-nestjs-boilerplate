@@ -6,6 +6,7 @@ import {
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
 import type {
+    EnumQueueName,
     Prisma,
     Workspace,
     WorkspaceMember,
@@ -23,10 +24,7 @@ import type {
     IUserMemberView,
 } from '@modules/user/interfaces/user.interface';
 import { EnumWorkspaceInviteExpiry } from '@modules/workspace/enums/workspace.enum';
-import type {
-    EnumWorkspaceProcess,
-    EnumWorkspaceQueue,
-} from '@modules/workspace/enums/workspace.enum';
+import type { EnumWorkspaceProcess } from '@modules/workspace/enums/workspace.enum';
 
 export interface IWorkspaceContext {
     workspaceId: string;
@@ -121,6 +119,11 @@ export interface IWorkspaceOwnedUser {
     slug: string;
 }
 
+export interface IWorkspaceOwned {
+    workspaceId: string;
+    hasOtherMembers: boolean;
+}
+
 export interface IWorkspaceUpdate {
     name: string;
     description: string | null;
@@ -194,7 +197,7 @@ export interface IWorkspaceSoftDeletePayload {
 }
 
 export interface IWorkspaceSoftDeleteEffect extends IOutboxEffect {
-    queue: EnumWorkspaceQueue.workspace;
+    queue: typeof EnumQueueName.workspace;
     name: EnumWorkspaceProcess.softDelete;
     data: IWorkspaceSoftDeletePayload;
 }

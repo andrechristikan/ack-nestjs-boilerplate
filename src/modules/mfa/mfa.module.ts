@@ -1,5 +1,5 @@
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
-import { EnumMfaQueue } from '@modules/mfa/enums/mfa.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { MfaQueueFactory } from '@modules/mfa/factories/mfa.queue.factory';
 import { MfaQueue } from '@modules/mfa/queues/mfa.queue';
 import { MfaChallengeRepository } from '@modules/mfa/repositories/mfa.challenge.repository';
@@ -27,7 +27,7 @@ import { Module } from '@nestjs/common';
         MfaChallengeService,
         MfaQueue,
         {
-            provide: EnumMfaQueue.mfa,
+            provide: EnumQueueName.mfa,
             useExisting: MfaQueue,
         },
     ],
@@ -42,7 +42,7 @@ import { Module } from '@nestjs/common';
         ActivityLogModule,
         NotificationModule,
         BullModule.registerQueueAsync({
-            name: EnumMfaQueue.mfa,
+            name: EnumQueueName.mfa,
             useClass: MfaQueueFactory,
         }),
     ],

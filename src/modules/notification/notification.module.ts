@@ -1,7 +1,7 @@
 import { ActivityLogModule } from '@modules/activity-log/activity-log.module';
 import { AwsModule } from '@common/aws/aws.module';
 import { FirebaseModule } from '@common/firebase/firebase.module';
-import { EnumNotificationQueue } from '@modules/notification/enums/notification.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { NotificationEmailQueueFactory } from '@modules/notification/factories/notification.email.queue.factory';
 import { NotificationPushQueueFactory } from '@modules/notification/factories/notification.push.queue.factory';
 import { NotificationQueueFactory } from '@modules/notification/factories/notification.queue.factory';
@@ -36,19 +36,19 @@ import { Module } from '@nestjs/common';
         NotificationPushQueue,
         NotificationSmsQueue,
         {
-            provide: EnumNotificationQueue.notification,
+            provide: EnumQueueName.notification,
             useExisting: NotificationQueue,
         },
         {
-            provide: EnumNotificationQueue.notificationEmail,
+            provide: EnumQueueName.notificationEmail,
             useExisting: NotificationEmailQueue,
         },
         {
-            provide: EnumNotificationQueue.notificationPush,
+            provide: EnumQueueName.notificationPush,
             useExisting: NotificationPushQueue,
         },
         {
-            provide: EnumNotificationQueue.notificationSms,
+            provide: EnumQueueName.notificationSms,
             useExisting: NotificationSmsQueue,
         },
         NotificationUtil,
@@ -71,19 +71,19 @@ import { Module } from '@nestjs/common';
         FirebaseModule,
         BullModule.registerQueueAsync(
             {
-                name: EnumNotificationQueue.notification,
+                name: EnumQueueName.notification,
                 useClass: NotificationQueueFactory,
             },
             {
-                name: EnumNotificationQueue.notificationEmail,
+                name: EnumQueueName.notificationEmail,
                 useClass: NotificationEmailQueueFactory,
             },
             {
-                name: EnumNotificationQueue.notificationPush,
+                name: EnumQueueName.notificationPush,
                 useClass: NotificationPushQueueFactory,
             },
             {
-                name: EnumNotificationQueue.notificationSms,
+                name: EnumQueueName.notificationSms,
                 useClass: NotificationSmsQueueFactory,
             }
         ),

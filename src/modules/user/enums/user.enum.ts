@@ -1,10 +1,4 @@
 /** @public */
-export enum EnumUserQueue {
-    user = 'user',
-    userAuth = 'userAuth',
-}
-
-/** @public */
 export enum EnumUserCreateWorkspaceContextType {
     personal = 'personal',
     invite = 'invite',

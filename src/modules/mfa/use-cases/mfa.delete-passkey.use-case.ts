@@ -67,6 +67,7 @@ export class MfaDeletePasskeyUseCase implements IAppUseCase<
         }: MfaPasskeyDeleteRequestDto
     ): Promise<IResponseReturn<void>> {
         const state = await this.mfaService.getFactorState(authContext.userId);
+        this.mfaPasskeyService.assertOwned(state.passkeys, passkeyId);
         const input = {
             action: EnumUserReauthenticationAction.mfaPasskeyDelete,
             password: password ?? null,
@@ -163,7 +164,6 @@ export class MfaDeletePasskeyUseCase implements IAppUseCase<
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userMfaPasskeyDeleted }
             );
             const actionLabel = this.messageService.setMessage(

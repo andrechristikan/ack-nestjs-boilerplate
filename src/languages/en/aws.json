@@ -1,6 +1,5 @@
 {
     "error": {
-        "sesTemplateBodyRequired": "Something went wrong with an email. Please try again later.",
         "unavailable": "Something went wrong. Please try again later."
     }
 }

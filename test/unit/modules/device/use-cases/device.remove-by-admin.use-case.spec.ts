@@ -11,18 +11,15 @@ import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import {
     EnumActivityLogAction,
     EnumDevicePlatform,
+    EnumQueueName,
     EnumRoleType,
 } from '@generated/prisma-client/client';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { DeviceNotFoundException } from '@modules/device/exceptions/device.not-found.exception';
 import type { IDeviceOwnership } from '@modules/device/interfaces/device.interface';
 import { DeviceService } from '@modules/device/services/device.service';
-import { DeviceUtil } from '@modules/device/utils/device.util';
 import { UserBlockedInvalidException } from '@modules/user/exceptions/user.blocked-invalid.exception';
 import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-forbidden.exception';
 import { RoleService } from '@modules/role/services/role.service';
@@ -49,7 +46,8 @@ describe('DeviceRemoveByAdminUseCase', () => {
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const now = new Date('2026-01-08T00:00:00.000Z');
     const admin: IUser = {
         ...buildUser('admin-1', 'admin@example.com'),
@@ -120,7 +118,7 @@ describe('DeviceRemoveByAdminUseCase', () => {
         _count: { sessions: 2 },
     };
     const actorEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -129,6 +127,21 @@ describe('DeviceRemoveByAdminUseCase', () => {
     const targetEffect: IActivityLogCreateManyEffect = {
         ...actorEffect,
         idempotencyKey: 'target',
+    };
+    const actorMetadata = {
+        deviceOwnershipId: 'device-ownership-1',
+        deviceId: 'device-1',
+        sessionCount: 1,
+        targetUserId: 'user-1',
+        targetUsername: 'jane',
+        timestamp: now,
+    };
+    const targetMetadata = {
+        deviceOwnershipId: 'device-ownership-1',
+        deviceId: 'device-1',
+        sessionCount: 1,
+        actorUserId: 'admin-1',
+        timestamp: now,
     };
     let useCase: DeviceRemoveByAdminUseCase;
 
@@ -148,6 +161,12 @@ describe('DeviceRemoveByAdminUseCase', () => {
         activityLogQueue.recordEffect
             .mockReturnValueOnce(actorEffect)
             .mockReturnValueOnce(targetEffect);
+        deviceService.mapActivityLogActorMetadata.mockReturnValue(
+            actorMetadata
+        );
+        deviceService.mapActivityLogTargetMetadata.mockReturnValue(
+            targetMetadata
+        );
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 DeviceRemoveByAdminUseCase,
@@ -158,7 +177,6 @@ describe('DeviceRemoveByAdminUseCase', () => {
                 { provide: DatabaseService, useValue: databaseService },
                 { provide: OutboxService, useValue: outboxService },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
-                DeviceUtil,
                 HelperDateService,
                 {
                     provide: ConfigService,
@@ -173,6 +191,7 @@ describe('DeviceRemoveByAdminUseCase', () => {
     describe('execute', () => {
         it('checks the rank, then revokes and removes on one tx and adds the actor and target entries in one addManyInTx after the removal when the admin removes another user device', async () => {
             userService.getOneWithRole.mockResolvedValue(targetUser);
+            deviceService.isOwnedByOther.mockReturnValue(true);
             const callOrder: string[] = [];
             sessionService.revokeByDeviceOwnershipInTx.mockImplementation(
                 async () => {
@@ -224,22 +243,24 @@ describe('DeviceRemoveByAdminUseCase', () => {
                 'admin-1',
                 now
             );
+            expect(deviceService.isOwnedByOther).toHaveBeenCalledWith(
+                'user-1',
+                'admin-1'
+            );
+            expect(
+                deviceService.mapActivityLogActorMetadata
+            ).toHaveBeenCalledWith(deviceOwnership, 1, now);
+            expect(
+                deviceService.mapActivityLogTargetMetadata
+            ).toHaveBeenCalledWith(deviceOwnership, 'admin-1', 1, now);
             expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
                 1,
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminDeviceRemoved,
-                    metadata: {
-                        deviceOwnershipId: 'device-ownership-1',
-                        deviceId: 'device-1',
-                        sessionCount: 1,
-                        targetUserId: 'user-1',
-                        targetUsername: 'jane',
-                        timestamp: now,
-                    },
+                    metadata: actorMetadata,
                 }
             );
             expect(activityLogQueue.recordEffect).toHaveBeenNthCalledWith(
@@ -247,18 +268,11 @@ describe('DeviceRemoveByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userDeviceRemovedByAdmin,
                     userId: 'user-1',
                     createdBy: 'admin-1',
-                    metadata: {
-                        deviceOwnershipId: 'device-ownership-1',
-                        deviceId: 'device-1',
-                        sessionCount: 1,
-                        actorUserId: 'admin-1',
-                        timestamp: now,
-                    },
+                    metadata: targetMetadata,
                 }
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
@@ -284,6 +298,7 @@ describe('DeviceRemoveByAdminUseCase', () => {
                 ...deviceOwnership,
                 userId: 'admin-1',
             });
+            deviceService.isOwnedByOther.mockReturnValue(false);
 
             await useCase.execute(
                 requestContext,
@@ -294,12 +309,41 @@ describe('DeviceRemoveByAdminUseCase', () => {
                 'device-ownership-1'
             );
 
+            expect(deviceService.isOwnedByOther).toHaveBeenCalledWith(
+                'admin-1',
+                'admin-1'
+            );
             expect(activityLogQueue.recordEffect).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 actorEffect,
             ]);
             expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('rejects a device with no unrevoked ownership and opens no transaction', async () => {
+            const notFound = new DeviceNotFoundException();
+            userService.getOneWithRole.mockResolvedValue(targetUser);
+            deviceService.assertOwnershipUnrevoked.mockRejectedValue(notFound);
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    userContext,
+                    'user-1',
+                    'device-ownership-1'
+                )
+            ).rejects.toBe(notFound);
+
+            expect(deviceService.assertOwnershipUnrevoked).toHaveBeenCalledWith(
+                'user-1',
+                'device-ownership-1'
+            );
+            expect(roleService.assertActorOutranks).not.toHaveBeenCalled();
+            expect(userService.assertUnblocked).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('rethrows the removal exception', async () => {

@@ -18,6 +18,7 @@ import {
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { ITermPolicyContentView } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
@@ -32,11 +33,11 @@ describe('TermPolicyGetListPublishedUseCase', () => {
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
 
-    const cursorPage = {
-        type: EnumPaginationType.cursor as const,
+    const cursorPage: IResponsePaginationReturn<TermPolicy> = {
+        type: EnumPaginationType.cursor,
         perPage: 20,
         hasNext: false,
-        data: [] as TermPolicy[],
+        data: [],
     };
     const cursorParams = {
         limit: 20,

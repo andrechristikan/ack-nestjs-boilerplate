@@ -3,7 +3,11 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumActivityLogAction } from '@generated/prisma-client/client';
+import {
+    EnumActivityLogAction,
+    EnumQueueName,
+} from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
@@ -11,10 +15,6 @@ import { MessageService } from '@common/message/services/message.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { QueueException } from '@common/queue/exceptions/queue.exception';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import type {
     IActivityLogActorPayload,
     IActivityLogCreateManyEffect,
@@ -37,12 +37,12 @@ describe('WorkspaceProcessSoftDeleteUseCase', () => {
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const messageService: MockProxy<MessageService> = mock<MessageService>();
-    const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const deletedAt = new Date('2026-01-01T00:00:00.000Z');
     const activityLog: IActivityLogActorPayload = {
         apiKeyId: 'api-key-1',
         actorUserId: 'user-1',
-        workspaceId: 'workspace-1',
         requestLog: buildRequestLog(),
     };
     const payload: IWorkspaceSoftDeletePayload = {
@@ -51,7 +51,7 @@ describe('WorkspaceProcessSoftDeleteUseCase', () => {
         activityLog,
     };
     const entry: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -74,6 +74,7 @@ describe('WorkspaceProcessSoftDeleteUseCase', () => {
             async fn => fn(tx) as never
         );
         messageService.setMessage.mockImplementation((path: string) => path);
+        workspaceService.existsLive.mockResolvedValue(true);
         workspaceService.softDeleteManyInTx.mockResolvedValue(['workspace-1']);
         projectService.softDeleteChunkByWorkspaces.mockResolvedValue(0);
         activityLogQueue.recordEffectFromPayload.mockReturnValue(entry);
@@ -106,6 +107,9 @@ describe('WorkspaceProcessSoftDeleteUseCase', () => {
             const result = await useCase.execute(payload);
 
             expect(result).toEqual({ message: 'workspace.queue.softDelete' });
+            expect(workspaceService.existsLive).toHaveBeenCalledWith(
+                'workspace-1'
+            );
             expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(databaseService.withTransaction).toHaveBeenCalledWith(
                 expect.any(Function),
@@ -129,16 +133,26 @@ describe('WorkspaceProcessSoftDeleteUseCase', () => {
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
         });
 
-        it('adds no entry when the workspace was already deleted', async () => {
-            workspaceService.softDeleteManyInTx.mockResolvedValue([]);
+        it('opens no transaction and adds no entry for a workspace no longer live, and still pages the projects until a chunk returns 0', async () => {
+            workspaceService.existsLive.mockResolvedValue(false);
+            projectService.softDeleteChunkByWorkspaces
+                .mockResolvedValueOnce(25)
+                .mockResolvedValueOnce(0);
 
             const result = await useCase.execute(payload);
 
             expect(result).toEqual({ message: 'workspace.queue.softDelete' });
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
             expect(outboxService.addInTx).not.toHaveBeenCalled();
             expect(
                 activityLogQueue.recordEffectFromPayload
             ).not.toHaveBeenCalled();
+            expect(
+                projectService.softDeleteChunkByWorkspaces
+            ).toHaveBeenCalledTimes(2);
+            expect(
+                projectService.softDeleteChunkByWorkspaces
+            ).toHaveBeenCalledWith(['workspace-1'], deletedAt, 'user-1');
         });
 
         it('deletes the projects chunk by chunk after the commit until a chunk returns 0', async () => {
@@ -182,19 +196,6 @@ describe('WorkspaceProcessSoftDeleteUseCase', () => {
                 'chunk',
                 'chunk',
             ]);
-        });
-
-        it('still pages the projects when the workspace was already deleted', async () => {
-            workspaceService.softDeleteManyInTx.mockResolvedValue([]);
-            projectService.softDeleteChunkByWorkspaces
-                .mockResolvedValueOnce(25)
-                .mockResolvedValueOnce(0);
-
-            await useCase.execute(payload);
-
-            expect(
-                projectService.softDeleteChunkByWorkspaces
-            ).toHaveBeenCalledTimes(2);
         });
 
         it('rethrows an AppBaseException as it came and pages no project', async () => {

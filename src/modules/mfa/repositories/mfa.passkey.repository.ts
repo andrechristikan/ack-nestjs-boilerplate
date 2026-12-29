@@ -112,26 +112,26 @@ export class MfaPasskeyRepository
         userId: string,
         passkeyId: string,
         name: string
-    ): Promise<boolean> {
-        const { count } = await tx.mfaPasskey.updateMany({
-            where: { id: passkeyId, userId },
-            data: { name, updatedBy: userId },
-        });
-
-        return count > 0;
+    ): Promise<void> {
+        try {
+            await tx.mfaPasskey.update({
+                where: { id: passkeyId, userId },
+                data: { name, updatedBy: userId },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
     async deleteInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
         passkeyId: string
-    ): Promise<boolean> {
+    ): Promise<void> {
         try {
-            const { count } = await tx.mfaPasskey.deleteMany({
+            await tx.mfaPasskey.delete({
                 where: { id: passkeyId, userId },
             });
-
-            return count > 0;
         } catch (error: unknown) {
             throw this.toException(error);
         }

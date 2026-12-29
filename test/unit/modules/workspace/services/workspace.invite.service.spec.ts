@@ -17,6 +17,7 @@ import type { IResponsePaginationReturn } from '@common/response/interfaces/resp
 import {
     EnumActivityLogAction,
     EnumProjectMemberRole,
+    EnumQueueName,
     EnumWorkspaceInviteStatus,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
@@ -40,7 +41,6 @@ import {
     EnumNotificationEmailProcess,
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
@@ -98,7 +98,8 @@ describe('WorkspaceInviteService', () => {
         mock<ActivityLogQueue>();
     let databaseUtil: DatabaseUtil;
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
-    const tx: IDatabaseTransactionClient = mock<IDatabaseTransactionClient>();
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     let helperStringService: HelperStringService;
 
     const configValues: Record<string, unknown> = {
@@ -224,7 +225,7 @@ describe('WorkspaceInviteService', () => {
     };
 
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.workspaceInvite,
@@ -242,7 +243,7 @@ describe('WorkspaceInviteService', () => {
     };
 
     const unregisteredEffect: INotificationEmailSendUnregisteredEffect = {
-        queue: EnumNotificationQueue.notificationEmail,
+        queue: EnumQueueName.notificationEmail,
         name: EnumNotificationEmailProcess.sendUnregistered,
         data: {
             encryptedEmail: 'encrypted-email',
@@ -564,8 +565,6 @@ describe('WorkspaceInviteService', () => {
 
     describe('revokePendingByWorkspacesInTx', () => {
         it('revokes the pending invites of the workspaces on the given transaction with one repository call', async () => {
-            const tx = {} as IDatabaseTransactionClient;
-
             await service.revokePendingByWorkspacesInTx(
                 tx,
                 ['workspace-1', 'workspace-2'],
@@ -587,8 +586,6 @@ describe('WorkspaceInviteService', () => {
 
     describe('revokePendingByEmailInTx', () => {
         it('revokes the pending invite of the workspace and email on the given transaction', async () => {
-            const tx = {} as IDatabaseTransactionClient;
-
             await service.revokePendingByEmailInTx(
                 tx,
                 'workspace-1',
@@ -603,8 +600,6 @@ describe('WorkspaceInviteService', () => {
 
     describe('revokeAllPendingByEmailInTx', () => {
         it('revokes the pending invites to the email in every workspace on the given transaction', async () => {
-            const tx = {} as IDatabaseTransactionClient;
-
             await service.revokeAllPendingByEmailInTx(
                 tx,
                 'invitee@example.com',
@@ -619,8 +614,6 @@ describe('WorkspaceInviteService', () => {
 
     describe('clearProjectInTx', () => {
         it('clears the project from the pending invites on the given transaction', async () => {
-            const tx = {} as IDatabaseTransactionClient;
-
             await service.clearProjectInTx(tx, 'project-1');
 
             expect(
@@ -1067,7 +1060,6 @@ describe('WorkspaceInviteService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteCreated,
                     userId: 'user-1',
@@ -1084,7 +1076,6 @@ describe('WorkspaceInviteService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteCreatedByAdmin,
                     userId: 'user-2',
@@ -1128,7 +1119,6 @@ describe('WorkspaceInviteService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteCreated,
                     userId: 'user-1',
@@ -1429,7 +1419,6 @@ describe('WorkspaceInviteService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteResent,
                     userId: 'user-1',
@@ -1446,7 +1435,6 @@ describe('WorkspaceInviteService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteResentByAdmin,
                     userId: 'user-2',
@@ -1547,7 +1535,6 @@ describe('WorkspaceInviteService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 expect.objectContaining({ workspaceId: 'workspace-9' })
             );
         });
@@ -1578,7 +1565,6 @@ describe('WorkspaceInviteService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteRevoked,
                     userId: 'user-1',
@@ -1595,7 +1581,6 @@ describe('WorkspaceInviteService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteRevokedByAdmin,
                     userId: 'user-2',
@@ -1631,7 +1616,6 @@ describe('WorkspaceInviteService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceInviteRevoked,
                     userId: 'user-1',
@@ -1665,7 +1649,6 @@ describe('WorkspaceInviteService', () => {
     });
 
     describe('acceptPendingInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
         const acceptedAt = new Date('2026-01-01T00:00:00.000Z');
 
         it('accepts the invite on the given transaction and returns the accepted row', async () => {
@@ -1702,7 +1685,6 @@ describe('WorkspaceInviteService', () => {
     });
 
     describe('acceptOnSignUpInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
         const inviteContext: IUserCreateWorkspaceInvite = {
             type: EnumUserCreateWorkspaceContextType.invite,
             workspaceId: 'workspace-1',

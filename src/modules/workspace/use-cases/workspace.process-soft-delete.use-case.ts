@@ -46,16 +46,16 @@ export class WorkspaceProcessSoftDeleteUseCase implements IAppUseCase<
         );
         const deletedAt = this.helperDateService.now();
         try {
-            await this.databaseService.withTransaction(
-                async tx => {
-                    const deletedIds =
+            const isLive = await this.workspaceService.existsLive(workspaceId);
+            if (isLive) {
+                await this.databaseService.withTransaction(
+                    async tx => {
                         await this.workspaceService.softDeleteManyInTx(
                             tx,
                             [workspaceId],
                             deletedAt,
                             deletedBy
                         );
-                    if (deletedIds.length > 0) {
                         const entry =
                             this.activityLogQueue.recordEffectFromPayload(
                                 activityLog,
@@ -67,10 +67,10 @@ export class WorkspaceProcessSoftDeleteUseCase implements IAppUseCase<
                                 }
                             );
                         await this.outboxService.addInTx(tx, entry);
-                    }
-                },
-                { timeout: this.timeoutInMs }
-            );
+                    },
+                    { timeout: this.timeoutInMs }
+                );
+            }
 
             let chunk: number;
             // Sequential by design: a fan-out over an unbounded collection: bounded chunks in turn, each concurrent

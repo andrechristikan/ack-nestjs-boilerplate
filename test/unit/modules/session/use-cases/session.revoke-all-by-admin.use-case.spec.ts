@@ -32,7 +32,8 @@ describe('SessionRevokeAllByAdminUseCase', () => {
     const roleService: MockProxy<RoleService> = mock<RoleService>();
     const userService: MockProxy<UserService> = mock<UserService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const revokedAt = new Date('2026-01-05T00:00:00.000Z');
     const admin: IUser = {
         ...buildUser('admin-1', 'admin@example.com'),
@@ -181,6 +182,27 @@ describe('SessionRevokeAllByAdminUseCase', () => {
                 'user-1',
                 revokedAt
             );
+        });
+
+        it('rejects a user with no unrevoked session and opens no transaction', async () => {
+            const notFound = new SessionNotFoundException();
+            userService.getOneWithRole.mockResolvedValue(targetUser);
+            sessionService.assertAnyUnrevoked.mockRejectedValue(notFound);
+
+            const rejection = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-1'
+            );
+
+            await expect(rejection).rejects.toBe(notFound);
+            expect(sessionService.assertAnyUnrevoked).toHaveBeenCalledWith(
+                'user-1'
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+            expect(sessionService.revokeAllByAdminInTx).not.toHaveBeenCalled();
         });
 
         it('rethrows the domain exception', async () => {

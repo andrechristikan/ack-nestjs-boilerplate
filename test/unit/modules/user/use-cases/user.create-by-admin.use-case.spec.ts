@@ -10,6 +10,7 @@ import { HelperDateService } from '@common/helper/services/helper.date.service';
 import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
+    EnumQueueName,
     EnumRoleType,
     EnumUserSignUpFrom,
     EnumUserSignUpWith,
@@ -24,7 +25,6 @@ import { EnumCountryStatusCodeError } from '@modules/country/enums/country.statu
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import { NotificationQueue } from '@modules/notification/queues/notification.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
@@ -79,7 +79,8 @@ describe('UserCreateByAdminUseCase', () => {
     const countryService: MockProxy<CountryService> = mock<CountryService>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const userRegistrationService: MockProxy<UserRegistrationService> =
@@ -101,7 +102,7 @@ describe('UserCreateByAdminUseCase', () => {
     };
     const activityEntry = buildActivityLogCreateManyEffect('activity-entry');
     const welcomeEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.welcomeByAdmin,
@@ -333,7 +334,6 @@ describe('UserCreateByAdminUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 stageInput
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [

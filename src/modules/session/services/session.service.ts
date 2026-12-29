@@ -306,6 +306,26 @@ export class SessionService {
         );
     }
 
+    /** Throws SessionNotFoundException unless the user holds an unrevoked session of that id, inside its bounds or not. */
+    async assertUnrevoked(userId: string, sessionId: string): Promise<void> {
+        const isUnrevoked = await this.sessionRepository.existsUnrevokedById(
+            userId,
+            sessionId
+        );
+        if (!isUnrevoked) {
+            throw new SessionNotFoundException();
+        }
+    }
+
+    /** Throws SessionNotFoundException unless the user holds an unrevoked session, inside its bounds or not. */
+    async assertAnyUnrevoked(userId: string): Promise<void> {
+        const isUnrevoked =
+            await this.sessionRepository.existsUnrevokedByUser(userId);
+        if (!isUnrevoked) {
+            throw new SessionNotFoundException();
+        }
+    }
+
     async updateJtiInTx(
         tx: IDatabaseTransactionClient,
         sessionId: string,
@@ -471,7 +491,6 @@ export class SessionService {
                     requestContext,
                     apiKeyContext,
                     null,
-                    null,
                     {
                         action: EnumActivityLogAction.userSessionRevokedByDeviceLogin,
                         userId,
@@ -485,7 +504,7 @@ export class SessionService {
         }
     }
 
-    /** Revokes the session as an admin on the caller's transaction, adds its cache purge row and activity entries, and returns it; no match throws SessionNotFoundException. */
+    /** Revokes the session as an admin on the caller's transaction, adds its cache purge row and activity entries, and returns it; the caller has asserted it unrevoked. */
     async revokeByAdminInTx(
         tx: IDatabaseTransactionClient,
         requestContext: IRequestContext,
@@ -516,7 +535,6 @@ export class SessionService {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminSessionRevoked,
                     metadata: actorMetadata,
@@ -533,7 +551,6 @@ export class SessionService {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.userSessionRevokedByAdmin,
                     userId,
@@ -577,7 +594,6 @@ export class SessionService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.adminAllSessionsRevoked,
                 metadata: actorMetadata,
@@ -592,7 +608,6 @@ export class SessionService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.userAllSessionsRevokedByAdmin,
                 userId,

@@ -1,5 +1,5 @@
 import { Job } from 'bullmq';
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import { QueueProcessor } from '@common/queue/decorators/queue.decorator';
 import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 import type {
@@ -7,10 +7,8 @@ import type {
     INotificationEmailSendPayload,
     INotificationEmailSendUnregisteredPayload,
 } from '@modules/notification/interfaces/notification.interface';
-import {
-    EnumNotificationEmailProcess,
-    EnumNotificationQueue,
-} from '@modules/notification/enums/notification.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumNotificationEmailProcess } from '@modules/notification/enums/notification.enum';
 import { NotificationEmailProcessPublishTermPolicyUseCase } from '@modules/notification/use-cases/notification.email.process-publish-term-policy.use-case';
 import { NotificationEmailProcessSendUseCase } from '@modules/notification/use-cases/notification.email.process-send.use-case';
 import { NotificationEmailProcessSendUnregisteredUseCase } from '@modules/notification/use-cases/notification.email.process-send-unregistered.use-case';
@@ -20,13 +18,13 @@ import {
 } from '@common/aws/constants/aws.constant';
 import type { ITermPolicyPublishPayload } from '@modules/term-policy/interfaces/term-policy.interface';
 
-@QueueProcessor(EnumNotificationQueue.notificationEmail, {
+@QueueProcessor(EnumQueueName.notificationEmail, {
     limiter: {
         max: AwsSesRateLimitPerDuration,
         duration: AwsSesRateLimitDurationInMs,
     },
 })
-export class NotificationEmailProcessor extends QueueProcessorBase {
+export class NotificationEmailProcessor extends OutboxProcessorBase {
     constructor(
         private readonly notificationEmailProcessPublishTermPolicyUseCase: NotificationEmailProcessPublishTermPolicyUseCase,
         private readonly notificationEmailProcessSendUseCase: NotificationEmailProcessSendUseCase,

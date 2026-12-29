@@ -36,6 +36,12 @@ export class MfaUpdatePasskeyUseCase implements IAppUseCase<
         passkeyId: string,
         { name }: MfaPasskeyUpdateRequestDto
     ): Promise<IResponseReturn<void>> {
+        // Sequential by design: a write after its checks
+        const passkeys = await this.mfaPasskeyService.getManyForCheckByUser(
+            authContext.userId
+        );
+        this.mfaPasskeyService.assertOwned(passkeys, passkeyId);
+
         await this.databaseService.withTransaction(async tx => {
             await this.mfaPasskeyService.updateNameInTx(
                 tx,
@@ -47,7 +53,6 @@ export class MfaUpdatePasskeyUseCase implements IAppUseCase<
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userMfaPasskeyUpdated }
             );
             await this.outboxService.addInTx(tx, entry);

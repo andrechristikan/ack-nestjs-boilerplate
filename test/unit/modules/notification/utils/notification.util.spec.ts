@@ -4,6 +4,7 @@ import {
 } from '@generated/prisma-client/client';
 import { NotificationKindContract } from '@modules/notification/contracts/notification.kind.contract';
 import {
+    EnumNotificationEmailProcess,
     EnumNotificationKind,
     EnumNotificationProcessResultStatus,
 } from '@modules/notification/enums/notification.enum';
@@ -14,7 +15,6 @@ import { HelperEncryptionService } from '@common/helper/services/helper.encrypti
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
-import { EnumNotificationEmailProcess } from '@modules/notification/enums/notification.enum';
 import {
     buildSealedNotificationPayload,
     buildUnsealedNotificationPayloads,

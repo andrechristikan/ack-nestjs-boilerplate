@@ -1,11 +1,11 @@
-import { EnumWorkspaceProcess } from '@modules/workspace/enums/workspace.enum';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
-import { EnumWorkspaceQueue } from '@modules/workspace/enums/workspace.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
+import { EnumWorkspaceProcess } from '@modules/workspace/enums/workspace.enum';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
 import type { IWorkspaceSoftDeleteEffect } from '@modules/workspace/interfaces/workspace.interface';
@@ -16,7 +16,7 @@ export class WorkspaceQueue extends QueueBase {
     private readonly expirySweepCron: string;
 
     constructor(
-        @InjectQueue(EnumWorkspaceQueue.workspace)
+        @InjectQueue(EnumQueueName.workspace)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService
     ) {
@@ -52,7 +52,7 @@ export class WorkspaceQueue extends QueueBase {
         activityLog: IActivityLogActorPayload
     ): IWorkspaceSoftDeleteEffect {
         return {
-            queue: EnumWorkspaceQueue.workspace,
+            queue: EnumQueueName.workspace,
             name: EnumWorkspaceProcess.softDelete,
             data: { workspaceId, deletedBy, activityLog },
             priority: EnumQueuePriority.high,

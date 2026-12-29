@@ -1,3 +1,4 @@
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type {
     IPaginationIn,
@@ -45,7 +46,8 @@ export class WorkspaceMemberService {
         private readonly workspaceRepository: WorkspaceRepository,
         private readonly outboxService: OutboxService,
         private readonly activityLogQueue: ActivityLogQueue,
-        private readonly storageObjectService: StorageObjectService
+        private readonly storageObjectService: StorageObjectService,
+        private readonly helperStringService: HelperStringService
     ) {}
 
     private isPeerActionAllowed(
@@ -119,6 +121,19 @@ export class WorkspaceMemberService {
         const photo = this.storageObjectService.toAssetView(member.user.photo);
 
         return { ...member, user: { ...member.user, photo } };
+    }
+
+    managesMembers(workspaceMember: WorkspaceMember): boolean {
+        return (
+            workspaceMember.role === EnumWorkspaceMemberRole.owner ||
+            workspaceMember.role === EnumWorkspaceMemberRole.admin
+        );
+    }
+
+    toCensoredMember(member: IWorkspaceMember): IWorkspaceMember {
+        const email = this.helperStringService.censorEmail(member.user.email);
+
+        return { ...member, user: { ...member.user, email } };
     }
 
     /** An `owner` passes without being in `allowedRoles`; with a non-empty list any other role must be in it. */
@@ -282,7 +297,6 @@ export class WorkspaceMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceOwnershipTransferred,
                 userId: authContext.userId,
@@ -295,7 +309,6 @@ export class WorkspaceMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceOwnershipTransferredByOwner,
                 userId: promoted.userId,
@@ -327,7 +340,6 @@ export class WorkspaceMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.adminWorkspaceOwnershipTransferred,
                 userId: authContext.userId,
@@ -344,7 +356,6 @@ export class WorkspaceMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceOwnershipRemovedByAdmin,
                 userId: demoted.userId,
@@ -360,7 +371,6 @@ export class WorkspaceMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceOwnershipTransferredByAdmin,
                 userId: promoted.userId,
@@ -432,7 +442,6 @@ export class WorkspaceMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceMemberRoleUpdated,
                 userId: authContext.userId,
@@ -445,7 +454,6 @@ export class WorkspaceMemberService {
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.workspaceMemberRoleUpdatedByAdmin,
                 userId: updated.userId,

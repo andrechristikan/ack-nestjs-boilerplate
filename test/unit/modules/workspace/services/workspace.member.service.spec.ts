@@ -199,6 +199,61 @@ describe('WorkspaceMemberService', () => {
         });
     });
 
+    describe('managesMembers', () => {
+        it('returns true for an owner', () => {
+            expect(
+                service.managesMembers({
+                    ...baseMember,
+                    role: EnumWorkspaceMemberRole.owner,
+                })
+            ).toBe(true);
+        });
+
+        it('returns true for an admin', () => {
+            expect(
+                service.managesMembers({
+                    ...baseMember,
+                    role: EnumWorkspaceMemberRole.admin,
+                })
+            ).toBe(true);
+        });
+
+        it('returns false for a member', () => {
+            expect(
+                service.managesMembers({
+                    ...baseMember,
+                    role: EnumWorkspaceMemberRole.member,
+                })
+            ).toBe(false);
+        });
+    });
+
+    describe('toCensoredMember', () => {
+        it('censors the member user email and preserves the remaining fields', () => {
+            const member: IWorkspaceMember = {
+                ...baseMember,
+                user: {
+                    id: 'user-1',
+                    email: 'jane@example.com',
+                    name: 'Jane Doe',
+                    username: 'jane',
+                    photo: null,
+                    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                    createdBy: null,
+                    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+                    updatedBy: null,
+                    deletedAt: null,
+                    deletedBy: null,
+                },
+            };
+
+            expect(service.toCensoredMember(member)).toEqual({
+                ...member,
+                user: { ...member.user, email: '****@e**********' },
+            });
+        });
+    });
+
     describe('validateWorkspaceGuard', () => {
         it('throws WorkspaceMemberForbiddenException after one repository call when the workspace holds no member row', async () => {
             workspaceRepository.findActiveByIdWithMember.mockResolvedValue({
@@ -368,7 +423,8 @@ describe('WorkspaceMemberService', () => {
 
     describe('createInTx', () => {
         it('delegates to the repository', async () => {
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
             const member = baseMember;
             workspaceMemberRepository.createInTx.mockResolvedValue(member);
 
@@ -623,7 +679,8 @@ describe('WorkspaceMemberService', () => {
     });
 
     describe('transferOwnershipInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const actor = { ...baseMember, id: 'member-1', userId: 'user-1' };
         const target = { ...baseMember, id: 'member-2', userId: 'user-2' };
         const actorContext = buildAuthJwtAccessContext('actor-1');
@@ -666,7 +723,6 @@ describe('WorkspaceMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 actorContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceOwnershipTransferred,
                     userId: 'actor-1',
@@ -680,7 +736,6 @@ describe('WorkspaceMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 actorContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceOwnershipTransferredByOwner,
                     userId: 'written-user-2',
@@ -743,7 +798,8 @@ describe('WorkspaceMemberService', () => {
     });
 
     describe('transferOwnershipByAdminInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const adminContext = buildAuthJwtAccessContext('admin-1');
         const owner = {
             ...baseMember,
@@ -783,7 +839,6 @@ describe('WorkspaceMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 adminContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminWorkspaceOwnershipTransferred,
                     userId: 'admin-1',
@@ -801,7 +856,6 @@ describe('WorkspaceMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 adminContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceOwnershipRemovedByAdmin,
                     userId: 'written-user-1',
@@ -818,7 +872,6 @@ describe('WorkspaceMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 adminContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceOwnershipTransferredByAdmin,
                     userId: 'written-user-2',
@@ -881,7 +934,8 @@ describe('WorkspaceMemberService', () => {
 
     describe('removeByUserInTx', () => {
         it('removes every membership of the user on the given transaction', async () => {
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
             workspaceMemberRepository.removeByUserInTx.mockResolvedValue(3);
 
             await expect(service.removeByUserInTx(tx, 'user-1')).resolves.toBe(
@@ -919,7 +973,8 @@ describe('WorkspaceMemberService', () => {
     });
 
     describe('leaveWorkspaceInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
 
         it('removes the member on the given transaction guarded by its role and returns the deleted row', async () => {
             const left = await service.leaveWorkspaceInTx(tx, baseMember);
@@ -1104,7 +1159,8 @@ describe('WorkspaceMemberService', () => {
     });
 
     describe('updateMemberRoleInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const actorContext = buildAuthJwtAccessContext('actor-1');
         const target = {
             ...baseMember,
@@ -1137,7 +1193,6 @@ describe('WorkspaceMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 actorContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceMemberRoleUpdated,
                     userId: 'actor-1',
@@ -1151,7 +1206,6 @@ describe('WorkspaceMemberService', () => {
                 requestContext,
                 apiKeyContext,
                 actorContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceMemberRoleUpdatedByAdmin,
                     userId: 'written-user-2',
@@ -1191,7 +1245,8 @@ describe('WorkspaceMemberService', () => {
     });
 
     describe('removeMemberInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const target = {
             ...baseMember,
             id: 'member-2',

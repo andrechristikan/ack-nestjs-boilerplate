@@ -158,7 +158,8 @@ describe('WorkspaceService', () => {
 
     describe('createInTx', () => {
         it('creates the workspace row and its owner membership', async () => {
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
             const create: IWorkspaceCreate = {
                 name: 'Acme',
                 description: null,
@@ -190,7 +191,8 @@ describe('WorkspaceService', () => {
 
     describe('createOwnedForUsersInTx', () => {
         it('issues no statement for an empty user list', async () => {
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
 
             await service.createOwnedForUsersInTx(tx, []);
 
@@ -201,7 +203,8 @@ describe('WorkspaceService', () => {
         });
 
         it('creates every personal workspace with one call, then every owner membership with one call', async () => {
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
             const owned: IWorkspaceOwnedUser[] = [
                 {
                     userId: 'user-1',
@@ -330,7 +333,8 @@ describe('WorkspaceService', () => {
             description: null,
             isPublic: null,
         };
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
 
         it('creates the workspace and its owner row on the tx given and returns the workspace', async () => {
             workspaceRepository.createInTx.mockResolvedValue(workspace);
@@ -375,7 +379,6 @@ describe('WorkspaceService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceCreated,
                     userId: 'user-1',
@@ -391,7 +394,8 @@ describe('WorkspaceService', () => {
     });
 
     describe('updateWorkspaceInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
 
         it('writes the details as given and adds the entry on the same tx', async () => {
             const update: IWorkspaceUpdate = {
@@ -419,7 +423,6 @@ describe('WorkspaceService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceUpdated,
                     userId: 'user-1',
@@ -432,7 +435,8 @@ describe('WorkspaceService', () => {
     });
 
     describe('updateWorkspaceIsPublicInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
 
         it('writes the visibility and adds the entry on the same tx', async () => {
             workspaceRepository.updateIsPublicInTx.mockResolvedValue(workspace);
@@ -456,7 +460,6 @@ describe('WorkspaceService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceVisibilityUpdated,
                     userId: 'user-1',
@@ -469,7 +472,8 @@ describe('WorkspaceService', () => {
     });
 
     describe('updateWorkspaceSlugInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
 
         it('writes the slug and adds the entry on the same tx', async () => {
             workspaceRepository.updateSlugInTx.mockResolvedValue(workspace);
@@ -493,7 +497,6 @@ describe('WorkspaceService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.workspaceUpdated,
                     userId: 'user-1',
@@ -523,7 +526,8 @@ describe('WorkspaceService', () => {
     });
 
     describe('softDeleteManyInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const deletedAt = new Date('2026-01-01T00:00:00.000Z');
 
         it('soft-deletes each workspace row on the given transaction and returns every id it wrote', async () => {
@@ -675,14 +679,28 @@ describe('WorkspaceService', () => {
         });
     });
 
+    describe('existsLive', () => {
+        it.each([true, false])(
+            'answers %s as the repository read of the live workspace does',
+            async isLive => {
+                workspaceRepository.existsLiveById.mockResolvedValue(isLive);
+
+                await expect(service.existsLive('workspace-1')).resolves.toBe(
+                    isLive
+                );
+                expect(workspaceRepository.existsLiveById).toHaveBeenCalledWith(
+                    'workspace-1'
+                );
+            }
+        );
+    });
+
     describe('getOwnedForSelfDelete', () => {
-        it('throws WorkspaceOwnerTransferRequiredException when an owned workspace has another member', async () => {
-            workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser.mockResolvedValue(
-                ['workspace-1']
-            );
-            workspaceRepository.existsOwnedWithOtherMembers.mockResolvedValue(
-                true
-            );
+        it('throws WorkspaceOwnerTransferRequiredException when one of several owned workspaces has another member', async () => {
+            workspaceMemberRepository.findLiveOwnedByUser.mockResolvedValue([
+                { workspaceId: 'workspace-1', hasOtherMembers: false },
+                { workspaceId: 'workspace-2', hasOtherMembers: true },
+            ]);
 
             await expect(
                 service.getOwnedForSelfDelete('user-1')
@@ -692,37 +710,27 @@ describe('WorkspaceService', () => {
                 statusCode: EnumWorkspaceStatusCodeError.ownerTransferRequired,
             });
             expect(
-                workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser
+                workspaceMemberRepository.findLiveOwnedByUser
             ).toHaveBeenCalledWith('user-1');
-            expect(
-                workspaceRepository.existsOwnedWithOtherMembers
-            ).toHaveBeenCalledWith(['workspace-1'], 'user-1');
         });
 
-        it('returns the live owned workspace ids it read when no owned workspace has another member', async () => {
-            workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser.mockResolvedValue(
-                ['workspace-1']
-            );
-            workspaceRepository.existsOwnedWithOtherMembers.mockResolvedValue(
-                false
-            );
+        it('returns the owned workspace ids when no owned workspace has another member', async () => {
+            workspaceMemberRepository.findLiveOwnedByUser.mockResolvedValue([
+                { workspaceId: 'workspace-1', hasOtherMembers: false },
+                { workspaceId: 'workspace-2', hasOtherMembers: false },
+            ]);
 
             await expect(
                 service.getOwnedForSelfDelete('user-1')
-            ).resolves.toEqual(['workspace-1']);
+            ).resolves.toEqual(['workspace-1', 'workspace-2']);
         });
 
-        it('returns an empty list without checking other members when the user owns no live workspace', async () => {
-            workspaceMemberRepository.findLiveOwnedWorkspaceIdsByUser.mockResolvedValue(
-                []
-            );
+        it('returns an empty list when the user owns no live workspace', async () => {
+            workspaceMemberRepository.findLiveOwnedByUser.mockResolvedValue([]);
 
             await expect(
                 service.getOwnedForSelfDelete('user-1')
             ).resolves.toEqual([]);
-            expect(
-                workspaceRepository.existsOwnedWithOtherMembers
-            ).not.toHaveBeenCalled();
         });
     });
 

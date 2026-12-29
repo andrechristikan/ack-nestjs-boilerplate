@@ -16,7 +16,6 @@ import type { TermPolicyContent } from '@generated/prisma-client/client';
 @Injectable()
 export class TermPolicyUtil {
     private readonly uploadContentPathPattern: string;
-    private readonly maxSizeInBytes: number;
 
     constructor(
         private readonly configService: ConfigService,
@@ -24,9 +23,6 @@ export class TermPolicyUtil {
     ) {
         this.uploadContentPathPattern = this.configService.get<string>(
             'termPolicy.uploadContentPathPattern'
-        )!;
-        this.maxSizeInBytes = this.configService.get<number>(
-            'termPolicy.content.maxSizeInBytes'
         )!;
     }
 
@@ -38,10 +34,6 @@ export class TermPolicyUtil {
                 version: version.toString(),
             }
         );
-    }
-
-    isContentSizeAllowed(size: number): boolean {
-        return size > 0 && size <= this.maxSizeInBytes;
     }
 
     isContentRefused({ confirm }: ITermPolicyContentCheck): boolean {

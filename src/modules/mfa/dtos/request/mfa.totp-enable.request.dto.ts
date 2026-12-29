@@ -16,6 +16,7 @@ export const MfaTotpEnableRequestSchema =
             .optional(),
         code: z
             .string()
+            .trim()
             .min(1)
             .max(32)
             .regex(HelperNumberDigitsRegex, {

@@ -23,7 +23,8 @@ describe('UserForgotPasswordUseCase', () => {
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
 
     let useCase: UserForgotPasswordUseCase;
 

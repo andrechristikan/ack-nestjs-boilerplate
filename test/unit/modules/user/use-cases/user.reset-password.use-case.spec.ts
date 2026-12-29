@@ -16,23 +16,21 @@ import {
     EnumActivityLogAction,
     EnumMfaChallengePurpose,
     EnumPasswordHistoryType,
+    EnumQueueName,
 } from '@generated/prisma-client/client';
-import type {
-    ForgotPassword,
-    PasswordHistory,
-    User,
-} from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
+import type { ForgotPassword, User } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type { MockInstance } from 'vitest';
-import { TestUnitUserConfigValues } from '@test/unit/helpers/test.unit.user.helper';
+import {
+    TestUnitUserConfigValues,
+    buildPasswordHistory,
+    buildUserForgotPassword,
+} from '@test/unit/helpers/test.unit.user.helper';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { EnumMfaMethod } from '@modules/mfa/enums/mfa.enum';
 import { MfaMethodRequiredException } from '@modules/mfa/exceptions/mfa.method-required.exception';
 import { EnumMfaStatusCodeError } from '@modules/mfa/enums/mfa.status-code.enum';
@@ -52,7 +50,6 @@ import { NotificationQueue } from '@modules/notification/queues/notification.que
 import {
     EnumNotificationKind,
     EnumNotificationProcess,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationSnapshot } from '@modules/notification/interfaces/notification.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
@@ -66,10 +63,7 @@ import { MfaChallengeInvalidException } from '@modules/mfa/exceptions/mfa.challe
 import { MfaInvalidException } from '@modules/mfa/exceptions/mfa.invalid.exception';
 import { UserTokenInvalidException } from '@modules/user/exceptions/user.token-invalid.exception';
 import type { UserForgotPasswordResetRequestDto } from '@modules/user/dtos/request/user.forgot-password-reset.request.dto';
-import type {
-    IUser,
-    IUserForgotPassword,
-} from '@modules/user/interfaces/user.interface';
+import type { IUser } from '@modules/user/interfaces/user.interface';
 import { UserResetPasswordUseCase } from '@modules/user/use-cases/user.reset-password.use-case';
 import {
     buildApiKeyContext,
@@ -114,7 +108,7 @@ describe('UserResetPasswordUseCase', () => {
         passwordPeriodExpired: new Date('2026-04-01T00:00:00.000Z'),
     };
     const resetEntry: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -130,7 +124,7 @@ describe('UserResetPasswordUseCase', () => {
         encryptedTokens: ['cipher(token-one)'],
     };
     const notifyEffect: INotificationNotifyEffect = {
-        queue: EnumNotificationQueue.notification,
+        queue: EnumQueueName.notification,
         name: EnumNotificationProcess.notify,
         data: {
             kind: EnumNotificationKind.resetPassword,
@@ -147,8 +141,13 @@ describe('UserResetPasswordUseCase', () => {
         idempotencyKey: null,
     };
     const revoked: ISessionRef[] = [{ id: 'session-one', userId: 'user-1' }];
-    const tx = {} as IDatabaseTransactionClient;
-    const passwordHistory = { id: 'history-linden' } as PasswordHistory;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
+    const passwordHistory = buildPasswordHistory(
+        'history-linden',
+        'user-linden',
+        EnumPasswordHistoryType.forgot
+    );
     const factorState = buildMfaFactorState('user-linden');
     const mfaChecked: IMfaCheck = {
         method: EnumMfaMethod.totp,
@@ -156,20 +155,17 @@ describe('UserResetPasswordUseCase', () => {
         backupCodeHash: null,
         passkey: null,
     };
-    const updatedRow = {
-        id: 'user-linden',
+    const updatedRow: User = {
+        ...user,
         updatedAt: new Date('2026-03-01T00:00:00.000Z'),
-    } as User;
+    };
     const resetRow = {
-        id: 'forgot-linden',
-        userId: 'user-linden',
-        user: {
-            id: user.id,
-            email: user.email,
-            username: user.username,
-            name: user.name,
-        },
-    } as IUserForgotPassword;
+        ...buildUserForgotPassword('forgot-linden', user),
+        reference: 'FGT-linden',
+        expiredAt: new Date('2026-01-01T00:15:00.000Z'),
+        createdAt: new Date('2025-12-31T23:59:00.000Z'),
+        updatedAt: new Date('2025-12-31T23:59:00.000Z'),
+    };
     const consumedReset: ForgotPassword = {
         id: 'forgot-linden',
         userId: 'user-linden',
@@ -195,13 +191,7 @@ describe('UserResetPasswordUseCase', () => {
 
     beforeEach(async () => {
         activityLogQueue.recordEffect.mockImplementation(
-            (
-                _requestContext,
-                _apiKeyContext,
-                _authContext,
-                _workspaceContext,
-                input
-            ) =>
+            (_requestContext, _apiKeyContext, _authContext, input) =>
                 input.action === EnumActivityLogAction.userMfaVerified
                     ? verifyEntry
                     : resetEntry
@@ -363,7 +353,6 @@ describe('UserResetPasswordUseCase', () => {
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userPasswordReset,
@@ -541,7 +530,6 @@ describe('UserResetPasswordUseCase', () => {
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userMfaVerified,
@@ -852,7 +840,7 @@ describe('UserResetPasswordUseCase', () => {
             expect(
                 sessionService.revokeActiveByUserInTx
             ).not.toHaveBeenCalled();
-            expect(outboxService.addInTx).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
         });
 
         it('rethrows a typed exception the transaction raises', async () => {
@@ -887,7 +875,6 @@ describe('UserResetPasswordUseCase', () => {
             expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
                 requestContext,
                 apiKeyContext,
-                null,
                 null,
                 {
                     action: EnumActivityLogAction.userPasswordReset,

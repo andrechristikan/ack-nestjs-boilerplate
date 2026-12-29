@@ -1,23 +1,23 @@
 import { HttpStatus } from '@nestjs/common';
-import { AppBaseException } from '@app/exceptions/app.base.exception';
-import { EnumAwsStatusCodeError } from '@common/aws/enums/aws.status-code.enum';
+import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { AwsSesTemplateBodyRequiredException } from '@common/aws/exceptions/aws.ses-template-body-required.exception';
 
 describe('AwsSesTemplateBodyRequiredException', () => {
     describe('constructor', () => {
-        it('declares the aws module contract for an SES template missing both bodies', () => {
+        it('declares the `app` unknown contract with its description as message', () => {
             const exception = new AwsSesTemplateBodyRequiredException();
 
-            expect(exception).toBeInstanceOf(AppBaseException);
+            expect(exception).toBeInstanceOf(AppUnknownException);
             expect(exception).toMatchObject({
-                module: 'aws',
-                statusCode: EnumAwsStatusCodeError.sesTemplateBodyRequired,
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
                 statusCodeKey:
-                    EnumAwsStatusCodeError[
-                        EnumAwsStatusCodeError.sesTemplateBodyRequired
-                    ],
+                    EnumAppStatusCodeError[EnumAppStatusCodeError.unknown],
                 httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
-                messagePath: 'aws.error.sesTemplateBodyRequired',
+                messagePath: 'http.serverError.internalServerError',
+                message: 'An SES template needs an HTML or a plain-text body',
+                rawError: null,
             });
         });
     });

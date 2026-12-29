@@ -4,7 +4,6 @@ import { ConfigService } from '@nestjs/config';
 import type { Queue } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumMfaProcess, EnumMfaQueue } from '@modules/mfa/enums/mfa.enum';
 import { MfaQueue } from '@modules/mfa/queues/mfa.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -23,7 +22,7 @@ describe('MfaQueue', () => {
             providers: [
                 MfaQueue,
                 {
-                    provide: getQueueToken(EnumMfaQueue.mfa),
+                    provide: getQueueToken('mfa'),
                     useValue: mfaQueue,
                 },
                 { provide: ConfigService, useValue: configService },
@@ -39,10 +38,10 @@ describe('MfaQueue', () => {
 
             expect(mfaQueue.upsertJobScheduler).toHaveBeenCalledTimes(1);
             expect(mfaQueue.upsertJobScheduler).toHaveBeenCalledWith(
-                EnumMfaProcess.purgeExpired,
+                'purgeExpired',
                 { pattern: '0 3 * * *', tz: 'UTC' },
                 {
-                    name: EnumMfaProcess.purgeExpired,
+                    name: 'purgeExpired',
                     data: {},
                     opts: { priority: EnumQueuePriority.low },
                 }

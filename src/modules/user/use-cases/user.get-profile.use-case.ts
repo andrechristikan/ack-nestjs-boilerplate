@@ -6,7 +6,6 @@ import type {
 } from '@modules/user/interfaces/user.interface';
 import { UserMobileNumberService } from '@modules/user/services/user.mobile-number.service';
 import { UserProfileService } from '@modules/user/services/user.profile.service';
-import { UserUtil } from '@modules/user/utils/user.util';
 import { Injectable } from '@nestjs/common';
 import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
 
@@ -18,8 +17,7 @@ export class UserGetProfileUseCase implements IAppUseCase<
     constructor(
         private readonly userProfileService: UserProfileService,
         private readonly countryService: CountryService,
-        private readonly userMobileNumberService: UserMobileNumberService,
-        private readonly userUtil: UserUtil
+        private readonly userMobileNumberService: UserMobileNumberService
     ) {}
 
     async execute({
@@ -31,7 +29,7 @@ export class UserGetProfileUseCase implements IAppUseCase<
         ]);
 
         const profile = { ...user, country, mobileNumbers };
-        const censored = this.userUtil.toCensoredProfile(profile);
+        const censored = this.userProfileService.toCensoredProfile(profile);
 
         const data = this.userProfileService.toProfileView(censored);
 

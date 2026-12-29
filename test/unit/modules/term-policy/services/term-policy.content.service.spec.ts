@@ -22,25 +22,20 @@ import { StorageObjectService } from '@common/storage/services/storage.object.se
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import {
-    EnumTermPolicyProcess,
-    EnumTermPolicyQueue,
-} from '@modules/term-policy/enums/term-policy.enum';
 import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
-import {
-    EnumActivityLogProcess,
-    EnumActivityLogQueue,
-} from '@modules/activity-log/enums/activity-log.enum';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import {
     EnumActivityLogAction,
+    EnumQueueName,
     EnumTermPolicyStatus,
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
+import { EnumTermPolicyProcess } from '@modules/term-policy/enums/term-policy.enum';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyContentExistException } from '@modules/term-policy/exceptions/term-policy.content-exist.exception';
 import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
@@ -75,7 +70,7 @@ describe('TermPolicyContentService', () => {
         mock<ActivityLogQueue>();
     const termPolicyQueue: MockProxy<TermPolicyQueue> = mock<TermPolicyQueue>();
     const deleteEffect: ITermPolicyDeleteContentEffect = {
-        queue: EnumTermPolicyQueue.termPolicy,
+        queue: EnumQueueName.termPolicy,
         name: EnumTermPolicyProcess.deleteContent,
         data: {
             assets: [
@@ -89,7 +84,8 @@ describe('TermPolicyContentService', () => {
         idempotencyKey: null,
     };
     const head = Buffer.from('{{title}}');
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext: IRequestContext = {
         requestLog: {
             userAgent: {
@@ -108,7 +104,7 @@ describe('TermPolicyContentService', () => {
     const apiKeyContext = buildApiKeyContext();
     const authContext = buildAuthJwtAccessContext('admin-1');
     const entryEffect: IActivityLogCreateManyEffect = {
-        queue: EnumActivityLogQueue.activityLog,
+        queue: EnumQueueName.activityLog,
         name: EnumActivityLogProcess.createMany,
         data: { rows: [] },
         priority: EnumQueuePriority.low,
@@ -841,7 +837,6 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminTermPolicyContentUpdated,
                     metadata: writtenMetadata,
@@ -1044,7 +1039,6 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminTermPolicyContentAdded,
                     metadata: writtenMetadata,
@@ -1226,7 +1220,6 @@ describe('TermPolicyContentService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 {
                     action: EnumActivityLogAction.adminTermPolicyContentRemoved,
                     metadata: writtenMetadata,
@@ -1379,6 +1372,20 @@ describe('TermPolicyContentService', () => {
             expect(
                 service['getContentByLanguage']([], EnumMessageLanguage.en)
             ).toBeNull();
+        });
+    });
+
+    describe('isContentSizeAllowed', () => {
+        it('returns false for an empty object', () => {
+            expect(service['isContentSizeAllowed'](0)).toBe(false);
+        });
+
+        it('returns true at the configured maximum', () => {
+            expect(service['isContentSizeAllowed'](4096)).toBe(true);
+        });
+
+        it('returns false above the configured maximum', () => {
+            expect(service['isContentSizeAllowed'](4097)).toBe(false);
         });
     });
 });

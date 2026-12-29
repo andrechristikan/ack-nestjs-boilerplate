@@ -5,8 +5,8 @@ import { NotificationKindContract } from '@modules/notification/contracts/notifi
 import {
     EnumNotificationEmailProcess,
     EnumNotificationKind,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import type {
     INotificationEmailPublishTermPolicyEffect,
     INotificationEmailSendEffect,
@@ -30,7 +30,7 @@ export class NotificationEmailQueue extends QueueBase {
     private readonly termPolicyBatchResendPattern: string;
 
     constructor(
-        @InjectQueue(EnumNotificationQueue.notificationEmail)
+        @InjectQueue(EnumQueueName.notificationEmail)
         protected override readonly queue: Queue,
         private readonly configService: ConfigService,
         private readonly helperStringService: HelperStringService,
@@ -61,7 +61,7 @@ export class NotificationEmailQueue extends QueueBase {
         );
 
         return {
-            queue: EnumNotificationQueue.notificationEmail,
+            queue: EnumQueueName.notificationEmail,
             name: EnumNotificationEmailProcess.send,
             data: {
                 kind,
@@ -103,7 +103,7 @@ export class NotificationEmailQueue extends QueueBase {
         );
 
         return {
-            queue: EnumNotificationQueue.notificationEmail,
+            queue: EnumQueueName.notificationEmail,
             name: EnumNotificationEmailProcess.sendUnregistered,
             data: { encryptedEmail, context: { ...sealed, reference } },
             priority: queuePriority,
@@ -140,7 +140,7 @@ export class NotificationEmailQueue extends QueueBase {
         );
 
         return {
-            queue: EnumNotificationQueue.notificationEmail,
+            queue: EnumQueueName.notificationEmail,
             name: EnumNotificationEmailProcess.publishTermPolicy,
             data: {
                 data,

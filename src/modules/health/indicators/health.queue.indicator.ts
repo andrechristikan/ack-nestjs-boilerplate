@@ -1,7 +1,5 @@
-import {
-    EnumHealthIndicatorKey,
-    EnumHealthQueue,
-} from '@modules/health/enums/health.enum';
+import { EnumHealthIndicatorKey } from '@modules/health/enums/health.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { HealthIndicatorService } from '@nestjs/terminus';
@@ -13,7 +11,7 @@ export class HealthQueueIndicator {
     private readonly logger = new Logger(HealthQueueIndicator.name);
 
     constructor(
-        @InjectQueue(EnumHealthQueue.health)
+        @InjectQueue(EnumQueueName.health)
         private readonly queue: Queue,
         private readonly healthIndicatorService: HealthIndicatorService
     ) {

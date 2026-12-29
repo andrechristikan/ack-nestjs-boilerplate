@@ -39,6 +39,31 @@ describe('MfaTotpEnableRequestSchema', () => {
         ]);
     });
 
+    it('trims the code', () => {
+        const result = MfaTotpEnableRequestSchema.parse({
+            ...payload,
+            code: `  ${payload.code}  `,
+        });
+
+        expect(result).toEqual(payload);
+    });
+
+    it('rejects a blank code', () => {
+        const result = MfaTotpEnableRequestSchema.safeParse({
+            ...payload,
+            code: '   ',
+        });
+
+        expect(result.error?.issues).toEqual([
+            expect.objectContaining({ path: ['code'], code: 'too_small' }),
+            expect.objectContaining({
+                path: ['code'],
+                code: 'invalid_format',
+                message: 'mfa.error.codeRequired',
+            }),
+        ]);
+    });
+
     it('accepts a payload without password', () => {
         const result = MfaTotpEnableRequestSchema.parse({
             code: '654321',

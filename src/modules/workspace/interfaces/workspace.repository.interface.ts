@@ -31,6 +31,7 @@ export interface IWorkspaceRepository {
     ): Promise<IWorkspaceWithTransferMembers | null>;
     findActivePublicBySlug(slug: string): Promise<Workspace | null>;
     findByIdByAdmin(workspaceId: string): Promise<Workspace | null>;
+    existsLiveById(workspaceId: string): Promise<boolean>;
     findWithPaginationCursorByMember(
         userId: string,
         { where, ...others }: IPaginationQueryCursorParams
@@ -71,8 +72,4 @@ export interface IWorkspaceRepository {
         deletedAt: Date,
         deletedBy: string
     ): Promise<string>;
-    existsOwnedWithOtherMembers(
-        workspaceIds: string[],
-        userId: string
-    ): Promise<boolean>;
 }

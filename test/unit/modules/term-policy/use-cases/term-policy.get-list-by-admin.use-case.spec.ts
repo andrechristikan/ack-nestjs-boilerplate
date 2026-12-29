@@ -20,6 +20,7 @@ import {
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { ITermPolicyContentView } from '@modules/term-policy/interfaces/term-policy.interface';
 import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
@@ -34,15 +35,15 @@ describe('TermPolicyGetListByAdminUseCase', () => {
     const requestStoreService: MockProxy<RequestStoreService> =
         mock<RequestStoreService>();
 
-    const offsetPage = {
-        type: EnumPaginationType.offset as const,
+    const offsetPage: IResponsePaginationReturn<TermPolicy> = {
+        type: EnumPaginationType.offset,
         count: 1,
         perPage: 20,
         page: 1,
         totalPage: 1,
         hasNext: false,
         hasPrevious: false,
-        data: [] as TermPolicy[],
+        data: [],
     };
     const offsetParams = {
         skip: 0,

@@ -572,7 +572,8 @@ describe('MfaPasskeyService', () => {
     });
 
     describe('markUsedInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const now = new Date('2026-03-01T00:00:00.000Z');
 
         it('stamps the counter and the last use of the passkey on the given tx', async () => {
@@ -967,7 +968,8 @@ describe('MfaPasskeyService', () => {
     });
 
     describe('registerInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
         const created: IMfaPasskey = {
             id: 'passkey-new',
             name: 'iPhone',
@@ -1070,7 +1072,8 @@ describe('MfaPasskeyService', () => {
 
     describe('existsByUserInTx', () => {
         it('answers whether the user holds a passkey on the given tx', async () => {
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
             mfaPasskeyRepository.existsByUserIdInTx.mockResolvedValue(false);
 
             await expect(
@@ -1083,12 +1086,30 @@ describe('MfaPasskeyService', () => {
         });
     });
 
+    describe('assertOwned', () => {
+        it('returns when a passkey of the list holds the id', () => {
+            expect(() =>
+                service.assertOwned([stored], 'passkey-one')
+            ).not.toThrow();
+        });
+
+        it('throws MfaPasskeyNotFoundException when no passkey of the list holds the id', () => {
+            expect(() =>
+                service.assertOwned([stored], 'passkey-other')
+            ).toThrowError(
+                expect.objectContaining({
+                    module: 'mfa',
+                    statusCode: EnumMfaStatusCodeError.passkeyNotFound,
+                })
+            );
+        });
+    });
+
     describe('updateNameInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
 
         it('renames a passkey of the user on the given tx', async () => {
-            mfaPasskeyRepository.updateNameInTx.mockResolvedValue(true);
-
             await service.updateNameInTx(
                 tx,
                 'user-quartz',
@@ -1103,30 +1124,13 @@ describe('MfaPasskeyService', () => {
                 'Laptop'
             );
         });
-
-        it('throws MfaPasskeyNotFoundException for the passkey of another user', async () => {
-            mfaPasskeyRepository.updateNameInTx.mockResolvedValue(false);
-
-            await expect(
-                service.updateNameInTx(
-                    tx,
-                    'user-quartz',
-                    'passkey-other',
-                    'Laptop'
-                )
-            ).rejects.toMatchObject({
-                module: 'mfa',
-                statusCode: EnumMfaStatusCodeError.passkeyNotFound,
-            });
-        });
     });
 
     describe('deleteInTx', () => {
-        const tx = {} as IDatabaseTransactionClient;
+        const tx: MockProxy<IDatabaseTransactionClient> =
+            mock<IDatabaseTransactionClient>();
 
         it('deletes a passkey of the user on the given tx', async () => {
-            mfaPasskeyRepository.deleteInTx.mockResolvedValue(true);
-
             await service.deleteInTx(tx, 'user-quartz', 'passkey-one');
 
             expect(mfaPasskeyRepository.deleteInTx).toHaveBeenCalledWith(
@@ -1135,22 +1139,12 @@ describe('MfaPasskeyService', () => {
                 'passkey-one'
             );
         });
-
-        it('throws MfaPasskeyNotFoundException for the passkey of another user', async () => {
-            mfaPasskeyRepository.deleteInTx.mockResolvedValue(false);
-
-            await expect(
-                service.deleteInTx(tx, 'user-quartz', 'passkey-other')
-            ).rejects.toMatchObject({
-                module: 'mfa',
-                statusCode: EnumMfaStatusCodeError.passkeyNotFound,
-            });
-        });
     });
 
     describe('deleteByUserInTx', () => {
         it('deletes every passkey of the user on the given tx', async () => {
-            const tx = {} as IDatabaseTransactionClient;
+            const tx: MockProxy<IDatabaseTransactionClient> =
+                mock<IDatabaseTransactionClient>();
 
             await service.deleteByUserInTx(tx, 'user-quartz');
 

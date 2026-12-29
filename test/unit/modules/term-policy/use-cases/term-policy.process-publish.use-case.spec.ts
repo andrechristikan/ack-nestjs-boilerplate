@@ -11,7 +11,10 @@ import {
 } from '@test/unit/helpers/test.unit.term-policy-recipient.helper';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import { EnumTermPolicyType } from '@generated/prisma-client/client';
+import {
+    EnumQueueName,
+    EnumTermPolicyType,
+} from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { OutboxService } from '@common/outbox/services/outbox.service';
@@ -20,7 +23,6 @@ import { UserService } from '@modules/user/services/user.service';
 import {
     EnumNotificationEmailProcess,
     EnumNotificationKind,
-    EnumNotificationQueue,
 } from '@modules/notification/enums/notification.enum';
 import type { INotificationEmailPublishTermPolicyEffect } from '@modules/notification/interfaces/notification.interface';
 import { NotificationService } from '@modules/notification/services/notification.service';
@@ -41,7 +43,8 @@ describe('TermPolicyProcessPublishUseCase', () => {
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const userService: MockProxy<UserService> = mock<UserService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     let useCase: TermPolicyProcessPublishUseCase;
 
     beforeEach(async () => {
@@ -111,7 +114,7 @@ describe('TermPolicyProcessPublishUseCase', () => {
             data,
         };
         const batchEffect: INotificationEmailPublishTermPolicyEffect = {
-            queue: EnumNotificationQueue.notificationEmail,
+            queue: EnumQueueName.notificationEmail,
             name: EnumNotificationEmailProcess.publishTermPolicy,
             data: { data, batchId: '', proceedBy: '', recipients: [] },
             priority: EnumQueuePriority.medium,

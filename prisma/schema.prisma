@@ -845,7 +845,7 @@ model ProjectMember {
 
 model Outbox {
   id             String           @id @default(auto()) @map("_id") @db.ObjectId
-  queue          String
+  queue          EnumQueueName
   name           String
   data           Json
   priority       Int
@@ -1243,6 +1243,25 @@ enum EnumOutboxStatus {
   enqueued
   completed
   failed
+}
+
+enum EnumQueueName {
+  outbox
+  cache
+  activityLog
+  analytic
+  health
+  mfa
+  notification
+  notificationEmail
+  notificationPush
+  notificationSms
+  passwordHistory
+  session
+  termPolicy
+  user
+  userAuth
+  workspace
 }
 
 enum EnumAnalyticSnapshotSignal {

@@ -33,7 +33,8 @@ describe('WorkspaceUpdateMemberRoleUseCase', () => {
     const workspaceMemberService: MockProxy<WorkspaceMemberService> =
         mock<WorkspaceMemberService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const member: WorkspaceMember = buildWorkspaceMember('user-1');
     const targetMember = {
         ...buildWorkspaceMember('user-2'),

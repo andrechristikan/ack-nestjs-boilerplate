@@ -3,13 +3,12 @@ import type { Job, JobSchedulerJson, Queue } from 'bullmq';
 import { EnumOutboxStatus } from '@generated/prisma-client/client';
 import type { Outbox } from '@generated/prisma-client/client';
 import type { Mock } from 'vitest';
-import type { CacheService } from '@common/cache/services/cache.service';
 import type { MessageService } from '@common/message/services/message.service';
 import type { SentryService } from '@common/sentry/services/sentry.service';
 import type { OutboxService } from '@common/outbox/services/outbox.service';
 import { QueueBase } from '@common/queue/bases/queue.base';
 import type { IQueueScheduler } from '@common/queue/interfaces/queue.interface';
-import { QueueProcessorBase } from '@common/queue/bases/queue.processor.base';
+import { OutboxProcessorBase } from '@common/outbox/bases/outbox.processor.base';
 import type { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 
 export function buildProcessorJob(overrides: Partial<Job>): Job {
@@ -23,27 +22,28 @@ export function buildProcessorJob(overrides: Partial<Job>): Job {
     } as unknown as Job;
 }
 
-export interface IQueueProcessorDoubles {
-    processor: QueueProcessorBase;
+export interface IOutboxProcessorDoubles {
+    processor: OutboxProcessorBase;
     handle: Mock;
 }
 
-export function buildQueueProcessor(
+export function buildOutboxProcessor(
     sentryService: SentryService,
     messageService: MessageService,
-    cacheService: CacheService,
     outboxService: OutboxService,
     configService: ConfigService
-): IQueueProcessorDoubles {
+): IOutboxProcessorDoubles {
     const handle = vi.fn();
-    const processor = Object.assign(Reflect.construct(QueueProcessorBase, []), {
-        sentryService,
-        messageService,
-        cacheService,
-        outboxService,
-        configService,
-        handle,
-    });
+    const processor = Object.assign(
+        Reflect.construct(OutboxProcessorBase, []),
+        {
+            sentryService,
+            messageService,
+            outboxService,
+            configService,
+            handle,
+        }
+    );
 
     return { processor, handle };
 }
@@ -54,7 +54,7 @@ export function buildOutboxRow(
 ): Outbox {
     return {
         id,
-        queue: 'test',
+        queue: 'session',
         name: `job-${id}`,
         data: {},
         priority,

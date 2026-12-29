@@ -23,7 +23,8 @@ import { DeviceRefreshUseCase } from '@modules/device/use-cases/device.refresh.u
 describe('DeviceRefreshUseCase', () => {
     const deviceService: MockProxy<DeviceService> = mock<DeviceService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(

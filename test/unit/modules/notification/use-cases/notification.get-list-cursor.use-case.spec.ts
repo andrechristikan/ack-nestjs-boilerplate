@@ -15,6 +15,7 @@ import {
 import { MessageService } from '@common/message/services/message.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { Notification } from '@generated/prisma-client/client';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import {
     EnumNotificationPriority,
     EnumNotificationType,
@@ -53,11 +54,11 @@ describe('NotificationGetListCursorUseCase', () => {
         availableSearch: [],
         availableOrderBy: ['latest'],
     };
-    const cursorPage = {
-        type: EnumPaginationType.cursor as const,
+    const cursorPage: IResponsePaginationReturn<Notification> = {
+        type: EnumPaginationType.cursor,
         perPage: 20,
         hasNext: false,
-        data: [] as Notification[],
+        data: [],
     };
 
     beforeEach(async () => {

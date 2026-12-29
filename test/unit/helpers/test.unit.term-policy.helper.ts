@@ -21,7 +21,6 @@ export async function createTermPolicyUtilModule(
                     ...TestUnitKitConfigValues,
                     'termPolicy.uploadContentPathPattern':
                         uploadContentPathPattern,
-                    'termPolicy.content.maxSizeInBytes': 4096,
                 }),
             },
         ],

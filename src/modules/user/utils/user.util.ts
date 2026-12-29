@@ -6,7 +6,6 @@ import type {
     IUser,
     IUserMobileNumber,
     IUserName,
-    IUserProfile,
 } from '@modules/user/interfaces/user.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -44,15 +43,6 @@ export class UserUtil {
         );
 
         return { ...mobileNumber, number };
-    }
-
-    toCensoredProfile(profile: IUserProfile): IUserProfile {
-        const email = this.helperStringService.censorEmail(profile.email);
-        const mobileNumbers = profile.mobileNumbers.map(mobileNumber =>
-            this.toCensoredMobileNumber(mobileNumber)
-        );
-
-        return { ...profile, email, mobileNumbers };
     }
 
     hasBadWord(str: string): boolean {

@@ -22,6 +22,7 @@ import { UserService } from '@modules/user/services/user.service';
 import { UserBlockedInvalidException } from '@modules/user/exceptions/user.blocked-invalid.exception';
 import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-forbidden.exception';
 import { SessionNotFoundException } from '@modules/session/exceptions/session.not-found.exception';
+import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import type { ISessionList } from '@modules/session/interfaces/session.interface';
 import type { IUser } from '@modules/user/interfaces/user.interface';
 import { SessionRevokeByAdminUseCase } from '@modules/session/use-cases/session.revoke-by-admin.use-case';
@@ -31,7 +32,8 @@ describe('SessionRevokeByAdminUseCase', () => {
     const roleService: MockProxy<RoleService> = mock<RoleService>();
     const userService: MockProxy<UserService> = mock<UserService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const revokedAt = new Date('2026-01-05T00:00:00.000Z');
     const session: ISessionList = {
         id: 'session-1',
@@ -190,9 +192,31 @@ describe('SessionRevokeByAdminUseCase', () => {
             expect(sessionService.revokeByAdminInTx).not.toHaveBeenCalled();
         });
 
-        it('rethrows the domain exception', async () => {
+        it('rejects a missing or revoked session and opens no transaction', async () => {
             userService.getOneWithRole.mockResolvedValue(targetUser);
             const failure = new SessionNotFoundException();
+            sessionService.assertUnrevoked.mockRejectedValue(failure);
+
+            const rejection = useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                userContext,
+                'user-1',
+                'session-1'
+            );
+
+            await expect(rejection).rejects.toBe(failure);
+            expect(sessionService.assertUnrevoked).toHaveBeenCalledWith(
+                'user-1',
+                'session-1'
+            );
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
+        });
+
+        it('rethrows the failure of the guarded revoke untouched', async () => {
+            userService.getOneWithRole.mockResolvedValue(targetUser);
+            const failure = new AppUnknownException(null);
             sessionService.revokeByAdminInTx.mockRejectedValue(failure);
 
             const rejection = useCase.execute(

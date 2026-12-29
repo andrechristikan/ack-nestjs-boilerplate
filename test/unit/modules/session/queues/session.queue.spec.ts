@@ -4,10 +4,6 @@ import { ConfigService } from '@nestjs/config';
 import type { Queue } from 'bullmq';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
-import {
-    EnumSessionProcess,
-    EnumSessionQueue,
-} from '@modules/session/enums/session.enum';
 import { SessionQueue } from '@modules/session/queues/session.queue';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -26,7 +22,7 @@ describe('SessionQueue', () => {
             providers: [
                 SessionQueue,
                 {
-                    provide: getQueueToken(EnumSessionQueue.session),
+                    provide: getQueueToken('session'),
                     useValue: sessionQueue,
                 },
                 { provide: ConfigService, useValue: configService },
@@ -42,10 +38,10 @@ describe('SessionQueue', () => {
 
             expect(sessionQueue.upsertJobScheduler).toHaveBeenCalledTimes(1);
             expect(sessionQueue.upsertJobScheduler).toHaveBeenCalledWith(
-                EnumSessionProcess.purgeExpired,
+                'purgeExpired',
                 { pattern: '0 3 * * *', tz: 'UTC' },
                 {
-                    name: EnumSessionProcess.purgeExpired,
+                    name: 'purgeExpired',
                     data: {},
                     opts: { priority: EnumQueuePriority.low },
                 }
@@ -67,8 +63,8 @@ describe('SessionQueue', () => {
             ]);
 
             expect(effect).toEqual({
-                queue: EnumSessionQueue.session,
-                name: EnumSessionProcess.purgeLogins,
+                queue: 'session',
+                name: 'purgeLogins',
                 data: {
                     userId: 'user-1',
                     sessions: [{ id: 'session-1', userId: 'user-1' }],

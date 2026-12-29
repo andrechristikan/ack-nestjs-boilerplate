@@ -14,7 +14,7 @@ export const DeviceRefreshRequestSchema = DeviceRequestSchema.omit({
         description: 'Device platform',
         example: EnumDevicePlatform.ios,
     }),
-    notificationToken: z.string().trim().min(1).max(512).nullable().meta({
+    notificationToken: z.string().min(1).max(512).nullable().meta({
         description:
             'Notification token for push notifications, null clears it',
         example: 'fcm_token_1234567890abcdef',

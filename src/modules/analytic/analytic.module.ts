@@ -1,6 +1,6 @@
 import { AnalyticQueueFactory } from '@modules/analytic/factories/analytic.queue.factory';
 import { AnalyticQueue } from '@modules/analytic/queues/analytic.queue';
-import { EnumAnalyticQueue } from '@modules/analytic/enums/analytic.enum';
+import { EnumQueueName } from '@generated/prisma-client/client';
 import { AnalyticCache } from '@modules/analytic/caches/analytic.cache';
 import { AnalyticAuthRepository } from '@modules/analytic/repositories/analytic.auth.repository';
 import { AnalyticApiKeyRepository } from '@modules/analytic/repositories/analytic.api-key.repository';
@@ -63,7 +63,7 @@ import { Module } from '@nestjs/common';
         AnalyticNotificationService,
         AnalyticQueue,
         {
-            provide: EnumAnalyticQueue.analytic,
+            provide: EnumQueueName.analytic,
             useExisting: AnalyticQueue,
         },
     ],
@@ -84,7 +84,7 @@ import { Module } from '@nestjs/common';
     ],
     imports: [
         BullModule.registerQueueAsync({
-            name: EnumAnalyticQueue.analytic,
+            name: EnumQueueName.analytic,
             useClass: AnalyticQueueFactory,
         }),
     ],

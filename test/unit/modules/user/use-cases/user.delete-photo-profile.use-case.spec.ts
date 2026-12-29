@@ -29,7 +29,8 @@ describe('UserDeletePhotoProfileUseCase', () => {
         mock<ActivityLogQueue>();
     const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
     const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
-    const tx = {} as IDatabaseTransactionClient;
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const entry = buildActivityLogCreateManyEffect('activityLog');
@@ -133,7 +134,6 @@ describe('UserDeletePhotoProfileUseCase', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                null,
                 { action: EnumActivityLogAction.userPhotoProfileDeleted }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);

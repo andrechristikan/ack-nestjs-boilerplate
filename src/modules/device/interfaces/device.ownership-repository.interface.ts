@@ -29,6 +29,10 @@ export interface IDeviceOwnershipRepository {
         updatedBy: string,
         now: Date
     ): Promise<boolean>;
+    existsUnrevokedById(
+        userId: string,
+        deviceOwnershipId: string
+    ): Promise<boolean>;
     removeOwnershipInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
