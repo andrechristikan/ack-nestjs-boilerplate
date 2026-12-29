@@ -34,5 +34,3 @@ jobs:
                   # Process oldest issues first; cap API operations per run
                   ascending: true
                   operations-per-run: 100
-                  # With debug-only true, the action only logs what it would do.
-                  debug-only: true
