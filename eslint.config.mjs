@@ -1306,7 +1306,10 @@ export default [
         name: 'ts/exception',
         files: ['src/**/*.exception.ts'],
         rules: {
-            '@typescript-eslint/parameter-properties': ['error', { allow: ['readonly'] }],
+            '@typescript-eslint/parameter-properties': [
+                'error',
+                { allow: ['readonly'] },
+            ],
         },
     },
     ...restrictionBlocks,

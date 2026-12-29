@@ -40,6 +40,13 @@
             "problemMatcher": ["$eslint-stylish"]
         },
         {
+            "label": "Type Check",
+            "type": "shell",
+            "command": "pnpm typecheck",
+            "group": "test",
+            "problemMatcher": ["$tsc"]
+        },
+        {
             "label": "Run Tests",
             "type": "shell",
             "command": "pnpm test",
@@ -61,6 +68,13 @@
             "problemMatcher": []
         },
         {
+            "label": "Lint Docs",
+            "type": "shell",
+            "command": "pnpm lint:docs",
+            "group": "none",
+            "problemMatcher": []
+        },
+        {
             "label": "Generate All Secrets",
             "type": "shell",
             "command": "pnpm generate:secret",
@@ -78,6 +92,13 @@
             "label": "Generate Encryption Secret",
             "type": "shell",
             "command": "pnpm generate:secret:encryption",
+            "group": "none",
+            "problemMatcher": []
+        },
+        {
+            "label": "Generate Mongo Keyfile",
+            "type": "shell",
+            "command": "pnpm generate:secret:mongo",
             "group": "none",
             "problemMatcher": []
         },

@@ -180,7 +180,7 @@
             "stop-only --file",
             "pnpm test:related"
         ],
-        "*.{json,yml,yaml}": [
+        "*.{json,yml,yaml,mjs}": [
             "prettier --write"
         ],
         "*.md": [

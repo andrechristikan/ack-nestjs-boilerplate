@@ -4,6 +4,7 @@
         "esbenp.prettier-vscode", // Prettier for code formatting
         "vitest.explorer", // Vitest test explorer
         "ms-vscode.vscode-typescript-next", // TypeScript support
+        "prisma.prisma", // Prisma schema support
         "mikestead.dotenv", // .env file support
         "streetsidesoftware.code-spell-checker", // Spell checking
         "pkief.material-icon-theme", // Nice icons for better project navigation
