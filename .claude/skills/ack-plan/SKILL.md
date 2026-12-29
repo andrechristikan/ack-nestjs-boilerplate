@@ -2,7 +2,6 @@
 name: ack-plan
 description: >-
     Has planner break an approved spec into local tickets and the plan index a person reads, with the harness changes the build waits for, has a fresh reader confirm the tickets are executable, and waits for the owner's approval. Use with a spec path under .scratch/. Not for settling what to build (ack-design) or building (ack-build).
-blurb: 'tickets, the plan index, cold read, approval'
 disable-model-invocation: true
 argument-hint: '<a .scratch/ spec path>'
 ---

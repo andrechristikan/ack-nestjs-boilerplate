@@ -28,6 +28,7 @@ This page lists every `pnpm` script, seed command, and Docker Compose command of
 - [Production][ref-doc-production]: the commands a deployed host runs
 - [Vault Guide][ref-doc-guide-vault]: the Vault commands in order
 - [Contributing][ref-doc-contributing]: the checks a commit runs
+- [AI Harness Reference][ref-doc-reference-ai-harness]: the third-party skills that the `skills:` scripts install and update
 
 ## Setup and keys
 
@@ -42,6 +43,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | `pnpm generate:secret:jwt` | `node scripts/generate-secret.ts jwt` | The JWT key pairs and JWKS files alone. `--direct-insert` writes the keys and key ids into `.env` |
 | `pnpm generate:secret:encryption` | `node scripts/generate-secret.ts encryption` | `APP_ENCRYPTION_SECRET` and `MFA_TOTP_ENCRYPTION_SECRET` in `keys/encryption-secret.env`. `--direct-insert` writes them into `.env` |
 | `pnpm generate:secret:mongo` | `node scripts/generate-secret.ts mongo` | The MongoDB replica set keyfile `keys/mongo-keyfile`. It never writes `.env` |
+| `pnpm skills:install` | The pinned `skills` CLI (`install -a claude-code --copy --frozen-lockfile --force`), then the removal of the `.agents/` folder the CLI writes, then a copy of `skills-lock.json` to `.claude/skills/.installed-lock.json` | For Claude Code, after a clone and after a pull that changes `skills-lock.json`. It installs the third-party skills under `.claude/skills/`, over a changed copy too |
 
 ## Run and build
 
@@ -73,6 +75,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | `pnpm test` | `TZ=UTC vitest run --project unit` | The unit specs under `test/unit/`, with no Docker. `pnpm test <path-filter>` runs a subset |
 | `pnpm test:cov` | `TZ=UTC vitest run --project unit --coverage` | The unit specs with the 100% coverage thresholds |
 | `pnpm test:related` | `TZ=UTC NODE_ENV=test vitest related --run --project unit --passWithNoTests` | The specs related to the changed files, which `lint-staged` runs |
+| `pnpm test:integration` | `TZ=UTC vitest run --project integration --passWithNoTests` | The integration specs under `test/integration/`. The suite is held, so the run passes with no spec |
 
 ## Database and seeds
 
@@ -113,7 +116,7 @@ Both run on the host Vault runs on, and neither defaults the environment: [Vault
 | `pnpm clean` | `rimraf dist && rimraf node_modules && pnpm store prune` | Before a fresh install after a dependency conflict or a broken build |
 | `pnpm package:check` | `npx npm-check-updates -i` | To pick dependency upgrades interactively |
 | `pnpm package:upgrade` | `npx npm-check-updates -u` | To upgrade every dependency in `package.json` |
-| `pnpm skills:update` | `npx skills@latest update -p -y` | To update the copied AI skills |
+| `pnpm skills:update` | The pinned `skills` CLI (`update -p -y`), then a copy of `skills-lock.json` to `.claude/skills/.installed-lock.json` | To update the third-party skills and `skills-lock.json` |
 
 ## Docker Compose
 
@@ -144,3 +147,4 @@ Both run on the host Vault runs on, and neither defaults the environment: [Vault
 [ref-doc-guide-docker]: ../guides/docker.md
 [ref-doc-concept-vault]: ../concepts/vault.md
 [ref-doc-contributing]: ../../CONTRIBUTING.md
+[ref-doc-reference-ai-harness]: ai-harness.md#copied-skills

@@ -22,7 +22,7 @@ One of: a spec, a plan, and a tickets folder (a plan); an orchestration file and
 - Run `bash .claude/hooks/rules.sh <every file you judge>` and read each rule it prints.
 - Open each ADR `Decisions to honor` names. A change an ADR rejects, or a rule `rules.sh` printed forbids, is an Important finding citing the ADR or the rule.
 - `ponytail`: an abstraction, an option, or a step nothing asks for is a finding.
-- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+- Of `caveman`, the hand-back keeps only rule 1 (Answer first) and rule 2 (Kill ceremony), in full sentences, with every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## A plan
 
@@ -46,7 +46,7 @@ The dispatch names `.scratch/<work>/orchestration.md` and the phase specs writte
 
 ## Harness files
 
-`.claude/**`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, or `docs/*/ai-harness.md` against `.claude/rules/authoring.md`. Run `bash .claude/hooks/check.sh` and quote its output. Then read each changed file as its reader: every path, command, flag, agent, and skill it names exists; no step depends on something the file does not say; no sentence repeats what the code or another harness file already states.
+`.claude/**`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/agents/`, `docs/adr/`, or `docs/*/ai-harness.md` against `.claude/rules/authoring.md`. Run `bash .claude/hooks/check.sh` and quote its output. Then read each changed file as its reader: every path, command, flag, agent, and skill it names exists; no step depends on something the file does not say; no sentence repeats what the code or another harness file already states.
 
 - Confirm each finding by opening the file; a negative grep proves a string absent, not a behavior. Paste the clause of the rule it breaks.
 - Hand back each finding (`file:line`, what breaks, how it was confirmed), the rule files read, and each command with its exit code and decisive line.

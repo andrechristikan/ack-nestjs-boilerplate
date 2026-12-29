@@ -24,19 +24,25 @@ This guide shows how to adapt the AI harness after a fork, for a contributor who
 ## Prerequisites
 
 - A project forked from this boilerplate, opened in Claude Code.
-- `jq` and `python3` on the path: `check.sh` and the hooks run both.
+- `jq` and `python3` on the path: `check.sh` and the hooks run them.
+- Node.js, pnpm, and Git at the versions [Installation][ref-doc-installation] lists, and network access: `pnpm skills:install` downloads the skills from their repositories.
+- The third-party skills, installed after a clone. Until they are, `.claude/hooks/gate.sh` blocks every `/ack-*` command and names `pnpm skills:install`.
+
+    ```bash
+    pnpm skills:install
+    ```
 
 ## Steps
 
-1. Replace the no-compatibility paragraph of `AGENTS.md` (no backward compatibility, backfill, or data-migration note) for a product with clients and stored data, and the matching lines in `.claude/agents/reviewer.md`, `.claude/agents/planner.md`, and `/ack-design`.
-2. Keep the `deny` list in `.claude/settings.json`, which holds every command that writes to a database for the owner. Loosen it only for a database that is safe to lose.
+1. Replace the no-compatibility paragraph of `AGENTS.md` (no backward compatibility, backfill, or data-migration note) for a product with clients and stored data, and the matching line in `/ack-design`.
+2. Keep the owner-only commands in the `deny` list of `.claude/settings.json`, which names the commands that write to a database. Loosen them only for a database that is safe to lose.
 3. Set `repository` in `.claude/hooks/jev.json` to describe the application to Jev.
 4. Keep the ADRs in `docs/adr/` of the areas whose rules you keep (a layering ADR beside `layering.md`): each records a choice and the reason each rejected option lost. Add one through `/ack-harness` when a design rejects a named alternative and the choice is hard to reverse, surprising without context, and a real trade-off.
 5. Keep the Stack, Layout, and Commands sections of `AGENTS.md` in step with the code as it changes.
 
 ## Check the result
 
-- The harness check prints nothing and exits 0. It prints one line per defect: invalid JSON, a hook that does not parse, a file over its word budget, a retired name, a path that does not exist, a copied skill missing from the lock.
+- The harness check prints nothing and exits 0. It prints one line per defect: invalid JSON, a hook that does not parse or does not exist, a case in `.claude/evals/guard-bash.jsonl`, `.claude/evals/guard-write.jsonl`, or `.claude/evals/guard-pin.jsonl` that its guard answers differently, a file over its word budget, a retired name, a path that does not exist, a copied skill that is not installed, a lock entry with no commit.
 
     ```bash
     bash .claude/hooks/check.sh
@@ -55,3 +61,6 @@ This guide shows how to adapt the AI harness after a fork, for a contributor who
 [ref-doc-ai-harness-reference-scenarios]: ../reference/ai-harness.md#scenarios
 [ref-doc-ai-harness-reference-commands]: ../reference/ai-harness.md#standalone-commands
 [ref-doc-domain]: ../agents/domain.md
+[ref-doc-installation]: ../getting-started/installation.md#prerequisites
+
+<!-- cspell:words evals -->

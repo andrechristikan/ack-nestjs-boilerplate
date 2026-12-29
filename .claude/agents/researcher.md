@@ -7,7 +7,7 @@ model: opus
 effort: medium
 maxTurns: 20
 omitClaudeMd: true
-skills: research
+skills: research, caveman
 ---
 
 # researcher
@@ -44,4 +44,4 @@ Every search:
 
 The `Output` path, and each finding in one line.
 
-Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+Write the hand-back as `caveman` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.

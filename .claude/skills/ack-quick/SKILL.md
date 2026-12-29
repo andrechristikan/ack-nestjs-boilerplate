@@ -2,7 +2,6 @@
 name: ack-quick
 description: >-
     Takes a small change or a symptom to a pin, the fix test-first through coder, and its review: a change the owner states, or a wrong result, an error, a failing or flaky spec, a boot failure, whose root cause the debugger agent finds first. Use for a small change across files or something broken. Not for a feature or a cross-module change (ack-design) or a coverage gap in code that works (ack-spec).
-blurb: 'a small change or a bug: pin it, fix it test-first, review it'
 disable-model-invocation: true
 argument-hint: '<the change, or the symptom: input, observed result, expected result, where it surfaces>'
 ---
@@ -21,7 +20,7 @@ Before the first question to the owner, run `.claude/references/context-read.md`
 
 The pin is `.scratch/quick/<slug>.md`, the slug kebab-case from the request, or `<work>-p<N>` for a request naming an `orchestration.md` phase. Its parts, each written as the bullet below (`- Files: ...`):
 
-- Files: the files the change edits.
+- Files: each file the change edits, by its path from the repository root.
 - Cause: the debugger's root cause at `file:line` for a symptom; the owner's request for a stated change.
 - Change: the change in one sentence.
 - First failing spec: the behavior the change asserts, or `none` for a change that alters no behavior (a rename).
@@ -55,10 +54,13 @@ Rules to read: <the output of bash .claude/hooks/rules.sh over the scope, pasted
 ## 2. Guard
 
 1. Run `bash .claude/hooks/jev.sh guard .scratch/quick/<slug>.md` and show the owner the `<jev_guard>` block.
-2. `quick.`: go on to step 3 with no question.
-3. Any other route: show the owner the pin with `AskUserQuestion`: build it here, or stop and name `/ack-design`, recommended. The owner's answer decides.
+2. Go on to step 3 with no question on `quick.`, and on `design.` with `schema=no` when the request names an item of a file that states the owner's decision on it (a review's `Owner:` or `Decision:` line).
+3. Any other `design.`: show the owner the pin with `AskUserQuestion`: build it here, or stop and name `/ack-design`, recommended. The owner's answer decides.
+4. `owner (<reason>).`: complete the pin, then run the guard again.
 
 ## 3. Fix
+
+With no `Base` in the pin, run `bash .claude/hooks/snapshot.sh` and add the tree id it prints as the pin's last part, `- Base: <id>`. The review then covers this fix alone, whatever uncommitted work the tree already holds.
 
 Dispatch `coder`:
 
@@ -81,13 +83,14 @@ Dispatch `reviewer`, with no `Output`:
 ```
 Agent: reviewer
 Requirement: <the pin path>
-Changed paths: <the changed paths>
+Base: <the pin's Base id> <the id bash .claude/hooks/snapshot.sh prints now>
+Changed paths: <git diff --no-renames --name-only over the two ids of Base>
 Rules to read: <the output of bash .claude/hooks/rules.sh over the changed paths, pasted>
 Decisions to honor: <the pin's line>
 ```
 
-1. A red result takes `.claude/skills/ack-build/SKILL.md`, Review, steps 1 and 2, its pin copied from the hand-back.
-2. A finding the reviewer hands back goes to one `coder` dispatch, its files, cause, and change as the pin, then to one `reviewer` dispatch with the same lines and `Fixed: <the finding>`. One still open goes to the owner with `AskUserQuestion`.
+1. A red result takes `.claude/skills/ack-build/SKILL.md`, Review, steps 2 and 3, its pin copied from the hand-back, with the `reviewer` lines above.
+2. A finding whose **Route** reads `coder` goes to one `coder` dispatch, its files, cause, and change as the pin, then to one `reviewer` dispatch with the same lines, `snapshot.sh` run again for the second id of `Base`, and `Fixed: <the finding>`. One whose **Route** reads `owner`, or one still open, goes to the owner with `AskUserQuestion`.
 3. A green review of a `<work>-p<N>` pin: mark its `orchestration.md` row done.
 
 ## Hand back

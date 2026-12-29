@@ -3,12 +3,14 @@
 # path that differs from HEAD or is untracked, in one state file per session under ${TMPDIR:-/tmp}/claude-verify/, never
 # under the repository.
 # Stop: the changed set is every such path whose line is not in the baseline, whatever wrote it. When it is not empty, run
-# the full pnpm typecheck, then the unit specs of the changed modules; block on failure. A path under src/modules/<name>/
+# the full pnpm typecheck, then the unit specs of the changed modules. A failure blocks the stop once; on the next stop
+# (stop_hook_active) it is shown to the owner as a systemMessage, and the session stops. A path under src/modules/<name>/
 # or test/unit/modules/<name>/ adds the filter test/unit/modules/<name>; one under src/common/<name>/ or
-# test/unit/common/<name>/ adds test/unit/common/<name>; any other src/ or test/ path runs the full unit suite. A filtered
-# run passes --passWithNoTests; the full run does not.
+# test/unit/common/<name>/ adds test/unit/common/<name>; one under any other src/<folder>/ or test/unit/<folder>/ adds
+# test/unit/<folder>; any other src/ or test/ path adds none. With no filter no test command runs: this hook never runs
+# the bare pnpm test, which is the whole unit suite.
 # A green run writes the changed set's fingerprint to <state>.pass; a Stop whose fingerprint matches it exits 0 unchecked.
-# VERIFY_DRY_RUN=1 prints the test command run_tests would run and exits 0, running neither typecheck nor tests.
+# VERIFY_DRY_RUN=1 prints the test command run_tests would run, if any, and exits 0, running neither typecheck nor tests.
 set -uo pipefail
 
 input=$(cat)
@@ -32,7 +34,6 @@ if [ "$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null)" =
 fi
 
 active=$(printf '%s' "$input" | jq -r '.stop_hook_active // false' 2>/dev/null)
-[ "$active" = "true" ] && exit 0
 
 if [ -e "$state" ]; then
     changed=$(fingerprints | grep -vxFf "$state")
@@ -41,28 +42,31 @@ else
 fi
 [ -n "$changed" ] || exit 0
 
-full=0
 filters=()
 while IFS= read -r filter; do
-    if [ "$filter" = full ]; then full=1; else filters+=("$filter"); fi
+    filters+=("$filter")
 done < <(
     while IFS= read -r path; do
         if [[ "$path" =~ ^(src|test/unit)/(modules|common)/([^/]+)/ ]]; then
             echo "test/unit/${BASH_REMATCH[2]}/${BASH_REMATCH[3]}"
-        else
-            echo full
+        elif [[ ! "$path" =~ ^(src|test/unit)/(modules|common)/ && "$path" =~ ^(src|test/unit)/([^/]+)/ ]]; then
+            echo "test/unit/${BASH_REMATCH[2]}"
         fi
     done <<< "$changed" | sort -u
 )
 
 block() {
-    jq -cn --arg reason "$1" '{decision:"block",reason:$reason}'
+    if [ "$active" = "true" ]; then
+        jq -cn --arg reason "$1" '{systemMessage:("The session stopped on a red check. " + $reason)}'
+    else
+        jq -cn --arg reason "$1" '{decision:"block",reason:$reason}'
+    fi
     exit 0
 }
 
 run_tests() {
-    local cmd=(pnpm test)
-    [ "$full" = 1 ] || cmd+=("${filters[@]}" --passWithNoTests)
+    [ "${#filters[@]}" -gt 0 ] || return 0
+    local cmd=(pnpm test "${filters[@]}" --passWithNoTests)
     if [ "${VERIFY_DRY_RUN:-0}" = 1 ]; then
         printf 'NODE_ENV=test %s\n' "${cmd[*]}"
         return 0

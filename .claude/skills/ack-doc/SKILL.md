@@ -2,7 +2,6 @@
 name: ack-doc
 description: >-
     Checks docs/**/*.md, README.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, and .github/** except copilot-instructions.md and CODEOWNERS against the checkout through writer and repairs what is stale; the code on disk wins. Use when the owner asks to update, verify, or extend the docs, or for an architecture diagram. Not for a PR description (ack-pr), src/ (ack-design), or .claude/**, docs/agents/, docs/adr/, and docs/*/ai-harness.md (ack-harness).
-blurb: 'docs, root people files, .github against the code; the code wins'
 disable-model-invocation: true
 argument-hint: "<named doc files, a .scratch/ plan or requirement path, or 'all'> [what changed recently] [diagram: <name and subject>]"
 ---
@@ -72,7 +71,7 @@ Report: per question, the answer with its line, or "not answered"; every assumpt
 - Put each CONFLICT to the owner with `AskUserQuestion`, the evidence for both sides as the context.
 - The doc is wrong: one repair dispatch to `writer`, split as step 2.
 - The code is wrong: name the bug and its fix to the owner. The doc keeps that claim as it is in this run; the owner runs `/ack-quick`, then `/ack-doc` on the page again, before the next phase.
-- Put each thing noticed outside the scope to the owner with `AskUserQuestion` and a recommended fix. The answer routes to `/ack-quick` for code, `/ack-harness` for the harness, another `/ack-doc` scope for a page outside this one, and otherwise a sweep row (`.claude/skills/ack-spec/references/sweep-log.md`).
+- Put each thing noticed outside the scope to the owner with `AskUserQuestion` and a recommended fix. The answer routes to `/ack-quick` for code, `/ack-harness` for the harness, another `/ack-doc` scope for a page outside this one, and otherwise a sweep row (`.claude/references/sweep-log.md`).
 
 ## Hand back
 

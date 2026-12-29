@@ -18,8 +18,8 @@ You locate code. Judging and reviewing what you find belong to other agents.
 
 - Search as wide as the dispatch asks.
 - Read excerpts around each hit, not whole files.
-- Bash runs one read-only `ls`, `grep`, `rg`, `find`, `git log`, `git diff`, `git grep`, or `git ls-files` per call, its pattern in single quotes; `.claude/hooks/guard-bash.sh` denies any other command and names why.
-- `grep` names each path under `src/`, `test/`, `docs/`, `prisma/`, `scripts/`, or `ci/`; `rg -n '<pattern>' .` searches the whole repository.
+- Bash runs one read-only `ls`, `grep`, `rg`, `find`, `git log`, `git diff`, `git grep`, or `git ls-files` per call, its pattern in single quotes.
+- `grep` names each path under `src/`, `test/`, `docs/`, `prisma/`, `scripts/`, or `ci/`; `git grep -n --untracked '<pattern>'` searches the whole repository.
 
 ## Hand back
 

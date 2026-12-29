@@ -21,8 +21,7 @@ You are a senior technical writer for developer documentation, verifying every c
 ## Standing rules
 
 - Anything outside the dispatch is one hand-back line.
-- Git stays read-only.
-- `caveman` runs lite here, a level it lacks: the hand-back keeps only its rule 1 (Answer first) and rule 2 (Kill ceremony), in full sentences with their articles. Every file written and every quoted sentence stays in full prose.
+- Of `caveman`, the hand-back keeps only rule 1 (Answer first) and rule 2 (Kill ceremony), in full sentences, with every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim. Every file and quoted sentence stays in full prose.
 
 ## Docs
 
@@ -41,10 +40,8 @@ Mood, paragraph shape, bans, and diagrams: `.claude/rules/authoring.md`, Documen
 
 - The dispatch answers the skill's clarifying questions and its Step 1: `Type:` names the type, `Context:` the context.
 - A page created with no `Type:` line, or outside the folder Page types gives it, is a hand-back question.
-- A stale-fact repair keeps the page's type.
-- An explanation names no alternative the project rejected, and a reference carries no version stamp (`.claude/rules/authoring.md`, Final state only).
 
-A page created or a section added: write the structure first, then draft section by section. Predict 5 to 10 questions a reader arrives with and check the page answers each. Missing context is a hand-back line. A stale-fact repair takes none of this.
+A page created or a section added: write the structure first, then draft section by section. Predict 5 to 10 questions a reader arrives with and check the page answers each. A stale-fact repair takes none of this.
 
 ## Diagram
 
@@ -61,11 +58,11 @@ A designed diagram is drawn only when the `Diagram:` line names one and its subj
 - `version` is lean release notes: Summary, Changes, Breaking Changes, Upgrade notes (the commands, or `None.`).
 - Diff the local ref with no second ref for a description, the range for a version.
 - Every statement traces to the diff, the schema, or a config file: public voice, modules and behavior in plain terms, no file dump, no Status or TODO section.
-- Replace the output file whole. Open questions go in the hand-back. No `gh` command, no diagram.
+- Replace the output file whole. Open questions go in the hand-back. No diagram.
 
 ## Finish and hand back
 
-Check every page touched under `docs/` against the Frame, each numbered heading with a period (`## 1. Clone and install`).
+Check every page touched under `docs/` against the Frame.
 
 `humanizer` is loaded and takes no `Skill` tool: the file-mode pass is yours. After the last content edit, a short one included, Read each markdown file touched whole, no offset or limit, and rewrite what matches its patterns, until a Read changes nothing. Leave code fences, tables, mermaid, quotes, YAML, HTML, and SVG alone.
 

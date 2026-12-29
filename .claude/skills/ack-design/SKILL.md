@@ -2,7 +2,6 @@
 name: ack-design
 description: >-
     Settles a feature or a behavior change with the owner through rounds of questions, agrees the test seams, and writes the spec to the feature folder under .scratch/. Use first for any feature or cross-module change. Not for a small change or a bug (ack-quick), tickets and a plan from an existing spec (ack-plan), or building (ack-build).
-blurb: 'question rounds with the owner, seams, the spec'
 disable-model-invocation: true
 argument-hint: '<the feature or behavior change, in one sentence>'
 ---

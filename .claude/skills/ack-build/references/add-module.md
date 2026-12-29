@@ -52,9 +52,4 @@ Reference rows an empty database needs: `.claude/skills/ack-build/references/add
 
 ## 9. Verify
 
-```bash
-pnpm typecheck
-pnpm test <module>
-```
-
-Boot in the Docker `apis` container (`.claude/skills/ack-build/references/boot.md`): wiring defects surface only there. Check the boot log for no `UnknownDependenciesException` line. Specs: `test/unit/modules/<module>/…` mirrors `src/`; what gets no spec: `.claude/rules/testing.md`, Layout and runs.
+When the dispatch names a boot, run it in the Docker `apis` container (`.claude/references/boot.md`): wiring defects surface only there. Check the boot log for no `UnknownDependenciesException` line. Specs: `test/unit/modules/<module>/…` mirrors `src/`; what gets no spec: `.claude/rules/testing.md`, Layout and runs.

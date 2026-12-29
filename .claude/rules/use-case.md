@@ -10,14 +10,14 @@ Its place in the layer chain and what it injects: `layering.md`, Roles.
 
 ## Shape
 
-- The class `implements IAppUseCase<[<execute params>], <result>>` (`src/app/interfaces/app.use-case.interface.ts`); `execute` is `async`, its parameter types and result match the type arguments, and it takes one positional parameter per value its caller holds, each passed whole (a request DTO, a job payload, a context, a primitive) and destructured in the signature or not; never an object declared to group several of them: `execute(workspaceContext, query)`, never `execute({ workspaceContext, query })`.
+- The class `implements IAppUseCase<[<execute params>], <result>>` (`src/app/interfaces/app.use-case.interface.ts`); the parameter types and result of `execute` match the type arguments, and it takes one positional parameter per value its caller holds, each passed whole (a request DTO, a job payload, a context, a primitive) and destructured in the signature or not; never an object declared to group several of them: `execute(workspaceContext, query)`, never `execute({ workspaceContext, query })`.
 - A private method holds only this action's sequencing; a piece holding one module's statements is a service method.
 - On HTTP, it translates the request DTO into service calls and the result into the envelope (`dto.md`); a method with no data returns `{}` or `{ metadata }`.
 - On a job, it translates the payload into service calls and returns `IQueueResponse`; it is idempotent, since a failed job is retried: a retry repeats no committed chunk.
 - Composes in sequence:
     1. the fail-fast checks (`transaction.md`, Transactions), the independent ones in one `Promise.all` (`concurrency.md`, Together and alone), a rank or permission assert on a row a check returned following it;
     2. the transaction it opens: each service's `*InTx` write, the side effects and activity entries added inside it (`effects.md`).
-- A use case taking the request takes its controller's contexts in the `http.md` order, and passes each service, `ActivityLogQueue.recordEffect`, and `toPayload` `requestContext`, `apiKeyContext`, and `authContext` whole (the actor: `service.md`, Shape), and `recordEffect` and `toPayload` `workspaceContext` too. A job use case passes on what its payload carries.
+- A use case taking the request takes its controller's contexts in the `http.md` order, and passes each service, `ActivityLogQueue.recordEffect`, and `toPayload` `requestContext`, `apiKeyContext`, and `authContext` whole (the actor: `service.md`, Shape). A job use case passes on what its payload carries.
 - A row a guard loaded is the fail-fast read, taken from its context (`guards.md`, Contexts).
 - Originates only these (a rethrow or wrap originates nothing: `exceptions.md`, The hierarchy); `UserSignUpUseCase` (`src/modules/user/use-cases/user.sign-up.use-case.ts`) shows the first:
     - the slug retry exhaustion `AppUnknownException` after the retry loop's last attempt (`transaction.md`, Generated unique values);
@@ -25,7 +25,7 @@ Its place in the layer chain and what it injects: `layering.md`, Roles.
 
 ## Transactions
 
-- One transaction per flow, a job's chunks aside (Jobs), opened in `execute` or a private method of the same use case; each service joins as `*InTx(tx, ...)` (`transaction.md`, Transactions).
+- One transaction per flow, a job's chunks aside (Jobs); each service joins as `*InTx(tx, ...)` (`transaction.md`, Transactions).
 - A sequence several use cases share over one module and the levels below it, and one over two modules of one level: `service.md`, Shared transactions.
 - A call made twice is sequencing, not duplication (`code-style.md`, Types and comments): two use cases calling the same service method with the same arguments copy nothing.
 

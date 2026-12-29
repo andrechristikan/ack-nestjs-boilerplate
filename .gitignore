@@ -85,6 +85,10 @@ tmp/
 .claude/todos.json
 .claude/scheduled-tasks/
 
+## Third-party skills, installed by pnpm skills:install from skills-lock.json
+.claude/skills/*
+!.claude/skills/ack-*/
+
 ## Work artifacts of the ack-* skills (spec, tickets, plan index per feature), never docs/
 .scratch/
 .superpowers/

@@ -42,26 +42,26 @@ flowchart TB
     P -->|approved plan.md, harness changes| H["/ack-harness"]
     P -->|approved plan.md, no harness change| B["/ack-build"]
     H -->|rules and decisions| B
-    B -->|working tree and review.md| V["/ack-review"]
-    V -->|approved fix list, applied| DOC["/ack-doc"]
+    B -->|reviewed tickets and review.md| V["/ack-review"]
+    V -->|end-to-end review, approved fixes applied| DOC["/ack-doc"]
     DOC -->|proposed commit subject| C["Owner's commit"]
     C --> PR["/ack-pr"]
 ```
 
 - The harness lives in `.claude/`, with `AGENTS.md` and `.github/copilot-instructions.md` beside it.
 - Claude Code reads all of it. What GitHub Copilot and other tools read is in [Other Tools][ref-doc-ai-harness-reference-other-tools].
-- The third-party skills the harness reuses are in [Copied Skills][ref-doc-ai-harness-reference-copied-skills].
+- The third-party skills the harness reuses are installed from `skills-lock.json`, not committed: [Copied Skills][ref-doc-ai-harness-reference-copied-skills].
 - A feature moves through `/ack-design`, `/ack-plan`, `/ack-harness`, `/ack-build`, `/ack-review`, and `/ack-doc`, then the owner's commit and `/ack-pr`. Each command but `/ack-pr`, the last, ends by naming the next and what it does.
-- A feature runs in one session: each command starts from the files the previous one wrote, and the session suggests `/compact` at a command boundary once its context is large.
+- A feature runs in one session: each command starts from the files the previous one wrote, so the owner can run `/compact` between two commands.
 - The owner approves the spec, the plan, and the fix list of the review. Nothing is committed without the owner's word.
-- `.claude/hooks/gate.sh` holds `/ack-plan`, `/ack-harness` on a plan, `/ack-build`, and `/ack-review` until the files before them are ready, and names each missing item.
+- `.claude/hooks/gate.sh` holds `/ack-plan`, `/ack-harness` on a plan, `/ack-build`, and `/ack-review` until the files before them are ready, and names each missing item. It holds every `/ack-*` command until the skills of `skills-lock.json` are installed.
 - Every behavior is built test-first, at a seam agreed during design.
 - A fact that has to hold every time is a hook or a `deny` entry in `.claude/settings.json`, not a sentence.
 - The harness reuses published skills where one exists. The `ack-*` skills adapt them to this repository and stay thin.
 
 ## Flow
 
-- The session designs, plans, and orchestrates: it assigns, asks the owner, and reads hand-backs. Gates, boots, route calls, and data reads are `reviewer`'s, and a symptom's are `debugger`'s.
+- The session designs, plans, and orchestrates: it assigns, asks the owner, and reads hand-backs. Gates, boots, and route calls are `reviewer`'s, and a symptom's are `debugger`'s. The session may read MongoDB, Redis, and the web itself.
 - An agent cannot ask the owner. It hands the question back, and the session asks.
 - `reviewer`, `harness`, and `writer` run the gates `.claude/hooks/path-gates.sh` prints for the paths they changed:
     - `src/` and `test/`: `pnpm typecheck`, `pnpm lint`, `pnpm deadcode`, `pnpm spell`, and the unit specs of each changed module.
@@ -69,9 +69,13 @@ flowchart TB
     - `.claude/`, `AGENTS.md`, and the Copilot digest: `.claude/hooks/check.sh`.
     - `.scratch/`: none.
     - Any other path, `package.json` and `prisma/` included: every gate. CI and the commit gates run every gate whatever the paths.
-- The session answers first and skips ceremony, in full sentences: `.claude/hooks/caveman.sh` sets this voice, caveman lite, at every session start.
-- An agent hands back in `ultracave`, the copied skill's tersest voice, and keeps every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim. `harness` and `writer` hand back in caveman lite.
-- Every hand-back ends with a `Skills:` section: one line per skill the agent loads, saying what the skill was applied to and the result. `.claude/hooks/skills-gate.sh` sends an agent back once when a line is missing, when `writer` has not read a markdown file whole after its last edit of it, or when `writer` wrote one and reports the `humanizer` pass as not run.
+- The session answers first and skips ceremony, in full sentences: `.claude/CLAUDE.md` sets this voice, caveman lite.
+- An agent's hand-back takes the voice its content needs, and keeps every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim in each:
+    - caveman lite, in full sentences, where someone weighs the reasons: `advisor`, `debugger`, `harness`, `planner`, `reader`, `reviewer`, and `writer`.
+    - `caveman`, terse, for a mechanical result: `coder`, `researcher`, and `tester`.
+    - `ultracave`, the tersest, for the pointers of `explore`.
+- `ponytail`, the skill that asks for the smallest complete change, runs at its level `full`. Its level `ultra` also questions the request, so it runs only where the owner answers: in the reads `/ack-design` and `/ack-quick` make before their first question.
+- Every hand-back ends with a `Skills:` section: one line per skill the agent loads, saying what the skill was applied to and the result. `.claude/hooks/skills-gate.sh` sends an agent back once when a line is missing, or, with `humanizer` installed, when `writer` has not read a markdown file whole after its last edit of it or wrote one and reports the `humanizer` pass as not run.
 - A dispatch, a file, a commit, a ticket, and a spec stay in full prose.
 - Each agent, what it writes, and its level are in [Agents][ref-doc-ai-harness-reference-agents].
 
@@ -101,9 +105,10 @@ flowchart TB
 
 ### Build
 
-- `/ack-build .scratch/<feature>/plan.md` runs until every ticket is done and the gates are green. An interrupted build resumes from the first ticket that is not done.
+- `/ack-build .scratch/<feature>/plan.md` runs until every ticket is built, reviewed, and done. An interrupted build resumes from the first ticket that is not done, at its review when its criteria are already ticked.
+- `.claude/hooks/snapshot.sh` records the working tree as a git tree id, a `**Base:**` line: in `plan.md` before the first ticket, in each ticket before its first `coder`, and in a `/ack-quick` pin before the fix. A review compares with the one of its own scope, so uncommitted work the tree already held stays out of it.
 - One `coder` builds one ticket, test-first: a failing unit spec, then the code that turns it green. Each dispatch carries the ticket's position, and the hand-back returns it (`DONE 3/10`).
-- The session ticks the ticket, records the evidence in `plan.md`, reports the position to the owner (`3/10`), and moves to the next ticket whose blockers are done.
+- The session ticks the criteria the hand-back proves and records the evidence in `plan.md`. A criterion only the booted application proves opens with `Booted:` and waits for `/ack-review`.
 - A choice the ticket, the spec, and the rules leave open stops the `coder`, which hands back `NEEDS_DECISION` with the options and its recommendation. The first route that fits answers it:
     - The spec, its owner decisions, or an ADR: the session answers.
     - Otherwise `.claude/hooks/jev.sh decision` asks TypeSafe's Jev whether the choice is what the product does or how to build it. When Jev is sure it is how to build, `advisor` answers, and passes to the owner what only the owner can answer.
@@ -111,19 +116,26 @@ flowchart TB
     - Each item `advisor` settles goes through `jev.sh answer`, as in [Plan](#plan). An item Jev flags or is unsure of goes to the owner before the next `coder` runs on the ticket.
 - The answer corrects the ticket step, its acceptance criterion, and the spec. One line under the ticket's `## Deviations` records what differs, why, and who decided.
 - A check that still fails after two attempts goes to `debugger` for a root cause.
-- One `reviewer` checks the whole build and writes `.scratch/<feature>/review.md`:
-    - It runs the gates of the changed paths ([Flow](#flow)) and coverage per changed file.
-    - When wiring changed, it boots the application, calls each changed route, and reads through MCP the MongoDB rows, cache keys, and queue jobs the call wrote.
-    - It checks every acceptance criterion, every rule binding the changed files, and each changed route and job beside the nearest flow of the same kind.
-- Each red result goes to `coder` as a pinned fix, and a `reviewer` checks it again. A red result whose fix is a file `/ack-doc` owns gets no dispatch: it stays open in `review.md`, where `/ack-doc` reads it. The findings wait in `review.md` for `/ack-review`.
+- A new `reviewer` checks each ticket before the next one starts, on the files `coder` changed, and appends a section to `.scratch/<feature>/review.md`:
+    - It runs the gates of the changed paths ([Flow](#flow)) and coverage per changed file. The review of the last ticket runs the whole unit suite, once per build.
+    - It checks the ticket's acceptance criteria, the spec sections the ticket cites, and every rule binding the changed files.
+    - It boots nothing: a route works only once every ticket it crosses is built.
+- Each finding names its route. Each red result, and each finding `coder` can fix in the changed files, goes to `coder` at once as a pinned fix, and a new `reviewer` checks it again. A finding that needs the owner's choice waits in `review.md` for `/ack-review`, and the build goes on.
+- A red result whose fix is a file `/ack-doc` owns gets no dispatch: it stays open in `review.md`, where `/ack-doc` reads it.
+- A ticket with nothing left for `coder` is done. The session reports its position to the owner (`3/10`) and moves to the next ticket whose blockers are done.
 - An owner answer that rejected a named alternative is listed as a decision candidate for `/ack-harness`.
 
 ### Review
 
-- `/ack-review .scratch/<feature>/plan.md` runs once on every feature, from the `review.md` the build wrote: a results table with a row per command, route call, and data check, a coverage table with a row per rule file, ADR, and flow, and one section per finding with the exact change to make.
-- The session puts each finding to the owner, one at a time, with a recommendation. The owner keeps it, drops it, or changes it, and approves the fix list the session writes into `review.md`.
+- `/ack-review .scratch/<feature>/plan.md` runs once on every feature and reviews it end to end. It first finds what `review.md` does not record yet; a recorded check on unchanged files is not run again.
+- One new `reviewer` runs what is left and appends an `## End to end` section. With nothing left, no `reviewer` runs.
+    - It boots the application, calls each route the feature adds or changes, and reads through MCP the MongoDB rows, cache keys, and queue jobs the call wrote.
+    - It follows each changed route and job across the tickets, beside the nearest flow of the same kind.
+    - It proves each `Booted:` criterion.
+- Each section of `review.md` holds a results table with a row per command, route call, and data check, an acceptance table, a coverage table with a row per rule file, ADR, and flow, and one entry per finding with the exact change to make.
+- A red result goes to `coder` as in [Build](#build). The session puts each finding the build left open and each one of the end-to-end review to the owner, one at a time, with a recommendation. The owner keeps it, drops it, or changes it, and approves the fix list the session writes into `review.md`.
 - `coder` applies each kept finding as written, a defect outside the feature that a pinned fix repairs included. A finding about the spec goes to `/ack-design`, one about a rule to `/ack-harness`, and a defect outside the feature that needs a design, an owner-only command, or held work to the sweep log.
-- A second `reviewer` runs the gates again and reads the fixed findings. A finding still open goes to the owner.
+- Another new `reviewer` runs the gates again, reads the fixed findings, and calls again each route whose flow passes a fixed file. A finding still open goes to the owner.
 - `/ack-doc` follows: it brings the docs in line with the code and ends by proposing the commit subject. A scope one `writer` cannot verify whole runs parallel `writer` dispatches, one per topic group. Each code bug and each thing noticed outside its scope goes to the owner with a recommended fix, and the doc keeps a claim a code bug breaks until `/ack-quick` fixes the code and `/ack-doc` runs on the page again, before the next phase starts.
 
 ## Work Artifacts
@@ -134,7 +146,7 @@ flowchart TB
 - `.scratch/<feature>/plan.md`: the index: approval, order, status, evidence.
 - `.scratch/<feature>/issues/<NN>-<slug>.md`: one ticket per file.
 - `.scratch/<feature>/sources-<topic>.md`, or `.scratch/research/<topic>.md` outside a feature: the findings `researcher` writes, each with its URL and date.
-- `.scratch/<feature>/review.md`: the review: results, coverage, findings, the owner's answers, the fix list.
+- `.scratch/<feature>/review.md`: the reviews: one section per ticket and one end to end, each with its results, acceptance, coverage, and findings, then the owner's answers and the fix list.
 - `.scratch/quick/<slug>.md`: a `/ack-quick` pin.
 - `.scratch/requirements/harness-<slug>.md` and `doc-<slug>.md`: a requirement settled for a later `/ack-harness` or `/ack-doc` run.
 - `.scratch/pr/pr-<slug>.md`, `pr-comment-<slug>.md`, and `version-<slug>.md`: a pull request description, a pull request comment or review reply, and release notes.
@@ -148,17 +160,15 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 - TypeSafe's Jev is optional. It answers yes-or-no questions worded in `.claude/hooks/jev.json`, and `.claude/hooks/jev.sh` holds every route:
     - It routes a build decision ([Build](#build)) and checks each item `advisor` settles ([Plan](#plan)).
     - It gives each orchestration phase its next command ([Design](#design)).
-    - It lets a `/ack-quick` pin go on to its fix with no question ([Standalone Commands][ref-doc-ai-harness-reference-standalone-commands]).
-    - It flags each claim of a pull request text that no hunk of the diff shows. The session reads each flagged claim and the whole text against the diff, and only a claim its read finds unsupported goes back to `writer`.
-- Code, never Jev, reads what it reads exactly: the files a pin names, the changed paths, the gate table.
+- Code, never Jev, reads what it reads exactly: the files a pin names, the changed paths, the gate table. `jev.sh guard` routes a `/ack-quick` pin by its files alone ([Standalone Commands][ref-doc-ai-harness-reference-standalone-commands]).
 - Each call that sends Jev a request, `eval` aside, appends one JSON line to `jev.jsonl` in the folder of the file it reads: the questions sent, the answers, and the printed route.
-- `jev.sh eval` sends each case of `.claude/evals/jev.jsonl` again with the current questions and model and prints, per case, the expected route, the new route, and a mismatch marker, then the mismatch count. Held-out cases, which no wording is tuned on, are counted apart. It routes nothing, and with Jev off it prints `off.` alone.
-- A change to `jev.json`, a wording or the model, runs `jev.sh eval` live, and the hand-back quotes the tuned and held-out mismatch counts.
+- `jev.sh eval` sends each case of `.claude/evals/jev.jsonl` again with the current questions and model and prints, per case, the expected route, the new route, and a mismatch marker, then the mismatch count. Held-out cases, which no wording is tuned on, are counted apart, and so is a case whose call failed, which makes the run exit 1. It routes nothing, and with Jev off it prints `off.` alone.
+- A change to `jev.json`, a wording or the model, runs `jev.sh eval` live, and the hand-back quotes the tuned and held-out mismatch counts of a run with no unavailable case.
 - Tuning a wording has no request cap and runs in rounds:
     - A round changes one question's wording, then runs `jev.sh eval` live.
     - A question gets at most three rounds, and stops earlier when a round leaves its mode's tuned mismatch count where it was.
     - A held-out case never changes a wording.
-- Set `TYPESAFE_API_KEY` in `.env.harness` at the repository root to turn Jev on. Remove the key or add `JEV_ROUTER_ENABLED=false` there to turn it off. Off, or after a failed call, the owner answers, a phase takes `/ack-design`, and the session reads a PR document against the diff on its own.
+- Set `TYPESAFE_API_KEY` in `.env.harness` at the repository root to turn Jev on. Remove the key or add `JEV_ROUTER_ENABLED=false` there to turn it off. Off, or after a failed call, the owner answers, and a phase takes `/ack-design`.
 - `.env.harness` is gitignored, and no agent reads it.
 
 ## Rules and Hooks
@@ -166,20 +176,22 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 - `.claude/rules/*.md` state what the code must do. Each loads by file path; five bind every file.
 - `bash .claude/hooks/rules.sh <path>...` prints the rules that bind a path.
 - Each hook, when it runs, and what it does is in [Hooks][ref-doc-ai-harness-reference-hooks].
-- `harness` alone writes `.claude/`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` and `guard-bash.sh` deny every other caller.
-- `writer` changes markdown with Edit and Write, which `skills-gate.sh` follows: `guard-bash.sh` denies it a Bash command that writes the content of a `.md` file in the repository. `rm`, `mv`, and reads stay in Bash.
+- `harness` alone writes `.claude/`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` denies an Edit or Write from every other caller.
 - `.claude/settings.json` turns off the user-level plugins, `caveman` included: the project depends on none, and the `/ack-*` flow is the only workflow.
-- `.claude/settings.json` also denies `git stash` and `gh auth token`, asks before the git commands its `ask` list names (`git commit` and `git push` among them), before `pnpm add`, `remove`, or `up`, before a `gh` command that writes, and before every edit of `.claude/rules/discipline.md`, which `guard-bash.sh` keeps out of Bash.
+- `.claude/settings.json` also denies `npm`, `yarn`, `git stash`, `gh auth token`, and the built-in `Explore` agent, whose place the project's `explore` takes.
+- Its `ask` list holds what other people see (`git push`, creating, merging, or commenting on a pull request, creating an issue, a `gh release` command, and a `gh api` call that writes) and every edit of `.claude/rules/discipline.md`.
 
 ## Permission Mode
 
+- The harness is built for the `default` permission mode: `.claude/settings.json` and the prompt of that mode hold what no guard denies. Running `bypassPermissions` is the choice and the responsibility of whoever starts it.
 - `.claude/settings.json` starts a terminal session in `default`, whatever mode `~/.claude/settings.json` sets. The VS Code and Cursor extensions do not read the project's mode.
 - In `default`, these run without a prompt:
     - reads inside the project, and read-only Bash commands such as `ls`, `grep`, and `git diff`
     - edits under `src/`, `test/`, `docs/`, and `.scratch/`, and of `prisma/schema.prisma` and the sweep log
-    - the typecheck, test, lint, deadcode, spell, build, and generate scripts of `package.json`, and the harness scripts `rules.sh`, `path-gates.sh`, and `check.sh`
-    - web searches, agent dispatches, and the MongoDB and Redis reads
-- Every other edit, command, and web fetch asks first.
+    - the scripts `pnpm typecheck`, `pnpm test`, `pnpm test:cov`, `pnpm lint`, `pnpm lint:docs`, `pnpm deadcode`, `pnpm spell`, `pnpm build`, `pnpm generate`, `pnpm db:generate`, and `pnpm db:format`, which formats the Prisma schema
+    - the spell check `pnpm exec cspell lint`, and the harness scripts `rules.sh`, `path-gates.sh`, `snapshot.sh`, and `check.sh`
+    - web searches, web fetches, and agent dispatches
+- Every other edit and command asks first, `git commit` and `pnpm add` included, and so does every MCP call.
 - `claude --permission-mode auto` starts a terminal session in `auto`. A project file cannot set that mode.
 - The `ask` and `deny` entries and the guards hold in either mode.
 - The `allow` list reduces prompts and is no sandbox: `pnpm test` runs whatever code the specs hold.
@@ -187,18 +199,17 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 
 ## Database and Redis Reads
 
-`.mcp.json` declares three read-only MCP servers for the local compose containers. Each starts through `.claude/hooks/mcp.sh`, which reads its URL from `.env.harness` at the repository root:
+`.mcp.json` declares three MCP servers that read the local compose containers. Each starts through `.claude/hooks/mcp.sh`, which reads its URL from `.env.harness` at the repository root and uses it as written:
 
 - `mongodb` reads the MongoDB replica set in read-only mode, from `MCP_MONGODB_URL`.
 - `redis-cache` reads the `redis-cache` instance, `db:0`, the cache, from `MCP_REDIS_CACHE_URL`.
 - `redis-queue` reads the `redis-queue` instance, `db:0`, the BullMQ queues, from `MCP_REDIS_QUEUE_URL`.
 - No URL is written in a tracked file, and none reaches the session.
-- Each value is the URL the host reaches the container at: the same as `DATABASE_URL`, `REDIS_CACHE_URL`, and `REDIS_QUEUE_URL` for a local setup.
-- The MongoDB server runs through `npx`, the Redis servers through `uvx`, which needs [uv][ref-uv].
-- `debugger` and `reviewer` have the tools. The other agents do not.
-- `guard-session.sh` denies the session's own call to any of the three servers: the session dispatches `reviewer` to check a change's data, or `debugger` to trace a symptom's.
-- The Redis server has no read-only mode, so `.claude/settings.json` denies each of its writing tools by name.
-- `mongosh`, `redis-cli`, and every command that writes to a database stay denied and owner-only.
+- Each value is the URL the host reaches the container at: `localhost` with the port `docker-compose.yml` publishes, and `directConnection=true` for MongoDB. `DATABASE_URL`, `REDIS_CACHE_URL`, and `REDIS_QUEUE_URL` hold the same URLs for a local setup.
+- The MongoDB server runs through `npx`, the Redis servers through `uvx`, which needs [uv][ref-uv]. Each runs at the version `mcp.sh` names.
+- The session, `debugger`, and `reviewer` have the tools. The other agents do not.
+- The Redis server has no read-only mode, so its writing tools are refused at the prompt.
+- `mongosh`, `redis-cli`, and every command that writes to a database are the owner's. `.claude/settings.json` denies them by name, and the `default` mode asks before any other form, such as one inside a container.
 
 <!-- REFERENCES -->
 

@@ -47,6 +47,7 @@ Where to start: improve the pages under `docs/`, fix a typo, or ask in [Discussi
 - The step-by-step setup, from clone to a running API, is the [Installation][ref-doc-installation] tutorial.
 - Every script and Compose command is in the [Commands Reference][ref-doc-commands].
 - The tools are Node.js 26.13.x+ and pnpm 12.10.x+ (`engines` in `package.json`), plus Docker 28.5.x+ with Compose 2.40.x+ for the local MongoDB, Redis, JWKS server, and BullBoard.
+- With Claude Code, run `pnpm skills:install` after a clone and after a pull that changes `skills-lock.json`: [AI Harness Reference][ref-doc-reference-ai-harness].
 
 ## Development Tooling
 
@@ -72,11 +73,11 @@ ESLint (`eslint.config.mjs`):
 
 Vitest (`vitest.config.ts`):
 
-- One project, `unit`, runs `test/unit/**/*.spec.ts`. The specs mirror `src/` and double each collaborator. `test/helpers/test.logger.helper.ts` is the setup file.
-- SWC compiles the specs, and the `tsconfig.json` path aliases resolve. The settings are `isolate: true`, `maxWorkers: 4`, `restoreMocks`, `mockReset`, and a 5000 ms `testTimeout`.
+- Two projects: `unit` runs `test/unit/**/*.spec.ts`, and `integration` runs `test/integration/**/*.spec.ts`. The unit specs mirror `src/` and double each collaborator. `test/helpers/test.logger.helper.ts` is the setup file.
+- SWC compiles the specs, and the `tsconfig.json` path aliases resolve. The `unit` settings are `isolate: true`, `maxWorkers: 4`, `restoreMocks`, `mockReset`, and a 5000 ms `testTimeout`.
 - Coverage is v8 over `src/**/*.ts` with a 100% threshold on branches, functions, lines, and statements. It runs only with `--coverage`.
 - Coverage excludes modules, enums, interfaces, constants, contracts, controllers, processors, repositories, `src/generated`, `src/migration`, `src/router`, `src/configs`, `src/languages`, and the root files in `src/`.
-- The integration suite is held: `package.json` defines no script for it and `test/` holds `unit/` and `helpers/` only.
+- The integration suite is held: `pnpm test:integration` passes with no spec, and `test/` holds `unit/` and `helpers/` only.
 
 TypeScript (`tsconfig.json`):
 
@@ -88,7 +89,7 @@ Other files:
 
 - `knip.json` lists `src/main.ts`, `src/migration.ts`, `src/instrument.ts`, and `scripts/*.ts` as entries and sets every rule to `error`.
 - `.npmrc` sets `engine-strict = true`, so the `engines` versions are enforced on install.
-- `pnpm-workspace.yaml` lists the packages allowed to run install scripts (`allowBuilds`) and the packages exempt from the minimum release-age hold (`minimumReleaseAgeExclude`).
+- `pnpm-workspace.yaml` lists the packages allowed to run install scripts (`allowBuilds`), the packages exempt from the minimum release-age hold (`minimumReleaseAgeExclude`), and the dependency version overrides (`overrides`).
 - `cspell.json`, `.prettierrc`, `.commitlintrc`, `.swcrc`, and `nest-cli.json` configure the tools their names give.
 
 ## Coding Standards
@@ -116,7 +117,7 @@ This project uses TypeScript with `strict`, `exactOptionalPropertyTypes`, and `n
 
 - `undefined` is allowed only at the input boundary (request DTO body, query DTO). Every deeper layer uses `T | null`.
 - These stay `?: Type`:
-    - request lifecycle fields (`user?` on `IRequestApp`)
+    - request lifecycle fields
     - external spec fields (JWT claims, Prisma generated types)
     - exception options and option bags (for example `IAppBaseExceptionOptions`)
     - an additive service-level filter param
@@ -130,7 +131,7 @@ This project uses TypeScript with `strict`, `exactOptionalPropertyTypes`, and `n
 - A create shape stores `null` as given.
 - A literal `undefined` in our own logic (a return, a `??` fallback, a ternary branch, an arrow body) is a lint error, so the code writes `null`.
 - `undefined` stays where a third party owns the contract, such as a Prisma `where` or `data` argument.
-- `src/configs/` config interfaces use `field: Type | null`, and callers pass the value or `null` explicitly.
+- `src/configs/` config interfaces use `field: Type | null` for an optional environment key and `field: Type` otherwise, and callers pass the value or `null` explicitly.
 - Exception and options-bag interfaces outside `src/configs/` may use `field?: Type`.
 
 ## Commit Message Guidelines
@@ -279,3 +280,4 @@ Open a [Discussion][ref-discussions], not an issue.
 [ref-doc-installation]: docs/getting-started/installation.md
 [ref-doc-commands]: docs/reference/commands.md
 [ref-doc-architecture]: docs/concepts/architecture.md
+[ref-doc-reference-ai-harness]: docs/reference/ai-harness.md#copied-skills

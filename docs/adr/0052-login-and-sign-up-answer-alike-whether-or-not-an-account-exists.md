@@ -1,6 +1,6 @@
 # Login and sign-up answer alike whether or not an account exists
 
-A locked account that answers 403 and a sign-up that answers 409 each show a stranger that an email holds an account. OWASP ASVS 5.0 requirement 6.3.8, a level 3 control, covers this over messages, HTTP status, and response time, registration included, and it is taken alone above the level 2 reference (ADR-0032), for the answers of the login and the sign-up. What still differs is accepted: the time of a database write, and a second request after a sign-up (a login with the same password, a sign-up with the same username), since that sign-up sends the address an email.
+A locked account that answers 403 and a sign-up that answers 409 each show a stranger that an email holds an account. OWASP ASVS 5.0 requirement 6.3.8, a level 3 control, covers this over messages, HTTP status, and response time, sign-up included, and it is taken alone above the level 2 reference (ADR-0032), for the answers of the login and the sign-up. What still differs is accepted: the time of a database write, and a second request after a sign-up (a login with the same password, a sign-up with the same username), since that sign-up sends the address an email.
 
 ## Considered Options
 

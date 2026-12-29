@@ -1,6 +1,7 @@
 {
     "skills": {
         "caveman": {
+            "commit": "95227c7c981aa64e97c2398cb3d704e2612fe4b7",
             "computedHash": "b51af74aacdadbc3c2d6bb79f05db58dc521854b87f7ffabd48faf286a81ed31",
             "installMode": "copy",
             "skillPath": "skills/caveman/SKILL.md",
@@ -8,6 +9,7 @@
             "sourceType": "github"
         },
         "code-review": {
+            "commit": "089b6fb22f5e457aeca7215e7e4da6cf275e04f8",
             "computedHash": "ce86b40a3d1648a0018b712f0c70704e6c2316b2a9b9e915ab116916a31273dc",
             "installMode": "copy",
             "skillPath": "skills/engineering/code-review/SKILL.md",
@@ -15,6 +17,7 @@
             "sourceType": "github"
         },
         "codebase-design": {
+            "commit": "089b6fb22f5e457aeca7215e7e4da6cf275e04f8",
             "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
             "installMode": "copy",
             "skillPath": "skills/engineering/codebase-design/SKILL.md",
@@ -22,6 +25,7 @@
             "sourceType": "github"
         },
         "diagnosing-bugs": {
+            "commit": "089b6fb22f5e457aeca7215e7e4da6cf275e04f8",
             "computedHash": "87c78ae966e591f9ceb177789cc5cc9de69277cd26679ffd36ca5300f430d513",
             "installMode": "copy",
             "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
@@ -29,6 +33,7 @@
             "sourceType": "github"
         },
         "diagram-design": {
+            "commit": "0e0641a7e5d17e83c888f6e21855fb6177cbe4f1",
             "computedHash": "b5887faf4e1ed402ec2a652822f045add0b3f86d41f86bd08a304ec701119162",
             "installMode": "copy",
             "skillPath": "skills/diagram-design/SKILL.md",
@@ -44,6 +49,7 @@
             "sourceType": "github"
         },
         "grilling": {
+            "commit": "089b6fb22f5e457aeca7215e7e4da6cf275e04f8",
             "computedHash": "485451958784497cd4c4dbea13cb5bbb579da58fac0d0e45f3bcb310fab68ac7",
             "installMode": "copy",
             "skillPath": "skills/productivity/grilling/SKILL.md",
@@ -51,6 +57,7 @@
             "sourceType": "github"
         },
         "humanizer": {
+            "commit": "b48c832f0f809c1b5658edbb838c2521b72f2413",
             "computedHash": "04cdabbcceaa7b5d4bd4b1ea02339013503d623b270b5b3b2e274837494d7134",
             "installMode": "copy",
             "skillPath": "SKILL.md",
@@ -58,6 +65,7 @@
             "sourceType": "github"
         },
         "ponytail": {
+            "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
             "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b",
             "installMode": "copy",
             "skillPath": "skills/ponytail/SKILL.md",
@@ -73,6 +81,7 @@
             "sourceType": "github"
         },
         "tdd": {
+            "commit": "089b6fb22f5e457aeca7215e7e4da6cf275e04f8",
             "computedHash": "e3e0f78ff1c2d52ffefa0378baa1e80e129d359288cf9a56f4e59afcd2aac86c",
             "installMode": "copy",
             "skillPath": "skills/engineering/tdd/SKILL.md",
@@ -80,6 +89,7 @@
             "sourceType": "github"
         },
         "to-spec": {
+            "commit": "089b6fb22f5e457aeca7215e7e4da6cf275e04f8",
             "computedHash": "eb934b5eda9523c7853a2741544bd4721ee1bea471f5a04f8397827f67bdbdda",
             "installMode": "copy",
             "skillPath": "skills/engineering/to-spec/SKILL.md",
@@ -87,6 +97,7 @@
             "sourceType": "github"
         },
         "to-tickets": {
+            "commit": "089b6fb22f5e457aeca7215e7e4da6cf275e04f8",
             "computedHash": "17496514c92954f68eacdf2b1221e2ddb39fa231b83f03c70bc7d4422f704b2d",
             "installMode": "copy",
             "skillPath": "skills/engineering/to-tickets/SKILL.md",
@@ -102,6 +113,7 @@
             "sourceType": "github"
         },
         "writing-for-agents": {
+            "commit": "089b6fb22f5e457aeca7215e7e4da6cf275e04f8",
             "computedHash": "e79a2476b2417b228922453478d9505a6b9af19f3a412e560728ce62ed3555ca",
             "installMode": "copy",
             "skillPath": "skills/productivity/writing-for-agents/SKILL.md",

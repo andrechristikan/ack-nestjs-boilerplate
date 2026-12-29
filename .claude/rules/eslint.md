@@ -13,18 +13,13 @@ paths:
 
 ## Boundaries
 
-Lint holds six policies beside the element-type rows of the layer matrix: 1, 2, and 5 are `layerPolicies` entries in `ts/boundaries`, and 3, 4, and 6 `no-restricted-syntax` selectors. The config reads the `@Global()` set from `src/modules/*/<name>.module.ts` at load and writes no module name for it. Lint inside `pnpm lint` enforces the boundaries, with no `dependency-cruiser` runner and no derived module graph.
+A lint rule is general and strict: it matches by folder, file suffix, name pattern, or a fact it reads from the code (the `@Global()` set from the module files, the kit order from the imports between the kits), so a new module, kit, queue, or class needs no edit of `eslint.config.mjs`.
 
-1. A `services/` file of a plain module imports no `services/` file of another plain module, and one of a `@Global()` module none of any other feature module; a `queues/` file stays importable from any service.
-2. A feature module's `utils/` file is imported only from its own module, any `use-cases/` file, and `src/migration/`.
-3. `withTransaction` is called in `src/modules/**` only under `use-cases/`.
-4. A method of the BullMQ `Queue` is called in `src/**` only under `queues/` and `src/common/queue/bases/`, and in `health.queue.indicator.ts`.
-5. A `src/modules/*/use-cases/*.process-*.use-case.ts` file imports a `queues/` file only from `src/common/**`, `src/modules/notification/`, and `src/modules/activity-log/`, by folder, so a new kit queue takes no config change (`effects.md`).
-6. A `queues/` file calls none of `upsertJobScheduler`, `getJobSchedulers`, and `removeJobScheduler` and declares no `onModuleInit` method, by folder, so they live in `QueueBase` (`src/common/queue/bases/`) alone, and `health.queue.indicator.ts` calls none of the three.
-
-Beside them, a `no-restricted-syntax` selector refuses `@Inject(<queue enum>)` in `src/modules/**` only: a service or a use case injects a queue class by its class (`queue.md`, Where things live). No lint rule refuses `Math.random`.
+- No list of modules, kits, queues, or classes kept by hand: a ban no general form holds stays a rule.
+- A name of this project appears only where a ban refuses it, exempts it, or binds it alone (`analytic`); a new exemption or binding is the owner's decision.
+- A ban one selector states is one entry of `restrictions`, with the files it binds, never a `no-restricted-syntax` block: a later block replaces the options of an earlier one.
+- No `dependency-cruiser` runner and no derived graph of the feature modules. No lint rule refuses `Math.random`.
 
 ## Move to ESLint
 
-- A `no-restricted-syntax` selector over `src/modules/**` carries the `CacheService.invalidate` caller list of `effects.md`, Cache invalidation.
-- A `ts/boundaries` policy from the `repository` element type to another module's `shape` files under `exceptions/` carries `layering.md`, Repository: a repository imports no other feature module's exception.
+One bullet per ban a general form can hold and the config does not: its rule file and the ban. A ban the config takes in leaves this list, and its rule too unless `harness.md` keeps it there.

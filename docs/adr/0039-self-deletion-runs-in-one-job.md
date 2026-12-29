@@ -4,5 +4,5 @@ Self-deletion validates in the request, refused while the user owns a workspace 
 
 ## Considered Options
 
-- The account scrubbed and its sessions revoked in the request, the rest in a job: the scrub and the job are two transactions, so a failed job leaves the account half deleted (scrubbed and signed out while its workspaces and memberships stay live).
+- The account scrubbed and its sessions revoked in the request, the rest in a job: the scrub and the job are two transactions, so a failed job leaves the account half deleted (scrubbed and logged out while its workspaces and memberships stay live).
 - An automatic ownership transfer to another member: the owner chooses the new owner.

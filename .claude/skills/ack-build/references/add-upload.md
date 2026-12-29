@@ -8,4 +8,4 @@ Invariants: `.claude/rules/file.md`, read whole before step 1. Reference impleme
 4. Every flow takes the kit DTOs in `src/common/storage/dtos/request/`, names an `EnumStorageDisk` on every kit call, and holds its key pattern and link lifetime, and an upload or import its size cap, in its module's config.
 5. A replaced or refused object is deleted through an outbox effect (`file.md`, Deletes; `.claude/rules/effects.md`).
 
-Verify: the unit specs of the use case and the service; a booted call only when the dispatch names it (`.claude/skills/ack-build/references/boot.md`).
+Verify: the unit specs of the use case and the service; a booted call only when the dispatch names it (`.claude/references/boot.md`).

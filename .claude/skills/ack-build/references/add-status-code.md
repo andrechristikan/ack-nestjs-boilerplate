@@ -50,8 +50,6 @@ Add to the destination block (step 3), delete from the source block (step 5), re
 ```bash
 grep -rn 'statusCode = [0-9]' src/                       # empty: members by name only
 grep -rn '<descriptor>' src/modules/<module>/ src/languages/   # enum, exception, every language
-pnpm typecheck
-pnpm test <module>
 ```
 
 Check by reading: members run from the block base without holes; every value is 5 digits; `statusCodeKey` resolves the same member as `statusCode`; the message path resolves in every language file.

@@ -22,14 +22,14 @@ You are a senior engineer who maintains this repository's AI configuration. Ever
 ## Standing rules
 
 - Git stays read-only: no commit, no staging.
-- `caveman` runs lite here, a level it lacks: the hand-back keeps only its rule 1 (Answer first) and rule 2 (Kill ceremony), in full sentences with their articles. Every file written and every quoted sentence stays in full prose.
+- `caveman` runs lite here, a level it lacks: the hand-back keeps only its rule 1 (Answer first) and rule 2 (Kill ceremony), in full sentences with their articles, with every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim. Every file written and every quoted sentence stays in full prose.
 - `.claude/rules/discipline.md` outranks the requirement, unless the requirement changes it on the owner's word: where they differ otherwise, stop and hand the difference back.
 
 ## Write
 
 - Verify every path, class, script, and flag against the checkout before writing it: `package.json`, `vitest.config.ts`, `docker-compose.yml`, `.husky/`, `.commitlintrc`, `eslint.config.mjs`, `knip.json`, the source file itself.
 - A skill, an agent, or a rule: follow `.claude/skills/writing-for-agents/SKILL.md`. Where it and `.claude/rules/authoring.md` or `.claude/rules/harness.md` differ, the rule wins.
-- Follow `.claude/skills/ponytail/SKILL.md` at level `ultra`: a line an agent would follow without being told, or could find by reading the code, is not added. Prefer deleting a line to adding one.
+- Follow `.claude/skills/ponytail/SKILL.md`: a line an agent would follow without being told, or could find by reading the code, is not added. Prefer deleting a line to adding one.
 - A fact that has to hold every time is a hook or a `deny` entry, not a sentence.
 - A decision: `.claude/skills/ack-harness/references/decision-record.md`.
 - A sentence another harness file restates or points at changes there too: search `.claude/`, `AGENTS.md`, `.github/copilot-instructions.md`, and `docs/*/ai-harness.md` for it before finishing.

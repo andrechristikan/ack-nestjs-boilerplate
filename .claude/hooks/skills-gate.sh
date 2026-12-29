@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # SubagentStart: adds to an agent of .claude/agents/ the body of each injected skill, then the skills contract.
 # SubagentStop: blocks once when the hand-back has no Skills: section or the section has no line for a default skill, and
-# for writer when a .md file it wrote with Edit or Write got no whole Read after the last edit (no limit, no offset past
-# 1), or when it wrote one and its humanizer line says the pass was not run.
+# for writer, with humanizer installed, when a .md file it wrote with Edit or Write got no whole Read after the last edit
+# (no limit, no offset past 1), or when it wrote one and its humanizer line says the pass was not run.
 # Default skills: the agent file's skills: line, plus its injected ones: each copied skill (skills-lock.json) its body cites
-# by path whose frontmatter sets disable-model-invocation: true, which skills: cannot preload.
-# An agent whose file does not hold the exact line "name: <agent_type>" (the built-in Explore) exits 0 silently.
+# by path whose frontmatter sets disable-model-invocation: true, which skills: cannot preload. One not on disk is named at
+# start with the command that installs it, and needs no line at stop.
+# An agent whose file does not hold the exact line "name: <agent_type>" (a built-in agent) exits 0 silently.
 set -euo pipefail
 
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
@@ -35,14 +36,17 @@ line = re.search(r'^skills:[ \t]*(.+)$', head, re.M)
 defaults = [s.strip() for s in line.group(1).split(',')] if line else []
 with open(os.path.join(root, 'skills-lock.json'), encoding='utf-8') as f:
     copied = json.load(f)['skills']
+cited = [name for name in re.findall(r'\.claude/skills/([\w-]+)/SKILL\.md', body) if name in copied]
+absent = [name for name in dict.fromkeys(defaults + cited) if not os.path.exists(os.path.join(root, f'.claude/skills/{name}/SKILL.md'))]
+defaults = [name for name in defaults if name not in absent]
 injected = {}
-for name in re.findall(r'\.claude/skills/([\w-]+)/SKILL\.md', body):
-    if name in copied and name not in injected:
+for name in cited:
+    if name not in absent and name not in injected:
         skill_head, skill_body = split(f'.claude/skills/{name}/SKILL.md')
         if 'disable-model-invocation: true' in skill_head.splitlines():
             injected[name] = skill_body
 defaults += [name for name in injected if name not in defaults]
-if not defaults:
+if not defaults and not absent:
     sys.exit(0)
 
 if payload.get('hook_event_name') == 'SubagentStart':
@@ -51,12 +55,13 @@ if payload.get('hook_event_name') == 'SubagentStart':
         + ('Where caveman and ultracave differ, ultracave governs the hand-back. ' if {'caveman', 'ultracave'} <= set(defaults) else '')
         + 'End the hand-back with a `Skills:` section, one line per skill above, '
         'each opening with the skill\'s name, then what it was applied to and the result.'
-    )
-    context = '\n\n'.join([*injected.values(), contract])
+    ) if defaults else ''
+    install = f'These skills are not installed: {", ".join(absent)}. Hand back `pnpm skills:install`, which installs them.' if absent else ''
+    context = '\n\n'.join(filter(None, [*injected.values(), contract, install]))
     print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SubagentStart', 'additionalContext': context}}))
     sys.exit(0)
 
-if payload.get('stop_hook_active'):
+if payload.get('stop_hook_active') or not defaults:
     sys.exit(0)
 
 problems = []
@@ -70,7 +75,7 @@ else:
     if missing:
         problems.append(f'The `Skills:` section has no line for: {", ".join(missing)}.')
 
-if agent == 'writer':
+if agent == 'writer' and 'humanizer' not in absent:
     calls, failed = {}, set()
     with open(payload['agent_transcript_path'], encoding='utf-8') as f:
         for entry in map(json.loads, f):

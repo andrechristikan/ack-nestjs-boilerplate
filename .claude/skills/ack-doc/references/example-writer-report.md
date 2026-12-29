@@ -11,7 +11,7 @@ New names in this example, not in the checkout: `Country.isActive`, `CountryInac
 - STALE: `docs/reference/status-codes.md:<line>`: `inactive` `50901` read "Reserved enum member; no exception or i18n path."; repaired to 400 (`BAD_REQUEST`), `country.error.inactive`, "Country is not available." (`CountryInactiveException`).
 - MISSING: `docs/reference/database.md`: no page said which requests reject a country whose `isActive` is `false`; added the `Country availability` section after the model table.
 - PHANTOM: `docs/reference/database.md:<line>`: named a `pnpm migration:country` script that `package.json` `scripts` lacks; removed, and the line now points at `pnpm migration {module} --type seed`.
-- CONTRADICTS: `docs/reference/database.md:<line>`: the example shape declared `isActive?: boolean | null`, which `.claude/rules/null-safety.md` (rule 2) forbids; repaired to `isActive: boolean`.
+- CONTRADICTS: `docs/reference/database.md:<line>`: the example shape declared `isActive?: boolean | null`, which `.claude/rules/null-safety.md` (Where each convention applies) forbids; repaired to `isActive: boolean`.
 - CONFLICT: `docs/concepts/api-key.md:<line>` says the public country list answers without an API key; `src/modules/country/controllers/country.public.controller.ts:<line>` carries `@ApiKeyProtected()`. Left unresolved.
 
 ## Files changed

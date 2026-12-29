@@ -6,7 +6,7 @@ paths:
 
 # Enums
 
-A string value equals its key unless it is a wire, stored, or provider-fixed value (a header name, a media type, a URL, a domain, a provider error code such as `P2002`, a character set, an auth scheme, a doc security name, an encryption purpose). Three families take numeric values: status-code enums (5-digit, sequential from the module block, `exception-class.md`), ordered scales where the order is the meaning (`EnumQueuePriority.high = 1`), and quantities where the number is the value (`EnumWorkspaceInviteExpiry.sevenDays = 7`, `EnumWorkspaceInviteExpiry`, `src/modules/workspace/enums/workspace.enum.ts`).
+A string value equals its key unless it is a wire, stored, or provider-fixed value (a header name, a media type, a URL, a domain, a provider error code such as `P2002`, a character set, an auth scheme, a doc security name, an encryption purpose). Three families take numeric values: status-code enums (5-digit, sequential from the module block, `exception-class.md`), ordered scales where the order is the meaning (`EnumQueuePriority.high = 1`), and quantities where the number is the value (`EnumWorkspaceInviteExpiry.sevenDays = 7`, `src/modules/workspace/enums/workspace.enum.ts`).
 
 ## One file per module
 
@@ -14,9 +14,9 @@ One file per module: `naming.md`, Files. An enum lives with the module that owns
 
 ## Where an enum lives
 
-- A value the database stores (a status, a type, a role, a platform, a logged action) is declared in `prisma/schema.prisma` and imported from `@generated/prisma-client/client`. A module-local re-declaration is a second source of truth with a mapper between two identical enums. Adding or renaming a persisted member is a schema change (`repository.md`).
-- A TypeScript enum in `src/` is for what the database never stores: status-code blocks, queue and job names, transport and tooling scales, an option a request carries without being persisted as it stands.
-- The exception to both bullets above: a seeded key the database stores and code names, which no API adds or renames (a feature-flag key, a metadata sub-key), is a TypeScript enum (`feature-flag.md`, Keys).
+- A value the database stores (a status, a type, a role, a platform, a logged action, a queue name) is declared in `prisma/schema.prisma` and imported from `@generated/prisma-client/client`. A module-local re-declaration is a second source of truth with a mapper between two identical enums. Adding or renaming a persisted member is a schema change (`repository.md`).
+- A TypeScript enum in `src/` is for what the database never stores: status-code blocks, transport and tooling scales, an option a request carries without being persisted as it stands.
+- Three exceptions to both bullets above are TypeScript enums: a seeded key the database stores and code names, which no API adds or renames (a feature-flag key, a metadata sub-key; `feature-flag.md`, Keys), a job name (`queue.md`, Where things live), and `EnumQueuePriority`, through which the `Int` `Outbox.priority` is read, since a Prisma enum holds no number.
 
 ## Literal unions
 
@@ -27,4 +27,4 @@ One file per module: `naming.md`, Files. An enum lives with the module that owns
 
 - Reuse before adding; near-synonyms make the surface unreadable.
 - A new status-code member follows `.claude/skills/ack-build/references/add-status-code.md`.
-- A new member of an enum a `switch` dispatches on means every such `switch` is revisited; TypeScript stays silent when the switch has a `default`.
+- A new member of an enum means revisiting each `switch` that reads it as a plain `string` (`FeatureFlagUpdateMetadataRequestSchema`): nothing reports the missing case.

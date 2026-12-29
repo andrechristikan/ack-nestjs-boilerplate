@@ -69,9 +69,5 @@
             "type": "noul",
             "instructions": "Does `answer` set or change a maximum or minimum the API enforces on its consumer, such as a size, a count, a length, or a rate?"
         }
-    },
-    "claim_question": {
-        "type": "noul",
-        "instructions": "Does `{hunk}` show a change that supports `claim`, in whole or in part?"
     }
 }

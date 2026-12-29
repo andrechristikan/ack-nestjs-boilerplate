@@ -43,12 +43,7 @@ A bulk email follows `publishTermPolicy` (`.claude/rules/notification.md`, Term-
 
 ## 8. Verify
 
-```bash
-pnpm test notification
-pnpm typecheck
-```
-
-Boot and read it per `add-queue.md`, Verify; module line: `NotificationUseCaseModule dependencies initialized`.
+When the dispatch names a boot, read it per `add-queue.md`, Verify; module line: `NotificationUseCaseModule dependencies initialized`.
 
 Specs:
 

@@ -6,7 +6,7 @@ paths:
 
 # Concurrency and errors
 
-Async-first in `src/` and `test/`: independent operations run concurrently, awaited together by `Promise.all` (the default: one failure fails the whole) or `Promise.allSettled` (each outcome handled on its own: a best-effort side effect, a fan-out notification, a cache clear). Write each call as an array element; a promise goes in a `const` only when it must start before another `await`, is used more than once, or joins an array built conditionally (`push`, or a `let` set in if/else). A `.map()` with a multi-statement callback goes in a named `const`; one with a one-expression callback stays inline, `Promise.all(files.map(file => this.validate(file)))`. A dependent chain (start, then use the result) is its own async function or private method whose promise joins the array. A sequential `await` of independent work is a defect outside the cases below; one still in the tree is a sweep finding, not a precedent.
+Async-first in `src/` and `test/`: independent operations run concurrently, awaited together by `Promise.all` (the default: one failure fails the whole) or `Promise.allSettled` (each outcome handled on its own: push sends per token chunk, content checks that all finish before one error is thrown, mark and release after a send). Write each call as an array element; a promise goes in a `const` only when it must start before another `await`, is used more than once, or joins an array built conditionally (`push`, or a `let` set in if/else). A `.map()` with a multi-statement callback goes in a named `const`; one with a one-expression callback stays inline, `Promise.all(files.map(file => this.validate(file)))`. A dependent chain (start, then use the result) is its own async function or private method whose promise joins the array. A sequential `await` of independent work is a defect outside the cases below; one still in the tree is a sweep finding, not a precedent.
 
 ```ts
 const [user, setting] = await Promise.all([
@@ -45,7 +45,7 @@ A sequential `await` whose dependency is visible in the code carries no comment:
 - a cheap check before the expensive or external work it guards;
 - a write after its checks;
 - side effects whose order is part of the contract (a reset before a boot, seeds that read rows an earlier seed wrote);
-- a fan-out over an unbounded collection: bounded chunks in turn, each concurrent; the size is a config key (`injectable.md`, Config);
+- a fan-out over an unbounded collection, a seed's bulk list committed batch by batch (`seeding.md`) included: bounded chunks in turn, each concurrent; the size is a config key (`injectable.md`, Config);
 - a provider rate limit: the kit service holding the client takes the whole collection in one method and sends its requests in turn, a pause before each but the first; the caller holds no loop or pause; the pause is a config key (`injectable.md`, Config); neither a higher `aws.ses.maxAttempts` nor a queue the adapter keeps in process memory meets the SES rate limit.
 
 A method with one of these cases carries one `// Sequential by design: <case>` line, above its first ordered `await`, naming every case the method has (`cheap check before the external work it guards; write after its checks`, `provider rate limit`); the later `await`s of the same method, a loop body included, carry none.

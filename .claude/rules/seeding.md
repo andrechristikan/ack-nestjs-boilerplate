@@ -27,7 +27,7 @@ src/migration/
 - A seed's create writes `null` into each nullable column a read filters by `null` (`repository.md`).
 - A missing data prerequisite (roles, countries, term policies, seeded users) logs a `warn` and returns.
 - The `STORAGE_*` and `AWS_SES_*` key pairs hold only what the running application calls; `templateEmailNotification` runs on a setup pair holding only the seed's actions, passed to the seed's run alone, and the application's env holds no setup key. No seed and no infrastructure as code sets up the buckets, their policies, or the IAM identities: the deployer does, from the deployment docs. A failed write throws with no log before it, a foreign error wrapped as `new AppUnknownException(error, '<what failed>')` (`exceptions.md`, `logging.md`).
-- A seed's transaction opens through `this.databaseService.withTransaction` with `database.seedTransactionTimeoutInMs`, whatever models it writes; hashing, key drawing, and row building happen before the callback so the transaction holds only statements.
+- A seed's transaction takes the `database.seedTransactionTimeoutInMs` timeout, whatever models it writes; hashing, key drawing, and row building happen before the `withTransaction` callback so the transaction holds only statements. A seed commits once, two cases aside: a bulk list commits per `database.seedBatchSize`, and a seed that retries a slug collision commits per subject.
 
 ## Outside the layering
 
@@ -38,7 +38,7 @@ src/migration/
 - A seed injects a feature service only for work that writes no database: a non-database integration, the SES templates (`NotificationTemplateService`), or a password build (`AuthPasswordService.create`, `createRandom`).
 - A seed may inject any module's util and read any contract (`ApiKeyCredentialUtil`, `ActivityLogUtil`, `UserTermPolicyContract`). The seeded user's email verification comes from `UserVerificationUtil.createVerified(email)`.
 - A seed injects no queue class and adds no request side effect.
-- `MigrationModule` imports `CommonModule` and the kit modules its seeds use, and a feature `<Module>Module` only for an injection allowed above (`NotificationModule` for the SES templates); it imports no use-case module.
+- `MigrationModule` imports `CommonModule` and the kit modules its seeds use, and a feature `<Module>Module` only for an injection allowed above (`NotificationModule` for the SES templates).
 - What binds a seed: `naming.md`, `code-style.md`, `injectable.md`, `null-safety.md`, `concurrency.md`, `discipline.md`, and this file.
 
 ## Term policies
@@ -57,7 +57,7 @@ The `termPolicy` seed publishes version 1 of every `EnumTermPolicyType`, `publis
 
 `seed()` is safe against a database that already holds its rows: an `upsert` on a unique key, or an existence check (`findMany` on the keys, then `createMany` of the missing rows), never a blind `create`. A seed is seed-once: an upsert `update` writes `updatedBy` only, so changed seed data reaches the database through `migration:fresh`. The `templateEmailNotification` seed is the exception: it upserts every SES template (`AwsSesService.upsertTemplates`), since an SES template is no database row and `migration:fresh` does not reach it. Prisma on MongoDB has no `skipDuplicates` on `createMany`. `remove()` resets the collections its `seed()` owns outright. The cache flush after a run: `cache.md` (`CacheService.flush`); a seed invalidates no cache key itself.
 
-## Off-limits
+## Running the scripts
 
 `migration:fresh` resets the database before it seeds. `migration:build` compiles `dist/migration.js` and the other scripts build nothing: a host run builds first. While the schema is unchanged, the `apis` container runs `migration` and `migration:seed` on the `dist/` its watcher compiled.
 

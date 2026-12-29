@@ -61,6 +61,7 @@ Before an edit, read each rule `bash .claude/hooks/rules.sh <path>` prints. `.cl
 
 - `pnpm install` · `pnpm start:dev` · `pnpm build`
 - `pnpm generate`: `db:generate` (`prisma generate`) then `generate:package`. Run after a fresh checkout or a `package.json` version bump. `db:generate`, `db:format` and `prisma validate` touch files only.
+- `pnpm skills:install`: the third-party skills under `.claude/skills/`. Run after a fresh checkout, for Claude Code only.
 - `pnpm typecheck` · `pnpm test` (unit) · `pnpm test <path-filter>` · `pnpm test:cov` (unit coverage)
 - `pnpm lint` · `pnpm lint:fix` · `pnpm format` · `pnpm deadcode` (knip) · `pnpm spell` · `pnpm lint:docs` (markdown)
 - `docker compose --env-file .env.docker --profile deps up -d`: the dependencies; adding `--profile apis` the application (with `migrate` in production). `-f ci/docker-compose.yml`: a deployed environment; `--profile vault` Vault. `package.json` holds no Docker script.

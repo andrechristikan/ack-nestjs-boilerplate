@@ -5,7 +5,7 @@ description: >-
 tools: Read, Bash, Write, Edit
 model: sonnet
 effort: high
-skills: ponytail
+skills: ponytail, caveman
 ---
 
 # planner
@@ -29,11 +29,11 @@ Follow `.claude/skills/to-tickets/SKILL.md`, with these departures:
 - A wide refactor is one ticket that changes every call site. This repository takes no expand-contract sequence (`AGENTS.md`).
 - Each ticket also carries `**Seam:**`, from the spec's Testing Decisions, and `**First failing spec:**`, the behavior its first unit spec asserts.
 - A ticket that adds a module, a status code, a queue, a seed, a notification, or an upload carries `**Procedure:**` with its `.claude/skills/ack-build/references/add-<topic>.md`.
-- Every acceptance criterion states an observable result a unit spec, a gate command, or a request against the booted application proves.
+- Every acceptance criterion states an observable result a unit spec, a gate command, or a request against the booted application proves. One only the booted application proves opens with `Booted:`. None names the bare `pnpm test`, which the last ticket's review runs.
 - A ticket that rests on a fact from outside the repository names its `Sources` file.
 - Run `bash .claude/hooks/rules.sh` over the `src/` paths the tickets touch and read each rule it prints. A ticket step a rule forbids is rewritten, or the rule joins `## Harness changes`.
-- A code shape a ticket gives, one taken from the spec included, passes the `no-restricted-syntax` selectors of `eslint.config.mjs`: read them, and rewrite in the ticket a shape one refuses.
-- `ponytail` at level `ultra`: no ticket the spec does not need.
+- A code shape or an import a ticket gives, one taken from the spec included, passes `eslint.config.mjs`: read its syntax restrictions, its import restrictions, and `layerPolicies`, and rewrite in the ticket what one refuses.
+- `ponytail`: no ticket the spec does not need.
 
 ## Plan index
 
@@ -53,9 +53,9 @@ Write `.scratch/<feature>/plan.md`. It is an index a person reads to see the ord
 - to-tickets' quiz questions, each with your answer and its reason.
 - Each spec gap and each question for the owner.
 - Each fact from outside the repository a ticket needs and no `Sources` file holds, as the question to research.
-- Each rewritten code shape an owner answer in the spec chose: the ticket, the shape, its rewrite, and the selector that refuses it.
+- Each rewritten code shape or import an owner answer in the spec chose: the ticket, the shape or import, its rewrite, and the restriction or policy that refuses it.
 - The rule files `rules.sh` printed, each marked read whole or not.
-- Write the hand-back as `.claude/skills/ultracave/SKILL.md` gives, keeping every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
+- Of `caveman`, the hand-back keeps only rule 1 (Answer first) and rule 2 (Kill ceremony), in full sentences, with every hand-back field and each `file:line`, command, status word, exit code, and quoted line verbatim.
 
 ## Not this agent
 

@@ -4,6 +4,7 @@ paths:
     - 'prisma/**'
     - 'src/common/database/**'
     - '**/constants/**'
+    - '**/*.database-error.contract.ts'
 ---
 
 # Repositories and schema
@@ -21,7 +22,7 @@ Who opens a transaction, guarded statements, and retries: `transaction.md`.
 ## Queries
 
 - A flow is measured by its Prisma calls. A result is fetched by one statement, never by a first query whose rows drive a second: ids then details, a query per row, a little data first and an aggregate after. A parent and its children are one builder call: `include`, a nested `select`, or a relation filter on the model holding the selective predicate. A read over several parents is one statement by `{ in }`, in a job as in a request.
-- A repository outside `src/modules/analytic/` uses the Prisma builder; where no single builder call fetches the result, it runs one `aggregateRaw` pipeline (`analytic.md`, One statement): a list cuts its page inside the pipeline, and `<Module><Computation>PipelineSchema` (`dtos/<module>.<computation>-pipeline.dto.ts`) parses the result into its `I*` shape, a parse failure throwing `AppUnknownException`. No `findRaw`, `$queryRaw`, or `$executeRaw`, and no scalar column is copied onto a model only so the builder can group by it. `$runCommandRaw({ ping: 1 })` belongs to `DatabaseService` and the database health indicator.
+- A repository outside `src/modules/analytic/` uses the Prisma builder; where no single builder call fetches the result, it runs one `aggregateRaw` pipeline (`analytic.md`, One statement): a list cuts its page inside the pipeline, and `<Module><Computation>PipelineSchema` (`dtos/<module>.<computation>-pipeline.dto.ts`) parses the result into its `I*` shape, a parse failure throwing `AppUnknownException`. No scalar column is copied onto a model only so the builder can group by it. `$runCommandRaw({ ping: 1 })` belongs to `DatabaseService` and the database health indicator.
 - Reads of different subjects stay separate statements, concurrent where independent (`concurrency.md`). A write issues the statements its flow needs; a read that checks its row first, and ids it reads for its `updateMany`, are part of the write. A bulk `createMany` or `updateMany` returns a count; a later step that needs its rows re-reads them.
 
 ## Selects
@@ -41,5 +42,4 @@ Match the existing models: `id String @id @default(auto()) @map("_id") @db.Objec
 - Every relation is named on both sides and declares `onUpdate: Restrict` and an `onDelete`, never `NoAction`: toward a parent the code hard-deletes (`Role`, a `TermPolicy` draft), the action it means (`Cascade` for children going with it, `SetNull` for a child outliving it, `Restrict` where a guard refuses a parent with children); toward any other parent `Restrict`, `User.lastWorkspace` aside (`SetNull`: a preference pointer the `workspace` seed's `remove()` clears, which `Restrict` would refuse).
 - A generated value that references no row (a batch id, a claim nonce) is a plain `String` with no `@db.ObjectId`, and no model is added only to give it a relation.
 - A `Json` or `Json[]` field holds a free-form payload only and is named `metadata` or `data`, never `meta`; a payload with a fixed shape is plain fields or a composite `type`.
-
 - A row the application stops reading past its `expiredAt` is hard-deleted by its owning repository's `deleteExpiredBefore(threshold)`, never soft-deleted, scrubbed, or expired through a TTL index; its history lives in `ActivityLog`, and its model carries `@@index(fields: [expiredAt])`. `AuthSocialNonce` is swept on issue (`login.md`).

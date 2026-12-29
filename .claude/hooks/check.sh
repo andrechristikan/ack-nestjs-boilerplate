@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Harness check, run by ack-harness, the harness agent, and reader, never as a hook. Prints one line per defect and
-# exits 1 when it printed any: JSON, hook syntax and exec bits, the roster and Jev off blocks, frontmatter, word budgets, the Copilot
+# exits 1 when it printed any: JSON, hook syntax and exec bits, the hook files settings.json names, the answers of guard-bash.sh,
+# guard-write.sh, and jev.sh guard to the cases of .claude/evals/ (payloads, never run), the Jev off block, frontmatter, word budgets, the Copilot
 # digest's character limit, the path-scoped rules binding one src file (.claude/rules/harness.md), all-caps emphasis, retired names, cited paths, and the copied-skill lock.
 # Copied skills (skills-lock.json) are checked for presence only: their text is not ours to hold to these rules.
 set -uo pipefail
@@ -19,28 +20,27 @@ for f in .claude/hooks/*.sh; do
     [ -x "$f" ] || bad "$f: not executable"
 done
 
-echo '{}' | bash .claude/hooks/roster.sh | jq -e '.systemMessage | contains("/ack-design")' >/dev/null 2>&1 \
-    || bad ".claude/hooks/roster.sh: no roster with /ack-design"
 jev_tmp=$(mktemp -d) && trap 'rm -rf "$jev_tmp"' EXIT && echo '{}' >"$jev_tmp/item.json"
-printf '## Files\n\n- `src/main.ts`\n' >"$jev_tmp/pin.md" && printf '## Files\n\n- `prisma/schema.prisma`\n' >"$jev_tmp/schema.md"
-for want in 'decision|item.json|owner (off).' 'guard|pin.md|owner (off).' 'guard|schema.md|design.' 'phase|item.json|/ack-design' \
-    'answer|item.json|owner (off).' 'claims|item.json|off.' 'eval|item.json|off.'; do
-    IFS='|' read -r mode file line <<<"$want"
-    env JEV_ROUTER_ENABLED=false bash .claude/hooks/jev.sh "$mode" "$jev_tmp/$file" "$jev_tmp/item.json" | grep -qxF "$line" \
-        || bad ".claude/hooks/jev.sh: $mode $file with JEV_ROUTER_ENABLED=false does not print $line"
+for want in 'decision|owner (off).' 'phase|/ack-design' 'answer|owner (off).' 'eval|off.'; do
+    IFS='|' read -r mode line <<<"$want"
+    env JEV_ROUTER_ENABLED=false bash .claude/hooks/jev.sh "$mode" "$jev_tmp/item.json" "$jev_tmp/item.json" | grep -qxF "$line" \
+        || bad ".claude/hooks/jev.sh: $mode with JEV_ROUTER_ENABLED=false does not print $line"
 done
 [ -e "$jev_tmp/jev.jsonl" ] && bad ".claude/hooks/jev.sh: a call with JEV_ROUTER_ENABLED=false appends to jev.jsonl"
 
 python3 - <<'PY' || fail=1
-import glob, json, os, re, sys
+import fnmatch, glob, json, os, re, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 out = []
-copied = set(json.load(open('skills-lock.json')).get('skills', {}))
+copied = json.load(open('skills-lock.json')).get('skills', {})
 skills = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob('.claude/skills/*/SKILL.md'))
 
 for name in sorted(copied):
     if name not in skills:
-        out.append(f'skills-lock.json: {name} has no .claude/skills/{name}/SKILL.md')
+        out.append(f'skills-lock.json: {name} has no .claude/skills/{name}/SKILL.md: run pnpm skills:install')
+    if not copied[name].get('commit'):
+        out.append(f'skills-lock.json: {name} has no commit, so pnpm skills:install cannot restore it')
 for name in skills:
     if name not in copied and not name.startswith('ack-'):
         out.append(f'.claude/skills/{name}: neither an ack-* skill nor in skills-lock.json')
@@ -51,6 +51,39 @@ for path in glob.glob('.claude/evals/*.jsonl'):
             json.loads(line)
         except ValueError:
             out.append(f'{path}:{n}: not valid JSON')
+
+for hook in sorted(set(re.findall(r'\.claude/hooks/[\w.-]+', open('.claude/settings.json', encoding='utf-8').read()))):
+    if not os.path.exists(hook):
+        out.append(f'.claude/settings.json: names {hook}, which does not exist')
+
+# A case writes the project root as /repo. Its keys but expected and agent are the call's tool_input.
+def guard(job):
+    name, line = job
+    tool_input = json.loads(line)
+    expected, agent = tool_input.pop('expected'), tool_input.pop('agent')
+    payload = {'tool_input': tool_input, **({'agent_type': agent} if agent else {})}
+    run = subprocess.run(['bash', f'.claude/hooks/{name}.sh'], input=json.dumps(payload), capture_output=True, text=True,
+                         env={**os.environ, 'CLAUDE_PROJECT_DIR': '/repo'})
+    got = json.loads(run.stdout)['hookSpecificOutput']['permissionDecision'] if run.stdout else 'pass'
+    if run.returncode or run.stderr:
+        got = f'exit {run.returncode} {run.stderr.strip()}'
+    return got == expected or f"{agent or 'session'}: expected {expected}, got {got}: {tool_input}"
+
+# A case is a pin's text and the route jev.sh guard prints for it.
+def guard_pin(job):
+    case = json.loads(job[1])
+    with tempfile.NamedTemporaryFile('w', suffix='.md', encoding='utf-8') as pin:
+        pin.write(case['pin'])
+        pin.flush()
+        run = subprocess.run(['bash', '.claude/hooks/jev.sh', 'guard', pin.name], capture_output=True, text=True)
+    route = re.match(r'<jev_guard>\n([a-z]+)', run.stdout)
+    got = route.group(1) if route else f'exit {run.returncode} {run.stderr.strip()}'
+    return got == case['expected'] or f"expected {case['expected']}, got {got}: {case['pin'].splitlines()[0]}"
+
+with ThreadPoolExecutor(8) as pool:
+    for name, judge in (('guard-bash', guard), ('guard-write', guard), ('guard-pin', guard_pin)):
+        jobs = [(name, line) for line in open(f'.claude/evals/{name}.jsonl', encoding='utf-8')]
+        out += [f'.claude/evals/{name}.jsonl:{n}: {answer}' for n, answer in enumerate(pool.map(judge, jobs), 1) if answer is not True]
 
 budgets = [('.claude/CLAUDE.md', 1200), ('AGENTS.md', 1000), ('.github/copilot-instructions.md', 500)]
 budgets += [(p, 1500) for p in glob.glob('.claude/rules/*.md')]
@@ -84,7 +117,7 @@ for path in glob.glob('.claude/agents/*.md'):
 shout = re.compile('|'.join(['NEV' + 'ER', 'ALW' + 'AYS', 'MU' + 'ST', 'HA' + 'RD']))
 retired = re.compile('|'.join([
     'ack-' + 'work', 'ack-' + 'debug', 'super' + 'powers', r'`explor' + 'er`',
-    r'Agent: explor' + 'er', r'jev\.sh (rou' + 'te|follow' + 'up|lev' + 'el)', 'caveman' + ':cave',
+    r'Agent: explor' + 'er', r'jev\.sh (rou' + 'te|follow' + 'up|lev' + 'el|cla' + 'ims)', 'caveman' + ':cave',
 ]))
 cited = re.compile(r'(?<![\w/.-])((?:\.claude|\.github|docs|scripts|ci)/[\w./-]+\.(?:md|sh|jsonl?|ya?ml|ts|mjs))(?!\w)')
 
@@ -101,8 +134,6 @@ for path in sorted(set(ours)):
                     out.append(f'{path}:{n}: cites {ref}, which does not exist')
 
 # One src file is bound by at most 17 path-scoped rules and 14000 words of them (.claude/rules/harness.md).
-import fnmatch, subprocess
-
 def seg_match(pat, segs):
     if not pat:
         return not segs

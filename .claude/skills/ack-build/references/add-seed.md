@@ -23,7 +23,7 @@ Data file: `.claude/rules/seeding.md`, Anatomy (`src/migration/data/migration.co
 
 ## 4. Register
 
-Add the class to the `providers` of `src/migration/migration.module.ts`, and a kit module it injects from to its `imports`. A feature `<Module>Module` goes there only for an injection `.claude/rules/seeding.md`, Outside the layering, allows; a use-case module never does.
+Add the class to the `providers` of `src/migration/migration.module.ts`, and a kit module it injects from to its `imports`. A feature `<Module>Module` goes there only for an injection `.claude/rules/seeding.md`, Outside the layering, allows.
 
 ## 5. Place it in the scripts
 
@@ -32,7 +32,6 @@ Scripts: `.claude/rules/seeding.md`, Order is in the script. Quote the live `pac
 ## 6. Verify
 
 ```bash
-pnpm typecheck
 pnpm migration:build   # compiles the migration project only; runs nothing
 ```
 

@@ -7,14 +7,11 @@
 | its exported service | yes, when it sits on a lower level (`layering.md`, Levels) | yes, through its `<Module>Module` |
 | its exported util | no | yes, through its `<Module>Module` |
 | its queue class | yes, through its `<Module>Module` | yes, through its `<Module>Module` |
-| its cache or repository | no | ask the owning service |
 | its enums, interfaces, constants, schemas | yes, compile-time only | yes, compile-time only |
 | its exceptions | yes, when the failed subject is its entity | yes, when the failed subject is its entity |
 | its Prisma model through your own `DatabaseService` | no | no |
 
-A guard, strategy, interceptor, or decorator injects the exported services of a `@Global()` module (`module-files.md`, `@Global()`), and nothing else from another feature module.
-
-Anything a `@Global()` module exports is reachable with no import by the callers this table allows. `@Global()` removes the import, never the level.
+Anything a `@Global()` module exports is reachable with no import. `@Global()` removes the import, never the level.
 
 `src/modules/analytic/` reads every feature's models in its own repositories, read-only (`layering.md`, Levels): the one exception to the table's last row and to model ownership below.
 

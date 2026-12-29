@@ -2,7 +2,6 @@
 name: ack-pr
 description: >-
     Runs a GitHub pull request end to end: the description or the version notes through writer, the PR, a comment, a review reply, each gh write on the owner's go-ahead. Use when the owner asks for a PR, its description, a PR comment or review reply, or release notes. Not for a commit message, docs/**/*.md (ack-doc), or src/ (ack-design).
-blurb: 'PR description, create, comment, version notes'
 disable-model-invocation: true
 argument-hint: 'description | create | comment | version [base branch, PR number, or tag]'
 ---
@@ -52,11 +51,12 @@ Report: the file path, and every open question the diff could not settle (hand-b
 
 ## 4. Read the document against the diff
 
-Before any `gh` command, in a mode with a `Compare`, run `bash .claude/hooks/jev.sh claims <the document path> <Compare>`, then read the document once against the diff at `Compare`. Each `unsupported:` line is a lead: read its claim against the diff, and drop it from the repair when the diff supports it. Each claim the reads find the diff does not support goes back to `writer` in one repair dispatch.
+Before any `gh` command, in a mode with a `Compare`, read the document once against the diff at `Compare`. Each claim the diff does not support goes back to `writer` in one repair dispatch.
 
 ## 5. GitHub, in the session
 
-- `create`, `comment`, and an edit to an existing PR: print the document, then run the command; its permission prompt is the owner's go-ahead (`references/gh.md`).
+- `create` and a top-level `comment`: print the document, then run the command; its permission prompt is the owner's go-ahead.
+- An edit to an existing PR and a review reply: print the document, show the exact command, and run it only on the owner's yes (`references/gh.md`).
 - `description` on a branch with an open PR ends with `gh pr edit` (`references/gh.md`, Update an existing description). With none, it ends at the document.
 - Merge is not part of any mode: `gh pr merge` stays under `ask` and is not proposed here.
 

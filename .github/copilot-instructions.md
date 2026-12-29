@@ -21,7 +21,7 @@ The decorator nearest the method runs first. Keep this order, skipping what a ro
 @AuthJwtAccessProtected()              // 12. JWT; a social login guard sits above 10
 @ApiKeyProtected()                     // 13. API key; @ApiKeySystemProtected() on every system route
 @HttpCode(HttpStatus.OK)               // 14. @Post only
-@Get('/endpoint')                      // 15. HTTP method, last
+@Get('/list')                          // 15. HTTP method, last
 ```
 
 `@RequestThrottleProtected` takes `{ user: true, route? }` on a JWT route and `{ route }` only on `public` and `system`. A `@Post` that creates a row keeps 201. An admin-scope controller carries no `Workspace*` or `Project*` guard. A route's body is `return this.<module>[<Concern>]<Action>UseCase.execute(...);`: the use case builds every envelope, `{}` included.

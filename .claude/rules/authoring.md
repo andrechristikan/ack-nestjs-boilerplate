@@ -34,7 +34,11 @@ A sentence that seems to belong in two files is two sentences. A rule may carry 
 
 ## Final state only
 
-`docs/**/*.md`, the root people files, `.github/**`, `AGENTS.md`, and `.claude/**` describe how the project works now. Not in any of them: an issue, a bug, a fix, a change, a decision and its reasoning, a rejected alternative, a migration note, a date, the version a change landed in, a changelog line, an owner quote or attribution. The list binds every tree but `docs/adr/`, which carries a decision, its context, and each rejected alternative with its reason, and `.claude/evals/`, replay data kept verbatim, its dates, attribution, and working-artifact paths included; the `## TODO` roadmap section of `README.md` is the one exception. Attribution has one home, `contributors.md`, one table, `Avatar | Name | Module | Features`: the name links the GitHub profile, the table's only link; a contribution gone from the checkout takes no row. No other page thanks or credits a project contributor; a third-party license notice stays. The test: would this sentence exist if the thing had always been this way? "previously", "no longer", "instead of", and "rather than" are banned where they contrast with an earlier state and fine where they contrast two options a reader is choosing between now. A negation that states a contract stays (`an admin route carries no workspace guard`); a negation that rebuts a former state goes (`the count is not stored on the model`). Rewrite it as what is (`activeSessionCount is computed per read`).
+- `docs/**/*.md`, the root people files, `.github/**`, `AGENTS.md`, and `.claude/**` describe how the project works now. Not in any of them: an issue, a bug, a fix, a change, a decision and its reasoning, a rejected alternative, a migration note, a date, the version a change landed in, a changelog line, an owner quote or attribution.
+- The list binds every tree but `docs/adr/`, which carries a decision, its context, and each rejected alternative with its reason, and `.claude/evals/`, replay data kept verbatim, its dates, attribution, and working-artifact paths included; the `## TODO` roadmap section of `README.md` is the one exception.
+- No page but `contributors.md` credits a project contributor, and a contribution gone from the checkout takes no row there; a third-party license notice stays.
+- The test: would this sentence exist if the thing had always been this way? "previously", "no longer", "instead of", and "rather than" are banned where they contrast with an earlier state and fine where they contrast two options a reader is choosing between now.
+- A negation that states a contract stays (`an admin route carries no workspace guard`); a negation that rebuts a former state goes.
 
 ## Documentation prose
 
@@ -42,14 +46,14 @@ Binds `docs/**/*.md`, the root people files, `.github/` markdown and issue templ
 
 - A paragraph, a list item, and a table row are each one line with no hard wrap.
 - A fact or an obligation is indicative (`the keys match`, not `keys must match`); a procedure step is imperative.
-- Bullets first; one paragraph, one idea. An entry stating several separate facts is a list, one fact per item, numbered when order matters.
+- Bullets first; one paragraph, one idea. An entry stating several separate facts is a list, one fact per item.
 - No working artifact (`.scratch/`, `generated/report-src-sweep.md`, `.claude/worktrees/`), no local-only git ref, absolute path, or branch-compare framing (`main`, `development`, `origin/*`, "against base"). `docs/*/ai-harness.md` and `docs/agents/` may name `.scratch/`. The released version, `generated/swagger.json`, and `generated/vault/` may appear. `CONTRIBUTING.md` names its branch flow (`development`, `main`) and the `upstream` remote.
 - A required version is `major.minor.x+`, a pin included (`1.4.2` is written `1.4.x+`); the patch number is never written. The `SECURITY.md` supported-version line alone is `<major>.<minor>.x`, from `package.json` `version`.
 - No em-dash (write a period, comma, colon, or parentheses), filler, rhetorical question, synonym stacking.
 - A colon joins a label to its description, never `-` or a semicolon; a link list item is `[Title][ref]: description`.
 - `docs/` explains using the project; `production.md` holds production (hosting, release, CI/CD, cloud setup, several instances) and links TLS (`guides/tls.md`) and networked Vault (`concepts/vault.md`, Vault as a network service).
 - No page lists routes: Swagger is the list.
-- `pnpm lint:docs` checks every link through `remark-validate-links`, never `lychee` or a model read alone, and Vale runs from the `@vvago/vale` devDependency, never `brew` or a CI action.
+- `pnpm lint:docs` checks every link through `remark-validate-links`, not `lychee`; a model read alone does not. Vale runs from the devDependency, not `brew` or a CI action.
 - A topic has one home page, its `concepts/` page unless the `/ack-doc` scope names another; another page links its section in one sentence.
 - A concept page carries one high-level mermaid diagram, in Overview: its boxes are modules or components, never methods. Another page carries one only where its `/ack-doc` scope names it.
 - A code block follows a sentence saying what it shows, and is a real command, an excerpt that names its path, or a JSON response body written from its response schema, each field checked against that schema. An excerpt is verbatim lines of one file, 30 lines at most, a skipped run one `// ...` line (`# ...` in shell and YAML), the formatter's re-wrap aside. A concept or guide page carries excerpts where a short one shows the mechanism or the step; a reference page carries none. A JSON response body sits on the reference page holding its shape (`docs/reference/http-contract.md` for the envelope) and in a guide's Check the result; a concept page links the reference.
@@ -57,7 +61,7 @@ Binds `docs/**/*.md`, the root people files, `.github/` markdown and issue templ
 
 ## Page types
 
-Every page under `docs/` but `docs/agents/` and `docs/adr/` holds one [Diátaxis](https://diataxis.fr) type. The root people files (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`) hold no type and take no frame: each keeps its sections. No documentation website is built while the monorepo feature is held. A page sits in its type's folder, the four `docs/` root pages below aside.
+Every page under `docs/` but `docs/agents/` and `docs/adr/` holds one [Diátaxis](https://diataxis.fr) type. The root people files (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`) hold no type and take no frame: each keeps its sections. A page sits in its type's folder, the four `docs/` root pages below aside.
 
 | Type | Folder | Title | Opening sentence | Body | Holds no |
 | --- | --- | --- | --- | --- | --- |
@@ -85,8 +89,8 @@ Every page under `docs/` but `docs/agents/` and `docs/adr/` opens, in order:
 - A decision is a rule sentence first: the rule that owns the concept states the chosen option, and each rejected option the chosen sentence does not already make wrong is a prohibition there; the ADR keeps the reasons.
 - An ADR records a choice that is hard to reverse, surprising without context, and the result of a real trade-off, or one the owner asks for: one numbered file per decision in `docs/adr/`, its context and its reasons, never the rule's sentence.
 - A changed decision gets a new ADR, and the old one is deleted.
-- `/ack-harness` writes an ADR when a choice passes the bar, or on the owner's word; `writer` does not. Shape: `.claude/skills/ack-harness/references/decision-record.md`.
+- Shape: `.claude/skills/ack-harness/references/decision-record.md`.
 
 ## Language
 
-Every artifact is English, spelled American: code, comments, commit messages, `docs/**/*.md`, `.claude/**`, `.scratch/**`, PR and version text.
+Every artifact is English, spelled American.

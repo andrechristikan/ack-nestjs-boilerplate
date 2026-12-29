@@ -87,7 +87,6 @@ tmp/
 
 # AI Tools
 .claude/
-.agents/
 .mcp.json
 .scratch/
 .superpowers/
