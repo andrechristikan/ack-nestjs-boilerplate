@@ -1,4 +1,4 @@
-import { HttpStatus } from '@nestjs/common';
+import { HttpStatus, Logger } from '@nestjs/common';
 import * as firebaseAdmin from 'firebase-admin';
 import { getMessaging } from 'firebase-admin/messaging';
 import { mock } from 'vitest-mock-extended';
@@ -7,6 +7,9 @@ import type { Messaging } from 'firebase-admin/messaging';
 import type { App as FirebaseApp } from 'firebase-admin/app';
 import { FirebaseService } from '@common/firebase/services/firebase.service';
 import { FirebaseUnavailableException } from '@common/firebase/exceptions/firebase.unavailable.exception';
+import { FirebaseCredentialMismatchException } from '@common/firebase/exceptions/firebase.credential-mismatch.exception';
+import { FirebaseInitializationFailedException } from '@common/firebase/exceptions/firebase.initialization-failed.exception';
+import { FirebasePrivateKeyInvalidException } from '@common/firebase/exceptions/firebase.private-key-invalid.exception';
 import { EnumFirebaseStatusCodeError } from '@common/firebase/enums/firebase.status-code.enum';
 import { FirebaseMaxSendPushBatchSize } from '@common/firebase/constants/firebase.constant';
 import type { IFirebasePushPayload } from '@common/firebase/interfaces/firebase.interface';
@@ -91,7 +94,12 @@ describe('FirebaseService', () => {
                 privateKey: 'not-a-valid-key',
             });
 
-            await expect(misconfigured.onModuleInit()).rejects.toMatchObject({
+            const rejection = misconfigured.onModuleInit();
+
+            await expect(rejection).rejects.toBeInstanceOf(
+                FirebasePrivateKeyInvalidException
+            );
+            await expect(rejection).rejects.toMatchObject({
                 module: 'app',
                 message: 'Firebase private key could not be normalized',
                 rawError: null,
@@ -134,7 +142,12 @@ describe('FirebaseService', () => {
             });
             const initialized = await createFirebaseService(fullCredentials);
 
-            await expect(initialized.onModuleInit()).rejects.toMatchObject({
+            const rejection = initialized.onModuleInit();
+
+            await expect(rejection).rejects.toBeInstanceOf(
+                FirebaseInitializationFailedException
+            );
+            await expect(rejection).rejects.toMatchObject({
                 module: 'app',
                 message: 'Failed to initialize Firebase Admin SDK',
                 rawError: cause,
@@ -199,10 +212,10 @@ describe('FirebaseService', () => {
         });
 
         it('returns false and warns on an invalid-token FCM error', async () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn');
             const messaging: MockProxy<Messaging> = mock<Messaging>();
-            messaging.send.mockRejectedValue({
-                code: 'messaging/invalid-registration-token',
-            });
+            const error = { code: 'messaging/invalid-registration-token' };
+            messaging.send.mockRejectedValue(error);
             const initialized = await createInitializedFirebaseService(
                 fullCredentials,
                 messaging
@@ -211,13 +224,17 @@ describe('FirebaseService', () => {
             const result = await initialized.sendPush('token-1', payload);
 
             expect(result).toBe(false);
+            expect(warn).toHaveBeenCalledWith(
+                error,
+                'Invalid FCM token detected'
+            );
         });
 
         it('returns false and logs an error on a non-invalid-token FCM error', async () => {
+            const logError = vi.spyOn(Logger.prototype, 'error');
             const messaging: MockProxy<Messaging> = mock<Messaging>();
-            messaging.send.mockRejectedValue({
-                code: 'messaging/internal-error',
-            });
+            const error = { code: 'messaging/internal-error' };
+            messaging.send.mockRejectedValue(error);
             const initialized = await createInitializedFirebaseService(
                 fullCredentials,
                 messaging
@@ -226,6 +243,10 @@ describe('FirebaseService', () => {
             const result = await initialized.sendPush('token-1', payload);
 
             expect(result).toBe(false);
+            expect(logError).toHaveBeenCalledWith(
+                error,
+                'Failed to send push notification'
+            );
         });
 
         it('returns false and logs an error when the rejection is not an object', async () => {
@@ -531,6 +552,9 @@ describe('FirebaseService', () => {
 
             const rejection = initialized.sendMulticast(tokens, payload);
 
+            await expect(rejection).rejects.toBeInstanceOf(
+                FirebaseCredentialMismatchException
+            );
             await expect(rejection).rejects.toMatchObject({
                 module: 'app',
                 message: 'Firebase credential does not match the project',

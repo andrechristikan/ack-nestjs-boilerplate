@@ -7,6 +7,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { S3Disk } from '@nestjs/storage';
 import { EnumStorageDisk } from '@generated/prisma-client/client';
 import { StorageDiskFactory } from '@common/storage/factories/storage.disk.factory';
+import { StorageInitializationFailedException } from '@common/storage/exceptions/storage.initialization-failed.exception';
 
 vi.mock('@nestjs/storage', async importOriginal => ({
     ...(await importOriginal<typeof import('@nestjs/storage')>()),
@@ -47,10 +48,13 @@ describe('StorageDiskFactory', () => {
         it('wraps a foreign error raised during disk initialization', () => {
             stubConfigValues(configService, baseConfig);
             const rawError = new Error('bucket is required');
-            vi.mocked(S3Disk).mockImplementationOnce(function () {
+            vi.mocked(S3Disk).mockImplementation(function () {
                 throw rawError;
             });
 
+            expect(() => factory.createStorageOptions()).toThrow(
+                StorageInitializationFailedException
+            );
             expect(() => factory.createStorageOptions()).toThrow(
                 expect.objectContaining({
                     description: 'Failed to initialize storage disks',
